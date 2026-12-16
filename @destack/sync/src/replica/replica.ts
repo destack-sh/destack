@@ -966,7 +966,19 @@ export class Replica {
             ({ position: reached, record } = await this.#scope(database).span(
                 "destack.replica.apply",
                 { ...attributed, ...kind, "destack.replica.pages": staged + 1 },
-                () => this.#complete(database, page, run, recorded, reflected),
+                async (span) => {
+                    // count the layers the run predicted again
+                    const completed = await this.#complete(
+                        database,
+                        page,
+                        run,
+                        recorded,
+                        reflected,
+                    );
+                    span?.setAttribute("destack.prediction.layers", completed.replayed);
+
+                    return completed;
+                },
                 { duration: { attributes: kind } },
             ));
 
@@ -1323,7 +1335,11 @@ export class Replica {
         run: Stage,
         record: ReplicaRecord | undefined,
         options: ApplyOptions,
-    ): Promise<{ readonly position: ReplicaPosition; readonly record: ReplicaRecord }> {
+    ): Promise<{
+        readonly replayed: number;
+        readonly position: ReplicaPosition;
+        readonly record: ReplicaRecord;
+    }> {
         // apply after the database's earlier serialized work
         return await database.state.serialize(() =>
             database.transaction(
@@ -1335,6 +1351,15 @@ export class Replica {
                         run,
                         options.prediction,
                     );
+
+                    // confirm a lone page repeating predictions, without a rebase
+                    const isLone =
+                        !run.isSnapshot && run.staged === 0 && (page.results ?? []).length === 0;
+                    const confirmations =
+                        rebased === undefined || !isLone
+                            ? undefined
+                            : await rebased.confirmations(transaction, page.changes);
+                    const reverted = confirmations === undefined ? rebased : undefined;
 
                     // require the recorded epoch outside a snapshot
                     const layouts = await this.#layouts(transaction);
@@ -1362,7 +1387,7 @@ export class Replica {
                         !isRegistered;
                     const relayed = isWritten
                         ? await transaction.log.asReplica(async () => {
-                              await rebased?.revert(transaction);
+                              await reverted?.revert(transaction);
 
                               return await this.#writeRun(transaction, page, run, record, options);
                           })
@@ -1382,10 +1407,16 @@ export class Replica {
                         );
                     }
 
-                    // predict again what the source lacks
-                    await rebased?.replay(transaction);
+                    // drop the confirmed predictions in place, else predict again what the source lacks
+                    const replayed =
+                        rebased === undefined
+                            ? 0
+                            : confirmations === undefined
+                              ? await rebased.replay(transaction)
+                              : await rebased.confirm(transaction, confirmations);
 
                     return {
+                        replayed,
                         position,
                         record: this.#recorded(record, page, position, layouts, options),
                     };

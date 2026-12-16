@@ -203,6 +203,64 @@ test("rebase predicted mutations", async () => {
     expect((await client.select({ id: mutation.id }).from(mutation)).length).toBe(0);
 });
 
+test("drop exact confirmations without predicting again", async () => {
+    // expect every note and no layer left, predicting nothing again at either size and in either order
+    expect({
+        fifty: await confirmCreates(50, "acknowledged"),
+        hundred: await confirmCreates(100, "acknowledged"),
+        paged: await confirmCreates(100, "paged"),
+    }).toEqual({
+        fifty: { replays: 0, notes: 50, layers: 0 },
+        hundred: { replays: 0, notes: 100, layers: 0 },
+        paged: { replays: 0, notes: 100, layers: 0 },
+    });
+});
+
+test("rebase a confirmation beside a row a pending layer reads", async () => {
+    const simulation = testSimulation({ seed: 1, start: START });
+    const client = await open({
+        simulation,
+        tables: [note, ...replicaTables, ...predictionTables],
+    });
+    let replays = 0;
+    const prediction = predicting([note], async (transaction, predicted) => {
+        replays += 1;
+        await predict(transaction, predicted);
+    });
+    const notes = new Replica({ name: "notes", scope: "inbox", tables: [note] });
+    await replicate(notes, client, [page(1, [], { reset: true })], prediction);
+
+    // predict two notes, acknowledge the first, and confirm it beside another person's note
+    await addNote(client, prediction, IDS[0], noteCall("a", "Local"));
+    await addNote(client, prediction, IDS[1], noteCall("b", "Local"));
+    await acknowledge(client, prediction, IDS[0], 2);
+    await replicate(
+        notes,
+        client,
+        [
+            page(2, [
+                { id: "a", title: "Local" },
+                { id: "z", title: "Server" },
+            ]),
+        ],
+        prediction,
+    );
+
+    // predict the pending note again over the other note
+    const titles = (await client.select().from(note).orderBy(asc(note.id))).map((row) => [
+        row.id,
+        row.title,
+    ]);
+    expect({ replays, titles }).toEqual({
+        replays: 1,
+        titles: [
+            ["a", "Local"],
+            ["b", "Local"],
+            ["z", "Server"],
+        ],
+    });
+});
+
 test("keep a prediction until every replica of its tables reflects it", async () => {
     const simulation = testSimulation({ seed: 1, start: START });
     const client = await open({
@@ -583,3 +641,86 @@ test("predict branch edits", async () => {
         ],
     });
 });
+
+/** Build the request identifier of a mutation by its index. */
+function requestId(index: number): string {
+    return `01996ab0-0000-7000-8000-${(0x1000 + index).toString(16).padStart(12, "0")}`;
+}
+
+/** Predict one call as a queued mutation. */
+async function addNote(
+    client: DatabaseConnection,
+    prediction: Prediction,
+    id: string,
+    call: Call,
+): Promise<void> {
+    await prediction.add(client, id, "tab-1", async (transaction) => {
+        await predict(transaction, { id, calls: [call] });
+
+        return { kind: "add", calls: [call], result: undefined };
+    });
+}
+
+/** Acknowledge a mutation executed at a sequence of the source log. */
+async function acknowledge(
+    client: DatabaseConnection,
+    prediction: Prediction,
+    id: string,
+    sequence: number,
+): Promise<void> {
+    await client.transaction(
+        (transaction) =>
+            prediction.acknowledge(transaction, id, { log: LOG, epoch: EPOCH, sequence }),
+        { constraints: "deferred" },
+    );
+}
+
+/** Confirm a run of creates with one page each, pulled one at a time, and count what replays. */
+async function confirmCreates(count: number, order: "acknowledged" | "paged") {
+    // predict the notes over an empty replica
+    const simulation = testSimulation({ seed: 1, start: START });
+    const client = await open({
+        simulation,
+        tables: [note, ...replicaTables, ...predictionTables],
+    });
+    let replays = 0;
+    const prediction = predicting([note], async (transaction, predicted) => {
+        replays += 1;
+        await predict(transaction, predicted);
+    });
+    const notes = new Replica({ name: "notes", scope: "inbox", tables: [note] });
+    await replicate(notes, client, [page(1, [], { reset: true })], prediction);
+    const ids = Array.from({ length: count }, (_, index) => requestId(index));
+    for (const [index, id] of ids.entries()) {
+        await addNote(client, prediction, id, noteCall(`n${index}`, "Local"));
+    }
+
+    // acknowledge the mutations before their pages, or after them
+    const acknowledgeAll = async () => {
+        for (const [index, id] of ids.entries()) {
+            await acknowledge(client, prediction, id, index + 2);
+        }
+    };
+    if (order === "acknowledged") {
+        await acknowledgeAll();
+    }
+    const pages = async function* () {
+        for (const index of ids.keys()) {
+            await Promise.resolve();
+            yield page(index + 2, [{ id: `n${index}`, title: "Local" }]);
+        }
+    };
+    const applied = notes.apply(client, pages(), { prediction });
+    while ((await applied.next()).done !== true) {
+        // apply each page in order
+    }
+    if (order === "paged") {
+        await acknowledgeAll();
+    }
+
+    return {
+        replays,
+        notes: (await client.select().from(note)).length,
+        layers: (await prediction.layers(client)).length,
+    };
+}

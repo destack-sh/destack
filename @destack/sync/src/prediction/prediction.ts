@@ -20,7 +20,8 @@ import {
     Change,
 } from "@destack/db";
 import { type DatabaseConnection, ChangeSet, type RowChange } from "@destack/db/database";
-import { present, schema } from "@destack/schema";
+import { canonicalize, present, schema, type JsonObject } from "@destack/schema";
+import type { Page } from "../query/page.ts";
 import { Failure } from "@destack/error";
 import { TelemetryScope } from "@destack/telemetry";
 import { Call, type Mutation } from "../call/index.ts";
@@ -366,8 +367,8 @@ export class Prediction {
         await this.#revertFrom(transaction, 1);
     }
 
-    /** Drop the mutations every replica of their tables reflects, and predict the stack again. */
-    async replay(transaction: DatabaseConnection): Promise<void> {
+    /** Drop the reflected mutations, predict the stack again, and count its layers. */
+    async replay(transaction: DatabaseConnection): Promise<number> {
         // drop the reflected mutations
         await this.#drop(transaction);
 
@@ -382,7 +383,177 @@ export class Prediction {
         }
 
         // predict every layer in order
-        await this.#apply(transaction, await this.#stack(transaction, branch), 1, undefined);
+        const stack = await this.#stack(transaction, branch);
+        await this.#apply(transaction, stack, 1, undefined);
+
+        return stack.length;
+    }
+
+    /** Read the page rows that confirm whole layers, absent unless the other layers still hold. */
+    async confirmations(
+        transaction: DatabaseConnection,
+        changes: Page["changes"],
+    ): Promise<Map<string, JsonObject | null> | undefined> {
+        // read the layers in order, each with its changes and read tables
+        const stored = await transaction
+            .select({ changes: layer.changes, tables: layer.tables })
+            .from(layer)
+            .orderBy(asc(layer.position));
+
+        // NOTE #Performance: parses every layer per page; keep the stack's row images if pending grows large
+        const layers = stored.map((row) => {
+            const parsed = LayerChanges.parse(JSON.parse(row.changes));
+
+            return {
+                keys: parsed.map((change) =>
+                    this.#key(
+                        change.table,
+                        present(change.after ?? change.before, "a predicted row's image"),
+                    ),
+                ),
+                afters: parsed.map((change) => change.after),
+                isSettled:
+                    parsed.length > 0 &&
+                    parsed.every(
+                        (change) => canonicalize(change.before) === canonicalize(change.after),
+                    ),
+                tables: LayerTables.parse(JSON.parse(row.tables)),
+            };
+        });
+
+        // map each predicted row to the stack's last image of it
+        const images = new Map<string, JsonObject | null>();
+        for (const each of layers) {
+            for (const [index, key] of each.keys.entries()) {
+                images.set(key, each.afters[index] ?? null);
+            }
+        }
+
+        // take each page row repeating the stack's image, refusing one that diverges
+        const rows = new Map<string, JsonObject | null>();
+        const written = new Set<string>();
+        const others = new Set<string>();
+        for (const change of changes) {
+            const key = this.tables.has(change.table)
+                ? this.#key(change.table, change.row)
+                : undefined;
+            const after = change.operation === "delete" ? null : change.row;
+            // confirm a predicted row to the same image
+            if (key !== undefined && images.has(key)) {
+                if (
+                    change.concealed !== undefined ||
+                    canonicalize(images.get(key) ?? null) !== canonicalize(after)
+                ) {
+                    return Prediction.#rebase(transaction, "diverged", [change.table]);
+                }
+                rows.set(key, after);
+                written.add(change.table);
+            }
+            // note another row's table
+            else {
+                others.add(change.table);
+            }
+        }
+
+        // confirm the settled layers and those the page repeats whole, refusing one it repeats in part
+        const repeated = layers.map(
+            (each) => each.keys.length > 0 && each.keys.every((key) => rows.has(key)),
+        );
+        const confirmed = layers.map((each, index) => each.isSettled || repeated[index] === true);
+        const isPartial = layers.some(
+            (each, index) => confirmed[index] !== true && each.keys.some((key) => rows.has(key)),
+        );
+        if (isPartial) {
+            return Prediction.#rebase(transaction, "partial", []);
+        }
+
+        // refuse a remaining layer reading another row's table, or a confirmed table below a later confirmation
+        const last = repeated.lastIndexOf(true);
+        const blocking = layers.find(
+            (each, index) =>
+                confirmed[index] !== true &&
+                each.tables.some(
+                    (table) => others.has(table) || (index < last && written.has(table)),
+                ),
+        );
+
+        return blocking === undefined
+            ? rows
+            : Prediction.#rebase(transaction, "read", blocking.tables);
+    }
+
+    /** Settle confirmed rows under the stack, then drop the reflected mutations. */
+    async confirm(
+        transaction: DatabaseConnection,
+        rows: ReadonlyMap<string, JsonObject | null>,
+    ): Promise<number> {
+        // start each layer's first write of a confirmed row from that row
+        const layers = await transaction
+            .select({ key: layer.key, changes: layer.changes })
+            .from(layer)
+            .orderBy(asc(layer.position));
+        const rebased = new Set<string>();
+        for (const row of layers) {
+            const changes = LayerChanges.parse(JSON.parse(row.changes));
+            const next = changes.map((change) => {
+                // start the first write of a confirmed row from that row
+                const key = this.#key(
+                    change.table,
+                    present(change.after ?? change.before, "a predicted row's image"),
+                );
+                const isFirst = rows.has(key) && !rebased.has(key);
+                rebased.add(key);
+
+                return isFirst ? { ...change, before: rows.get(key) ?? null } : change;
+            });
+
+            // write them back when any changed
+            if (next.some((change, index) => change !== changes[index])) {
+                await transaction
+                    .update(layer)
+                    .set({ changes: JSON.stringify(next) })
+                    .where(eq(layer.key, row.key));
+            }
+        }
+
+        return await this.#settle(transaction);
+    }
+
+    /** Drop the reflected mutations in place, else rebase the stack and count its layers. */
+    async #settle(transaction: DatabaseConnection): Promise<number> {
+        // drop the reflected mutations
+        const dropped = await this.#drop(transaction);
+        if (dropped.length === 0) {
+            return 0;
+        }
+
+        // drop their layers in place while each repeats the rows under it
+        const layers = await transaction
+            .select({ changes: layer.changes })
+            .from(layer)
+            .where(inArray(layer.key, dropped));
+        const isSettled = layers.every((row) =>
+            LayerChanges.parse(JSON.parse(row.changes)).every(
+                (change) => canonicalize(change.before) === canonicalize(change.after),
+            ),
+        );
+        if (isSettled) {
+            await transaction.delete(layer).where(inArray(layer.key, dropped));
+
+            return 0;
+        }
+
+        // otherwise revert the stack and predict the rest again
+        await transaction.log.asReplica(() => this.revert(transaction));
+
+        return await this.replay(transaction);
+    }
+
+    /** Key a row of a predicted table by its SQL name and primary key values. */
+    #key(name: string, row: JsonObject): string {
+        const primary = this.#table(name)[TABLE].key;
+
+        return canonicalize([name, ...primary.map((column) => row[column] ?? null)]);
     }
 
     /** List the layers in apply order: the main line, then the branch's rows and edits. */
@@ -866,13 +1037,12 @@ export class Prediction {
             ...Prediction.#position(position),
         });
         if (isReflected) {
-            await transaction.log.asReplica(() => this.revert(transaction));
-            await this.replay(transaction);
+            await this.#settle(transaction);
         }
     }
 
     /** Drop the executed mutations every replica of their tables reflects, and log them. */
-    async #drop(transaction: DatabaseConnection): Promise<void> {
+    async #drop(transaction: DatabaseConnection): Promise<string[]> {
         // read the executed mutations
         const executed = await transaction
             .select({
@@ -885,7 +1055,7 @@ export class Prediction {
             .from(mutation)
             .where(eq(mutation.state, "executed"));
         if (executed.length === 0) {
-            return;
+            return [];
         }
 
         // take those every replica of the tables they read reached
@@ -905,7 +1075,7 @@ export class Prediction {
             return replicas.length > 0 && late.length === 0 ? [{ id: row.id, tables }] : [];
         });
         if (reflected.length === 0) {
-            return;
+            return [];
         }
 
         // drop them
@@ -915,6 +1085,8 @@ export class Prediction {
             "destack.mutation.ids": ids,
             "destack.prediction.tables": [...new Set(reflected.flatMap((row) => row.tables))],
         });
+
+        return ids;
     }
 
     /** Settle executed mutations at once, as no replica would confirm their changes. */
@@ -1005,6 +1177,20 @@ export class Prediction {
         const isLost = sql`${eq(mutation.state, "executed")} AND ${ReplicaSet.reflects(mutation.log)} AND NOT ${ReplicaSet.reflects(mutation.log, mutation.epoch)}`;
 
         return sql`(${isUnexecuted} OR (${isLost}))`;
+    }
+
+    /** Log why a page rebases the layers instead of confirming them, and answer absent. */
+    static #rebase(
+        transaction: DatabaseConnection,
+        reason: "diverged" | "read" | "partial",
+        tables: readonly string[],
+    ): undefined {
+        Prediction.#scope(transaction).log.debug("destack.prediction.rebased", {
+            "destack.prediction.reason": reason,
+            "destack.prediction.tables": [...tables],
+        });
+
+        return undefined;
     }
 
     /** Read the telemetry scope of a database's environment. */
