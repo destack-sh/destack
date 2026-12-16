@@ -1698,6 +1698,11 @@
             "locations": ["src/palette/palette.scenario.tsx"],
             "translation": "Suchen, in eine Seite hinein und zurück gehen, die Aktionen eines Eintrags öffnen und schließen und dann einen Eintrag ausführen."
         },
+        "1lhfogf25jidv": {
+            "source": "Find a time zone among all of them and choose it, the list showing only the zones that match.",
+            "locations": ["src/combobox/combobox.scenario.tsx"],
+            "translation": "Eine Zeitzone unter allen finden und wählen, wobei die Liste nur die passenden Zonen zeigt."
+        },
         "1li84t3avx9y6": {
             "source": "Descending",
             "context": "option",

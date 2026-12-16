@@ -8,6 +8,7 @@ import {
     ComboboxEmpty,
     ComboboxInput,
     ComboboxItem,
+    ComboboxItems,
     ComboboxLoading,
 } from "./combobox.tsx";
 import { viewInteraction } from "@destack/view/scenario";
@@ -287,6 +288,40 @@ export const comboboxCreateFromText = defineScenario({
                 { texts: { role: "option" }, is: ["travel", "food", "family"] },
                 { texts: { css: "[data-slot=combobox-chip]" }, is: ["travel", "summer"] },
             ],
+        },
+    ],
+});
+
+/** Find a time zone among all of them, the list mounting only the zones that match. */
+export const comboboxFindTimeZone = defineScenario({
+    of: Combobox,
+    interaction: viewInteraction,
+    name: "findTimeZone",
+    description: t`Find a time zone among all of them and choose it, the list showing only the zones that match.`,
+    parameters: {},
+    render: () => (
+        <Combobox defaultValue="Europe/Zurich">
+            <ComboboxInput aria-label="Time zone" />
+            <ComboboxContent>
+                <ComboboxEmpty>No time zone found.</ComboboxEmpty>
+                <ComboboxItems
+                    items={Intl.supportedValuesOf("timeZone")}
+                    itemValue={(zone) => zone}
+                >
+                    {(zone) => <ComboboxItem value={zone}>{zone}</ComboboxItem>}
+                </ComboboxItems>
+            </ComboboxContent>
+        </Combobox>
+    ),
+    when: [
+        {
+            fill: { role: "combobox", name: "Time zone" },
+            value: "Abidjan",
+            then: [{ texts: { role: "option" }, is: ["Africa/Abidjan"] }],
+        },
+        {
+            click: { role: "option", name: "Africa/Abidjan" },
+            then: [{ value: { role: "combobox", name: "Time zone" }, is: "Africa/Abidjan" }],
         },
     ],
 });
