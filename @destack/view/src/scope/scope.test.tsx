@@ -17,7 +17,15 @@ import { renderView } from "../page/mount.ts";
 import { Errored, For, Show } from "../solid/flow.ts";
 import { Loading } from "../solid/loading.ts";
 import { createEffect, createSignal, onSettled } from "../solid/reactive.ts";
-import { type SettingState, useClient, useObject, useQuery, useSetting, useSync } from "./index.ts";
+import {
+    type SettingState,
+    useBacklinks,
+    useClient,
+    useObject,
+    useQuery,
+    useSetting,
+    useSync,
+} from "./index.ts";
 import { QueryState } from "./query.ts";
 import { defineSetting, defineSettingGroup } from "@destack/setting/declare";
 import { deviceSetting, setting } from "@destack/setting/object";
@@ -769,6 +777,101 @@ function Referenced(properties: { readonly reference: ObjectReference }) {
 
     return <span>{shown()};</span>;
 }
+
+/** List an object's backlinks by their sources' titles, then their total. */
+function Backlinked(properties: { readonly reference: ObjectReference }) {
+    const found = useBacklinks(() => properties.reference);
+    const shown = () => {
+        const backlinks = present(found(), "the backlinks");
+        const titles = backlinks.backlinks.map(({ source }) =>
+            schema.string().parse(source.row["title"]),
+        );
+
+        return `${titles.join(",")};${backlinks.total}`;
+    };
+
+    return <span>{shown()};</span>;
+}
+
+test("follow an object's backlinks, and follow anew as it points elsewhere", async () => {
+    // answer each card's backlinks at the home: Bread mentions Apples, nothing points to Bread
+    const { simulation, tab } = testWorld();
+    const asked: string[] = [];
+    const answered = new Map<string, string>();
+    const client = await openClient(simulation.environment("view"), {
+        ...ObjectRemote.unanswered(),
+        backlinksStore: async (_scope, target) => {
+            asked.push(present(answered.get(target.id), "the asked card's title"));
+            const source = answered.get(target.id) === "Apples" ? bread : undefined;
+            const backlinks =
+                source === undefined
+                    ? []
+                    : [
+                          {
+                              source: {
+                                  reference: card.reference(SPACE_ID, source.id),
+                                  row: { id: source.id, title: source.title },
+                                  access: "read" as const,
+                              },
+                              via: { kind: "mention" as const, field: "title" },
+                          },
+                      ];
+
+            return { backlinks, total: backlinks.length, isComplete: true };
+        },
+    });
+    const settings = await openOfflineReplica(
+        CONTEXT.user,
+        { ...settingReplica, objects: {} },
+        simulation.environment("view"),
+    );
+    const apples = await client.card.create({ title: "Apples" }).predicted;
+    const bread = await client.card.create({ title: "Bread" }).predicted;
+    answered.set(apples.id, "Apples");
+    answered.set(bread.id, "Bread");
+
+    // show the backlinks of Apples
+    const [target, setTarget] = createSignal(card.reference(SPACE_ID, apples.id), {
+        ownedWrite: true,
+    });
+    const element = document.createElement("main");
+    onTestFinished(
+        renderView(
+            () => (
+                <Loading fallback={<span>waiting;</span>}>
+                    <Backlinked reference={target()} />
+                </Loading>
+            ),
+            element,
+            {
+                package: import.meta.destack.package,
+                actions: new ActionRegistry(),
+                theme: destackTheme,
+                sprite: new IconSprite(new IconLibrary([]), new IconSpriteDocument(document)),
+                mount: ViewMount.detached({
+                    context: CONTEXT,
+                    clients: () =>
+                        new Map<string, ObjectReplica>([
+                            [SPACE_ID, client],
+                            [CONTEXT.user.id, settings],
+                        ]),
+                    signal: new AbortController().signal,
+                    open: noSpace,
+                }),
+                localization: () => Localization.of(SOURCE_LOCALE, [], { timeZone: "UTC" }),
+                environment: tab,
+            },
+        ),
+    );
+    await changed(element, () => element.textContent === "Bread;1;", RENDER_MILLISECONDS);
+
+    // point at Bread, then at the same Bread again, which asks once more only for the move
+    setTarget(card.reference(SPACE_ID, bread.id));
+    await changed(element, () => element.textContent === ";0;", RENDER_MILLISECONDS);
+    setTarget(card.reference(SPACE_ID, bread.id));
+    await yieldToEventLoop();
+    expect(asked).toEqual(["Apples", "Bread"]);
+});
 
 test("open and close a space", async () => {
     // keep a card in a space the view's context does not open, and open it on request
