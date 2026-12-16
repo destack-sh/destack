@@ -24,7 +24,7 @@ import {
     WorkloadDescription,
 } from "@destack/package/manifest";
 import { WorkloadModule } from "@destack/object/workload";
-import { ACTION_KIND, ActionDescription, OBJECT_KIND } from "@destack/object";
+import { ACTION_KIND, ActionDescription, OBJECT_KIND, PACKAGE_KIND } from "@destack/object";
 import { OBJECTS_ENTRYPOINT } from "@destack/object/build";
 import { present } from "@destack/schema";
 import { DEFAULT_DISPLAY, ThemeDescription } from "@destack/theme";
@@ -383,6 +383,7 @@ export interface LocatedView extends DeclarationModule {
 
 /** Locate the views the package declares, refusing a server view. */
 export function locate(compilation: ViewPackage): LocatedView[] {
+    // collect each view the package declares
     const views: LocatedView[] = [];
     for (const declaration of compilation.declarations) {
         // select views this package declares
@@ -413,6 +414,27 @@ export function locate(compilation: ViewPackage): LocatedView[] {
             keys: ViewDeclaration.shape.keys.parse(description["keys"]),
             render,
         });
+    }
+
+    // read the views the package's declaration offers, any for a library such as ui's fixtures
+    const declared = compilation.declarations.find(
+        (each) =>
+            PACKAGE_KIND.is(each.kind, each.package.id) &&
+            each.symbol.package.id === compilation.package.id,
+    );
+    const offered =
+        declared === undefined
+            ? undefined
+            : PACKAGE_KIND.description.parse(declared.description).views;
+
+    // refuse a view the declaration does not offer, since only offered views get grants
+    const unoffered =
+        offered === undefined ? undefined : views.find((view) => !offered.includes(view.name));
+    if (unoffered !== undefined) {
+        throw ViewError.of(
+            "VIEW_INVALID",
+            `view '${unoffered.name}' is invalid: definePackage does not offer it`,
+        );
     }
 
     return views;

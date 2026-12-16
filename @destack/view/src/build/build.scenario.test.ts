@@ -173,8 +173,8 @@ test("bundle an app's image", async () => {
     const platform = await new Linker(store, "release").link("browser", builtins, []);
     const bundle = await new Linker(store, "release").link("browser", [image], [platform]);
 
-    // expect a source map for every chunk except facades
-    const facade = /^export\{\w+ as \w+\}from"\.\/[0-9a-f]{64}\.js";$/u;
+    // expect a source map for every chunk except facades, which only import and re-export chunks
+    const facade = /^(?:(?:export\{\w+ as \w+\}from|import)"\.\/[0-9a-f]{64}\.js";)+$/u;
     const unmapped = [...(await bundle.content()).chunks.values()].filter(
         (chunk) => chunk.map === undefined && !facade.test(chunk.code),
     );
