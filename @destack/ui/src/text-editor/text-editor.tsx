@@ -399,6 +399,8 @@ export function TextEditorContent(properties: TextEditorContentProperties): JSX.
     // undo and redo through the page, since browsers take these keys in fields
     //  else leave the key to the editor
     const press = (event: KeyboardEvent) => {
+        // read the selection before a key acts on it, since selectionchange may come later
+        follow();
         const keyboard = actions.keyboard();
         const history = [undo, redo].find((action) =>
             actions
