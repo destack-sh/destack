@@ -1,13 +1,13 @@
 import type { Authorizer } from "@destack/access/authorizer";
-import { Duration, Identifier, present } from "@destack/schema";
+import { canonicalize, Duration, Identifier, present } from "@destack/schema";
 import { type ObjectReference, Subject } from "@destack/sync";
-import { TABLE, Table, LogPosition } from "@destack/db";
+import { TABLE, Table, LogPosition, type Row } from "@destack/db";
 import type { MethodCall } from "../method/call.ts";
 import type { ObjectType } from "../object/object.ts";
 
 import type { TrackedDefinition } from "../trait/tracked.ts";
 
-/** The history of tracked objects: its required reads and the activities changes record. */
+/** The history of tracked objects: its required reads and the revisions changes record. */
 export const TrackedHistory = {
     /** List each tracked object whose activities nothing serves or whose reads lack history. */
     refusals(
@@ -21,11 +21,11 @@ export const TrackedHistory = {
                 return [];
             }
 
-            // refuse an object whose activity type nothing here serves
-            const { activity } = tracked;
-            if (!objects.some((served) => served.same(activity))) {
+            // refuse an object whose revision type nothing here serves
+            const { revision } = tracked;
+            if (!objects.some((served) => served.same(revision))) {
                 const error = new TypeError(
-                    `object '${recorder.name}' records history in '${activity.name}', which nothing here serves`,
+                    `object '${recorder.name}' records history in '${revision.name}', which nothing here serves`,
                 );
 
                 return [{ object: recorder, error }];
@@ -43,58 +43,99 @@ export const TrackedHistory = {
         });
     },
 
-    /** Record a served change of some fields in the caller's current or a new activity. */
+    /** Record a served change of some fields in the caller's current or a new revision. */
     async record(
         options: TrackedDefinition,
         context: MethodCall,
-        parent: ObjectReference,
-        changed: readonly string[],
-        from: LogPosition,
-        isCreated: boolean,
+        change: {
+            readonly object: ObjectType;
+            readonly parent: ObjectReference;
+            readonly before: Row | undefined;
+            readonly after: Row;
+            readonly changed: readonly string[];
+            readonly from: LogPosition;
+        },
     ): Promise<void> {
-        // find the caller's latest activity on the object, none on a created one
-        const table = options.activity.table;
+        // read each changed field's values as JSON, the text fields apart, skipping a field left as it was
+        const { object, parent, changed } = change;
+        const encode = (row: Row | undefined) =>
+            row === undefined ? {} : object.table[TABLE].encodeRecord(row);
+        const before = encode(change.before);
+        const after = encode(change.after);
+        const texts = changed.filter((name) => object.text.includes(name));
+        const values = changed
+            .filter((name) => !texts.includes(name))
+            .map(
+                (name) =>
+                    [name, { before: before[name] ?? null, after: after[name] ?? null }] as const,
+            )
+            .filter(([, value]) => canonicalize(value.before) !== canonicalize(value.after));
+
+        // find the caller's latest revision on the object, none on a created one
+        const table = options.revision.table;
         const caller = Subject.object(
             present(context.caller.subject, "the author of a tracked change"),
         );
-        const latest = isCreated
-            ? undefined
-            : await TrackedHistory.latestActivity(context, options, { parent, caller });
+        const actors = [...context.caller.actors];
+        const latest =
+            change.before === undefined
+                ? undefined
+                : await TrackedHistory.latestRevision(context, options, { parent, caller });
 
-        // continue the activity within the session window
+        // read whether the change continues it: within the session window, by the same actors
         const session = Duration.milliseconds(options.session ?? SESSION);
-        if (latest !== undefined && latest.endedAt >= context.now - session) {
-            const fields = [...new Set([...latest.fields, ...changed])];
-            const methods = [...new Set([...latest.methods, context.name])];
+        const isContinued =
+            latest !== undefined &&
+            latest.endedAt >= context.now - session &&
+            canonicalize(latest.actors) === canonicalize(actors);
+
+        // continue the revision, keeping each field's first value before and dropping one changed back
+        if (latest !== undefined && isContinued) {
+            const upgraded = object.upgradeRevision(latest);
+            const continued = values.map(([name, value]) => {
+                const first = upgraded.fields[name] ?? value;
+
+                return [name, { before: first.before, after: value.after }] as const;
+            });
+            const merged = { ...upgraded.fields, ...Object.fromEntries(continued) };
+            const fields = Object.fromEntries(
+                Object.entries(merged).filter(
+                    ([, value]) => canonicalize(value.before) !== canonicalize(value.after),
+                ),
+            );
             await context.write({
                 table,
                 before: latest,
                 after: {
                     ...latest,
                     endedAt: context.now,
+                    edition: object.edition,
                     fields,
-                    methods,
+                    texts: [...new Set([...upgraded.texts, ...texts])],
                     changes: latest.changes + 1,
                     revision: latest.revision + 1,
                     updatedAt: context.now,
                 },
             });
         }
-        // start an activity from the position before the change
+        // start a revision from the position before the change
         else {
             await context.write({
                 table,
                 before: null,
                 after: Table.complete(table, {
-                    id: Identifier.create("activity", context.execution.store.environment),
+                    id: Identifier.create("revision", context.execution.store.environment),
                     scope: context.scope,
                     parent,
                     caller,
+                    actors,
+                    kind: change.before === undefined ? "create" : "update",
                     startedAt: context.now,
                     endedAt: context.now,
-                    from,
-                    fields: [...changed],
-                    methods: [context.name],
+                    from: change.from,
+                    edition: object.edition,
+                    fields: Object.fromEntries(values),
+                    texts,
                     changes: 1,
                     createdAt: context.now,
                     updatedAt: context.now,
@@ -165,15 +206,15 @@ export const TrackedHistory = {
         return undefined;
     },
 
-    /** Read a caller's latest activity on a call's object, absent before its first. */
-    async latestActivity(
+    /** Read a caller's latest revision on a call's object, absent before its first. */
+    async latestRevision(
         context: MethodCall,
         options: TrackedDefinition,
-        activity: { readonly parent: ObjectReference; readonly caller: ObjectReference },
+        revision: { readonly parent: ObjectReference; readonly caller: ObjectReference },
     ) {
-        // read the newest activity of the caller on the object
-        const [latest] = await context.transaction.read(options.activity.table).findMany({
-            where: activity,
+        // read the newest revision of the caller on the object
+        const [latest] = await context.transaction.read(options.revision.table).findMany({
+            where: revision,
             orderBy: { endedAt: "desc" },
             limit: 1,
         });
@@ -182,5 +223,5 @@ export const TrackedHistory = {
     },
 };
 
-/** How long a caller's changes continue one activity after their last. */
+/** How long a caller's changes continue one revision after their last. */
 const SESSION: Duration = { minutes: 10 };

@@ -1,0 +1,63 @@
+import { Subject } from "@destack/sync";
+import { schema } from "@destack/schema";
+import { argument, plural, t } from "@destack/locale";
+import { through } from "@destack/access";
+import type { RecordImage } from "@destack/db";
+import { field } from "../field/field.ts";
+import type { ObjectTable } from "../object/table.ts";
+import { defineObject, type ObjectScope } from "../object/object.ts";
+import { FieldRevision, REVISION_KINDS } from "./line.ts";
+import { nested } from "../trait/index.ts";
+
+/** The fields of a revision: one writer's session of changes to an object. */
+const revisionFields = {
+    /** Who the changes are for. */
+    caller: field.subject().caller(),
+    /** The principals acting for the caller in order, the last writing the changes. */
+    actors: field.json(schema.array(Subject)),
+    /** What the session did to the object. */
+    kind: field.enum(REVISION_KINDS),
+    /** When the session's first change committed, in UTC epoch milliseconds. */
+    startedAt: field.time(),
+    /** When its latest change committed, in UTC epoch milliseconds. */
+    endedAt: field.time(),
+    /** The log position before the session. */
+    from: field.position(),
+    /** The edition of the object's fields its values are in, which later conversions upgrade. */
+    edition: field.integer(),
+    /** Each field the session changed, with its first value before and latest value after. */
+    fields: field.json(schema.record(schema.string(), FieldRevision)),
+    /** The text fields the session edited, whose values stay in their text history. */
+    texts: field.json(schema.array(schema.string())),
+    /** How many changes the session folds. */
+    changes: field.integer(),
+};
+
+/** The table of revisions, nested under the objects whose changes they record. */
+export type RevisionTable = ObjectTable<
+    "revision",
+    ObjectScope,
+    typeof revisionFields,
+    { readonly nested: { readonly in: "any"; readonly add: "revision" } }
+>;
+
+/** The revisions of a scope, one per writer's session of changes to an object. */
+export const revision = defineObject({
+    name: "revision",
+    plural: "revisions",
+    title: t`${plural(argument("count"), { one: "revision", other: "revisions" })}`,
+    fields: revisionFields,
+    constraints: {
+        session: {
+            kind: "index",
+            on: ["parent", "caller", "endedAt"],
+        },
+    },
+    access: {
+        permissions: { read: through("parent", "read") },
+    },
+    traits: [nested({ in: "any", add: "revision" })],
+});
+
+/** One writer's session of changes to an object. */
+export type Revision = RecordImage<RevisionTable>;

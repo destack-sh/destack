@@ -2,11 +2,11 @@ import { testSimulation, testEvents, serversOf, testBlobs } from "../test/index.
 import { Scope, Subject } from "@destack/sync";
 import { expect, onTestFinished, refusal, test } from "@destack/test";
 import { principal, relation, through, union } from "@destack/access";
-import { defineDatabase, type LogPosition } from "@destack/db";
+import { defineDatabase, Expression, type LogPosition } from "@destack/db";
 import { TestDatabase } from "@destack/db/test";
 import { present, schema, type Identifier } from "@destack/schema";
 import {
-    activity,
+    revision,
     type CallableName,
     checkpoint,
     defineObject,
@@ -42,8 +42,8 @@ const page = defineObject(
         scope: space,
         fields: {
             owner: field.reference(principal.user).caller(),
-            title: field.string(),
-            body: field.string(),
+            title: field.string().labeled(t.context("label")`title`),
+            body: field.string().labeled(t.context("label")`body`),
         },
         attachments: [checkpoint.attach({ by: "write" })],
         access: {
@@ -54,7 +54,7 @@ const page = defineObject(
                 manage: relation("owner"),
             },
         },
-        traits: [shareable({ by: "manage" }), tracked({ by: "write", activity })],
+        traits: [shareable({ by: "manage" }), tracked({ by: "write", revision })],
     },
     (method) => ({
         create: method.create(),
@@ -82,7 +82,7 @@ const document = defineObject(
                 manage: relation("owner"),
             },
         },
-        traits: [shareable({ by: "manage" }), tracked({ by: "write", activity })],
+        traits: [shareable({ by: "manage" }), tracked({ by: "write", revision })],
     },
     (method) => ({
         create: method.create(),
@@ -90,7 +90,7 @@ const document = defineObject(
     }),
 );
 
-test("group and revert activities", async () => {
+test("group and revert revisions", async () => {
     const { storage, call, as, at } = await servePages();
 
     // write a page as alice, twice within one session
@@ -115,12 +115,13 @@ test("group and revert activities", async () => {
     await at(30 * MINUTE);
     await call(page, "update", { id: created.id, body: "final" });
 
-    // list one activity per session, with the fields each changed
-    const activities = await call(activity, "list", {});
-    const sessions = activities.items.toSorted((left, right) => left.startedAt - right.startedAt);
+    // list one revision per session, with each field's first value before and latest after
+    const listed = await call(revision, "list", {});
+    const sessions = listed.items.toSorted((left, right) => left.startedAt - right.startedAt);
     expect(
         sessions.map((session) => ({
             caller: session.caller,
+            kind: session.kind,
             startedAt: session.startedAt,
             endedAt: session.endedAt,
             fields: session.fields,
@@ -129,23 +130,30 @@ test("group and revert activities", async () => {
     ).toEqual([
         {
             caller: principal.user.reference("universe", users.alice),
+            kind: "create",
             startedAt: 0,
             endedAt: 1 * MINUTE,
-            fields: ["owner", "title", "body"],
+            fields: {
+                owner: { before: null, after: principal.user.reference("universe", users.alice) },
+                title: { before: null, after: "Plan" },
+                body: { before: null, after: "outline" },
+            },
             changes: 3,
         },
         {
             caller: principal.user.reference("universe", users.bob),
+            kind: "update",
             startedAt: 2 * MINUTE,
             endedAt: 2 * MINUTE,
-            fields: ["title"],
+            fields: { title: { before: "Plan", after: "Roadmap" } },
             changes: 1,
         },
         {
             caller: principal.user.reference("universe", users.alice),
+            kind: "update",
             startedAt: 30 * MINUTE,
             endedAt: 30 * MINUTE,
-            fields: ["body"],
+            fields: { body: { before: "outline", after: "final" } },
             changes: 1,
         },
     ]);
@@ -171,11 +179,11 @@ test("group and revert activities", async () => {
     ]);
 
     // list the pages at a position as each caller could read them then and now
-    const listed = async (position: LogPosition) =>
+    const titles = async (position: LogPosition) =>
         (await call(page, "list", { at: position })).items.map((item) => item.title);
-    const aliceListed = await listed(beforeGrant);
+    const aliceListed = await titles(beforeGrant);
     as(users.bob);
-    const bobListed = await listed(beforeGrant);
+    const bobListed = await titles(beforeGrant);
     expect([aliceListed, bobListed]).toEqual([["Plan"], []]);
 
     // find nothing for bob before he was granted the page, nor for carol ever
@@ -204,12 +212,87 @@ test("group and revert activities", async () => {
     await call(page, "revert", { id: created.id, at: second.from });
     const reverted = await call(page, "get", { id: created.id });
     expect([reverted.title, reverted.body]).toEqual(["Plan", "outline"]);
-    const latest = await call(activity, "list", {});
+    // fold the revert into alice's session, dropping the body it changed back
+    const latest = await call(revision, "list", {});
     expect(
         latest.items
             .filter((item) => item.endedAt === 30 * MINUTE)
             .map(({ changes, fields }) => ({ changes, fields })),
-    ).toEqual([{ changes: 2, fields: ["body", "title"] }]);
+    ).toEqual([{ changes: 2, fields: { title: { before: "Roadmap", after: "Plan" } } }]);
+});
+
+test("write each revision as lines of its labeled fields", async () => {
+    // create a page, then change its fields and share it in later sessions
+    const { call, at } = await servePages();
+    const created = await call(page, "create", { title: "Plan", body: "draft" });
+    await at(30 * MINUTE);
+    await call(page, "update", { id: created.id, title: "Roadmap", body: "" });
+    await at(60 * MINUTE);
+    await call(page, "grant", {
+        id: created.id,
+        relation: "editor",
+        subject: principal.user.reference("universe", users.bob),
+    });
+
+    // write a creation as its event, each labeled field as a line, and a share as an edit
+    const listed = await call(revision, "list", {});
+    const lines = listed.items
+        .toSorted((left, right) => left.startedAt - right.startedAt)
+        .map((each) =>
+            page.lines(each).map((line) =>
+                "field" in line
+                    ? {
+                          kind: line.kind,
+                          field: line.field,
+                          ...("before" in line ? { before: line.before, after: line.after } : {}),
+                      }
+                    : { kind: line.kind },
+            ),
+        );
+    expect(lines).toEqual([
+        [{ kind: "create" }],
+        [
+            { kind: "changed", field: "title", before: "Plan", after: "Roadmap" },
+            { kind: "changed", field: "body", before: "draft", after: "" },
+        ],
+        [{ kind: "update" }],
+    ]);
+});
+
+test("read an earlier edition's revision in the type's edition", () => {
+    // rename the page's title to name and its body to text, and drop its summary
+    const note = defineObject({
+        name: "note",
+        plural: "notes",
+        title: t`${plural(argument("count"), { one: "note", other: "notes" })}`,
+        scope: space,
+        convert: { 2: { name: Expression.column("title"), content: Expression.column("body") } },
+        fields: {
+            name: field.string().labeled(t.context("label")`name`),
+            content: field.text(),
+        },
+        access: { permissions: { read: through("scope", "read") } },
+    });
+
+    // read the first edition's fields and edited texts under their new names
+    const upgraded = note.upgradeRevision({
+        edition: 1,
+        fields: {
+            title: { before: "Plan", after: "Roadmap" },
+            summary: { before: "short", after: "long" },
+        },
+        texts: ["body"],
+    });
+    expect({ edition: note.edition, ...upgraded }).toEqual({
+        edition: 2,
+        fields: { name: { before: "Plan", after: "Roadmap" } },
+        texts: ["content"],
+    });
+
+    // refuse a revision of a later edition than the type's
+    expect(() => note.upgradeRevision({ edition: 3, fields: {}, texts: [] })).toThrow(
+        "edition '3' is invalid: a revision has it, but 'note' is at edition '2'",
+    );
 });
 
 test("refuse untracked history", async () => {
@@ -236,7 +319,7 @@ test("refuse untracked history", async () => {
         access: {
             permissions: { read: through("parent", "read") },
         },
-        traits: [nested({ in: folder, add: "read" }), tracked({ by: "read", activity })],
+        traits: [nested({ in: folder, add: "read" }), tracked({ by: "read", revision })],
     });
 
     // refuse the sheet's history, which the folder's lost changes decided
@@ -249,7 +332,7 @@ test("refuse untracked history", async () => {
     );
     onTestFinished(() => storage.close());
     const events = await testEvents(storage.database, world);
-    const servers = serversOf([activity, folder, sheet]);
+    const servers = serversOf([revision, folder, sheet]);
     expect(
         () =>
             new ObjectStore({
@@ -259,7 +342,7 @@ test("refuse untracked history", async () => {
                 servers,
                 callKey: testCallKey,
                 events,
-                origin: { package: activity.package },
+                origin: { package: revision.package },
             }),
     ).toThrow(
         new TypeError(
@@ -268,7 +351,7 @@ test("refuse untracked history", async () => {
     );
 
     // serve the same package as an installation
-    const installation = await testServerContext(activity.package, spaceId, world);
+    const installation = await testServerContext(revision.package, spaceId, world);
     const store = new ObjectStore({
         chain: async () => undefined,
         environment: world,
@@ -279,12 +362,12 @@ test("refuse untracked history", async () => {
             server: installation,
         })),
         blobs: testBlobs(storage.database, world),
-        origin: { package: activity.package },
+        origin: { package: revision.package },
     });
 
     // leave the installation out, serving none of its types, with why
     expect({
-        served: [activity, folder, sheet].map((type) =>
+        served: [revision, folder, sheet].map((type) =>
             store.objects.some((each) => each.same(type)),
         ),
         refused: store.refused,
@@ -301,8 +384,8 @@ test("refuse untracked history", async () => {
     });
 });
 
-test("refuse unserved activity types", async () => {
-    // record a memo's history in the activity type
+test("refuse unserved revision types", async () => {
+    // record a memo's history in the revision type
     const world = testSimulation().environment("test");
     const memo = defineObject({
         name: "memo",
@@ -313,10 +396,10 @@ test("refuse unserved activity types", async () => {
         access: {
             permissions: { read: relation("owner") },
         },
-        traits: [tracked({ by: "read", activity })],
+        traits: [tracked({ by: "read", revision })],
     });
 
-    // serve the memos as an installation beside nothing serving the activity type
+    // serve the memos as an installation beside nothing serving the revision type
     const storage = await TestDatabase.create(
         defineDatabase({
             name: "main",
@@ -349,7 +432,7 @@ test("refuse unserved activity types", async () => {
             {
                 installation: installation.installation,
                 error: new TypeError(
-                    "object 'memo' records history in 'activity', which nothing here serves",
+                    "object 'memo' records history in 'revision', which nothing here serves",
                 ),
             },
         ],
@@ -379,7 +462,7 @@ test("serve relationship-decided history", async () => {
         access: {
             permissions: { read: through("parent", "read") },
         },
-        traits: [nested({ in: shelf, add: "read" }), tracked({ by: "read", activity })],
+        traits: [nested({ in: shelf, add: "read" }), tracked({ by: "read", revision })],
     });
 
     // serve the sheet's history, as the shelf's relationships keep theirs
@@ -395,10 +478,10 @@ test("serve relationship-decided history", async () => {
         chain: async () => undefined,
         environment: world,
         principal: spacePrincipal(spaceId),
-        servers: serversOf([activity, shelf, sheet]),
+        servers: serversOf([revision, shelf, sheet]),
         callKey: testCallKey,
         events: await testEvents(storage.database, world),
-        origin: { package: activity.package },
+        origin: { package: revision.package },
     });
     expect(store.objects.some((type) => type.same(sheet))).toBe(true);
 });
@@ -409,8 +492,8 @@ async function servePages() {
     const simulation = testSimulation({ start: 0 });
     const world = simulation.environment("test");
 
-    // store the pages, their activities and checkpoints, and requests in one database
-    const objects = [activity, checkpoint, page, document, textChunk];
+    // store the pages, their revisions and checkpoints, and requests in one database
+    const objects = [revision, checkpoint, page, document, textChunk];
     const storage = await TestDatabase.create(
         defineDatabase({
             name: "main",
@@ -440,7 +523,7 @@ async function servePages() {
         callKey: testCallKey,
         events: await testEvents(storage.database, world),
         origin: {
-            package: activity.package,
+            package: revision.package,
         },
         environment: world,
     });
@@ -483,21 +566,21 @@ test("record a body edit as a change of its document", async () => {
         edits: [{ insert: "Ship it", run: "ada", start: 0 }],
     });
 
-    // advance the document's revision and time, and record the body in the edit's activity
+    // advance the document's revision and time, and record the body in the edit's revision
     const edited = await call(document, "get", { id: created.id });
-    const activities = await call(activity, "list", {});
+    const revisions = await call(revision, "list", {});
     expect({
         revision: edited.revision,
         updatedAt: edited.updatedAt,
-        sessions: activities.items
+        sessions: revisions.items
             .toSorted((left, right) => left.startedAt - right.startedAt)
-            .map(({ fields, changes }) => ({ fields, changes })),
+            .map(({ fields, texts, changes }) => ({ fields: Object.keys(fields), texts, changes })),
     }).toEqual({
         revision: 2,
         updatedAt: 30 * MINUTE,
         sessions: [
-            { fields: ["owner", "title"], changes: 1 },
-            { fields: ["body"], changes: 1 },
+            { fields: ["owner", "title"], texts: [], changes: 1 },
+            { fields: [], texts: ["body"], changes: 1 },
         ],
     });
 });
@@ -524,7 +607,7 @@ test("read, revert and undo a document's title and body", async () => {
     });
 
     // read both as of the later session's start
-    const sessions = (await call(activity, "list", {})).items.toSorted(
+    const sessions = (await call(revision, "list", {})).items.toSorted(
         (left, right) => left.startedAt - right.startedAt,
     );
     const later = present(sessions[1], "the later session");

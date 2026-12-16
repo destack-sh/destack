@@ -1,3 +1,5 @@
+import { REVISION_MESSAGES, type RevisionLine, type RevisionKind } from "../history/line.ts";
+import type { Revision } from "../history/revision.ts";
 import type { IconName } from "@destack/icon/name";
 import { argument, type Localization, type Message, plural, t } from "@destack/locale";
 import { ObjectAppearance } from "../presentation/appearance.ts";
@@ -633,7 +635,7 @@ export interface ObjectTraits<Permissions extends string = string> {
     readonly verifiable?: VerifiableDefinition<Permissions>;
     /** Holders of the permission fence the objects' scope while it moves, and lift the fence. */
     readonly fencing?: TraitPermission<Permissions>;
-    /** Every change stays in the log, grouped into activities. */
+    /** Every change stays in the log, grouped into revisions. */
     readonly tracked?: TrackedDefinition<Permissions>;
     /** Whether the audit also records reads. */
     readonly audited?: { readonly reads: true };
@@ -2194,6 +2196,125 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
             this.attachments.find(({ object }) => object.plural === name)?.label ??
             RECORD_TIMES.find((input) => input.name === name)?.label
         );
+    }
+
+    /** The edition of the type's fields: one more with each conversion its author adds. */
+    get edition(): number {
+        return Edition.of(this.definition.convert ?? {});
+    }
+
+    /** Convert a revision's fields to the type's edition, dropping those it no longer declares. */
+    upgradeRevision(
+        session: Pick<Revision, "edition" | "fields" | "texts">,
+    ): Pick<Revision, "fields" | "texts"> {
+        // refuse a revision of a later edition
+        const convert = this.definition.convert ?? {};
+        const served = this.edition;
+        if (session.edition > served) {
+            throw ObjectError.of(
+                "RELEASE_INVALID",
+                `edition '${session.edition}' is invalid: a revision has it, but '${this.name}' is at edition '${served}'`,
+            );
+        }
+
+        // take a revision of this edition as it is
+        const steps = Edition.between(convert, session.edition, served);
+        if (steps.length === 0) {
+            return { fields: session.fields, texts: session.texts };
+        }
+
+        // convert the values before and after, keeping each declared field still changed
+        const side = (key: "before" | "after") =>
+            Expression.upgrade(
+                convert,
+                Object.fromEntries(
+                    Object.entries(session.fields).map(([name, value]) => [name, value[key]]),
+                ),
+                session.edition,
+                served,
+            );
+        const before = side("before");
+        const after = side("after");
+        const fields = Object.fromEntries(
+            Object.keys(this.fields).flatMap((name) => {
+                const value = { before: before[name] ?? null, after: after[name] ?? null };
+                const isChanged =
+                    (name in before || name in after) &&
+                    canonicalize(value.before) !== canonicalize(value.after);
+
+                return isChanged ? [[name, value]] : [];
+            }),
+        );
+
+        // follow each edited text into the fields later editions compute from it
+        const edited = new Set(session.texts);
+        for (const [, assignments] of steps) {
+            for (const [name, expression] of Object.entries(assignments)) {
+                if ([...Expression.columns(expression)].some((column) => edited.has(column))) {
+                    edited.add(name);
+                }
+            }
+        }
+        const texts = this.text.filter((name) => edited.has(name));
+
+        return { fields, texts };
+    }
+
+    /** Write a revision as lines: its creation, else each labeled field it changed. */
+    lines(
+        session: Pick<Revision, "kind" | "edition" | "fields" | "texts">,
+    ): [RevisionLine, ...RevisionLine[]] {
+        // write a creation as the object's event
+        const objects = this.amount(1);
+        const event = (kind: RevisionKind) => ({
+            kind,
+            message: {
+                ...present(KIND_MESSAGES[kind], `the ${kind} messages`).event,
+                values: { objects },
+            },
+        });
+        if (session.kind === "create") {
+            return [event(session.kind)];
+        }
+
+        // read the revision in the type's edition
+        const upgraded = this.upgradeRevision(session);
+
+        // write each labeled field it changed in the type's order, the field's label in the message
+        const labeled = (message: Message, name: string) => {
+            const label = this.label(name);
+
+            return label === undefined
+                ? undefined
+                : { ...message, values: { ...message.values, field: label } };
+        };
+        const changed = Object.keys(this.fields).flatMap((name) => {
+            // skip a field the revision left as it was
+            const value = upgraded.fields[name];
+            if (value === undefined) {
+                return [];
+            }
+            const { before, after } = value;
+            const kind =
+                before === null
+                    ? ("set" as const)
+                    : after === null
+                      ? ("cleared" as const)
+                      : ("changed" as const);
+            const message = labeled(REVISION_MESSAGES[kind], name);
+
+            return message === undefined ? [] : [{ kind, message, field: name, before, after }];
+        });
+        const edited = upgraded.texts.flatMap((name) => {
+            const message = labeled(REVISION_MESSAGES.edited, name);
+
+            return message === undefined ? [] : [{ kind: "edited" as const, message, field: name }];
+        });
+
+        // write an update of unlabeled fields alone as an edit of the object
+        const [head, ...tail]: RevisionLine[] = [...changed, ...edited];
+
+        return head === undefined ? [event("update")] : [head, ...tail];
     }
 
     /** Check whether a column is a time every record stores, such as `createdAt`. */
@@ -4577,7 +4698,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         };
     }
 
-    /** Declare a definition as a type keeps it: identity and lists present, activity attached. */
+    /** Declare a definition as a type keeps it: identity and lists present, revision attached. */
     static #declared(
         definition: ObjectDefinition & { readonly source: ObjectDefinition },
     ): ObjectDeclared {
@@ -4600,7 +4721,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
                 ...(definition.attachments ?? []),
                 ...(definition.tracked === undefined
                     ? []
-                    : [definition.tracked.activity.attach({ by: definition.tracked.by })]),
+                    : [definition.tracked.revision.attach({ by: definition.tracked.by })]),
             ]),
             indexes: definition.indexes ?? {},
         };

@@ -5852,8 +5852,15 @@ export class ObjectStore {
             return;
         }
 
+        // read the row before the call: none for a created one, the row itself where the call left it
+        const before: Row | undefined =
+            written === undefined
+                ? after
+                : written.before === null
+                  ? undefined
+                  : object.table[TABLE].record(written.before);
+
         // list the fields the call changed: its row's and its texts'
-        const before: Row | undefined = context.target;
         const reference = object.reference(context.scope, id);
         const fields =
             textChanges.length === 0
@@ -5881,8 +5888,14 @@ export class ObjectStore {
         // record the change in the object's history
         if (history !== undefined) {
             const recorded = present(from, "the log position before a tracked call");
-            const isCreated = written?.before === null;
-            await TrackedHistory.record(history, context, reference, fields, recorded, isCreated);
+            await TrackedHistory.record(history, context, {
+                object,
+                parent: reference,
+                before,
+                after,
+                changed: fields,
+                from: recorded,
+            });
         }
     }
 

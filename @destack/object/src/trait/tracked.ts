@@ -2,7 +2,7 @@ import type { Permission } from "@destack/access";
 import { Duration, present, schema } from "@destack/schema";
 import { TABLE, type Row, Table, LogPosition } from "@destack/db";
 import type { Snapshot } from "@destack/db/database";
-import type { ActivityTable } from "../history/activity.ts";
+import type { RevisionTable } from "../history/revision.ts";
 import { defineMethod, type Method } from "../method/method.ts";
 import type { MethodCall } from "../method/call.ts";
 import { Step } from "../method/step.ts";
@@ -18,9 +18,9 @@ import { TextEdit } from "../sequence/index.ts";
 export interface TrackedDefinition<
     Permissions extends string = string,
 > extends TraitPermission<Permissions> {
-    /** The activity type the history groups changes into, attached by the tracked permission. */
-    readonly activity: ObjectOf<{ table: ActivityTable }>;
-    /** How long one activity continues after its last change, 10 minutes by default. */
+    /** The revision type the history groups changes into, attached by the tracked permission. */
+    readonly revision: ObjectOf<{ table: RevisionTable }>;
+    /** How long one revision continues after its last change, 10 minutes by default. */
     readonly session?: Duration;
 }
 
@@ -55,7 +55,7 @@ export type Reversion = schema.Infer<typeof Reversion>;
 /** The input field with the log position an object is read or reverted at. */
 type PositionField = { readonly at: typeof LogPosition };
 
-/** Objects recording their history, grouped into activities. */
+/** Objects recording their history, grouped into revisions. */
 const trackedTrait: TraitBehavior<TrackedDefinition> = {
     key: "tracked",
     storages: ["durable"],
@@ -71,7 +71,7 @@ const trackedTrait: TraitBehavior<TrackedDefinition> = {
     },
 };
 
-/** Record objects' history, grouped into activities. */
+/** Record objects' history, grouped into revisions. */
 export const tracked = callableTrait("tracked", trackedTrait);
 
 /** The history of tracked objects: reverting them and reading them as of a position. */

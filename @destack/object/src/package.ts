@@ -9,7 +9,7 @@ import { textChunkTable, textNodeTable } from "./text/table.ts";
 import { searchDocumentTable } from "./search/table.ts";
 import { counter } from "./trait/numbered.ts";
 import { formerKey } from "./object/former.ts";
-import { activity } from "./history/activity.ts";
+import { revision } from "./history/revision.ts";
 import { objectView } from "./presentation/stored.ts";
 import { textChunk, textNode } from "./text/object.ts";
 import { link } from "./link/link.ts";
@@ -37,7 +37,7 @@ export default definePackage({
         branchChange,
         approval,
         grantRequest,
-        activity,
+        revision,
         objectView,
         tag,
         tagging,

@@ -373,7 +373,7 @@ export const task = defineObject({
 | `trashable`    | deletes objects to a restorable trash                       | `trashable({ within: { days: 30 }, by: "delete" })`            |
 | `archivable`   | archives objects out of lists until they are unarchived     | `archivable({ by: "manage" })`                                 |
 | `expiring`     | removes objects once a window passes                        | `expiring([{ after: { days: 7 }, from: "expiresAt" }])`        |
-| `tracked`      | records the history of objects as activities                | `tracked({ activity, by: "update" })`                          |
+| `tracked`      | records the history of objects as revisions                 | `tracked({ revision, by: "update" })`                          |
 | `controlled`   | reconciles records, one condition per controller            | `controlled({ conditions: ["place"], finalizers: ["place"] })` |
 | `bindable`     | lets installations and machines bind to objects             | `bindable({ by: "manage" })`                                   |
 | `suspendable`  | lets people suspend objects                                 | `suspendable({ by: "manage", read: "act" })`                   |

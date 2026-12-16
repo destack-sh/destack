@@ -239,6 +239,11 @@
             "locations": ["src/trait/orderable.ts"],
             "translation": "posizione"
         },
+        "1lnnpfvhgesfz": {
+            "source": "cleared {$field}",
+            "locations": ["src/history/line.ts"],
+            "translation": "ha svuotato {$field}"
+        },
         "1lrinp1z6qikl": {
             "source": "template",
             "context": "label",
@@ -256,6 +261,11 @@
             "context": "option",
             "locations": ["src/link/link.ts"],
             "translation": "Comprende"
+        },
+        "1n4m1i2794fwu": {
+            "source": "set {$field} to {$after}",
+            "locations": ["src/history/line.ts"],
+            "translation": "ha impostato {$field} su {$after}"
         },
         "1nfig4xu8m3v": {
             "source": "Revert",
@@ -494,6 +504,21 @@
             "source": "granted access to {$objects}",
             "locations": ["src/method/message.ts"],
             "translation": "ha concesso l'accesso a {$objects}"
+        },
+        "25ocl9gnmzcs8": {
+            "source": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{revision}}",
+                "* {{revisions}}"
+            ],
+            "locations": ["src/history/revision.ts"],
+            "translation": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{revisione}}",
+                "* {{revisioni}}"
+            ]
         },
         "25qn9l4pa1rnf": {
             "source": "State of {$objects} changed",
@@ -944,16 +969,6 @@
             "locations": ["src/filter/comparison.ts"],
             "translation": "è prima di"
         },
-        "3ct4yxze7is3r": {
-            "source": [
-                ".input {$count :number}",
-                ".match $count",
-                "one {{activity}}",
-                "* {{activities}}"
-            ],
-            "locations": ["src/history/activity.ts"],
-            "translation": ".input {$count :number} .match $count one {{attività}} * {{attività}}"
-        },
         "3dffpepdb8b7t": {
             "source": "moved {$objects} to trash",
             "locations": ["src/method/message.ts"],
@@ -1094,6 +1109,11 @@
             "locations": ["src/filter/comparison.ts"],
             "translation": "negli ultimi 30 giorni"
         },
+        "3q0dsv9p2o262": {
+            "source": "edited {$field}",
+            "locations": ["src/history/line.ts"],
+            "translation": "ha modificato {$field}"
+        },
         "3r6x8dabawnn3": {
             "source": "does not contain",
             "locations": ["src/filter/comparison.ts"],
@@ -1164,6 +1184,11 @@
             "source": "{$objects} moved to trash",
             "locations": ["src/method/message.ts"],
             "translation": "Spostato nel cestino: {$objects}"
+        },
+        "8dv9i5o1bs87": {
+            "source": "changed {$field} from {$before} to {$after}",
+            "locations": ["src/history/line.ts"],
+            "translation": "ha cambiato {$field} da {$before} a {$after}"
         },
         "913nfw92dmkt": {
             "source": "Declare",
