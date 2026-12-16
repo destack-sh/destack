@@ -41,7 +41,7 @@ const task = defineObject(
                         archive: { from: ["done"], to: "archived", permission: "write" },
                     },
                 })
-                .labeled(t`Status`),
+                .labeled(t`status`),
         },
         access: {
             permissions: {
@@ -76,7 +76,7 @@ test("complete by labeled transition", async () => {
     await tasks.task.complete({ id: created.id });
     const done = await tasks.task.findFirst({ where: { id: created.id } });
 
-    expect([task.fields.status.label, done?.status]).toEqual([t`Status`, "done"]);
+    expect([task.fields.status.label, done?.status]).toEqual([t`status`, "done"]);
 });
 
 test("stamp the time a state changes", async () => {

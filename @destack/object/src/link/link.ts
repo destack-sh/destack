@@ -33,12 +33,12 @@ export const link = defineObject(
                     broader: { title: linkKinds.broader.title },
                     replaces: { title: linkKinds.replaces.title },
                 })
-                .labeled(t.context("label")`Kind`),
+                .labeled(t.context("label")`kind`),
             /** The object it links to, which reads the links to it as its backlinks. */
             target: field
                 .reference()
                 .inverse("backlinks")
-                .labeled(t.context("label")`Target`),
+                .labeled(t.context("label")`target`),
         },
         constraints: {
             once: {

@@ -26,7 +26,7 @@ const task = defineObject(
         title: t`${plural(argument("count"), { one: "task", other: "tasks" })}`,
         scope: [principal.space],
         fields: { title: field.string(schema.string().min(1)) },
-        attachments: [tagging.attach({ by: "write", label: t.context("label")`Tags` })],
+        attachments: [tagging.attach({ by: "write", label: t.context("label")`tags` })],
         traits: [shareable({})],
     },
     (method) => ({ create: method.create() }),
@@ -40,7 +40,7 @@ const note = defineObject(
         title: t`${plural(argument("count"), { one: "note", other: "notes" })}`,
         scope: [principal.space],
         fields: { title: field.string(schema.string().min(1)) },
-        attachments: [tagging.attach({ by: "write", label: t.context("label")`Tags` })],
+        attachments: [tagging.attach({ by: "write", label: t.context("label")`tags` })],
         traits: [shareable({})],
     },
     (method) => ({ create: method.create() }),
@@ -240,7 +240,7 @@ test("build the action adding tags", () => {
             access: {
                 permissions: { read: through("scope", "read"), write: through("scope", "write") },
             },
-            attachments: [tagging.attach({ by: "write", label: t.context("label")`Tags` })],
+            attachments: [tagging.attach({ by: "write", label: t.context("label")`tags` })],
         },
         (method) => ({ create: method.create() }),
     );

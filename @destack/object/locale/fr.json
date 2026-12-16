@@ -30,12 +30,6 @@
             "locations": ["src/access/proof.ts"],
             "translation": ".input {$count :number} .match $count one {{preuve}} * {{preuves}}"
         },
-        "1312xg7tfpegm": {
-            "source": "Updated",
-            "context": "label",
-            "locations": ["src/object/object.ts"],
-            "translation": "Mis à jour"
-        },
         "133esmfmecbsm": {
             "source": "Build a text of about a million characters, take a snapshot, make two hundred edits, then restore it back and forth and read the changes as suggestions.",
             "locations": ["src/sequence/rope.scenario.ts"],
@@ -78,12 +72,6 @@
             "context": "action",
             "locations": ["src/branch/object.ts"],
             "translation": "Pousser"
-        },
-        "169hvkyiqtlv4": {
-            "source": "Flagged by",
-            "context": "label",
-            "locations": ["src/trait/verifiable.ts"],
-            "translation": "Signalé par"
         },
         "16xhp5160wt0g": {
             "source": "Could not duplicate {$objects}",
@@ -237,12 +225,6 @@
             "locations": ["src/access/relationship.ts", "src/access/role.ts"],
             "translation": "Obtenir"
         },
-        "1idmg522i46c1": {
-            "source": "Status",
-            "context": "label",
-            "locations": ["src/dictionary/term.ts"],
-            "translation": "Statut"
-        },
         "1j5wkioasyh1a": {
             "source": "ends with",
             "context": "option",
@@ -260,11 +242,17 @@
             "locations": ["src/object/object.ts"],
             "translation": "Désarchiver"
         },
-        "1lrjzcbp0prpr": {
-            "source": "Title",
+        "1k5dcc3wj4fru": {
+            "source": "definition",
             "context": "label",
-            "locations": ["src/template/template.ts", "src/trait/templated.ts"],
-            "translation": "Titre"
+            "locations": ["src/dictionary/term.ts"],
+            "translation": "définition"
+        },
+        "1lrinp1z6qikl": {
+            "source": "template",
+            "context": "label",
+            "locations": ["src/trait/templated.ts"],
+            "translation": "modèle"
         },
         "1mb3v1cg9ut5o": {
             "source": "has",
@@ -405,17 +393,11 @@
             "locations": ["src/method/message.ts"],
             "translation": "Impossible de déplacer {$objects} dans la corbeille"
         },
-        "1v8pd0taysyz7": {
-            "source": "Verified until",
-            "context": "label",
-            "locations": ["src/trait/verifiable.ts"],
-            "translation": "Vérifié jusqu’au"
-        },
-        "1vd25iyh4dct": {
-            "source": "Aliases",
+        "1vak460upjtip": {
+            "source": "status",
             "context": "label",
             "locations": ["src/dictionary/term.ts"],
-            "translation": "Synonymes"
+            "translation": "statut"
         },
         "1wcpm11gj3w5l": {
             "source": "All terms",
@@ -466,12 +448,6 @@
             "locations": ["src/object/former.scenario.ts"],
             "translation": "Renommer les clés des équipes et obtenir les équipes par leurs anciennes clés, chaque verbe dans ses instructions."
         },
-        "1zohy2q3lt1t1": {
-            "source": "Template",
-            "context": "label",
-            "locations": ["src/trait/templated.ts"],
-            "translation": "Modèle"
-        },
         "20p5zjts0vbyx": {
             "source": "Archive issues, list them from the archive and unarchive them, each verb within its statements.",
             "locations": ["src/trait/archivable.scenario.ts"],
@@ -520,12 +496,6 @@
             "source": "Bind {$objects}?",
             "locations": ["src/method/message.ts"],
             "translation": "Lier {$objects} ?"
-        },
-        "230hkwzazojx0": {
-            "source": "Suspended",
-            "context": "label",
-            "locations": ["src/trait/suspendable.ts"],
-            "translation": "Suspendu"
         },
         "23milrlqum0fq": {
             "source": "is after",
@@ -584,18 +554,6 @@
             "source": "Create issues numbered across the space and move them to another team, each verb within its statements.",
             "locations": ["src/trait/numbered.scenario.ts"],
             "translation": "Créer des tickets numérotés dans tout l'espace et les déplacer vers une autre équipe, chaque verbe dans ses instructions."
-        },
-        "27pewxtgzrke5": {
-            "source": "Term",
-            "context": "label",
-            "locations": ["src/dictionary/term.ts"],
-            "translation": "Terme"
-        },
-        "27r15dh01y97k": {
-            "source": "Text",
-            "context": "label",
-            "locations": ["src/object/object.ts"],
-            "translation": "Texte"
         },
         "27ums1eockki": {
             "source": [".input {$count :number}", ".match $count", "one {{role}}", "* {{roles}}"],
@@ -660,12 +618,6 @@
             "locations": ["src/method/message.ts"],
             "translation": "Accès accordé : {$objects}"
         },
-        "2e3v6zrih1j1s": {
-            "source": "Verified by",
-            "context": "label",
-            "locations": ["src/trait/verifiable.ts"],
-            "translation": "Vérifié par"
-        },
         "2ejebsy7k1f2q": {
             "source": "Blocks",
             "context": "option",
@@ -710,6 +662,12 @@
             "context": "action",
             "locations": ["src/trait/shareable.ts"],
             "translation": "Expliquer"
+        },
+        "2i0tviouidp9r": {
+            "source": "title",
+            "context": "label",
+            "locations": ["src/template/template.ts", "src/trait/templated.ts"],
+            "translation": "titre"
         },
         "2iiii13pk1lzj": {
             "source": "Merge",
@@ -771,12 +729,6 @@
             "locations": ["src/layout/layout.ts"],
             "translation": "Galerie"
         },
-        "2mvmkmijl6b5u": {
-            "source": "Owner",
-            "context": "label",
-            "locations": ["src/trait/shareable.ts"],
-            "translation": "Propriétaire"
-        },
         "2mwbgdl41a7mv": {
             "source": "archived {$objects}",
             "locations": ["src/method/message.ts"],
@@ -807,6 +759,12 @@
             "source": "the last 7 days",
             "locations": ["src/filter/comparison.ts"],
             "translation": "dans les 7 derniers jours"
+        },
+        "2oy8fyg3032ec": {
+            "source": "name",
+            "context": "label",
+            "locations": ["src/property/property.ts", "src/tag/tag.ts"],
+            "translation": "nom"
         },
         "2q4nw3owcwd7c": {
             "source": "has any of",
@@ -880,6 +838,12 @@
             "locations": ["src/package.ts"],
             "translation": "Déclarer des types d'objets avec accès, méthodes et synchronisation, et les appeler de partout."
         },
+        "2usdb0syea1e5": {
+            "source": "kind",
+            "context": "label",
+            "locations": ["src/link/link.ts"],
+            "translation": "type"
+        },
         "2v5y2fv2i78or": {
             "source": "Append, prepend, insert at random places and delete characters one change at a time.",
             "locations": ["src/sequence/rope.scenario.ts"],
@@ -890,6 +854,12 @@
             "context": "action",
             "locations": ["src/tag/tagging.ts"],
             "translation": "Retirer l’étiquette"
+        },
+        "2yb61om3vmoay": {
+            "source": "target",
+            "context": "label",
+            "locations": ["src/link/link.ts"],
+            "translation": "cible"
         },
         "2zx9rv6twyfad": {
             "source": "Replaces",
@@ -939,6 +909,18 @@
             "locations": ["src/method/message.ts"],
             "translation": "Restauré : {$objects}"
         },
+        "32nkiqk5z92q8": {
+            "source": "flagged by",
+            "context": "label",
+            "locations": ["src/trait/verifiable.ts"],
+            "translation": "signalé par"
+        },
+        "32qnrg7d3w5ic": {
+            "source": "matches",
+            "context": "label",
+            "locations": ["src/dictionary/term.ts"],
+            "translation": "équivalences"
+        },
         "335t9oqmb7klr": {
             "source": "{$objects} bound",
             "locations": ["src/method/message.ts"],
@@ -948,6 +930,12 @@
             "source": "is not empty",
             "locations": ["src/filter/comparison.ts"],
             "translation": "n’est pas vide"
+        },
+        "33betf5zwabdi": {
+            "source": "updated",
+            "context": "label",
+            "locations": ["src/object/object.ts"],
+            "translation": "mis à jour"
         },
         "3523odsekfm4b": {
             "source": "Revoke access to {$objects}?",
@@ -997,12 +985,6 @@
             "locations": ["src/filter/comparison.ts"],
             "translation": "est avant"
         },
-        "3b5cwi2uwy9ee": {
-            "source": "Color",
-            "context": "label",
-            "locations": ["src/trait/presentable.ts"],
-            "translation": "Couleur"
-        },
         "3ct4yxze7is3r": {
             "source": [
                 ".input {$count :number}",
@@ -1018,20 +1000,27 @@
             "locations": ["src/method/message.ts"],
             "translation": "a déplacé {$objects} dans la corbeille"
         },
+        "3dhb9df4fr131": {
+            "source": "aliases",
+            "context": "label",
+            "locations": ["src/dictionary/term.ts"],
+            "translation": "synonymes"
+        },
         "3e9fss67g8o2r": {
             "source": "bound {$objects}",
             "locations": ["src/method/message.ts"],
             "translation": "a lié {$objects}"
         },
+        "3egkuk2pknxpw": {
+            "source": "suspended",
+            "context": "label",
+            "locations": ["src/trait/suspendable.ts"],
+            "translation": "suspendu"
+        },
         "3f1o4o8z40t1e": {
             "source": "{$objects} deleted for good",
             "locations": ["src/method/message.ts"],
             "translation": "Supprimé définitivement : {$objects}"
-        },
-        "3f3097skvq0xl": {
-            "source": "{$title}",
-            "locations": ["src/object/object.ts"],
-            "translation": "{$title}"
         },
         "3fggkahcyi79c": {
             "source": "is none of",
@@ -1060,12 +1049,6 @@
             "locations": ["src/method/message.ts"],
             "translation": "Impossible de créer {$objects}"
         },
-        "3hc9i2w80ui0q": {
-            "source": "Definition",
-            "context": "label",
-            "locations": ["src/dictionary/term.ts"],
-            "translation": "Définition"
-        },
         "3huj5ryprxtja": {
             "source": "Release",
             "context": "action",
@@ -1077,12 +1060,6 @@
             "context": "action",
             "locations": ["src/trait/suspendable.ts"],
             "translation": "Reprendre"
-        },
-        "3i327ebyp8rql": {
-            "source": "Kind",
-            "context": "label",
-            "locations": ["src/link/link.ts"],
-            "translation": "Type"
         },
         "3i4cmj9tv38lm": {
             "source": [
@@ -1117,12 +1094,6 @@
             "locations": ["src/trait/provisioned.ts"],
             "translation": "Spécifier"
         },
-        "3kytuqbv1oupd": {
-            "source": "Created",
-            "context": "label",
-            "locations": ["src/object/object.ts"],
-            "translation": "Créé"
-        },
         "3lahkxjdh6rgs": {
             "source": "Tree",
             "context": "option",
@@ -1141,11 +1112,11 @@
             "locations": ["src/filter/comparison.ts"],
             "translation": "correspond à"
         },
-        "3na3l9dda1ykk": {
-            "source": "Matches",
+        "3m1wq1i3irgyq": {
+            "source": "owner",
             "context": "label",
-            "locations": ["src/dictionary/term.ts"],
-            "translation": "Équivalences"
+            "locations": ["src/trait/shareable.ts"],
+            "translation": "propriétaire"
         },
         "3nlx42cdlx666": {
             "source": "Stop using as default",
@@ -1184,12 +1155,6 @@
             "context": "action",
             "locations": ["src/trait/move.ts"],
             "translation": "Déplacer"
-        },
-        "3tsufnywqbjoq": {
-            "source": "Target",
-            "context": "label",
-            "locations": ["src/link/link.ts"],
-            "translation": "Cible"
         },
         "3w5alc5ei3jwt": {
             "source": "the next 30 days",
@@ -1235,6 +1200,12 @@
             "locations": ["src/trait/text.ts"],
             "translation": "Vérifier l'inclusion"
         },
+        "82d1u6e4k0ep": {
+            "source": "created",
+            "context": "label",
+            "locations": ["src/object/object.ts"],
+            "translation": "créé"
+        },
         "8be372or48tv": {
             "source": "{$objects} moved to trash",
             "locations": ["src/method/message.ts"],
@@ -1252,10 +1223,28 @@
             "locations": ["src/object/object.ts"],
             "translation": "Archiver"
         },
+        "awlpnniztwrh": {
+            "source": "term",
+            "context": "label",
+            "locations": ["src/dictionary/term.ts"],
+            "translation": "terme"
+        },
         "ax8kdulpw7q": {
             "source": "edited {$objects}",
             "locations": ["src/method/message.ts"],
             "translation": "a modifié {$objects}"
+        },
+        "ay56bf8ka9ts": {
+            "source": "text",
+            "context": "label",
+            "locations": ["src/object/object.ts"],
+            "translation": "texte"
+        },
+        "b9bjf9nrk1x2": {
+            "source": "color",
+            "context": "label",
+            "locations": ["src/trait/presentable.ts"],
+            "translation": "couleur"
         },
         "bq7fumt4jy99": {
             "source": "is empty",
@@ -1304,12 +1293,6 @@
             "source": "{$action}: done",
             "locations": ["src/method/message.ts"],
             "translation": "{$action} : terminé"
-        },
-        "g1375d1xuvyf": {
-            "source": "Parent",
-            "context": "label",
-            "locations": ["src/trait/nested.ts"],
-            "translation": "Parent"
         },
         "gqs63uq8fjjm": {
             "source": [
@@ -1415,16 +1398,22 @@
             "locations": ["src/link/link.ts"],
             "translation": "Duplique"
         },
-        "plqdzfocykzo": {
-            "source": "Name",
+        "q8ugn4bpyr7": {
+            "source": "verified until",
             "context": "label",
-            "locations": ["src/property/property.ts", "src/tag/tag.ts"],
-            "translation": "Nom"
+            "locations": ["src/trait/verifiable.ts"],
+            "translation": "vérifié jusqu’au"
         },
         "qz47a5a3puc1": {
             "source": "Delete {$objects} for good?",
             "locations": ["src/method/message.ts"],
             "translation": "Supprimer {$objects} définitivement ?"
+        },
+        "sckwlb7f97ww": {
+            "source": "verified by",
+            "context": "label",
+            "locations": ["src/trait/verifiable.ts"],
+            "translation": "vérifié par"
         },
         "slqi46hce6ma": {
             "source": [
@@ -1435,6 +1424,12 @@
             ],
             "locations": ["src/history/checkpoint.ts"],
             "translation": ".input {$count :number} .match $count one {{point de contrôle}} * {{points de contrôle}}"
+        },
+        "sy3my7nn0uw7": {
+            "source": "parent",
+            "context": "label",
+            "locations": ["src/trait/nested.ts"],
+            "translation": "parent"
         },
         "udjcxby5ke5p": {
             "source": "today",

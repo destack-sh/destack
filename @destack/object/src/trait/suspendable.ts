@@ -22,7 +22,7 @@ const SUSPENSION_FIELDS = {
         .time()
         .optional()
         .readOnly()
-        .labeled(t.context("label")`Suspended`),
+        .labeled(t.context("label")`suspended`),
 };
 
 /** The fields of a suspendable object, none without the trait. */

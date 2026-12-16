@@ -65,7 +65,7 @@ export const property = defineObject(
             /** The property's name. */
             name: field
                 .string(schema.string().min(1).max(NAME_LENGTH))
-                .labeled(t.context("label")`Name`),
+                .labeled(t.context("label")`name`),
             /** The field its values meet, as builder calls whose builder stays fixed. */
             field: field.json(PropertyField),
         },

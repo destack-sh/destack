@@ -247,7 +247,7 @@ export const Roles = {
                           owner: field
                               .subject()
                               .caller()
-                              .labeled(t.context("label")`Owner`),
+                              .labeled(t.context("label")`owner`),
                           ...definition.fields,
                       },
             relations: { ...definition.relations, ...relations },

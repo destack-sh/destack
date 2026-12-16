@@ -17,14 +17,14 @@ export const term = defineObject(
         scope: [principal.space],
         fields: {
             /** The word itself, as the dictionary lists it. */
-            title: field.string().labeled(t.context("label")`Term`),
+            title: field.string().labeled(t.context("label")`term`),
             /** What the term means, in a few sentences. */
-            definition: field.text(RICH_TEXT).labeled(t.context("label")`Definition`),
+            definition: field.text(RICH_TEXT).labeled(t.context("label")`definition`),
             /** Other words for it, such as abbreviations and spellings. */
             aliases: field
                 .json(TextList)
                 .default([])
-                .labeled(t.context("label")`Aliases`, "case-sensitive"),
+                .labeled(t.context("label")`aliases`, "case-sensitive"),
             /** Whether the space proposes, uses or no longer uses the term. */
             status: field
                 .state({
@@ -55,12 +55,12 @@ export const term = defineObject(
                         },
                     },
                 })
-                .labeled(t.context("label")`Status`),
+                .labeled(t.context("label")`status`),
             /** The same concept in other vocabularies, by their addresses. */
             matches: field
                 .json(TextList)
                 .default([])
-                .labeled(t.context("label")`Matches`, "globe"),
+                .labeled(t.context("label")`matches`, "globe"),
         },
         access: {
             permissions: { read: through("parent", "read"), write: through("parent", "write") },

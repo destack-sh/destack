@@ -90,7 +90,7 @@ export const task = defineObject(
             token: field.string().sensitive().optional(),
             estimate: field
                 .integer()
-                .labeled(t`Estimate`)
+                .labeled(t`estimate`)
                 .optional()
                 .guard({ read: "manage", write: "manage" }),
             origin: field.reference().optional(),

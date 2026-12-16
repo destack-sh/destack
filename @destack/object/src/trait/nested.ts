@@ -7,7 +7,7 @@ import { field, type FieldOf } from "../field/field.ts";
 import { type TraitBehavior, callableTrait } from "./trait.ts";
 
 /** The label of a nested object's parent. */
-const PARENT = t.context("label")`Parent`;
+const PARENT = t.context("label")`parent`;
 
 /** A parent as a call gives it, in the call's scope when it leaves the scope out. */
 export const ParentInput = ObjectReference.extend({

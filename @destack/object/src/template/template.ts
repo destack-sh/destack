@@ -17,7 +17,7 @@ export const template = defineObject(
             /** What people pick the template by. */
             title: field
                 .string(schema.string().min(1).max(TEMPLATE_TITLE_LENGTH))
-                .labeled(t.context("label")`Title`),
+                .labeled(t.context("label")`title`),
             /** The type of the objects it creates. */
             of: field.type().immutable(),
             /** The object each use copies, which belongs to the template. */

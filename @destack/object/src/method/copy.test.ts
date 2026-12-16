@@ -35,7 +35,7 @@ const task = defineObject(
             description: field.text(RICH_TEXT),
             waitsOn: field.reference().optional(),
         },
-        attachments: [tagging.attach({ by: "write", label: t.context("label")`Tags` })],
+        attachments: [tagging.attach({ by: "write", label: t.context("label")`tags` })],
         traits: [
             nested({ in: "self", optional: true, add: "write" }),
             orderable(),

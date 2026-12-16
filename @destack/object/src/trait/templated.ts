@@ -22,7 +22,7 @@ const SAVE_TEMPLATE_INPUT = {
     /** What people pick the template by. */
     title: field
         .string(schema.string().min(1).max(TEMPLATE_TITLE_LENGTH))
-        .labeled(t.context("label")`Title`),
+        .labeled(t.context("label")`title`),
     /** The fields each use computes, as an input with variables. */
     values: field.json(schema.record(schema.string(), schema.json())).optional(),
 };
@@ -63,7 +63,7 @@ export const Templated = {
     input(object: ObjectType, presence: InputPresence): ActionInput {
         return new ActionInput({
             name: "template",
-            label: t.context("label")`Template`,
+            label: t.context("label")`template`,
             presence,
             type: {
                 kind: "object",

@@ -175,7 +175,7 @@ test("roundtrip action descriptions", () => {
             input: {
                 title: field
                     .string(schema.string())
-                    .labeled(t`Title`, "type")
+                    .labeled(t`title`, "type")
                     .described(t`The note's heading.`),
             },
             call: ({ title }) => note.prepare("create", { title }),
@@ -249,7 +249,7 @@ test("roundtrip action descriptions", () => {
                     inputs: [
                         {
                             name: "title",
-                            label: t`Title`,
+                            label: t`title`,
                             presence: "required",
                             kind: "text",
                             form: "plain",
@@ -707,7 +707,7 @@ const folder = defineObject(
         plural: "folders",
         title: t`${plural(argument("count"), { one: "folder", other: "folders" })}`,
         scope: device,
-        fields: { title: field.string(schema.string()).labeled(t`Title`) },
+        fields: { title: field.string(schema.string()).labeled(t`title`) },
         access: { permissions: { write: none() } },
         traits: [nested({ in: "self", optional: true, add: "write" })],
     },
@@ -722,23 +722,23 @@ const issue = defineObject(
         title: t`${plural(argument("count"), { one: "issue", other: "issues" })}`,
         scope: device,
         fields: {
-            title: field.string(schema.string()).labeled(t`Title`),
+            title: field.string(schema.string()).labeled(t`title`),
             status: field
                 .enum(["todo", "doing", "done"])
                 .default("todo")
-                .labeled(t`Status`),
+                .labeled(t`status`),
             assignee: field
                 .subject(principal.user)
                 .optional()
-                .labeled(t`Assignee`),
+                .labeled(t`assignee`),
             project: field
                 .reference(project, { delete: "keep" })
                 .optional()
-                .labeled(t`Project`),
+                .labeled(t`project`),
             dueAt: field
                 .time()
                 .optional()
-                .labeled(t`Due`),
+                .labeled(t`due`),
         },
         access: { permissions: { create: none(), write: none() } },
     },
@@ -816,10 +816,10 @@ test("read context values", async () => {
             title: t`New similar issue`,
             input: {
                 similar: current(issue),
-                title: field.string(schema.string()).labeled(t`Title`),
+                title: field.string(schema.string()).labeled(t`title`),
                 due: field
                     .time()
-                    .labeled(t`Due`)
+                    .labeled(t`due`)
                     .optional(),
             },
             call: ({ similar, title, due }) =>
@@ -1062,11 +1062,11 @@ test("label method inputs", () => {
         ActionCall.of(issue, "edit").inputs.map((each) => [each.name, each.label, each.type.kind]),
     ).toEqual([
         ["target", issue.title, "object"],
-        ["title", t`Title`, "text"],
-        ["status", t`Status`, "choice"],
-        ["assignee", t`Assignee`, "person"],
-        ["project", t`Project`, "object"],
-        ["dueAt", t`Due`, "time"],
+        ["title", t`title`, "text"],
+        ["status", t`status`, "choice"],
+        ["assignee", t`assignee`, "person"],
+        ["project", t`project`, "object"],
+        ["dueAt", t`due`, "time"],
         ["labels", undefined, "json"],
     ]);
 });

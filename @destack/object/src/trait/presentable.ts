@@ -376,7 +376,7 @@ export const Presentable = {
         return field
             .enum(Hue.choices)
             .optional()
-            .labeled(t.context("label")`Color`);
+            .labeled(t.context("label")`color`);
     },
 
     /** The field storing an object's cover, an image within limits. */

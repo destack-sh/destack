@@ -19,7 +19,7 @@ export const tag = defineObject(
             /** The tag's name. */
             name: field
                 .string(schema.string().min(1).max(NAME_LENGTH))
-                .labeled(t.context("label")`Name`),
+                .labeled(t.context("label")`name`),
         },
         constraints: {
             once: { kind: "index", on: ["scope", "name"], unique: true },

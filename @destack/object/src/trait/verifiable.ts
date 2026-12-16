@@ -28,18 +28,18 @@ const VERIFICATION_FIELDS = {
         .subject()
         .optional()
         .readOnly()
-        .labeled(t.context("label")`Verified by`),
+        .labeled(t.context("label")`verified by`),
     /** The time the verification runs out, absent while unverified or verified for good. */
     verifiedUntil: field
         .time()
         .optional()
-        .labeled(t.context("label")`Verified until`),
+        .labeled(t.context("label")`verified until`),
     /** The subject who flagged the object as outdated, absent without a flag. */
     flaggedBy: field
         .subject()
         .optional()
         .readOnly()
-        .labeled(t.context("label")`Flagged by`),
+        .labeled(t.context("label")`flagged by`),
 };
 
 /** Where an object stands: unverified, verified, past its verification, or flagged as outdated. */

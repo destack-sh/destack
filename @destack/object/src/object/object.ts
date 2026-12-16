@@ -343,7 +343,7 @@ export const ObjectKey = schema.looseObject({ scope: schema.string(), id: schema
 /** The text people search searchable objects by, under the name conditions search with. */
 const SEARCH_INPUT = new ActionInput({
     name: "SEARCH",
-    label: t.context("label")`Text`,
+    label: t.context("label")`text`,
     presence: "optional",
     type: { kind: "text", form: "plain" },
 });
@@ -352,13 +352,13 @@ const SEARCH_INPUT = new ActionInput({
 const RECORD_TIMES: readonly ActionInput[] = [
     new ActionInput({
         name: "createdAt",
-        label: t.context("label")`Created`,
+        label: t.context("label")`created`,
         presence: "optional",
         type: { kind: "time", unit: "millisecond", precision: "minute" },
     }),
     new ActionInput({
         name: "updatedAt",
-        label: t.context("label")`Updated`,
+        label: t.context("label")`updated`,
         presence: "optional",
         type: { kind: "time", unit: "millisecond", precision: "minute" },
     }),

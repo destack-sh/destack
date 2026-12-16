@@ -10,7 +10,7 @@ const list = defineObject({
     plural: "lists",
     title: t`${plural(argument("count"), { one: "list", other: "lists" })}`,
     scope: [principal.space],
-    fields: { name: field.string(schema.string().min(1)).labeled(t.context("label")`Name`) },
+    fields: { name: field.string(schema.string().min(1)).labeled(t.context("label")`name`) },
 });
 
 /** Tasks with a field of each kind people filter by, and tags. */
@@ -20,8 +20,8 @@ const task = defineObject({
     title: t`${plural(argument("count"), { one: "task", other: "tasks" })}`,
     scope: [principal.space],
     fields: {
-        title: field.string(schema.string().min(1)).labeled(t.context("label")`Title`),
-        notes: field.text(RICH_TEXT).labeled(t.context("label")`Notes`),
+        title: field.string(schema.string().min(1)).labeled(t.context("label")`title`),
+        notes: field.text(RICH_TEXT).labeled(t.context("label")`notes`),
         code: field.string(schema.string()),
         priority: field
             .integer({
@@ -29,28 +29,28 @@ const task = defineObject({
                 1: { title: t.context("option")`Urgent` },
             })
             .default(0)
-            .labeled(t.context("label")`Priority`),
+            .labeled(t.context("label")`priority`),
         dueAt: field
             .time()
             .optional()
-            .labeled(t.context("label")`Due`),
+            .labeled(t.context("label")`due`),
         startsOn: field
             .date()
             .optional()
-            .labeled(t.context("label")`Start`),
+            .labeled(t.context("label")`start`),
         list: field
             .reference(list, { delete: "keep" })
             .optional()
-            .labeled(t.context("label")`List`),
+            .labeled(t.context("label")`list`),
     },
-    attachments: [tagging.attach({ by: "write", label: t.context("label")`Tags` })],
+    attachments: [tagging.attach({ by: "write", label: t.context("label")`tags` })],
 });
 
 test("label fields and attachments", () => {
     // read a field's label, an attachment's under its plural, and nothing for an unknown name
     const labels = [task.label("list"), task.label("taggings"), task.label("comments")];
 
-    expect(labels).toEqual([t.context("label")`List`, t.context("label")`Tags`, undefined]);
+    expect(labels).toEqual([t.context("label")`list`, t.context("label")`tags`, undefined]);
 });
 
 test("derive filters from fields", () => {

@@ -196,8 +196,8 @@ test("order within references", () => {
 
 test("keep text marks", () => {
     expect([
-        field.text(RICH_TEXT).labeled(t`Notes`).textSchema,
-        field.string().labeled(t`Title`).textSchema,
+        field.text(RICH_TEXT).labeled(t`notes`).textSchema,
+        field.string().labeled(t`title`).textSchema,
     ]).toEqual([field.text(RICH_TEXT).textSchema, undefined]);
 });
 

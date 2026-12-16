@@ -74,7 +74,7 @@ test("refuse invalid formats", () => {
 test("describe number fields", () => {
     const described = field
         .number(schema.number().min(0))
-        .labeled(t`Price`)
+        .labeled(t`price`)
         .formatted({ style: "currency", currency: "EUR" })
         .describe()
         .map(({ builder, arguments: given }) => [builder, given.length]);
