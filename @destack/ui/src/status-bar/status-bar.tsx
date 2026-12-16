@@ -2,7 +2,7 @@ import * as style from "@destack/style";
 import { media } from "@destack/style/media.stylex";
 import { state } from "@destack/theme/state";
 import { text } from "@destack/theme/text";
-import { color, radius, size, space } from "@destack/theme/tokens.stylex";
+import { color, icon, radius, size, space } from "@destack/theme/tokens.stylex";
 import { type JSX, omit } from "@destack/view";
 import {
     Overflow,
@@ -13,6 +13,7 @@ import {
     useOverflowEntry,
 } from "../overflow/index.ts";
 import { type ElementProperties, renderElement } from "../render/index.ts";
+import { icons } from "../icon/icons.stylex.ts";
 
 /** The styles of a status bar: one row on the window's chrome at its foot, its ends apart. */
 const styles = style.create({
@@ -37,7 +38,9 @@ const styles = style.create({
     end: {
         marginInlineStart: "auto",
     },
+    // set the icon at a button's size, beside the bar's words
     item: {
+        [icons.size]: icon.base,
         display: "inline-flex",
         flexShrink: 0,
         alignItems: "center",
