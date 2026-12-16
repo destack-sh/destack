@@ -22,6 +22,7 @@ import { schema, Version } from "@destack/schema";
 import { RequestId, ObjectTypeReference } from "@destack/sync";
 
 import * as sync from "@destack/sync";
+import { TelemetryScope } from "@destack/telemetry";
 
 import type { Step } from "../method/step.ts";
 
@@ -409,8 +410,17 @@ export class UndoStack {
                 continue;
             }
 
-            // submit the inverse as one mutation
+            // submit the inverse as one mutation, and log what it inverts
             await this.#submitInverse(first, calls, to, mutationId);
+            TelemetryScope.of(
+                import.meta.destack.package,
+                this.client.$environment.telemetry,
+            ).log.info("destack.undo.submitted", {
+                "destack.undo.state": to,
+                "destack.undo.group": first.group,
+                "destack.mutation.id": mutationId,
+                "destack.undo.calls": calls.map((call) => `${call.type.type}.${call.method}`),
+            });
 
             return true;
         }
