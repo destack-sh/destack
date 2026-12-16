@@ -8,7 +8,7 @@ import { Icon } from "@destack/ui/icon";
 import { type Localization, t } from "@destack/locale";
 import { Checkbox, CheckboxGroup } from "../checkbox/index.ts";
 import { useFieldSize } from "../field/index.ts";
-import { Item, ItemActions, ItemContent, ItemMedia, ItemTitle } from "../item/index.ts";
+import { Item, ItemActions, ItemContent, ItemMedia } from "../item/index.ts";
 import { Switch } from "../switch/index.ts";
 import { ChoiceIcon } from "../choice-icon/index.ts";
 import { Label } from "../label/index.ts";
@@ -293,9 +293,7 @@ export function ChoiceItems(
                             <ChoiceIcon choice={choice} />
                         </ItemMedia>
                     </Show>
-                    <ItemContent>
-                        <ItemTitle>{choice.title}</ItemTitle>
-                    </ItemContent>
+                    <ItemContent>{choice.title}</ItemContent>
 
                     {/* Switch */}
                     <ItemActions>

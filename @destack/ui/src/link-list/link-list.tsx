@@ -1,7 +1,7 @@
 import { type Message } from "@destack/locale";
 import * as style from "@destack/style";
 import type { ObjectReference } from "@destack/sync";
-import { color, space, weight } from "@destack/theme/tokens.stylex";
+import { color, space } from "@destack/theme/tokens.stylex";
 import { type JSX, omit, Show, useLocale } from "@destack/view";
 import type { ActionInputs, Choice } from "@destack/object";
 import { ActionButton, type ActionButtonProperties } from "../action/index.ts";
@@ -13,7 +13,6 @@ import {
     ItemContent,
     type ItemElementProperties,
     ItemGroup,
-    ItemTitle,
 } from "../item/index.ts";
 
 /** The styles of a list of links: its rows and kinds. */
@@ -24,7 +23,6 @@ const styles = style.create({
     },
     kind: {
         color: color.mutedForeground,
-        fontWeight: weight.regular,
     },
     // set an action as a row, its icon in the column of the rows' icons
     action: {
@@ -111,11 +109,7 @@ export function LinkListItem(properties: LinkListItemProperties): JSX.Element {
         <Item {...omit(properties, "choice", "onClick", "children")} size="xs">
             <ChoiceIcon choice={properties.choice} />
             <ItemContent>
-                <ItemTitle>
-                    <ItemButton onClick={() => properties.onClick()}>
-                        {properties.children}
-                    </ItemButton>
-                </ItemTitle>
+                <ItemButton onClick={() => properties.onClick()}>{properties.children}</ItemButton>
             </ItemContent>
         </Item>
     );

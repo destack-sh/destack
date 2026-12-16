@@ -7,7 +7,7 @@ import { color, size, space, weight } from "@destack/theme/tokens.stylex";
 import { For, type JSX, Show, useLocale } from "@destack/view";
 import { ObjectAvatar, ObjectTitle } from "../avatar/index.ts";
 import { ChoiceIcon } from "../choice-icon/index.ts";
-import { Item, ItemContent, ItemGroup, ItemMedia, ItemTitle } from "../item/index.ts";
+import { Item, ItemContent, ItemGroup, ItemMedia } from "../item/index.ts";
 import { ObjectFieldLabel } from "../object-properties/index.ts";
 import { Section, SectionHeader, SectionTitle } from "../section/index.ts";
 import { useFilter } from "./state.ts";
@@ -71,9 +71,7 @@ export function FilterFacet(properties: FilterFacetProperties): JSX.Element {
                     onPick={() => state.pick(name(), undefined)}
                 >
                     <ItemMedia xstyle={styles.media} />
-                    <ItemContent>
-                        <ItemTitle>{locale().render(t.context("option")`All`)}</ItemTitle>
-                    </ItemContent>
+                    <ItemContent>{locale().render(t.context("option")`All`)}</ItemContent>
                 </FacetItem>
                 <For each={properties.facet.values} keyed={(each) => canonicalize(each.value)}>
                     {(each) => (
@@ -148,9 +146,7 @@ function FacetLabel(properties: {
                     <ItemMedia xstyle={styles.media}>
                         <ChoiceIcon choice={choice()} />
                     </ItemMedia>
-                    <ItemContent>
-                        <ItemTitle>{choice().title}</ItemTitle>
-                    </ItemContent>
+                    <ItemContent>{choice().title}</ItemContent>
                 </>
             }
         >
@@ -160,9 +156,7 @@ function FacetLabel(properties: {
                         <ObjectAvatar reference={object()} size="sm" />
                     </ItemMedia>
                     <ItemContent>
-                        <ItemTitle>
-                            <ObjectTitle reference={object()} />
-                        </ItemTitle>
+                        <ObjectTitle reference={object()} />
                     </ItemContent>
                 </>
             )}
