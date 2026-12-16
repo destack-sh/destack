@@ -476,9 +476,9 @@ export class Binder {
     /** Let go of the retired records a removed installation still manages, which types keep. */
     async disown(context: MethodCall, target: Installation): Promise<void> {
         // release each managed record by its declared name, one document per declaring package
-        for (const packageId of await this.#managers(context, target)) {
+        for (const [packageId, types] of await this.#managers(context, target)) {
             const released = [];
-            for (const type of this.targets()) {
+            for (const type of types) {
                 const object = Binder.#declarable(type);
                 const rows = await context.read(object.table).findMany({
                     where: Binder.#managedBy(target, packageId),
@@ -487,7 +487,7 @@ export class Binder {
                     released.push(`${object.collection}/${String(row.managerName)}`);
                 }
             }
-            await this.#apply(context, target, packageId, { released });
+            await this.#apply(context, target, packageId, { released }, [...types]);
         }
     }
 
@@ -498,22 +498,28 @@ export class Binder {
         requirements: readonly ResourceRequirement[],
         bindings: readonly Binding[],
     ): Promise<PlanWait | undefined> {
-        // apply a document for each package declaring a requirement or managing a record
+        // read managed types for an installation that has revised or deployed before
+        const isFresh = target.current === null && target.desired === null;
+        const managed = isFresh
+            ? new Map<PackageId, Set<ObjectType>>()
+            : await this.#managers(context, target);
         const packages = new Set([
             ...requirements.map((requirement) => requirement.package.id),
-            ...(await this.#managers(context, target)),
+            ...managed.keys(),
         ]);
         let waiting: PlanWait | undefined;
         for (const packageId of packages) {
             // declare each requirement's record in its type's collection, adopting a retained one of the same declaration
             const document: Record<string, Record<string, JsonObject>> = {};
             const adopted: Record<string, string> = {};
+            const declaredTypes = new Set<ObjectType>();
             for (const requirement of requirements.filter(
                 (each) => each.package.id === packageId,
             )) {
                 const declared = this.#declaration(requirement, target, bindings);
                 if (declared !== undefined) {
                     const { collection } = declared.object;
+                    declaredTypes.add(declared.object);
                     document[collection] = {
                         ...document[collection],
                         [requirement.name]: declared.input,
@@ -524,10 +530,54 @@ export class Binder {
                     }
                 }
             }
-            waiting ??= await this.#apply(context, target, packageId, { ...document, adopted });
+            const objects = this.#types(declaredTypes, managed.get(packageId));
+            if (objects.length > 0) {
+                waiting ??= await this.#apply(
+                    context,
+                    target,
+                    packageId,
+                    { ...document, adopted },
+                    objects,
+                );
+            }
         }
 
         return waiting;
+    }
+
+    /** Collect the bindable types a document declares or manages, plus any they reference. */
+    #types(
+        declared: ReadonlySet<ObjectType>,
+        existing: ReadonlySet<ObjectType> | undefined,
+    ): readonly ObjectType[] {
+        // seed with declared and currently managed types
+        const selected = new Set<ObjectType>([...declared, ...(existing ?? [])]);
+        const targets = this.targets();
+
+        // close over bindable stack targets and ordering dependencies
+        for (const type of selected) {
+            for (const reference of Object.values(type.stackTargets)) {
+                if (reference !== "object" && reference !== "subject") {
+                    const bindable = targets.find((each) => each.same(reference));
+                    if (bindable !== undefined) {
+                        selected.add(bindable);
+                    }
+                }
+            }
+
+            // include any bindable type listed in declaration ordering
+            const after = type.declaration?.after;
+            if (after !== undefined && after !== "every") {
+                for (const dependency of after) {
+                    const bindable = targets.find((each) => each.same(dependency));
+                    if (bindable !== undefined) {
+                        selected.add(bindable);
+                    }
+                }
+            }
+        }
+
+        return [...selected];
     }
 
     /** Read the record a requirement declares and its type, none while a binding is missing. */
@@ -561,12 +611,13 @@ export class Binder {
         target: Installation,
         packageId: PackageId,
         document: JsonObject,
+        objects: readonly ObjectType[],
     ): Promise<PlanWait | undefined> {
         // plan the document as the installation's stack, answering what it defers
         const { store, transaction } = context.execution;
         const stack = new Stack({
             database: store.database,
-            objects: this.targets(),
+            objects,
             manager: { installationId: target.id, packageId },
             as: store.principal,
             declarer: (object) => Binder.#caller(context, target, object),
@@ -581,19 +632,25 @@ export class Binder {
         return planned.waiting;
     }
 
-    /** List the packages whose declarations an installation's records are managed under. */
-    async #managers(context: MethodCall, target: Installation): Promise<readonly PackageId[]> {
-        const packages = new Set<PackageId>();
+    /** List the packages and object types whose records an installation manages. */
+    async #managers(
+        context: MethodCall,
+        target: Installation,
+    ): Promise<Map<PackageId, Set<ObjectType>>> {
+        const packages = new Map<PackageId, Set<ObjectType>>();
         for (const type of this.targets()) {
             const rows = await context.read(Binder.#declarable(type).table).findMany({
                 where: { scope: target.scope, managerInstallationId: target.id },
             });
             for (const row of rows) {
-                packages.add(PackageId.parse(row.managerPackageId));
+                const packageId = PackageId.parse(row.managerPackageId);
+                const types = packages.get(packageId) ?? new Set<ObjectType>();
+                types.add(type);
+                packages.set(packageId, types);
             }
         }
 
-        return [...packages];
+        return packages;
     }
 
     /** Find the record an installation manages for a requirement, absent while it waits. */
@@ -894,6 +951,9 @@ export class Binder {
         const running = [...live.map((entry) => entry.installationRevision.id), ...applied];
 
         // read the bindings of those revisions to targets in its own space
+        if (running.length === 0) {
+            return [];
+        }
         const revisions = await context.read(installationRevision.table).findMany({
             where: { id: { in: [...new Set(running)] } },
         });
