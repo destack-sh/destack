@@ -288,7 +288,7 @@ export class ListBoxState {
         );
     }
 
-    /** Report whether a section shows an option under the search, by its own options without one. */
+    /** Report whether a section shows an option, under the search while one filters. */
     isSectionShown(key: string): boolean {
         return this.#options.autocomplete?.isFiltering() === true
             ? this.#shownSections().has(key)
