@@ -327,6 +327,24 @@ test("trace a create as one tree", async () => {
     }).toEqual({ type: "notebook", method: "create" });
 });
 
+test("confirm a hundred creates under a live read", async () => {
+    // follow the notebooks, then create a hundred at once through the device
+    const { party, query } = await openParty();
+    const notebooks = query.notebook.findMany().subscribe();
+    await notebooks.ready;
+    const names = Array.from(
+        { length: 100 },
+        (_, index) => `Notebook ${String(index).padStart(3, "0")}`,
+    );
+    await Promise.all(names.map((name) => party.mutate(spaceId, notebook, "create", { name })));
+
+    // expect every notebook confirmed in the live read
+    await expect
+        .poll(async () => (await notebooks.read()).map((row) => row.name).toSorted())
+        .toEqual(names);
+    await notebooks.close();
+});
+
 test("send only changed rows", async () => {
     // follow the space's travel notebooks and its work notebooks, with one travel notebook
     const { simulation, party, query } = await openParty();
