@@ -38,7 +38,8 @@ export class ScopeProfiler {
 
         // record each scope's runs, causes and read changes
         const reruns = OBSERVE?.records.subscribe("rerun", (event, node) => {
-            const scope = this.#nodes.get(node) ?? {
+            // find the node's scope, else start one
+            const scope: ScopeProfile = this.#nodes.get(node) ?? {
                 name: event.nodeName,
                 node,
                 times: [],
