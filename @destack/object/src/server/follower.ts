@@ -10,6 +10,7 @@ import {
 import { type Audience, type Invalidation, Watch } from "@destack/sync/dataflow";
 import {
     AccessContext,
+    Caller,
     type Permission,
     throughRelations,
     decisionTables,
@@ -29,6 +30,7 @@ import {
     type Table,
     Change,
     type LogPosition,
+    type LogReplay,
 } from "@destack/db";
 import { type Snapshot, Transaction } from "@destack/db/database";
 import { canonicalize, Digest, type DigestCrypto, present } from "@destack/schema";
@@ -36,6 +38,7 @@ import { type ObjectStorage, ObjectType } from "../object/object.ts";
 import type { Authorization } from "./authorization.ts";
 import { ObjectError } from "../error/error.ts";
 import type { ObjectStore } from "./store.ts";
+import { Journal } from "../audit/journal.ts";
 
 /** The columns that store a row's parent. */
 const PARENT_COLUMNS = ["parentPackageId", "parentType", "parentId"] as const;
@@ -409,6 +412,13 @@ export class Follower implements Audience {
         const shown = new Set<Row>(filtered.rows);
 
         return new Set(rows.flatMap((row, index) => (shown.has(row) ? [index] : [])));
+    }
+
+    /** Read the follower's own request key a transaction recorded, absent for another caller's. */
+    mutation(request: Pick<LogReplay, "caller" | "request">): string | undefined {
+        return request.caller === Caller.key(this.#caller)
+            ? Journal.requestKey(request.request)
+            : undefined;
     }
 
     /** List an object type's guarded fields. */

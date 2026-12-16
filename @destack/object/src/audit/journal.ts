@@ -337,6 +337,13 @@ export class Journal {
         return canonicalize([request.scope, RequestId.key(request.requestId)]);
     }
 
+    /** Read the request key a recorded request holds beside its scope. */
+    static requestKey(request: string): string {
+        const [, key] = schema.tuple([schema.string(), schema.string()]).parse(JSON.parse(request));
+
+        return key;
+    }
+
     /** Replay a request's recorded calls: their results, or the failure that ended them. */
     static #replay(calls: readonly ReplayEntry[], fingerprint: string): unknown[] {
         // refuse other input
