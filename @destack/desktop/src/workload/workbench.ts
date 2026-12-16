@@ -345,7 +345,7 @@ export class Workbench {
         // open the view in a new window, closing the palette or an object's window that led to it
         else {
             await this.#rows().open({ link: this.#desktop.links.format(address) });
-            if (source.kind === "palette" || ViewAddress.parts(source.address) === undefined) {
+            if (source.kind === "palette" || ViewAddress.from(source.address) === undefined) {
                 await this.closed(id);
                 await source.close();
             }

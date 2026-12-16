@@ -32,7 +32,7 @@ const TASKS = "destack:@florian/personal/tasks/board";
 
 /** Read the installation a view address opens. */
 function name(address: Address): string {
-    return ViewAddress.parts(address)?.installation ?? "space";
+    return ViewAddress.from(address)?.installation ?? "space";
 }
 
 /** The space the launched views run in. */

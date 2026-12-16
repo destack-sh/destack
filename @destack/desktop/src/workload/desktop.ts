@@ -21,8 +21,8 @@ import { Workbench } from "./workbench.ts";
 import { Link } from "../link/index.ts";
 import { DesktopError } from "../error/index.ts";
 
-/** The view of Home showing the person's settings, which the settings window opens. */
-const SETTINGS_VIEW = "settings";
+/** The path of Home's settings page. */
+const SETTINGS_PATH = "/settings";
 
 /** The host capabilities the desktop runs with: its files, processes, platform and server. */
 export type DesktopHost = Environment<"files" | "process" | "host" | "server">;
@@ -368,12 +368,12 @@ export class Desktop implements AsyncDisposable {
         });
     }
 
-    /** Open Home's settings view of the person in a window. */
+    /** Open Home's settings page in a window. */
     async openSettings(): Promise<void> {
         // open it as a window row
-        const view = await this.#requireWorkbench().view("home");
-        const settings = present(ViewAddress.parts(view), `the view address '${view}'`);
-        const address = ViewAddress.of({ ...settings, view: SETTINGS_VIEW });
+        const home = await this.#requireWorkbench().view("home");
+        const page = present(ViewAddress.from(home), `the page address '${home}'`);
+        const address = ViewAddress.of({ ...page, path: SETTINGS_PATH });
         await this.#windows().open({ link: this.links.format(address) });
     }
 
