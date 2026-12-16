@@ -2027,6 +2027,58 @@ test("allow remarks by parent access", async () => {
     expect(queried.map((row) => row.id)).toEqual(["r1", "r2"]);
 });
 
+test("prefetch parent targets in bulk when filtering remarks", async () => {
+    await using simulation = testSimulation();
+    const environment = simulation.environment("access");
+    const storage = await TestDatabase.create(
+        defineDatabase({
+            name: "attachment-bulk",
+            tables: [...accessTables, articles, photos, remarks],
+        }),
+        { environment, isMigrated: true },
+    );
+    onTestFinished(() => storage.close());
+    const { database } = storage;
+    const authorizer = new Authorizer([article, photo, remark], typeMappings);
+    await new TestAccess(database, environment).replicateScope(
+        space.reference(Scope.universe.id, "personal"),
+        space,
+    );
+
+    // seed twenty remarks across two articles, ten belonging to alice and ten to bob
+    await database.insert(articles).values([
+        { id: "a1", scope: "personal", owner: "alice" },
+        { id: "a2", scope: "personal", owner: "bob" },
+    ]);
+    const packageId = module1.package.id;
+    const seeded = Array.from({ length: 20 }, (_, index) => ({
+        id: `r${String(index)}`,
+        scope: "personal",
+        parentPackageId: packageId,
+        parentType: "article",
+        parentId: index < 10 ? "a1" : "a2",
+    }));
+    await database.insert(remarks).values(seeded);
+
+    // filter all twenty remarks and verify parent lookups run in O(1) queries
+    const alice = AccessContext.of(Caller.of(principal.user.reference("universe", "alice")), NOW);
+    const access = await authorizer.resolve(database.snapshot(), "personal", alice);
+    const before = simulation.telemetry.spans.length;
+    const allowed = await listRows(
+        authorizer,
+        database.snapshot(),
+        remark.permission("read"),
+        access,
+        remarks,
+    );
+    const spans = simulation.telemetry.spans.slice(before).filter((span) => span.name === "SELECT");
+
+    expect(allowed.map((row) => row["id"])).toEqual(
+        Array.from({ length: 10 }, (_, index) => `r${String(index)}`),
+    );
+    expect(spans.length).toBeLessThanOrEqual(5);
+});
+
 /** Realms, root scopes with districts, read by the principals inside them. */
 const realm = new Policy(module4.package, {
     name: "realm",

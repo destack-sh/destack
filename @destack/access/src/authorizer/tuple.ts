@@ -1,5 +1,5 @@
 import { AccessContext } from "../context/context.ts";
-import { ObjectReference, type ObjectTypeReference, Scope, Subject } from "@destack/sync";
+import { type ObjectReference, type ObjectTypeReference, Scope, Subject } from "@destack/sync";
 import { type Match, Predicate, type Row, TABLE, type SelectRecord } from "@destack/db";
 import { ReadSet, type Snapshot } from "@destack/db/database";
 import { found, schema } from "@destack/schema";
@@ -107,6 +107,8 @@ export class Reader {
     readonly #ancestry: Map<string, Promise<ReadonlyMap<string, string[]>>>;
     /** The rows read so far, absent where none exists, by type, scope and identifier. */
     readonly #loaded: Map<string, Promise<Row | undefined>>;
+    /** The target trees resolved through single direct references within this reader. */
+    readonly #throughTrees: Map<string, Promise<Tree>>;
 
     /** Read tuples from a snapshot of a database for rows within a scope chain. */
     constructor(authorizer: Authorizer, snapshot: Snapshot, scopes: readonly ObjectReference[]) {
@@ -118,6 +120,7 @@ export class Reader {
         >();
         this.#ancestry = new Map<string, Promise<ReadonlyMap<string, string[]>>>();
         this.#loaded = new Map<string, Promise<Row | undefined>>();
+        this.#throughTrees = new Map<string, Promise<Tree>>();
 
         // take the authorizer, the snapshot and the scope chain
         this.#authorizer = authorizer;
@@ -145,7 +148,7 @@ export class Reader {
             Reader.#rowKey(mapping, object.scope, mapping.id, object.id),
             Promise.resolve(row),
         );
-        const key = ObjectReference.key(object);
+        const key = Reader.#objectKey(object);
         this.#read.set(key, Promise.resolve(new Map([[key, [...relationships]]])));
     }
 
@@ -292,15 +295,15 @@ export class Reader {
 
         // read in one query the relationships of the rows, their ancestors, and their scope chains
         const objects = [
-            ...new Map(related.map((object) => [ObjectReference.key(object), object])).values(),
-        ].filter((object) => !this.#read.has(ObjectReference.key(object)));
+            ...new Map(related.map((object) => [Reader.#objectKey(object), object])).values(),
+        ].filter((object) => !this.#read.has(Reader.#objectKey(object)));
         const read = (async () => {
             const byObject = new Map<string, SelectRecord<typeof accessRelationship>[]>(
-                objects.map((object) => [ObjectReference.key(object), []]),
+                objects.map((object) => [Reader.#objectKey(object), []]),
             );
             for (const chunk of Reader.#chunks(objects)) {
                 for (const entry of await Relationship.readByObject(this.#snapshot, chunk)) {
-                    found(byObject, ObjectReference.key(entry.object)).push(entry);
+                    found(byObject, Reader.#objectKey(entry.object)).push(entry);
                 }
             }
 
@@ -309,12 +312,23 @@ export class Reader {
 
         // note the read before it ends, so callers at once share it
         for (const object of objects) {
-            this.#read.set(ObjectReference.key(object), read);
+            this.#read.set(Reader.#objectKey(object), read);
         }
         await read;
 
         // read the unread objects the rows reference, and their grants, in bulk for each type and scope
         const referenced = new Map<TableMapping, Map<string, Set<string>>>();
+        const addReferenced = (target: TableMapping | undefined, scope: string, id: string) => {
+            if (
+                target !== undefined &&
+                target.policy !== mapping.policy &&
+                !this.#loaded.has(Reader.#rowKey(target, scope, target.id, id))
+            ) {
+                const scopes = referenced.get(target) ?? new Map<string, Set<string>>();
+                scopes.set(scope, (scopes.get(scope) ?? new Set<string>()).add(id));
+                referenced.set(target, scopes);
+            }
+        };
         for (const columns of Object.values(mapping.references ?? {})) {
             for (const row of rows) {
                 // take another mapped type's object, unread so far
@@ -322,16 +336,43 @@ export class Reader {
                     packageId: TableMapping.packageId(row, columns.packageId),
                     type: TableMapping.text(row, columns.type),
                 };
-                const target = this.#authorizer.schema.mapping(type);
-                const scope = TableMapping.text(row, columns.scope);
-                const id = TableMapping.text(row, columns.id);
-                const isRead = (mapped: TableMapping) =>
-                    this.#loaded.has(Reader.#rowKey(mapped, scope, mapped.id, id));
-                if (target !== undefined && target.policy !== mapping.policy && !isRead(target)) {
-                    const scopes = referenced.get(target) ?? new Map<string, Set<string>>();
-                    scopes.set(scope, (scopes.get(scope) ?? new Set<string>()).add(id));
-                    referenced.set(target, scopes);
+                addReferenced(
+                    this.#authorizer.schema.mapping(type),
+                    TableMapping.text(row, columns.scope),
+                    TableMapping.text(row, columns.id),
+                );
+            }
+        }
+        for (const [relationName, field] of Object.entries(mapping.relations)) {
+            if (field.key !== undefined) {
+                continue;
+            }
+            const subjectField = field.subject;
+            const fixedSubject =
+                subjectField === undefined
+                    ? this.#authorizer.schema.relation(mapping.policy, relationName).subjects[0]
+                    : undefined;
+            for (const row of rows) {
+                const value = row[field.column];
+                if (value === null || value === undefined) {
+                    continue;
                 }
+                const subject =
+                    subjectField === undefined
+                        ? fixedSubject
+                        : {
+                              packageId: TableMapping.packageId(row, subjectField.packageId),
+                              type: TableMapping.text(row, subjectField.type),
+                          };
+                if (subject === undefined) {
+                    continue;
+                }
+                const target = this.#authorizer.schema.mapping(subject);
+                const scope =
+                    target?.scope === undefined
+                        ? Scope.universe.id
+                        : (field.scope ?? TableMapping.scope(mapping, row));
+                addReferenced(target, scope, TableMapping.text(row, field.column));
             }
         }
         for (const [target, scopes] of referenced) {
@@ -868,60 +909,86 @@ export class Reader {
         const column = expression.transitive ? target.id : (field.key ?? target.id);
         const targetPermission = target.policy.permission(expression.permission);
 
-        // reuse a cached target tree when following a single direct field reference under a complete watch
+        // deduplicate single direct target lookups within this reader, using the cache when complete
         const { database } = this.#snapshot;
         const { commits } = database.state;
         const singleId = ids.length === 1 && !expression.transitive ? ids[0] : undefined;
         const rowKey =
             singleId === undefined ? undefined : Reader.#rowKey(target, within, column, singleId);
-        if (
-            singleId !== undefined &&
-            rowKey !== undefined &&
-            !this.#loaded.has(rowKey) &&
-            trail.arrows.length === 0 &&
-            commits.isComplete
-        ) {
-            const cache = this.#authorizer.cache(database);
-            const scopeKeys = this.#scopes.map((scopeObject) => ObjectReference.key(scopeObject));
+        if (singleId !== undefined && rowKey !== undefined && trail.arrows.length === 0) {
+            const scopeKeys = this.#scopes.map((scopeObject) => Reader.#objectKey(scopeObject));
             const key = `${PermissionReference.key(targetPermission)}\0${within}\0${column}\0${singleId}\0${expression.relation}\0${scopeKeys.join("\0")}\0${trail.path.join("\0")}`;
-            const answer = await cache.getTree(key, this.#snapshot);
-            if ("tree" in answer) {
-                return answer.tree;
+            const pending = this.#throughTrees.get(key);
+            if (pending !== undefined) {
+                return pending;
             }
+            const resolve = (async (): Promise<Tree> => {
+                // reuse or populate the cross-reader cache when the row was not prefetched
+                if (!this.#loaded.has(rowKey) && commits.isComplete) {
+                    const cache = this.#authorizer.cache(database);
+                    const answer = await cache.getTree(key, this.#snapshot);
+                    if ("tree" in answer) {
+                        return answer.tree;
+                    }
 
-            // collect the target's tree recording its tables and reads, then cache it when current
-            const tables = new Set<string>();
-            const reads = new ReadSet();
-            const generation = commits.generation;
-            const recorded = this.#snapshot.tracking(tables).recording(reads);
-            const reader = new Reader(this.#authorizer, recorded, this.#scopes);
-            const rows = await reader.#rows(target, within, [singleId], column);
-            const collected = await Promise.all(
-                rows.map((related) =>
-                    reader.#permission(targetPermission, target, related, {
-                        ...trail,
-                        path: [
-                            ...trail.path,
-                            `through ${expression.relation} to ${target.policy.definition.name} ${schema.string().parse(related[target.id])}`,
-                        ],
-                    }),
-                ),
-            );
-            const tree = Tree.some(collected);
-            this.#snapshot.reads?.add(reads);
-            const read = [
-                ...new Set([...tables, ...reads.tables.map((table) => table[TABLE].sqlName)]),
-            ];
-            const isPositioned = this.#snapshot.position !== undefined;
-            const isCacheable =
-                (isPositioned || generation === commits.generation) &&
-                read.every((table) => commits.isVersioned(table)) &&
-                (isPositioned || (await this.#snapshot.touched(reads)) === undefined);
-            if (isCacheable) {
-                await cache.putTree(key, tree, read, reads, this.#snapshot);
-            }
+                    // collect the target's tree recording its tables and reads, then cache it when current
+                    const tables = new Set<string>();
+                    const reads = new ReadSet();
+                    const generation = commits.generation;
+                    const recorded = this.#snapshot.tracking(tables).recording(reads);
+                    const reader = new Reader(this.#authorizer, recorded, this.#scopes);
+                    const rows = await reader.#rows(target, within, [singleId], column);
+                    const collected = await Promise.all(
+                        rows.map((related) =>
+                            reader.#permission(targetPermission, target, related, {
+                                ...trail,
+                                path: [
+                                    ...trail.path,
+                                    `through ${expression.relation} to ${target.policy.definition.name} ${schema.string().parse(related[target.id])}`,
+                                ],
+                            }),
+                        ),
+                    );
+                    const tree = Tree.some(collected);
+                    this.#snapshot.reads?.add(reads);
+                    const read = [
+                        ...new Set([
+                            ...tables,
+                            ...reads.tables.map((table) => table[TABLE].sqlName),
+                        ]),
+                    ];
+                    const isPositioned = this.#snapshot.position !== undefined;
+                    const isCacheable =
+                        (isPositioned || generation === commits.generation) &&
+                        read.every((table) => commits.isVersioned(table)) &&
+                        (isPositioned || (await this.#snapshot.touched(reads)) === undefined);
+                    if (isCacheable) {
+                        await cache.putTree(key, tree, read, reads, this.#snapshot);
+                    }
 
-            return tree;
+                    return tree;
+                }
+
+                // evaluate the prefetched or uncached target once for every row sharing it
+                const rows = await this.#rows(target, within, [singleId], column);
+                const trees: Tree[] = [];
+                for (const related of rows) {
+                    trees.push(
+                        await this.#permission(targetPermission, target, related, {
+                            ...trail,
+                            path: [
+                                ...trail.path,
+                                `through ${expression.relation} to ${target.policy.definition.name} ${schema.string().parse(related[target.id])}`,
+                            ],
+                        }),
+                    );
+                }
+
+                return Tree.some(trees);
+            })();
+            this.#throughTrees.set(key, resolve);
+
+            return resolve;
         }
 
         // read and evaluate each related object through this reader
@@ -1228,7 +1295,7 @@ export class Reader {
     /** Read every relationship on one object once. */
     #relationships(object: ObjectReference): Promise<SelectRecord<typeof accessRelationship>[]> {
         // reuse the relationships read before
-        const key = ObjectReference.key(object);
+        const key = Reader.#objectKey(object);
         const known = this.#read.get(key);
         if (known) {
             return known.then((byObject) => found(byObject, key));
@@ -1276,18 +1343,16 @@ export class Reader {
         return rows.flatMap((row) => (row === undefined ? [] : [row]));
     }
 
+    /** Key an object reference in memory by its scope, package, type and identifier. */
+    static #objectKey(object: ObjectReference): string {
+        return `${object.scope}\0${object.packageId}\0${object.type}\0${object.id}`;
+    }
+
     /** Key a row of a mapped type by its table, type, scope, and a column's value. */
     static #rowKey(mapping: TableMapping, scope: string, column: string, value: string): string {
         const { packageId, name } = mapping.policy.definition;
 
-        return JSON.stringify([
-            mapping.table[TABLE].sqlName,
-            packageId,
-            name,
-            scope,
-            column,
-            value,
-        ]);
+        return `${mapping.table[TABLE].sqlName}\0${packageId}\0${name}\0${scope}\0${column}\0${value}`;
     }
 
     /** Walk some rows' self relation up within a scope, each ancestor once, the nearest first. */
