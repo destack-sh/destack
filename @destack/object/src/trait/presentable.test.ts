@@ -8,7 +8,8 @@ import {
     presentable,
     searchable,
 } from "../index.ts";
-import { expect, onTestFinished, test } from "@destack/test";
+import { expect, onTestFinished, refusal, test } from "@destack/test";
+import type { Environment } from "@destack/environment";
 import { testCallKey } from "@destack/object/test";
 import { permission, principal, relation } from "@destack/access";
 import { defineDatabase, TABLE } from "@destack/db";
@@ -52,14 +53,13 @@ const board = defineObject(
     },
     (method) => ({
         create: method.create({ fields: ["name", "icon", "color", "cover"] }),
+        update: method.update({ fields: ["cover"] }),
     }),
 );
 
-test("present an object", async () => {
-    // run in a world of its own
-    const world = testSimulation().environment("test");
-
-    // create a board with an icon, a color and a cover
+/** Open a store of boards in a world, with a signed cover image. */
+async function openBoards(world: Environment) {
+    // migrate a database with the boards, and serve it in the space
     const storage = await TestDatabase.create(
         defineDatabase({
             name: "board",
@@ -82,10 +82,22 @@ test("present an object", async () => {
         events: await testEvents(storage.database, world),
         origin: { package: board.package },
     });
+
+    // sign an empty image the store accepts as a cover
     const file = await ObjectFile.sign(
         { parts: [], size: 0, name: "roadmap.png", type: "image/png", image: null },
         await store.fileKey(),
     );
+
+    return { storage, store, file };
+}
+
+test("present an object", async () => {
+    // run in a world of its own
+    const world = testSimulation().environment("test");
+
+    // create a board with an icon, a color and a cover
+    const { storage, store, file } = await openBoards(world);
     const created = await store
         .mutate(userContext(users.frank, spaceId, { environment: world }).access(), {
             id: RequestId.create(world),
@@ -137,6 +149,43 @@ function declare(definition: Record<string, unknown>) {
             }),
         );
 }
+
+test("refuse a cover patched without its focus", async () => {
+    // create a board without a cover, then patch in only its image, a sized one
+    const world = testSimulation().environment("test");
+    const { store } = await openBoards(world);
+    const file = await ObjectFile.sign(
+        {
+            parts: [],
+            size: 0,
+            name: "roadmap.png",
+            type: "image/png",
+            image: { width: 8, height: 4 },
+        },
+        await store.fileKey(),
+    );
+    const caller = userContext(users.frank, spaceId, { environment: world }).access();
+    const mutate = async (call: ReturnType<typeof board.call>) =>
+        await store.mutate(caller, { id: RequestId.create(world), calls: [call] });
+    const [created] = await mutate(board.call("create", { spaceId, name: "Roadmap" }));
+    const id = schema.looseObject({ id: schema.string() }).parse(created).id;
+    const patched = await refusal(
+        mutate(
+            board.call("update", {
+                spaceId,
+                id,
+                cover: { file },
+            }),
+        ),
+    );
+
+    // refuse the merged cover as invalid input, naming the missing focus
+    expect(patched).toEqual([
+        "BAD_REQUEST",
+        "INPUT_INVALID",
+        "invalid input: cover.focus: invalid input: expected number, received undefined",
+    ]);
+});
 
 test("describe the presented objects one reads", () => {
     const card = defineObject(
