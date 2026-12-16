@@ -135,7 +135,9 @@ function ObjectTrailListing<State extends schema.Object>(properties: {
                 <>
                     <BreadcrumbItem>
                         <BreadcrumbLink {...link({ screen: screen(), parameters: {} })}>
-                            {locale().render(properties.type.declared.title, { count: 2 })}
+                            {locale().capitalize(
+                                locale().render(properties.type.declared.title, { count: 2 }),
+                            )}
                         </BreadcrumbLink>
                     </BreadcrumbItem>
                     <BreadcrumbSeparator />

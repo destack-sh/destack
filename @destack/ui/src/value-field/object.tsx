@@ -91,7 +91,11 @@ function ObjectTypePicker(properties: {
     return (
         <Show when={object()?.type}>
             {(type) => (
-                <Command aria-label={locale().render(type().declared.title, { count: 1 })}>
+                <Command
+                    aria-label={locale().capitalize(
+                        locale().render(type().declared.title, { count: 1 }),
+                    )}
+                >
                     <ObjectPicker types={[type()]}>
                         <ObjectPickerInput />
                         <ObjectPickerList>
