@@ -4,7 +4,7 @@ import { KeyPair, Proof, PROOF_HEADER } from "@destack/identity";
 import * as accountObject from "@destack/account/object";
 import { user } from "@destack/account/object";
 import { ANONYMOUS } from "@destack/access";
-import { InstallationOrigin, SpaceAddress } from "@destack/account/address";
+import { SpaceAddress, SpaceOrigin } from "@destack/account/address";
 import { PackageMount, PART_BYTES, ObjectFilePart, CallError, ScopePath } from "@destack/object";
 import { ObjectCollection } from "@destack/object/client";
 import { OriginPath, PackageId } from "@destack/package";
@@ -41,7 +41,7 @@ import {
     eventsOf,
     contextOf,
     viewOf,
-    originOf,
+    spaceOriginOf,
     notesLabel,
     launch,
 } from "./test/origin.ts";
@@ -87,7 +87,6 @@ test("refuse a frame's stale session", async () => {
     const address = ViewAddress.of({
         space: opened.address,
         installation: "notes",
-        view: "home",
         path: "/",
     });
     const launched = await launch(device, login, address);
@@ -117,8 +116,8 @@ test("refuse a frame's stale session", async () => {
         after: [302, OriginPath.authorize],
     });
 });
-test("open an address signed in at Home's origin", async () => {
-    // resolve Home's start view to its page at Home's origin, signed in from the device's login
+test("open an address signed in at its space's origin", async () => {
+    // resolve Home's start to its page at the space's origin, signed in from the device's login
     const opened = await openHome();
     const { device } = opened.computer;
     const listener = opened.computer.computer;
@@ -126,7 +125,6 @@ test("open an address signed in at Home's origin", async () => {
     const address = ViewAddress.of({
         space: opened.address,
         installation: HOME_INSTALLATION,
-        view: "start",
         path: "/",
     });
     const { url } = await device.url(session, address);
@@ -139,19 +137,19 @@ test("open an address signed in at Home's origin", async () => {
         new Request(page.href, { headers: { cookie, ...DOCUMENT } }),
     );
 
-    // expect Home's origin to sign the visit in, drop the token from the address and serve the page
+    // expect the space's origin to sign the visit in, drop the token, and serve the shell
     expect({
         origin: page.origin,
         token: page.searchParams.has(TOKEN_PARAMETER),
         statuses: [exchanged.status, document.status],
     }).toEqual({
-        origin: await originOf(opened, HOME_INSTALLATION),
+        origin: await spaceOriginOf(opened),
         token: false,
         statuses: [303, 200],
     });
 });
-test("open Home in a second space at its origin", async () => {
-    // resolve Home's start view in a second space, signed in from the device's login
+test("open a second space's shell at its origin", async () => {
+    // resolve Home's start in a second space, signed in from the device's login
     const opened = await openSecond(await openHome());
     const { device } = opened.computer;
     const listener = opened.computer.computer;
@@ -159,7 +157,6 @@ test("open Home in a second space at its origin", async () => {
     const address = ViewAddress.of({
         space: opened.address,
         installation: HOME_INSTALLATION,
-        view: "start",
         path: "/",
     });
     const { url } = await device.url(session, address);
@@ -191,14 +188,14 @@ test("open Home in a second space at its origin", async () => {
             record.attributes["error.message"],
         ]);
 
-    // expect the second space's Home origin to sign the visit in and send the start view's document
+    // expect the second space's origin to sign the visit in and send the shell's document
     expect({
         origin: page.origin,
         statuses: [exchanged.status, document.status],
         page: [context.address, context.view],
         failed,
     }).toEqual({
-        origin: await originOf(opened, HOME_INSTALLATION),
+        origin: await spaceOriginOf(opened),
         statuses: [303, 200],
         page: [opened.address, "start"],
         failed: [],
@@ -259,8 +256,8 @@ test("serve notes' origin by session", async () => {
         new Request(`${origin}/editor/groceries?host=x&tab=2`, { headers: navigate }),
     );
 
-    // load Home's start with no session, and sign the owner in at the issuer
-    const start = await originOf(opened, HOME_INSTALLATION);
+    // load the shell with no session, and sign the owner in at the issuer
+    const start = await spaceOriginOf(opened);
     const signedOut = await listener.fetch(new Request(`${start}/`, { headers: navigate }));
     const authorize = new URL(header(signedOut, "location"));
     const attempt = firstCookie(signedOut);
@@ -286,10 +283,7 @@ test("serve notes' origin by session", async () => {
         }),
     );
 
-    const home = InstallationOrigin.format({
-        ...SpaceAddress.origin(opened.address),
-        name: HOME_INSTALLATION,
-    });
+    const space = SpaceOrigin.format(SpaceAddress.origin(opened.address));
 
     expect({
         unopened: [unopened.status, await contextOf(unopened)],
@@ -349,14 +343,14 @@ test("serve notes' origin by session", async () => {
             `${SESSION_COOKIE}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0`,
             `${SESSION_COOKIE}.1=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0`,
         ],
-        foreign: [303, `https://${home}.destack.space/notes`],
+        foreign: [303, `https://${space}.destack.space/notes`],
         framed: [302, OriginPath.authorize],
         close: [
             200,
             `<!doctype html><title>Destack</title><script nonce="nonce">opener?.postMessage({"destack":"destack-authorize"}, location.origin); close();</script>`,
             "default-src 'none'; script-src 'nonce-nonce'",
         ],
-        loaded: [303, `https://${home}.destack.space/notes/editor/groceries?tab=2`],
+        loaded: [303, `https://${space}.destack.space/notes/editor/groceries?tab=2`],
         signedOut: 302,
         client: [
             `${computer.world.universe.origin}/oauth/oauth2/authorize`,
@@ -377,11 +371,11 @@ test("serve notes' origin by session", async () => {
     });
 });
 test("complete two sign-ins one origin starts at once", async () => {
-    // start two sign-ins at Home's origin, as two frames of one page do
+    // start two sign-ins at the space's origin, as two frames of one page do
     const opened = await openHome();
     const { computer } = opened;
     const listener = computer.computer;
-    const start = await originOf(opened, HOME_INSTALLATION);
+    const start = await spaceOriginOf(opened);
     const started = [
         await listener.fetch(new Request(`${start}/`, { headers: DOCUMENT })),
         await listener.fetch(new Request(`${start}/`, { headers: DOCUMENT })),
@@ -429,7 +423,6 @@ test("retain sessions across restarts", async () => {
         ViewAddress.of({
             space: home.address,
             installation: "home",
-            view: "start",
             path: "/",
         }),
     );
@@ -466,7 +459,6 @@ test("retain sessions across restarts", async () => {
         ViewAddress.of({
             space: home.address,
             installation: "home",
-            view: "start",
             path: "/",
         }),
     );
@@ -494,7 +486,6 @@ test("scope the start page and bind clients", async () => {
         ViewAddress.of({
             space: home.address,
             installation: "home",
-            view: "start",
             path: "/",
         }),
     );
@@ -554,8 +545,7 @@ test("scope the start page and bind clients", async () => {
         ViewAddress.of({
             space: home.address,
             installation: "tasks",
-            view: "board",
-            path: "/",
+            path: "/board",
         }),
     );
 

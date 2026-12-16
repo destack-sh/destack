@@ -1,5 +1,4 @@
 import { Failure } from "@destack/error";
-import { HOME_INSTALLATION } from "@destack/account/object";
 import { describedBuild, testIdentity } from "@destack/object/test";
 import { KNOWN_TYPES } from "@destack/installation/stack";
 import { type Crypto, WebSocketUpgrade } from "@destack/environment";
@@ -8,7 +7,7 @@ import { APPROVING, type TestPerson } from "@destack/account/test";
 import { space } from "@destack/account/object";
 import { type PermissionReference, principal, relation, Role } from "@destack/access";
 import type { Session, UserIdentity } from "@destack/account/client";
-import { InstallationOrigin, SpaceAddress } from "@destack/account/address";
+import { InstallationOrigin, SpaceAddress, SpaceOrigin } from "@destack/account/address";
 import type { ComputerDevice } from "../../computer/device/index.ts";
 import {
     defineObject,
@@ -799,28 +798,36 @@ export async function originOf(served: Served, name: string): Promise<string> {
     return `http://${label}.space.localhost:${port}`;
 }
 
-/** A person's Home page in a served space: signed in, calling its origin and framing its apps. */
+/** Write the origin of a space at the scenario's listener. */
+export async function spaceOriginOf(served: Served): Promise<string> {
+    const label = SpaceOrigin.format(SpaceAddress.origin(served.address));
+    const { port } = new URL(await served.computer.device.origin());
+
+    return `http://${label}.space.localhost:${port}`;
+}
+
+/** A person's shell in a served space: signed in, calling its origin and framing its apps. */
 export class TestHome {
     /** The space Home serves. */
     readonly served: Served;
-    /** Home's origin. */
+    /** The space's origin. */
     readonly origin: string;
-    /** Home's session cookie. */
+    /** The shell's session cookie. */
     readonly cookie: string;
 
-    /** Address Home's page of a space with its session cookie. */
+    /** Address the shell of a space with its session cookie. */
     constructor(served: Served, origin: string, cookie: string) {
         this.served = served;
         this.origin = origin;
         this.cookie = cookie;
     }
 
-    /** Sign a person in at a space's Home through the issuer. */
+    /** Sign a person in at a space's origin through the issuer. */
     static async signIn(served: Served, person: TestPerson): Promise<TestHome> {
-        // load Home, approving each issuer redirect until Home answers its page
+        // load the shell, approving each issuer redirect until it answers its page
         const { universe } = served.computer.world;
         const listener = served.computer.computer;
-        const origin = await originOf(served, HOME_INSTALLATION);
+        const origin = await spaceOriginOf(served);
         let response = await listener.fetch(new Request(`${origin}/`, { headers: DOCUMENT }));
         while (URL.canParse(header(response, "location"))) {
             const approved = await universe.approve(header(response, "location"), person);
@@ -831,9 +838,9 @@ export class TestHome {
         return new TestHome(served, origin, firstCookie(response));
     }
 
-    /** Fetch a path of Home's origin as its page. */
+    /** Fetch a path of the space's origin as the shell. */
     fetch(path: string, init: RequestInit = {}): Promise<Response> {
-        // send Home's cookie from Home's page
+        // send the shell's cookie
         const headers = new Headers(init.headers);
         headers.set("cookie", this.cookie);
         headers.set("sec-fetch-site", "same-origin");
@@ -843,7 +850,7 @@ export class TestHome {
         );
     }
 
-    /** Exchange the person's session for an app's view at Home's token endpoint (RFC 8693). */
+    /** Exchange the person's session for an app's page at the space's token endpoint (RFC 8693). */
     async exchange(name: string, path = "/"): Promise<string> {
         // ask for the view's URL as the resource
         const form = new URLSearchParams({
@@ -859,7 +866,7 @@ export class TestHome {
             .access_token;
     }
 
-    /** Load an app's view in a frame of Home's page. */
+    /** Load an app's page in a frame of the shell. */
     async frame(name: string, path = "/") {
         // load the view signed out
         const listener = this.served.computer.computer;
@@ -867,7 +874,7 @@ export class TestHome {
         const asked = await listener.fetch(new Request(`${origin}${path}`, { headers: FRAME }));
         const attempt = firstCookie(asked);
 
-        // authorize at Home and return the code
+        // authorize at the space's origin and return the code
         const authorized = await listener.fetch(
             new Request(header(asked, "location"), { headers: { cookie: this.cookie, ...FRAME } }),
         );

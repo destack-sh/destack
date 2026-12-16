@@ -1,6 +1,7 @@
 import { space } from "@destack/account/object";
 import { setting } from "@destack/setting/object";
-import { defineView } from "@destack/view/declare";
+import { defineScreen, defineView } from "@destack/view/declare";
+import { schema } from "@destack/schema";
 import { t } from "@destack/locale";
 
 /** The start page: a heading over the account's spaces and the person's settings. */
@@ -9,6 +10,13 @@ export const start = defineView({
     title: t`Start`,
     categories: ["main", "home"],
     objects: [space, setting],
+    screens: [
+        defineScreen("/:app/*path", {
+            title: t`App`,
+            parameters: { app: schema.string(), path: schema.string() },
+            component: () => import("./start.tsx"),
+        }),
+    ],
     component: () => import("./start.tsx"),
 });
 

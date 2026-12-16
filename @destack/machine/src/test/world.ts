@@ -628,9 +628,9 @@ export class TestWorld implements Driver<MachineStep, MachineObservation> {
         else if ("move" in step) {
             await this.#move(step.move, step.computer);
         }
-        // launch a view as the owner until its document loads
+        // launch a page
         else if ("launch" in step) {
-            await this.#launch(step.launch, step.view);
+            await this.#launch(step.launch, step.path);
         }
         // restart the home's computer until it serves the home again
         else if ("restart" in step) {
@@ -1106,20 +1106,20 @@ export class TestWorld implements Driver<MachineStep, MachineObservation> {
         return remote;
     }
 
-    /** Launch a view of the owner's home, then load it. */
-    async #launch(installation: string, view: string): Promise<void> {
-        // launch the view, then exchange its token
+    /** Launch and load a page of the owner's home. */
+    async #launch(installation: string, path: string): Promise<void> {
+        // launch the page
         const { computer, device } = await this.computer(HOME);
         const session = await device.session(this.login);
         const home = SpaceAddress.parse(`@${this.owner.handle}`);
-        const address = ViewAddress.of({ space: home, installation, view, path: "/" });
+        const address = ViewAddress.of({ space: home, installation, path });
         const located = await session.resolve(address, undefined, (each) => device.locate(each));
         const launched = await device.launch(session, located, [], APPROVING);
         const exchanged = await computer.fetch(new Request(launched.url));
         const location = exchanged.headers.get("location");
         const cookie = exchanged.headers.get("set-cookie")?.split(";")[0];
         if (exchanged.status !== REDIRECT_STATUS || location === null || cookie === undefined) {
-            throw new TypeError(`launching '${installation}/${view}' answered ${exchanged.status}`);
+            throw new TypeError(`launching '${installation}${path}' answered ${exchanged.status}`);
         }
 
         // load the document with the session, as the browser does
@@ -1129,7 +1129,7 @@ export class TestWorld implements Driver<MachineStep, MachineObservation> {
         );
         const body = await page.text();
         if (!page.ok) {
-            throw new TypeError(`'${installation}/${view}' answered ${page.status}: '${body}'`);
+            throw new TypeError(`'${installation}${path}' answered ${page.status}: '${body}'`);
         }
     }
 

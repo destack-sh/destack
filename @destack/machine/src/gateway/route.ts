@@ -175,7 +175,7 @@ export const RouteRequest = {
         else {
             const mount: ViewMount =
                 entry.kind === "origin"
-                    ? { kind: "origin", base }
+                    ? { kind: "route", base }
                     : { kind: "view", base, view: entry.view };
 
             return { kind: "origin", installation: installed.id, mount, request: changed, respond };

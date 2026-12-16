@@ -454,7 +454,7 @@ async function open(
     options: Pick<InstallationOptions, "accounts" | "space" | "known">,
 ): Promise<ResultOf<typeof installation, "open">> {
     // require the revision the installation applies, whose build serves its views
-    const { view, path } = context.input;
+    const { path } = context.input;
     const running = Installation.revision(target);
     const revision =
         running === null
@@ -463,7 +463,7 @@ async function open(
     if (revision === undefined) {
         throw InstallationError.of(
             "VIEW_NOT_FOUND",
-            `view '${view ?? "main"}' of '${target.name}' not found`,
+            `view at '${path}' of '${target.name}' not found`,
         );
     }
 
@@ -471,13 +471,13 @@ async function open(
     const built = await Build.require(context, Installation.space(target), revision.build.id);
     const reader = await options.space.root(target.packageId, built.image);
     const views = ViewDescription.list(reader.manifest);
-    const [, segment = ""] = path.split(/[/?]/u);
-    const name = view ?? (Object.hasOwn(views, segment) ? segment : ViewDescription.main(views));
+    const [pathname = "/"] = path.split("?");
+    const name = ViewDescription.read(views, pathname).view ?? ViewDescription.main(views);
     const mounted = name === undefined ? undefined : views[name];
     if (name === undefined || mounted === undefined) {
         throw InstallationError.of(
             "VIEW_NOT_FOUND",
-            `view '${view ?? "main"}' of '${target.name}' not found`,
+            `view at '${path}' of '${target.name}' not found`,
         );
     }
 

@@ -1,9 +1,4 @@
-import {
-    InstallationOrigin,
-    S3Origin,
-    SpaceAddress,
-    type SpaceOrigin,
-} from "@destack/account/address";
+import { InstallationOrigin, S3Origin, SpaceAddress, SpaceOrigin } from "@destack/account/address";
 import { Directory } from "@destack/account/client";
 import * as accountObject from "@destack/account/object";
 import { type Identifier, present, schema } from "@destack/schema";
@@ -223,21 +218,19 @@ export const SpaceRequest = {
         // drop the headers only a machine hands on
         const request = SpaceRequest.received(given);
 
-        // read the request's installation origin, S3 origin and path
-        const origin = InstallationOrigin.of(request, origins.domain);
+        // read the request's space origin, S3 origin and path
+        const origin = SpaceOrigin.of(request, origins.domain);
         const url = new URL(request.url);
         const s3 = S3Origin.of(request, origins.domain);
         const installed = InstallationMount.of(request);
         const explicit = SpaceMount.parse(url.pathname);
         const scoped = PartitionRequest.path(url.pathname);
 
-        // take the space of an installation origin
+        // take the space of a space or installation origin
         if (origin !== undefined) {
             const found = await origins.find(SpaceAddress.of(origin));
 
-            return found === undefined
-                ? undefined
-                : located(request, found, origin, origins.domain);
+            return found === undefined ? undefined : located(request, found, origins.domain);
         }
         // take the space of an S3 request at its host name
         else if (s3 !== undefined) {
@@ -288,11 +281,11 @@ export const SpaceRequest = {
     ): Promise<SpaceRequest | undefined> {
         // drop the machine's headers, then take the space of an installation or S3 origin served here
         const request = SpaceRequest.received(given);
-        const origin = InstallationOrigin.of(request, names.domain);
+        const origin = SpaceOrigin.of(request, names.domain);
         const s3 = S3Origin.of(request, names.domain);
         const found = origin === undefined ? undefined : await names.find(SpaceAddress.of(origin));
-        if (origin !== undefined && found !== undefined) {
-            return located(request, found, origin, names.domain);
+        if (found !== undefined) {
+            return located(request, found, names.domain);
         } else if (s3 !== undefined && (await names.serves(s3))) {
             return addressed(request, s3);
         }
@@ -393,29 +386,27 @@ function addressed(request: Request, space: Identifier<"space">): SpaceRequest {
     return { space, request: copyRequest(request, { headers }) };
 }
 
-/** Address a request at an installation origin, moving one at a former name to the current. */
-function located(
-    request: Request,
-    found: SpaceMatch,
-    origin: InstallationOrigin,
-    domain: string,
-): SpaceRequest {
-    // write the current origin: the space's current name, its defaults left out
+/** Address a request at a space's origin, moving one at a former name to the current. */
+function located(request: Request, found: SpaceMatch, domain: string): SpaceRequest {
+    // read the asked origin, an installation's or the space's
     const addressedHere = addressed(request, found.space);
-    const { current } = found;
-    const url = new URL(request.url);
-    const hostname = InstallationOrigin.format(
-        current === undefined
-            ? origin
-            : { ...origin, space: current.space, handle: current.handle },
-        domain,
-    );
+    const asked = Forwarded.hostname(request);
+    const installation = InstallationOrigin.parse(asked, domain);
+    const space = present(SpaceOrigin.parse(asked, domain) ?? installation, "the space's origin");
+
+    // write the origin at the space's current name
+    const current = found.current ?? space;
+    const renamed = { space: current.space, handle: current.handle };
+    const hostname =
+        installation === undefined
+            ? SpaceOrigin.format({ ...space, ...renamed }, domain)
+            : InstallationOrigin.format({ ...installation, ...renamed }, domain);
 
     // address a request asked at the current origin as it is, else move it there for good
-    const asked = new URL(`http://${Forwarded.host(request)}`).hostname;
     if (hostname === asked) {
         return addressedHere;
     }
+    const url = new URL(request.url);
     url.hostname = hostname;
 
     return { ...addressedHere, moved: { kind: "renamed", url: url.href } };

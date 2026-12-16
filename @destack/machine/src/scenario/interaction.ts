@@ -2,6 +2,7 @@ import { type SimulationStep, simulationInteraction } from "@destack/environment
 import { defineInteraction, Interaction } from "@destack/scenario";
 import { CallStep } from "@destack/object";
 import { schema } from "@destack/schema";
+import { ViewPath } from "@destack/package/manifest";
 
 /** A computer of a world scenario by its name, such as `laptop`. */
 const ComputerName = schema.string().min(1);
@@ -74,10 +75,10 @@ export const MachineAction = schema.union([
         to: FixtureName,
     }),
     schema.object({
-        /** Launch an installation's view in the owner's home as the owner until it loads. */
+        /** Launch an installation's page in the owner's home. */
         launch: InstallationName,
-        /** The view's name, such as `start`. */
-        view: schema.string().min(1),
+        /** The path at the installation's origin, such as `/`. */
+        path: ViewPath,
     }),
 
     // spaces

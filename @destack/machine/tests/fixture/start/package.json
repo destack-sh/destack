@@ -12,6 +12,7 @@
         "@destack/notification": "workspace:*",
         "@destack/object": "workspace:*",
         "@destack/observability": "workspace:*",
+        "@destack/schema": "workspace:*",
         "@destack/setting": "workspace:*",
         "@destack/installation": "workspace:*",
         "@destack/view": "workspace:*"

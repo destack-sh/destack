@@ -84,7 +84,6 @@ test("launch a view", async () => {
     const address = ViewAddress.of({
         space: opened.address,
         installation: "notes",
-        view: "home",
         path: "/",
     });
 
@@ -178,9 +177,9 @@ test("launch a view", async () => {
         unpresented,
     }).toEqual({
         granted: { id: "grant", scope: owner.id, permissions },
-        url: `http://${notesLabel(opened.address)}.space.localhost:${port}/home?token=…`,
+        url: `http://${notesLabel(opened.address)}.space.localhost:${port}/?token=…`,
         target: installation.id,
-        exchanged: [303, "/home", SESSION_COOKIE],
+        exchanged: [303, "/", SESSION_COOKIE],
         cookie: [
             expect.stringMatching(
                 /^destack-session=[^;]+; Path=\/; HttpOnly; SameSite=Lax; Max-Age=1209600$/u,
@@ -209,7 +208,7 @@ test("launch a view", async () => {
         root: [200, "home"],
         unnamed: [200, "home"],
         strongest: ["/editor/groceries", "editor"],
-        asked: ["/home/groceries", "home"],
+        asked: ["/groceries", "home"],
         ambiguous: [
             "BAD_REQUEST",
             "VIEW_INVALID",
@@ -232,8 +231,7 @@ test("mount a trusted app in Home's page, framing the rest", async () => {
     const address = ViewAddress.of({
         space: opened.address,
         installation: "tasks",
-        view: "board",
-        path: "/",
+        path: "/board",
     });
     await launch(computer.device, login, address);
     const home = await TestHome.signIn(opened, await computer.world.universe.signIn(OWNER_EMAIL));
@@ -312,8 +310,7 @@ test("open a view of Home's space in a frame for its person", async () => {
     const address = ViewAddress.of({
         space: opened.address,
         installation: "tasks",
-        view: "board",
-        path: "/",
+        path: "/board",
     });
     await launch(computer.device, login, address);
     const frame = await home.frame("tasks", `/board?host=${encodeURIComponent(home.origin)}`);
@@ -393,8 +390,7 @@ test("return Home's refusal to a frame's sign-in", async () => {
     const address = ViewAddress.of({
         space: opened.address,
         installation: "tasks",
-        view: "board",
-        path: "/",
+        path: "/board",
     });
     await launch(computer.device, login, address);
     const home = await TestHome.signIn(opened, await computer.world.universe.signIn(OWNER_EMAIL));
@@ -448,7 +444,6 @@ test("serve a mounting page the view's context and module", async () => {
     const address = ViewAddress.of({
         space: opened.address,
         installation: "notes",
-        view: "home",
         path: "/",
     });
     await launch(computer.device, login, address);
@@ -575,8 +570,7 @@ test("serve a view's modules and assets", async () => {
         ViewAddress.of({
             space: opened.address,
             installation: "greeting",
-            view: "greeting",
-            path: "/",
+            path: "/greeting",
         }),
     );
     const address = new URL(header(page.exchanged, "location"), page.launched.url).href;
@@ -738,12 +732,12 @@ test("serve development scenario pages", async () => {
     const query = new URLSearchParams({ module: "src/greeting.scenario.tsx", name: "hello" });
     const scenarioOf = async (
         installation: string,
-        view: string,
+        path: string,
         host?: (origin: string) => string,
     ) => {
         const page = await openPage(
             opened,
-            ViewAddress.of({ space: opened.address, installation, view, path: "/" }),
+            ViewAddress.of({ space: opened.address, installation, path }),
         );
 
         const hosted = new URLSearchParams(query);
@@ -755,15 +749,15 @@ test("serve development scenario pages", async () => {
             new Request(`${page.origin}${OriginPath.scenario}?${hosted.toString()}`),
         );
     };
-    const served = await scenarioOf("greeting", "greeting");
-    const besideNotes = await scenarioOf("greeting", "greeting", (origin) =>
+    const served = await scenarioOf("greeting", "/greeting");
+    const besideNotes = await scenarioOf("greeting", "/greeting", (origin) =>
         origin.replace("//greeting--", "//notes--"),
     );
-    const elsewhere = await scenarioOf("greeting", "greeting", () => "http://evil.example");
+    const elsewhere = await scenarioOf("greeting", "/greeting", () => "http://evil.example");
     const text = await served.clone().text();
     const context = schema.looseObject({ view: schema.string() }).parse(await contextOf(served));
     const loaded = [...text.matchAll(/(?:src|href)="([^"]+)"/gu)].map((match) => match[1]);
-    const refused = await scenarioOf("notes", "home");
+    const refused = await scenarioOf("notes", "/");
 
     // load the page's module and styles in its context, and refuse a build without one
     expect({

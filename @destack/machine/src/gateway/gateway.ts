@@ -81,10 +81,10 @@ import {
     type WorkloadResource,
 } from "../runtime/runtime.ts";
 import { Subject } from "@destack/sync";
-import { Origin } from "./origin.ts";
+import { ORIGIN_MOUNT, Origin, SPACE_MOUNT, type ViewMount } from "./origin.ts";
 import { MachineError } from "../error/index.ts";
 import { Failure } from "@destack/error";
-import { InstallationOrigin, S3Origin, SpaceAddress } from "@destack/account/address";
+import { InstallationOrigin, S3Origin, SpaceAddress, SpaceOrigin } from "@destack/account/address";
 import { RouteRequest } from "./route.ts";
 import { PartitionRequest } from "../space/route.ts";
 
@@ -247,16 +247,12 @@ export class Gateway {
                 return await this.#mcp(request, voucher);
             }
 
-            // mount an origin's request below its installation, else a route's below its mount
-            const origin =
-                InstallationMount.of(request) === undefined
-                    ? (InstallationOrigin.of(request, this.#space.machine.domain) ??
-                      InstallationOrigin.of(request, this.#space.universe.domains.space))
-                    : undefined;
+            // serve an installation's or the space's origin, else a route below its mount
+            const host = this.#host(request);
             const routed =
-                origin === undefined
+                host === undefined
                     ? await this.#route(request, voucher)
-                    : await this.#origin(origin, request);
+                    : await this.#origin(host, request);
             if (routed instanceof Response) {
                 return routed;
             }
@@ -396,10 +392,11 @@ export class Gateway {
             );
 
             return routed.respond(
-                await this.#originServer.serve(RouteRequest.strip(routed.request), found, {
-                    kind: "mount",
-                    mount: routed.mount,
-                }),
+                await this.#originServer.serve(
+                    RouteRequest.strip(routed.request),
+                    found,
+                    routed.mount,
+                ),
             );
         }
         // hand the mount its request
@@ -416,8 +413,12 @@ export class Gateway {
     }
 
     /** Address an installation origin's packages below its mount, else serve the origin. */
-    async #origin(origin: InstallationOrigin, request: Request): Promise<Request | Response> {
+    async #origin(
+        host: { readonly origin: InstallationOrigin; readonly mount: ViewMount },
+        request: Request,
+    ): Promise<Request | Response> {
         // refuse the digest of a name and branch, which names no installation here
+        const { origin } = host;
         if (origin.digest !== undefined) {
             throw MachineError.of(
                 "INSTALLATION_NOT_FOUND",
@@ -443,8 +444,36 @@ export class Gateway {
         }
         // serve any other path at the origin: its platform paths, build files and views
         else {
-            return this.#originServer.serve(request, found, { kind: "origin", origin });
+            return this.#originServer.serve(request, found, host.mount);
         }
+    }
+
+    /** Read the installation a request's host asks for, and the mount it serves at. */
+    #host(
+        request: Request,
+    ): { readonly origin: InstallationOrigin; readonly mount: ViewMount } | undefined {
+        // leave a request below an installation's mount to its route
+        if (InstallationMount.of(request) !== undefined) {
+            return undefined;
+        }
+
+        // read the host below the machine's domain, else below the spaces' domain
+        const hostname = Forwarded.hostname(request);
+        const domains = [this.#space.machine.domain, this.#space.universe.domains.space];
+        for (const domain of domains) {
+            // serve an installation at its origin
+            const origin = InstallationOrigin.parse(hostname, domain);
+            const space = SpaceOrigin.parse(hostname, domain);
+            if (origin !== undefined) {
+                return { origin, mount: ORIGIN_MOUNT };
+            }
+            // serve Home's shell at its space's origin
+            else if (space !== undefined) {
+                return { origin: SpaceOrigin.installation(space), mount: SPACE_MOUNT };
+            }
+        }
+
+        return undefined;
     }
 
     /** Serve a request of the space's installations: calls, webhooks, sockets, telemetry, S3. */

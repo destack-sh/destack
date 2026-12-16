@@ -34,7 +34,7 @@ export const launch = defineScenario({
 
     from: home,
     parameters: { launches: 3 },
-    when: [{ launch: "home", view: "start", operation: "app.launch", times: "{launches}" }],
+    when: [{ launch: "home", path: "/", operation: "app.launch", times: "{launches}" }],
 });
 
 /** Update an installed app to its next release. */

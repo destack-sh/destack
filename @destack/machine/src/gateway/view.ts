@@ -228,9 +228,9 @@ export class OriginView {
     }
 
     /** Copy a request below a route's base as at the origin's root. */
-    static below(given: Request, mount: ViewMount | undefined): Request {
-        // leave requests at the installation's own origin unchanged
-        if (mount === undefined || mount.base === "") {
+    static below(given: Request, mount: ViewMount): Request {
+        // leave requests at an origin's root unchanged
+        if (mount.base === "") {
             return given;
         }
 

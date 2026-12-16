@@ -3,7 +3,7 @@ import type * as packageRuntime from "@destack/package/runtime";
 import { Traffic } from "../gateway/traffic.ts";
 import { Authentication, Caller, principal } from "@destack/access";
 import type { ChainOptions } from "@destack/access/authorizer";
-import { InstallationOrigin, UniverseOrigin } from "@destack/account/address";
+import { SpaceOrigin, UniverseOrigin } from "@destack/account/address";
 import {
     Directory,
     type Enrollment,
@@ -1149,7 +1149,7 @@ export class Machine {
 
         // serve a space placed here, taking an origin of one placed elsewhere as a name
         const routed = await this.#route(request);
-        const isOrigin = InstallationOrigin.of(request, this.domain) !== undefined;
+        const isOrigin = SpaceOrigin.of(request, this.domain) !== undefined;
         if (routed === undefined && isOrigin) {
             return this.serveHost(request);
         }

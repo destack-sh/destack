@@ -64,7 +64,7 @@ import { Authenticator } from "./device/authentication/index.ts";
 import { ComputerDevice } from "./device/device.ts";
 import { MachineError } from "../error/index.ts";
 import {
-    InstallationOrigin,
+    SpaceOrigin,
     LOOPBACK_DOMAIN,
     S3Origin,
     MachineAddress,
@@ -1360,13 +1360,13 @@ export class Computer implements AsyncDisposable {
 
     /** Report whether a host is the computer's own: loopback, its endpoint, or its origins. */
     static #isOwnHost(hostname: string, endpoint: string): boolean {
-        // take loopback, the endpoint, and the installation and S3 origins below the loopback domain
+        // take loopback, the endpoint, and the space and S3 origins below the loopback domain
         const isLoopback = hostname === LOOPBACK_DOMAIN || HostAddress.isLoopback(hostname);
         const isEndpoint = hostname === new URL(endpoint).hostname;
-        const isInstallation = InstallationOrigin.parse(hostname, LOOPBACK_DOMAIN) !== undefined;
+        const isSpace = SpaceOrigin.read(hostname, LOOPBACK_DOMAIN) !== undefined;
         const isBucket = S3Origin.parse(hostname, LOOPBACK_DOMAIN) !== undefined;
 
-        return isLoopback || isEndpoint || isInstallation || isBucket;
+        return isLoopback || isEndpoint || isSpace || isBucket;
     }
 
     /** Route a request the relay forwards through this machine's tunnel. */

@@ -71,7 +71,6 @@ test("serve another origin by bearer", async () => {
     const address = ViewAddress.of({
         space: opened.address,
         installation: "notes",
-        view: "home",
         path: "/",
     });
     await launch(device, login, address);
@@ -136,23 +135,18 @@ async function connectTasks(described: typeof tasksPackage) {
     const { crypto } = opened.computer.environment;
     await install(opened, await notesBuild(crypto), "notes");
     await install(opened, await tasksBuild(crypto, described), "tasks");
-    const connect = async (installation: string, view: string) => {
-        const address = ViewAddress.of({
-            space: opened.address,
-            installation,
-            view,
-            path: "/",
-        });
+    const connect = async (installation: string, path: string) => {
+        const address = ViewAddress.of({ space: opened.address, installation, path });
         const page = await openPage(opened, address);
 
         return { page, store: page.connect(opened.spaceId) };
     };
 
     // write a note as the owner through notes
-    const written = await connect("notes", "home");
+    const written = await connect("notes", "/");
     await written.store.run(note, "create", { slug: "groceries", title: "Groceries" });
 
-    return { opened, tasks: await connect("tasks", "board") };
+    return { opened, tasks: await connect("tasks", "/board") };
 }
 
 test("read another installation's objects with every permission", async () => {
@@ -269,8 +263,7 @@ test("comment on an article under the articles grant", async () => {
     const address = ViewAddress.of({
         space: home.address,
         installation: "articles",
-        view: "reader",
-        path: "/",
+        path: "/reader",
     });
     const page = await openPage(home, address);
     const owner = page.connect(home.spaceId);
@@ -293,8 +286,7 @@ test("share articles by link and with anyone", async () => {
     const address = ViewAddress.of({
         space: home.address,
         installation: "articles",
-        view: "reader",
-        path: "/",
+        path: "/reader",
     });
     const page = await openPage(home, address);
     const client = (send: (request: Request) => Promise<Response>) =>
@@ -418,8 +410,7 @@ test("refuse unread permissions", async () => {
     const address = ViewAddress.of({
         space: home.address,
         installation: "tasks",
-        view: "board",
-        path: "/",
+        path: "/board",
     });
 
     // refuse the launch, naming the permission and its placement
@@ -439,8 +430,7 @@ test("serve the tasks board's calls", async () => {
     const address = ViewAddress.of({
         space: home.address,
         installation: "tasks",
-        view: "board",
-        path: "/",
+        path: "/board",
     });
     const page = await openPage(home, address);
 
@@ -601,8 +591,7 @@ test("call a space on another machine", async () => {
     const address = ViewAddress.of({
         space: work.address,
         installation: "tasks",
-        view: "board",
-        path: "/",
+        path: "/board",
     });
     const launched = await launch(device, login, address);
     const exchanged = await home.computer.browse(new Request(launched.url));

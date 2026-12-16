@@ -3,7 +3,7 @@ import { Catalog, Locale, SOURCE_LOCALE } from "@destack/locale";
 import * as accountObject from "@destack/account/object";
 import { OriginPath, PackageId, PackageModule, Sandbox } from "@destack/package";
 import { Digest, schema, type Identifier, present, Uuid } from "@destack/schema";
-import { InstallationOrigin, SpaceAddress } from "@destack/account/address";
+import { InstallationOrigin, SpaceAddress, SpaceOrigin } from "@destack/account/address";
 import { bearer, type Credential, Issuer, Session, UserIdentity } from "@destack/account/client";
 import { ConsentRequest, type GrantDetail, OAuthError } from "@destack/account/authentication";
 import { type ExchangeSubject, PersonCredential, Pkce, TokenCache } from "@destack/access/token";
@@ -60,7 +60,6 @@ import {
     RELOAD_EVENT,
     TOKEN_PARAMETER,
     ViewAddress,
-    type ViewAddressParts,
     PageHead,
     SCENARIO_VIEW,
     ViewContext,
@@ -182,7 +181,7 @@ export class Origin {
     }
 
     /** Serve an installation's origin to any other origin with bearer sessions. */
-    async serve(given: Request, found: Installation, at: ServedAt): Promise<Response> {
+    async serve(given: Request, found: Installation, mount: ViewMount): Promise<Response> {
         // answer a preflight with the method and headers it asks
         const method = given.headers.get("access-control-request-method");
         if (given.method === "OPTIONS" && method !== null) {
@@ -199,7 +198,7 @@ export class Origin {
         }
 
         // share any other answer, except a socket's
-        const served = await this.#serve(given, found, at);
+        const served = await this.#serve(given, found, mount);
         if (served.status === 101) {
             return served;
         }
@@ -210,8 +209,7 @@ export class Origin {
     }
 
     /** Serve an installation's origin, or its views below a route, to a person or a visitor. */
-    async #serve(given: Request, found: Installation, at: ServedAt): Promise<Response> {
-        const mount = at.kind === "mount" ? at.mount : undefined;
+    async #serve(given: Request, found: Installation, mount: ViewMount): Promise<Response> {
         try {
             // serve the request below a route's base as at the origin's root
             const request = OriginView.below(given, mount);
@@ -389,7 +387,7 @@ export class Origin {
 
     /** Grant a person's session for a view, as the claims of its origin's session. */
     async #grant(
-        view: ViewAddressParts,
+        view: ViewAddress,
         session: Session,
         person: PagePerson,
         further: readonly PermissionReference[] = [],
@@ -477,12 +475,12 @@ export class Origin {
 
     /** Authorize an app of the space at its Home (RFC 6749 4.1). */
     async #authorize(url: URL, page: Page): Promise<Response> {
-        // refuse a malformed authorization or one outside Home
+        // refuse a malformed authorization or one outside the space's origin
         const asked = AuthorizationRequest.safeParse(Object.fromEntries(url.searchParams));
-        if (page.installation.name !== accountObject.HOME_INSTALLATION || !asked.success) {
+        if (page.mount.kind !== "space" || !asked.success) {
             throw MachineError.of(
                 "REQUEST_INVALID",
-                "authorization is invalid: must ask Home for a code under an S256 challenge",
+                "authorization is invalid: must ask the space's origin for a code under an S256 challenge",
             );
         }
         const { client_id: client, redirect_uri: redirect, resource, state, prompt } = asked.data;
@@ -593,10 +591,7 @@ export class Origin {
         }
         OriginSigner.requireSameOrigin(request, url);
         const { visitor } = page;
-        if (
-            page.installation.name !== accountObject.HOME_INSTALLATION ||
-            visitor.kind !== "person"
-        ) {
+        if (page.mount.kind !== "space" || visitor.kind !== "person") {
             throw MachineError.of(
                 "PERSON_DENIED",
                 "token exchange is forbidden: only Home's person exchanges their session",
@@ -699,8 +694,8 @@ export class Origin {
             readonly prompt?: "none";
         },
     ): Promise<Response> {
-        // require the installation's own origin
-        if (page.mount !== ROOT) {
+        // refuse a route
+        if (isRoute(page.mount)) {
             throw MachineError.of(
                 "INSTALLATION_ORIGIN_DENIED",
                 "view is forbidden: a route serves anonymous visitors, so open the view at its installation's origin",
@@ -719,7 +714,7 @@ export class Origin {
         let authorization: { readonly url: string; readonly verifier: string };
 
         // authorize Home at the issuer as its own client, signed by its space
-        if (page.installation.name === accountObject.HOME_INSTALLATION) {
+        if (page.mount.kind === "space") {
             const issuer = this.#issuer();
             const own = principal.installation.reference(this.#space.id, page.installation.id);
             const identity = this.#space.identityOf(grant?.delegate ?? own);
@@ -734,14 +729,11 @@ export class Origin {
                 stepUp,
             );
         }
-        // authorize an app at Home with PKCE
+        // authorize an app at its space's origin with PKCE
         else {
             const verifier = Pkce.verifier(environment.random);
-            const home = InstallationOrigin.sibling(
-                new URL(origin),
-                accountObject.HOME_INSTALLATION,
-            );
-            const authorize = new URL(OriginPath.authorize, home);
+            const space = SpaceOrigin.sibling(new URL(origin));
+            const authorize = new URL(OriginPath.authorize, space);
             authorize.search = new URLSearchParams({
                 response_type: "code",
                 client_id: origin,
@@ -781,7 +773,7 @@ export class Origin {
         request: Request,
         url: URL,
         found: Installation,
-        mount: ViewMount | undefined,
+        mount: ViewMount,
     ): Promise<Response> {
         // read the sign-in attempt from the cookie of the state it returns with
         const state = url.searchParams.get("state") ?? undefined;
@@ -839,9 +831,9 @@ export class Origin {
         // redeem the issuer's code at Home
         const page = await this.#page(request, url, found, mount);
         let claims: Omit<OriginSession, "exp">;
-        if (found.name === accountObject.HOME_INSTALLATION) {
+        if (page.mount.kind === "space") {
             const { session, person } = await this.#redeem(url, code, attempt.verifier);
-            const view = await this.#resolve(found, page, attempt.path);
+            const view = { space: await this.#address(), installation: found.name, path: "/" };
             try {
                 claims = await this.#grant(view, session, person, attempt.requested);
             } catch (error) {
@@ -944,21 +936,6 @@ export class Origin {
         );
     }
 
-    /** Resolve a path's view. */
-    async #resolve(found: Installation, page: Page, asked: string): Promise<ViewAddressParts> {
-        // read the path's view
-        const url = new URL(asked, PATH_BASE);
-        const views = Object.keys(ViewDescription.list(page.reader.manifest));
-        const { view, path } = ViewAddress.read(found.name, views, url.pathname);
-
-        return {
-            space: await this.#address(),
-            installation: found.name,
-            ...(view === undefined ? {} : { view }),
-            path: ViewPath.parse(`${path}${url.search}`),
-        };
-    }
-
     /** Read the space's address. */
     async #address(): Promise<SpaceAddress> {
         // read the space and the account it belongs to
@@ -975,10 +952,10 @@ export class Origin {
         url: URL,
         found: Installation,
         token: string,
-        mount: ViewMount | undefined,
+        mount: ViewMount,
     ): Promise<Response> {
-        // require the installation's own origin
-        if (mount !== undefined) {
+        // refuse a route
+        if (isRoute(mount)) {
             throw MachineError.of(
                 "INSTALLATION_ORIGIN_DENIED",
                 "view is forbidden: a route serves anonymous visitors, so open the view at its installation's origin",
@@ -1065,21 +1042,17 @@ export class Origin {
     }
 
     /** Read a page's request: its installation at its revision, and its visitor. */
-    async #page(
-        request: Request,
-        url: URL,
-        found: Installation,
-        mount: ViewMount | undefined,
-    ): Promise<Page> {
+    async #page(request: Request, url: URL, found: Installation, mount: ViewMount): Promise<Page> {
         // serve a route's visitors anonymously, else the cookie's person
-        const visitor =
-            mount === undefined ? await this.#visitor(request, url, found) : ANONYMOUS_VISITOR;
-        const linkSecrets = mount === undefined ? OriginSigner.linkSecrets(request, url) : [];
+        const visitor = isRoute(mount)
+            ? ANONYMOUS_VISITOR
+            : await this.#visitor(request, url, found);
+        const linkSecrets = isRoute(mount) ? [] : OriginSigner.linkSecrets(request, url);
 
         // serve the image of the revision the installation follows
         const { image, reader } = await this.#image(found);
 
-        return { installation: found, image, reader, visitor, linkSecrets, mount: mount ?? ROOT };
+        return { installation: found, image, reader, visitor, linkSecrets, mount };
     }
 
     /** Read the image an installation serves and its root, once per revision. */
@@ -1741,6 +1714,7 @@ export class Origin {
 
             return this.#document(opened, {
                 name: SCENARIO_VIEW,
+                categories: [],
                 audience: "person",
                 screens: [],
                 path: "/",
@@ -1749,13 +1723,23 @@ export class Origin {
             });
         }
 
-        // find the routed view, else the path's view, else the root view
+        // read the path's view
         const views = ViewDescription.list(reader.manifest);
-        const read = ViewAddress.read(found.name, Object.keys(views), pathname);
-        const root = ViewDescription.root(views);
-        const shown = root === undefined ? undefined : views[root];
-        const isRoot = shown !== undefined && ViewDescription.shows(shown, pathname);
-        const name = routed ?? read.view ?? (isRoot ? root : undefined);
+        const read = ViewDescription.read(views, pathname);
+
+        // find the main view where its screens serve the path
+        const main = ViewDescription.main(views);
+        const shown = main === undefined ? undefined : views[main];
+        const isMain = shown !== undefined && ViewDescription.shows(shown, read.path);
+
+        // take the shell at the space's origin
+        const isShell = page.mount.kind === "space";
+        const shell = isShell
+            ? present(ViewDescription.home(views), `the home view of '${found.name}'`)
+            : undefined;
+
+        // take the first view that serves the path
+        const name = shell ?? routed ?? read.view ?? (isMain ? main : undefined);
         const view = name === undefined ? undefined : views[name];
         const missing = site?.missing;
         const isMounted = view?.render.mode === "client";
@@ -1830,10 +1814,20 @@ export class Origin {
             );
         }
 
-        // show the path below a routed view's name, else below the path's view, else the whole path
-        const [, segment = ""] = pathname.split("/");
-        const routedPath = pathname.slice(`/${segment}`.length) || "/";
-        const path = routed === undefined ? read.path : routedPath;
+        // read the shell's whole path
+        let path: string;
+        if (isShell) {
+            path = pathname;
+        }
+        // read the path below a route's view
+        else if (routed !== undefined) {
+            const [, segment = ""] = pathname.split("/");
+            path = pathname.slice(`/${segment}`.length) || "/";
+        }
+        // read the path below the view's root
+        else {
+            path = read.path;
+        }
 
         return this.#document(opened, {
             name,
@@ -1854,6 +1848,7 @@ export class Origin {
         },
         shown: {
             readonly name: string;
+            readonly categories: ViewDescription["categories"];
             readonly audience: ViewDescription["audience"];
             readonly entrypoint: string;
             readonly module: string | null;
@@ -1868,21 +1863,21 @@ export class Origin {
         const { base } = page.mount;
         const { name } = shown;
         const view = shown;
-        const root = ViewDescription.root(ViewDescription.list(reader.manifest));
+        const isShell = page.mount.kind === "space";
 
-        // send a person's page load of an app to its address in Home
+        // send a person's page load of an app to its address in the shell
         const navigation = ViewState.navigation(request);
-        const isApp = found.name !== accountObject.HOME_INSTALLATION && name !== SCENARIO_VIEW;
+        const isApp = name !== SCENARIO_VIEW;
         if (
             view.audience === "person" &&
             navigation === "document" &&
             isApp &&
-            page.mount.kind === "origin"
+            (page.mount.kind === "origin" || page.mount.kind === "route")
         ) {
             return this.#redirect(url, page, view);
         }
 
-        // sign a framed app's visitor in at Home
+        // sign a framed app's visitor in at its space's origin
         const isSignedOut = view.audience === "person" && page.visitor.kind === "anonymous";
         const asked = `${url.pathname}${url.search}`;
         if (isSignedOut && navigation === "frame" && isApp) {
@@ -1890,7 +1885,7 @@ export class Origin {
         } else if (isSignedOut && navigation === "frame") {
             throw MachineError.of(
                 "FRAME_UNAUTHENTICATED",
-                "authentication required: a framed view of Home opens in Home itself",
+                "authentication required: a framed scenario page opens signed in",
             );
         }
         // sign a visitor in
@@ -1933,7 +1928,7 @@ export class Origin {
             view: name,
             build: page.image,
             base,
-            root: name === root ? base : `${base}${ViewAddress.root(found.name, name)}`,
+            root: isShell ? base : `${base}${ViewDescription.root(name, shown)}`,
             universe: this.#space.universe.origin,
             catalogs,
             locale: language.locale,
@@ -1992,7 +1987,7 @@ export class Origin {
         const [, ...below] = url.hostname.split(".");
         const port = url.port === "" ? "" : `:${url.port}`;
         const domain =
-            page.mount.kind === "origin"
+            page.mount.kind === "origin" || page.mount.kind === "route"
                 ? new URL(`${url.protocol}//${below.join(".")}${port}`)
                 : null;
 
@@ -2016,21 +2011,21 @@ export class Origin {
     async #redirect(
         url: URL,
         page: Page,
-        view: { readonly name: string; readonly path: string },
+        view: {
+            readonly name: string;
+            readonly categories: ViewDescription["categories"];
+            readonly path: string;
+        },
     ): Promise<Response> {
-        // find the origin of the space's Home on this machine
+        // find the space's origin on this machine
         const space = SpaceAddress.origin(await this.#address());
-        const home = this.#space.universe.installation(
-            { ...space, name: accountObject.HOME_INSTALLATION },
-            this.#space.machine.origin,
-        );
+        const origin = this.#space.universe.space(space, this.#space.machine.origin);
 
-        // write the view's path there, a main view's without its name and without the launch's host
-        const views = ViewDescription.list(page.reader.manifest);
+        // write the view's path
+        const root = ViewDescription.root(view.name, view);
         const path = ViewAddress.path({
             installation: page.installation.name,
-            path: view.path,
-            ...(ViewDescription.main(views) === view.name ? {} : { view: view.name }),
+            path: ViewPath.join(root, view.path),
         });
         const query = new URLSearchParams(url.search);
         query.delete(HOST_PARAMETER);
@@ -2038,7 +2033,7 @@ export class Origin {
 
         return new Response(null, {
             status: 303,
-            headers: { location: `${home}${path}${search}`, "cache-control": "no-store" },
+            headers: { location: `${origin}${path}${search}`, "cache-control": "no-store" },
         });
     }
 
@@ -2203,14 +2198,9 @@ export class Origin {
     }
 
     /** Store a link's secret in the origin's cookie, dropping it from the address. */
-    async #link(
-        request: Request,
-        url: URL,
-        secret: string,
-        mount: ViewMount | undefined,
-    ): Promise<Response> {
-        // require the installation's own origin
-        if (mount !== undefined) {
+    async #link(request: Request, url: URL, secret: string, mount: ViewMount): Promise<Response> {
+        // refuse a route
+        if (isRoute(mount)) {
             throw MachineError.of(
                 "INSTALLATION_ORIGIN_DENIED",
                 "link is forbidden: a route serves anonymous visitors, so open links at the installation's origin",
@@ -2252,21 +2242,28 @@ interface Page {
     readonly mount: ViewMount;
 }
 
-/** Where a request reaches an installation: at its own origin, or below a route's mount. */
-export type ServedAt =
-    | { readonly kind: "origin"; readonly origin: InstallationOrigin }
-    | { readonly kind: "mount"; readonly mount: ViewMount };
-
-/** Where an origin's pages sit: all its views, or the one view a route serves, below a base. */
+/** Where an origin's pages sit: at an origin, or below a route. */
 export type ViewMount =
     | {
-          /** The mount serves every view of the origin. */
+          /** The mount serves every view at the installation's origin. */
           readonly kind: "origin";
-          /** The path the pages serve below, empty at the installation's own origin. */
+          /** The path the pages serve below, empty at an origin. */
           readonly base: string;
       }
     | {
-          /** The mount serves one view. */
+          /** The mount serves the space's shell at every path of its origin. */
+          readonly kind: "space";
+          /** The path the shell serves below, empty at an origin. */
+          readonly base: string;
+      }
+    | {
+          /** The mount serves every view below a route. */
+          readonly kind: "route";
+          /** The path the pages serve below. */
+          readonly base: string;
+      }
+    | {
+          /** The mount serves one view below a route. */
           readonly kind: "view";
           /** The path the view serves below. */
           readonly base: string;
@@ -2288,11 +2285,11 @@ type PageVisitor = PagePerson | { readonly kind: "anonymous" };
 /** The anonymous visitor, whom a route and an origin without a session serve. */
 const ANONYMOUS_VISITOR: PageVisitor = { kind: "anonymous" };
 
-/** The base a sign-in's path is read against, a reserved name per RFC 2606 that nothing answers. */
-const PATH_BASE = "https://path.invalid";
-
 /** The mount of an installation's own origin, its pages at the root. */
-const ROOT: ViewMount = { kind: "origin", base: "" };
+export const ORIGIN_MOUNT: ViewMount = { kind: "origin", base: "" };
+
+/** The mount of a space's own origin, the shell at the root. */
+export const SPACE_MOUNT: ViewMount = { kind: "space", base: "" };
 
 /** A sign-in an origin started at the issuer, remembered by its cookie until it returns. */
 const SignInAttempt = schema.object({
@@ -2367,4 +2364,9 @@ function refuseSession(error: unknown): never {
               { cause: error },
           )
         : error;
+}
+
+/** Tell whether a mount sits below a route, whose visitors are anonymous. */
+function isRoute(mount: ViewMount): boolean {
+    return mount.kind === "route" || mount.kind === "view";
 }

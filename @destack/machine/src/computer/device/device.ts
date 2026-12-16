@@ -73,13 +73,8 @@ import {
 } from "@destack/object/client";
 import { InstallationError } from "@destack/installation/error";
 import { InstallationView } from "@destack/installation/object";
-import { type ViewCategory, ViewPath } from "@destack/package/manifest";
-import {
-    TOKEN_PARAMETER,
-    VIEW_KIND,
-    ViewAddress,
-    type ViewAddressParts,
-} from "@destack/view/declare";
+import { type ViewCategory, ViewDescription, ViewPath } from "@destack/package/manifest";
+import { TOKEN_PARAMETER, VIEW_KIND, ViewAddress } from "@destack/view/declare";
 import { DeviceReplica, type DeviceClient } from "@destack/object/device";
 import { PackageVersion, PackageId } from "@destack/package";
 import { Format, Identifier, nth, Ordinal, present, schema } from "@destack/schema";
@@ -835,17 +830,18 @@ export class ComputerDevice<
         session: Session<UserIdentity>,
         address: Address,
     ): Promise<{ readonly url: string; readonly space: Identifier<"space"> }> {
-        // resolve the address to its location and view
+        // resolve the address to its location and page
         const location = await session.resolve(address, undefined, (space) => this.locate(space));
         const place = await this.locate(ComputerDevice.#scope(location));
         const view = await this.#view(session, location, place);
-        const home = { ...view, installation: HOME_INSTALLATION };
-        const origin = await ComputerDevice.#origin(session, home, place);
+        const universe = await session.credential.issuer.universe();
+        const origin = universe.space(SpaceAddress.origin(view.space), place.url);
 
-        // write the view below its installation's name at Home's origin, Home's own included
+        // write the page's path at its space's origin
         const url = new URL(`${origin}${ViewAddress.path(view)}`);
 
-        // sign the page in to Home with a launch token
+        // sign the shell in to Home with a launch token
+        const home = { space: view.space, installation: HOME_INSTALLATION, path: "/" };
         const signed = await this.#token(session, home, place, [], {});
         url.searchParams.set(TOKEN_PARAMETER, signed.token);
 
@@ -870,7 +866,7 @@ export class ComputerDevice<
         // exchange the person's token for its installation
         const { token, target } = await this.#token(session, view, place, further, consent);
         const origin = await ComputerDevice.#origin(session, view, place);
-        const url = new URL(ViewAddress.url(view, origin));
+        const url = new URL(view.path, origin);
         url.searchParams.set(TOKEN_PARAMETER, token);
 
         return { url: url.href, target, space: place.placement.space };
@@ -879,7 +875,7 @@ export class ComputerDevice<
     /** Exchange the person's token for a view's installation, asking them for its grant. */
     async #token(
         session: Session<UserIdentity>,
-        view: Required<ViewAddressParts>,
+        view: ViewAddress,
         place: PlacementEndpoint,
         further: readonly PermissionReference[],
         consent: SessionConsent,
@@ -943,11 +939,13 @@ export class ComputerDevice<
             );
         }
 
+        // write its page
+        const root = ViewDescription.root(found.name, found.description);
+
         return ViewAddress.of({
             space: address,
             installation: found.installation,
-            view: found.name,
-            path: ViewPath.parse(path),
+            path: ViewPath.parse(ViewPath.join(root, path)),
         });
     }
 
@@ -956,7 +954,7 @@ export class ComputerDevice<
         session: Session<UserIdentity>,
         location: Location,
         place: PlacementEndpoint,
-    ): Promise<Required<ViewAddressParts>> {
+    ): Promise<ViewAddress> {
         // ask the space for the page
         const spaceId = place.placement.space;
         const connection = session.connection(objectPackage, spaceId, async () =>
@@ -973,7 +971,6 @@ export class ComputerDevice<
         return {
             space: address,
             installation: page.installation,
-            view: page.view,
             path: ViewPath.parse(query === "" ? page.path : `${page.path}?${query}`),
         };
     }
@@ -981,7 +978,7 @@ export class ComputerDevice<
     /** Write a view's origin. */
     static async #origin(
         session: Session<UserIdentity>,
-        view: ViewAddressParts,
+        view: ViewAddress,
         place: PlacementEndpoint,
     ): Promise<string> {
         const universe = await session.credential.issuer.universe();
