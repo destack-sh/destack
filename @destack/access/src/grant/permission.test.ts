@@ -13,12 +13,14 @@ import {
     union,
     type AccessContext,
     GrantPermission,
+    AuthorizationDetail,
     type PermissionReference,
     ANY_SCOPE,
     type TableMapping,
 } from "../index.ts";
 import { Authorizer } from "../authorizer.ts";
 import { WILDCARD } from "../declare/grant.ts";
+import { DESCRIBE } from "../declare/permission.ts";
 import { accessTables } from "../replica/replica.ts";
 import { module1, space } from "../test/fixture.ts";
 import { TestAccess } from "../test/access.ts";
@@ -688,6 +690,41 @@ test("give the wildcard of a scope", () => {
         GrantPermission.includes([here], [wildcard]),
         GrantPermission.merge([wildcard], [here, other]),
     ]).toEqual([true, false, false, [wildcard, other]]);
+});
+
+test("give DESCRIBE on every type", () => {
+    const pages = { packageId: module1.package.id, type: "page" };
+    const describe = { ...pages, name: "describe" };
+    const read = { ...pages, name: "read" };
+    const every: GrantPermission = { permission: DESCRIBE, scope: "space-1" };
+    const one: GrantPermission = { permission: describe, scope: "space-1" };
+    const wildcard: GrantPermission = { permission: WILDCARD, scope: "space-1" };
+
+    // give each type's describe in the scope, and allow no method
+    expect([
+        GrantPermission.gives(every, describe, "space-1"),
+        GrantPermission.gives(every, read, "space-1"),
+        GrantPermission.gives(every, describe, "space-2"),
+        GrantPermission.allowsMethod(pages, "space-1", "get", [every, { ...one, method: "list" }]),
+    ]).toEqual([true, false, false, false]);
+
+    // nest one type's describe in DESCRIBE, and DESCRIBE in the wildcard
+    expect([
+        GrantPermission.intersect([every], [one]),
+        GrantPermission.intersect([wildcard], [every]),
+        GrantPermission.intersect([every], [{ permission: read, scope: "space-1" }]),
+        GrantPermission.includes([every], [one]),
+        GrantPermission.includes([one], [every]),
+        GrantPermission.includes([every], [wildcard]),
+    ]).toEqual([[one], [every], [], true, false, false]);
+
+    // round-trip DESCRIBE through authorization details
+    const entries = [every, one, wildcard];
+    expect(
+        AuthorizationDetail.group(entries).flatMap((detail) =>
+            AuthorizationDetail.permissions(detail),
+        ),
+    ).toEqual([every, one, wildcard]);
 });
 
 test("narrow grants by condition", async () => {
