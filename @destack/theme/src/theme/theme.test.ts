@@ -52,7 +52,7 @@ const SPACE = [4, 8, 12, 16, 24, 32, 40, 48, 64];
 const SIZE = { "1": 24, "2": 32, "3": 40, "4": 48, row: 28 };
 
 /** The icon sizes of tokens.json, by their custom property's name. */
-const ICON = { base: 16, lg: 20 };
+const ICON = { base: 16, lg: 20, xl: 24 };
 
 /** The panel and overlay widths of tokens.json, by their custom property's name. */
 const WIDTH = {
@@ -745,6 +745,7 @@ test("emit custom properties", () => {
         "--destack-size-row": "28px",
         "--destack-icon-base": "16px",
         "--destack-icon-lg": "20px",
+        "--destack-icon-xl": "24px",
         "--destack-icon-dot": "var(--destack-space-2)",
         "--destack-radius-1": "3px",
         "--destack-radius-2": "4px",

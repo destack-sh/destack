@@ -580,6 +580,8 @@ export const icon = defineConsts({
     base: "var(--destack-icon-base)",
     /** Icons set on a plate as an item's media. */
     lg: "var(--destack-icon-lg)",
+    /** A page's icon, above its title. */
+    xl: "var(--destack-icon-xl)",
     /** Dots beside text, such as a status's, a swatch's or an event's. */
     dot: "var(--destack-icon-dot)",
 });
