@@ -138,7 +138,7 @@ function ThemePreview(properties: { readonly definition: ThemeDefinition }): JSX
     };
 
     return (
-        <span style={variables()} {...style.attrs(styles.preview)}>
+        <span aria-hidden="true" style={variables()} {...style.attrs(styles.preview)}>
             <span {...style.attrs(text.xl, styles.sample)}>Aa</span>
             <span {...style.attrs(styles.marks)}>
                 <span {...style.attrs(styles.bar)} />
