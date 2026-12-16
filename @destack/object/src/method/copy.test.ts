@@ -214,6 +214,26 @@ test("create from a template first among its siblings", async () => {
     expect(tasks.map((each) => each.title)).toEqual(["Brief", "Launch", "Ship", "Close"]);
 });
 
+test("refuse a template outside the created object's scope", async () => {
+    // serve alice's space with a template, and a reference to it in another scope
+    await using objects = await TestObjectStore.open({
+        packages: [workPackage],
+        owners: [principal.user.reference(Scope.universe.id, users.alice)],
+    });
+    const work = objects.as(users.alice).client(workPackage);
+    const scope = objects.scope;
+    const launch = await work.task.create({ scope, title: "Launch" });
+    const plan = await work.task.saveTemplate({ scope, id: launch.id, title: "Plan" });
+    const elsewhere = { ...plan, scope: Scope.universe.id };
+
+    await expect(
+        work.task.create({ scope, template: elsewhere, title: "Brief" }),
+    ).rejects.toMatchObject({
+        code: "BAD_REQUEST",
+        message: `template '${plan.id}' is invalid: it must be a template in scope '${scope}'`,
+    });
+});
+
 test("keep one default template per type", async () => {
     // serve alice's space with two templates of tasks
     await using objects = await TestObjectStore.open({
