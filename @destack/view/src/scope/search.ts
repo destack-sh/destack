@@ -43,8 +43,8 @@ export interface SearchState {
 export function useSearch(
     text: Accessor<string | undefined>,
     options: Omit<SearchOptions, "where" | "types"> & {
-        /** The types it finds, or every searchable one of each scope. */
-        readonly types: readonly ObjectType[] | "any";
+        /** The types it finds, or every one each scope searches when absent. */
+        readonly types?: readonly ObjectType[] | undefined;
         /** The condition the objects meet, any when absent. */
         readonly where?: Accessor<JsonCondition> | undefined;
         /** The scope the objects are in, any of the view when absent. */
@@ -107,26 +107,23 @@ export function useSearch(
             return undefined;
         }
 
-        // search each scope for the types it has
+        // search each scope for the given types it has, else for the types it searches
         const { typed, replicas, where: condition } = search;
-        const searches = replicas.map((replica) => {
-            const held =
-                types === "any" || types === undefined
-                    ? actions.searchable("any", replica)
-                    : types.filter((type) =>
-                          replica.$objects.value.some((each) => each.same(type)),
-                      );
-
-            return {
-                replica,
-                live: replica.$search(typed, {
-                    typos: "correct",
-                    ...rest,
-                    types: held,
-                    ...(condition === undefined ? {} : { where: condition }),
-                }),
-            };
-        });
+        const searches = replicas.map((replica) => ({
+            replica,
+            live: replica.$search(typed, {
+                typos: "correct",
+                ...rest,
+                ...(types === undefined
+                    ? {}
+                    : {
+                          types: types.filter((type) =>
+                              replica.$objects.value.some((each) => each.same(type)),
+                          ),
+                      }),
+                ...(condition === undefined ? {} : { where: condition }),
+            }),
+        }));
 
         // follow them together until the text or the scopes change
         const stopping = new AbortController();

@@ -17,7 +17,7 @@ import {
     type Signal,
     useContext,
 } from "solid-js";
-import { ObjectReference, ObjectTypeReference, Scope } from "@destack/sync";
+import { ObjectReference, ObjectTypeReference } from "@destack/sync";
 import { Keyboard, KeyPress, type Localization, Message, type Shortcut, t } from "@destack/locale";
 import {
     type Action,
@@ -997,25 +997,6 @@ export class ActionRegistry {
         }
     }
 
-    /** List the types a search takes: the given ones, else the replica's stored searched hosts. */
-    searchable(
-        types: readonly ObjectTypeReference[] | "any",
-        client: Pick<ObjectReplica, "$scope" | "$objects">,
-    ): readonly ObjectType[] {
-        // take the named types the replica holds, else every searchable type but extensions,
-        //  which their hosts find as their own text
-        const isGlobal = client.$scope === Scope.universe.id;
-
-        return client.$objects.value.filter((type) =>
-            types === "any"
-                ? type.storage === "durable" &&
-                  type.search !== undefined &&
-                  type.isGlobal === isGlobal &&
-                  type.parent?.once !== true
-                : types.some((each) => type.isTypeOf(each)),
-        );
-    }
-
     /** Find the objects a person picks for a value: its type's, meeting its condition and text. */
     async search(
         objects: Extract<ActionType, { readonly kind: "object" }>,
@@ -1024,15 +1005,15 @@ export class ActionRegistry {
         localization: Localization,
     ): Promise<Choice[]> {
         // search the types' objects in the scope, else in the page's space, any type it has for any
-        const { types, where = {} } = objects;
+        const { types, where } = objects;
         const client = this.#clientOf(types === "any" ? undefined : types[0], scope);
         if (client === undefined) {
             return [];
         }
         await client.$declare(types === "any" ? [] : types);
         const live = client.$search(text, {
-            types: this.searchable(objects.types, client),
-            where,
+            ...(types === "any" ? {} : { types: types.map((type) => client.$type(type)) }),
+            ...(where === undefined ? {} : { where }),
             limit: CHOICES,
         });
         const { hits } = await this.#read(live, client.$source.connection);

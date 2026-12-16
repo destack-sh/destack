@@ -41,7 +41,6 @@ import {
 } from "./action.ts";
 import { none, principal, relation } from "@destack/access";
 import { TestDatabase } from "@destack/db/test";
-import { Observable } from "@destack/object/client";
 import { TestObjectStore, testIdentity } from "@destack/object/test";
 import { DeviceReplica } from "@destack/object/device";
 import { type ObjectReference, Scope } from "@destack/sync";
@@ -1415,51 +1414,6 @@ test("search no objects for a place without a text", async () => {
 function titlesOf(choices: readonly Choice[] | undefined): string {
     return (choices ?? []).map(({ title }) => title).join();
 }
-
-test("take stored types people search at a replica's level for any object", () => {
-    // offer cards, leaving out unsearched entries, cursors kept in memory and the universe's decks
-    const entry = defineObject(
-        {
-            name: "entry",
-            plural: "entries",
-            title: t`${plural(argument("count"), { one: "entry", other: "entries" })}`,
-            scope: board,
-            fields: {},
-            access: { permissions: { read: none() } },
-        },
-        (method) => ({ list: method.list() }),
-    );
-    const cursor = defineObject(
-        {
-            name: "cursor",
-            plural: "cursors",
-            title: t`${plural(argument("count"), { one: "cursor", other: "cursors" })}`,
-            scope: board,
-            storage: "ephemeral",
-            fields: {},
-            access: { permissions: { read: none() } },
-        },
-        (method) => ({ list: method.list() }),
-    );
-    const deck = defineObject(
-        {
-            name: "deck",
-            plural: "decks",
-            title: t`${plural(argument("count"), { one: "deck", other: "decks" })}`,
-            scope: Scope.universe.id,
-            fields: {},
-            access: { permissions: { read: none() } },
-        },
-        (method) => ({ list: method.list() }),
-    );
-    const replica = {
-        $scope: "board-1",
-        $objects: new Observable<readonly ObjectType[]>([card, entry, cursor, deck, board]),
-    };
-    const actions = new ActionRegistry();
-
-    expect(actions.searchable("any", replica).map(({ name }) => name)).toEqual(["card"]);
-});
 
 test("give the page a place that follows its component", () => {
     // give the page the current card, then another, then nothing once the component goes
