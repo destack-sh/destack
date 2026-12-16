@@ -296,6 +296,24 @@ test("isolate opposing text", () => {
     expect(rendered).toEqual(["Close", "Close", `${OPEN}Close${CLOSE}`]);
 });
 
+test("render plain text without isolates", () => {
+    // render a value and an opposing language's text, isolated by default and plain on request
+    const message = t`Move to ${argument("state")}`;
+    const texts = (["default", "none"] as const).flatMap((bidiIsolation) => [
+        Localization.of("en", [], { timeZone: "UTC", bidiIsolation }).render(message, {
+            state: "To do",
+        }),
+        Localization.of("ar", [], { timeZone: "UTC", bidiIsolation }).render(t`Close`),
+    ]);
+
+    expect(texts).toEqual([
+        `Move to ${OPEN}To do${CLOSE}`,
+        `${OPEN}Close${CLOSE}`,
+        "Move to To do",
+        "Close",
+    ]);
+});
+
 test("capitalize the first character as the locale writes it", () => {
     // capitalize a letter with its marks, a Turkish dotted i, and nothing past the first
     expect(capitalized("en", "terms")).toBe("Terms");

@@ -103,6 +103,8 @@ export interface LocalizationOptions {
     readonly direction?: Direction;
     /** The time zone instants are written in. */
     readonly timeZone: TimeZone;
+    /** Whether values and opposing text are isolated, as MessageFormat 2 does, or not at all. */
+    readonly bidiIsolation?: "default" | "none";
 }
 
 /** The language messages are written in when a localization names none. */
@@ -134,7 +136,12 @@ export const Localization = {
     of(
         tag: LocaleTag,
         catalogs: readonly Catalog[],
-        { source = SOURCE_LOCALE, direction, timeZone }: LocalizationOptions,
+        {
+            source = SOURCE_LOCALE,
+            direction,
+            timeZone,
+            bidiIsolation = "default",
+        }: LocalizationOptions,
     ): Localization {
         // index the translations by package and locale, and walk the fallback chain once
         const translations = new Map(
@@ -164,7 +171,7 @@ export const Localization = {
         const compile = (locale: LocaleTag, text: string) => {
             // compile each locale's text once
             const key = `${locale}\u0000${text}`;
-            const found = formats.get(key) ?? new MessageFormat(locale, text);
+            const found = formats.get(key) ?? new MessageFormat(locale, text, { bidiIsolation });
             formats.set(key, found);
 
             return found;
@@ -201,7 +208,9 @@ export const Localization = {
             const text = format(compiled, values, lead);
 
             // keep text of a language that runs the other way in its own order
-            return Locale.direction(locale) === runs ? text : isolate(text);
+            return Locale.direction(locale) === runs || bidiIsolation === "none"
+                ? text
+                : isolate(text);
         };
 
         return {
