@@ -402,6 +402,12 @@
             "locations": ["src/dictionary/term.ts"],
             "translation": "Sinónimos"
         },
+        "1wcpm11gj3w5l": {
+            "source": "All terms",
+            "context": "title",
+            "locations": ["src/dictionary/term.ts"],
+            "translation": "Todos os termos"
+        },
         "1wlc4y9jlvven": {
             "source": "is more than",
             "locations": ["src/filter/comparison.ts"],
@@ -683,12 +689,6 @@
             "source": "created {$objects}",
             "locations": ["src/method/message.ts"],
             "translation": "criou {$objects}"
-        },
-        "2hlzdnnutd3oj": {
-            "source": "Dictionary",
-            "context": "title",
-            "locations": ["src/dictionary/term.ts"],
-            "translation": "Dicionário"
         },
         "2hpte27ahuxhw": {
             "source": "Explain",

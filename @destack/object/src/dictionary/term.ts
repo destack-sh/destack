@@ -71,8 +71,8 @@ export const term = defineObject(
                 subtitle: "definition",
                 views: [
                     ObjectView.of({
-                        name: "dictionary",
-                        title: t.context("title")`Dictionary`,
+                        name: "all",
+                        title: t.context("title")`All terms`,
                         icon: "book-open",
                         orderBy: { title: "asc" },
                         groupBy: ["title"],
