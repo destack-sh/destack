@@ -295,7 +295,10 @@ export class Dataflow implements Arrangement {
 
     /** List the tables and scopes the dataflow reads. */
     watches(): Watch[] {
-        return [...this.reads(), ...this.#context.audience.watches];
+        const reads = this.reads();
+        const tables = new Set(reads.map((watch) => watch.table));
+
+        return [...reads, ...this.#context.audience.watches(tables)];
     }
 
     /** List the tables and scopes the queries read, beside the audience's. */

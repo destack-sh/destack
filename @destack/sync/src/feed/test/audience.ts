@@ -13,8 +13,10 @@ import { type Audience, Invalidation, type Watch } from "../audience.ts";
 
 /** An audience deciding by conditions per table, in SQL and in memory or only in memory. */
 export class ConditionAudience implements Audience {
-    /** The tables whose changes decide visibility: none. */
-    readonly watches: readonly Watch[] = [];
+    /** List the tables whose changes decide visibility: none. */
+    watches(): readonly Watch[] {
+        return [];
+    }
     /** The name of the conditions. */
     readonly key: string;
     /** The condition of each table's visible rows. */

@@ -11,8 +11,10 @@ import { testSimulation } from "@destack/test/world";
 
 /** An audience deciding by some conditions, then by others once it decides again. */
 class SwitchingAudience implements Audience {
-    /** The tables whose changes decide visibility: none. */
-    readonly watches: readonly Watch[] = [];
+    /** List the tables whose changes decide visibility: none. */
+    watches(): readonly Watch[] {
+        return [];
+    }
     /** The conditions deciding now. */
     #current: ConditionAudience;
     /** The conditions deciding once the audience decides again. */
@@ -79,8 +81,10 @@ class SwitchingAudience implements Audience {
 
 /** An audience seeing open notes until a moment and done notes once deciding after it. */
 class TimedAudience implements Audience {
-    /** The tables whose changes decide visibility: none. */
-    readonly watches = [];
+    /** List the tables whose changes decide visibility: none. */
+    watches(): readonly Watch[] {
+        return [];
+    }
     /** The name of the audience. */
     readonly key = "timed";
     /** The clock telling the time. */
@@ -154,8 +158,10 @@ class TimedAudience implements Audience {
 
 /** An audience showing every note, deciding again on each project change. */
 class ProjectAudience extends ConditionAudience {
-    /** The project changes, which decide visibility. */
-    override readonly watches = [Watch.of(project, ["inbox"])];
+    /** List the project changes, which decide visibility. */
+    override watches(): readonly Watch[] {
+        return [Watch.of(project, ["inbox"])];
+    }
 
     /** Decide every row again on a project change. */
     override async invalidates(changes: readonly Change[]): Promise<Invalidation> {

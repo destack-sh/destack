@@ -16,7 +16,7 @@ import type { Query } from "../query/query.ts";
 
 /** An audience that shows and reads every row. */
 export const EVERYONE: Audience = {
-    watches: [],
+    watches: () => [],
     candidates: async () => sql`true`,
     isExact: () => true,
     readable: async () => sql`true`,
@@ -56,8 +56,8 @@ export const Invalidation = {
 
 /** Who a subscription serves: the rows it may have and the columns it may read. */
 export interface Audience {
-    /** The tables whose changes decide visibility. */
-    readonly watches: readonly Watch[];
+    /** List the tables whose changes decide visibility, narrowed to queried tables when given. */
+    readonly watches: (tables?: ReadonlySet<Table>) => readonly Watch[];
     /** Match the rows the subscriber may have, a superset that `visible` decides unless exact. */
     readonly candidates: (table: Table, permission?: string) => Promise<SQL>;
     /** Report whether `candidates` matches exactly the rows `visible` keeps. */

@@ -650,7 +650,7 @@ export class Run {
 
     /** Read the changes of the tables an audience watches between two sequences. */
     async #watched(after: number, upto: number): Promise<Change[]> {
-        const tables = [...new Set(this.#audience.watches.map((watch) => watch.table))];
+        const tables = [...new Set(this.#audience.watches().map((watch) => watch.table))];
 
         return tables.length === 0 ? [] : this.database.log.range({ tables, after }, upto);
     }
@@ -662,9 +662,10 @@ export class Run {
         after: number,
         upto: number,
     ): Promise<SQL | undefined> {
-        // take the changes the audience watches
+        // take the changes the audience watches for this table
         const audience = this.#audience;
-        const watched = changes.filter((change) => Watch.matches(audience.watches, change));
+        const watches = audience.watches(new Set([table]));
+        const watched = changes.filter((change) => Watch.matches(watches, change));
 
         // match every row on a changed decision
         const { all, rows } = await audience.invalidates(watched);

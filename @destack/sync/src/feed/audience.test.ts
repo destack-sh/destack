@@ -134,7 +134,7 @@ test("follow visibility changes", async () => {
     let grants = await readGrants();
     const audience: Audience = {
         ...EVERYONE,
-        watches: [{ table: note, scopes: ["grants"] }],
+        watches: () => [{ table: note, scopes: ["grants"] }],
         refresh: async () => {
             grants = await readGrants();
         },
@@ -215,7 +215,7 @@ test("send rows by permission", async () => {
     // let the subscriber edit the tasks ranked below five, and list every task
     const audience: Audience = {
         ...EVERYONE,
-        watches: [{ table: task, scopes: ["inbox"] }],
+        watches: () => [{ table: task, scopes: ["inbox"] }],
         candidates: async (table, permission) =>
             table === task && permission === "edit" ? sql`${task.rank} < 5` : sql`true`,
         isExact: () => false,

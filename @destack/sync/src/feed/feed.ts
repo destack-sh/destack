@@ -485,8 +485,9 @@ export class Feed implements Cache {
         }
         // load again after a change of a row its decisions read beyond its own rows, which it decides as it steps
         const own = new Set(dataflow.nodes.map((node) => node.table));
+        const watches = audience.watches(own);
         const isDeciding = (change: Change) =>
-            !own.has(change.table) && Watch.matches(audience.watches, change);
+            !own.has(change.table) && Watch.matches(watches, change);
         if (changes.some(isDeciding)) {
             return false;
         }
@@ -570,7 +571,7 @@ export class Feed implements Cache {
                     async (shared) => ({
                         changed: shared.changed,
                         position: present(shared.dataflow.position, "the dataflow's position"),
-                        watches: [...shared.dataflow.watches(), ...shared.audience.watches],
+                        watches: shared.dataflow.watches(),
                         result:
                             since === undefined || shared.changed > since
                                 ? { value: await resultOf(shared.dataflow) }

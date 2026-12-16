@@ -139,7 +139,7 @@ test("count a revoked task", async () => {
     const granted = sql`${task.id} IN (SELECT ${note.id} FROM ${note})`;
     const audience: Audience = {
         ...EVERYONE,
-        watches: [{ table: note, scopes: ["grants"] }],
+        watches: () => [{ table: note, scopes: ["grants"] }],
         candidates: async (table) => (table === task ? granted : sql`true`),
         isExact: () => false,
         readable: async (table) => (table === task ? granted : sql`true`),
@@ -215,7 +215,7 @@ test("count a granted task", async () => {
     const granted = sql`${task.id} IN (SELECT ${note.id} FROM ${note})`;
     const audience: Audience = {
         ...EVERYONE,
-        watches: [{ table: note, scopes: ["grants"] }],
+        watches: () => [{ table: note, scopes: ["grants"] }],
         candidates: async (table) => (table === task ? granted : sql`true`),
         isExact: () => true,
         readable: async (table) => (table === task ? granted : sql`true`),

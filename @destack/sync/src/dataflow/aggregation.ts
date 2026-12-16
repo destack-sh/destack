@@ -412,7 +412,7 @@ export class Aggregation extends Pipeline {
         // read the node's and the audience's changes up to the head
         const counted = [{ table: node.table, scopes: node.scopes }];
         const changes = await this.context.changesThrough(
-            [...counted, ...audience.watches],
+            [...counted, ...audience.watches(new Set([node.table]))],
             position,
             head,
             run.database,
