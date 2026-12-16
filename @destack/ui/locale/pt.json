@@ -1277,7 +1277,7 @@
         "1h24uokidmy25": {
             "source": "Extra small",
             "context": "option",
-            "locations": ["src/item/item.tsx"],
+            "locations": ["src/avatar/avatar.tsx", "src/item/item.tsx"],
             "translation": "Extra pequeno"
         },
         "1hd99edyansl9": {
@@ -1596,6 +1596,11 @@
             "source": "Search, drill into a page and back, open an entry's actions and close them, then run an entry.",
             "locations": ["src/palette/palette.scenario.tsx"],
             "translation": "Pesquisar, entrar numa página e voltar, abrir e fechar as ações de uma entrada e depois executar uma."
+        },
+        "1lhfogf25jidv": {
+            "source": "Find a time zone among all of them and choose it, the list showing only the zones that match.",
+            "locations": ["src/combobox/combobox.scenario.tsx"],
+            "translation": "Encontrar um fuso horário entre todos e escolhê-lo, com a lista mostrando apenas os fusos que correspondem."
         },
         "1li84t3avx9y6": {
             "source": "Descending",
