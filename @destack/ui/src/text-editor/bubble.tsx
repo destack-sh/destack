@@ -258,7 +258,7 @@ function TextEditorBubbleAddress(): JSX.Element {
                     aria-label={locale().render(t.context("action")`Remove link`)}
                     onClick={() => bubble.apply(null)}
                 >
-                    <Icon icon="unlink" />
+                    <Icon icon="link-broken" />
                 </ToolbarButton>
             </Show>
         </Toolbar>

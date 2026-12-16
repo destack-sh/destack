@@ -504,7 +504,10 @@ export function FileItemIcon(
         <Show when={!item.isWaiting}>
             <Icon
                 {...properties}
-                icon={properties.icon ?? (item.isFailed ? "triangle-alert" : ICONS[item.kind])}
+                icon={
+                    properties.icon ??
+                    (item.isFailed ? "triangle-exclamation-point" : ICONS[item.kind])
+                }
             />
         </Show>
     );

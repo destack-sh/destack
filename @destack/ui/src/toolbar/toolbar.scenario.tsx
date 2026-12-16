@@ -24,7 +24,7 @@ export const toolbarText = defineScenario({
             <ToolbarSeparator />
             <ToggleGroup multiple defaultValue={["bold"]} aria-label="Style">
                 <ToggleGroupItem value="bold" aria-label="Bold">
-                    <Icon icon="bold" />
+                    <Icon icon="letter-b" />
                 </ToggleGroupItem>
                 <ToggleGroupItem value="italic" aria-label="Italic">
                     <Icon icon="italic" />

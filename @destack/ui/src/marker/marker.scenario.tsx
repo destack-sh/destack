@@ -147,7 +147,7 @@ export const markerAgent = defineScenario({
                 </CodeBlock>
             </Step>
             <Step
-                icon={<Icon icon="circle-alert" />}
+                icon={<Icon icon="circle-exclamation-point" />}
                 title="Failed to fetch the exchange rates"
                 status="error"
             >
@@ -171,7 +171,7 @@ export const markerAgent = defineScenario({
                             >
                                 <MarkerContent>{title}</MarkerContent>
                                 <MarkerIcon>
-                                    <Icon icon="square-arrow-out-up-right" />
+                                    <Icon icon="square-arrow-up-right-exit" />
                                 </MarkerIcon>
                             </Marker>
                         )}

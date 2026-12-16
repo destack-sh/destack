@@ -187,7 +187,7 @@ export function TokenBinding<Value>(properties: TokenBindingProperties<Value>): 
                             disabled={properties.disabled}
                             onClick={() => detach(bound())}
                         >
-                            <Icon icon="unlink" />
+                            <Icon icon="link-broken" />
                         </Button>
                     );
 

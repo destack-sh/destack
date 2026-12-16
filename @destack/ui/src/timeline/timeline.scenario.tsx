@@ -133,8 +133,8 @@ export const timelineTrace = defineScenario({
                                                 <Icon
                                                     icon={
                                                         shown().error === undefined
-                                                            ? "circle-alert"
-                                                            : "fill/circle-alert"
+                                                            ? "circle-exclamation-point"
+                                                            : "fill/circle-exclamation-point"
                                                     }
                                                     label={shown().error ?? "A step below failed"}
                                                 />

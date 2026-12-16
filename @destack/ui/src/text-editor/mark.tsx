@@ -4,7 +4,7 @@ import { boldText, codeText, italicText, strikeText, underlineText } from "./act
 
 /** The kit's marks: bold, italic, underline, strike and code. */
 export const TEXT_EDITOR_MARKS: readonly TextEditorMark[] = [
-    { type: TextType.bold, icon: "bold", action: boldText },
+    { type: TextType.bold, icon: "letter-b", action: boldText },
     {
         type: TextType.italic,
         icon: "italic",

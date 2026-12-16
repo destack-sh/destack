@@ -299,7 +299,7 @@ function ObjectIconPicker(properties: GlyphInputProperties): JSX.Element {
                                 />
                             )}
                         >
-                            <Icon icon="smile" />
+                            <Icon icon="face-slightly-smiling" />
                             {locale().render(t.context("action")`Add icon`)}
                         </PopoverTrigger>
                     }

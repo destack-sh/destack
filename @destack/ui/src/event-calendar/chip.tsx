@@ -53,7 +53,7 @@ const SLIM_QUERY = "@container (max-width: 6rem)";
 
 /** The actions an event's preview offers, each by its icon. */
 const PREVIEW_ACTIONS = [
-    { action: openItem, icon: "square-arrow-out-up-right" },
+    { action: openItem, icon: "square-arrow-up-right-exit" },
     { action: duplicateItems, icon: "copy" },
     { action: removeItems, icon: "trash" },
 ] as const;

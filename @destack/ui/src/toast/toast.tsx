@@ -107,7 +107,7 @@ const SLIDES: Readonly<Record<Side, string>> = {
 const ICONS: Readonly<Record<"success" | "error" | "warning" | "info", IconName>> = {
     success: "circle-check",
     error: "circle-x",
-    warning: "triangle-alert",
+    warning: "triangle-exclamation-point",
     info: "info",
 };
 

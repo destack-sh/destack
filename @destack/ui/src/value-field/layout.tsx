@@ -128,7 +128,7 @@ export function LayoutInput(properties: InputProperties<Layout>): JSX.Element {
                                 onValueChange={(gap) => change({ gap })}
                             >
                                 <NumberFieldPrefix>
-                                    <Icon icon="fold-horizontal" />
+                                    <Icon icon="arrows-to-axis-dashed-vertical" />
                                 </NumberFieldPrefix>
                                 <NumberFieldInput />
                             </DimensionInput>

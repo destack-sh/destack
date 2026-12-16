@@ -29,7 +29,7 @@ export function EmojiButton(properties: {
                             return properties.label;
                         },
                         get children() {
-                            return <Icon icon="smile" />;
+                            return <Icon icon="face-slightly-smiling" />;
                         },
                     });
 

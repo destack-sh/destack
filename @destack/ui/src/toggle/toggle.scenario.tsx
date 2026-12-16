@@ -11,7 +11,7 @@ export const toggleBold = defineScenario({
     description: t`A toggle that turns bold text on and off.`,
     render: (properties) => (
         <Toggle {...properties}>
-            <Icon icon="bold" />
+            <Icon icon="letter-b" />
         </Toggle>
     ),
     when: [
@@ -32,7 +32,7 @@ export const toggleBoldPressed = defineScenario({
     description: t`The bold toggle turned on.`,
     render: (properties) => (
         <Toggle {...properties}>
-            <Icon icon="bold" />
+            <Icon icon="letter-b" />
         </Toggle>
     ),
     when: [

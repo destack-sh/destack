@@ -412,7 +412,7 @@ function KeybindingRowView(properties: {
                                                     properties.onSeek(other().keys ?? "")
                                                 }
                                             >
-                                                <Icon icon="triangle-alert" />
+                                                <Icon icon="triangle-exclamation-point" />
                                             </Button>
                                         )}
                                     />

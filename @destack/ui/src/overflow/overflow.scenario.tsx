@@ -118,7 +118,7 @@ export const overflowBreadcrumb = defineScenario({
 /** What a toolbar's buttons do, the last groups hiding first. */
 const COMMANDS = [
     [
-        ["Bold", "bold"],
+        ["Bold", "letter-b"],
         ["Italic", "italic"],
         ["Underline", "underline"],
     ],

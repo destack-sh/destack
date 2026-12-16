@@ -114,7 +114,7 @@ export function ObjectViewErrored(properties: ViewErroredProperties): JSX.Elemen
         <Empty role="alert">
             <EmptyHeader>
                 <EmptyMedia variant="icon">
-                    <Icon icon="triangle-alert" />
+                    <Icon icon="triangle-exclamation-point" />
                 </EmptyMedia>
                 <EmptyTitle>{locale().render(described().title)}</EmptyTitle>
                 <EmptyDescription>{locale().render(described().description)}</EmptyDescription>

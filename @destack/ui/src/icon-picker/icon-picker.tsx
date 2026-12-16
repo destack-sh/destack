@@ -51,7 +51,7 @@ const COLUMNS = 9;
 
 /** The sections of an icon picker in the order it lists them, each with its label and icon. */
 const SECTIONS = [
-    { key: "people", label: t.context("title")`People`, icon: "person-standing" },
+    { key: "people", label: t.context("title")`People`, icon: "person-arms-spread" },
     { key: "nature", label: t`Nature and weather`, icon: "leaf" },
     { key: "objects", label: t`Objects and work`, icon: "box" },
     { key: "health", label: t`Health, science and sports`, icon: "heart-pulse" },

@@ -61,7 +61,7 @@ export const messageChannel = defineScenario({
                     </MessageContent>
                     <MessageToolbar aria-label="Actions">
                         <ToolbarButton variant="ghost" isIconOnly size="sm" aria-label="React">
-                            <Icon icon="smile" />
+                            <Icon icon="face-slightly-smiling" />
                         </ToolbarButton>
                         <ToolbarButton variant="ghost" isIconOnly size="sm" aria-label="Reply">
                             <Icon icon="corner-up-left" />
@@ -173,7 +173,7 @@ export const messageToolbarActions = defineScenario({
                 <MessageFooter>
                     <MessageToolbar {...properties}>
                         <ToolbarButton variant="ghost" isIconOnly size="sm" aria-label="React">
-                            <Icon icon="smile" />
+                            <Icon icon="face-slightly-smiling" />
                         </ToolbarButton>
                         <ToolbarButton variant="ghost" isIconOnly size="sm" aria-label="Reply">
                             <Icon icon="corner-up-left" />

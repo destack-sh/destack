@@ -74,7 +74,7 @@ export function CopyButton(properties: CopyButtonProperties): JSX.Element {
         >
             <Show when={outcome() !== "none"} fallback={<Icon icon="copy" />}>
                 <Icon
-                    icon={outcome() === "copied" ? "check" : "triangle-alert"}
+                    icon={outcome() === "copied" ? "check" : "triangle-exclamation-point"}
                     xstyle={outcome() === "copied" ? styles.copied : styles.refused}
                 />
             </Show>

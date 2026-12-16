@@ -26,7 +26,7 @@ export function BoundaryFailure(properties: ViewErroredProperties): JSX.Element 
                         data-slot="boundary-failure"
                         onClick={() => properties.retry()}
                     >
-                        <Icon icon="triangle-alert" />
+                        <Icon icon="triangle-exclamation-point" />
                     </Button>
                 )}
             />

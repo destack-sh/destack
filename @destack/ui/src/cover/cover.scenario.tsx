@@ -159,7 +159,7 @@ export const coverError = defineScenario({
                 <Empty>
                     <EmptyHeader>
                         <EmptyMedia variant="icon">
-                            <Icon icon="circle-alert" />
+                            <Icon icon="circle-exclamation-point" />
                         </EmptyMedia>
                         <EmptyTitle>Something went wrong</EmptyTitle>
                         <EmptyDescription>

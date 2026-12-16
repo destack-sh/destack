@@ -1195,7 +1195,7 @@ function DiffFoldRow(properties: {
                             aria-label={locale().render(t`Show every line`)}
                             onClick={() => review.reveal(fold, "all")}
                         >
-                            <Icon icon="unfold-vertical" />
+                            <Icon icon="arrows-from-axis-dashed-horizontal" />
                         </Button>
                     </Show>
                     <span {...style.attrs(styles.count)}>

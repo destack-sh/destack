@@ -206,7 +206,7 @@ export const popoverSelection = defineScenario({
                     <PopoverContent anchor={box()} side="top" width="fit">
                         <Toolbar aria-label="Format">
                             <ToolbarButton isIconOnly size="sm" variant="ghost" aria-label="Bold">
-                                <Icon icon="bold" />
+                                <Icon icon="letter-b" />
                             </ToolbarButton>
                             <ToolbarButton isIconOnly size="sm" variant="ghost" aria-label="Italic">
                                 <Icon icon="italic" />
