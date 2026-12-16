@@ -708,7 +708,8 @@ export class Outbox {
             for (const { id, outcome } of outcomes) {
                 if ("value" in outcome) {
                     const position = outcome.watermark ?? watermark;
-                    if (await this.prediction.acknowledge(database, id, position)) {
+                    const tables = found(pushed.written, id).map((table) => table[TABLE].sqlName);
+                    if (await this.prediction.acknowledge(database, id, position, tables)) {
                         settled.push(id);
                     }
                     if (this.#waiting.has(id)) {
@@ -740,7 +741,12 @@ export class Outbox {
                     ) => {
                         // acknowledge when a replica will confirm the mutation
                         if (isFollowed(id)) {
-                            if (await this.prediction.acknowledge(transaction, id, position)) {
+                            const tables = found(pushed.written, id).map(
+                                (table) => table[TABLE].sqlName,
+                            );
+                            if (
+                                await this.prediction.acknowledge(transaction, id, position, tables)
+                            ) {
                                 settled.push(id);
                             }
                         }

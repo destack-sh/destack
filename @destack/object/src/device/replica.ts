@@ -59,7 +59,7 @@ import {
 } from "../replica/remote.ts";
 import type { ObjectConnection } from "../replica/connection.ts";
 import { Replay } from "../audit/replay.ts";
-import { decisionTables } from "@destack/access";
+import { accessTables, decisionTables } from "@destack/access";
 import { Observable } from "../client/observable.ts";
 import {
     Backoff,
@@ -827,19 +827,25 @@ export class DeviceReplica<
         return graph;
     }
 
-    /** Split a client's tables into replicated tables and local object tables. */
+    /** Split a client's tables into replicated tables and local tables. */
     static #divide(objects: Readonly<Record<string, ObjectType>>): {
         readonly replicated: Table[];
         readonly local: Table[];
     } {
-        const local = new RelationGraph(Object.values(objects)).objects
-            .filter((object) => object.storage === "local")
-            .map((object) => object.table);
+        // keep access, scope and replicated object tables replicated, leaving device tables local
+        const graph = new RelationGraph(Object.values(objects)).objects;
+        const replicated = [
+            ...new Set([
+                ...accessTables,
+                ...decisionTables,
+                ...graph
+                    .filter((object) => object.storage !== "local")
+                    .map((object) => object.table),
+            ]),
+        ];
+        const local = DeviceReplica.tables(objects).filter((table) => !replicated.includes(table));
 
-        return {
-            replicated: DeviceReplica.tables(objects).filter((table) => !local.includes(table)),
-            local,
-        };
+        return { replicated, local };
     }
 
     /** Call an object type's mutating method by name as one mutation, as recorded calls do. */
@@ -2506,21 +2512,36 @@ export class DeviceReplica<
         let result: unknown;
         let changes: readonly RowChange[] = [];
 
-        // predict a conflict creation once and read its prior row from the log
+        // predict a conflict creation once and read its prior row from its changes or the log
         if (method.onConflict !== undefined) {
-            const start = (await database.log.readTransaction({ tables: [object.table] })).after;
+            const isLogged = !database.state.unlogged.has(table.sqlName);
+            const start = isLogged
+                ? (await database.log.readTransaction({ tables: [object.table] })).after
+                : undefined;
             ({ result, changes } = await this.#predictCall(database, object, name, input));
             const created = Method.resultId(result) ?? given;
             if (created !== undefined) {
-                const { changes: logged } = await database.log.readTransaction({
-                    tables: [object.table],
-                    after: start,
-                });
-                const first = logged.find((change) => change.key["id"] === created);
-                before =
-                    first === undefined
-                        ? await this.$row(database, object, created)
-                        : (Change.before(first) ?? undefined);
+                if (isLogged) {
+                    const { changes: logged } = await database.log.readTransaction({
+                        tables: [object.table],
+                        ...(start === undefined ? {} : { after: start }),
+                    });
+                    const first = logged.find((change) => change.key["id"] === created);
+                    before =
+                        first === undefined
+                            ? await this.$row(database, object, created)
+                            : (Change.before(first) ?? undefined);
+                } else {
+                    const first = changes.find(
+                        (change) =>
+                            change.table[TABLE].sqlName === table.sqlName &&
+                            (change.after?.["id"] === created || change.before?.["id"] === created),
+                    );
+                    before =
+                        first === undefined
+                            ? await this.$row(database, object, created)
+                            : (first.before ?? undefined);
+                }
             }
         }
         // read the target before predicting
