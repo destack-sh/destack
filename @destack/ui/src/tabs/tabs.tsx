@@ -364,7 +364,6 @@ const variants = style.create({
         justifyContent: "flex-start",
         paddingInline: space[2],
         backgroundColor: color.muted,
-        boxShadow: `inset 0 calc(-1 * ${stroke.border}) 0 ${color.border}`,
     },
     subtle: {},
 });

@@ -3,7 +3,6 @@ import { state } from "@destack/theme/state";
 import { text } from "@destack/theme/text";
 import { color, radius, size, space, stroke, swatch, weight } from "@destack/theme/tokens.stylex";
 import { icons } from "../icon/icons.stylex.ts";
-import { railMarker } from "./rail.stylex.ts";
 import { media } from "@destack/style/media.stylex";
 import { createUniqueId, type JSX, merge, omit, Boundary, Show, untrack } from "@destack/view";
 import { BoundaryFailure } from "../boundary/index.ts";
@@ -35,19 +34,6 @@ const styles = style.create({
         backgroundColor: color.sidebar,
         // take the shell's rail column, its whole height
         gridArea: "rail",
-    },
-    // draw the rail's edge along its whole height, as one column beside the bars
-    edge: {
-        borderInlineEndStyle: "solid",
-        borderInlineEndColor: color.border,
-        // sit flush on the chrome before a sidebar that insets the main content
-        borderInlineEndWidth: {
-            default: stroke.border,
-            [style.when.ancestor(
-                ':has(+ [data-slot="sidebar"][data-variant="inset"])',
-                railMarker,
-            )]: 0,
-        },
     },
     // stand as high as a pane's header, its content level with the header's
     header: {
@@ -127,7 +113,7 @@ export type RailElementProperties<Element extends HTMLElement> = Omit<
 
 /** Render a narrow column of places, such as a space's apps, beside a sidebar. */
 export function Rail(properties: RailElementProperties<HTMLElement>): JSX.Element {
-    return renderElement("nav", "rail", properties, [railMarker, styles.rail]);
+    return renderElement("nav", "rail", properties, styles.rail);
 }
 
 /** Render the top of a rail, as high as a pane's header, such as a space's mark. */
@@ -140,7 +126,7 @@ export function RailHeader(properties: RailElementProperties<HTMLDivElement>): J
                 return <Boundary fallback={BoundaryFailure}>{properties.children}</Boundary>;
             },
         }),
-        [styles.header, styles.edge],
+        styles.header,
     );
 }
 
@@ -154,7 +140,7 @@ export function RailContent(properties: RailElementProperties<HTMLDivElement>): 
                 return <Boundary fallback={BoundaryFailure}>{properties.children}</Boundary>;
             },
         }),
-        [styles.content, styles.edge],
+        styles.content,
     );
 }
 
@@ -168,7 +154,7 @@ export function RailFooter(properties: RailElementProperties<HTMLDivElement>): J
                 return <Boundary fallback={BoundaryFailure}>{properties.children}</Boundary>;
             },
         }),
-        [styles.footer, styles.edge],
+        styles.footer,
     );
 }
 

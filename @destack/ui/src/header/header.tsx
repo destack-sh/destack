@@ -1,10 +1,9 @@
 import * as style from "@destack/style";
 import { text } from "@destack/theme/text";
-import { color, icon, size, space, stroke, weight } from "@destack/theme/tokens.stylex";
+import { icon, size, space, weight } from "@destack/theme/tokens.stylex";
 import { children, For, isServer, type JSX, omit } from "@destack/view";
 import { Overflow, OverflowMenu, useOverflow } from "../overflow/index.ts";
 import { type ElementProperties, renderElement } from "../render/index.ts";
-import { barMarker } from "../view-bar/marker.stylex.ts";
 import { icons } from "../icon/icons.stylex.ts";
 import { headerMarker, iconMarker } from "./marker.stylex.ts";
 
@@ -22,13 +21,6 @@ const styles = style.create({
         // stand as high as a large control, its first icon at the pane's inset as every bar's
         blockSize: size[3],
         paddingInline: space[2],
-        // end the top of a pane with a line, which a view bar under it draws instead
-        borderBlockEndStyle: "solid",
-        borderBlockEndColor: color.border,
-        borderBlockEndWidth: {
-            default: stroke.border,
-            [style.when.siblingAfter(":is(*)", barMarker)]: 0,
-        },
     },
     // line the icon up with the icons of rows
     icon: {

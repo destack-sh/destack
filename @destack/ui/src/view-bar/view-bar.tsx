@@ -1,9 +1,8 @@
 import * as style from "@destack/style";
 import { text } from "@destack/theme/text";
-import { color, size, space, stroke } from "@destack/theme/tokens.stylex";
+import { size, space } from "@destack/theme/tokens.stylex";
 import type { JSX } from "@destack/view";
 import { type ElementProperties, renderElement } from "../render/index.ts";
-import { barMarker } from "./marker.stylex.ts";
 
 /** The styles of a view's bar and its parts. */
 const styles = style.create({
@@ -16,9 +15,6 @@ const styles = style.create({
         minWidth: 0,
         blockSize: size[3],
         paddingInline: space[2],
-        borderBlockEndWidth: stroke.border,
-        borderBlockEndStyle: "solid",
-        borderBlockEndColor: color.border,
     },
     // end the bar, its filter field giving way first in a narrow bar
     actions: {
@@ -42,7 +38,7 @@ export type ViewBarElementProperties<Element extends HTMLElement = HTMLElement> 
 
 /** Render the bar atop a view: its saved views, then how the person narrows and arranges it. */
 export function ViewBar(properties: ViewBarElementProperties<HTMLDivElement>): JSX.Element {
-    return renderElement("div", "view-bar", properties, [barMarker, text.sm, styles.bar]);
+    return renderElement("div", "view-bar", properties, [text.sm, styles.bar]);
 }
 
 /** Render the actions at a view bar's end, such as the filter field, filter, display and create. */

@@ -2,7 +2,7 @@ import * as style from "@destack/style";
 import { media } from "@destack/style/media.stylex";
 import { state } from "@destack/theme/state";
 import { text } from "@destack/theme/text";
-import { color, radius, size, space, stroke } from "@destack/theme/tokens.stylex";
+import { color, radius, size, space } from "@destack/theme/tokens.stylex";
 import { type JSX, omit } from "@destack/view";
 import {
     Overflow,
@@ -21,11 +21,8 @@ const styles = style.create({
         flexShrink: 0,
         boxSizing: "border-box",
         blockSize: size[3],
-        paddingBlock: `calc((${size[3]} - ${size[2]} - ${stroke.border}) / 2)`,
+        paddingBlock: `calc((${size[3]} - ${size[2]}) / 2)`,
         paddingInline: space[2],
-        borderBlockStartWidth: stroke.border,
-        borderBlockStartStyle: "solid",
-        borderBlockStartColor: color.border,
         color: color.mutedForeground,
         backgroundColor: color.sidebar,
         // take the shell's status row, under its content
