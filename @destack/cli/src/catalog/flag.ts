@@ -7,7 +7,11 @@ import {
     isAccepted,
     Method,
     type ObjectType,
+    Presentation,
+    type TextSchema,
+    type TextSpan,
 } from "@destack/object";
+import { Markdown } from "@destack/object/markdown";
 import { principal } from "@destack/access";
 import {
     type Comparable,
@@ -28,7 +32,7 @@ import {
     toJsonSchema,
     WEEK_DAYS,
 } from "@destack/schema";
-import { ObjectReference, Scope, Subject } from "@destack/sync";
+import { ObjectReference, type ObjectTypeReference, Scope, Subject } from "@destack/sync";
 import {
     GLOBAL_OPTIONS,
     CommandOption,
@@ -38,6 +42,12 @@ import {
 
 import { TERMINAL_SOURCE } from "../terminal/terminal.ts";
 import { CliError } from "../error/index.ts";
+
+/** A typed mention: an at sign and a key, handle or identifier, such as @TASK-1. */
+const MENTION_WORD = /(?<![\p{L}\p{N}_@])@([\p{L}\p{N}_-]+)/gu;
+
+/** The blocks whose text reads as written, with no mentions in it. */
+const LITERAL_BLOCKS: ReadonlySet<string> = new Set(["codeBlock", "mathBlock"]);
 
 /** The options a list reads beside its field flags. */
 export const LIST_OPTIONS = {
@@ -364,6 +374,113 @@ export class SubjectFlag extends Flag {
     }
 }
 
+/** A flag of an input of one type's objects, such as a template, taking an object's identifier. */
+export class ReferenceFlag extends Flag {
+    /** The input the flag writes. */
+    readonly property: string;
+    /** The type of the objects it takes. */
+    readonly object: ObjectTypeReference;
+
+    /** Refer to an input of objects by its flag's name, its property and its objects' type. */
+    constructor(
+        name: string,
+        property: string,
+        label: string | undefined,
+        object: ObjectTypeReference,
+    ) {
+        super(name, [property], {
+            type: "string",
+            isKeyed: false,
+            ...(label === undefined ? {} : { label }),
+        });
+        this.property = property;
+        this.object = object;
+    }
+
+    /** Write the reference of an object in a scope as the input's one value. */
+    write(id: string, scope: string): JsonObject {
+        return { [this.property]: { ...this.object, scope, id } };
+    }
+
+    /** Describe the flag's command-line option: the identifier it takes. */
+    override option(): CommandOption {
+        return { type: "string", description: this.title(), argument: "id" };
+    }
+}
+
+/** A flag of a text field, taking Markdown with mentions such as `@TASK-1`. */
+export class TextFlag extends Flag {
+    /** The marks and nodes the field allows, which the Markdown's text keeps. */
+    readonly schema: TextSchema;
+
+    /** Refer to a text field by its flag's name, its property and its schema. */
+    constructor(name: string, property: string, label: string | undefined, textSchema: TextSchema) {
+        super(name, [property], {
+            type: "string",
+            isKeyed: false,
+            ...(label === undefined ? {} : { label }),
+        });
+        this.schema = textSchema;
+    }
+
+    /** Read Markdown as the field's spans, each typed mention as the subject found for its word. */
+    async read(text: string, find: (word: string) => Promise<Subject>): Promise<TextSpan[]> {
+        // read the Markdown as the field allows it, and keep it whole without mentions
+        const spans = this.schema.flatten(Markdown.parse(text));
+        if (!this.schema.nodes.has("mention")) {
+            return spans;
+        }
+
+        // find each word typed outside code once
+        let block = "paragraph";
+        const typed = spans.map((span) => {
+            // keep a node, and split text at its words unless code or a link
+            if ("node" in span) {
+                block = this.schema.block(span.node.type) === undefined ? block : span.node.type;
+
+                return { span, parts: undefined };
+            }
+            const { marks } = span;
+            const isLiteral =
+                LITERAL_BLOCKS.has(block) ||
+                marks?.["code"] !== undefined ||
+                marks?.["link"] !== undefined;
+
+            return { span, parts: isLiteral ? undefined : span.text.split(MENTION_WORD) };
+        });
+        const words = new Set(
+            typed.flatMap(({ parts }) => parts?.filter((_, index) => index % 2 === 1) ?? []),
+        );
+        const found = new Map(
+            await Promise.all([...words].map(async (word) => [word, await find(word)] as const)),
+        );
+
+        // split each typed text at its mentions, keeping its marks on the text between
+        return typed.flatMap(({ span, parts }) =>
+            parts === undefined
+                ? [span]
+                : parts.flatMap((part, index): TextSpan[] => {
+                      // write a word as its mention, and other text with the span's marks
+                      const subject = index % 2 === 1 ? present(found.get(part), part) : undefined;
+                      if (subject !== undefined) {
+                          return [{ node: { type: "mention", value: subject } }];
+                      }
+
+                      return part === "" ? [] : [{ ...span, text: part }];
+                  }),
+        );
+    }
+
+    /** Describe the flag's command-line option: the Markdown it takes. */
+    override option(): CommandOption {
+        return {
+            type: "string",
+            description: `${this.title()}: Markdown, mentions as @TASK-1, @handle or an identifier`,
+            argument: "markdown",
+        };
+    }
+}
+
 /** The flags of a type's fields: a list's restrictions or a method's input. */
 export class FlagSet {
     /** The object type whose fields the flags refer to. */
@@ -387,6 +504,12 @@ export class FlagSet {
                 `method '${method}' is invalid: unknown to '${Casing.kebab(type.plural)}'`,
             );
         }
+        // take a replacement's text fields as one flag of Markdown each
+        if (declared.kind === "replace") {
+            return new FlagSet(type, FlagSet.#texts(type));
+        }
+
+        // read the input's properties, refusing a method without an object input
         const input = JsonValue.object(toJsonSchema(type.input(method)));
         const properties = FlagSet.#properties([input]);
         if (properties === undefined) {
@@ -527,6 +650,19 @@ export class FlagSet {
         return identified;
     }
 
+    /** Read the objects the reference flags give, each in a scope, as their inputs' values. */
+    refer(options: CommandCall["options"], scope: string): JsonObject {
+        return Object.fromEntries(
+            this.flags.flatMap((flag) => {
+                const given = options[flag.name];
+
+                return flag instanceof ReferenceFlag && typeof given === "string"
+                    ? Object.entries(flag.write(given, scope))
+                    : [];
+            }),
+        );
+    }
+
     /** Read the people the subject flags give, each as one value, cleared by null. */
     async address(
         options: CommandCall["options"],
@@ -541,6 +677,26 @@ export class FlagSet {
                 }
 
                 return flag.write(given === "null" ? null : await subject(given));
+            }),
+        );
+
+        return Object.fromEntries(written.flatMap((values) => Object.entries(values)));
+    }
+
+    /** Read the texts the text flags give, each typed mention as the subject found for its word. */
+    async mention(
+        options: CommandCall["options"],
+        find: (word: string) => Promise<Subject>,
+    ): Promise<JsonObject> {
+        // read each given text flag's Markdown
+        const written = await Promise.all(
+            this.flags.map(async (flag) => {
+                const given = options[flag.name];
+                if (!(flag instanceof TextFlag) || typeof given !== "string") {
+                    return {};
+                }
+
+                return { [nth(flag.path, 0)]: JsonValue.of(await flag.read(given, find)) };
             }),
         );
 
@@ -616,7 +772,11 @@ export class FlagSet {
         for (const flag of this.flags) {
             // read each given flag as its path's value, files and people read apart
             const given = options[flag.name];
-            const isApart = flag instanceof FileFlag || flag instanceof SubjectFlag;
+            const isApart =
+                flag instanceof FileFlag ||
+                flag instanceof SubjectFlag ||
+                flag instanceof TextFlag ||
+                flag instanceof ReferenceFlag;
             if (given !== undefined && !isApart) {
                 const value =
                     typeof given === "boolean"
@@ -703,6 +863,7 @@ export class FlagSet {
         routed: readonly string[],
         prefix: readonly string[],
         isNested: boolean,
+        labels: Readonly<Record<string, string>> = {},
     ): Flag[] {
         return Object.entries(properties).flatMap(([property, alternatives]): Flag[] => {
             // leave out a routed or reserved property
@@ -715,8 +876,11 @@ export class FlagSet {
                 return [];
             }
 
-            // read the label of a top field
-            const label = prefix.length === 0 ? Flag.labelOf(type.fields[property]) : undefined;
+            // read the label of a top field, else of its input
+            const label =
+                prefix.length === 0
+                    ? (Flag.labelOf(type.fields[property]) ?? labels[property])
+                    : undefined;
             const labeled = label === undefined ? {} : { label };
 
             // take a file from a path, and a time or date as a date or a day
@@ -771,6 +935,22 @@ export class FlagSet {
             }
 
             return parsed.data.type === "null" ? [] : [parsed.data];
+        });
+    }
+
+    /** Report whether a value is a stored file, by its schema's reference. */
+    static #isFile(values: readonly JsonValue[]): boolean {
+        return FlagSet.#alternatives(values).some((value) => value["$ref"] === FILE_REFERENCE);
+    }
+
+    /** Read a type's text fields as one flag of Markdown each. */
+    static #texts(type: ObjectType): TextFlag[] {
+        return Object.entries(type.fields).flatMap(([property, field]) => {
+            const textSchema = field.textSchema;
+
+            return textSchema === undefined
+                ? []
+                : [new TextFlag(Casing.kebab(property), property, Flag.labelOf(field), textSchema)];
         });
     }
 

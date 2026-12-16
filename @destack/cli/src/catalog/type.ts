@@ -1,3 +1,4 @@
+import type { Message } from "@destack/locale";
 import { Condition, TABLE } from "@destack/db";
 import { type ObjectConnection } from "@destack/object/client";
 import {
@@ -7,8 +8,8 @@ import {
     type ObjectQueryInput,
 } from "@destack/object";
 import { principal } from "@destack/access";
-import { ObjectTypeReference, Scope } from "@destack/sync";
-import { type JsonObject, JsonValue, nth, present, schema, type TimeScale } from "@destack/schema";
+import { ObjectTypeReference, Scope, type Subject } from "@destack/sync";
+import { type JsonObject, JsonValue, present, schema, type TimeScale, Uuid } from "@destack/schema";
 import {
     type Command,
     type CommandBody,
@@ -840,11 +841,36 @@ function methodCommand(noun: DiscoveryType, method: string, id: string | undefin
             const flags = FlagSet.input(noun.type, method);
 
             // build the input from the JSON option, the flags and the object
-            const written = await methodInput(noun, flags, options, context);
+            const remote = await noun.client(context);
+            const written = await methodInput(noun, flags, options, remote, context);
             const input = id === undefined ? written : { ...written, id };
 
+            // replace each given text in its own call, each new text in a run of its own
+            if (noun.type.method(method).kind === "replace") {
+                for (const [field, text] of Object.entries(written)) {
+                    const run = Uuid.v7(context.environment);
+                    await remote.run(noun.type, method, { id, field, text, run });
+                }
+
+                // report each replaced text by the object's title and the identifier people use
+                const read = await remote.run(noun.type, noun.method("get"), { id });
+                const row = schema.jsonObject().parse(read);
+                const frame = new Frame(
+                    context.terminal,
+                    await noun.context(context, remote),
+                    new Map(),
+                );
+                for (const field of Object.keys(written)) {
+                    const subject = `${Casing.kebab(field)} of ${noun.name}`;
+                    await context.terminal.print(
+                        frame.event("Replaced", subject, noun.type, row, id),
+                    );
+                }
+
+                return;
+            }
+
             // call the method and show its result
-            const remote = await noun.client(context);
             const result = await remote.run(noun.type, method, input);
             await context.terminal.print(
                 json
@@ -922,7 +948,7 @@ function actionCommand(noun: DiscoveryType, action: Action, id: string | undefin
 
             // fill the inputs from the JSON option, the flags and the object, refusing a missing one
             const values = {
-                ...(await methodInput(noun, flags(), given.options, context)),
+                ...(await methodInput(noun, flags(), given.options, remote, context)),
                 ...(target === undefined ? {} : targetOf(call, remote, target)),
             };
             const missing = call.inputs.find(
@@ -967,11 +993,44 @@ async function identifyFlags(
     });
 }
 
+/** Find the subject a typed mention names: an object by identifier or live key, else a person. */
+async function mentionOf(word: string, context: CommandContext): Promise<Subject> {
+    // find the types whose identifier or live number the word is
+    const discovery = await context.discovery();
+    const known = await Promise.all(
+        discovery.entries.map(async (noun) => {
+            const type = await noun.type({
+                packageId: noun.entry.packageId,
+                type: noun.entry.type,
+            });
+
+            return type.identifies(word) || type.identify(word) === "number" ? [noun] : [];
+        }),
+    );
+    const [noun, ...others] = known.flat();
+
+    // take the one object, else the person of the handle, refusing a word several types know
+    if (others.length > 0) {
+        throw CliError.of(
+            "USAGE_INVALID",
+            `mention '@${word}' is invalid: several nouns know it, so give its identifier`,
+        );
+    } else if (noun !== undefined) {
+        const found = await noun.open(context);
+        const remote = await found.client(context);
+
+        return found.type.reference(scopeOf(remote), await found.identify(word, context));
+    }
+
+    return await context.subject(`@${word}`);
+}
+
 /** Read a method's input: the JSON of --input, with the flags written over it. */
 async function methodInput(
     noun: DiscoveryType,
     flags: FlagSet,
     options: CommandCall["options"],
+    remote: ObjectConnection,
     context: CommandContext,
 ): Promise<JsonObject> {
     // read the JSON, with the flags as the person writes them
@@ -1002,7 +1061,8 @@ async function methodInput(
         return value;
     });
 
-    // address the people the subject flags give
+    // address the people the subject flags give, the subjects mentions in text flags name,
+    //  and the objects reference flags give in the connection's scope
     const people = await flags.address(checked, (named) => context.subject(named));
 
     return { ...flags.input(checked, given, filter), ...people, ...sent };
