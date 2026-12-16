@@ -25,6 +25,11 @@
             "locations": ["src/device/replica.scenario.ts"],
             "translation": "Créer des carnets via le client d'une personne, attendre la prédiction ou la confirmation, puis les relire."
         },
+        "12uv65jbnzmgm": {
+            "source": [".input {$count :number}", ".match $count", "one {{proof}}", "* {{proofs}}"],
+            "locations": ["src/access/proof.ts"],
+            "translation": ".input {$count :number} .match $count one {{preuve}} * {{preuves}}"
+        },
         "1312xg7tfpegm": {
             "source": "Updated",
             "context": "label",
@@ -52,6 +57,11 @@
             "source": "Change the state of {$objects}?",
             "locations": ["src/method/message.ts"],
             "translation": "Changer l’état de {$objects} ?"
+        },
+        "155rcftc692u2": {
+            "source": [".input {$count :number}", ".match $count", "one {{grant}}", "* {{grants}}"],
+            "locations": ["src/access/grant.ts"],
+            "translation": ".input {$count :number} .match $count one {{autorisation}} * {{autorisations}}"
         },
         "15arre9zyd3ny": {
             "source": [
@@ -85,16 +95,6 @@
             "locations": ["src/method/message.ts"],
             "translation": "Restaurer {$objects} ?"
         },
-        "19q24z3vsyyi": {
-            "source": [".input {$count :number}", ".match $count", "one {{Draft}}", "* {{Drafts}}"],
-            "locations": ["src/draft/draft.ts"],
-            "translation": [
-                ".input {$count :number}",
-                ".match $count",
-                "one {{Brouillon}}",
-                "* {{Brouillons}}"
-            ]
-        },
         "1a04y0ydjjhis": {
             "source": "revoked access to {$objects}",
             "locations": ["src/method/message.ts"],
@@ -116,15 +116,15 @@
             "locations": ["src/trait/fencing.ts"],
             "translation": "Lever l'isolement de la portée"
         },
-        "1aqe3csr3fss4": {
+        "1ay1y5e25o9ft": {
             "source": [
                 ".input {$count :number}",
                 ".match $count",
-                "one {{Invitation}}",
-                "* {{Invitations}}"
+                "one {{branch}}",
+                "* {{branches}}"
             ],
-            "locations": ["src/access/invitation.ts"],
-            "translation": ".input {$count :number} .match $count one {{Invitation}} * {{Invitations}}"
+            "locations": ["src/branch/object.ts"],
+            "translation": ".input {$count :number} .match $count one {{branche}} * {{branches}}"
         },
         "1aztctllkab48": {
             "source": "last week",
@@ -143,6 +143,21 @@
             "context": "option",
             "locations": ["src/filter/comparison.ts"],
             "translation": "n’est pas"
+        },
+        "1bzvm69szrkhb": {
+            "source": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{property}}",
+                "* {{properties}}"
+            ],
+            "locations": ["src/property/property.ts"],
+            "translation": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{propriété}}",
+                "* {{propriétés}}"
+            ]
         },
         "1c71jr09qt9xq": {
             "source": "No value",
@@ -204,11 +219,6 @@
             "source": "Revert {$objects}?",
             "locations": ["src/method/message.ts"],
             "translation": "Rétablir {$objects} ?"
-        },
-        "1h8xb1z0ljjqc": {
-            "source": [".input {$count :number}", ".match $count", "one {{View}}", "* {{Views}}"],
-            "locations": ["src/presentation/stored.ts"],
-            "translation": ".input {$count :number} .match $count one {{Vue}} * {{Vues}}"
         },
         "1hg7uq8odxcvc": {
             "source": "Feed",
@@ -291,6 +301,16 @@
             "locations": ["src/object/object.ts"],
             "translation": "Modifier {$field}"
         },
+        "1pawgnjspccs4": {
+            "source": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{invitation}}",
+                "* {{invitations}}"
+            ],
+            "locations": ["src/access/invitation.ts"],
+            "translation": ".input {$count :number} .match $count one {{invitation}} * {{invitations}}"
+        },
         "1q3xz67bvtakn": {
             "source": "next week",
             "context": "option",
@@ -319,11 +339,6 @@
             "source": "Could not restore {$objects}",
             "locations": ["src/method/message.ts"],
             "translation": "Impossible de restaurer {$objects}"
-        },
-        "1roxs2hxqvc62": {
-            "source": [".input {$count :number}", ".match $count", "one {{Grant}}", "* {{Grants}}"],
-            "locations": ["src/access/grant.ts"],
-            "translation": ".input {$count :number} .match $count one {{Autorisation}} * {{Autorisations}}"
         },
         "1s0dyozi6une1": {
             "source": "Create issues as one person, then list, update and read them across two people.",
@@ -428,16 +443,6 @@
             "context": "option",
             "locations": ["src/layout/layout.ts"],
             "translation": "Chronologie"
-        },
-        "1xtuhuwce8gkp": {
-            "source": [
-                ".input {$count :number}",
-                ".match $count",
-                "one {{Branch entry}}",
-                "* {{Branch entries}}"
-            ],
-            "locations": ["src/branch/object.ts"],
-            "translation": ".input {$count :number} .match $count one {{Entrée de branche}} * {{Entrées de branche}}"
         },
         "1y2r0x4infzol": {
             "source": "Remove term",
@@ -554,15 +559,15 @@
             "locations": ["src/method/message.ts"],
             "translation": "État modifié : {$objects}"
         },
-        "2660nygl6ctje": {
-            "source": [".input {$count :number}", ".match $count", "one {{Link}}", "* {{Links}}"],
-            "locations": ["src/link/link.ts"],
-            "translation": [
+        "268sbr30bdo6h": {
+            "source": [
                 ".input {$count :number}",
                 ".match $count",
-                "one {{Lien}}",
-                "* {{Liens}}"
-            ]
+                "one {{branch entry}}",
+                "* {{branch entries}}"
+            ],
+            "locations": ["src/branch/object.ts"],
+            "translation": ".input {$count :number} .match $count one {{entrée de branche}} * {{entrées de branche}}"
         },
         "273q061hxi0os": {
             "source": "duplicated {$objects}",
@@ -592,6 +597,11 @@
             "locations": ["src/object/object.ts"],
             "translation": "Texte"
         },
+        "27ums1eockki": {
+            "source": [".input {$count :number}", ".match $count", "one {{role}}", "* {{roles}}"],
+            "locations": ["src/access/role.ts"],
+            "translation": ".input {$count :number} .match $count one {{rôle}} * {{rôles}}"
+        },
         "27zfvxkupfxf5": {
             "source": "Accept",
             "context": "action",
@@ -619,6 +629,11 @@
             "locations": ["src/method/message.ts"],
             "translation": "Déplacé : {$objects}"
         },
+        "2atzcg5mhyl6a": {
+            "source": [".input {$count :number}", ".match $count", "one {{tag}}", "* {{tags}}"],
+            "locations": ["src/tag/tag.ts"],
+            "translation": ".input {$count :number} .match $count one {{étiquette}} * {{étiquettes}}"
+        },
         "2awta3u2lhxez": {
             "source": "Replace",
             "context": "action",
@@ -634,11 +649,6 @@
             "source": "reverted {$objects}",
             "locations": ["src/method/message.ts"],
             "translation": "a rétabli {$objects}"
-        },
-        "2bi6e1592g4fm": {
-            "source": [".input {$count :number}", ".match $count", "one {{Tag}}", "* {{Tags}}"],
-            "locations": ["src/tag/tag.ts"],
-            "translation": ".input {$count :number} .match $count one {{Étiquette}} * {{Étiquettes}}"
         },
         "2cwwbli43w6jl": {
             "source": "Build a text of about fifty thousand characters with marks and paragraphs, then type, delete, mark, unmark, insert and change nodes, and read spans in it.",
@@ -674,11 +684,6 @@
             "locations": ["src/trait/bindable.ts"],
             "translation": "Lier le consommateur"
         },
-        "2gmp9moymq0ke": {
-            "source": [".input {$count :number}", ".match $count", "one {{Call}}", "* {{Calls}}"],
-            "locations": ["src/audit/call.ts"],
-            "translation": ".input {$count :number} .match $count one {{Appel}} * {{Appels}}"
-        },
         "2gvq0kzul4ocr": {
             "source": "tomorrow",
             "context": "option",
@@ -689,6 +694,16 @@
             "source": "created {$objects}",
             "locations": ["src/method/message.ts"],
             "translation": "a créé {$objects}"
+        },
+        "2hf0fjo7svwbm": {
+            "source": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{tagging}}",
+                "* {{taggings}}"
+            ],
+            "locations": ["src/tag/tagging.ts"],
+            "translation": ".input {$count :number} .match $count one {{étiquetage}} * {{étiquetages}}"
         },
         "2hpte27ahuxhw": {
             "source": "Explain",
@@ -729,11 +744,26 @@
             "locations": ["src/method/message.ts"],
             "translation": "a déplacé {$objects}"
         },
+        "2kf3uwlkc4wzm": {
+            "source": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{branch change}}",
+                "* {{branch changes}}"
+            ],
+            "locations": ["src/branch/object.ts"],
+            "translation": ".input {$count :number} .match $count one {{modification de branche}} * {{modifications de branche}}"
+        },
         "2kmmoialgwejb": {
             "source": "Finalize",
             "context": "action",
             "locations": ["src/trait/controlled.ts"],
             "translation": "Finaliser"
+        },
+        "2le7k23jeivry": {
+            "source": [".input {$count :number}", ".match $count", "one {{call}}", "* {{calls}}"],
+            "locations": ["src/audit/call.ts"],
+            "translation": ".input {$count :number} .match $count one {{appel}} * {{appels}}"
         },
         "2ma7l0ne3ug6a": {
             "source": "Gallery",
@@ -783,20 +813,25 @@
             "locations": ["src/filter/comparison.ts"],
             "translation": "a l’un de"
         },
-        "2qpsg2qwqdwfj": {
+        "2q5cmnqi0iin6": {
             "source": [
                 ".input {$count :number}",
                 ".match $count",
-                "one {{Property}}",
-                "* {{Properties}}"
+                "one {{device}}",
+                "* {{devices}}"
             ],
-            "locations": ["src/property/property.ts"],
-            "translation": [
+            "locations": ["src/object/device.ts"],
+            "translation": ".input {$count :number} .match $count one {{appareil}} * {{appareils}}"
+        },
+        "2qnzftd75iwzi": {
+            "source": [
                 ".input {$count :number}",
                 ".match $count",
-                "one {{Propriété}}",
-                "* {{Propriétés}}"
-            ]
+                "one {{text node}}",
+                "* {{text nodes}}"
+            ],
+            "locations": ["src/text/object.ts"],
+            "translation": ".input {$count :number} .match $count one {{nœud de texte}} * {{nœuds de texte}}"
         },
         "2qry1q82hq7dt": {
             "source": "Blocked by",
@@ -850,16 +885,6 @@
             "locations": ["src/sequence/rope.scenario.ts"],
             "translation": "Ajouter à la fin, au début, insérer à des endroits aléatoires et supprimer des caractères, une modification à la fois."
         },
-        "2v8cwpvu92s82": {
-            "source": [
-                ".input {$count :number}",
-                ".match $count",
-                "one {{Tagging}}",
-                "* {{Taggings}}"
-            ],
-            "locations": ["src/tag/tagging.ts"],
-            "translation": ".input {$count :number} .match $count one {{Étiquetage}} * {{Étiquetages}}"
-        },
         "2xnst6zffxit": {
             "source": "Remove tag",
             "context": "action",
@@ -872,6 +897,26 @@
             "locations": ["src/link/link.ts"],
             "translation": "Remplace"
         },
+        "308xavl0yzilg": {
+            "source": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{approval}}",
+                "* {{approvals}}"
+            ],
+            "locations": ["src/approval/approval.ts"],
+            "translation": ".input {$count :number} .match $count one {{approbation}} * {{approbations}}"
+        },
+        "30ehxcvwm63oy": {
+            "source": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{template}}",
+                "* {{templates}}"
+            ],
+            "locations": ["src/template/template.ts"],
+            "translation": ".input {$count :number} .match $count one {{modèle}} * {{modèles}}"
+        },
         "30ph5v7egoedn": {
             "source": "Flag as outdated",
             "context": "action",
@@ -883,11 +928,6 @@
             "context": "action",
             "locations": ["src/trait/expiring.ts"],
             "translation": "Faire expirer"
-        },
-        "31tio1m1hge0m": {
-            "source": [".input {$count :number}", ".match $count", "one {{Proof}}", "* {{Proofs}}"],
-            "locations": ["src/access/proof.ts"],
-            "translation": ".input {$count :number} .match $count one {{Preuve}} * {{Preuves}}"
         },
         "31whpz8zr10on": {
             "source": "Unarchive {$objects}?",
@@ -936,6 +976,21 @@
             "locations": ["src/link/link.ts"],
             "translation": "Lier"
         },
+        "390yezidyv8yy": {
+            "source": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{grant request}}",
+                "* {{grant requests}}"
+            ],
+            "locations": ["src/access/request.ts"],
+            "translation": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{demande d'autorisation}}",
+                "* {{demandes d'autorisation}}"
+            ]
+        },
         "394exosfathl3": {
             "source": "is before",
             "context": "option",
@@ -947,6 +1002,16 @@
             "context": "label",
             "locations": ["src/trait/presentable.ts"],
             "translation": "Couleur"
+        },
+        "3ct4yxze7is3r": {
+            "source": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{activity}}",
+                "* {{activities}}"
+            ],
+            "locations": ["src/history/activity.ts"],
+            "translation": ".input {$count :number} .match $count one {{activité}} * {{activités}}"
         },
         "3dffpepdb8b7t": {
             "source": "moved {$objects} to trash",
@@ -963,6 +1028,11 @@
             "locations": ["src/method/message.ts"],
             "translation": "Supprimé définitivement : {$objects}"
         },
+        "3f3097skvq0xl": {
+            "source": "{$title}",
+            "locations": ["src/object/object.ts"],
+            "translation": "{$title}"
+        },
         "3fggkahcyi79c": {
             "source": "is none of",
             "locations": ["src/filter/comparison.ts"],
@@ -972,16 +1042,6 @@
             "source": "unarchived {$objects}",
             "locations": ["src/method/message.ts"],
             "translation": "a désarchivé {$objects}"
-        },
-        "3g136bjzbg7ok": {
-            "source": [
-                ".input {$count :number}",
-                ".match $count",
-                "one {{Approval}}",
-                "* {{Approvals}}"
-            ],
-            "locations": ["src/approval/approval.ts"],
-            "translation": ".input {$count :number} .match $count one {{Approbation}} * {{Approbations}}"
         },
         "3g1zk45ey3seo": {
             "source": "yesterday",
@@ -1023,6 +1083,16 @@
             "context": "label",
             "locations": ["src/link/link.ts"],
             "translation": "Type"
+        },
+        "3i4cmj9tv38lm": {
+            "source": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{text chunk}}",
+                "* {{text chunks}}"
+            ],
+            "locations": ["src/text/object.ts"],
+            "translation": ".input {$count :number} .match $count one {{segment de texte}} * {{segments de texte}}"
         },
         "3iatwq7s2e8gz": {
             "source": "starts with",
@@ -1083,16 +1153,6 @@
             "locations": ["src/template/template.ts"],
             "translation": "Ne plus utiliser par défaut"
         },
-        "3o5srklfmx4am": {
-            "source": [
-                ".input {$count :number}",
-                ".match $count",
-                "one {{Text node}}",
-                "* {{Text nodes}}"
-            ],
-            "locations": ["src/text/object.ts"],
-            "translation": ".input {$count :number} .match $count one {{Nœud de texte}} * {{Nœuds de texte}}"
-        },
         "3pahpf30r1b0c": {
             "source": "Edit text",
             "context": "action",
@@ -1131,16 +1191,6 @@
             "locations": ["src/link/link.ts"],
             "translation": "Cible"
         },
-        "3vvs7aqax6q": {
-            "source": [
-                ".input {$count :number}",
-                ".match $count",
-                "one {{Branch change}}",
-                "* {{Branch changes}}"
-            ],
-            "locations": ["src/branch/object.ts"],
-            "translation": ".input {$count :number} .match $count one {{Modification de branche}} * {{Modifications de branche}}"
-        },
         "3w5alc5ei3jwt": {
             "source": "the next 30 days",
             "locations": ["src/filter/comparison.ts"],
@@ -1157,16 +1207,6 @@
             "context": "action",
             "locations": ["src/access/relationship.ts"],
             "translation": "Vérifier"
-        },
-        "5e9yby7z9xs7": {
-            "source": [
-                ".input {$count :number}",
-                ".match $count",
-                "one {{Activity}}",
-                "* {{Activities}}"
-            ],
-            "locations": ["src/history/activity.ts"],
-            "translation": ".input {$count :number} .match $count one {{Activité}} * {{Activités}}"
         },
         "5eu527w7lqs9": {
             "source": "Restore",
@@ -1195,16 +1235,6 @@
             "locations": ["src/trait/text.ts"],
             "translation": "Vérifier l'inclusion"
         },
-        "6p4cn70i9avd": {
-            "source": [
-                ".input {$count :number}",
-                ".match $count",
-                "one {{Branch}}",
-                "* {{Branches}}"
-            ],
-            "locations": ["src/branch/object.ts"],
-            "translation": ".input {$count :number} .match $count one {{Branche}} * {{Branches}}"
-        },
         "8be372or48tv": {
             "source": "{$objects} moved to trash",
             "locations": ["src/method/message.ts"],
@@ -1221,16 +1251,6 @@
             "context": "action",
             "locations": ["src/object/object.ts"],
             "translation": "Archiver"
-        },
-        "9grglk8eooyh": {
-            "source": [
-                ".input {$count :number}",
-                ".match $count",
-                "one {{Discovery}}",
-                "* {{Discoveries}}"
-            ],
-            "locations": ["src/client/discovery.ts"],
-            "translation": ".input {$count :number} .match $count one {{Découverte}} * {{Découvertes}}"
         },
         "ax8kdulpw7q": {
             "source": "edited {$objects}",
@@ -1249,10 +1269,30 @@
             "locations": ["src/filter/comparison.ts"],
             "translation": "est le"
         },
+        "c05k55td13y2": {
+            "source": [".input {$count :number}", ".match $count", "one {{draft}}", "* {{drafts}}"],
+            "locations": ["src/draft/draft.ts"],
+            "translation": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{brouillon}}",
+                "* {{brouillons}}"
+            ]
+        },
         "dwxbqdnf87v8": {
             "source": "Could not delete {$objects} for good",
             "locations": ["src/method/message.ts"],
             "translation": "Impossible de supprimer {$objects} définitivement"
+        },
+        "dzg26x9wlc2h": {
+            "source": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{discovery}}",
+                "* {{discoveries}}"
+            ],
+            "locations": ["src/client/discovery.ts"],
+            "translation": ".input {$count :number} .match $count one {{découverte}} * {{découvertes}}"
         },
         "f1738p57zylq": {
             "source": "Duplicate",
@@ -1270,6 +1310,16 @@
             "context": "label",
             "locations": ["src/trait/nested.ts"],
             "translation": "Parent"
+        },
+        "gqs63uq8fjjm": {
+            "source": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{relationship}}",
+                "* {{relationships}}"
+            ],
+            "locations": ["src/access/relationship.ts"],
+            "translation": ".input {$count :number} .match $count one {{relation}} * {{relations}}"
         },
         "gwc92ejrm96u": {
             "source": "Edit {$objects}?",
@@ -1315,6 +1365,11 @@
             "locations": ["src/trait/bindable.ts"],
             "translation": "Libérer le consommateur"
         },
+        "l9y5i18dtc10": {
+            "source": [".input {$count :number}", ".match $count", "one {{view}}", "* {{views}}"],
+            "locations": ["src/presentation/stored.ts"],
+            "translation": ".input {$count :number} .match $count one {{vue}} * {{vues}}"
+        },
         "lft0lfjvnzoo": {
             "source": "Rebuild",
             "context": "action",
@@ -1332,6 +1387,16 @@
             "locations": ["src/text/text.scenario.ts"],
             "translation": "Supprimer le « quick » de chaque page en gardant le mot qu'une autre personne y a tapé, chaque modification dans ses instructions."
         },
+        "no4oz3ygmnbe": {
+            "source": [".input {$count :number}", ".match $count", "one {{link}}", "* {{links}}"],
+            "locations": ["src/link/link.ts"],
+            "translation": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{lien}}",
+                "* {{liens}}"
+            ]
+        },
         "o9nzm1oaav0g": {
             "source": "Pick",
             "context": "action",
@@ -1344,31 +1409,11 @@
             "locations": ["src/trait/numbered.ts"],
             "translation": "ID"
         },
-        "owygtoodzgei": {
-            "source": [".input {$count :number}", ".match $count", "one {{Term}}", "* {{Terms}}"],
-            "locations": ["src/dictionary/term.ts"],
-            "translation": [
-                ".input {$count :number}",
-                ".match $count",
-                "one {{Terme}}",
-                "* {{Termes}}"
-            ]
-        },
         "p8eovlqfj5h6": {
             "source": "Duplicates",
             "context": "option",
             "locations": ["src/link/link.ts"],
             "translation": "Duplique"
-        },
-        "p9dbawt3jww2": {
-            "source": [
-                ".input {$count :number}",
-                ".match $count",
-                "one {{Checkpoint}}",
-                "* {{Checkpoints}}"
-            ],
-            "locations": ["src/history/checkpoint.ts"],
-            "translation": ".input {$count :number} .match $count one {{Point de contrôle}} * {{Points de contrôle}}"
         },
         "plqdzfocykzo": {
             "source": "Name",
@@ -1376,35 +1421,20 @@
             "locations": ["src/property/property.ts", "src/tag/tag.ts"],
             "translation": "Nom"
         },
-        "q65xff9wv06a": {
-            "source": [".input {$count :number}", ".match $count", "one {{Role}}", "* {{Roles}}"],
-            "locations": ["src/access/role.ts"],
-            "translation": ".input {$count :number} .match $count one {{Rôle}} * {{Rôles}}"
-        },
-        "qw3bxzmh7xje": {
-            "source": [
-                ".input {$count :number}",
-                ".match $count",
-                "one {{Text chunk}}",
-                "* {{Text chunks}}"
-            ],
-            "locations": ["src/text/object.ts"],
-            "translation": ".input {$count :number} .match $count one {{Segment de texte}} * {{Segments de texte}}"
-        },
         "qz47a5a3puc1": {
             "source": "Delete {$objects} for good?",
             "locations": ["src/method/message.ts"],
             "translation": "Supprimer {$objects} définitivement ?"
         },
-        "svdtugsb5ktu": {
+        "slqi46hce6ma": {
             "source": [
                 ".input {$count :number}",
                 ".match $count",
-                "one {{Relationship}}",
-                "* {{Relationships}}"
+                "one {{checkpoint}}",
+                "* {{checkpoints}}"
             ],
-            "locations": ["src/access/relationship.ts"],
-            "translation": ".input {$count :number} .match $count one {{Relation}} * {{Relations}}"
+            "locations": ["src/history/checkpoint.ts"],
+            "translation": ".input {$count :number} .match $count one {{point de contrôle}} * {{points de contrôle}}"
         },
         "udjcxby5ke5p": {
             "source": "today",
@@ -1412,15 +1442,15 @@
             "locations": ["src/filter/comparison.ts"],
             "translation": "aujourd’hui"
         },
-        "uhphiyv54yoy": {
-            "source": [
+        "v294wi41ozgq": {
+            "source": [".input {$count :number}", ".match $count", "one {{term}}", "* {{terms}}"],
+            "locations": ["src/dictionary/term.ts"],
+            "translation": [
                 ".input {$count :number}",
                 ".match $count",
-                "one {{Device}}",
-                "* {{Devices}}"
-            ],
-            "locations": ["src/object/device.ts"],
-            "translation": ".input {$count :number} .match $count one {{Appareil}} * {{Appareils}}"
+                "one {{terme}}",
+                "* {{termes}}"
+            ]
         },
         "xhrgswlvu3yu": {
             "source": "Could not change the state of {$objects}",
@@ -1432,31 +1462,6 @@
             "context": "action",
             "locations": ["src/dictionary/term.ts"],
             "translation": "Faire un terme"
-        },
-        "xkxc1p6l7kxe": {
-            "source": [
-                ".input {$count :number}",
-                ".match $count",
-                "one {{Template}}",
-                "* {{Templates}}"
-            ],
-            "locations": ["src/template/template.ts"],
-            "translation": ".input {$count :number} .match $count one {{Modèle}} * {{Modèles}}"
-        },
-        "yfjeoa6ohn6y": {
-            "source": [
-                ".input {$count :number}",
-                ".match $count",
-                "one {{Grant request}}",
-                "* {{Grant requests}}"
-            ],
-            "locations": ["src/access/request.ts"],
-            "translation": [
-                ".input {$count :number}",
-                ".match $count",
-                "one {{Demande d'autorisation}}",
-                "* {{Demandes d'autorisation}}"
-            ]
         },
         "ylqm2v57myqz": {
             "source": "is on or after",

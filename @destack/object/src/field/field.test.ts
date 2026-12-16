@@ -22,7 +22,7 @@ const label = defineObject(
     {
         name: "label",
         plural: "labels",
-        title: t`${plural(argument("count"), { one: "Label", other: "Labels" })}`,
+        title: t`${plural(argument("count"), { one: "label", other: "labels" })}`,
         scope: space,
         fields: { owner: field.reference(principal.user).caller() },
         access: {
@@ -37,7 +37,7 @@ const note = defineObject(
     {
         name: "note",
         plural: "notes",
-        title: t`${plural(argument("count"), { one: "Note", other: "Notes" })}`,
+        title: t`${plural(argument("count"), { one: "note", other: "notes" })}`,
         scope: space,
         fields: { owner: field.reference(principal.user).caller() },
         access: {
@@ -52,7 +52,7 @@ const marker = defineObject(
     {
         name: "marker",
         plural: "markers",
-        title: t`${plural(argument("count"), { one: "Marker", other: "Markers" })}`,
+        title: t`${plural(argument("count"), { one: "marker", other: "markers" })}`,
         scope: space,
         fields: {
             owner: field.reference(principal.user).caller(),
@@ -150,7 +150,7 @@ test("index references read by access", () => {
         {
             name: "project",
             plural: "projects",
-            title: t`${plural(argument("count"), { one: "Project", other: "Projects" })}`,
+            title: t`${plural(argument("count"), { one: "project", other: "projects" })}`,
             scope: space,
             fields: { owner: field.reference(principal.user).caller() },
             access: { permissions: { read: relation("owner"), write: relation("owner") } },
@@ -162,7 +162,7 @@ test("index references read by access", () => {
             {
                 name,
                 plural: `${name}s`,
-                title: t`${plural(argument("count"), { one: "Task", other: "Tasks" })}`,
+                title: t`${plural(argument("count"), { one: "task", other: "tasks" })}`,
                 scope: space,
                 fields: { project: field.reference(project) },
                 ...(isIndexed

@@ -22,7 +22,7 @@ const post = defineObject(
     {
         name: "post",
         plural: "posts",
-        title: t`${plural(argument("count"), { one: "Post", other: "Posts" })}`,
+        title: t`${plural(argument("count"), { one: "post", other: "posts" })}`,
         scope: space,
         fields: { author: field.reference(principal.user), title: field.string() },
         access: {

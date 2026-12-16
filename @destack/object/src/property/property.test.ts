@@ -23,7 +23,7 @@ const deal = defineObject(
     {
         name: "deal",
         plural: "deals",
-        title: t`${plural(argument("count"), { one: "Deal", other: "Deals" })}`,
+        title: t`${plural(argument("count"), { one: "deal", other: "deals" })}`,
         scope: [principal.space],
         fields: {
             title: field.string(schema.string().min(1)),

@@ -9,7 +9,7 @@ const board = defineObject(
     {
         name: "board",
         plural: "boards",
-        title: t`${plural(argument("count"), { one: "Board", other: "Boards" })}`,
+        title: t`${plural(argument("count"), { one: "board", other: "boards" })}`,
         scope: space,
         fields: { title: field.string() },
         traits: [shareable({})],
@@ -27,7 +27,7 @@ test("derive inherited role permissions", () => {
     const folder = defineObject({
         name: "folder",
         plural: "folders",
-        title: t`${plural(argument("count"), { one: "Folder", other: "Folders" })}`,
+        title: t`${plural(argument("count"), { one: "folder", other: "folders" })}`,
         scope: space,
         fields: {},
         container: "scope",
@@ -40,7 +40,7 @@ test("derive inherited role permissions", () => {
     const sheet = defineObject({
         name: "sheet",
         plural: "sheets",
-        title: t`${plural(argument("count"), { one: "Sheet", other: "Sheets" })}`,
+        title: t`${plural(argument("count"), { one: "sheet", other: "sheets" })}`,
         scope: folder,
         fields: {},
         traits: [shareable({})],
@@ -49,7 +49,7 @@ test("derive inherited role permissions", () => {
         {
             name: "card",
             plural: "cards",
-            title: t`${plural(argument("count"), { one: "Card", other: "Cards" })}`,
+            title: t`${plural(argument("count"), { one: "card", other: "cards" })}`,
             scope: space,
             fields: { starred: field.boolean().default(false) },
             access: {

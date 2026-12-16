@@ -48,7 +48,7 @@ const sticker = defineObject(
     {
         name: "sticker",
         plural: "stickers",
-        title: t`${plural(argument("count"), { one: "Sticker", other: "Stickers" })}`,
+        title: t`${plural(argument("count"), { one: "sticker", other: "stickers" })}`,
         scope: space,
         fields: { name: field.string(), color: field.string() },
         access: {
@@ -66,7 +66,7 @@ const stamp = defineObject(
     {
         name: "stamp",
         plural: "stamps",
-        title: t`${plural(argument("count"), { one: "Stamp", other: "Stamps" })}`,
+        title: t`${plural(argument("count"), { one: "stamp", other: "stamps" })}`,
         scope: space,
         fields: { mark: field.string() },
         access: {
@@ -85,7 +85,7 @@ const marker = defineObject(
     {
         name: "marker",
         plural: "markers",
-        title: t`${plural(argument("count"), { one: "Marker", other: "Markers" })}`,
+        title: t`${plural(argument("count"), { one: "marker", other: "markers" })}`,
         scope: space,
         fields: { sticker: field.reference(() => sticker), note: field.string() },
         access: {
@@ -103,7 +103,7 @@ const badge = defineObject(
     {
         name: "badge",
         plural: "badges",
-        title: t`${plural(argument("count"), { one: "Badge", other: "Badges" })}`,
+        title: t`${plural(argument("count"), { one: "badge", other: "badges" })}`,
         scope: space,
         fields: {
             holder: field.json(StackTarget.on(Subject, () => "subject")),
@@ -124,7 +124,7 @@ const seal = defineObject(
     {
         name: "seal",
         plural: "seals",
-        title: t`${plural(argument("count"), { one: "Seal", other: "Seals" })}`,
+        title: t`${plural(argument("count"), { one: "seal", other: "seals" })}`,
         scope: space,
         fields: { name: field.string() },
         access: {
@@ -141,7 +141,7 @@ const seal = defineObject(
 const crate = defineObject({
     name: "crate",
     plural: "crates",
-    title: t`${plural(argument("count"), { one: "Crate", other: "Crates" })}`,
+    title: t`${plural(argument("count"), { one: "crate", other: "crates" })}`,
     scope: space,
     fields: { size: field.integer() },
     access: {
@@ -320,7 +320,7 @@ const card = defineObject(
     {
         name: "card",
         plural: "cards",
-        title: t`${plural(argument("count"), { one: "Card", other: "Cards" })}`,
+        title: t`${plural(argument("count"), { one: "card", other: "cards" })}`,
         scope: space,
         fields: { owner: field.reference(principal.user).caller(), title: field.string() },
         access: {
@@ -614,7 +614,7 @@ test("complete reference scopes", async () => {
         {
             name: "ticket",
             plural: "tickets",
-            title: t`${plural(argument("count"), { one: "Ticket", other: "Tickets" })}`,
+            title: t`${plural(argument("count"), { one: "ticket", other: "tickets" })}`,
             scope: space,
             fields: { place: field.reference(space).optional() },
             access: {
@@ -1047,7 +1047,7 @@ const board = defineObject(
     {
         name: "board",
         plural: "boards",
-        title: t`${plural(argument("count"), { one: "Board", other: "Boards" })}`,
+        title: t`${plural(argument("count"), { one: "board", other: "boards" })}`,
         scope: space,
         fields: { title: field.string(), size: field.integer() },
         access: {
@@ -1066,7 +1066,7 @@ const stackBadge = defineObject(
     {
         name: "badge",
         plural: "badges",
-        title: t`${plural(argument("count"), { one: "Badge", other: "Badges" })}`,
+        title: t`${plural(argument("count"), { one: "badge", other: "badges" })}`,
         scope: space,
         fields: { title: field.string() },
         access: {
@@ -1200,7 +1200,7 @@ function ledger(isScope: boolean) {
     return defineObject({
         name: "ledger",
         plural: "ledgers",
-        title: t`${plural(argument("count"), { one: "Ledger", other: "Ledgers" })}`,
+        title: t`${plural(argument("count"), { one: "ledger", other: "ledgers" })}`,
         scope: "universe",
         ...(isScope ? { isScope } : {}),
         fields: { title: field.string().default("") },
@@ -1219,7 +1219,7 @@ test("refuse duplicate routes", () => {
                 {
                     name: "memo",
                     plural: "memos",
-                    title: t`${plural(argument("count"), { one: "Memo", other: "Memos" })}`,
+                    title: t`${plural(argument("count"), { one: "memo", other: "memos" })}`,
                     scope: space,
                     fields: { title: field.string() },
                     access: {
@@ -1242,7 +1242,7 @@ test("manage types with create verbs", () => {
     const readRole = defineObject({
         name: "role",
         plural: "roles",
-        title: t`${plural(argument("count"), { one: "Role", other: "Roles" })}`,
+        title: t`${plural(argument("count"), { one: "role", other: "roles" })}`,
         mapping: ObjectPolicy.readMapping(accessRole),
     });
 
@@ -1258,7 +1258,7 @@ test("relate installation references", () => {
     const placed = defineObject({
         name: "space",
         plural: "spaces",
-        title: t`${plural(argument("count"), { one: "Space", other: "Spaces" })}`,
+        title: t`${plural(argument("count"), { one: "space", other: "spaces" })}`,
         scope: "universe",
         fields: {},
         container: "scope",
@@ -1270,7 +1270,7 @@ test("relate installation references", () => {
     const emission = defineObject({
         name: "emission",
         plural: "emissions",
-        title: t`${plural(argument("count"), { one: "Emission", other: "Emissions" })}`,
+        title: t`${plural(argument("count"), { one: "emission", other: "emissions" })}`,
         scope: placed,
         fields: { installation: field.reference(installation).optional() },
         access: {
@@ -1287,7 +1287,7 @@ test("grant all but reserved permissions", () => {
     const vaulted = defineObject({
         name: "vaulted",
         plural: "vaulteds",
-        title: t`${plural(argument("count"), { one: "Vaulted", other: "Vaulteds" })}`,
+        title: t`${plural(argument("count"), { one: "vaulted", other: "vaulteds" })}`,
         scope: "universe",
         fields: {},
         access: {
@@ -1307,7 +1307,7 @@ const wall = defineObject(
     {
         name: "wall",
         plural: "walls",
-        title: t`${plural(argument("count"), { one: "Wall", other: "Walls" })}`,
+        title: t`${plural(argument("count"), { one: "wall", other: "walls" })}`,
         scope: space,
         fields: { title: field.string() },
         access: {

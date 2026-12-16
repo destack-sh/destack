@@ -9,7 +9,7 @@ import { space } from "../test/space.ts";
 const request = defineObject({
     name: "request",
     plural: "requests",
-    title: t`${plural(argument("count"), { one: "Request", other: "Requests" })}`,
+    title: t`${plural(argument("count"), { one: "request", other: "requests" })}`,
     scope: space,
     fields: {
         start: field.time(),
@@ -28,7 +28,7 @@ const request = defineObject({
 const query = defineObject({
     name: "query",
     plural: "queries",
-    title: t`${plural(argument("count"), { one: "Query", other: "Queries" })}`,
+    title: t`${plural(argument("count"), { one: "query", other: "queries" })}`,
     scope: space,
     fields: { start: field.time(), length: field.duration("microsecond") },
     access: { permissions: { read: through("scope", "read") } },
@@ -109,7 +109,7 @@ test("refuse times of a field that holds none", () => {
             defineObject({
                 name: "note",
                 plural: "notes",
-                title: t`${plural(argument("count"), { one: "Note", other: "Notes" })}`,
+                title: t`${plural(argument("count"), { one: "note", other: "notes" })}`,
                 scope: space,
                 fields: { title: field.string(), length: field.duration("millisecond") },
                 access: { permissions: { read: through("scope", "read") } },

@@ -17,7 +17,7 @@ export const project = defineObject(
     {
         name: "project",
         plural: "projects",
-        title: t`${plural(argument("count"), { one: "Project", other: "Projects" })}`,
+        title: t`${plural(argument("count"), { one: "project", other: "projects" })}`,
         scope: space,
         fields: {
             owner: field.reference(principal.user).caller(),
@@ -51,7 +51,7 @@ export const task = defineObject(
     {
         name: "task",
         plural: "tasks",
-        title: t`${plural(argument("count"), { one: "Task", other: "Tasks" })}`,
+        title: t`${plural(argument("count"), { one: "task", other: "tasks" })}`,
         scope: space,
         fields: {
             author: field.reference(principal.user).caller(),
@@ -94,7 +94,7 @@ export const comment = defineObject(
     {
         name: "comment",
         plural: "comments",
-        title: t`${plural(argument("count"), { one: "Comment", other: "Comments" })}`,
+        title: t`${plural(argument("count"), { one: "comment", other: "comments" })}`,
         scope: space,
         fields: {
             author: field.reference(principal.user).caller(),

@@ -36,7 +36,7 @@ const entry = defineObject(
     {
         name: "entry",
         plural: "entries",
-        title: t`${plural(argument("count"), { one: "Entry", other: "Entries" })}`,
+        title: t`${plural(argument("count"), { one: "entry", other: "entries" })}`,
         scope: space,
         storage: "external",
         key: "term",
@@ -55,7 +55,7 @@ const lookup = defineObject(
     {
         name: "lookup",
         plural: "lookups",
-        title: t`${plural(argument("count"), { one: "Lookup", other: "Lookups" })}`,
+        title: t`${plural(argument("count"), { one: "lookup", other: "lookups" })}`,
         scope: space,
         fields: {
             /** The term looked up. */
@@ -238,7 +238,7 @@ function declareMark(visibility: MethodVisibility) {
         {
             name: "mark",
             plural: "marks",
-            title: t`${plural(argument("count"), { one: "Mark", other: "Marks" })}`,
+            title: t`${plural(argument("count"), { one: "mark", other: "marks" })}`,
             scope: space,
             storage: "external",
             fields: { term: field.string() },

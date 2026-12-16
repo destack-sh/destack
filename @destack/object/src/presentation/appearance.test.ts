@@ -15,7 +15,7 @@ const SOURCE = Localization.of(SOURCE_LOCALE, [], { timeZone: "UTC" });
 const project = defineObject({
     name: "project",
     plural: "projects",
-    title: t`${plural(argument("count"), { one: "Project", other: "Projects" })}`,
+    title: t`${plural(argument("count"), { one: "project", other: "projects" })}`,
     scope: space,
     fields: { name: field.string(), lead: field.string().optional() },
     access: { permissions: { read: through("scope", "read"), write: through("scope", "read") } },
@@ -26,7 +26,7 @@ const project = defineObject({
 const task = defineObject({
     name: "task",
     plural: "tasks",
-    title: t`${plural(argument("count"), { one: "Task", other: "Tasks" })}`,
+    title: t`${plural(argument("count"), { one: "task", other: "tasks" })}`,
     scope: space,
     fields: {
         title: field.string(),
@@ -55,7 +55,7 @@ const OPEN = ObjectView.of({
 const app = defineObject({
     name: "app",
     plural: "apps",
-    title: t`${plural(argument("count"), { one: "App", other: "Apps" })}`,
+    title: t`${plural(argument("count"), { one: "app", other: "apps" })}`,
     scope: space,
     fields: { title: field.message() },
     access: { permissions: { read: through("scope", "read"), write: through("scope", "read") } },
@@ -134,7 +134,7 @@ test("color by first condition", () => {
     const chore = defineObject({
         name: "chore",
         plural: "chores",
-        title: t`${plural(argument("count"), { one: "Chore", other: "Chores" })}`,
+        title: t`${plural(argument("count"), { one: "chore", other: "chores" })}`,
         scope: space,
         fields: {
             title: field.string(),
@@ -216,7 +216,7 @@ test("title every type", () => {
         ...base,
         name: "cycle",
         plural: "cycles",
-        title: t`${plural(argument("count"), { one: "Cycle", other: "Cycles" })}`,
+        title: t`${plural(argument("count"), { one: "cycle", other: "cycles" })}`,
         fields: { at: field.number() },
         numbered: true,
     });

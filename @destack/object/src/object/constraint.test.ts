@@ -12,7 +12,7 @@ const channel = defineObject(
     {
         name: "channel",
         plural: "channels",
-        title: t`${plural(argument("count"), { one: "Channel", other: "Channels" })}`,
+        title: t`${plural(argument("count"), { one: "channel", other: "channels" })}`,
         scope: [principal.space],
         fields: {
             slug: field.string(schema.string().min(1)),
@@ -63,7 +63,7 @@ function declareRooms() {
         {
             name: "room",
             plural: "rooms",
-            title: t`${plural(argument("count"), { one: "Room", other: "Rooms" })}`,
+            title: t`${plural(argument("count"), { one: "room", other: "rooms" })}`,
             scope: [principal.space],
             fields: { title: field.string(schema.string().min(1)) },
             access: { permissions: { write: through("scope", "write") } },

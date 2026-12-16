@@ -141,7 +141,7 @@ test("refuse scoped methods reading past their scope", () => {
             {
                 name: "tally",
                 plural: "tallies",
-                title: t`${plural(argument("count"), { one: "Tally", other: "Tallies" })}`,
+                title: t`${plural(argument("count"), { one: "tally", other: "tallies" })}`,
                 scope: space,
                 fields: { owner: field.reference(principal.user) },
                 access: {
@@ -192,7 +192,7 @@ test("refuse a list method under another name", () => {
             {
                 name: "note",
                 plural: "notes",
-                title: t`${plural(argument("count"), { one: "Note", other: "Notes" })}`,
+                title: t`${plural(argument("count"), { one: "note", other: "notes" })}`,
                 scope: space,
                 fields: {},
                 access: { permissions: { list: through("scope", "read") } },
@@ -213,7 +213,7 @@ test("route named creations", () => {
         {
             name: "note",
             plural: "notes",
-            title: t`${plural(argument("count"), { one: "Note", other: "Notes" })}`,
+            title: t`${plural(argument("count"), { one: "note", other: "notes" })}`,
             scope: "universe",
             fields: { title: field.string(schema.string().min(1)) },
             access: {
@@ -1619,7 +1619,7 @@ test("suspend and resume scopes", () => {
     const room = defineObject({
         name: "room",
         plural: "rooms",
-        title: t`${plural(argument("count"), { one: "Room", other: "Rooms" })}`,
+        title: t`${plural(argument("count"), { one: "room", other: "rooms" })}`,
         scope: "universe",
         fields: {},
         container: "scope",

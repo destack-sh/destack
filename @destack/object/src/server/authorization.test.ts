@@ -315,7 +315,7 @@ const probe = defineObject(
     {
         name: "probe",
         plural: "probes",
-        title: t`${plural(argument("count"), { one: "Probe", other: "Probes" })}`,
+        title: t`${plural(argument("count"), { one: "probe", other: "probes" })}`,
         scope: space,
         fields: {},
         access: {
@@ -588,7 +588,7 @@ test("challenge elevated procedures", async () => {
 const room = defineObject({
     name: "room",
     plural: "rooms",
-    title: t`${plural(argument("count"), { one: "Room", other: "Rooms" })}`,
+    title: t`${plural(argument("count"), { one: "room", other: "rooms" })}`,
     scope: "universe",
     fields: {},
     container: "scope",
@@ -602,7 +602,7 @@ const room = defineObject({
 const desk = defineObject({
     name: "desk",
     plural: "desks",
-    title: t`${plural(argument("count"), { one: "Desk", other: "Desks" })}`,
+    title: t`${plural(argument("count"), { one: "desk", other: "desks" })}`,
     scope: room,
     fields: {},
     access: {
@@ -615,7 +615,7 @@ const document = defineObject(
     {
         name: "document",
         plural: "documents",
-        title: t`${plural(argument("count"), { one: "Document", other: "Documents" })}`,
+        title: t`${plural(argument("count"), { one: "document", other: "documents" })}`,
         scope: space,
         fields: { title: field.string(schema.string().min(1)) },
         access: {

@@ -11,7 +11,7 @@ export const grant = defineObject(
     {
         name: "grant",
         plural: "grants",
-        title: t`${plural(argument("count"), { one: "Grant", other: "Grants" })}`,
+        title: t`${plural(argument("count"), { one: "grant", other: "grants" })}`,
         mapping: ObjectPolicy.readMapping(accessGrant),
         access: {
             represents: access.grant,

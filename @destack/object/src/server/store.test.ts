@@ -77,7 +77,7 @@ const card = defineObject(
     {
         name: "card",
         plural: "cards",
-        title: t`${plural(argument("count"), { one: "Card", other: "Cards" })}`,
+        title: t`${plural(argument("count"), { one: "card", other: "cards" })}`,
         scope: space,
         fields: {
             owner: field.reference(principal.user).caller(),
@@ -106,7 +106,7 @@ const cardNote = defineObject(
     {
         name: "note",
         plural: "notes",
-        title: t`${plural(argument("count"), { one: "Note", other: "Notes" })}`,
+        title: t`${plural(argument("count"), { one: "note", other: "notes" })}`,
         scope: space,
         fields: { owner: field.reference(principal.user).caller(), text: field.string() },
         access: {
@@ -120,7 +120,7 @@ const cardNote = defineObject(
 const photo = defineObject({
     name: "photo",
     plural: "photos",
-    title: t`${plural(argument("count"), { one: "Photo", other: "Photos" })}`,
+    title: t`${plural(argument("count"), { one: "photo", other: "photos" })}`,
     scope: space,
     fields: {
         owner: field.reference(principal.user).caller(),
@@ -269,7 +269,7 @@ const sticker = defineObject(
     {
         name: "sticker",
         plural: "stickers",
-        title: t`${plural(argument("count"), { one: "Sticker", other: "Stickers" })}`,
+        title: t`${plural(argument("count"), { one: "sticker", other: "stickers" })}`,
         scope: space,
         fields: {
             /** The sticker's text. */
@@ -1117,7 +1117,7 @@ test("list hook phases", () => {
         {
             name: "machine",
             plural: "machines",
-            title: t`${plural(argument("count"), { one: "Machine", other: "Machines" })}`,
+            title: t`${plural(argument("count"), { one: "machine", other: "machines" })}`,
             scope: space,
             fields: { owner: field.reference(principal.user).caller() },
             access: {
@@ -1237,7 +1237,7 @@ const label = defineObject(
     {
         name: "label",
         plural: "labels",
-        title: t`${plural(argument("count"), { one: "Label", other: "Labels" })}`,
+        title: t`${plural(argument("count"), { one: "label", other: "labels" })}`,
         scope: space,
         fields: { name: field.string(schema.string().min(1)) },
         traits: [shareable({})],
@@ -1627,7 +1627,7 @@ const privatePage = defineObject(
     {
         name: "page",
         plural: "pages",
-        title: t`${plural(argument("count"), { one: "Page", other: "Pages" })}`,
+        title: t`${plural(argument("count"), { one: "page", other: "pages" })}`,
         scope: space,
         fields: { owner: field.reference(principal.user).caller(), title: field.string() },
         access: { permissions: { read: relation("owner"), write: relation("owner") } },
@@ -1640,7 +1640,7 @@ const task = defineObject(
     {
         name: "task",
         plural: "tasks",
-        title: t`${plural(argument("count"), { one: "Task", other: "Tasks" })}`,
+        title: t`${plural(argument("count"), { one: "task", other: "tasks" })}`,
         scope: space,
         fields: { owner: field.reference(principal.user).caller(), title: field.string() },
         access: { permissions: { read: relation("owner"), write: relation("owner") } },
@@ -1653,7 +1653,7 @@ const bookmark = defineObject(
     {
         name: "bookmark",
         plural: "bookmarks",
-        title: t`${plural(argument("count"), { one: "Bookmark", other: "Bookmarks" })}`,
+        title: t`${plural(argument("count"), { one: "bookmark", other: "bookmarks" })}`,
         scope: space,
         fields: {
             owner: field.reference(principal.user).caller(),
@@ -1807,7 +1807,7 @@ const tag = defineObject(
     {
         name: "tag",
         plural: "tags",
-        title: t`${plural(argument("count"), { one: "Tag", other: "Tags" })}`,
+        title: t`${plural(argument("count"), { one: "tag", other: "tags" })}`,
         scope: space,
         key: "name",
         fields: NAMED,
@@ -1822,7 +1822,7 @@ const badge = defineObject(
     {
         name: "badge",
         plural: "badges",
-        title: t`${plural(argument("count"), { one: "Badge", other: "Badges" })}`,
+        title: t`${plural(argument("count"), { one: "badge", other: "badges" })}`,
         scope: space,
         key: "name",
         fields: NAMED,
@@ -1837,7 +1837,7 @@ const memo = defineObject(
     {
         name: "memo",
         plural: "memos",
-        title: t`${plural(argument("count"), { one: "Memo", other: "Memos" })}`,
+        title: t`${plural(argument("count"), { one: "memo", other: "memos" })}`,
         scope: space,
         fields: { text: field.string() },
         traits: [shareable({})],

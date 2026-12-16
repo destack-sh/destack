@@ -21,7 +21,7 @@ export const role = defineObject(
     {
         name: "role",
         plural: "roles",
-        title: t`${plural(argument("count"), { one: "Role", other: "Roles" })}`,
+        title: t`${plural(argument("count"), { one: "role", other: "roles" })}`,
         mapping: ObjectPolicy.readMapping(accessRole),
         access: {
             represents: access.role,

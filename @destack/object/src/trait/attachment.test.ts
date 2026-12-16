@@ -53,7 +53,7 @@ const tag = defineObject(
     {
         name: "tag",
         plural: "tags",
-        title: t`${plural(argument("count"), { one: "Tag", other: "Tags" })}`,
+        title: t`${plural(argument("count"), { one: "tag", other: "tags" })}`,
         scope: space,
         fields: { text: field.string(schema.string().min(1)) },
         access: {
@@ -70,7 +70,7 @@ const poster = defineObject(
     {
         name: "poster",
         plural: "posters",
-        title: t`${plural(argument("count"), { one: "Poster", other: "Posters" })}`,
+        title: t`${plural(argument("count"), { one: "poster", other: "posters" })}`,
         scope: space,
         fields: { owner: field.reference(principal.user).caller() },
         attachments: [tag.attach({ by: "read" })],
@@ -86,7 +86,7 @@ const remark = defineObject(
     {
         name: "remark",
         plural: "remarks",
-        title: t`${plural(argument("count"), { one: "Remark", other: "Remarks" })}`,
+        title: t`${plural(argument("count"), { one: "remark", other: "remarks" })}`,
         scope: space,
         fields: { text: field.string(schema.string().min(1)) },
         access: {
@@ -113,7 +113,7 @@ const marker = defineObject(
     {
         name: "marker",
         plural: "markers",
-        title: t`${plural(argument("count"), { one: "Marker", other: "Markers" })}`,
+        title: t`${plural(argument("count"), { one: "marker", other: "markers" })}`,
         scope: space,
         fields: {},
         access: {
@@ -132,7 +132,7 @@ const article = defineObject(
     {
         name: "article",
         plural: "articles",
-        title: t`${plural(argument("count"), { one: "Article", other: "Articles" })}`,
+        title: t`${plural(argument("count"), { one: "article", other: "articles" })}`,
         scope: space,
         fields: {
             owner: field.reference(principal.user).caller(),
@@ -154,7 +154,7 @@ const photo = defineObject(
     {
         name: "photo",
         plural: "photos",
-        title: t`${plural(argument("count"), { one: "Photo", other: "Photos" })}`,
+        title: t`${plural(argument("count"), { one: "photo", other: "photos" })}`,
         scope: space,
         fields: {
             owner: field.reference(principal.user).caller(),
@@ -176,7 +176,7 @@ const task = defineObject(
     {
         name: "task",
         plural: "tasks",
-        title: t`${plural(argument("count"), { one: "Task", other: "Tasks" })}`,
+        title: t`${plural(argument("count"), { one: "task", other: "tasks" })}`,
         scope: space,
         fields: { owner: field.reference(principal.user).caller() },
         access: {
@@ -191,7 +191,7 @@ const favorite = defineObject(
     {
         name: "favorite",
         plural: "favorites",
-        title: t`${plural(argument("count"), { one: "Favorite", other: "Favorites" })}`,
+        title: t`${plural(argument("count"), { one: "favorite", other: "favorites" })}`,
         scope: space,
         fields: { reader: field.reference(principal.user).caller() },
         constraints: {
@@ -219,7 +219,7 @@ const board = defineObject(
     {
         name: "board",
         plural: "boards",
-        title: t`${plural(argument("count"), { one: "Board", other: "Boards" })}`,
+        title: t`${plural(argument("count"), { one: "board", other: "boards" })}`,
         scope: space,
         fields: { owner: field.reference(principal.user).caller() },
         attachments: [favorite.attach({ by: "read" })],
@@ -559,7 +559,7 @@ const extendingTask = defineObject(
     {
         name: "task",
         plural: "tasks",
-        title: t`${plural(argument("count"), { one: "Task", other: "Tasks" })}`,
+        title: t`${plural(argument("count"), { one: "task", other: "tasks" })}`,
         scope: [principal.space],
         fields: {
             title: field.string(schema.string().min(1)),
@@ -584,7 +584,7 @@ const email = defineObject(
     {
         name: "email",
         plural: "emails",
-        title: t`${plural(argument("count"), { one: "Email", other: "Emails" })}`,
+        title: t`${plural(argument("count"), { one: "email", other: "emails" })}`,
         scope: [principal.space],
         fields: { subject: field.string(schema.string().min(1)) },
         attachments: [extendingTask.extend({ by: "write" })],
@@ -601,7 +601,7 @@ const note = defineObject(
     {
         name: "note",
         plural: "notes",
-        title: t`${plural(argument("count"), { one: "Note", other: "Notes" })}`,
+        title: t`${plural(argument("count"), { one: "note", other: "notes" })}`,
         scope: [principal.space],
         fields: { text: field.string(schema.string().min(1)) },
         attachments: [extendingTask.extend({ by: "write" })],

@@ -21,7 +21,7 @@ const label = defineObject(
     {
         name: "label",
         plural: "labels",
-        title: t`${plural(argument("count"), { one: "Label", other: "Labels" })}`,
+        title: t`${plural(argument("count"), { one: "label", other: "labels" })}`,
         scope: space,
         fields: {
             owner: field.reference(principal.user).caller(),
@@ -89,7 +89,7 @@ function declare(methods: "update" | "delete"): () => unknown {
                 {
                     name: "label",
                     plural: "labels",
-                    title: t`${plural(argument("count"), { one: "Label", other: "Labels" })}`,
+                    title: t`${plural(argument("count"), { one: "label", other: "labels" })}`,
                     scope: space,
                     fields: { name: field.string(), color: field.string().immutable() },
                     access: {

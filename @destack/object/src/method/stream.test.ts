@@ -27,7 +27,7 @@ const ticker = defineObject(
     {
         name: "ticker",
         plural: "tickers",
-        title: t`${plural(argument("count"), { one: "Ticker", other: "Tickers" })}`,
+        title: t`${plural(argument("count"), { one: "ticker", other: "tickers" })}`,
         scope: space,
         fields: { value: field.integer() },
         access: {

@@ -7,7 +7,7 @@ import { argument, plural, t } from "@destack/locale";
 export const call = defineObject({
     name: "call",
     plural: "calls",
-    title: t`${plural(argument("count"), { one: "Call", other: "Calls" })}`,
+    title: t`${plural(argument("count"), { one: "call", other: "calls" })}`,
     storage: {
         kind: "events",
         flush: { maxAge: { minutes: 15 }, maxRows: 100_000 },

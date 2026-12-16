@@ -34,7 +34,7 @@ const PERSON = principal.user.reference(
 const task = defineObject({
     name: "task",
     plural: "tasks",
-    title: t`${plural(argument("count"), { one: "Task", other: "Tasks" })}`,
+    title: t`${plural(argument("count"), { one: "task", other: "tasks" })}`,
     scope: space,
     fields: {
         title: field.string(),
@@ -54,7 +54,7 @@ const task = defineObject({
 const card = defineObject({
     name: "card",
     plural: "cards",
-    title: t`${plural(argument("count"), { one: "Card", other: "Cards" })}`,
+    title: t`${plural(argument("count"), { one: "card", other: "cards" })}`,
     scope: space,
     fields: { title: field.string(), state: field.enum(["todo", "started", "done"]) },
     access: { permissions: { read: through("scope", "read"), write: through("scope", "read") } },
@@ -65,7 +65,7 @@ const card = defineObject({
 const line = defineObject({
     name: "line",
     plural: "lines",
-    title: t`${plural(argument("count"), { one: "Line", other: "Lines" })}`,
+    title: t`${plural(argument("count"), { one: "line", other: "lines" })}`,
     scope: space,
     storage: {
         kind: "events",

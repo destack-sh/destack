@@ -40,7 +40,7 @@ import type { ObjectRemote } from "../replica/remote.ts";
 const space = defineObject({
     name: "space",
     plural: "spaces",
-    title: t`${plural(argument("count"), { one: "Space", other: "Spaces" })}`,
+    title: t`${plural(argument("count"), { one: "space", other: "spaces" })}`,
     scope: "universe",
     fields: {},
     container: "partition",
@@ -53,7 +53,7 @@ const space = defineObject({
 const notebook = defineObject({
     name: "notebook",
     plural: "notebooks",
-    title: t`${plural(argument("count"), { one: "Notebook", other: "Notebooks" })}`,
+    title: t`${plural(argument("count"), { one: "notebook", other: "notebooks" })}`,
     scope: space,
     fields: { name: field.string() },
     access: {
@@ -66,7 +66,7 @@ const notebook = defineObject({
 const note = defineObject({
     name: "note",
     plural: "notes",
-    title: t`${plural(argument("count"), { one: "Note", other: "Notes" })}`,
+    title: t`${plural(argument("count"), { one: "note", other: "notes" })}`,
     scope: space,
     fields: { title: field.string() },
     access: {
@@ -291,7 +291,7 @@ test("redecide on access changes", async () => {
 const shelf = defineObject({
     name: "shelf",
     plural: "shelves",
-    title: t`${plural(argument("count"), { one: "Shelf", other: "Shelves" })}`,
+    title: t`${plural(argument("count"), { one: "shelf", other: "shelves" })}`,
     scope: space,
     fields: {},
     access: {
@@ -304,7 +304,7 @@ const shelf = defineObject({
 const album = defineObject({
     name: "album",
     plural: "albums",
-    title: t`${plural(argument("count"), { one: "Album", other: "Albums" })}`,
+    title: t`${plural(argument("count"), { one: "album", other: "albums" })}`,
     scope: space,
     fields: {},
     access: {
@@ -566,7 +566,7 @@ test("propagate account keys", async () => {
     const account = defineObject({
         name: "account",
         plural: "accounts",
-        title: t`${plural(argument("count"), { one: "Account", other: "Accounts" })}`,
+        title: t`${plural(argument("count"), { one: "account", other: "accounts" })}`,
         scope: "universe",
         fields: {},
         container: "scope",
@@ -577,7 +577,7 @@ test("propagate account keys", async () => {
     const room = defineObject({
         name: "room",
         plural: "rooms",
-        title: t`${plural(argument("count"), { one: "Room", other: "Rooms" })}`,
+        title: t`${plural(argument("count"), { one: "room", other: "rooms" })}`,
         scope: account,
         fields: {},
         container: "partition",
@@ -588,7 +588,7 @@ test("propagate account keys", async () => {
     const key = defineObject({
         name: "key",
         plural: "keys",
-        title: t`${plural(argument("count"), { one: "Key", other: "Keys" })}`,
+        title: t`${plural(argument("count"), { one: "key", other: "keys" })}`,
         scope: [account, room],
         fields: { name: field.string() },
         access: {
@@ -719,7 +719,7 @@ async function take(pages: AsyncGenerator<Page>, isLast: (page: Page) => boolean
 const person = defineObject({
     name: "person",
     plural: "people",
-    title: t`${plural(argument("count"), { one: "Person", other: "People" })}`,
+    title: t`${plural(argument("count"), { one: "person", other: "people" })}`,
     scope: "universe",
     fields: { name: field.string() },
     container: "scope",
@@ -733,7 +733,7 @@ const person = defineObject({
 const profile = defineObject({
     name: "profile",
     plural: "profiles",
-    title: t`${plural(argument("count"), { one: "Profile", other: "Profiles" })}`,
+    title: t`${plural(argument("count"), { one: "profile", other: "profiles" })}`,
     scope: person,
     fields: {
         handle: field.string(),
@@ -748,7 +748,7 @@ const profile = defineObject({
 const team = defineObject({
     name: "team",
     plural: "teams",
-    title: t`${plural(argument("count"), { one: "Team", other: "Teams" })}`,
+    title: t`${plural(argument("count"), { one: "team", other: "teams" })}`,
     scope: "universe",
     fields: { name: field.string() },
     container: "scope",
@@ -761,7 +761,7 @@ const team = defineObject({
 const badge = defineObject({
     name: "badge",
     plural: "badges",
-    title: t`${plural(argument("count"), { one: "Badge", other: "Badges" })}`,
+    title: t`${plural(argument("count"), { one: "badge", other: "badges" })}`,
     scope: [person, team],
     fields: { label: field.string() },
     access: {
@@ -775,7 +775,7 @@ const card = defineObject(
     {
         name: "card",
         plural: "cards",
-        title: t`${plural(argument("count"), { one: "Card", other: "Cards" })}`,
+        title: t`${plural(argument("count"), { one: "card", other: "cards" })}`,
         scope: "universe",
         fields: { title: field.string(), body: field.string() },
         access: {

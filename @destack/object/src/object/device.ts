@@ -6,7 +6,7 @@ import { argument, plural, t } from "@destack/locale";
 export const device = defineObject({
     name: "device",
     plural: "devices",
-    title: t`${plural(argument("count"), { one: "Device", other: "Devices" })}`,
+    title: t`${plural(argument("count"), { one: "device", other: "devices" })}`,
     scope: "universe",
     fields: {},
     access: {

@@ -225,7 +225,7 @@ test("refuse traits on foreign tables", () => {
         defineObject({
             name: "role",
             plural: "roles",
-            title: t`${plural(argument("count"), { one: "Role", other: "Roles" })}`,
+            title: t`${plural(argument("count"), { one: "role", other: "roles" })}`,
             mapping: ObjectPolicy.readMapping(accessRole),
             access: {
                 permissions: ["delete"],
@@ -241,7 +241,7 @@ test("nest foreign tables by mapping", () => {
         defineObject({
             name: "role",
             plural: "roles",
-            title: t`${plural(argument("count"), { one: "Role", other: "Roles" })}`,
+            title: t`${plural(argument("count"), { one: "role", other: "roles" })}`,
             mapping: ObjectPolicy.readMapping(accessRole),
             traits: [nested({ in: "any", add: "role" })],
         }),
@@ -255,7 +255,7 @@ test("grant listed permissions by roles alone", () => {
     const board = defineObject({
         name: "board",
         plural: "boards",
-        title: t`${plural(argument("count"), { one: "Board", other: "Boards" })}`,
+        title: t`${plural(argument("count"), { one: "board", other: "boards" })}`,
         scope: space,
         fields: {},
         access: { permissions: ["read", "write", "publish"] },
@@ -263,7 +263,7 @@ test("grant listed permissions by roles alone", () => {
     const card = defineObject({
         name: "card",
         plural: "cards",
-        title: t`${plural(argument("count"), { one: "Card", other: "Cards" })}`,
+        title: t`${plural(argument("count"), { one: "card", other: "cards" })}`,
         scope: space,
         fields: {},
         access: { permissions: ["read", "write"] },
@@ -289,7 +289,7 @@ test("guard columns by field", () => {
     const card = defineObject({
         name: "card",
         plural: "cards",
-        title: t`${plural(argument("count"), { one: "Card", other: "Cards" })}`,
+        title: t`${plural(argument("count"), { one: "card", other: "cards" })}`,
         scope: space,
         fields: {
             title: field.string(),
@@ -328,7 +328,7 @@ function validateCard(guard: { readonly read: string; readonly except: readonly 
     defineObject({
         name: "card",
         plural: "cards",
-        title: t`${plural(argument("count"), { one: "Card", other: "Cards" })}`,
+        title: t`${plural(argument("count"), { one: "card", other: "cards" })}`,
         scope: space,
         fields: { title: field.string() },
         access: {
@@ -354,18 +354,18 @@ test("place universe types", () => {
     const universal = defineObject({
         name: "anchor",
         plural: "anchors",
-        title: t`${plural(argument("count"), { one: "Anchor", other: "Anchors" })}`,
+        title: t`${plural(argument("count"), { one: "anchor", other: "anchors" })}`,
         scope: "universe",
     });
     const anywhere = defineObject({
         name: "badge",
         plural: "badges",
-        title: t`${plural(argument("count"), { one: "Badge", other: "Badges" })}`,
+        title: t`${plural(argument("count"), { one: "badge", other: "badges" })}`,
     });
     const spaced = defineObject({
         name: "marker",
         plural: "markers",
-        title: t`${plural(argument("count"), { one: "Marker", other: "Markers" })}`,
+        title: t`${plural(argument("count"), { one: "marker", other: "markers" })}`,
         scope: space,
     });
 
@@ -525,7 +525,7 @@ test("keep represented relations", () => {
     const represented = defineObject({
         name: "badge",
         plural: "badges",
-        title: t`${plural(argument("count"), { one: "Badge", other: "Badges" })}`,
+        title: t`${plural(argument("count"), { one: "badge", other: "badges" })}`,
         scope: space,
         fields: {},
         access: {
@@ -552,7 +552,7 @@ test("make principals partitions", () => {
         {
             name: "site",
             plural: "sites",
-            title: t`${plural(argument("count"), { one: "Site", other: "Sites" })}`,
+            title: t`${plural(argument("count"), { one: "site", other: "sites" })}`,
             scope: space,
             fields: {},
             access: {
@@ -567,7 +567,7 @@ test("make principals partitions", () => {
         {
             name: "room",
             plural: "rooms",
-            title: t`${plural(argument("count"), { one: "Room", other: "Rooms" })}`,
+            title: t`${plural(argument("count"), { one: "room", other: "rooms" })}`,
             scope: space,
             fields: {},
             access: {
@@ -609,7 +609,7 @@ const declared = defineObject(
     {
         name: "asset",
         plural: "assets",
-        title: t`${plural(argument("count"), { one: "Asset", other: "Assets" })}`,
+        title: t`${plural(argument("count"), { one: "asset", other: "assets" })}`,
         scope: space,
         owner: "holder",
         fields: {
@@ -688,7 +688,7 @@ test("map cross-scope references", () => {
     const team = defineObject({
         name: "team",
         plural: "teams",
-        title: t`${plural(argument("count"), { one: "Team", other: "Teams" })}`,
+        title: t`${plural(argument("count"), { one: "team", other: "teams" })}`,
         scope: space,
         fields: {},
         container: "scope",
@@ -699,7 +699,7 @@ test("map cross-scope references", () => {
     const vault = defineObject({
         name: "vault",
         plural: "vaults",
-        title: t`${plural(argument("count"), { one: "Vault", other: "Vaults" })}`,
+        title: t`${plural(argument("count"), { one: "vault", other: "vaults" })}`,
         scope: space,
         fields: {},
         container: "scope",
@@ -710,7 +710,7 @@ test("map cross-scope references", () => {
     const tag = defineObject({
         name: "tag",
         plural: "tags",
-        title: t`${plural(argument("count"), { one: "Tag", other: "Tags" })}`,
+        title: t`${plural(argument("count"), { one: "tag", other: "tags" })}`,
         scope: vault,
         fields: {},
         access: {
@@ -720,7 +720,7 @@ test("map cross-scope references", () => {
     const item = defineObject({
         name: "item",
         plural: "items",
-        title: t`${plural(argument("count"), { one: "Item", other: "Items" })}`,
+        title: t`${plural(argument("count"), { one: "item", other: "items" })}`,
         scope: vault,
         owner: "team",
         fields: {
@@ -745,7 +745,7 @@ test("refuse unrelated owners", () => {
             defineObject({
                 name: "orphan",
                 plural: "orphans",
-                title: t`${plural(argument("count"), { one: "Orphan", other: "Orphans" })}`,
+                title: t`${plural(argument("count"), { one: "orphan", other: "orphans" })}`,
                 scope: space,
                 owner: "holder",
                 fields: { name: field.string() },
@@ -830,7 +830,7 @@ const sticker = defineObject(
     {
         name: "sticker",
         plural: "stickers",
-        title: t`${plural(argument("count"), { one: "Sticker", other: "Stickers" })}`,
+        title: t`${plural(argument("count"), { one: "sticker", other: "stickers" })}`,
         scope: space,
         fields: {
             /** The sticker's name. */

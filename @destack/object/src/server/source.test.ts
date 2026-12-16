@@ -96,7 +96,7 @@ const followerId = schema.identifier("space").parse("space-01996ab0-0000-7000-80
 const card = defineObject({
     name: "card",
     plural: "cards",
-    title: t`${plural(argument("count"), { one: "Card", other: "Cards" })}`,
+    title: t`${plural(argument("count"), { one: "card", other: "cards" })}`,
     scope: space,
     fields: { title: field.string() },
     access: {
@@ -108,7 +108,7 @@ const card = defineObject({
 const machine = defineObject({
     name: "machine",
     plural: "machines",
-    title: t`${plural(argument("count"), { one: "Machine", other: "Machines" })}`,
+    title: t`${plural(argument("count"), { one: "machine", other: "machines" })}`,
     scope: space,
     fields: {},
     access: {
@@ -345,7 +345,7 @@ const mention = defineObject(
     {
         name: "mention",
         plural: "mentions",
-        title: t`${plural(argument("count"), { one: "Mention", other: "Mentions" })}`,
+        title: t`${plural(argument("count"), { one: "mention", other: "mentions" })}`,
         scope: space,
         fields: { recipient: field.subject(), text: field.string() },
         access: {
@@ -364,7 +364,7 @@ const mention = defineObject(
 const person = defineObject({
     name: "user",
     plural: "users",
-    title: t`${plural(argument("count"), { one: "User", other: "Users" })}`,
+    title: t`${plural(argument("count"), { one: "user", other: "users" })}`,
     scope: "universe",
     fields: {},
     access: {
@@ -696,7 +696,7 @@ test("end streams on newly served types", async () => {
         {
             name: "memo",
             plural: "memos",
-            title: t`${plural(argument("count"), { one: "Memo", other: "Memos" })}`,
+            title: t`${plural(argument("count"), { one: "memo", other: "memos" })}`,
             scope: space,
             fields: { text: field.string() },
             access: { permissions: { read: none(), write: none() } },
@@ -845,7 +845,7 @@ test("filter replicated rows by permission", async () => {
         {
             name: "loan",
             plural: "loans",
-            title: t`${plural(argument("count"), { one: "Loan", other: "Loans" })}`,
+            title: t`${plural(argument("count"), { one: "loan", other: "loans" })}`,
             scope: space,
             fields: { reader: field.subject(), consumer: field.subject(), title: field.string() },
             access: {
@@ -1213,7 +1213,7 @@ async function openRealms(world: Environment, remote?: ObjectRemote) {
         {
             name: "realm",
             plural: "realms",
-            title: t`${plural(argument("count"), { one: "Realm", other: "Realms" })}`,
+            title: t`${plural(argument("count"), { one: "realm", other: "realms" })}`,
             scope: "universe",
             fields: { title: field.string() },
             container: "partition",
@@ -1237,7 +1237,7 @@ async function openRealms(world: Environment, remote?: ObjectRemote) {
         {
             name: "note",
             plural: "notes",
-            title: t`${plural(argument("count"), { one: "Note", other: "Notes" })}`,
+            title: t`${plural(argument("count"), { one: "note", other: "notes" })}`,
             scope: realm,
             fields: { text: field.string() },
             access: {
@@ -1698,7 +1698,7 @@ async function openChained() {
         {
             name: "note",
             plural: "notes",
-            title: t`${plural(argument("count"), { one: "Note", other: "Notes" })}`,
+            title: t`${plural(argument("count"), { one: "note", other: "notes" })}`,
             scope: space,
             fields: { title: field.string() },
             access: {
@@ -1714,7 +1714,7 @@ async function openChained() {
         {
             name: "notebook",
             plural: "notebooks",
-            title: t`${plural(argument("count"), { one: "Notebook", other: "Notebooks" })}`,
+            title: t`${plural(argument("count"), { one: "notebook", other: "notebooks" })}`,
             scope: space,
             fields: { title: field.string() },
             access: {

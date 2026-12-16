@@ -23,7 +23,7 @@ const page = defineObject(
     {
         name: "page",
         plural: "pages",
-        title: t`${plural(argument("count"), { one: "Page", other: "Pages" })}`,
+        title: t`${plural(argument("count"), { one: "page", other: "pages" })}`,
         scope: space,
         fields: {
             owner: field.reference(principal.user).caller(),
@@ -49,7 +49,7 @@ const task = defineObject(
     {
         name: "task",
         plural: "tasks",
-        title: t`${plural(argument("count"), { one: "Task", other: "Tasks" })}`,
+        title: t`${plural(argument("count"), { one: "task", other: "tasks" })}`,
         scope: space,
         fields: {
             owner: field.reference(principal.user).caller(),
@@ -74,7 +74,7 @@ const audit = defineObject(
     {
         name: "audit",
         plural: "audits",
-        title: t`${plural(argument("count"), { one: "Audit", other: "Audits" })}`,
+        title: t`${plural(argument("count"), { one: "audit", other: "audits" })}`,
         scope: space,
         fields: {
             owner: field.reference(principal.user).caller(),
@@ -96,7 +96,7 @@ const hiddenTask = defineObject(
     {
         name: "task",
         plural: "tasks",
-        title: t`${plural(argument("count"), { one: "Task", other: "Tasks" })}`,
+        title: t`${plural(argument("count"), { one: "task", other: "tasks" })}`,
         scope: space,
         fields: {
             owner: field.reference(principal.user).caller(),

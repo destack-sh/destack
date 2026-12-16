@@ -8,7 +8,7 @@ import { defineObject, field, RICH_TEXT, tagging } from "../index.ts";
 const list = defineObject({
     name: "list",
     plural: "lists",
-    title: t`${plural(argument("count"), { one: "List", other: "Lists" })}`,
+    title: t`${plural(argument("count"), { one: "list", other: "lists" })}`,
     scope: [principal.space],
     fields: { name: field.string(schema.string().min(1)).labeled(t.context("label")`Name`) },
 });
@@ -17,7 +17,7 @@ const list = defineObject({
 const task = defineObject({
     name: "task",
     plural: "tasks",
-    title: t`${plural(argument("count"), { one: "Task", other: "Tasks" })}`,
+    title: t`${plural(argument("count"), { one: "task", other: "tasks" })}`,
     scope: [principal.space],
     fields: {
         title: field.string(schema.string().min(1)).labeled(t.context("label")`Title`),

@@ -39,7 +39,7 @@ function notes(scope: NonNullable<Parameters<typeof defineObject>[0]["scope"]>) 
     return defineObject({
         name: "note",
         plural: "notes",
-        title: t`${plural(argument("count"), { one: "Note", other: "Notes" })}`,
+        title: t`${plural(argument("count"), { one: "note", other: "notes" })}`,
         scope,
         fields: { title: field.string(schema.string()) },
         access: {
@@ -64,7 +64,7 @@ function misdescribedNotes() {
     defineObject({
         name: "note",
         plural: "notes",
-        title: t`${plural(argument("count"), { one: "Note", other: "Notes" })}`,
+        title: t`${plural(argument("count"), { one: "note", other: "notes" })}`,
         access: {
             permissions: { read: relation("owner") },
             descriptions: { delete: t`Delete your notes` },
@@ -77,7 +77,7 @@ test("describe permissions", () => {
     const cards = defineObject({
         name: "card",
         plural: "noteCards",
-        title: t`${plural(argument("count"), { one: "Card", other: "Note cards" })}`,
+        title: t`${plural(argument("count"), { one: "card", other: "note cards" })}`,
         fields: { title: field.string(schema.string()) },
         access: {
             permissions: {
@@ -120,7 +120,7 @@ const BoxKind = defineKind({ name: "box", provisioned: { spec: schema.object({})
 const box = defineObject({
     name: "box",
     plural: "boxes",
-    title: t`${plural(argument("count"), { one: "Box", other: "Boxes" })}`,
+    title: t`${plural(argument("count"), { one: "box", other: "boxes" })}`,
     scope: space,
     fields: {},
     traits: [provisioned({ kind: BoxKind })],
@@ -131,7 +131,7 @@ const sample = defineObject(
     {
         name: "sample",
         plural: "samples",
-        title: t`${plural(argument("count"), { one: "Sample", other: "Samples" })}`,
+        title: t`${plural(argument("count"), { one: "sample", other: "samples" })}`,
         scope: space,
         fields: {
             title: field.string(schema.string().min(1).max(80)),
@@ -244,7 +244,7 @@ const TYPES = [
 const mark = defineObject({
     name: "mark",
     plural: "marks",
-    title: t`${plural(argument("count"), { one: "Mark", other: "Marks" })}`,
+    title: t`${plural(argument("count"), { one: "mark", other: "marks" })}`,
     scope: space,
     fields: {
         /** The mark's label. */
@@ -260,7 +260,7 @@ const mark = defineObject({
 const host = defineObject({
     name: "host",
     plural: "hosts",
-    title: t`${plural(argument("count"), { one: "Host", other: "Hosts" })}`,
+    title: t`${plural(argument("count"), { one: "host", other: "hosts" })}`,
     scope: space,
     fields: {
         /** The number of marks. */
@@ -298,7 +298,7 @@ test("roundtrip write modes", () => {
         {
             name: "card",
             plural: "cards",
-            title: t`${plural(argument("count"), { one: "Card", other: "Cards" })}`,
+            title: t`${plural(argument("count"), { one: "card", other: "cards" })}`,
             scope: space,
             fields: {
                 code: field.reference(note).immutable(),
@@ -328,7 +328,7 @@ test("roundtrip integer choices", () => {
         {
             name: "flag",
             plural: "flags",
-            title: t`${plural(argument("count"), { one: "Flag", other: "Flags" })}`,
+            title: t`${plural(argument("count"), { one: "flag", other: "flags" })}`,
             scope: space,
             fields: {
                 priority: field.integer({ 0: { title: t`None`, icon: bar }, 1: urgent }),
@@ -540,7 +540,7 @@ test("refuse code declarations", () => {
         {
             name: "coded",
             plural: "codeds",
-            title: t`${plural(argument("count"), { one: "Coded", other: "Codeds" })}`,
+            title: t`${plural(argument("count"), { one: "coded", other: "codeds" })}`,
             scope: space,
             fields: { title: field.string() },
             access: {
@@ -633,7 +633,7 @@ test("refuse unexported handled methods", () => {
         {
             name: "handled",
             plural: "handleds",
-            title: t`${plural(argument("count"), { one: "Handled", other: "Handleds" })}`,
+            title: t`${plural(argument("count"), { one: "handled", other: "handleds" })}`,
             scope: space,
             fields: { title: field.string() },
             access: {

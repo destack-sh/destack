@@ -77,7 +77,7 @@ const note = defineObject(
     {
         name: "note",
         plural: "notes",
-        title: t`${plural(argument("count"), { one: "Note", other: "Notes" })}`,
+        title: t`${plural(argument("count"), { one: "note", other: "notes" })}`,
         scope: device,
         fields: {
             title: field.string(schema.string()),
@@ -106,7 +106,7 @@ const note = defineObject(
 const draft = defineObject({
     name: "draft",
     plural: "drafts",
-    title: t`${plural(argument("count"), { one: "Draft", other: "Drafts" })}`,
+    title: t`${plural(argument("count"), { one: "draft", other: "drafts" })}`,
     scope: device,
     fields: { title: field.string(schema.string()) },
     access: {
@@ -120,7 +120,7 @@ const job = defineObject(
     {
         name: "job",
         plural: "jobs",
-        title: t`${plural(argument("count"), { one: "Job", other: "Jobs" })}`,
+        title: t`${plural(argument("count"), { one: "job", other: "jobs" })}`,
         scope: device,
         fields: { title: field.string(schema.string()) },
         access: {
@@ -136,7 +136,7 @@ const task = defineObject(
     {
         name: "task",
         plural: "tasks",
-        title: t`${plural(argument("count"), { one: "Task", other: "Tasks" })}`,
+        title: t`${plural(argument("count"), { one: "task", other: "tasks" })}`,
         scope: device,
         storage: "local",
         fields: { status: field.enum(["open", "done"]) },
@@ -344,7 +344,7 @@ test("type action calls", () => {
 test("find a type's creation", () => {
     // declare a titled creation under its own name, an untitled one, and one only installations call
     const shape = {
-        title: t`${plural(argument("count"), { one: "Term", other: "Terms" })}`,
+        title: t`${plural(argument("count"), { one: "term", other: "terms" })}`,
         scope: device,
         fields: { title: field.string(schema.string()) },
     };
@@ -634,7 +634,7 @@ test("offer available actions", () => {
         {
             name: "ticket",
             plural: "tickets",
-            title: t`${plural(argument("count"), { one: "Ticket", other: "Tickets" })}`,
+            title: t`${plural(argument("count"), { one: "ticket", other: "tickets" })}`,
             scope: device,
             fields: {
                 title: field.string(schema.string()),
@@ -694,7 +694,7 @@ test("offer available actions", () => {
 const project = defineObject({
     name: "project",
     plural: "projects",
-    title: t`${plural(argument("count"), { one: "Project", other: "Projects" })}`,
+    title: t`${plural(argument("count"), { one: "project", other: "projects" })}`,
     scope: device,
     fields: { title: field.string(schema.string()) },
     access: { permissions: { write: none() } },
@@ -705,7 +705,7 @@ const folder = defineObject(
     {
         name: "folder",
         plural: "folders",
-        title: t`${plural(argument("count"), { one: "Folder", other: "Folders" })}`,
+        title: t`${plural(argument("count"), { one: "folder", other: "folders" })}`,
         scope: device,
         fields: { title: field.string(schema.string()).labeled(t`Title`) },
         access: { permissions: { write: none() } },
@@ -719,7 +719,7 @@ const issue = defineObject(
     {
         name: "issue",
         plural: "issues",
-        title: t`${plural(argument("count"), { one: "Issue", other: "Issues" })}`,
+        title: t`${plural(argument("count"), { one: "issue", other: "issues" })}`,
         scope: device,
         fields: {
             title: field.string(schema.string()).labeled(t`Title`),
@@ -861,7 +861,7 @@ const review = defineObject(
     {
         name: "review",
         plural: "reviews",
-        title: t`${plural(argument("count"), { one: "Review", other: "Reviews" })}`,
+        title: t`${plural(argument("count"), { one: "review", other: "reviews" })}`,
         scope: device,
         fields: { reviewer: field.reference(principal.user).optional() },
         access: { permissions: { write: none() } },
@@ -1131,7 +1131,7 @@ const team = defineObject(
     {
         name: "team",
         plural: "teams",
-        title: t`${plural(argument("count"), { one: "Team", other: "Teams" })}`,
+        title: t`${plural(argument("count"), { one: "team", other: "teams" })}`,
         scope: device,
         fields: {
             name: field.string(schema.string()),
@@ -1173,7 +1173,7 @@ test("offer icon and cover setters", () => {
         {
             name: "board",
             plural: "boards",
-            title: t`${plural(argument("count"), { one: "Board", other: "Boards" })}`,
+            title: t`${plural(argument("count"), { one: "board", other: "boards" })}`,
             scope: device,
             fields: { name: field.string(schema.string()) },
             access: { permissions: { write: none() } },
@@ -1294,7 +1294,7 @@ test("bind item keys on derived actions", () => {
         {
             name: "page",
             plural: "pages",
-            title: t`${plural(argument("count"), { one: "Page", other: "Pages" })}`,
+            title: t`${plural(argument("count"), { one: "page", other: "pages" })}`,
             scope: device,
             fields: { title: field.string() },
             access: { permissions: { write: none() } },
@@ -1317,7 +1317,7 @@ test("offer saving a templated object as a template", () => {
         {
             name: "page",
             plural: "pages",
-            title: t`${plural(argument("count"), { one: "Page", other: "Pages" })}`,
+            title: t`${plural(argument("count"), { one: "page", other: "pages" })}`,
             scope: device,
             fields: { title: field.string() },
             access: { permissions: { write: none() } },
@@ -1355,7 +1355,7 @@ test("offer by object state", () => {
         {
             name: "page",
             plural: "pages",
-            title: t`${plural(argument("count"), { one: "Page", other: "Pages" })}`,
+            title: t`${plural(argument("count"), { one: "page", other: "pages" })}`,
             scope: device,
             fields: { title: field.string() },
             access: { permissions: { write: none() } },
@@ -1387,7 +1387,7 @@ test("leave out what setters cover", () => {
         {
             name: "step",
             plural: "steps",
-            title: t`${plural(argument("count"), { one: "Step", other: "Steps" })}`,
+            title: t`${plural(argument("count"), { one: "step", other: "steps" })}`,
             scope: device,
             fields: {
                 title: field.string(schema.string()),
@@ -1422,7 +1422,7 @@ test("title a transition by the state it enters", () => {
     const step = defineObject({
         name: "step",
         plural: "steps",
-        title: t`${plural(argument("count"), { one: "Step", other: "Steps" })}`,
+        title: t`${plural(argument("count"), { one: "step", other: "steps" })}`,
         scope: device,
         fields: {
             state: field.state({
@@ -1440,7 +1440,7 @@ test("title a transition by the state it enters", () => {
     const ticket = defineObject({
         name: "ticket",
         plural: "tickets",
-        title: t`${plural(argument("count"), { one: "Ticket", other: "Tickets" })}`,
+        title: t`${plural(argument("count"), { one: "ticket", other: "tickets" })}`,
         scope: device,
         fields: { state: field.state({ initial: "todo", final: ["done"], transitions }) },
         access: { permissions: { write: none() } },

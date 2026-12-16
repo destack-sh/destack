@@ -125,7 +125,7 @@ const shelf = defineObject(
     {
         name: "shelf",
         plural: "shelves",
-        title: t`${plural(argument("count"), { one: "Shelf", other: "Shelves" })}`,
+        title: t`${plural(argument("count"), { one: "shelf", other: "shelves" })}`,
         scope: space,
         fields: { name: field.string() },
         access: { permissions: ["write"] },
@@ -138,7 +138,7 @@ const book = defineObject(
     {
         name: "book",
         plural: "books",
-        title: t`${plural(argument("count"), { one: "Book", other: "Books" })}`,
+        title: t`${plural(argument("count"), { one: "book", other: "books" })}`,
         scope: space,
         fields: { title: field.string() },
         access: { permissions: { write: through("parent", "write") } },

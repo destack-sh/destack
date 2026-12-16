@@ -15,7 +15,7 @@ const SOURCE = Localization.of(SOURCE_LOCALE, [], { timeZone: "UTC" });
 const request = defineObject({
     name: "request",
     plural: "requests",
-    title: t`${plural(argument("count"), { one: "Request", other: "Requests" })}`,
+    title: t`${plural(argument("count"), { one: "request", other: "requests" })}`,
     scope: space,
     storage: {
         kind: "events",

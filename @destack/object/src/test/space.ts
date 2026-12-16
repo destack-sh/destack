@@ -19,7 +19,7 @@ import { argument, plural, t } from "@destack/locale";
 export const space = defineObject({
     name: "space",
     plural: "spaces",
-    title: t`${plural(argument("count"), { one: "Space", other: "Spaces" })}`,
+    title: t`${plural(argument("count"), { one: "space", other: "spaces" })}`,
     scope: "universe",
     fields: {},
     container: "partition",

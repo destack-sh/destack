@@ -45,7 +45,7 @@ const handle = defineObject(
     {
         name: "handle",
         plural: "handles",
-        title: t`${plural(argument("count"), { one: "Handle", other: "Handles" })}`,
+        title: t`${plural(argument("count"), { one: "handle", other: "handles" })}`,
         scope: space,
         fields: {
             owner: field.reference(principal.user),
@@ -71,7 +71,7 @@ const visit = defineObject(
     {
         name: "visit",
         plural: "visits",
-        title: t`${plural(argument("count"), { one: "Visit", other: "Visits" })}`,
+        title: t`${plural(argument("count"), { one: "visit", other: "visits" })}`,
         scope: space,
         fields: {
             owner: field.reference(principal.user),
@@ -95,7 +95,7 @@ const flag = defineObject(
     {
         name: "flag",
         plural: "flags",
-        title: t`${plural(argument("count"), { one: "Flag", other: "Flags" })}`,
+        title: t`${plural(argument("count"), { one: "flag", other: "flags" })}`,
         scope: space,
         fields: {
             owner: field.reference(principal.user),
@@ -254,7 +254,7 @@ const memo = defineObject(
     {
         name: "memo",
         plural: "memos",
-        title: t`${plural(argument("count"), { one: "Memo", other: "Memos" })}`,
+        title: t`${plural(argument("count"), { one: "memo", other: "memos" })}`,
         scope: space,
         fields: {
             author: field.reference(principal.user),
@@ -318,7 +318,7 @@ const team = defineObject(
     {
         name: "team",
         plural: "teams",
-        title: t`${plural(argument("count"), { one: "Team", other: "Teams" })}`,
+        title: t`${plural(argument("count"), { one: "team", other: "teams" })}`,
         scope: space,
         fields: { name: field.string(schema.string().min(1)) },
         access: {
@@ -562,7 +562,7 @@ const contact = defineObject(
     {
         name: "contact",
         plural: "contacts",
-        title: t`${plural(argument("count"), { one: "Contact", other: "Contacts" })}`,
+        title: t`${plural(argument("count"), { one: "contact", other: "contacts" })}`,
         scope: space,
         fields: {
             label: field.string(schema.string().min(1)),
@@ -694,7 +694,7 @@ const ticket = defineObject(
     {
         name: "ticket",
         plural: "tickets",
-        title: t`${plural(argument("count"), { one: "Ticket", other: "Tickets" })}`,
+        title: t`${plural(argument("count"), { one: "ticket", other: "tickets" })}`,
         scope: space,
         fields: { title: field.string(), queue: field.string() },
         access: {
@@ -772,7 +772,7 @@ const channel = defineObject(
     {
         name: "channel",
         plural: "channels",
-        title: t`${plural(argument("count"), { one: "Channel", other: "Channels" })}`,
+        title: t`${plural(argument("count"), { one: "channel", other: "channels" })}`,
         scope: space,
         key: "slug",
         fields: {
@@ -792,7 +792,7 @@ const post = defineObject(
     {
         name: "post",
         plural: "posts",
-        title: t`${plural(argument("count"), { one: "Post", other: "Posts" })}`,
+        title: t`${plural(argument("count"), { one: "post", other: "posts" })}`,
         scope: space,
         fields: {
             channel: field.reference(channel),
@@ -885,7 +885,7 @@ const desk = defineObject(
     {
         name: "desk",
         plural: "desks",
-        title: t`${plural(argument("count"), { one: "Desk", other: "Desks" })}`,
+        title: t`${plural(argument("count"), { one: "desk", other: "desks" })}`,
         scope: space,
         key: "name",
         fields: {
@@ -980,7 +980,7 @@ const topic = defineObject(
     {
         name: "topic",
         plural: "topics",
-        title: t`${plural(argument("count"), { one: "Topic", other: "Topics" })}`,
+        title: t`${plural(argument("count"), { one: "topic", other: "topics" })}`,
         scope: space,
         fields: { owner: field.reference(principal.user), name: field.string() },
         access: {
@@ -1059,7 +1059,7 @@ const watch = defineObject(
     {
         name: "watch",
         plural: "watches",
-        title: t`${plural(argument("count"), { one: "Watch", other: "Watches" })}`,
+        title: t`${plural(argument("count"), { one: "watch", other: "watches" })}`,
         scope: space,
         fields: { watcher: field.subject().caller(), topic: field.string() },
         access: {
@@ -1186,7 +1186,7 @@ const badge = defineObject(
     {
         name: "badge",
         plural: "badges",
-        title: t`${plural(argument("count"), { one: "Badge", other: "Badges" })}`,
+        title: t`${plural(argument("count"), { one: "badge", other: "badges" })}`,
         scope: space,
         fields: {
             owner: field.reference(principal.user),
@@ -1262,7 +1262,7 @@ const chore = defineObject(
     {
         name: "chore",
         plural: "chores",
-        title: t`${plural(argument("count"), { one: "Chore", other: "Chores" })}`,
+        title: t`${plural(argument("count"), { one: "chore", other: "chores" })}`,
         scope: space,
         fields: {
             owner: field.reference(principal.user).caller(),
@@ -1371,7 +1371,7 @@ test("refuse bulk guarded updates", () => {
                 {
                     name: "secret-chore",
                     plural: "secret-chores",
-                    title: t`${plural(argument("count"), { one: "Secret chore", other: "Secret chores" })}`,
+                    title: t`${plural(argument("count"), { one: "secret chore", other: "secret chores" })}`,
                     scope: space,
                     fields: {
                         owner: field.reference(principal.user).caller(),
@@ -1404,7 +1404,7 @@ const board = defineObject(
     {
         name: "board",
         plural: "boards",
-        title: t`${plural(argument("count"), { one: "Board", other: "Boards" })}`,
+        title: t`${plural(argument("count"), { one: "board", other: "boards" })}`,
         scope: space,
         fields: { author: field.subject().caller(), title: field.string() },
         access: {
@@ -1419,7 +1419,7 @@ const card = defineObject(
     {
         name: "card",
         plural: "cards",
-        title: t`${plural(argument("count"), { one: "Card", other: "Cards" })}`,
+        title: t`${plural(argument("count"), { one: "card", other: "cards" })}`,
         scope: space,
         fields: { label: field.string() },
         access: {
@@ -1435,7 +1435,7 @@ const pinboard = defineObject(
     {
         name: "pinboard",
         plural: "pinboards",
-        title: t`${plural(argument("count"), { one: "Pinboard", other: "Pinboards" })}`,
+        title: t`${plural(argument("count"), { one: "pinboard", other: "pinboards" })}`,
         scope: space,
         fields: {},
         access: {
@@ -1560,7 +1560,7 @@ const diary = defineObject(
     {
         name: "diary",
         plural: "diaries",
-        title: t`${plural(argument("count"), { one: "Diary", other: "Diaries" })}`,
+        title: t`${plural(argument("count"), { one: "diary", other: "diaries" })}`,
         scope: [principal.space],
         fields: { owner: field.reference(principal.user) },
         access: { permissions: { read: relation("owner"), write: relation("owner") } },
@@ -1573,7 +1573,7 @@ const pin = defineObject(
     {
         name: "pin",
         plural: "pins",
-        title: t`${plural(argument("count"), { one: "Pin", other: "Pins" })}`,
+        title: t`${plural(argument("count"), { one: "pin", other: "pins" })}`,
         scope: [principal.space],
         fields: { owner: field.reference(principal.user), target: field.reference() },
         access: { permissions: { read: relation("owner"), write: relation("owner") } },

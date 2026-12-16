@@ -75,7 +75,7 @@ export const note = defineObject(
     {
         name: "note",
         plural: "notes",
-        title: t`${plural(argument("count"), { one: "Note", other: "Notes" })}`,
+        title: t`${plural(argument("count"), { one: "note", other: "notes" })}`,
         scope: [principal.space],
         fields: { owner: field.subject().caller(), title: field.string() },
         attachments: [approval.attach({ by: "approve" }), grantRequest.attach({ by: "approve" })],
@@ -112,7 +112,7 @@ const space = defineObject(
     {
         name: "space",
         plural: "spaces",
-        title: t`${plural(argument("count"), { one: "Space", other: "Spaces" })}`,
+        title: t`${plural(argument("count"), { one: "space", other: "spaces" })}`,
         scope: "universe",
         fields: {},
         container: "scope",

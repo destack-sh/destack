@@ -10,7 +10,7 @@ import { CHUNKS, textChunkTable, textNodeTable } from "./table.ts";
 export const textChunk = nestedInOwner({
     name: "text-chunk",
     plural: CHUNKS,
-    title: t`${plural(argument("count"), { one: "Text chunk", other: "Text chunks" })}`,
+    title: t`${plural(argument("count"), { one: "text chunk", other: "text chunks" })}`,
     table: textChunkTable,
     policy: textChunkPolicy,
 });
@@ -19,7 +19,7 @@ export const textChunk = nestedInOwner({
 export const textNode = nestedInOwner({
     name: "text-node",
     plural: "textNodes",
-    title: t`${plural(argument("count"), { one: "Text node", other: "Text nodes" })}`,
+    title: t`${plural(argument("count"), { one: "text node", other: "text nodes" })}`,
     table: textNodeTable,
     policy: textNodePolicy,
 });

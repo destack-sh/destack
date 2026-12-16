@@ -11,7 +11,7 @@ export const template = defineObject(
     {
         name: TEMPLATE,
         plural: "templates",
-        title: t`${plural(argument("count"), { one: "Template", other: "Templates" })}`,
+        title: t`${plural(argument("count"), { one: "template", other: "templates" })}`,
         scope: [principal.space],
         fields: {
             /** What people pick the template by. */

@@ -10,7 +10,7 @@ export const objectView = defineObject(
     {
         name: "object-view",
         plural: "objectViews",
-        title: t`${plural(argument("count"), { one: "View", other: "Views" })}`,
+        title: t`${plural(argument("count"), { one: "view", other: "views" })}`,
         scope: [principal.space],
         fields: {
             /** The type whose objects the view shows. */

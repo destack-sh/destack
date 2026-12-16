@@ -20,7 +20,7 @@ const voucher = defineObject(
     {
         name: "voucher",
         plural: "vouchers",
-        title: t`${plural(argument("count"), { one: "Voucher", other: "Vouchers" })}`,
+        title: t`${plural(argument("count"), { one: "voucher", other: "vouchers" })}`,
         scope: [principal.space],
         fields: { code: field.string() },
         traits: [expiring([{ after: { days: 7 }, from: "createdAt" }]), shareable({})],

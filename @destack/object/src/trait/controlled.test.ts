@@ -31,7 +31,7 @@ const machine = defineObject(
     {
         name: "machine",
         plural: "machines",
-        title: t`${plural(argument("count"), { one: "Machine", other: "Machines" })}`,
+        title: t`${plural(argument("count"), { one: "machine", other: "machines" })}`,
         scope: space,
         fields: {
             owner: field.reference(principal.user).caller(),
@@ -559,7 +559,7 @@ const agent = defineObject(
     {
         name: "contact",
         plural: "contacts",
-        title: t`${plural(argument("count"), { one: "Contact", other: "Contacts" })}`,
+        title: t`${plural(argument("count"), { one: "contact", other: "contacts" })}`,
         scope: space,
         fields: { name: field.string() },
         access: {
@@ -641,7 +641,7 @@ test("control local objects", async () => {
         {
             name: "lamp",
             plural: "lamps",
-            title: t`${plural(argument("count"), { one: "Lamp", other: "Lamps" })}`,
+            title: t`${plural(argument("count"), { one: "lamp", other: "lamps" })}`,
             scope: device,
             storage: "local",
             fields: { color: field.string(schema.string().min(1)) },

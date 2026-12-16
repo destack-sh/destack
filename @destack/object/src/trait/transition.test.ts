@@ -25,7 +25,7 @@ const task = defineObject(
     {
         name: "task",
         plural: "tasks",
-        title: t`${plural(argument("count"), { one: "Task", other: "Tasks" })}`,
+        title: t`${plural(argument("count"), { one: "task", other: "tasks" })}`,
         scope: device,
         storage: "local",
         fields: {
@@ -242,7 +242,7 @@ test("change state by transitions", () => {
         {
             name: "article",
             plural: "articles",
-            title: t`${plural(argument("count"), { one: "Article", other: "Articles" })}`,
+            title: t`${plural(argument("count"), { one: "article", other: "articles" })}`,
             scope: space,
             fields: { title: field.string(), review: field.state(review).optional() },
             access: {
@@ -269,7 +269,7 @@ test("record transition fields", async () => {
         {
             name: "article",
             plural: "articles",
-            title: t`${plural(argument("count"), { one: "Article", other: "Articles" })}`,
+            title: t`${plural(argument("count"), { one: "article", other: "articles" })}`,
             scope: space,
             fields: {
                 title: field.string(),
@@ -371,7 +371,7 @@ test("require a created state's transition permission", async () => {
         {
             name: "article",
             plural: "articles",
-            title: t`${plural(argument("count"), { one: "Article", other: "Articles" })}`,
+            title: t`${plural(argument("count"), { one: "article", other: "articles" })}`,
             scope: space,
             fields: { title: field.string(), review: field.state(review) },
             access: {

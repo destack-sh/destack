@@ -12,7 +12,7 @@ const card = defineObject(
     {
         name: "card",
         plural: "cards",
-        title: t`${plural(argument("count"), { one: "Card", other: "Cards" })}`,
+        title: t`${plural(argument("count"), { one: "card", other: "cards" })}`,
         scope: device,
         fields: { title: field.string(schema.string()) },
         access: {
@@ -54,18 +54,18 @@ test("read built-in messages by kind", () => {
     }).toEqual({
         archive: {
             title: "Archive",
-            question: "Archive ⁨⁨Card⁩⁩?",
-            success: "⁨⁨Card⁩⁩ archived",
-            failure: "Could not archive ⁨⁨Card⁩⁩",
-            event: "archived ⁨⁨Card⁩⁩",
+            question: "Archive ⁨card⁩?",
+            success: "⁨Card⁩ archived",
+            failure: "Could not archive ⁨card⁩",
+            event: "archived ⁨card⁩",
         },
         // a deletion on a type with a trash moves to it
         delete: {
             title: "Delete",
-            question: "Move ⁨3 ⁨Cards⁩⁩ to trash?",
-            success: "⁨3 ⁨Cards⁩⁩ moved to trash",
-            failure: "Could not move ⁨3 ⁨Cards⁩⁩ to trash",
-            event: "moved ⁨3 ⁨Cards⁩⁩ to trash",
+            question: "Move ⁨3 ⁨cards⁩⁩ to trash?",
+            success: "⁨3 ⁨cards⁩⁩ moved to trash",
+            failure: "Could not move ⁨3 ⁨cards⁩⁩ to trash",
+            event: "moved ⁨3 ⁨cards⁩⁩ to trash",
         },
     });
 });
@@ -79,7 +79,7 @@ test("read custom messages as declared, else around the title", () => {
         verify: {
             title: "Verify",
             question: "⁨Verify⁩?",
-            success: "⁨2 ⁨Cards⁩⁩ verified",
+            success: "⁨2 ⁨cards⁩⁩ verified",
             failure: "“⁨Verify⁩” did not work",
             event: "ran “⁨Verify⁩”",
         },
