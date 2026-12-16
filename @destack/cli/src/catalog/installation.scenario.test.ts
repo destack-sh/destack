@@ -25,11 +25,12 @@ const Statuses = schema.array(
     }),
 );
 
-/** The printed activities of the space's history, as far as the scenario reads them. */
-const Activities = schema.array(
+/** The printed revisions of the space's history, as far as the scenario reads them. */
+const Revisions = schema.array(
     schema.looseObject({
         parent: schema.looseObject({ type: schema.string(), id: schema.string() }),
-        fields: schema.array(schema.string()),
+        kind: schema.string(),
+        fields: schema.record(schema.string(), schema.unknown()),
         changes: schema.number(),
     }),
 );
@@ -70,8 +71,8 @@ test("install, reinstall and place an app", async () => {
 
     // refuse to watch the calls in the log
     const watchedCalls = await run(["calls", "--watch", "--json"]);
-    const history = await run(["object:activities", "--json"]);
-    const activities = Activities.parse(JSON.parse(history.output));
+    const history = await run(["object:revisions", "--json"]);
+    const revisions = Revisions.parse(JSON.parse(history.output));
     const notebook = schema.looseObject({ id: schema.string() }).parse(JSON.parse(created.output));
 
     // install again under no name and under another
@@ -124,9 +125,10 @@ test("install, reinstall and place an app", async () => {
         calls: calls
             .map((call) => call.data.method)
             .filter((method) => method.split(".")[0] === "notebook"),
-        activities: activities.map(({ parent, fields, changes }) => ({
+        revisions: revisions.map(({ parent, kind, fields, changes }) => ({
             parent: { type: parent.type, id: parent.id },
-            fields,
+            kind,
+            fields: Object.keys(fields),
             changes,
         })),
     }).toEqual({
@@ -173,10 +175,11 @@ test("install, reinstall and place an app", async () => {
             })}\n`,
         ],
         calls: ["notebook.create"],
-        // record the creation as one activity on the notebook, with the fields it wrote
-        activities: [
+        // record the creation as one revision on the notebook, with the fields it wrote
+        revisions: [
             {
                 parent: { type: "notebook", id: notebook.id },
+                kind: "create",
                 fields: ["owner", "title"],
                 changes: 1,
             },

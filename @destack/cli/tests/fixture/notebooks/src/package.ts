@@ -1,10 +1,10 @@
 import { space } from "@destack/account/object";
 import { relation } from "@destack/access";
-import { activity, definePackage, defineObject, field, tracked } from "@destack/object";
+import { revision, definePackage, defineObject, field, tracked } from "@destack/object";
 import { schema } from "@destack/schema";
 import { argument, plural, t } from "@destack/locale";
 
-/** A notebook in a space, which its owner writes in, its changes kept as activities. */
+/** A notebook in a space, which its owner writes in, its changes kept as revisions. */
 export const notebook = defineObject(
     {
         name: "notebook",
@@ -20,7 +20,7 @@ export const notebook = defineObject(
         access: {
             permissions: { read: relation("owner"), manage: relation("owner") },
         },
-        traits: [tracked({ by: "manage", activity })],
+        traits: [tracked({ by: "manage", revision })],
     },
     (method) => ({
         create: method.create({ permission: "manage", fields: ["title"] }),
