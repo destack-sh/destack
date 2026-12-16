@@ -2,7 +2,7 @@ import { space, user } from "@destack/account/object";
 import { principal, relation, union } from "@destack/access";
 import { argument, type Catalog, plural, t } from "@destack/locale";
 import {
-    activity,
+    revision,
     defineAction,
     defineObject,
     definePackage,
@@ -120,7 +120,7 @@ export const journal = defineObject(
             title: field.string(schema.string().min(1)),
         },
         access: { permissions: { manage: relation("owner") } },
-        traits: [tracked({ by: "manage", activity, session: { minutes: 1 } })],
+        traits: [tracked({ by: "manage", revision, session: { minutes: 1 } })],
     },
     (method) => ({
         create: method.create({ permission: "manage", fields: ["title"] }),
@@ -157,7 +157,7 @@ export const draft = defineObject(
         },
         traits: [
             shareable({ by: "manage" }),
-            tracked({ by: "write", activity, session: { minutes: 1 } }),
+            tracked({ by: "write", revision, session: { minutes: 1 } }),
         ],
     },
     (method) => ({

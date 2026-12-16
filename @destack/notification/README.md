@@ -255,7 +255,7 @@ A type takes `changed` with the `tracked` trait and the notification attachments
 
 ```ts
 import { relation } from "@destack/access";
-import { activity, defineObject, field, tracked } from "@destack/object";
+import { defineObject, field, revision, tracked } from "@destack/object";
 import { announcement, notice, subscription } from "@destack/notification/object";
 
 export const draft = defineObject({
@@ -269,7 +269,7 @@ export const draft = defineObject({
         announcement.attach({ by: "read" }),
         subscription.attach({ by: "read" }),
     ],
-    traits: [tracked({ by: "edit", activity, session: { minutes: 1 } })],
+    traits: [tracked({ by: "edit", revision, session: { minutes: 1 } })],
 });
 ```
 

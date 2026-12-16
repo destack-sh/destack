@@ -1,5 +1,5 @@
 import { principal } from "@destack/access";
-import { activity, type MethodCall, type MethodCallOf, type ResultOf } from "@destack/object";
+import { revision, type MethodCall, type MethodCallOf, type ResultOf } from "@destack/object";
 import { PackageId } from "@destack/package";
 import { Ordinal, schema } from "@destack/schema";
 import { ObjectReference, Scope, Subject } from "@destack/sync";
@@ -55,9 +55,9 @@ export function implementAnnouncement(server: NotificationServer): typeof announ
             {
                 name: "announceChange",
                 // announce each session of changes to an object's subscribers, once
-                reads: [{ table: activity.table, fields: ["startedAt"] }],
+                reads: [{ table: revision.table, fields: ["startedAt"] }],
                 by: ["key"],
-                for: { table: activity.table, column: "id" },
+                for: { table: revision.table, column: "id" },
                 reconcile: announceChange,
             },
         ],
