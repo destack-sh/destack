@@ -55,7 +55,7 @@ const objectFile = schema
         /** The signature of the store whose bytes it has, over everything else. */
         signature: schema.base64(),
     })
-    .meta({ id: "object.file", title: "File" });
+    .meta({ id: "object.file", title: "File", atomic: true });
 /** A file a field has: its parts in order, and what its reader learns without reading them. */
 export type ObjectFile = schema.Infer<typeof objectFile>;
 /** A file a field has: its parts in order, and what its reader learns without reading them. */
