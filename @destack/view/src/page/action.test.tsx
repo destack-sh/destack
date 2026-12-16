@@ -935,6 +935,95 @@ test("call across spaces", async () => {
     });
 });
 
+test("go on to a creation of the person's own, never to one made inside a question", async () => {
+    // keep blank notes, and titled cards whose title the person is asked for
+    const note = defineObject(
+        {
+            name: "note",
+            plural: "notes",
+            title: t`${plural(argument("count"), { one: "note", other: "notes" })}`,
+            scope: board,
+            fields: { owner: field.reference(principal.user).caller() },
+            access: { permissions: { read: relation("owner"), write: relation("owner") } },
+        },
+        (method) => ({ list: method.list(), create: method.create({ title: t`New note` }) }),
+    );
+    const titled = defineObject(
+        {
+            name: "card",
+            plural: "cards",
+            title: t`${plural(argument("count"), { one: "card", other: "cards" })}`,
+            scope: board,
+            fields: {
+                owner: field.reference(principal.user).caller(),
+                title: field.string(schema.string()).labeled(t`Title`),
+            },
+            access: { permissions: { read: relation("owner"), write: relation("owner") } },
+        },
+        (method) => ({ list: method.list(), create: method.create({ title: t`New card` }) }),
+    );
+    const [client] = await openBoards({ note, card: titled });
+    const actions = new ActionRegistry();
+    const attaching = new AbortController();
+    onTestFinished(() => attaching.abort());
+    actions.attach(
+        {
+            open: ActionHost.closed,
+            clients: new Map([[client.$scope, client]]),
+            scope: client.$scope,
+            installation: "installation-1",
+            person: PERSON,
+        },
+        attaching.signal,
+    );
+
+    // answer the card's question after creating a note inside it, as a picker creates a tag
+    const told: { key: string; next: ObjectReference | null }[] = [];
+    onTestFinished(
+        actions.report((result) => {
+            if (result.kind === "succeeded") {
+                told.push({ key: result.key, next: result.next });
+            }
+        }),
+    );
+    onTestFinished(
+        actions.prompt(async () => {
+            await actions.run(note.action("create"), null);
+
+            return { values: { title: "Launch" }, again: null };
+        }),
+    );
+
+    // create a note of the person's own, then a card whose question creates another note
+    await actions.run(note.action("create"), null);
+    await actions.run(titled.action("create"), null);
+
+    // answer a framed app's question the same way, as Home answers one through its frame
+    onTestFinished(actions.offer(titled.action("create")));
+    await actions.ask({
+        action: titled.action("create").reference,
+        asked: ["title"],
+        values: {},
+        isAgain: false,
+    });
+    await expect.poll(() => told.length).toBe(4);
+    const notes = await client.note.findMany({ orderBy: { id: "asc" } });
+    const [first] = notes;
+
+    expect({ notes: notes.length, told }).toEqual({
+        notes: 3,
+        told: [
+            {
+                key: `action-${note.package.id}/note.create`,
+                next: note.reference(client.$scope, present(first, "the first note").id),
+            },
+            { key: `action-${note.package.id}/note.create`, next: null },
+            { key: `action-${titled.package.id}/card.create`, next: null },
+            { key: `action-${note.package.id}/note.create`, next: null },
+        ],
+    });
+});
+
 test("offer to undo a deletion", async () => {
     // keep notes in a trash, on a board the person opens
     const note = defineObject(
@@ -1011,6 +1100,7 @@ test("offer to undo a deletion", async () => {
         kind: "succeeded",
         key: `action-${note.package.id}/note.delete`,
         run: { action: deletion, place: part },
+        next: null,
     };
     expect({ deleted, told, titles }).toEqual({
         deleted: [],
