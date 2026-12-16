@@ -6,6 +6,9 @@ import { type Accessor, createMemo } from "solid-js";
 import { merge, untrack } from "../solid/reactive.ts";
 import { useTheme } from "../page/theme.ts";
 
+/** The theme values of a component a theme leaves out, one record so a theme change keeps it. */
+const NO_VALUES: Readonly<Record<string, unknown>> = Object.freeze({});
+
 /** The properties people change in a component's controls and inspector, each a field, by name. */
 export type ComponentFields = Readonly<Record<string, Field>>;
 
@@ -175,7 +178,7 @@ function fill(
         const found = theme().components.find(
             (each) => each.package === owner && each.name === name,
         );
-        const set = found?.values ?? {};
+        const set = found?.values ?? NO_VALUES;
         for (const [property, value] of Object.entries(set)) {
             const field = fields[property];
             if (field === undefined || field.issues(value, [property]).length > 0) {
