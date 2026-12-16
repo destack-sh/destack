@@ -157,6 +157,7 @@ import {
 } from "../client/disclosure.ts";
 import { link } from "../link/link.ts";
 import { SearchIndex } from "../search/index.ts";
+import { SearchProjector } from "../search/projector.ts";
 import { CHUNKS, textChunkTable, textNodeTable } from "../text/table.ts";
 import { Authorization } from "./authorization.ts";
 import { Reservation } from "../claim/reservation.ts";
@@ -4461,7 +4462,10 @@ export class ObjectStore {
         text: string,
         options: SearchOptions,
     ): Promise<SearchResult> {
-        return this.searchIndex.search(caller, scope, text, options);
+        // search the types every search finds when the options give none
+        const types = options.types ?? this.objects.filter((type) => SearchProjector.finds(type));
+
+        return this.searchIndex.search(caller, scope, text, { ...options, types });
     }
 
     /** Disclose objects of a scope by reference: whole where read, else their presentation. */

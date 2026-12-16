@@ -115,6 +115,12 @@ export class SearchProjector {
         return object.search !== undefined || object.definition.presentable !== undefined;
     }
 
+    /** Report whether a search of every type finds an object type's objects: not an extension's. */
+    static finds(object: ObjectType): boolean {
+        // leave out an extension, which its host finds as its own text
+        return SearchProjector.indexes(object) && object.parent?.once !== true;
+    }
+
     /** The tables whose commits can change `search_document`. */
     get watched(): readonly Table[] {
         return this.#watched;

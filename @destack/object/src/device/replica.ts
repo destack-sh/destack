@@ -1793,12 +1793,11 @@ export class DeviceReplica<
 
     /** Search the objects of some types live, the best and newest first, all for an empty text. */
     $search(text: string, options: SearchOptions): Subscription<SearchResult> {
-        // search held indexed types here, and every indexed type at the home when types are omitted
+        // search the held types every search finds here, and the home's when types are omitted
         const resolved = {
             ...options,
             types:
-                options.types ??
-                this.$objects.value.filter((type) => SearchProjector.indexes(type)),
+                options.types ?? this.$objects.value.filter((type) => SearchProjector.finds(type)),
         };
 
         // build the live local/predicted subscription first

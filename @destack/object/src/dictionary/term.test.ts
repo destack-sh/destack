@@ -271,11 +271,16 @@ test("find a page by its term's alias on a device", async () => {
     await using tasks = new TaskGroup();
     tasks.run((signal) => device.$follow(signal));
 
-    // find the page by its term's alias
+    // find the page by its term's alias, as a page's list and as a search of every type
     const found = device.page.findMany({ where: { SEARCH: "outage" } }).subscribe();
     await found.ready;
     const titles = (await found.read()).map((item) => item.title);
     await found.close();
+    const searched = device.$search("outage", { limit: 10 });
+    await searched.ready;
+    const hits = (await searched.read()).hits.map((hit) => [hit.type.name, hit.row["title"]]);
+    await searched.close();
 
-    expect(titles).toEqual(["Incidents"]);
+    // find the term's host, never the term apart from it
+    expect({ titles, hits }).toEqual({ titles: ["Incidents"], hits: [["page", "Incidents"]] });
 });
