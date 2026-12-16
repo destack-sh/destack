@@ -48,7 +48,7 @@ export function PanelMenuListing(properties: {
     const locale = useLocale();
     const link = useLink(view);
     const [location] = useLocation(view);
-    const isActive = () => location().screen.collection?.same(type) === true;
+    const isActive = () => location().screen === screen;
 
     return (
         <PanelMenuListingContext value={{ view, type }}>
