@@ -45,8 +45,8 @@ export const destackTheme = defineTheme({
     fonts: DESTACK_FONTS,
     text: DESTACK_TEXT,
     roles: {
-        // set the chrome a clear warm step off the page
-        sidebar: { light: "#f6f1ec", dark: "#1e1d1b" },
+        // set the chrome a clear warm step below the page
+        sidebar: { light: "#f6f1ec", dark: "#121110" },
         // raise cards and popovers a warm step off the page by day, instead of to white
         card: { from: "background", lightness: { light: 0.008, dark: 0.09 } },
         popover: { from: "background", lightness: { light: 0.008, dark: 0.115 } },

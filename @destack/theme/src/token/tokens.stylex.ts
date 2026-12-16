@@ -10,7 +10,7 @@ export const color = defineConsts({
     card: "var(--destack-color-card)",
     /** Popovers, menus and dialogs above everything else. */
     popover: "var(--destack-color-popover)",
-    /** Sidebars beside the page, a shade off it. */
+    /** The chrome around the page, a shade below it. */
     sidebar: "var(--destack-color-sidebar)",
     /** Body text on every surface. */
     foreground: "var(--destack-color-foreground)",

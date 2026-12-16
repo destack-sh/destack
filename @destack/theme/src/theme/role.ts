@@ -64,8 +64,8 @@ const CARD_OFFSET: Lightness = { light: 0.02, dark: 0.09 };
 /** The OKLCH lightness of a popover over the background: white by day, above the cards by night. */
 const POPOVER_OFFSET: Lightness = { light: 0.02, dark: 0.115 };
 
-/** The lightness offset of a sidebar from the page, a shade off it in both appearances. */
-const SIDEBAR_OFFSET: Lightness = { light: -0.018, dark: 0.03 };
+/** The lightness offset of the chrome from the page, a shade below it. */
+const SIDEBAR_OFFSET: Lightness = { light: -0.018, dark: -0.03 };
 
 /** How a shifted color's chroma follows its lightness, by eye: 0 not at all, 1 in proportion. */
 const CHROMA_EXPONENT = 0.5;
