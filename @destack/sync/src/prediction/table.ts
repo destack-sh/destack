@@ -3,8 +3,8 @@ import { schema } from "@destack/schema";
 import { Failure } from "@destack/error";
 import { Call } from "../call/index.ts";
 
-/** The states a mutation passes through in the outbox, in order. */
-export const MUTATION_STATES = ["queued", "executed", "rejected"] as const;
+/** The states a mutation passes through in the outbox. */
+export const MUTATION_STATES = ["queued", "rejected"] as const;
 
 /** A mutation its home refused, which stays in the outbox until its person dismisses it. */
 export const Refusal = schema.object({
@@ -32,12 +32,6 @@ export const mutation = defineTable("mutation", {
     branch: text("branch"),
     /** The mutation's state; its calls change only while queued. */
     state: textEnum("state", MUTATION_STATES).notNull().default("queued"),
-    /** The server log of the executed mutation. */
-    log: text("log"),
-    /** The server log's epoch of the executed mutation. */
-    epoch: text("epoch"),
-    /** The server log sequence of the mutation's changes. */
-    sequence: integer("sequence"),
     /** The failure the server recorded. */
     error: json("error", Failure),
 });
