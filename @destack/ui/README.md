@@ -1108,6 +1108,20 @@ A part marks its state with `data-*` flags, so a stylesheet styles a part by its
 }
 ```
 
+### Chrome
+
+Each chrome part takes its sizes from one theme token per measure, so rows line up across the rail, sidebars, tabs and menus; apps and Home compose the parts and set no sizes, weights or paddings.
+Geometry scenarios such as `shellRows` assert the shared lines, so a part that drifts fails its scenario.
+
+| Measure      | Token          | Value         | Parts                                                                         |
+| ------------ | -------------- | ------------- | ----------------------------------------------------------------------------- |
+| chrome text  | `text.chrome`  | 13 px         | tabs, panel rows, tree rows, menus, options, breadcrumbs, headers, status bar |
+| content text | `text.sm`      | 14 px         | fields, lists, tables and other content                                       |
+| meta text    | `text.xs`      | 12 px         | badges, counts, shortcuts and group labels                                    |
+| row height   | `size.row`     | 28 px         | rail items, panel rows, tree rows, tabs, menu rows and options                |
+| icon size    | `icon.base`    | 16 px         | icons in every chrome row                                                     |
+| icon stroke  | `strokes.icon` | 1 px at 16 px | every icon: the sources' 1.5 on the 24 grid, scaled to its size               |
+
 ### Copy
 
 The kit's texts follow the copy conventions of [`@destack/locale`](../locale#copy), and stay general so that apps rarely replace them.
