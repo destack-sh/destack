@@ -3,10 +3,10 @@ import { viewInteraction } from "@destack/view/scenario";
 import { notebooks } from "./view.ts";
 
 /** List a space's notebooks by name. */
-export const notebooksListed = defineScenario({
+export const notebooksList = defineScenario({
     of: notebooks,
     interaction: viewInteraction,
-    name: "listed",
+    name: "list",
     parameters: {},
     when: [
         { call: "notebook.create", as: "owner", input: { name: "Recipes" } },
@@ -16,10 +16,10 @@ export const notebooksListed = defineScenario({
 });
 
 /** Add notebooks one by one to a list. */
-export const notebooksAdded = defineScenario({
+export const notebooksAdd = defineScenario({
     of: notebooks,
     interaction: viewInteraction,
-    name: "added",
+    name: "add",
     parameters: { added: 20, warmup: 5 },
     when: [
         { call: "notebook.create", as: "owner", input: { name: "Listed" } },
@@ -34,10 +34,10 @@ export const notebooksAdded = defineScenario({
 });
 
 /** List the notebooks again, over the replica that has them. */
-export const notebooksListedAgain = defineScenario({
+export const notebooksListAgain = defineScenario({
     of: notebooks,
     interaction: viewInteraction,
-    name: "listedAgain",
+    name: "listAgain",
     parameters: { lists: 20, warmup: 5 },
     when: [
         { call: "notebook.create", as: "owner", input: { name: "Listed" } },

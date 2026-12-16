@@ -4,10 +4,10 @@ import { viewInteraction } from "@destack/view/scenario";
 import { more, overflowNarrow } from "./overflow.scenario.tsx";
 
 /** Hide what does not fit, and show what is chosen from the menu in its place. */
-export const overflowChooseHidden = defineScenario({
+export const overflowChooseOverflow = defineScenario({
     of: Overflow,
     interaction: viewInteraction,
-    name: "chooseHidden",
+    name: "chooseOverflow",
     from: overflowNarrow,
     parameters: {},
     when: [

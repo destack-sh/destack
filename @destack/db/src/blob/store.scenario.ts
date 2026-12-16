@@ -3,10 +3,10 @@ import { databaseInteraction } from "../scenario/interaction.ts";
 import { BlobStore } from "./store.ts";
 
 /** Store blobs the size of build modules and fetch them back. */
-export const store = defineScenario({
+export const storeAndFetch = defineScenario({
     of: BlobStore,
     interaction: databaseInteraction,
-    name: "store",
+    name: "storeAndFetch",
     parameters: { bytes: 65_536, times: 100, warmup: 1, batch: 16, batches: 20 },
     when: [
         {

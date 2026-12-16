@@ -4,9 +4,9 @@ import { Stack } from "../stack/index.ts";
 import { Spinner } from "./spinner.tsx";
 
 /** A button that saves while it announces its progress. */
-export const spinnerSavingButton = defineScenario({
+export const spinnerButton = defineScenario({
     of: Spinner,
-    name: "savingButton",
+    name: "button",
     render: (properties) => (
         <Button disabled>
             <Spinner {...properties} />
@@ -23,9 +23,9 @@ export const spinnerSavingButton = defineScenario({
 });
 
 /** A page that loads, with the spinner over a line saying what it waits for. */
-export const spinnerLoadingPage = defineScenario({
+export const spinnerPage = defineScenario({
     of: Spinner,
-    name: "loadingPage",
+    name: "page",
     render: (properties) => (
         <Stack space="2">
             <Spinner {...properties} />

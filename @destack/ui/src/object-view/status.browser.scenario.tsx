@@ -27,10 +27,10 @@ export const objectViewStatusNone = defineScenario({
 });
 
 /** A view with a condition in a space without terms, offering to make one, not another view. */
-export const objectViewStatusNoneNarrowed = defineScenario({
+export const objectViewStatusNoneProposals = defineScenario({
     of: wiki,
     interaction: viewInteraction,
-    name: "noneNarrowed",
+    name: "noneProposals",
     parameters: {},
     render: () => <Terms view="proposed" />,
     then: [
@@ -41,10 +41,10 @@ export const objectViewStatusNoneNarrowed = defineScenario({
 });
 
 /** A view whose condition takes none of the terms, offering all terms. */
-export const objectViewStatusNarrowed = defineScenario({
+export const objectViewStatusNoProposals = defineScenario({
     of: wiki,
     interaction: viewInteraction,
-    name: "narrowed",
+    name: "noProposals",
     parameters: {},
     render: () => <Terms view="proposed" />,
     when: WIKI_CALLS,
@@ -59,7 +59,7 @@ export const objectViewStatusShowAll = defineScenario({
     of: wiki,
     interaction: viewInteraction,
     name: "showAll",
-    from: objectViewStatusNarrowed,
+    from: objectViewStatusNoProposals,
     parameters: {},
     when: [{ click: { role: "button", name: "All terms" } }],
     then: [
@@ -69,10 +69,10 @@ export const objectViewStatusShowAll = defineScenario({
 });
 
 /** A filter that matches none of the terms, offering to clear it. */
-export const objectViewStatusFiltered = defineScenario({
+export const objectViewStatusFilterToNone = defineScenario({
     of: wiki,
     interaction: viewInteraction,
-    name: "filtered",
+    name: "filterToNone",
     from: objectViewStatusShowAll,
     parameters: {},
     when: [

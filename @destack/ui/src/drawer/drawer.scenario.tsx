@@ -130,10 +130,10 @@ export const drawerPickPerson = defineScenario({
 const content = { css: "[data-slot=drawer-content]" };
 
 /** Swipe a drawer closed with a finger. */
-export const drawerSwipeClosed = defineScenario({
+export const drawerSwipeToClose = defineScenario({
     of: Drawer,
     interaction: viewInteraction,
-    name: "swipeClosed",
+    name: "swipeToClose",
     from: drawerContentDefault,
     globals: { pointer: "touch" },
     parameters: {},

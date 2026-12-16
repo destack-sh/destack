@@ -46,9 +46,9 @@ export const codeBlockView = defineScenario({
 });
 
 /** A note's view without a grammar or line numbers. */
-export const codeBlockViewPlain = defineScenario({
+export const codeBlockPlain = defineScenario({
     of: CodeBlock,
-    name: "viewPlain",
+    name: "plain",
     render: () => (
         <CodeBlock>
             <CodeBlockHeader>

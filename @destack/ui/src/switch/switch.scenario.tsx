@@ -23,9 +23,9 @@ export const switchNotifications = defineScenario({
 });
 
 /** A switch composed from its root and thumb parts. */
-export const switchComposed = defineScenario({
+export const switchParts = defineScenario({
     of: Switch,
-    name: "composed",
+    name: "parts",
     render: (properties) => (
         <Label>
             <Switch {...properties}>

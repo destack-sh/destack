@@ -93,9 +93,9 @@ export const gridListSymbols = defineScenario({
 });
 
 /** The symbol grid with two symbols unavailable, which the arrow keys pass over. */
-export const gridListSymbolsDisabled = defineScenario({
+export const gridListDisabled = defineScenario({
     of: GridList,
-    name: "symbolsDisabled",
+    name: "disabled",
     render: () => <SymbolGrid sections={SYMBOLS} unavailable={["infinity", "summation"]} />,
 });
 

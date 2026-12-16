@@ -34,9 +34,9 @@ export const otpFieldSignInCode = defineScenario({
 });
 
 /** The six-digit sign-in code marked invalid. */
-export const otpFieldSignInCodeInvalid = defineScenario({
+export const otpFieldInvalid = defineScenario({
     of: OtpField,
-    name: "signInCodeInvalid",
+    name: "invalid",
     render: (properties) => (
         <Field>
             <FieldLabel>Sign-in code</FieldLabel>
@@ -65,9 +65,9 @@ export const otpFieldSignInCodeInvalid = defineScenario({
 });
 
 /** The six-digit sign-in code unavailable. */
-export const otpFieldSignInCodeDisabled = defineScenario({
+export const otpFieldDisabled = defineScenario({
     of: OtpField,
-    name: "signInCodeDisabled",
+    name: "disabled",
     render: (properties) => (
         <Field>
             <FieldLabel>Sign-in code</FieldLabel>

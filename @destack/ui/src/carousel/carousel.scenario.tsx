@@ -73,9 +73,9 @@ export const carouselTripPhotos = defineScenario({
 });
 
 /** Trip photos that rotate on their own, with a button that stops them and a dot per photo. */
-export const carouselTripPhotosRotating = defineScenario({
+export const carouselAutoplay = defineScenario({
     of: Carousel,
-    name: "tripPhotosRotating",
+    name: "autoplay",
     render: (properties) => (
         <Carousel {...properties} xstyle={styles.carousel}>
             <CarouselContent>

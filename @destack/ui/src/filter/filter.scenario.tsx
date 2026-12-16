@@ -217,9 +217,9 @@ export const filterText = defineScenario({
 });
 
 /** A list's header with the filter's button, and its conditions in a row under it. */
-export const filterBar = defineScenario({
+export const filterBarTasks = defineScenario({
     of: FilterBar,
-    name: "bar",
+    name: "tasks",
     render: () => {
         const [where, setWhere] = createSignal<JsonCondition>({
             state: { in: ["open"] },

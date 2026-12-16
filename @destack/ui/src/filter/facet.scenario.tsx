@@ -42,10 +42,10 @@ const FACET = new ObjectFacet(note, VIEW, "stage", [
 ]);
 
 /** The notes counted by stage, picking the done ones in the filter, then every note again. */
-export const filterFacetStages = defineScenario({
+export const filterFacetPickStages = defineScenario({
     of: FilterFacet,
     interaction: viewInteraction,
-    name: "stages",
+    name: "pickStages",
     layout: "padded",
     render: () => {
         // follow the condition the facet writes

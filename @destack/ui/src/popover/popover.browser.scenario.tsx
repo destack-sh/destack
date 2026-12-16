@@ -7,10 +7,10 @@ import { Popover, PopoverContent, PopoverTrigger } from "./popover.tsx";
 const GAP = 32;
 
 /** A popover the browser opens from its trigger, beside the trigger from its first frame. */
-export const popoverFirstFrame = defineScenario({
+export const popoverOpenFirstFrame = defineScenario({
     of: Popover,
     interaction: viewInteraction,
-    name: "firstFrame",
+    name: "openFirstFrame",
     render: () => <FirstFrame />,
     when: [{ click: { role: "button", name: "Share" } }],
     then: [{ count: { text: "Anchored on its first frame" }, is: 1 }],

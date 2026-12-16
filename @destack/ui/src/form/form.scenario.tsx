@@ -239,9 +239,9 @@ export const formGuests = defineScenario({
 });
 
 /** A title someone else changes while a person edits it. */
-export const formConflict = defineScenario({
+export const fieldConflictTitle = defineScenario({
     of: FieldConflict,
-    name: "conflict",
+    name: "title",
     layout: "padded",
     render: () => {
         // change the title from outside

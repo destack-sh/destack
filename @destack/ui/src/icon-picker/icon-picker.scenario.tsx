@@ -8,9 +8,9 @@ import {
 } from "./icon-picker.tsx";
 
 /** A project's icon picked from the icon set by category. */
-export const iconPickerProjectIcon = defineScenario({
+export const iconPickerProject = defineScenario({
     of: IconPicker,
-    name: "projectIcon",
+    name: "project",
     render: (properties) => (
         <IconPicker {...properties} onIconSelect={() => undefined}>
             <IconPickerSearch />

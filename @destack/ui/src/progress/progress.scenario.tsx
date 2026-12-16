@@ -56,9 +56,9 @@ export const progressSync = defineScenario({
 });
 
 /** An upload that finished. */
-export const progressUploadComplete = defineScenario({
+export const progressComplete = defineScenario({
     of: Progress,
-    name: "uploadComplete",
+    name: "complete",
     render: (properties) => <Progress {...properties} />,
     when: [
         {
@@ -86,9 +86,9 @@ export const progressImport = defineScenario({
 });
 
 /** A project three quarters done, as a circle beside its name. */
-export const progressCircle = defineScenario({
+export const progressProject = defineScenario({
     of: ProgressCircle,
-    name: "circle",
+    name: "project",
     layout: "padded",
     render: () => (
         <Progress value={3} max={4} aria-label="Launch" xstyle={styles.circle}>

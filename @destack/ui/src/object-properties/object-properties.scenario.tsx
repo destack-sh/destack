@@ -103,9 +103,9 @@ export const objectPropertiesNote = defineScenario({
 });
 
 /** A note's fields beside their labels. */
-export const objectPropertiesLabeled = defineScenario({
+export const objectPropertiesLabels = defineScenario({
     of: ObjectProperties,
-    name: "labeled",
+    name: "labels",
     render: () => {
         const locale = useLocale();
 

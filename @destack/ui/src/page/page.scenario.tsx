@@ -63,9 +63,9 @@ export const pageIssue = defineScenario({
 });
 
 /** A project's page head: its icon, its name and what it delivers. */
-export const pageHeader = defineScenario({
+export const pageProject = defineScenario({
     of: PageHeader,
-    name: "header",
+    name: "project",
     layout: "fullscreen",
     render: (properties) => (
         <div {...style.attrs(text.sm, styles.screen)}>

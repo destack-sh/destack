@@ -51,9 +51,9 @@ export const treeLongTitle = defineScenario({
 });
 
 /** Notebooks as a tree with trips collapsed and work expanded. */
-export const treeWorkExpanded = defineScenario({
+export const treeExpanded = defineScenario({
     of: Tree,
-    name: "workExpanded",
+    name: "expanded",
     render: () => {
         const [selected, setSelected] = createSignal("");
 
@@ -90,9 +90,9 @@ export const treeWorkExpanded = defineScenario({
 });
 
 /** Notebooks as a tree with the Lisbon note selected inside its expanded notebook. */
-export const treeLisbonSelected = defineScenario({
+export const treeSelected = defineScenario({
     of: Tree,
-    name: "lisbonSelected",
+    name: "selected",
     render: (properties) => (
         <Tree {...properties}>
             <TreeItem value="trips" defaultExpanded>
@@ -126,7 +126,7 @@ export const treeMoveThroughItems = defineScenario({
     of: Tree,
     interaction: viewInteraction,
     name: "moveThroughItems",
-    from: treeWorkExpanded,
+    from: treeExpanded,
     parameters: {},
     when: [
         {
@@ -228,7 +228,7 @@ export const treeSelectWithEnterAndClick = defineScenario({
     of: Tree,
     interaction: viewInteraction,
     name: "selectWithEnterAndClick",
-    from: treeWorkExpanded,
+    from: treeExpanded,
     parameters: {},
     when: [
         {
@@ -254,7 +254,7 @@ export const treeIgnoreShortcutLetters = defineScenario({
     of: Tree,
     interaction: viewInteraction,
     name: "ignoreShortcutLetters",
-    from: treeWorkExpanded,
+    from: treeExpanded,
     parameters: {},
     when: [
         { focus: { role: "treeitem", name: "Trips" } },

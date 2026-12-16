@@ -30,9 +30,9 @@ export const comboboxMoveNote = defineScenario({
 });
 
 /** The notebook combobox with its list of options open. */
-export const comboboxMoveNoteOpen = defineScenario({
+export const comboboxOpen = defineScenario({
     of: Combobox,
-    name: "moveNoteOpen",
+    name: "open",
     render: (properties) => (
         <Combobox {...properties}>
             <ComboboxInput aria-label="Notebook" placeholder="Move to notebook" />
@@ -72,9 +72,9 @@ export const comboboxTagNote = defineScenario({
 });
 
 /** A combobox that searches people while their matches load. */
-export const comboboxFindPersonLoading = defineScenario({
+export const comboboxLoading = defineScenario({
     of: Combobox,
-    name: "findPersonLoading",
+    name: "loading",
     render: (properties) => (
         <Combobox {...properties}>
             <ComboboxInput aria-label="Person" placeholder="Find a person" />
@@ -94,9 +94,9 @@ export const comboboxFindPersonLoading = defineScenario({
 });
 
 /** The notebook combobox marked invalid. */
-export const comboboxMoveNoteInvalid = defineScenario({
+export const comboboxInvalid = defineScenario({
     of: Combobox,
-    name: "moveNoteInvalid",
+    name: "invalid",
     render: () => (
         <Combobox>
             <ComboboxInput
@@ -113,9 +113,9 @@ export const comboboxMoveNoteInvalid = defineScenario({
 });
 
 /** The notebook combobox unavailable. */
-export const comboboxMoveNoteDisabled = defineScenario({
+export const comboboxDisabled = defineScenario({
     of: Combobox,
-    name: "moveNoteDisabled",
+    name: "disabled",
     render: () => (
         <Combobox>
             <ComboboxInput aria-label="Notebook" placeholder="Move to notebook" disabled />

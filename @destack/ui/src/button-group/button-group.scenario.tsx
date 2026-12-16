@@ -26,9 +26,9 @@ export const buttonGroupSplitSave = defineScenario({
 });
 
 /** The split save button stacked. */
-export const buttonGroupSplitSaveVertical = defineScenario({
+export const buttonGroupVertical = defineScenario({
     of: ButtonGroup,
-    name: "splitSaveVertical",
+    name: "vertical",
     render: (properties) => (
         <ButtonGroup {...properties}>
             <Button>Save</Button>

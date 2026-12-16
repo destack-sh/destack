@@ -246,9 +246,9 @@ export const boardLaunch = defineScenario({
 });
 
 /** A launch plan whose cards stay where they are. */
-export const boardLaunchFixedCards = defineScenario({
+export const boardStatic = defineScenario({
     of: Board,
-    name: "launchFixedCards",
+    name: "static",
     render: () => <LaunchBoard label="Launch" isFixed />,
 });
 

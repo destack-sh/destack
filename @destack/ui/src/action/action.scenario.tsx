@@ -137,9 +137,9 @@ function TaskProperties(): JSX.Element {
 }
 
 /** A task's status and person, each shown on the button that picks another. */
-export const actionSelectTask = defineScenario({
+export const actionSelectStatusAndPerson = defineScenario({
     of: ActionSelect,
-    name: "select",
+    name: "statusAndPerson",
     render: () => <TaskProperties />,
 });
 

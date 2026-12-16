@@ -142,9 +142,9 @@ export const commandControlledHighlight = defineScenario({
 });
 
 /** The note and settings commands whose search finds none, showing the empty note. */
-export const commandNoteCommandsNoResults = defineScenario({
+export const commandNoResults = defineScenario({
     of: Command,
-    name: "noteCommandsNoResults",
+    name: "noResults",
     render: (properties) => (
         <Command {...properties}>
             <CommandInput placeholder="Type a command" defaultValue="export" />
@@ -168,9 +168,9 @@ export const commandNoteCommandsNoResults = defineScenario({
 });
 
 /** A command list whose owner loads the matching commands, showing their loading. */
-export const commandPeopleLoading = defineScenario({
+export const commandLoading = defineScenario({
     of: Command,
-    name: "peopleLoading",
+    name: "loading",
     render: (properties) => (
         <Command {...properties}>
             <CommandInput placeholder="Find a person" defaultValue="ada" />
@@ -190,9 +190,9 @@ export const commandPeopleLoading = defineScenario({
 });
 
 /** The command palette open over the page, its first command highlighted. */
-export const commandDialogNoteActionsOpen = defineScenario({
+export const commandDialogOpen = defineScenario({
     of: CommandDialog,
-    name: "noteActionsOpen",
+    name: "open",
     render: (properties) => (
         <CommandDialog {...properties}>
             <CommandInput placeholder="Type a command" />
@@ -651,10 +651,10 @@ export const commandOpenAndLeavePage = defineScenario({
 const detail = { css: "[data-slot=command-detail] h3" };
 
 /** Show the highlighted entry's detail beside the search's entries as the highlight moves. */
-export const commandDetailFollowsHighlight = defineScenario({
+export const commandShowHighlightDetail = defineScenario({
     of: Command,
     interaction: viewInteraction,
-    name: "detailFollowsHighlight",
+    name: "showHighlightDetail",
     from: commandSearchDetail,
     parameters: {},
     when: [

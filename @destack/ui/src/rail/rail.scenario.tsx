@@ -43,9 +43,9 @@ export const railApps = defineScenario({
 });
 
 /** A space's rail: its apps, Home counting what needs the person, and settings at its foot. */
-export const railCounted = defineScenario({
+export const railCounts = defineScenario({
     of: Rail,
-    name: "counted",
+    name: "counts",
     render: () => (
         <Rail aria-label="Apps">
             <RailContent>

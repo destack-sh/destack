@@ -35,9 +35,9 @@ export const datePickerDueDay = defineScenario({
 });
 
 /** A date picker that filters notes by a span. */
-export const datePickerEditedSpan = defineScenario({
+export const datePickerSpan = defineScenario({
     of: DatePicker,
-    name: "editedSpan",
+    name: "span",
     render: () => (
         <DatePicker
             today={EXAMPLE_TODAY}
@@ -89,9 +89,9 @@ export const datePickerDaysOff = defineScenario({
 });
 
 /** The due day picker with its calendar open below its fields. */
-export const datePickerDueDayOpen = defineScenario({
+export const datePickerOpen = defineScenario({
     of: DatePicker,
-    name: "dueDayOpen",
+    name: "open",
     render: () => (
         <DatePicker
             today={EXAMPLE_TODAY}
@@ -103,9 +103,9 @@ export const datePickerDueDayOpen = defineScenario({
 });
 
 /** A due day in a field that reports the day is missing. */
-export const datePickerDueDayInvalid = defineScenario({
+export const datePickerInvalid = defineScenario({
     of: DatePicker,
-    name: "dueDayInvalid",
+    name: "invalid",
     render: () => (
         <Field invalid>
             <FieldLabel>Due date</FieldLabel>
@@ -116,9 +116,9 @@ export const datePickerDueDayInvalid = defineScenario({
 });
 
 /** A due day in a field that takes no input while its form saves. */
-export const datePickerDueDayDisabled = defineScenario({
+export const datePickerDisabled = defineScenario({
     of: DatePicker,
-    name: "dueDayDisabled",
+    name: "disabled",
     render: () => (
         <Field disabled>
             <FieldLabel>Due date</FieldLabel>

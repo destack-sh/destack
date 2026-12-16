@@ -4,9 +4,9 @@ import { Stack } from "../stack/index.ts";
 import { BoundaryFailure } from "./boundary.tsx";
 
 /** A region the space refuses beside one that draws. */
-export const boundaryRefused = defineScenario({
+export const boundaryRefusal = defineScenario({
     of: BoundaryFailure,
-    name: "refused",
+    name: "refusal",
     render: () => (
         <Stack space="2">
             <BoundaryFailure failure={Failure.http("FORBIDDEN", "refused")} retry={() => {}} />

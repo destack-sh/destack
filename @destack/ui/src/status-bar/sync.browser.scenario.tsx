@@ -21,10 +21,10 @@ const styles = style.create({
 });
 
 /** A rename made offline, applied on the device and waiting for the space's home. */
-export const syncOffline = defineScenario({
+export const syncEditOffline = defineScenario({
     of: wiki,
     interaction: viewInteraction,
-    name: "offline",
+    name: "editOffline",
     parameters: {},
     render: () => <Notes />,
     when: [
@@ -39,22 +39,22 @@ export const syncOffline = defineScenario({
 });
 
 /** A rename made offline of a note deleted meanwhile, refused once the device is back. */
-export const syncRefused = defineScenario({
+export const syncRefuseRename = defineScenario({
     of: wiki,
     interaction: viewInteraction,
-    name: "refused",
-    from: syncOffline,
+    name: "refuseRename",
+    from: syncEditOffline,
     parameters: {},
     when: [{ call: "note.delete", as: "owner", input: { id: "$deploys" } }, { rejoin: "device" }],
     then: [{ count: { text: "1 failed" }, is: 1 }],
 });
 
 /** Dismiss a refused change from the sync status's panel. */
-export const syncDismissed = defineScenario({
+export const syncDismissRefusal = defineScenario({
     of: wiki,
     interaction: viewInteraction,
-    name: "dismissed",
-    from: syncRefused,
+    name: "dismissRefusal",
+    from: syncRefuseRename,
     parameters: {},
     when: [{ click: { text: "1 failed" } }, { click: { text: "Could not edit note" } }],
     then: [

@@ -51,9 +51,9 @@ export const menubarEditorMenus = defineScenario({
 });
 
 /** The editor's File menu open below its trigger. */
-export const menubarEditorMenusOpen = defineScenario({
+export const menubarOpen = defineScenario({
     of: Menubar,
-    name: "editorMenusOpen",
+    name: "open",
     render: (properties) => (
         <Menubar {...properties}>
             <MenubarMenu defaultOpen>

@@ -98,10 +98,10 @@ const REVOKE_TEAM = {
 } as const;
 
 /** Join the members on their devices to the installed apps. */
-export const joined = defineScenario({
+export const members = defineScenario({
     of: Feed,
     interaction: machineInteraction,
-    name: "joined",
+    name: "members",
 
     from: home,
     parameters: PARAMETERS,
@@ -114,7 +114,7 @@ export const createTeam = defineScenario({
     interaction: machineInteraction,
     name: "createTeam",
 
-    from: joined,
+    from: members,
     parameters: PARAMETERS,
     when: [{ operation: "team.create", ...CREATE_TEAM }],
 });
@@ -122,10 +122,10 @@ export const createTeam = defineScenario({
 // NOTE #Robustness: chain only through prefixes whose operations repeat by no structural parameter,
 //  as a test sets each parameter its operations repeat by to one, and so does the prefix's image
 /** Share a team's issues with every member. */
-export const issued = defineScenario({
+export const issues = defineScenario({
     of: Feed,
     interaction: machineInteraction,
-    name: "issued",
+    name: "issues",
 
     from: createTeam,
     parameters: PARAMETERS,
@@ -160,7 +160,7 @@ export const createComment = defineScenario({
     interaction: machineInteraction,
     name: "createComment",
 
-    from: issued,
+    from: issues,
     parameters: PARAMETERS,
     when: [{ operation: "comment.create", ...CREATE_COMMENTS }],
 });
@@ -171,7 +171,7 @@ export const updateIssue = defineScenario({
     interaction: machineInteraction,
     name: "updateIssue",
 
-    from: issued,
+    from: issues,
     parameters: PARAMETERS,
     when: [{ operation: "issue.update", ...UPDATE_ISSUES }],
 });
@@ -182,7 +182,7 @@ export const listIssues = defineScenario({
     interaction: machineInteraction,
     name: "listIssues",
 
-    from: issued,
+    from: issues,
     parameters: PARAMETERS,
     when: [{ operation: "issue.list", ...LIST_ISSUES }],
 });
@@ -193,7 +193,7 @@ export const revokeTeam = defineScenario({
     interaction: machineInteraction,
     name: "revokeTeam",
 
-    from: issued,
+    from: issues,
     parameters: PARAMETERS,
     when: [
         CREATE_COMMENTS,
@@ -215,7 +215,7 @@ export const sendMessageBurst = defineScenario({
     interaction: machineInteraction,
     name: "sendMessageBurst",
 
-    from: joined,
+    from: members,
     parameters: { members: 2, devices: 2, burst: 10, bursts: 3 },
     when: [
         { call: "channel.create", as: "owner", input: { name: "general" }, bind: "channel" },
@@ -253,7 +253,7 @@ export const typePage = defineScenario({
     interaction: machineInteraction,
     name: "typePage",
 
-    from: joined,
+    from: members,
     parameters: { members: 2, devices: 2, typists: 2, keys: 10 },
     when: [
         { call: "workspace.create", as: "owner", input: { name: "Docs" }, bind: "workspace" },
@@ -324,7 +324,7 @@ export const dragShape = defineScenario({
     interaction: machineInteraction,
     name: "dragShape",
 
-    from: joined,
+    from: members,
     parameters: SHAPE_PARAMETERS,
     when: [...SHAPE_SHARED, { operation: "shape.drag", ...DRAG_SHAPE }],
     then: SHAPE_CHECKS,

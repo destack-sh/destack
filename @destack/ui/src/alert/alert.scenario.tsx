@@ -5,9 +5,9 @@ import { Button } from "../button/index.ts";
 import { Alert, AlertAction, AlertClose, AlertDescription, AlertTitle } from "./alert.tsx";
 
 /** A failed sync with what to do about it. */
-export const alertFailedSync = defineScenario({
+export const alertSyncFailure = defineScenario({
     of: Alert,
-    name: "failedSync",
+    name: "syncFailure",
     render: (properties) => (
         <Alert {...properties}>
             <Icon icon="circle-exclamation-point" />

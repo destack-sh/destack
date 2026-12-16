@@ -41,9 +41,9 @@ function Products(): JSX.Element {
 }
 
 /** A site's main navigation with a products panel, on its pricing page. */
-export const navigationMenuSiteNavigation = defineScenario({
+export const navigationMenuSite = defineScenario({
     of: NavigationMenu,
-    name: "siteNavigation",
+    name: "site",
     render: (properties) => (
         <NavigationMenu {...properties}>
             <NavigationMenuList>
@@ -107,9 +107,9 @@ export const navigationMenuTwoPanels = defineScenario({
 });
 
 /** The site's main navigation with its products panel open. */
-export const navigationMenuProductsOpen = defineScenario({
+export const navigationMenuOpen = defineScenario({
     of: NavigationMenu,
-    name: "productsOpen",
+    name: "open",
     render: (properties) => (
         <NavigationMenu {...properties}>
             <NavigationMenuList>
@@ -161,7 +161,7 @@ export const navigationMenuClosePanelOnEscape = defineScenario({
     of: NavigationMenu,
     interaction: viewInteraction,
     name: "closePanelOnEscape",
-    from: navigationMenuSiteNavigation,
+    from: navigationMenuSite,
     parameters: {},
     when: [
         {
@@ -199,7 +199,7 @@ export const navigationMenuMoveBetweenEntries = defineScenario({
     of: NavigationMenu,
     interaction: viewInteraction,
     name: "moveBetweenEntries",
-    from: navigationMenuSiteNavigation,
+    from: navigationMenuSite,
     parameters: {},
     when: [
         {

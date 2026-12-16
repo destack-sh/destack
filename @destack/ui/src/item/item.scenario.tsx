@@ -51,9 +51,9 @@ export const itemRecentNotes = defineScenario({
 });
 
 /** Recent notes as outlined items. */
-export const itemRecentNotesOutlined = defineScenario({
+export const itemOutline = defineScenario({
     of: Item,
-    name: "recentNotesOutlined",
+    name: "outline",
     render: (properties) => (
         <ItemGroup aria-label="Recent notes" xstyle={styles.apart}>
             <Item {...properties}>

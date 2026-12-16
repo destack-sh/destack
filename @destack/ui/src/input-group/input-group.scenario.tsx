@@ -32,9 +32,9 @@ export const inputGroupNoteSearch = defineScenario({
 });
 
 /** The note search marked invalid. */
-export const inputGroupNoteSearchInvalid = defineScenario({
+export const inputGroupInvalid = defineScenario({
     of: InputGroup,
-    name: "noteSearchInvalid",
+    name: "invalid",
     render: () => (
         <InputGroup>
             <InputGroupInput

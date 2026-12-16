@@ -33,9 +33,9 @@ export const switcherPlans = defineScenario({
 });
 
 /** The plans stacked below a wider threshold. */
-export const switcherPlansStacked = defineScenario({
+export const switcherStacked = defineScenario({
     of: Switcher,
-    name: "plansStacked",
+    name: "stacked",
     render: (properties) => (
         <Switcher {...properties}>
             {[

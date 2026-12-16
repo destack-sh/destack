@@ -13,7 +13,7 @@ import {
     TreeItemToggle,
 } from "./index.ts";
 import { render, stubPopovers, wait } from "@destack/view/test";
-import { treeWorkExpanded } from "./tree.scenario.tsx";
+import { treeExpanded } from "./tree.scenario.tsx";
 
 /** Render the selected Porto under Portugal under Trips, reading the items with the tab stop. */
 function drawTabStops(isTripsExpanded: boolean, isPortugalExpanded: boolean): (string | null)[] {
@@ -44,7 +44,7 @@ function drawTabStops(isTripsExpanded: boolean, isPortugalExpanded: boolean): (s
 }
 
 test("expose tree state", () => {
-    const { container } = render(treeWorkExpanded);
+    const { container } = render(treeExpanded);
     const items = [...container.querySelectorAll("[role=treeitem]")].map((item) =>
         [
             item.getAttribute("data-value"),

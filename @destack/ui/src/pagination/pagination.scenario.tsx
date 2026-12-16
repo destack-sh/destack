@@ -51,9 +51,9 @@ export const paginationSearchPages = defineScenario({
 });
 
 /** The first page of a search, with no way back. */
-export const paginationFirstPageDisabled = defineScenario({
+export const paginationFirstPage = defineScenario({
     of: Pagination,
-    name: "firstPageDisabled",
+    name: "firstPage",
     render: () => (
         <Pagination>
             <PaginationRange count={20} defaultPage={1} href={(page) => `?page=${page}`} />

@@ -155,9 +155,9 @@ function Streamed(): JSX.Element {
 }
 
 /** An answer as an agent streams it, with finished blocks unchanged. */
-export const textStreamed = defineScenario({
+export const textStreaming = defineScenario({
     of: Text,
-    name: "streamed",
+    name: "streaming",
     render: () => <Streamed />,
 });
 

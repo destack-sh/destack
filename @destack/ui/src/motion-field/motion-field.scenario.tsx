@@ -63,9 +63,9 @@ const CARD: Motion = {
 };
 
 /** A card's motion: its stage, transition, hover, entry, exit and a scroll-driven fade. */
-export const motionField = defineScenario({
+export const motionCard = defineScenario({
     of: MotionField,
-    name: "field",
+    name: "card",
     render: (properties) => {
         const [motion, setMotion] = createSignal<Motion>(CARD);
 
@@ -81,9 +81,9 @@ export const motionField = defineScenario({
 });
 
 /** The keyframes of an opacity track along its time, the middle one selected. */
-export const motionKeyframeTrack = defineScenario({
+export const motionOpacity = defineScenario({
     of: KeyframeTrack,
-    name: "keyframeTrack",
+    name: "opacity",
     render: () => {
         const [offsets, setOffsets] = createSignal<readonly number[]>([0, 0.4, 1]);
         const [selected, setSelected] = createSignal(1);

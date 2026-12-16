@@ -60,9 +60,9 @@ export const resizablePanelGroupNotebookSplit = defineScenario({
 });
 
 /** A notebook list collapsed beside the open note. */
-export const resizablePanelGroupNotebookCollapsed = defineScenario({
+export const resizablePanelGroupCollapsed = defineScenario({
     of: ResizablePanelGroup,
-    name: "notebookCollapsed",
+    name: "collapsed",
     layout: "padded",
     render: (properties) => (
         <ResizablePanelGroup {...properties} xstyle={styles.split}>
@@ -207,7 +207,7 @@ export const resizablePanelGroupCollapseWithEnter = defineScenario({
     of: ResizablePanelGroup,
     interaction: viewInteraction,
     name: "collapseWithEnter",
-    from: resizablePanelGroupNotebookCollapsed,
+    from: resizablePanelGroupCollapsed,
     parameters: {},
     when: [
         {

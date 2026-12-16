@@ -218,10 +218,10 @@ export const valueFieldStructure = defineScenario({
 });
 
 /** Turn a shape's box into an arrow, which asks for its end. */
-export const valueFieldStructureKind = defineScenario({
+export const valueFieldChangeStructureKind = defineScenario({
     of: ValueInput,
     interaction: viewInteraction,
-    name: "structureKind",
+    name: "changeStructureKind",
     from: valueFieldStructure,
     parameters: {},
     when: [{ click: { role: "radio", name: "Arrow" } }],

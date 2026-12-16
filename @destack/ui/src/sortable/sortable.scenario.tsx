@@ -74,9 +74,9 @@ export const sortableChecklist = defineScenario({
 });
 
 /** A checklist whose steps stay in their order. */
-export const sortableChecklistFixed = defineScenario({
+export const sortableStatic = defineScenario({
     of: Sortable,
-    name: "checklistFixed",
+    name: "static",
     render: () => {
         const [steps, setSteps] = createSignal(["Pack", "Check in", "Board"]);
 

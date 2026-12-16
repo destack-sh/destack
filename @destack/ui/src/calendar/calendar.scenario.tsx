@@ -95,10 +95,10 @@ export const calendarBirthday = defineScenario({
 });
 
 /** Move a calendar's focused day with the keys in Austria. */
-export const calendarMoveFocusedDay = defineScenario({
+export const calendarMoveFocus = defineScenario({
     of: Calendar,
     interaction: viewInteraction,
-    name: "moveFocusedDay",
+    name: "moveFocus",
     from: calendarLateOctober,
     globals: { locale: "de-AT" },
     parameters: {},

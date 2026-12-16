@@ -40,9 +40,9 @@ export const colorSwatchPickerLabelColor = defineScenario({
 });
 
 /** A project's color before one is chosen. */
-export const colorSwatchPickerProjectColorUnset = defineScenario({
+export const colorSwatchPickerEmpty = defineScenario({
     of: ColorSwatchPicker,
-    name: "projectColorUnset",
+    name: "empty",
     render: (properties) => <ColorSwatchPicker {...properties} />,
     when: [
         {

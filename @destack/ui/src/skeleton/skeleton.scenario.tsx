@@ -15,9 +15,9 @@ const styles = style.create({
 });
 
 /** A list row's avatar and title while the row loads. */
-export const skeletonLoadingRow = defineScenario({
+export const skeletonRow = defineScenario({
     of: Skeleton,
-    name: "loadingRow",
+    name: "row",
     render: () => (
         <div aria-busy="true" {...style.attrs(styles.row)}>
             <Skeleton xstyle={styles.avatar} />
@@ -27,9 +27,9 @@ export const skeletonLoadingRow = defineScenario({
 });
 
 /** A card's title and three lines of text while the card loads. */
-export const skeletonLoadingCard = defineScenario({
+export const skeletonCard = defineScenario({
     of: Skeleton,
-    name: "loadingCard",
+    name: "card",
     render: () => (
         <div aria-busy="true" {...style.attrs(styles.card)}>
             <Skeleton xstyle={styles.heading} />

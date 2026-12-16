@@ -181,9 +181,9 @@ export const eventCalendarLaunch = defineScenario({
 });
 
 /** A team's launch month, each day with its events. */
-export const eventCalendarLaunchMonth = defineScenario({
+export const eventCalendarMonth = defineScenario({
     of: EventCalendar,
-    name: "launchMonth",
+    name: "month",
     layout: "padded",
     render: (properties) => <LaunchCalendar {...properties} view="month" />,
     when: [
@@ -388,7 +388,7 @@ export const eventCalendarMoveDaysWithKeys = defineScenario({
     of: EventCalendar,
     interaction: viewInteraction,
     name: "moveDaysWithKeys",
-    from: eventCalendarLaunchMonth,
+    from: eventCalendarMonth,
     parameters: {},
     when: [
         {

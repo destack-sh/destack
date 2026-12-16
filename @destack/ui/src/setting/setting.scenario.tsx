@@ -42,10 +42,10 @@ export const settingControlDefault = defineScenario({
 });
 
 /** Turn a person's motion setting off. */
-export const settingControlOff = defineScenario({
+export const settingControlTurnOff = defineScenario({
     of: SettingControl,
     interaction: viewInteraction,
-    name: "off",
+    name: "turnOff",
     from: settingControlDefault,
     parameters: {},
     when: [

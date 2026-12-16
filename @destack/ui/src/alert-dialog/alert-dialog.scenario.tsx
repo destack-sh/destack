@@ -52,9 +52,9 @@ export const alertDialogDeleteNotebook = defineScenario({
 });
 
 /** The confirmation to delete a notebook open over the page. */
-export const alertDialogDeleteNotebookOpen = defineScenario({
+export const alertDialogOpen = defineScenario({
     of: AlertDialog,
-    name: "deleteNotebookOpen",
+    name: "open",
     render: (properties) => (
         <AlertDialog {...properties}>
             <AlertDialogTrigger

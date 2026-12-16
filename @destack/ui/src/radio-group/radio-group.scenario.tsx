@@ -46,9 +46,9 @@ export const radioGroupItemDefault = defineScenario({
 });
 
 /** The density choices composed from each radio and its indicator. */
-export const radioGroupListDensityComposed = defineScenario({
+export const radioGroupParts = defineScenario({
     of: RadioGroup,
-    name: "listDensityComposed",
+    name: "parts",
     render: (properties) => (
         <RadioGroup {...properties}>
             <Label>

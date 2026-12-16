@@ -33,9 +33,9 @@ export const gridApps = defineScenario({
 });
 
 /** A space's apps in wider columns. */
-export const gridAppsWide = defineScenario({
+export const gridWide = defineScenario({
     of: Grid,
-    name: "appsWide",
+    name: "wide",
     render: (properties) => (
         <Grid {...properties}>
             {[

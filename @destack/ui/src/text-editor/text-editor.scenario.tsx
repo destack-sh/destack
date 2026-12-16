@@ -697,10 +697,10 @@ export const textEditorMention = defineScenario({
 });
 
 /** Show each empty line's placeholder: the text's, then a heading's title. */
-export const textEditorPlaceholders = defineScenario({
+export const textEditorShowPlaceholders = defineScenario({
     of: TextEditor,
     interaction: viewInteraction,
-    name: "placeholders",
+    name: "showPlaceholders",
     from: textEditorEmpty,
     parameters: {},
     when: [

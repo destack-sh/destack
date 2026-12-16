@@ -64,10 +64,10 @@ export const follow = defineScenario({
 });
 
 /** Predict, confirm and follow notebooks through a disk-backed WASM SQLite client replica. */
-export const wasm = defineScenario({
+export const predictInWasm = defineScenario({
     of: DeviceReplica,
     interaction: clientInteraction,
-    name: "wasm",
+    name: "predictInWasm",
     from: notesExample,
     globals: { storage: "wasm" },
     parameters: { calls: 10, warmup: 5 },

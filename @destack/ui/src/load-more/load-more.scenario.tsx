@@ -79,9 +79,9 @@ export const loadMoreNotes = defineScenario({
 });
 
 /** A list of notes while its next page loads. */
-export const loadMoreNotesLoading = defineScenario({
+export const loadMoreLoading = defineScenario({
     of: LoadMore,
-    name: "notesLoading",
+    name: "loading",
     render: (properties) => (
         <div tabindex="0" {...style.attrs(text.sm, styles.list)}>
             <div role="list" aria-label="Notes">

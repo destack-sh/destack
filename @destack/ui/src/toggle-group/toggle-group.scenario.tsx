@@ -25,9 +25,9 @@ export const toggleGroupParagraphAlignment = defineScenario({
 });
 
 /** The alignment of a paragraph with none chosen yet and right alignment unavailable. */
-export const toggleGroupUnaligned = defineScenario({
+export const toggleGroupNone = defineScenario({
     of: ToggleGroup,
-    name: "unaligned",
+    name: "none",
     render: (properties) => (
         <ToggleGroup {...properties}>
             <ToggleGroupItem value="left">Left</ToggleGroupItem>
@@ -74,7 +74,7 @@ export const toggleGroupMoveWithArrowKeys = defineScenario({
     of: ToggleGroup,
     interaction: viewInteraction,
     name: "moveWithArrowKeys",
-    from: toggleGroupUnaligned,
+    from: toggleGroupNone,
     parameters: {},
     when: [
         {

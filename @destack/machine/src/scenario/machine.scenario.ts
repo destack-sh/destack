@@ -1,7 +1,7 @@
 import { defineScenario } from "@destack/scenario";
 import { Machine } from "../machine/machine.ts";
 import { machineInteraction } from "./interaction.ts";
-import { issued } from "./feed.scenario.ts";
+import { issues } from "./feed.scenario.ts";
 import { home } from "./home.ts";
 
 /** Wake a home holding a team's issues after a night. */
@@ -10,7 +10,7 @@ export const resume = defineScenario({
     interaction: machineInteraction,
     name: "resume",
 
-    from: issued,
+    from: issues,
     parameters: { writes: 10, night: 28_800_000 },
     when: [{ jump: "{night}", operation: "machine.wake", times: 1 }],
     then: [{ count: "issue", is: "{writes}" }],

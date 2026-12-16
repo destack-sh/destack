@@ -18,9 +18,9 @@ export const textareaComment = defineScenario({
 });
 
 /** The comment box marked invalid. */
-export const textareaCommentInvalid = defineScenario({
+export const textareaInvalid = defineScenario({
     of: Textarea,
-    name: "commentInvalid",
+    name: "invalid",
     render: (properties) => <Textarea {...properties} />,
     when: [
         {

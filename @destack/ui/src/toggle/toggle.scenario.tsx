@@ -24,9 +24,9 @@ export const toggleBold = defineScenario({
 });
 
 /** The bold toggle turned on. */
-export const toggleBoldPressed = defineScenario({
+export const togglePressed = defineScenario({
     of: Toggle,
-    name: "boldPressed",
+    name: "pressed",
     render: (properties) => (
         <Toggle {...properties}>
             <Icon icon="letter-b" />

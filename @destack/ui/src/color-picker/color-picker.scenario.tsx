@@ -78,9 +78,9 @@ export const colorPickerLabel = defineScenario({
 });
 
 /** A color as people see it, by its lightness, chroma and hue. */
-export const colorPickerPerceived = defineScenario({
+export const colorPickerOklch = defineScenario({
     of: ColorPicker,
-    name: "perceived",
+    name: "oklch",
     render: (properties) => (
         <ColorPicker defaultValue="oklch(69% 0.19 45)" format="oklch" {...properties}>
             <ColorArea colorSpace="oklch" />

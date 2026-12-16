@@ -28,9 +28,9 @@ export const accordionHelpQuestions = defineScenario({
 });
 
 /** A help page's questions with every answer open. */
-export const accordionHelpQuestionsExpanded = defineScenario({
+export const accordionExpanded = defineScenario({
     of: Accordion,
-    name: "helpQuestionsExpanded",
+    name: "expanded",
     render: (properties) => (
         <Accordion
             multiple

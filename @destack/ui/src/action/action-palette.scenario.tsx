@@ -59,10 +59,10 @@ export const actionPaletteRunByKey = defineScenario({
 });
 
 /** Run an action through the palette, as a browser opens it and types. */
-export const actionPaletteRunInPalette = defineScenario({
+export const actionPaletteOpenAndType = defineScenario({
     of: ActionPalette,
     interaction: viewInteraction,
-    name: "runInPalette",
+    name: "openAndType",
     from: actionPaletteBumper,
     globals: { action: "palette" },
     parameters: {},

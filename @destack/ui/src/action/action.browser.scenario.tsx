@@ -36,10 +36,10 @@ export const actionDuplicate = defineScenario({
 });
 
 /** Save a note as a template, then make it the default. */
-export const actionDefaultTemplate = defineScenario({
+export const actionCreateFromDefaultTemplate = defineScenario({
     of: wiki,
     interaction: viewInteraction,
-    name: "defaultTemplate",
+    name: "createFromDefaultTemplate",
     from: actionNotes,
     parameters: {},
     when: [
@@ -66,7 +66,7 @@ export const actionCreateFromTemplate = defineScenario({
     of: wiki,
     interaction: viewInteraction,
     name: "createFromTemplate",
-    from: actionDefaultTemplate,
+    from: actionCreateFromDefaultTemplate,
     parameters: {},
     when: [
         {

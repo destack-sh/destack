@@ -23,18 +23,18 @@ export const dateFieldBirthday = defineScenario({
 });
 
 /** A date field with the day a note was archived. */
-export const dateFieldArchived = defineScenario({
+export const dateFieldArchiveDate = defineScenario({
     of: DateField,
-    name: "archived",
+    name: "archiveDate",
     render: (properties) => (
         <DateField aria-label="Archived" defaultValue={"2026-10-07"} {...properties} />
     ),
 });
 
 /** The archive date marked invalid. */
-export const dateFieldArchivedInvalid = defineScenario({
+export const dateFieldInvalid = defineScenario({
     of: DateField,
-    name: "archivedInvalid",
+    name: "invalid",
     render: (properties) => (
         <DateField
             aria-label="Archived"
@@ -118,7 +118,7 @@ export const dateFieldStepSegments = defineScenario({
     of: DateField,
     interaction: viewInteraction,
     name: "stepSegments",
-    from: dateFieldArchived,
+    from: dateFieldArchiveDate,
     globals: { locale: "en-US" },
     parameters: {},
     when: [
