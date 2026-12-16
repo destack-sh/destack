@@ -1141,6 +1141,12 @@
             "locations": ["src/filter/comparison.ts"],
             "translation": "coincide con"
         },
+        "3lwfb9i73czha": {
+            "source": "Mentioned in",
+            "context": "option",
+            "locations": ["src/client/disclosure.ts"],
+            "translation": "Mencionado en"
+        },
         "3na3l9dda1ykk": {
             "source": "Matches",
             "context": "label",

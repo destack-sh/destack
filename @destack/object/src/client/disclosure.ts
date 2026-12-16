@@ -1,7 +1,8 @@
 import { type JsonObject, schema } from "@destack/schema";
 import { ObjectReference } from "@destack/sync";
 import type { ObjectType } from "../object/object.ts";
-import { LinkKind } from "../link/kind.ts";
+import { type Message, t } from "@destack/locale";
+import { LinkKind, linkKinds } from "../link/kind.ts";
 
 /** The most backlinks one answer gives, a page of chips: about 200 rows of under 1 KB each. */
 export const BACKLINK_LIMIT = 200;
@@ -35,7 +36,7 @@ export const EncodedDisclosure = schema.object({
 export type EncodedDisclosure = schema.Infer<typeof EncodedDisclosure>;
 
 /** How a source refers to its target: a link of a kind, or a mention in a text field. */
-export const BacklinkVia = schema.discriminatedUnion("kind", [
+const BacklinkViaSchema = schema.discriminatedUnion("kind", [
     schema.object({
         /** A link from the source. */
         kind: schema.literal("link"),
@@ -50,7 +51,17 @@ export const BacklinkVia = schema.discriminatedUnion("kind", [
     }),
 ]);
 /** How a source refers to its target: a link of a kind, or a mention in a text field. */
-export type BacklinkVia = schema.Infer<typeof BacklinkVia>;
+export type BacklinkVia = schema.Infer<typeof BacklinkViaSchema>;
+
+/** How a source refers to its target, and how it reads from the target. */
+export const BacklinkVia = Object.assign(BacklinkViaSchema, {
+    /** Title a way of referring from the target's side, such as "Blocked by" or "Mentioned in". */
+    title(via: BacklinkVia): Message {
+        return via.kind === "link"
+            ? linkKinds[via.link].inverse
+            : t.context("option")`Mentioned in`;
+    },
+});
 
 /** An object that refers to another, through a link or a mention in its text. */
 export interface Backlink {

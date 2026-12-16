@@ -3,6 +3,7 @@ import { type TextBlockNode, type TextSpan, TextValue } from "../sequence/index.
 import { kindOfColor } from "./dialect.ts";
 import { MarkdownParser } from "./parser.ts";
 import { addressOf, Writer } from "./writer.ts";
+import type { Subject } from "@destack/sync";
 
 /** The first characters of block marks: headings, quotes, lists, rules, fences and math. */
 const MARKERS = /^[#>*+\-_`$\d]/u;
@@ -59,167 +60,186 @@ export const Markdown = {
         return isAlone ? { type: alone.type, value: alone.value, depth: 0 } : undefined;
     },
 
-    /** Write blocks as Markdown, what it has no writing for as its text. */
-    stringify(blocks: readonly TextBlock[]): string {
-        return linesOf(blocks).join("\n");
+    /** Write blocks as Markdown, mentions by a label, what it has no writing for as its text. */
+    stringify(
+        blocks: readonly TextBlock[],
+        label: (subject: Subject) => string = (subject) => subject.id,
+    ): string {
+        return new BlockWriter(label).lines(blocks).join("\n");
     },
 };
 
-/** Write blocks as lines, with an empty one between but for a list's items. */
-function linesOf(blocks: readonly TextBlock[]): string[] {
-    let number = 0;
+/** Write blocks as Markdown lines, each mention by its label. */
+class BlockWriter {
+    /** The label of a mentioned subject. */
+    readonly label: (subject: Subject) => string;
 
-    return blocks.flatMap((block, index) => {
-        // count on from the number a list starts at
-        const before = blocks[index - 1];
-        const isFollowing = before !== undefined && isItem(block) && isSameList(block, before);
-        const item = TextValue.list.safeParse(block.value).data;
-        const start = item?.style === "number" ? item.start : 1;
-        number = isFollowing ? number + 1 : start;
-
-        return [...(index === 0 || isFollowing ? [] : [""]), ...blockLines(block, number)];
-    });
-}
-
-/** Write a block as lines. */
-function blockLines(block: TextBlock, number: number): string[] {
-    const text = Writer.write(block.spans);
-
-    // write each type as Markdown does, and any other as a paragraph
-    switch (block.type) {
-        case "heading": {
-            const heading = TextValue.heading.safeParse(block.value).data;
-            const level = heading?.level ?? 1;
-
-            return heading?.isToggle === true
-                ? detailsLines(`<h${level}>${html(plainOf(block.spans))}</h${level}>`, block.blocks)
-                : [`${"#".repeat(level)} ${text.replace(/\n/gu, " ")}`];
-        }
-        case "toggle":
-            return detailsLines(html(plainOf(block.spans)), block.blocks);
-        case "callout": {
-            const color = TextValue.callout.safeParse(block.value).data?.color ?? null;
-
-            return quoteLines(
-                [`[!${kindOfColor(color)}]`, ...(text === "" ? [] : text.split("\n"))],
-                block.blocks,
-            );
-        }
-        case "mathBlock":
-            return [
-                "$$",
-                ...plainOf(block.spans)
-                    .split("\n")
-                    .filter((line) => line.trim() !== ""),
-                "$$",
-            ];
-        case "list": {
-            const isNumbered = TextValue.list.safeParse(block.value).data?.style === "number";
-
-            return itemLines(isNumbered ? `${number}. ` : "- ", text, block.blocks);
-        }
-        case "todo": {
-            const isChecked = TextValue.todo.safeParse(block.value).data?.isChecked === true;
-
-            return itemLines(`- [${isChecked ? "x" : " "}] `, text, block.blocks, 2);
-        }
-        case "quote":
-            return quoteLines(text === "" ? [] : text.split("\n"), block.blocks);
-        case "codeBlock": {
-            const code = plainOf(block.spans);
-            const longest = Math.max(
-                2,
-                ...Array.from(code.matchAll(/`+/gu), ([run]) => run.length),
-            );
-            const fence = "`".repeat(longest + 1);
-
-            return [
-                `${fence}${TextValue.codeBlock.safeParse(block.value).data?.language ?? ""}`,
-                ...code.split("\n"),
-                fence,
-            ];
-        }
-        case "divider":
-            return ["---"];
-        case "image": {
-            const image = TextValue.image.safeParse(block.value).data;
-
-            return [`![${image?.alternative ?? ""}](${addressOf(image?.source ?? "")})`];
-        }
-        case "table":
-            return tableLines(block);
-        default:
-            return [
-                ...text
-                    .split("\n")
-                    .map((line, index, lines) => line + (index < lines.length - 1 ? "\\" : "")),
-                ...(block.blocks.length === 0 ? [] : ["", ...linesOf(block.blocks)]),
-            ];
+    /** Write mentions by a label. */
+    constructor(label: (subject: Subject) => string) {
+        this.label = label;
     }
-}
 
-/** Write a quote's lines and blocks behind its marks. */
-function quoteLines(own: readonly string[], blocks: readonly TextBlock[]): string[] {
-    const inner = linesOf(blocks);
-    const gap = own.length > 0 && inner.length > 0 ? [""] : [];
+    /** Write blocks as lines, with an empty one between but for a list's items. */
+    lines(blocks: readonly TextBlock[]): string[] {
+        let number = 0;
 
-    return [...own, ...gap, ...inner].map((line) => (line === "" ? ">" : `> ${line}`));
-}
+        return blocks.flatMap((block, index) => {
+            // count on from the number a list starts at
+            const before = blocks[index - 1];
+            const isFollowing = before !== undefined && isItem(block) && isSameList(block, before);
+            const item = TextValue.list.safeParse(block.value).data;
+            const start = item?.style === "number" ? item.start : 1;
+            number = isFollowing ? number + 1 : start;
 
-/** Write a toggle as a details element. */
-function detailsLines(summary: string, blocks: readonly TextBlock[]): string[] {
-    const inner = blocks.length === 0 ? [] : ["", ...linesOf(blocks), ""];
+            return [...(index === 0 || isFollowing ? [] : [""]), ...this.#block(block, number)];
+        });
+    }
 
-    return ["<details>", `<summary>${summary}</summary>`, ...inner, "</details>"];
+    /** Write a block as lines. */
+    #block(block: TextBlock, number: number): string[] {
+        const text = Writer.write(block.spans, this.label);
+
+        // write each type as Markdown does, and any other as a paragraph
+        switch (block.type) {
+            case "heading": {
+                const heading = TextValue.heading.safeParse(block.value).data;
+                const level = heading?.level ?? 1;
+
+                return heading?.isToggle === true
+                    ? this.#details(
+                          `<h${level}>${html(plainOf(block.spans))}</h${level}>`,
+                          block.blocks,
+                      )
+                    : [`${"#".repeat(level)} ${text.replace(/\n/gu, " ")}`];
+            }
+            case "toggle":
+                return this.#details(html(plainOf(block.spans)), block.blocks);
+            case "callout": {
+                const color = TextValue.callout.safeParse(block.value).data?.color ?? null;
+
+                return this.#quote(
+                    [`[!${kindOfColor(color)}]`, ...(text === "" ? [] : text.split("\n"))],
+                    block.blocks,
+                );
+            }
+            case "mathBlock":
+                return [
+                    "$$",
+                    ...plainOf(block.spans)
+                        .split("\n")
+                        .filter((line) => line.trim() !== ""),
+                    "$$",
+                ];
+            case "list": {
+                const isNumbered = TextValue.list.safeParse(block.value).data?.style === "number";
+
+                return this.#item(isNumbered ? `${number}. ` : "- ", text, block.blocks);
+            }
+            case "todo": {
+                const isChecked = TextValue.todo.safeParse(block.value).data?.isChecked === true;
+
+                return this.#item(`- [${isChecked ? "x" : " "}] `, text, block.blocks, 2);
+            }
+            case "quote":
+                return this.#quote(text === "" ? [] : text.split("\n"), block.blocks);
+            case "codeBlock": {
+                const code = plainOf(block.spans);
+                const longest = Math.max(
+                    2,
+                    ...Array.from(code.matchAll(/`+/gu), ([run]) => run.length),
+                );
+                const fence = "`".repeat(longest + 1);
+
+                return [
+                    `${fence}${TextValue.codeBlock.safeParse(block.value).data?.language ?? ""}`,
+                    ...code.split("\n"),
+                    fence,
+                ];
+            }
+            case "divider":
+                return ["---"];
+            case "image": {
+                const image = TextValue.image.safeParse(block.value).data;
+
+                return [`![${image?.alternative ?? ""}](${addressOf(image?.source ?? "")})`];
+            }
+            case "table":
+                return this.#table(block);
+            default:
+                return [
+                    ...text
+                        .split("\n")
+                        .map((line, index, lines) => line + (index < lines.length - 1 ? "\\" : "")),
+                    ...(block.blocks.length === 0 ? [] : ["", ...this.lines(block.blocks)]),
+                ];
+        }
+    }
+
+    /** Write a quote's lines and blocks behind its marks. */
+    #quote(own: readonly string[], blocks: readonly TextBlock[]): string[] {
+        const inner = this.lines(blocks);
+        const gap = own.length > 0 && inner.length > 0 ? [""] : [];
+
+        return [...own, ...gap, ...inner].map((line) => (line === "" ? ">" : `> ${line}`));
+    }
+
+    /** Write a toggle as a details element. */
+    #details(summary: string, blocks: readonly TextBlock[]): string[] {
+        const inner = blocks.length === 0 ? [] : ["", ...this.lines(blocks), ""];
+
+        return ["<details>", `<summary>${summary}</summary>`, ...inner, "</details>"];
+    }
+
+    /** Write an item as lines, those after the first under its text. */
+    #item(
+        mark: string,
+        text: string,
+        blocks: readonly TextBlock[],
+        indent: number = mark.length,
+    ): string[] {
+        // write the blocks in it after an empty line, but a list right below
+        const isList = blocks[0] !== undefined && isItem(blocks[0]);
+        const inner = blocks.length === 0 ? [] : [...(isList ? [] : [""]), ...this.lines(blocks)];
+        const [first = "", ...rest] = text.split("\n");
+
+        return [
+            mark + first,
+            ...[...rest, ...inner].map((line) => (line === "" ? "" : " ".repeat(indent) + line)),
+        ];
+    }
+
+    /** Write a table as lines: the header row, the column alignments, then the rows. */
+    #table(table: TextBlock): string[] {
+        // write each row's cells in column order
+        const columns = TextValue.table.safeParse(table.value).data?.columns ?? [];
+        const rows = table.blocks.map(({ blocks }) => {
+            const cells = columns.map(({ id }) =>
+                blocks.find(
+                    (cell) => TextValue.tableCell.safeParse(cell.value).data?.column === id,
+                ),
+            );
+            const written = cells.map((cell) =>
+                Writer.write(cell?.spans ?? [], this.label)
+                    .replace(/\|/gu, "\\|")
+                    .replace(/\n/gu, "<br>"),
+            );
+
+            return `| ${written.join(" | ")} |`;
+        });
+
+        // write each column's alignment
+        const delimiters = columns.map(({ align }) =>
+            align === "center" ? ":-:" : align === "end" ? "--:" : "---",
+        );
+        const [header, ...body] = rows;
+
+        return header === undefined ? [] : [header, `| ${delimiters.join(" | ")} |`, ...body];
+    }
 }
 
 /** Escape text for HTML. */
 function html(text: string): string {
     return text.replace(/&/gu, "&amp;").replace(/</gu, "&lt;").replace(/>/gu, "&gt;");
-}
-
-/** Write an item as lines, those after the first under its text. */
-function itemLines(
-    mark: string,
-    text: string,
-    blocks: readonly TextBlock[],
-    indent: number = mark.length,
-): string[] {
-    // write the blocks in it after an empty line, but a list right below
-    const isList = blocks[0] !== undefined && isItem(blocks[0]);
-    const inner = blocks.length === 0 ? [] : [...(isList ? [] : [""]), ...linesOf(blocks)];
-    const [first = "", ...rest] = text.split("\n");
-
-    return [
-        mark + first,
-        ...[...rest, ...inner].map((line) => (line === "" ? "" : " ".repeat(indent) + line)),
-    ];
-}
-
-/** Write a table as lines: the header row, the column alignments, then the rows. */
-function tableLines(table: TextBlock): string[] {
-    // write each row's cells in column order
-    const columns = TextValue.table.safeParse(table.value).data?.columns ?? [];
-    const rows = table.blocks.map(({ blocks }) => {
-        const cells = columns.map(({ id }) =>
-            blocks.find((cell) => TextValue.tableCell.safeParse(cell.value).data?.column === id),
-        );
-        const written = cells.map((cell) =>
-            Writer.write(cell?.spans ?? [])
-                .replace(/\|/gu, "\\|")
-                .replace(/\n/gu, "<br>"),
-        );
-
-        return `| ${written.join(" | ")} |`;
-    });
-
-    // write each column's alignment
-    const delimiters = columns.map(({ align }) =>
-        align === "center" ? ":-:" : align === "end" ? "--:" : "---",
-    );
-    const [header, ...body] = rows;
-
-    return header === undefined ? [] : [header, `| ${delimiters.join(" | ")} |`, ...body];
 }
 
 /** Read the text of spans alone. */
