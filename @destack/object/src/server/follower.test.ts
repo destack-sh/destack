@@ -429,18 +429,28 @@ test("redecide on followed relationships", async () => {
     const viewers = { ...shelf.reference(spaceId, shelfId), relation: "member" };
     const granted = await relate("viewer", viewers);
     const joined = await relate("member", ada, shelf.reference(spaceId, shelfId));
+
+    // reach a person's scope row by its scope column, as their type maps onto the scope table
+    const bob = principal.user.reference(Scope.universe.id, "bob");
+    const { sequence } = await database.log.position();
+    await relate("follower", ada, bob);
+    const { changes } = await database.log.read({ tables: [accessRelationship], after: sequence });
+    const { rows: read } = await audience.invalidates(changes);
+    const reached = await read?.([database.log.at(await database.log.position())]);
     expect({
         shelved: shelved.outcomes,
         owner: owner.outcomes,
         granted: granted.outcomes,
         joined: joined.outcomes,
         reached: [granted.reached, joined.reached],
+        followed: reached?.get(Scope.table),
     }).toEqual({
         shelved: ["rows"],
         owner: ["none"],
         granted: ["rows"],
         joined: ["rows"],
         reached: [[{ OR: [{ id: { in: [albumId] } }] }], [{ OR: [{ id: { in: [albumId] } }] }]],
+        followed: { OR: [{ scope: { in: ["bob"] } }] },
     });
 });
 

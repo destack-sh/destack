@@ -560,7 +560,13 @@ export class Follower implements Audience {
 
                 return mapping === undefined
                     ? []
-                    : [{ table: mapping.table, id: Follower.#identifier(row, "scope") }];
+                    : [
+                          {
+                              table: mapping.table,
+                              column: mapping.id,
+                              id: Follower.#identifier(row, "scope"),
+                          },
+                      ];
             });
 
             return { objects, keys: [], scopes };
@@ -576,7 +582,9 @@ export class Follower implements Audience {
 
         return isMoved && moved !== null
             ? {
-                  objects: [{ table: change.table, id: Follower.#identifier(moved, "id") }],
+                  objects: [
+                      { table: change.table, column: "id", id: Follower.#identifier(moved, "id") },
+                  ],
                   keys: [],
                   scopes: [],
               }
@@ -605,7 +613,7 @@ export class Follower implements Audience {
     /** List a relationship's objects, their keys and scope objects, none for an unserved type. */
     #related(change: Change): Related | undefined {
         // collect each image's object
-        const objects: { readonly table: Table; readonly id: string }[] = [];
+        const objects: RowKey[] = [];
         const keys: string[] = [];
         const scopes: string[] = [];
         for (const row of [Change.before(change), Change.after(change)]) {
@@ -621,7 +629,7 @@ export class Follower implements Audience {
 
             // take the object and its key, and a scope object's id
             const id = Follower.#identifier(row, "objectId");
-            objects.push({ table: mapping.table, id });
+            objects.push({ table: mapping.table, column: mapping.id, id });
             keys.push(Follower.#identifier(row, "objectKey"));
             if (mapping.policy.definition.scope === true) {
                 scopes.push(id);
@@ -652,7 +660,7 @@ export class Follower implements Audience {
     /** Find the served objects granting some objects' sets, transitively, at some snapshots. */
     async #granting(snapshots: readonly Snapshot[], keys: readonly string[]): Promise<Related> {
         // walk the relationships whose subject is a found object's set until none is new
-        const objects: { readonly table: Table; readonly id: string }[] = [];
+        const objects: RowKey[] = [];
         const scopes: string[] = [];
         const found = new Set(keys);
         let frontier = [...found];
@@ -679,7 +687,7 @@ export class Follower implements Audience {
                 const mapping = this.#mapping(row);
                 const id = Follower.#identifier(row, "objectId");
                 if (mapping !== undefined) {
-                    objects.push({ table: mapping.table, id });
+                    objects.push({ table: mapping.table, column: mapping.id, id });
                 }
                 if (mapping?.policy.definition.scope === true) {
                     scopes.push(id);
@@ -732,7 +740,7 @@ export class Follower implements Audience {
     /** Read some objects' rows and every row reading its access through them, at some snapshots. */
     async #throughRows(
         snapshots: readonly Snapshot[],
-        objects: readonly { readonly table: Table; readonly id: string }[],
+        objects: readonly RowKey[],
     ): Promise<Map<Table, Condition>> {
         // list the durable tables' identifier columns a permission reads through
         const durable = new Set(this.#store.durable.map((object) => object.table));
@@ -749,7 +757,8 @@ export class Follower implements Audience {
                         ? [
                               {
                                   table: mapping.table,
-                                  column: field.column,
+                                  column: mapping.id,
+                                  reference: field.column,
                                   subjects: this.#subjectTables(mapping, relation),
                               },
                           ]
@@ -758,14 +767,17 @@ export class Follower implements Audience {
             });
 
         // walk the rows reading through the found ones until none is new
-        const found = new Map<Table, Set<string>>();
-        for (const { table, id } of objects) {
-            found.set(table, (found.get(table) ?? new Set()).add(id));
-        }
+        const found = new Map<Table, { readonly column: string; readonly ids: Set<string> }>();
+        const isFound = (object: RowKey) => found.get(object.table)?.ids.has(object.id) === true;
+        const add = ({ table, column, id }: RowKey) => {
+            const ids = found.get(table)?.ids ?? new Set();
+            found.set(table, { column, ids: ids.add(id) });
+        };
+        objects.forEach(add);
         let frontier = [...objects];
         while (frontier.length > 0) {
-            const next: { readonly table: Table; readonly id: string }[] = [];
-            for (const { table, column, subjects } of followed) {
+            const next: RowKey[] = [];
+            for (const { table, column, reference, subjects } of followed) {
                 // read only the columns that may refer to a found object's type
                 const referred = frontier.filter(
                     (object) => subjects === undefined || subjects.has(object.table),
@@ -775,20 +787,22 @@ export class Follower implements Audience {
                 }
                 const tuples = referred.map((object) => [object.id]);
                 const read = await Promise.all(
-                    snapshots.map((snapshot) => snapshot.select(table, [column], tuples)),
+                    snapshots.map((snapshot) => snapshot.select(table, [reference], tuples)),
                 );
                 for (const row of read.flat()) {
-                    const id = Follower.#identifier(row, "id");
-                    if (found.get(table)?.has(id) !== true) {
-                        found.set(table, (found.get(table) ?? new Set()).add(id));
-                        next.push({ table, id });
+                    const object = { table, column, id: Follower.#identifier(row, column) };
+                    if (!isFound(object)) {
+                        add(object);
+                        next.push(object);
                     }
                 }
             }
             frontier = next;
         }
 
-        return new Map([...found].map(([table, ids]) => [table, { id: { in: [...ids] } }]));
+        return new Map(
+            [...found].map(([table, { column, ids }]) => [table, { [column]: { in: [...ids] } }]),
+        );
     }
 
     /** List the tables of a relation's subject types, absent when any object may be one. */
@@ -992,10 +1006,20 @@ export class ObjectTypeIndex {
     }
 }
 
+/** A row's key: its table, its identifier column and its identifier. */
+interface RowKey {
+    /** The object's table. */
+    readonly table: Table;
+    /** The column holding the object's identifier, which its type's mapping declares. */
+    readonly column: string;
+    /** The object's identifier. */
+    readonly id: string;
+}
+
 /** The served objects a change starts from, their keys, and the scope objects among them. */
 interface Related {
     /** The objects, by table and identifier. */
-    readonly objects: readonly { readonly table: Table; readonly id: string }[];
+    readonly objects: readonly RowKey[];
     /** The objects' keys, which subject sets name. */
     readonly keys: readonly string[];
     /** The identifiers of the scope objects among them. */
