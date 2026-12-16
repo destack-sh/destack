@@ -443,6 +443,9 @@ export class DatabaseConnection<
                 // install session-scoped log tables and triggers in SQLite's TEMP schema
                 if (this.state.log === "session" && this.dialect === "sqlite") {
                     const entries = sessionLogEntries(tables, options, this.state.namespace);
+                    for (const name of options.replicated ?? []) {
+                        this.state.unlogged.add(name);
+                    }
                     const script = createSessionLog(entries, this.state.namespace);
                     await this.driver.session.exec(script.join(";\n"));
                     this.state.logging = "logged";
@@ -1525,10 +1528,12 @@ function sessionLogEntries(
     options: MigrateOptions,
     namespace: string | undefined,
 ): { readonly table: string; readonly log: ChangeDescription }[] {
-    // collect logged tables from declarations, local tables and stored states once per relation
+    // collect logged tables from declarations, local tables and stored states once per relation,
+    //  skipping replicated tables that a session log never tails downstream
+    const replicated = options.replicated;
     const entries = new Map<string, { readonly table: string; readonly log: ChangeDescription }>();
     for (const table of [...tables, ...(options.local ?? [])]) {
-        if (table[TABLE].storage !== "table") {
+        if (table[TABLE].storage !== "table" || replicated?.has(table[TABLE].sqlName) === true) {
             continue;
         }
         const log = describeLog(table);
@@ -1538,6 +1543,9 @@ function sessionLogEntries(
         }
     }
     for (const state of (options.states ?? []).flat()) {
+        if (replicated?.has(state.table.name) === true) {
+            continue;
+        }
         if (state.log !== undefined) {
             const name = relation(state.table.name, namespace);
             entries.set(name, { table: name, log: state.log });
