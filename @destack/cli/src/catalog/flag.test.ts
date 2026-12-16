@@ -2,7 +2,16 @@ import { space } from "@destack/account/object";
 import { expect, test, refusal } from "@destack/test";
 import { principal, relation, union } from "@destack/access";
 import { Filter } from "@destack/db";
-import { defineObject, field, nested, presentable, RICH_TEXT } from "@destack/object";
+import {
+    defineObject,
+    field,
+    nested,
+    orderable,
+    presentable,
+    RICH_TEXT,
+    template,
+    templated,
+} from "@destack/object";
 import { Mention } from "@destack/object/markdown";
 import { Subject } from "@destack/sync";
 import { schema } from "@destack/schema";
@@ -349,4 +358,36 @@ test("offer flags of the fields a person sets", () => {
 
     // offer the title and the color, leaving the order and the JSON to --input
     expect(Object.keys(FlagSet.input(ordered, "create").options())).toEqual(["title", "color"]);
+});
+
+test("offer a creation's place and template by their labels", () => {
+    // declare an ordered, templated item
+    const item = defineObject(
+        {
+            name: "item",
+            plural: "items",
+            title: t`${plural(argument("count"), { one: "item", other: "items" })}`,
+            scope: space,
+            fields: { title: field.string() },
+            traits: [orderable(), templated({ by: "write" })],
+        },
+        (method) => ({ create: method.create() }),
+    );
+    const flags = FlagSet.input(item, "create");
+
+    // label each flag, and write the template given by identifier as its reference in the scope
+    expect({
+        options: Object.entries(flags.options()).map(([name, option]) => [
+            name,
+            option.description,
+        ]),
+        template: flags.refer({ template: "template-1" }, "space-1"),
+    }).toEqual({
+        options: [
+            ["after", "After"],
+            ["title", "The title"],
+            ["template", "Template"],
+        ],
+        template: { template: { ...template.typeReference, scope: "space-1", id: "template-1" } },
+    });
 });

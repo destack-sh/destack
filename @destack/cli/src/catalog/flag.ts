@@ -31,7 +31,7 @@ import {
     toJsonSchema,
     WEEK_DAYS,
 } from "@destack/schema";
-import { ObjectReference, Scope, Subject } from "@destack/sync";
+import { ObjectReference, type ObjectTypeReference, Scope, Subject } from "@destack/sync";
 import {
     GLOBAL_OPTIONS,
     CommandOption,
@@ -373,6 +373,40 @@ export class SubjectFlag extends Flag {
     }
 }
 
+/** A flag of an input of one type's objects, such as a template, taking an object's identifier. */
+export class ReferenceFlag extends Flag {
+    /** The input the flag writes. */
+    readonly property: string;
+    /** The type of the objects it takes. */
+    readonly object: ObjectTypeReference;
+
+    /** Refer to an input of objects by its flag's name, its property and its objects' type. */
+    constructor(
+        name: string,
+        property: string,
+        label: string | undefined,
+        object: ObjectTypeReference,
+    ) {
+        super(name, [property], {
+            type: "string",
+            isKeyed: false,
+            ...(label === undefined ? {} : { label }),
+        });
+        this.property = property;
+        this.object = object;
+    }
+
+    /** Write the reference of an object in a scope as the input's one value. */
+    write(id: string, scope: string): JsonObject {
+        return { [this.property]: { ...this.object, scope, id } };
+    }
+
+    /** Describe the flag's command-line option: the identifier it takes. */
+    override option(): CommandOption {
+        return { type: "string", description: this.title(), argument: "id" };
+    }
+}
+
 /** A flag of a text field, taking Markdown with mentions such as `@TASK-1`. */
 export class TextFlag extends Flag {
     /** The marks and nodes the field allows, which the Markdown's text keeps. */
@@ -497,6 +531,26 @@ export class FlagSet {
         });
         const textFields = new Set(texts.map((flag) => nth(flag.path, 0)));
 
+        // label each input as its action does, and take an input of one type's objects by identifier
+        const inputs = type.inputs(method);
+        const labels = FlagSet.#labels(inputs);
+        const references = inputs.flatMap((each) => {
+            const types = each.type.kind === "object" ? each.type.types : undefined;
+            const object = types === "any" ? undefined : types;
+
+            return object?.length === 1 && each.name !== PARENT && !(each.name in type.fields)
+                ? [
+                      new ReferenceFlag(
+                          Casing.kebab(each.name),
+                          each.name,
+                          labels[each.name],
+                          nth(object, 0),
+                      ),
+                  ]
+                : [];
+        });
+        const referenced = new Set(references.map((flag) => flag.property));
+
         // leave a field a person does not set to --input, and keep the method's other inputs
         const seen = FlagSet.#seen(type);
         const rest = Object.fromEntries(
@@ -504,6 +558,7 @@ export class FlagSet {
                 ([property]) =>
                     !subjectFields.has(property) &&
                     !textFields.has(property) &&
+                    !referenced.has(property) &&
                     (type.fields[property] === undefined || seen.has(property)),
             ),
         );
@@ -512,7 +567,8 @@ export class FlagSet {
         const routed = [type.route.field, "id"].filter((field) => field !== undefined);
 
         return new FlagSet(type, [
-            ...FlagSet.#collect(type, rest, routed, [], true),
+            ...FlagSet.#collect(type, rest, routed, [], true, labels),
+            ...references,
             ...subjects,
             ...texts,
         ]);
@@ -535,7 +591,21 @@ export class FlagSet {
             ...(target === undefined ? {} : { revision: [{ type: "number" }] }),
         };
 
-        return new FlagSet(type, FlagSet.#collect(type, properties, [], [], true));
+        return new FlagSet(
+            type,
+            FlagSet.#collect(type, properties, [], [], true, FlagSet.#labels(given)),
+        );
+    }
+
+    /** Read the labels of inputs in the source language, by name. */
+    static #labels(inputs: readonly ActionInput[]): Readonly<Record<string, string>> {
+        return Object.fromEntries(
+            inputs.flatMap(({ name, label }) =>
+                label === undefined
+                    ? []
+                    : [[name, typeof label === "string" ? label : TERMINAL_SOURCE.render(label)]],
+            ),
+        );
     }
 
     /** Read a list's flags, one per scalar field of the rows its list method answers. */
@@ -640,6 +710,19 @@ export class FlagSet {
         }
 
         return identified;
+    }
+
+    /** Read the objects the reference flags give, each in a scope, as their inputs' values. */
+    refer(options: CommandCall["options"], scope: string): JsonObject {
+        return Object.fromEntries(
+            this.flags.flatMap((flag) => {
+                const given = options[flag.name];
+
+                return flag instanceof ReferenceFlag && typeof given === "string"
+                    ? Object.entries(flag.write(given, scope))
+                    : [];
+            }),
+        );
     }
 
     /** Read the people the subject flags give, each as one value, cleared by null. */
@@ -752,7 +835,10 @@ export class FlagSet {
             // read each given flag as its path's value, files and people read apart
             const given = options[flag.name];
             const isApart =
-                flag instanceof FileFlag || flag instanceof SubjectFlag || flag instanceof TextFlag;
+                flag instanceof FileFlag ||
+                flag instanceof SubjectFlag ||
+                flag instanceof TextFlag ||
+                flag instanceof ReferenceFlag;
             if (given !== undefined && !isApart) {
                 const value =
                     typeof given === "boolean"
@@ -839,6 +925,7 @@ export class FlagSet {
         routed: readonly string[],
         prefix: readonly string[],
         isNested: boolean,
+        labels: Readonly<Record<string, string>> = {},
     ): Flag[] {
         return Object.entries(properties).flatMap(([property, alternatives]): Flag[] => {
             // leave out a routed or reserved property
@@ -851,8 +938,11 @@ export class FlagSet {
                 return [];
             }
 
-            // read the label of a top field
-            const label = prefix.length === 0 ? Flag.labelOf(type.fields[property]) : undefined;
+            // read the label of a top field, else of its input
+            const label =
+                prefix.length === 0
+                    ? (Flag.labelOf(type.fields[property]) ?? labels[property])
+                    : undefined;
             const labeled = label === undefined ? {} : { label };
 
             // take a file from a path, and a time or date as a date or a day

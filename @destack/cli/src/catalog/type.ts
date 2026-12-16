@@ -870,11 +870,11 @@ function methodCommand(noun: DiscoveryType, method: string, id: string | undefin
             const flags = FlagSet.input(noun.type, method);
 
             // build the input from the JSON option, the flags and the object
-            const written = await methodInput(noun, flags, options, context);
+            const remote = await noun.client(context);
+            const written = await methodInput(noun, flags, options, remote, context);
             const input = id === undefined ? written : { ...written, id };
 
             // call the method and show its result
-            const remote = await noun.client(context);
             const result = await remote.run(noun.type, method, input);
             await context.terminal.print(
                 json
@@ -952,7 +952,7 @@ function actionCommand(noun: DiscoveryType, action: Action, id: string | undefin
 
             // fill the inputs from the JSON option, the flags and the object, refusing a missing one
             const values = {
-                ...(await methodInput(noun, flags(), given.options, context)),
+                ...(await methodInput(noun, flags(), given.options, remote, context)),
                 ...(target === undefined ? {} : targetOf(call, remote, target)),
             };
             const missing = call.inputs.find(
@@ -1034,6 +1034,7 @@ async function methodInput(
     noun: DiscoveryType,
     flags: FlagSet,
     options: CommandCall["options"],
+    remote: ObjectConnection,
     context: CommandContext,
 ): Promise<JsonObject> {
     // read the JSON, with the flags as the person writes them
@@ -1064,11 +1065,14 @@ async function methodInput(
         return value;
     });
 
-    // address the people the subject flags give, and the subjects mentions in text flags name
+    // address the people the subject flags give, the subjects mentions in text flags name,
+    //  and the objects reference flags give in the connection's scope
     const people = await flags.address(checked, (named) => context.subject(named));
     const texts = await flags.mention(checked, (word) => mentionOf(word, context));
+    const scope = present(remote.scope, `the scope '${noun.name}' acts in`);
+    const objects = flags.refer(checked, scope);
 
-    return { ...flags.input(checked, given, filter), ...people, ...texts, ...sent };
+    return { ...flags.input(checked, given, filter), ...people, ...texts, ...objects, ...sent };
 }
 
 /** Send a file at a path to a type's store, refusing a path without one. */
