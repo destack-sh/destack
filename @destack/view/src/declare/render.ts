@@ -13,6 +13,17 @@ export const FrameFailure = schema.object({
 /** The message a framed page sends its shell once it shows no app. */
 export type FrameFailure = schema.Infer<typeof FrameFailure>;
 
+/** The message a framed page sends its shell as it starts, before it loads. */
+export const FrameStart = schema.object({
+    /** The method that tells the page speaks to its shell. */
+    destack: schema.literal("frame.start"),
+});
+/** The message a framed page sends its shell as it starts. */
+export type FrameStart = schema.Infer<typeof FrameStart>;
+
+/** The message a framed page sends its shell as it starts. */
+const START: FrameStart = { destack: "frame.start" };
+
 /** The message a framed page sends its shell once the browser fails to fetch its modules. */
 const MODULE_FAILURE: FrameFailure = {
     destack: "frame.fail",
@@ -25,14 +36,15 @@ const MODULE_FAILURE: FrameFailure = {
 };
 
 /**
- * The classic script that tells a framing shell once the browser fails to fetch a module.
+ * The classic script telling a framing shell that the page starts, and that a module failed.
  *
  * The page runs it before its entry, so it runs where no module loads.
  * It posts to the shell's origin from the page's host parameter, and to none on an unframed page.
  */
-const FAILURE_SCRIPT = `{
+const FRAME_SCRIPT = `{
 const host = new URL(location.href).searchParams.get(${JSON.stringify(HOST_PARAMETER)});
 if (host !== null) {
+    parent.postMessage(${JSON.stringify(START)}, new URL(host).origin);
     addEventListener("error", (event) => {
         if (event.target instanceof HTMLScriptElement && event.target.type === "module") {
             parent.postMessage(${JSON.stringify(MODULE_FAILURE)}, new URL(host).origin);
@@ -78,7 +90,7 @@ export const PageHead = Object.assign(pageHead, {
                 : [`<meta name="${TELEMETRY_META}" content="${escape(head.telemetry)}">`]),
             ...head.stylesheets.map((href) => `<link rel="stylesheet" href="${escape(href)}">`),
             ...head.preloads.map((href) => `<link rel="modulepreload" href="${escape(href)}">`),
-            `<script>${FAILURE_SCRIPT}</script>`,
+            `<script>${FRAME_SCRIPT}</script>`,
             `<script type="module" src="${escape(head.script)}" async></script>`,
         ].join("");
     },

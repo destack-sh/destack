@@ -1,6 +1,7 @@
 import { present, type schema } from "@destack/schema";
 import { Failure } from "@destack/error";
-import { FrameFailure } from "../declare/render.ts";
+import { FrameFailure, FrameStart } from "../declare/render.ts";
+import { ViewError } from "../error/error.ts";
 import {
     FRAME_METHODS,
     FRAME_FORMAT,
@@ -98,19 +99,22 @@ export class FrameChannel<Side extends FrameSide> {
         // close each channel as the next opens, and take connects from the first origin alone
         let closing: AbortController | undefined;
         let origin: string | undefined;
+        let isStarted = false;
         const listener = (event: MessageEvent<unknown>) => {
-            // take only the connects and failures of the frame's window
+            // take only the starts, connects and failures of the frame's window
             const [port] = event.ports;
             const failure = FrameFailure.safeParse(event.data);
+            const start = FrameStart.safeParse(event.data);
             if (
                 event.source !== element.contentWindow ||
-                (port === undefined && !failure.success)
+                (port === undefined && !failure.success && !start.success)
             ) {
                 return;
             }
 
-            // pin the first message's origin
+            // pin the first message's origin, and mark the document started, as a connect or fail implies a start
             origin ??= event.origin;
+            isStarted = true;
             const connect = FrameConnect.safeParse(event.data);
 
             // refuse a message from another origin
@@ -120,6 +124,10 @@ export class FrameChannel<Side extends FrameSide> {
                         `frame connect is invalid: '${event.origin}' is not the app's origin`,
                     ),
                 );
+            }
+            // take the start of a page, which connects or fails next
+            else if (start.success) {
+                return;
             }
             // take the failure of a page that shows no app
             else if (failure.success) {
@@ -139,6 +147,26 @@ export class FrameChannel<Side extends FrameSide> {
             }
         };
         window.addEventListener("message", listener, { signal });
+
+        // fail a loaded document that never started, such as a gateway's error page
+        // NOTE #Robustness: start and load have no cross-task order, but start posts during head parse
+        element.addEventListener(
+            "load",
+            () => {
+                // skip the frame's initial blank document, the only one the shell can read
+                const isBlank = element.contentDocument?.URL === "about:blank";
+                if (!isStarted && !isBlank) {
+                    fail(
+                        ViewError.of(
+                            "VIEW_UNAVAILABLE",
+                            "view is unavailable: the frame loaded a page that does not speak to its shell",
+                        ),
+                    );
+                }
+                isStarted = false;
+            },
+            { signal },
+        );
     }
 
     /** Call a method of the other side that it does not answer. */

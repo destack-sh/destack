@@ -448,6 +448,33 @@ test("fail a view whose page shows no app, until the app connects", async () => 
     });
 });
 
+test("fail a loaded page that never speaks to its shell, but not its blank one or one that starts", async () => {
+    // load the frame's blank document, then a silent page of the app's origin, which the shell cannot read
+    const { element, frame, closing } = frameApp();
+    const source = element.contentWindow;
+    element.dispatchEvent(new Event("load"));
+    flush();
+    const blank = frame.failure();
+    Object.defineProperty(element, "contentDocument", { value: null });
+    element.dispatchEvent(new Event("load"));
+    flush();
+    const silent = frame.failure()?.message;
+
+    // load a page that starts and connects
+    const start = { destack: "frame.start" };
+    window.dispatchEvent(new MessageEvent("message", { data: start, source, origin: APP_ORIGIN }));
+    connect(source, APP_ORIGIN, closing.signal);
+    element.dispatchEvent(new Event("load"));
+    flush();
+
+    // fail the silent page alone, and clear the failure once the next page connects
+    expect({ blank, silent, spoken: frame.failure() }).toEqual({
+        blank: null,
+        silent: "view is unavailable: the frame loaded a page that does not speak to its shell",
+        spoken: null,
+    });
+});
+
 test("move the app and set its lifecycle once it opens a channel", async () => {
     // ask before the app connects, then connect it
     const { element, frame, closing } = frameApp();
