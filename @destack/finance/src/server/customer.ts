@@ -6,7 +6,6 @@ import { usage } from "@destack/installation/object";
 import {
     charge,
     customer,
-    Customer,
     product,
     productFeature,
     seller,
@@ -31,19 +30,9 @@ const FEATURE_DEFAULT_PRODUCT: Relation = {
     where: { isDefault: true },
 };
 
-/** Implement customers: announce each account's usage alerts, and derive its quotas. */
+/** Implement customers: derive each account's quotas. */
 export function implementCustomer(home: string, metering: Metering): typeof customer {
     return customer.implement({
-        methods: {
-            announce: async (call) => {
-                // announce each usage alert once per billing period
-                for (const alert of call.input.alerts) {
-                    await Customer.announce(call.input.accountId, alert, call);
-                }
-
-                return {};
-            },
-        },
         controllers: [
             {
                 // derive each replicated account's quotas

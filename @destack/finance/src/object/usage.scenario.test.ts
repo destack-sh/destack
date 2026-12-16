@@ -12,10 +12,9 @@ import {
     type Subscription,
     subscriptionItem,
 } from "./index.ts";
-import { asc, eq } from "@destack/db";
-import { announcement } from "@destack/notification/object";
+import { asc, eq, Table } from "@destack/db";
 import { nth, type Identifier, schema, Uuid } from "@destack/schema";
-import type { CallInput } from "@destack/object";
+import { type CallInput, revision } from "@destack/object";
 import { RequestId } from "@destack/sync";
 import { expect, onTestFinished, refusal, test } from "@destack/test";
 import { spaces } from "../test/index.ts";
@@ -295,10 +294,14 @@ test("sum meters per space", async () => {
         value: 600,
         time: at + 3,
     });
-    const announced = await finance.database
-        .select()
-        .from(announcement.table)
-        .orderBy(asc(announcement.table.createdAt), asc(announcement.table.key));
+    const states = (await finance.database.select().from(revision.table))
+        .map((row) => Table.record(revision.table, row))
+        .toSorted((left, right) => left.startedAt - right.startedAt)
+        .flatMap((row) => {
+            const state = row.parent.type === quota.name ? row.fields["state"] : undefined;
+
+            return state === undefined ? [] : [state.after];
+        });
 
     expect([near, blocked]).toEqual([
         { kind: "metered", limit: CAPACITY, usage: 900, resetAt: null, state: "near" },
@@ -311,55 +314,8 @@ test("sum meters per space", async () => {
         blocked: [["bucket", CAPACITY, 1200, "blocked"]],
     });
 
-    // announce near and blocked once each on the account's customer, to its billing readers
-    expect(
-        announced.map((row) => [row.name, row.key, row.thread, row.audience, row.payload]),
-    ).toEqual([
-        [
-            "usageLimit",
-            `${DeclarationReference.key(capacity.reference)}:near:${START}`,
-            `${DeclarationReference.key(capacity.reference)}:${START}`,
-            { kind: "permission", permission: "read", reason: "subscribed" },
-            { feature: capacity.name, state: "near", usage: 900, limit: CAPACITY },
-        ],
-        [
-            "usageLimit",
-            `${DeclarationReference.key(capacity.reference)}:blocked:${START}`,
-            `${DeclarationReference.key(capacity.reference)}:${START}`,
-            { kind: "permission", permission: "read", reason: "subscribed" },
-            { feature: capacity.name, state: "blocked", usage: 1100, limit: CAPACITY },
-        ],
-    ]);
-});
-
-test("announce usage states once", async () => {
-    // store 900 of the free plan's 1000 bytes: near the limit, reading two days into the period
-    const { finance, offer } = await open({ start: AFTER_STORING });
-    const free = await offerFree(finance);
-    await subscribe(finance, offer, [free], { start: START, end: END });
-    await finance.derive();
-    await append(finance, {
-        name: "1",
-        space: spaces.notes,
-        meter: stored.name,
-        value: 900,
-        time: START + DAY,
-    });
-
-    // lose the quota write in the home after its near state was announced, then derive again
-    await finance.database.transaction(
-        async (transaction) =>
-            await transaction.delete(quota.table).where(eq(quota.table.accountId, ids.buyer)),
-    );
-    await finance.derive();
-    const announced = await finance.database
-        .select({ key: announcement.table.key })
-        .from(announcement.table);
-
-    // keep the one announcement of near, as its key was announced this period
-    expect(announced).toEqual([
-        { key: `${DeclarationReference.key(capacity.reference)}:near:${START}` },
-    ]);
+    // record the quota within, then near, then blocked
+    expect(states).toEqual(["within", "near", "blocked"]);
 });
 
 test("bill averaged meters", async () => {

@@ -2,9 +2,11 @@ import { through, union } from "@destack/access";
 import { account, space } from "@destack/account/object";
 import type { SelectRecord } from "@destack/db";
 import { argument, plural, t } from "@destack/locale";
-import { defineObject, field } from "@destack/object";
+import { defineObject, field, tracked } from "@destack/object";
+import { defineNotification } from "@destack/notification/declare";
 import { DeclarationName, PackageId } from "@destack/package";
 import { USAGE_STATES } from "../feature/allowance.ts";
+import { NEAR_SHARE } from "./usage.ts";
 import { BILLING_PERMISSIONS } from "./billing.ts";
 
 /** An account's usage of a metered feature against its limit, as finance last derived it. */
@@ -33,6 +35,7 @@ export const quota = defineObject(
             /** The start of the billing period ending first among the grants granting it. */
             periodStart: field.time(),
         },
+        traits: [tracked({ by: "read" })],
         constraints: {
             feature: { kind: "index", on: ["account", "packageId", "feature"], unique: true },
         },
@@ -73,3 +76,36 @@ export const quota = defineObject(
 );
 /** An account's usage of a metered feature against its limit. */
 export type Quota = SelectRecord<typeof quota.table>;
+
+/** An account's usage of a feature nears its limit. */
+export const usageNear = defineNotification({
+    name: "usageNear",
+    title: t.context("title")`Usage near the limit`,
+    description: t`Your account's usage nears its plan's included usage.`,
+    interruption: "timeSensitive",
+    content: { title: t`${argument("title")} at ${NEAR_SHARE * 100} percent` },
+    summary: t`${plural(argument("count"), { one: "# usage limit", other: "# usage limits" })}`,
+    on: { object: quota, when: { field: "state", is: "near" }, audience: { kind: "readers" } },
+});
+
+/** An account's usage of a feature passes its included usage, billing the rest. */
+export const usageOver = defineNotification({
+    name: "usageOver",
+    title: t.context("title")`Usage past the included usage`,
+    description: t`Your account's usage passes its plan's included usage and bills at unit prices.`,
+    interruption: "timeSensitive",
+    content: { title: t`${argument("title")} past the plan's included usage` },
+    summary: t`${plural(argument("count"), { one: "# usage limit", other: "# usage limits" })}`,
+    on: { object: quota, when: { field: "state", is: "over" }, audience: { kind: "readers" } },
+});
+
+/** An account's usage of a feature stops at its limit, refusing writes. */
+export const usageBlocked = defineNotification({
+    name: "usageBlocked",
+    title: t.context("title")`Usage stopped at the limit`,
+    description: t`Your account's usage stops at its limit until the plan changes or the next period starts.`,
+    interruption: "timeSensitive",
+    content: { title: t`${argument("title")} stopped at its limit` },
+    summary: t`${plural(argument("count"), { one: "# usage limit", other: "# usage limits" })}`,
+    on: { object: quota, when: { field: "state", is: "blocked" }, audience: { kind: "readers" } },
+});

@@ -10,7 +10,7 @@ import type { Metering } from "./metering.ts";
 export class CustomerQuota {
     /** The object store deriving as finance's installation. */
     readonly #store: ObjectStore;
-    /** The platform's home, storing the customers, their quotas and their announcements. */
+    /** The platform's home, storing the customers and their quotas. */
     readonly #home: string;
     /** The metering whose catalogs the quotas derive from. */
     readonly #metering: Metering;
@@ -39,9 +39,9 @@ export class CustomerQuota {
         );
     }
 
-    /** Announce an account's changed usage states, then write its quotas in the home. */
+    /** Write an account's changed quotas in the home. */
     async derive(scope: string): Promise<void> {
-        // derive the account's quota changes and alerts, comparing them to its stored quotas
+        // derive the account's quota changes
         const accountId = account.identifier(scope);
         const caller = this.#store.as(customer);
         const reader = this.#store.database.snapshot();
@@ -49,21 +49,7 @@ export class CustomerQuota {
         const row = await reader.read(account.table).findFirst({ where: { id: accountId } });
         const { scope: container } = present(row, `the replicated account '${accountId}'`);
         const owner = account.reference(container, accountId);
-        const { calls, alerts } = await Customer.derive(owner, resolutions, reader, this.#home);
-
-        // announce the alerts before writing, so no written state skips its announcement
-        if (alerts.length > 0) {
-            const announcing = customer.call("announce", {
-                ...customer.in(this.#home),
-                accountId,
-                alerts,
-            });
-            await this.#store.mutate(
-                caller,
-                { id: RequestId.create(this.#store.environment), calls: [announcing] },
-                { scope: this.#home },
-            );
-        }
+        const calls = await Customer.derive(owner, resolutions, reader, this.#home);
 
         // write the changed quotas in the home as finance's installation
         if (calls.length > 0) {

@@ -3,55 +3,17 @@ import { through, union } from "@destack/access";
 import { BILLING_PERMISSIONS } from "./billing.ts";
 import { argument, Country, plural, t } from "@destack/locale";
 import { account, space } from "@destack/account/object";
-import { type Allowance, type UsageState, USAGE_STATES } from "../feature/allowance.ts";
+import type { Allowance } from "../feature/allowance.ts";
 import { quota, type Quota } from "./quota.ts";
-import { Table, type SelectRecord } from "@destack/db";
+import type { SelectRecord } from "@destack/db";
 import type { Snapshot } from "@destack/db/database";
 import { type IdentifierOf, type MethodCall, defineObject, field } from "@destack/object";
 import type { Call, ObjectReference } from "@destack/sync";
 import { present, schema, type Identifier } from "@destack/schema";
-import { notice, announcement } from "@destack/notification/object";
 import type { ReleaseReader } from "../release/reader.ts";
 import { Allotment, type Resolution } from "./allotment.ts";
 import { Grant } from "./grant.ts";
-import { usageLimit, type UsageSeries } from "./usage.ts";
-
-/** The usage states the account's readers of billing hear of. */
-const NOTIFIED: ReadonlySet<UsageState> = new Set(["near", "over", "blocked"]);
-
-/** A usage state of a quota that its account's readers of billing hear of, per period. */
-const UsageAlert = Object.assign(
-    Table.selectSchema(quota.table)
-        .pick({ packageId: true, feature: true, limit: true })
-        .extend({
-            /** The usage of the feature since its last reset. */
-            usage: schema.number().min(0),
-            /** The usage state the readers hear of. */
-            state: schema.enum(USAGE_STATES),
-            /** The start of the billing period ending first among the grants granting it. */
-            periodStart: schema.number(),
-        }),
-    {
-        /** Read the thread of an alert's announcements: its feature in its billing period. */
-        thread(
-            alert: Pick<Allowance, "packageId" | "feature"> & { readonly periodStart: number },
-        ): string {
-            return `${featureKey(alert)}:${alert.periodStart}`;
-        },
-
-        /** Read the key announcing an alert's state once in its thread. */
-        key(
-            alert: Pick<Allowance, "packageId" | "feature"> & {
-                readonly state: UsageState;
-                readonly periodStart: number;
-            },
-        ): string {
-            return `${featureKey(alert)}:${alert.state}:${alert.periodStart}`;
-        },
-    },
-);
-/** A usage state of a quota that its account's readers of billing hear of. */
-type UsageAlert = schema.Infer<typeof UsageAlert>;
+import type { UsageSeries } from "./usage.ts";
 
 /** The longest name or address line a provider stores. */
 const LINE_LENGTH = 200;
@@ -102,7 +64,6 @@ export const customer = defineObject(
             /** The provider's identifier of the customer. */
             providerId: field.string().optional(),
         },
-        attachments: [notice.attach({ by: "read" }), announcement.attach({ by: "read" })],
         constraints: {
             account: { kind: "index", on: ["account"], unique: true },
             provider: {
@@ -129,20 +90,6 @@ export const customer = defineObject(
             permission: "bill",
             fields: ["account", "email", "name", "address", "taxIds"],
         }),
-        /** Announce an account's usage alerts to its readers of billing, each once per period. */
-        announce: method.mutation({
-            title: t.context("action")`Announce`,
-            permission: "provide",
-            target: "scope",
-            visibility: "package",
-            input: schema.object({
-                /** The account alerted. */
-                accountId: schema.identifier("account"),
-                /** The alerts of its derived entitlements. */
-                alerts: schema.array(UsageAlert),
-            }),
-            output: schema.object({}),
-        }),
         /** Open the customer of an entitled account under the account's name. */
         open: method.create({
             permission: "provide",
@@ -166,44 +113,6 @@ export type Customer = SelectRecord<typeof customer.table>;
 
 /** The accounts customers bill. */
 export const Customer = {
-    /** Announce a usage alert on its account's customer, once per billing period. */
-    async announce(
-        accountId: IdentifierOf<typeof account>,
-        alert: UsageAlert,
-        context: MethodCall,
-    ): Promise<void> {
-        // skip a state announced this billing period
-        const opened = await Customer.open(accountId, context);
-        const key = UsageAlert.key(alert);
-        const [announced] = await context.read(announcement).findMany({
-            where: {
-                packageId: usageLimit.reference.packageId,
-                name: usageLimit.name,
-                parent: { id: opened.id },
-                key,
-            },
-        });
-        if (announced !== undefined) {
-            return;
-        }
-
-        // announce it to the account's readers of billing
-        await context.mutate(context.caller, [
-            usageLimit.call({
-                source: customer.reference(opened.scope, opened.id),
-                key,
-                thread: UsageAlert.thread(alert),
-                audience: { kind: "permission", permission: "read", reason: "subscribed" },
-                payload: {
-                    feature: alert.feature,
-                    state: alert.state,
-                    usage: alert.usage,
-                    limit: alert.limit,
-                },
-            }),
-        ]);
-    },
-
     /** Resolve each feature an account's grants allow now, with its metered usage. */
     async resolve(
         accountId: IdentifierOf<typeof account>,
@@ -237,13 +146,13 @@ export const Customer = {
         return [...grouped.values()].map((granted) => Allotment.resolve(granted));
     },
 
-    /** Derive an account's quota changes and usage alerts from its metered resolutions. */
+    /** Derive an account's quota changes from its metered resolutions. */
     async derive(
         owner: ObjectReference & { readonly id: IdentifierOf<typeof account> },
         resolutions: readonly Resolution[],
         reader: Pick<Snapshot, "read">,
         home: string,
-    ): Promise<{ readonly calls: Call[]; readonly alerts: UsageAlert[] }> {
+    ): Promise<Call[]> {
         // compare each metered resolution with the account's stored quota of its feature
         const meters = resolutions.flatMap((resolved) =>
             resolved.kind === "metered" ? [resolved] : [],
@@ -278,19 +187,7 @@ export const Customer = {
             }
         }
 
-        // alert each changed usage state the readers hear of
-        const alerts = meters.flatMap((resolved): UsageAlert[] => {
-            // keep a changed state the readers hear of
-            const isChanged = quotas.get(featureKey(resolved))?.state !== resolved.state;
-            if (!isChanged || !NOTIFIED.has(resolved.state)) {
-                return [];
-            }
-            const { packageId, feature, usage, limit, state, periodStart } = resolved;
-
-            return [{ packageId, feature, usage, limit, state, periodStart }];
-        });
-
-        return { calls, alerts };
+        return calls;
     },
 
     /** Read an account's customer, opening one under the account's name for an account without. */

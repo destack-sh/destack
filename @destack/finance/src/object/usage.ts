@@ -1,15 +1,11 @@
-import { quota } from "./quota.ts";
 import { DeclarationReference } from "@destack/package/declare";
 import { FinanceError } from "../error/error.ts";
-import { Table } from "@destack/db";
-import { argument, plural, select, t } from "@destack/locale";
-import { defineNotification } from "@destack/notification/declare";
 import { type EventKind, EventTime, type SERIES_FOLDS } from "@destack/event";
 import { type MethodCall, type EventOf, CallError } from "@destack/object";
 import type { EventView } from "@destack/object/server";
 import { usage } from "@destack/installation/object";
 import type { Meter } from "@destack/telemetry/meter";
-import { type Identifier, schema } from "@destack/schema";
+import type { Identifier } from "@destack/schema";
 import type { Period } from "../rate/period.ts";
 import type { ReleaseReader } from "../release/reader.ts";
 
@@ -30,33 +26,6 @@ export type UsageSeries =
 
 /** A use of a resource as finance rates it. */
 export type Usage = EventOf<typeof usage>;
-
-/** An account's usage of a feature nears or meets its limit or its subscription's budget. */
-export const usageLimit = defineNotification({
-    name: "usageLimit",
-    title: t.context("title")`Usage limits`,
-    description: t`Your account's usage nears or meets its plan's limit or spending limit.`,
-    payload: Table.selectSchema(quota.table)
-        .pick({ feature: true, state: true, limit: true })
-        .extend({
-            /** The usage of the feature since its last reset. */
-            usage: schema.number().min(0),
-        }),
-    interruption: "timeSensitive",
-    content: {
-        title: t`${argument("feature")} ${select(argument("state"), {
-            near: `at ${NEAR_SHARE * 100} percent`,
-            over: "past the plan's included usage",
-            other: "stopped at its limit",
-        })}`,
-        body: t`${select(argument("state"), {
-            blocked:
-                "Writes are refused and background work pauses until the plan changes or the next period starts. Reads and exports still work.",
-            other: "Usage past the included usage bills at the listed unit prices.",
-        })}`,
-    },
-    summary: t`${plural(argument("count"), { one: "# usage limit", other: "# usage limits" })}`,
-});
 
 /** The uses of resources finance rates. */
 export const Usage = {

@@ -43,7 +43,7 @@ import { testHost } from "@destack/test/host";
 import { Feature } from "../feature/index.ts";
 import { describeFeature, describeSku } from "../inspect/index.ts";
 import { usage } from "@destack/installation/object";
-import { type Resolution, Usage, usageLimit } from "../object/index.ts";
+import { type Resolution, Usage, usageBlocked, usageNear, usageOver } from "../object/index.ts";
 import financePackage from "../package.ts";
 import { FEATURE_KIND } from "../feature/feature.ts";
 import { SKU_KIND } from "../sku/sku.ts";
@@ -110,12 +110,12 @@ const FINANCE: TestPackage = {
     handle: financePackage,
     build: await testBuild(financePackage, testHost().crypto, {
         declared: [
-            {
+            ...[usageNear, usageOver, usageBlocked].map((declared) => ({
                 kind: "notification",
                 kindPackageId: notification.package.id,
-                name: usageLimit.name,
-                description: usageLimit.describe(),
-            },
+                name: declared.name,
+                description: declared.describe(),
+            })),
             ...TestVault.declarations([], Object.values(financePackage.secrets)),
         ],
         outputs: {},
