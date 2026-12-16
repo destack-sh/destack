@@ -175,9 +175,9 @@ export class DiscoveryType {
         return found[0];
     }
 
-    /** Refuse a key the type cannot find: one that is no identifier of a type without keys. */
+    /** Refuse a value the type cannot find: no identifier, live number or key of it. */
     requireFindable(key: string): void {
-        if (!this.type.identifies(key) && this.type.keyed === undefined) {
+        if (!this.type.identifies(key) && this.type.identify(key) === "id") {
             throw CliError.of(
                 "USAGE_INVALID",
                 `identifier '${key}' is invalid: missing key, so give an identifier, or list them with '${this.plural}'`,
@@ -185,9 +185,9 @@ export class DiscoveryType {
         }
     }
 
-    /** Find an object's identifier by its identifier or key, refusing keys of unkeyed types. */
+    /** Find an object's identifier by its identifier or key, refusing values the type cannot find. */
     async identify(key: string, context: CommandContext): Promise<string> {
-        // take an identifier as given, and require a declared key for anything else
+        // take an identifier as given, and require a live number or key for anything else
         this.requireFindable(key);
         if (this.type.identifies(key)) {
             return key;
