@@ -1,6 +1,6 @@
 import { Place } from "@destack/object";
 import type { ObjectReference } from "@destack/sync";
-import { placeAt } from "@destack/view";
+import { placeAt, untrack } from "@destack/view";
 import { items } from "./action.ts";
 
 /** The items a list gives to the actions in it, by their keys, and the objects they stand for. */
@@ -22,7 +22,9 @@ export function placeOf(keys: readonly string[], reference?: ItemPlace["referenc
     if (keys.length === 0) {
         return new Place();
     }
-    const references = keys.flatMap((key) => reference?.(key) ?? []);
+
+    // read each key's object untracked, since a key's object never changes
+    const references = untrack(() => keys.flatMap((key) => reference?.(key) ?? []));
 
     return Place.selected(references).with(items, keys);
 }
