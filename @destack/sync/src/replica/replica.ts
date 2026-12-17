@@ -1445,15 +1445,24 @@ export class Replica {
                                   confirmed,
                               );
 
-                    // write a run's rows and position, inside a rebase when predictions must be re-applied
+                    // write a run's rows and position, skipping row writes when every update already matched in place
                     const retired = this.#retired(transaction, record);
                     const isRegistered = this.#isRegistered(record, layouts, page, options);
+                    const isConfirmedUpdates =
+                        confirmed?.kind === "confirmed" &&
+                        confirmed.isExact === true &&
+                        page.changes.every(
+                            (change) =>
+                                change.operation === "update" &&
+                                (change.concealed === undefined || change.concealed.length === 0) &&
+                                change.table !== replicaPosition[TABLE].sqlName,
+                        );
                     const isWritten =
                         reason !== undefined ||
                         run.isSnapshot ||
                         run.pages.length > 0 ||
                         run.spilled > 0 ||
-                        page.changes.length > 0 ||
+                        (!isConfirmedUpdates && page.changes.length > 0) ||
                         (page.results ?? []).length > 0 ||
                         retired.length > 0 ||
                         !isRegistered;
@@ -1486,6 +1495,8 @@ export class Replica {
                     let position: ReplicaPosition;
                     let origins: ReadonlyMap<string, readonly string[]> =
                         confirmed?.origins ?? new Map();
+                    let settled: readonly string[] =
+                        confirmed?.kind === "confirmed" ? confirmed.ids : [];
                     if (reason !== undefined && prediction !== undefined) {
                         const rebaseOptions =
                             confirmed === undefined && page.mutations !== undefined
@@ -1496,6 +1507,7 @@ export class Replica {
                         if (rebased.origins.size > 0) {
                             origins = rebased.origins;
                         }
+                        settled = rebased.dropped;
                     } else {
                         position = await write();
                     }
@@ -1504,6 +1516,7 @@ export class Replica {
                         position,
                         record: this.#recorded(record, page, position, layouts, options),
                         origins,
+                        settled,
                     };
                 },
                 { constraints: "deferred" },
@@ -1513,6 +1526,9 @@ export class Replica {
         // notify a relay of confirmed mutations grouped by origin after commit
         if (completed.origins.size > 0) {
             options.confirmed?.(completed.origins);
+        }
+        if (completed.settled.length > 0) {
+            options.prediction?.notifySettled(completed.settled);
         }
 
         return { position: completed.position, record: completed.record };
