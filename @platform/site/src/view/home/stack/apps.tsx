@@ -1,5 +1,6 @@
 import type { IconName } from "@destack/icon";
 import { Markdown } from "@destack/object/markdown";
+import type { TextBlock } from "@destack/object";
 import { present } from "@destack/schema";
 import * as style from "@destack/style";
 import type { Hue } from "@destack/style";
@@ -48,8 +49,10 @@ import {
 } from "./story";
 
 /** The welcome page's rich text, read from its Markdown, its callout waving in orange. */
-const WELCOME = Markdown.parse(welcome).map((block) =>
-    block.type === "callout" ? { ...block, value: { icon: "👋", color: "orange" } } : block,
+const WELCOME = Markdown.parse(welcome).map((block): TextBlock =>
+    block.type === "callout"
+        ? { ...block, value: { icon: { emoji: "👋" }, color: "orange" } }
+        : block,
 );
 
 /** A view narrower than a laptop's window, which then drops its asides. */
@@ -493,7 +496,7 @@ export function Piano() {
 }
 
 /** Draw an app's view: its header, its view bar when it has one, then its content. */
-function View(properties: {
+export function View(properties: {
     trail: readonly JSX.Element[];
     actions?: JSX.Element;
     bar?: JSX.Element;

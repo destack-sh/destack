@@ -3,7 +3,7 @@ import { type Item, Scene } from "../command/scene";
 /** What you ask your agent for. */
 const ask: Item = {
     kind: "ask",
-    text: "everything's moved over. cancel the tools I don't need anymore, keep my AI plans",
+    text: "everything's moved over. cancel the tools I don't need anymore",
 };
 
 /** The conversation in your space: your moving in checked, then the tools cancelled. */
@@ -37,11 +37,10 @@ export const scene = Scene.of([
             ["Airtable", "Team plan", "Cancelled"],
             ["Zapier", "Professional plan", "Cancelled"],
             ["Vercel", "Pro plan", "Cancelled"],
-            ["AI plans", "Claude, ChatGPT, OpenCode", "Kept"],
         ],
     },
     {
         kind: "reply",
-        text: "Done. All 9 are cancelled, and their confirmations are in your mail. Your AI plans stay.",
+        text: "Done. All 9 are cancelled, and their confirmations are in your mail.",
     },
 ]);

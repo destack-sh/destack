@@ -12,40 +12,19 @@ const SHORT: Intl.DateTimeFormatOptions = { month: "short", day: "numeric" };
 /** The time the story stands at on its Monday, after the morning's mail and messages. */
 const NOW = PlainTime.parse("10:36");
 
-/** The welcome page, in Markdown: what Destack is, where it runs, what it holds, then moving in. */
+/** The welcome page, in Markdown: what Destack is and the software it holds, then moving in. */
 export const welcome = `> [!NOTE]
-> Destack is an **open-source software engine** for building and deploying general purpose applications, much like what Unreal Engine is for games.
+> Destack is an **open-source software engine** for building and deploying general purpose software in one unified system, much like what Unreal Engine is for games.
 
-Think **GitHub + NPM + Convex + Vercel + Sentry in one**, with all the boring decisions already made: auth, migrations, services, multiplayer, workflows, telemetry, testing, and hosting.
+Rewrite and unify all your software into **your personal software stack** that you can own, without any of the traditional hassle of ownership.
 
-Basically, Destack is everything you need for **your personal, portable Claude Artifacts** style suite of horizontal and vertical software, premade and custom.
-To unify software, Destack **standardises software production and deployment**:
+_Your_ entire Destack - your own superapp, your personal context, your standardised apps, your custom tools - can run on a _single_ machine wherever you want: on your laptop, or on your server, or on our cloud.
+Destack is designed for software along the full spectrum of durability and customisation:
 
-1. **Build first-class custom software** with your AI in a standardised pipeline.
-2. **Integrate every app and agent**: one account, one database, no walls.
-3. **Control your whole stack**: your data, context and code, on any machine you choose.
-
-## Where your Destack runs
-
-_Your_ entire Destack - your own superapp, your personal context, your standardised apps, your custom tools - runs on a _single_ machine wherever you want: on your laptop, or on your server, or on our cloud.
-
-| Where | What runs there |
-| :-- | :-- |
-| Destack cloud | your space, always on |
-| This laptop | a local copy, also offline |
-| Your own server | one command away |
-
-## Every kind of software
-
-Destack integrates software along the matrix of durability and customisation:
-
-1. **"Category 1"**: Durable, pre-made, maybe lightly customised (e.g., docs and tasks like Notion and Linear)
+1. **"Category 1"**: Durable, pre-made, maybe lightly customised (e.g., projects, docs, tasks, chat)
 2. **"Category 2"**: Durable, custom made (e.g., internal tools, a dashboard for your shop)
 3. **"Category 3"**: Ephemeral, pre-made (e.g., a poll, a booking page, a sign-up sheet)
 4. **"Category 4"**: Ephemeral, custom made (e.g., a one-off visualisation, an artifact your agent makes)
-
-The Destack comprises both the platform core for building malleable software _and_ standard apps for common use cases (like Notion or Linear).
-All apps built on Destack get the advantages of standardisation and integration out of the box and are thus fully hackable and programmable by your agents.
 
 ## Move in
 
@@ -207,7 +186,7 @@ export class Story {
             ["#4", "Connect my agent", "done", "F", "cyan", 0, "Move in"],
             ["#5", "Make my first app", "review", "F", "cyan", 2, "Move in"],
             ["#6", "Move my clients in", "todo", "F", "cyan", 3, "Move in"],
-            ["#7", "Cancel the tools I moved off", "todo", "A", "purple", 4, null],
+            ["#7", "Cancel my legacy SaaS", "todo", "A", "purple", 4, null],
         ];
 
         // date the inbox: this morning's mail by its time, older mail by its day

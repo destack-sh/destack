@@ -64,7 +64,7 @@ export function Stack() {
                     <SpaceBrowser shown={shown()} isChanged={isChanged()} onShow={setChosen} />
                 </div>
                 <div {...style.attrs(lattice.cell, lattice.figureCell, styles.key)}>
-                    <AgentChat title="Cancel what I moved off" moment={moment()} />
+                    <AgentChat title="Cancel my legacy SaaS" moment={moment()} />
                 </div>
                 <div {...style.attrs(lattice.cell, lattice.dock)}>
                     <Dock open={look()} destack={stage()} onChoose={choose}>
