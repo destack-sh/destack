@@ -170,7 +170,7 @@ test("hand a database over", async () => {
     const read = () => {
         const { source: served } = serve(source.database);
 
-        return served.relayed(
+        return served.relay(
             {
                 ...served.queriesPublication.subscription({
                     name: "objects",
