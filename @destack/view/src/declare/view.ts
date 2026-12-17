@@ -466,6 +466,58 @@ export function defineRoute<
     );
 }
 
+/** The parameters of a type's object route: the object, under the type's name. */
+type ObjectParameters<Type extends ObjectType> = Readonly<Record<Type["name"], Type>>;
+
+/** The components of a type's routes: the list of its objects, an object's page, or both. */
+export type RoutesDefinition<Type extends ObjectType> =
+    | {
+          /** Load the list of the type's objects. */
+          readonly list: RouteComponent<{}>;
+          /** Load the page of one object. */
+          readonly object?: RouteComponent<ObjectParameters<Type>>;
+      }
+    | {
+          /** Load the list of the type's objects. */
+          readonly list?: RouteComponent<{}>;
+          /** Load the page of one object. */
+          readonly object: RouteComponent<ObjectParameters<Type>>;
+      };
+
+/** A type's routes: the list at its plural, an object's page below it by its key. */
+export type Routes<Type extends ObjectType, Definition extends RoutesDefinition<Type>> = {
+    readonly [Key in keyof Definition]: Key extends "list"
+        ? Route<{}>
+        : Route<ObjectParameters<Type>>;
+};
+
+/** Declare a type's routes: its list at its plural, such as `/tasks`, and `/tasks/:task` below. */
+export function defineRoutes<
+    Type extends ObjectType,
+    const Definition extends RoutesDefinition<Type>,
+>(type: Type, definition: Definition): Routes<Type, Definition> {
+    // list the type's objects at its plural
+    const path: `/${string}` = `/${type.plural}`;
+    const list =
+        definition.list === undefined
+            ? {}
+            : { list: defineRoute(path, { collection: type, component: definition.list }) };
+
+    // show one object below the list, under the type's name
+    const below: `/${string}` = `${path}/:${type.name}`;
+    // oxlint-disable-next-line typescript/consistent-type-assertions, typescript/no-unsafe-type-assertion -- the record has the one key the type's name types
+    const parameters = { [type.name]: type } as ObjectParameters<Type>;
+    const object =
+        definition.object === undefined
+            ? {}
+            : {
+                  object: new Route(below, parameters, "default", null, null, definition.object),
+              };
+
+    // oxlint-disable-next-line typescript/consistent-type-assertions, typescript/no-unsafe-type-assertion -- the keys follow the definition's
+    return { ...list, ...object } as Routes<Type, Definition>;
+}
+
 /** The schema of the state every view's address keeps in its query, beside the view's own. */
 const viewQuery = schema.object({
     /** The name of the layout of the list a route shows, its type's first when absent. */

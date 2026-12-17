@@ -849,6 +849,18 @@ export const notes = defineView({
 });
 ```
 
+`defineRoutes` declares both routes of a type at once: its list at its plural, and an object's page below it by its key.
+
+```tsx
+import { defineRoutes } from "@destack/view/declare";
+
+// list notes at /notes, and show one at /notes/groceries
+export const noteRoutes = defineRoutes(note, {
+    list: async () => ({ default: (): JSX.Element => <p>Notes</p> }),
+    object: async () => ({ default: Note }),
+});
+```
+
 ### Change a person's setting
 
 `useSetting` reads a setting of the person, and sets it where its value applies, or in a place the caller gives.
