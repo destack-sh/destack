@@ -350,9 +350,9 @@ export class MethodCall<
             : location.store.environment;
     }
 
-    /** Generate a new identifier from the call's request, stable across attempts in order. */
-    async generateId(object: ObjectType): Promise<Identifier<string>> {
-        return object.deriveId(this.#requireRequestId(), await this.takePosition());
+    /** Generate a prefixed identifier from the call's request, stable across attempts in order. */
+    async generateId<const Prefix extends string>(prefix: Prefix): Promise<Identifier<Prefix>> {
+        return Identifier.derive(prefix, this.#requireRequestId(), await this.takePosition());
     }
 
     /** Draw a number in [0, 1) from the call's request, stable across attempts in order. */
@@ -1911,9 +1911,11 @@ export class MethodCall<
         values: Readonly<Record<string, JsonValue>>,
     ): Promise<ObjectReference> {
         // copy the target under a fresh template
-        const templateId = schema.identifier("template").parse(await this.generateId(template));
+        const templateId = schema
+            .identifier("template")
+            .parse(await this.generateId(template.identity));
         const target = present(this.target, "the object to save");
-        const id = await this.generateId(this.object);
+        const id = await this.generateId(this.object.identity);
         const root = await this.copy(this.object, target, { templateId }, id);
 
         // create the template over the copy, as its package's code allows
@@ -1944,7 +1946,7 @@ export class MethodCall<
             this.object,
             this.target,
             fields,
-            await this.generateId(this.object),
+            await this.generateId(this.object.identity),
         );
     }
 
@@ -2002,7 +2004,7 @@ export class MethodCall<
             };
             const children = await this.read<Table>(child.table).findMany({ where });
             for (const each of children) {
-                const childId = await this.generateId(child);
+                const childId = await this.generateId(child.identity);
                 plan.push(
                     ...(await this.#plan(child, Row.parse(each), { type, sourceId }, childId)),
                 );
@@ -2632,7 +2634,9 @@ export class MethodCall<
     async #createdId(this: MethodCall): Promise<string> {
         const { object, id: chosen } = this;
 
-        return chosen === undefined ? this.generateId(object) : object.idSchema.parse(chosen);
+        return chosen === undefined
+            ? this.generateId(object.identity)
+            : object.idSchema.parse(chosen);
     }
 
     /** Refuse changing a managed object as a whole, such as deleting it, but as its manager. */

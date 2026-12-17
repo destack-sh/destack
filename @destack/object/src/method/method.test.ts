@@ -1878,7 +1878,7 @@ function handleDraw() {
     return folder.implement({
         methods: {
             draw: async (call) => ({
-                id: await call.generateId(task),
+                id: await call.generateId(task.identity),
                 draws: [await call.random(), await call.random()],
             }),
         },

@@ -156,7 +156,7 @@ export function implementSecretVersion(): typeof secretVersion {
                 // create the version with its value bound to it, within the size limit
                 SecretVersion.requireSize(value);
                 const id = secretVersion.identifier(
-                    call.id ?? (await call.generateId(secretVersion)),
+                    call.id ?? (await call.generateId(secretVersion.identity)),
                 );
                 const bound = { secret: parent.id, version: id, value };
 
