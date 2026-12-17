@@ -4,7 +4,6 @@ import { NORMAL_PERMISSIONS } from "@destack/account/authentication";
 import { setting } from "@destack/setting/object";
 import { DeclarationName, defineKind, ModuleMetadata, type PackageVersion } from "@destack/package";
 import { DeclarationKey, DeclarationReference } from "@destack/package/declare";
-import { type ScenarioLayout } from "@destack/scenario";
 import {
     type PanelRegion,
     type ViewAudience,
@@ -591,8 +590,6 @@ export class View<State extends schema.Object = schema.Object> {
     readonly component: LazyComponent;
     /** How the view renders. */
     readonly render: ViewRender;
-    /** Where a host puts the view: across the whole page, as a page is. */
-    readonly layout: ScenarioLayout = "fullscreen";
     /** The schema of where it opens: a path below it, its query and its state, as scenarios set. */
     readonly properties: schema.Object<{
         /** The path below the view, such as `/projects/launch`. */

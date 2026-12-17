@@ -13,7 +13,7 @@ import { ActionHost, ActionRegistry } from "../../page/action.ts";
 import { ViewRoot } from "../../page/mount.ts";
 import { ViewState } from "../../declare/state.ts";
 import { Errored } from "../../solid/flow.ts";
-import { type PropertiesOf, Scenario } from "@destack/scenario";
+import { type PropertiesOf, Scenario, type ScenarioLayout } from "@destack/scenario";
 import { CallStep } from "@destack/object";
 import type { Globals } from "../interaction.ts";
 import { View } from "../../declare/view.ts";
@@ -96,7 +96,7 @@ export interface ScenarioFrame<
     /** The scenario. */
     readonly scenario: Scenario<Of, Step, Observation, Scope, Instance>;
     /** The layout, the scenario's own when absent. */
-    readonly layout?: Scenario["layout"];
+    readonly layout?: ScenarioLayout;
     /** The globals, the host's own when absent. */
     readonly globals?: Globals;
     /** The properties, those its set steps leave when absent. */
@@ -113,6 +113,17 @@ export interface ScenarioFrame<
     readonly declared: PageDeclarations;
     /** The port to the space of the framing page, which the view joins. */
     readonly space?: MemoryPort;
+}
+
+/** Read where the frame goes: its own layout, else its scenario's, else a view across the page. */
+export function frameLayout<Of, Step, Observation, Scope, Instance>(
+    frame: ScenarioFrame<Of, Step, Observation, Scope, Instance>,
+): ScenarioLayout {
+    return (
+        frame.layout ??
+        frame.scenario.layout ??
+        (frame.scenario.of instanceof View ? "fullscreen" : "centered")
+    );
 }
 
 /** Read the custom properties of a scenario's frame: the theme's variables, then its paint. */
@@ -218,7 +229,7 @@ export function renderScenario<Of, Step, Observation, Scope, Instance>(
     }
 
     // lay out a centred or padded frame
-    const layout = frame.layout ?? frame.scenario.layout;
+    const layout = frameLayout(frame);
     if (layout === "centered") {
         container.style.display = "grid";
         container.style.gridTemplateColumns = "minmax(0, 1fr)";
