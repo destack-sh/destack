@@ -347,10 +347,12 @@ const paint = defineAction({
     title: t`Color`,
     icon: "circle",
     input: {
-        color: field.enum({
-            red: { title: t`Red`, color: "red" },
-            blue: { title: t`Blue`, color: "blue" },
-        }),
+        color: field
+            .enum({
+                red: { title: t`Red`, color: "red" },
+                blue: { title: t`Blue`, color: "blue" },
+            })
+            .labeled(t`color`),
     },
 });
 
@@ -552,7 +554,7 @@ const changeStatus = defineAction({
     name: "changeStatus",
     title: t`Change status`,
     icon: "circle",
-    input: { status: schema.string() },
+    input: { status: field.string().labeled(t`status`) },
 });
 
 /** Draw a task's status beside a button that changes it. */
@@ -623,7 +625,7 @@ test("show and change the set value", async () => {
             ["To do", "true"],
             ["Done", "false"],
         ],
-        search: "status",
+        search: "Status",
         titles: ["Done"],
         status: "done",
         after: "Done",

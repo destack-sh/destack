@@ -72,7 +72,10 @@ const putOn = defineAction({
     icon: "circle",
     category: t.context("title")`Note`,
     keybinding: "s",
-    input: { items, shelf: field.enum(["Desk", "Archive", "Press"]) },
+    input: {
+        items,
+        shelf: field.enum(["Desk", "Archive", "Press"]).labeled(t.context("label")`shelf`),
+    },
 });
 
 /** Put notes in the archive, by two keys in a row. */
