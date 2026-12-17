@@ -95,7 +95,7 @@ test("show a table", () => {
         [
             "  Headline       Author  Body            ID",
             "  ─────────────  ──────  ──────────────  ──────",
-            "  ● Launch       ada     Write the post  card-1",
+            "  Launch         ada     Write the post  card-1",
             "  ● Intel start  grace   Fix it          card-2",
             "",
             "  2 cards",
