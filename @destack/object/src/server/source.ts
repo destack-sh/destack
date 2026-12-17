@@ -902,11 +902,8 @@ export class ObjectSource {
 
         // reshape the stream once the replicas the reader holds change, or the scope's chain grows or moves
         let stream: dataflow.Stream | undefined;
-        const names = new Set(
-            [sync.replica, sync.replicaScope, sync.replicaSubscription].map(
-                (table) => table[TABLE].sqlName,
-            ),
-        );
+        const replicaTables = [sync.replica, sync.replicaScope, sync.replicaSubscription] as const;
+        const names = new Set(replicaTables.map((table) => table[TABLE].sqlName));
         const scopes = Scope.table[TABLE].sqlName;
         const watching = new AbortController();
         const failed = new AbortController();
@@ -931,7 +928,7 @@ export class ObjectSource {
                     return false;
                 },
                 AbortSignal.any([signal, watching.signal]),
-                { generation },
+                { generation, tables: [...replicaTables, Scope.table] },
             )
             .catch((error: unknown) => {
                 if (!watching.signal.aborted && !signal.aborted) {
