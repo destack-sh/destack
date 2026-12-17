@@ -306,9 +306,11 @@ export class SliderState {
         return this.properties.orientation === "vertical";
     }
 
-    /** Read a value's share of the range as a percentage. */
+    /** Read a value's share of the range as a percentage, none of an empty range. */
     share(value: number): number {
-        return ((value - this.min()) / (this.max() - this.min())) * 100;
+        const extent = this.max() - this.min();
+
+        return extent === 0 ? 0 : ((value - this.min()) / extent) * 100;
     }
 
     /** Read how far from a side of the track a thumb's center sits for a value. */

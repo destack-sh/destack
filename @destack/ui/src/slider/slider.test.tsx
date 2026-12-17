@@ -31,6 +31,17 @@ test("render range inputs per thumb", () => {
     expect(thumbs(container)).toEqual(["40"]);
 });
 
+test("place an empty range's thumb at its start", () => {
+    const { container } = render(() => (
+        <Slider min={1} max={1} defaultValue={[1]} aria-label="Zoom" />
+    ));
+    const range = container.querySelector("[data-slot=slider-indicator]")?.getAttribute("style");
+
+    expect(range).toBe(
+        "--x-insetInlineStart: 0%; --x-insetInlineEnd: calc(var(--destack-icon-base) / 2 + (100% - var(--destack-icon-base)) * 1);",
+    );
+});
+
 test("compose a range", () => {
     const { container } = render(() => (
         <Slider defaultValue={[20, 70]} aria-label="Hours">
