@@ -7,6 +7,7 @@ import { isServer } from "../solid/component.ts";
 
 /** The states a page shows when its view cannot draw. */
 export type ViewState =
+    | "starting"
     | "unavailable"
     | "not-found"
     | "forbidden"
@@ -23,9 +24,13 @@ const ViewGrantDenial = schema.looseObject({ installation: InstallationName });
 const STATES: Readonly<
     Record<ViewState, { readonly title: Message; readonly description: Message }>
 > = {
+    starting: {
+        title: t.context("title")`Starting`,
+        description: t`This opens in a moment.`,
+    },
     unavailable: {
         title: t.context("title")`Not available right now`,
-        description: t`It should be back in a moment.`,
+        description: t`Try again later.`,
     },
     "not-found": {
         title: t.context("title")`Nothing here`,
@@ -112,30 +117,48 @@ export const ViewState = {
     },
 
     /** Read the state a failure leaves a page in. */
-    of(failure: Pick<Failure, "code" | "reason" | "data">): ViewState {
+    of(failure: Pick<Failure, "code" | "reason" | "data" | "retryAfter">): ViewState {
         // read a grant first, then a version, then the error code
         const isRequestable = ViewState.request(failure) !== undefined;
         if (isRequestable && failure.code === "FORBIDDEN") {
             return "ungranted";
-        } else if (
+        }
+        // a newer build or frame format is open
+        else if (
             failure.reason === "BUILD_CONFLICT" ||
             failure.reason === "FRAME_FORMAT_CONFLICT"
         ) {
             return "outdated";
-        } else if (
+        }
+        // the app's build or frame format is too old
+        else if (
             failure.reason === "FRAME_FORMAT_UNSUPPORTED" ||
             failure.reason === "BUNDLE_UNSUPPORTED"
         ) {
             return "unsupported";
-        } else if (failure.code === "SERVICE_UNAVAILABLE") {
+        }
+        // an unavailable service names when to retry
+        else if (failure.code === "SERVICE_UNAVAILABLE" && failure.retryAfter !== undefined) {
+            return "starting";
+        }
+        // a service or a precondition waits on something else
+        else if (failure.code === "SERVICE_UNAVAILABLE" || failure.code === "PRECONDITION_FAILED") {
             return "unavailable";
-        } else if (failure.code === "NOT_FOUND") {
+        }
+        // the address shows nothing
+        else if (failure.code === "NOT_FOUND") {
             return "not-found";
-        } else if (failure.code === "FORBIDDEN") {
+        }
+        // the person lacks access
+        else if (failure.code === "FORBIDDEN") {
             return "forbidden";
-        } else if (failure.code === "UNAUTHORIZED") {
+        }
+        // the person is signed out
+        else if (failure.code === "UNAUTHORIZED") {
             return "unauthorized";
-        } else {
+        }
+        // anything else failed
+        else {
             return "failed";
         }
     },

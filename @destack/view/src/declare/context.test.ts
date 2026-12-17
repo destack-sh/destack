@@ -46,7 +46,7 @@ test("ask a visitor to sign in for a person's scope", () => {
     ]).toEqual([
         CONTEXT.space,
         CONTEXT.user.id,
-        ["SCOPE_BLOCKED", "failed"],
+        ["SCOPE_BLOCKED", "unavailable"],
         ["SCOPE_UNAUTHENTICATED", "unauthorized"],
         ["SCOPE_UNAUTHENTICATED", "unauthorized"],
     ]);
