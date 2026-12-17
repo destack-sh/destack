@@ -14,7 +14,15 @@ import { measure } from "./measure.stylex";
 import { Mark } from "@destack/ui/mark";
 import { lattice } from "./lattice.stylex";
 import { surface } from "@destack/theme/surface";
-import { type Destination, discord, github, home, menu } from "./navigation";
+import {
+    type Destination,
+    discord,
+    github,
+    home,
+    legalDestinations,
+    menu,
+    socialDestinations,
+} from "./navigation";
 import { createMediaQuery } from "@destack/view/primitives/media";
 import { openMenu } from "./action";
 import { typography } from "./type";
@@ -80,7 +88,7 @@ export function TopBar(properties: { readonly path: string }) {
                             <div {...style.attrs(styles.tools)}>
                                 <SitePalette />
                                 <SocialLink destination={github} />
-                                <LookMenu />
+                                <SocialLink destination={discord} />
                                 <Button
                                     variant="ghost"
                                     aria-label="Open Destack"
@@ -174,7 +182,7 @@ export function TopBar(properties: { readonly path: string }) {
                         ))}
 
                         {/* the repository and community here on phones, where the bar has no room for them */}
-                        {[github, discord].map((destination) => (
+                        {socialDestinations.map((destination) => (
                             <a
                                 href={destination.href}
                                 rel="external noopener noreferrer"
