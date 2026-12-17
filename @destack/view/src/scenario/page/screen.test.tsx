@@ -41,6 +41,30 @@ test("locate a frame by its title and refuse searching its page", () => {
     expect(counted).toBe(1);
 });
 
+test("report a control under another box", () => {
+    // draw a button and a bar
+    const container = document.createElement("div");
+    container.innerHTML = `<button type="button">Archive</button><div data-slot="toolbar"></div>`;
+    document.body.append(container);
+    using screen = new Screen(container, async () => {}, { sleep: async () => {} });
+
+    // lay the bar over the button
+    const toolbar = container.querySelector("[data-slot=toolbar]");
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue(
+        DOMRect.fromRect({ x: 0, y: 0, width: 80, height: 24 }),
+    );
+    vi.spyOn(document, "elementFromPoint").mockReturnValue(toolbar);
+    onTestFinished(() => {
+        vi.restoreAllMocks();
+    });
+
+    // report the button
+    const faults = screen.faults();
+    container.remove();
+
+    expect(faults).toEqual(["'Archive' sits under toolbar"]);
+});
+
 test("read the value of a select", () => {
     // draw a time zone select with one zone chosen
     const container = document.createElement("div");

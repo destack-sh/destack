@@ -283,14 +283,14 @@ export class Screen {
         }
     }
 
-    /** List the page's faults: controls out of sight, raw JSON, and Solid's diagnostics. */
+    /** List the faults a person meets on the page. */
     faults(): string[] {
         // read each shown control and each shown text of the page
         const body = this.container.ownerDocument.body;
         const controls = [...body.querySelectorAll<HTMLElement>(CONTROLS)].filter(isVisible);
         const texts = [...body.querySelectorAll<HTMLElement>(TEXTS)].filter(isVisible);
 
-        // refuse a control past a clipping box without a scroll, and text written as JSON
+        // refuse controls out of reach
         const unreachable = controls.flatMap((control) => {
             const clip = clipOf(control);
 
@@ -298,6 +298,16 @@ export class Screen {
                 ? []
                 : [`'${readName(control) || control.tagName}' sits out of reach in ${clip}`];
         });
+        // refuse covered controls
+        const covers = controls.flatMap((control) => {
+            const cover = coverOf(control);
+
+            return cover === undefined
+                ? []
+                : [`'${readName(control) || control.tagName}' sits under ${cover}`];
+        });
+
+        // refuse text written as JSON
         const raw = [...texts, ...controls].flatMap((element) => {
             const shown = isField(element) ? readValue(element) : ownText(element);
 
@@ -315,7 +325,7 @@ export class Screen {
                 `${code} (${message}) in ${source?.slice(0, SOURCE_LENGTH) ?? "an unnamed node"}, via ${writes.join(", ")}, at ${place}${scopes.length === 0 ? "" : `, scopes ${scopes.join("; ")}`}`,
         );
 
-        return [...unreachable, ...raw, ...found];
+        return [...unreachable, ...covers, ...raw, ...found];
     }
 
     /** Wait until the page's work and loading content settle, refusing loads past the timeout. */
@@ -586,6 +596,89 @@ function clipOf(control: HTMLElement): string | undefined {
     const isBelow = box.top >= (view?.innerHeight ?? Number.POSITIVE_INFINITY);
 
     return isFixed && isBelow ? "the window" : undefined;
+}
+
+/** Find the box that covers a control's middle. */
+function coverOf(control: HTMLElement): string | undefined {
+    // read the control's visible part and state
+    const box = visibleRect(control);
+    const isEmpty = box.width <= 1 || box.height <= 1;
+    const isClear = isSeeThrough(control);
+    const isPassive = getComputedStyle(control).pointerEvents === "none";
+    const modal = control.ownerDocument.querySelector("dialog:modal");
+    const isInert =
+        control.closest("[inert]") !== null || (modal !== null && !modal.contains(control));
+
+    // skip empty, clear, passive and inert controls
+    if (isEmpty || isClear || isPassive || isInert) {
+        return undefined;
+    }
+
+    // hit the middle of its visible part
+    const x = box.left + box.width / 2;
+    const y = box.top + box.height / 2;
+    const hit = control.ownerDocument.elementFromPoint(x, y);
+
+    // skip hits on the control
+    if (hit === null || control.contains(hit) || hit.contains(control)) {
+        return undefined;
+    }
+
+    // allow layers, sticky boxes and labels
+    const isLayer = hit.closest(LAYERS) !== null;
+    const isUnderSticky = hit instanceof HTMLElement && isSticky(hit);
+    const isLabel = hit.closest("label")?.control === control;
+
+    return isLayer || isUnderSticky || isLabel
+        ? undefined
+        : (hit.getAttribute("data-slot") ?? hit.tagName.toLowerCase());
+}
+
+/** Read the part of an element's box a person sees, inside its clipping boxes and the window. */
+function visibleRect(element: HTMLElement): DOMRect {
+    // cut its box to the window
+    const view = element.ownerDocument.defaultView;
+    const box = element.getBoundingClientRect();
+    let left = Math.max(box.left, 0);
+    let top = Math.max(box.top, 0);
+    let right = Math.min(box.right, view?.innerWidth ?? box.right);
+    let bottom = Math.min(box.bottom, view?.innerHeight ?? box.bottom);
+
+    // cut it to each clipping box
+    for (let parent = element.parentElement; parent !== null; parent = parent.parentElement) {
+        const style = getComputedStyle(parent);
+        if (style.overflowX !== "visible" || style.overflowY !== "visible") {
+            const frame = parent.getBoundingClientRect();
+            left = Math.max(left, frame.left);
+            top = Math.max(top, frame.top);
+            right = Math.min(right, frame.right);
+            bottom = Math.min(bottom, frame.bottom);
+        }
+    }
+
+    return new DOMRect(left, top, Math.max(right - left, 0), Math.max(bottom - top, 0));
+}
+
+/** Whether an element or a box around it is fully transparent. */
+function isSeeThrough(element: HTMLElement): boolean {
+    for (let each: HTMLElement | null = element; each !== null; each = each.parentElement) {
+        if (getComputedStyle(each).opacity === "0") {
+            return true;
+        }
+    }
+
+    return false;
+}
+
+/** Whether an element or a box around it sticks while its container scrolls. */
+function isSticky(element: HTMLElement): boolean {
+    for (let each: HTMLElement | null = element; each !== null; each = each.parentElement) {
+        if (getComputedStyle(each).position === "sticky") {
+            return true;
+        }
+    }
+
+    return false;
 }
 
 /** Read the value of a field as a person reads it. */
