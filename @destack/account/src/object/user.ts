@@ -23,7 +23,7 @@ export const user = defineObject(
         scope: "universe",
         fields: {
             /** The display name. */
-            name: field.string(DisplayName),
+            name: field.string(DisplayName).labeled(t.context("label")`name`),
             /** The primary email address, unique across users. */
             email: field.string(schema.email()).guard({ read: "act" }),
             /** Whether the user proved control of the email address. */

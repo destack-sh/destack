@@ -26,7 +26,7 @@ export const organization = defineObject(
         scope: "universe",
         fields: {
             /** The display name. */
-            name: field.string(DisplayName),
+            name: field.string(DisplayName).labeled(t.context("label")`name`),
             /** The logo image URL. */
             image: field.string(schema.url()).optional(),
             /** What the organization is: a business, a family, a community or a school. */
