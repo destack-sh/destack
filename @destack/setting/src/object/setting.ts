@@ -8,8 +8,14 @@ import { Scope } from "@destack/sync";
 import { Setting, SettingMetadata, SettingScope } from "../setting/setting.ts";
 import { SettingSelection } from "../setting/placement.ts";
 import { DeviceValue, SettingResolution } from "../setting/resolution.ts";
-import { defineObject, field, declarable, propagated } from "@destack/object";
-import { Subscription, Observable, type ObjectReplica, ObjectQuery } from "@destack/object/client";
+import { EVERY_SCOPE, defineObject, field, declarable, propagated } from "@destack/object";
+import {
+    Subscription,
+    Observable,
+    type ObjectReplica,
+    ObjectQuery,
+    type QuerySnapshot,
+} from "@destack/object/client";
 import { canonicalize, Duration, type Identifier, present, schema } from "@destack/schema";
 import { DeclarationName, type PackageVersion, PackageId } from "@destack/package";
 import { SETTING_MODES } from "../setting/mode.ts";
@@ -249,12 +255,12 @@ export const SettingValue = {
             readonly device?: Identifier<"device">;
         },
     ): ObjectQuery<SettingChain> {
-        // read the settings' values by package and name, in every scope the node replicates
+        // read the settings' values in every scope
         const named = settings.map((reference) => ({
             packageId: reference.packageId,
             name: reference.name,
         }));
-        const placing = { scopes: "every", where: { OR: named } } as const;
+        const placing = { scope: EVERY_SCOPE, where: { OR: named } } as const;
 
         return ObjectQuery.of(setting, placing, node.$source.connection, () => {
             // follow the settings' values, and the device's own
@@ -314,7 +320,7 @@ async function* watchChain(
     ready: Promise<void>,
     read: () => Promise<SettingChain>,
     signal: AbortSignal,
-): AsyncGenerator<{ readonly value: SettingChain; readonly position: LogPosition }> {
+): AsyncGenerator<QuerySnapshot<SettingChain>> {
     // wait for the caller's access rows, or the end of the watch
     await Promise.race([ready, waitAborted(signal)]);
     if (signal.aborted) {
@@ -323,22 +329,26 @@ async function* watchChain(
 
     // read again at each change of any query, offline too
     // TODO #Incomplete: follow a chain that changes later, such as a scope moving, once replicas signal access changes
-    const changes = Observable.latest<{ readonly position: LogPosition }, LogPosition>(
+    const changes = Observable.latest<
+        { readonly position: LogPosition; readonly isComplete: boolean },
+        { readonly position: LogPosition; readonly isComplete: boolean }
+    >(
         followed.map((live) => live.watch(signal)),
         (watched) => {
             const [first, ...rest] = watched.map((each) => each.position);
+            const position = LogPosition.earliest(present(first, "the values' position"), ...rest);
 
-            return LogPosition.earliest(present(first, "the values' position"), ...rest);
+            return { position, isComplete: watched.every((each) => each.isComplete) };
         },
     );
     let last: { readonly canonical: string; readonly value: SettingChain } | undefined;
-    for await (const position of changes) {
+    for await (const { position, isComplete } of changes) {
         // keep the last read while the chain reads the same
         const next = await read();
         const canonical = canonicalize(next);
         if (canonical !== last?.canonical) {
             last = { canonical, value: next };
         }
-        yield { value: last.value, position };
+        yield { value: last.value, position, isComplete };
     }
 }
