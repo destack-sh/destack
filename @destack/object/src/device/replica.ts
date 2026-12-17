@@ -54,6 +54,7 @@ import {
 import {
     ObjectConnectionSet,
     ObjectConnectionState,
+    type ObjectRefusal,
     type ObjectRemote,
     type ObjectSync,
 } from "../replica/remote.ts";
@@ -2113,10 +2114,19 @@ export class DeviceReplica<
             connection: this.#connections.connection.value,
             push: {
                 waiting: [...this.#outbox.waiting.value],
-                refusals: [...this.#outbox.refusals.value],
+                refusals: this.#outbox.refusals.value.map((refusal) => this.#title(refusal)),
             },
             pull: { isPending: this.#pending.size > 0 },
         };
+    }
+
+    /** Title a refused change by its leading call. */
+    #title(refusal: sync.Refusal): ObjectRefusal {
+        // find the leading call's type among the store's
+        const call = present(refusal.calls[0], `the leading call of refusal '${refusal.id}'`);
+        const type = present(this.$store.typeOf(call), `the type ${call.type.type}`);
+
+        return { ...refusal, title: type.message(call.method, "failure", type.amount(1)) };
     }
 
     /** Count a followed query as pending until the store has it whole or it closes. */

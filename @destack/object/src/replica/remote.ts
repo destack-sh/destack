@@ -10,6 +10,7 @@ import {
 } from "@destack/schema";
 import type { ObjectType } from "../object/object.ts";
 import { Failure } from "@destack/error";
+import { Message } from "@destack/locale";
 import { Refusal, SyncError } from "@destack/sync";
 import { waitAborted, TaskGroup } from "@destack/environment";
 import type {
@@ -118,6 +119,14 @@ export const ObjectConnectionState = Object.assign(connectionState, {
     },
 });
 
+/** A change its home refused, with its title. */
+export const ObjectRefusal = Refusal.extend({
+    /** What the change did, such as New task. */
+    title: Message,
+});
+/** A change its home refused, with its title. */
+export type ObjectRefusal = schema.Infer<typeof ObjectRefusal>;
+
 /** A node's sync: its connection, the changes it pushes and the queries it pulls. */
 const objectSync = schema.object({
     /** Whether the node's remotes answer. */
@@ -127,7 +136,7 @@ const objectSync = schema.object({
         /** The changes waiting for their homes, by identifier. */
         waiting: schema.array(schema.uuidv7()),
         /** The changes their homes refused, until dismissed. */
-        refusals: schema.array(Refusal),
+        refusals: schema.array(ObjectRefusal),
     }),
     /** The queries the node pulls from their homes. */
     pull: schema.object({
