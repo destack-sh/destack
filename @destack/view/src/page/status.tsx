@@ -85,7 +85,7 @@ export function ViewErrored(properties: ViewErroredProperties): JSX.Element {
             <h1 {...style.attrs(styles.title)}>{locale().render(described().title)}</h1>
             <p {...style.attrs(styles.description)}>{locale().render(described().description)}</p>
 
-            {/* Ask for the grant, sign in, or retry */}
+            {/* Ask for the grant, sign in, reload, or retry */}
             {shown() === "ungranted" ? (
                 <button type="button" onClick={consent} {...style.attrs(state.focus, ...ACTION)}>
                     {locale().render(t.context("action")`Continue`)}
@@ -93,6 +93,14 @@ export function ViewErrored(properties: ViewErroredProperties): JSX.Element {
             ) : shown() === "unauthorized" ? (
                 <button type="button" onClick={signIn} {...style.attrs(state.focus, ...ACTION)}>
                     {locale().render(t.context("action")`Sign in`)}
+                </button>
+            ) : shown() === "outdated" ? (
+                <button
+                    type="button"
+                    onClick={() => environment.navigation.reload()}
+                    {...style.attrs(state.focus, ...ACTION)}
+                >
+                    {locale().render(t.context("action")`Reload`)}
                 </button>
             ) : Failure.isTransient(properties.failure) ? (
                 <button

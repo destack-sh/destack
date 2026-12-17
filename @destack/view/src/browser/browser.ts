@@ -84,6 +84,7 @@ class BrowserMount {
         const requested = Promise.withResolvers<JsonObject>();
         const election = DeviceElection.start(
             name,
+            context.build,
             ChannelReplica.worker(module.worker, name, requested.promise, environment),
             environment,
         );

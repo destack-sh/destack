@@ -314,6 +314,7 @@ export class MemorySpace {
             this.channel = universe.channel;
             this.#tab = DeviceElection.start(
                 this.channel,
+                MemorySpace.#build,
                 async () => await MemorySpace.#refuse(),
                 environment,
             );
@@ -437,6 +438,7 @@ export class MemorySpace {
         // lead the device on its channel, serving each scope's replica on the device
         const election = DeviceElection.start(
             this.channel,
+            MemorySpace.#build,
             async () => {
                 const node = await this.#served(this.person.id);
                 const remote = present(

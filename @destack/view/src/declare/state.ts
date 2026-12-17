@@ -12,6 +12,7 @@ export type ViewState =
     | "forbidden"
     | "unauthorized"
     | "ungranted"
+    | "outdated"
     | "failed";
 
 /** A refusal for a missing view grant, read for the installation it names. */
@@ -40,6 +41,10 @@ const STATES: Readonly<
     ungranted: {
         title: t.context("title")`Allow to continue`,
         description: t`This needs your approval.`,
+    },
+    outdated: {
+        title: t.context("title")`A newer version is open`,
+        description: t`Reload to continue with it.`,
     },
     failed: {
         title: t.context("title")`Something went wrong`,
@@ -103,10 +108,12 @@ export const ViewState = {
 
     /** Read the state a failure leaves a page in. */
     of(failure: Pick<Failure, "code" | "reason" | "data">): ViewState {
-        // read a grant the person gives first, then the call error code
+        // read a grant the person gives first, a newer build next, then the call error code
         const isRequestable = ViewState.request(failure) !== undefined;
         if (isRequestable && failure.code === "FORBIDDEN") {
             return "ungranted";
+        } else if (failure.reason === "BUILD_CONFLICT") {
+            return "outdated";
         } else if (failure.code === "SERVICE_UNAVAILABLE") {
             return "unavailable";
         } else if (failure.code === "NOT_FOUND") {
