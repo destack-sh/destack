@@ -92,7 +92,7 @@ export function implementVault(): typeof vault {
                 // store the value as a new version bound to the consumer
                 const version = secretVersion.target({
                     scope: target.scope,
-                    id: await call.generateId(secretVersion),
+                    id: await call.deriveId(secretVersion.identity),
                 });
                 if (creation.length > 0) {
                     await call.mutate(call.caller, creation);
