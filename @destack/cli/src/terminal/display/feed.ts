@@ -1,5 +1,5 @@
 import { LineExporter } from "@destack/environment/line";
-import type { ObjectType, ObjectView } from "@destack/object";
+import type { ObjectType, Layout } from "@destack/object";
 import { type JsonObject, type JsonValue, present, schema } from "@destack/schema";
 import { Cell } from "../cell.ts";
 import { Frame } from "../frame.ts";
@@ -8,26 +8,26 @@ import { Page } from "../page.ts";
 /** A feed drawn for a terminal: one line per event, oldest first, never cut. */
 export const FeedPage = {
     /** Draw a feed as a page: each event's line, oldest first, under no header. */
-    of(frame: Frame, rows: readonly JsonObject[], view: ObjectView, type: ObjectType): Page {
+    of(frame: Frame, rows: readonly JsonObject[], layout: Layout, type: ObjectType): Page {
         const lines = FeedPage.ordered(rows).map((row) => ({
             key: Frame.key(row["id"]),
             depth: 0,
             row,
-            text: FeedPage.line(frame, row, view, type),
+            text: FeedPage.line(frame, row, layout, type),
         }));
 
         return new Page([], lines, frame.counted(rows, type));
     },
 
     /** Draw events as lines alone, oldest first, as a feed appends them. */
-    draw(frame: Frame, rows: readonly JsonObject[], view: ObjectView, type: ObjectType): string {
+    draw(frame: Frame, rows: readonly JsonObject[], layout: Layout, type: ObjectType): string {
         // write records for a program, else each event's line
         if (!frame.terminal.isTerminal) {
-            return frame.records(rows, view, type);
+            return frame.records(rows, layout, type);
         }
 
         return FeedPage.ordered(rows)
-            .map((row) => FeedPage.line(frame, row, view, type))
+            .map((row) => FeedPage.line(frame, row, layout, type))
             .join("\n");
     },
 
@@ -35,10 +35,10 @@ export const FeedPage = {
     records(
         frame: Frame,
         rows: readonly JsonObject[],
-        view: ObjectView,
+        layout: Layout,
         type: ObjectType,
     ): string[][] {
-        const columns = ["time", ...FeedPage.fields(view, type)];
+        const columns = ["time", ...FeedPage.fields(layout, type)];
 
         return FeedPage.ordered(rows).map((row) =>
             frame.cells(type, row, columns).map((cell) => cell.text),
@@ -46,10 +46,10 @@ export const FeedPage = {
     },
 
     /** Write an event's line: its time, then each field, choices padded, objects as key=value. */
-    line(frame: Frame, row: JsonObject, view: ObjectView, type: ObjectType): string {
+    line(frame: Frame, row: JsonObject, layout: Layout, type: ObjectType): string {
         // read the time and each field's cell
         const { terminal } = frame;
-        const fields = FeedPage.fields(view, type);
+        const fields = FeedPage.fields(layout, type);
         const [time, ...cells] = frame.cells(type, row, ["time", ...fields]);
 
         // write each field whole after the time
@@ -85,9 +85,9 @@ export const FeedPage = {
         return parts.join(" ").trimEnd();
     },
 
-    /** Read the fields an entry shows after its time: the view's, else the title and card ones. */
-    fields(view: ObjectView, type: ObjectType): readonly string[] {
-        return view.fields ?? [Frame.title(type), ...type.card];
+    /** Read the fields an entry shows after its time: the layout's, else the title and card's. */
+    fields(layout: Layout, type: ObjectType): readonly string[] {
+        return layout.fields ?? [Frame.title(type), ...type.card];
     },
 
     /** Read the width of a field's longest choice, absent for a field without choices. */

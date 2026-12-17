@@ -73,9 +73,9 @@ export const LIST_OPTIONS = {
         description: "The view to show, one the type offers by name, such as waterfall",
         argument: "name",
     },
-    layout: {
+    display: {
         type: "string",
-        description: "How to draw the view, one of the type's layouts, such as board",
+        description: "How to draw the layout, one of the type's displays, such as board",
         argument: "kind",
     },
     group: {

@@ -6,7 +6,7 @@ import {
     defineObject,
     field,
     presentable,
-    type ObjectLayout,
+    type ObjectDisplay,
     type ObjectType,
     type ObjectView,
 } from "@destack/object";
@@ -171,12 +171,12 @@ test("act filter and switch", () => {
     });
 });
 
-/** Write a view drawing a layout, grouped by a field when given. */
 function viewOf(layout: ObjectLayout, groupBy?: string): ObjectView {
+/** Write a layout of a display, grouped by a field when given. */
     return {
-        name: layout.kind,
+        name: display.kind,
         title: t`View`,
-        layout,
+        display,
         ...(groupBy === undefined ? {} : { groupBy: [groupBy], hasEmptyGroups: true }),
     };
 }

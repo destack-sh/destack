@@ -1,4 +1,4 @@
-import type { ObjectType, ObjectTableLayout } from "@destack/object";
+import type { ObjectType, ObjectTableDisplay } from "@destack/object";
 import type { JsonObject } from "@destack/schema";
 import { Frame } from "../frame.ts";
 import { Grid } from "../grid.ts";
@@ -10,11 +10,11 @@ export const TablePage = {
     of(
         frame: Frame,
         rows: readonly JsonObject[],
-        layout: ObjectTableLayout,
+        display: ObjectTableDisplay,
         type: ObjectType,
     ): Page {
         // draw the columns' headings and each row's cells, one row a line
-        const columns = Frame.columns(type, layout);
+        const columns = Frame.columns(type, display);
         const drawn = Grid.lines(
             columns.map((column) => frame.heading(type, column)),
             rows.map((row) => frame.cells(type, row, columns)),

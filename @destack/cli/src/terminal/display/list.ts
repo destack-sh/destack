@@ -1,4 +1,4 @@
-import type { ObjectType, ObjectView } from "@destack/object";
+import type { ObjectType, Layout } from "@destack/object";
 import type { JsonObject } from "@destack/schema";
 import { type DrawnGroup, Frame, type HeadedGroup } from "../frame.ts";
 import { Page } from "../page.ts";
@@ -6,9 +6,9 @@ import { Page } from "../page.ts";
 /** A list drawn for a terminal: one object line per row, under its group's heading. */
 export const ListPage = {
     /** Draw a list as a page: each group's heading over its lines, or the lines alone. */
-    of(frame: Frame, rows: readonly JsonObject[], view: ObjectView, type: ObjectType): Page {
+    of(frame: Frame, rows: readonly JsonObject[], layout: Layout, type: ObjectType): Page {
         // draw the lines alone without groups
-        if (view.groupBy === undefined || view.groupBy.length === 0) {
+        if (layout.groupBy === undefined || layout.groupBy.length === 0) {
             const placed = rows.map((row) => ({ row, depth: 0, guide: "" }));
 
             return new Page([], frame.lines(placed, type, [], "id"), frame.counted(rows, type));
@@ -25,8 +25,8 @@ export const ListPage = {
                 groups: group.groups.map((inner) => drawn(inner, `${key}/`)),
             };
         };
-        const groups = frame.groups(rows, view, type).map((group) => drawn(group, ""));
+        const groups = frame.groups(rows, layout, type).map((group) => drawn(group, ""));
 
-        return frame.grouped(groups, type, view.groupBy, [], rows);
+        return frame.grouped(groups, type, layout.groupBy, [], rows);
     },
 };

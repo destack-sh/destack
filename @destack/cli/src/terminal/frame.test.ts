@@ -8,8 +8,8 @@ import {
     numbered,
     presentable,
     RICH_TEXT,
-    type ObjectLayout,
     type ObjectView,
+    type ObjectDisplay,
 } from "@destack/object";
 import { schema } from "@destack/schema";
 import { expect, test } from "@destack/test";
@@ -554,12 +554,12 @@ test("draw a calendar", () => {
     });
 });
 
-/** Write a view drawing a layout, grouped by a field when given. */
 function viewOf(layout: ObjectLayout, groupBy?: string): ObjectView {
+/** Write a layout of a display, grouped by a field when given. */
     return {
-        name: layout.kind,
+        name: display.kind,
         title: t`View`,
-        layout,
+        display,
         ...(groupBy === undefined ? {} : { groupBy: [groupBy], hasEmptyGroups: true }),
     };
 }

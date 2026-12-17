@@ -7,7 +7,7 @@ import {
     type ObjectGroup,
     type ObjectType,
     ObjectView,
-    ObjectTableLayout,
+    ObjectTableDisplay,
     TextSpan,
 } from "@destack/object";
 import { TABLE } from "@destack/db";
@@ -23,14 +23,14 @@ import type { DiscoveryType } from "../catalog/type.ts";
 import { Cell } from "./cell.ts";
 import { Grid } from "./grid.ts";
 import { Page, type PageLine } from "./page.ts";
-import { BoardPage } from "./layout/board.ts";
-import { ListPage } from "./layout/list.ts";
-import { CalendarPage } from "./layout/calendar.ts";
-import { FeedPage } from "./layout/feed.ts";
-import { GalleryPage } from "./layout/gallery.ts";
-import { TablePage } from "./layout/table.ts";
-import { TimelinePage } from "./layout/timeline.ts";
-import { TreePage } from "./layout/tree.ts";
+import { BoardPage } from "./display/board.ts";
+import { ListPage } from "./display/list.ts";
+import { CalendarPage } from "./display/calendar.ts";
+import { FeedPage } from "./display/feed.ts";
+import { GalleryPage } from "./display/gallery.ts";
+import { TablePage } from "./display/table.ts";
+import { TimelinePage } from "./display/timeline.ts";
+import { TreePage } from "./display/tree.ts";
 
 /** A group of rows under its heading: the choice of its value, and the rows. */
 export interface HeadedGroup {
@@ -302,14 +302,14 @@ export class Frame {
         return typeof value === "string" ? value : JSON.stringify(value);
     }
 
-    /** Read the columns a table shows: its layout's, else the title, key fields and id. */
-    static columns(type: ObjectType, layout: ObjectTableLayout): readonly string[] {
-        // take the layout's columns as named, else the title, the key fields a card shows and the identifier
+    /** Read the columns a table shows: its display's, else the title, key fields and id. */
+    static columns(type: ObjectType, display: ObjectTableDisplay): readonly string[] {
+        // take the display's columns as named, else the title, the key fields a card shows and the identifier
         const title = type.presentation.title;
         const shown = type.card;
 
         return (
-            layout.fields ??
+            display.fields ??
             [...(title === undefined ? [] : [title]), ...shown, "id"].filter((column) =>
                 Object.hasOwn(type.table[TABLE].columns, column),
             )
@@ -565,7 +565,7 @@ export class Frame {
     ): string {
         // write records for a program, and tell a person which view is empty and which others there are
         const { terminal } = this;
-        const { layout } = view;
+        const { display } = layout;
         if (!terminal.isTerminal) {
             return this.records(rows, view, type, window);
         } else if (rows.length === 0) {
@@ -579,14 +579,14 @@ export class Frame {
 
         // draw a board's columns, a calendar's month and a gallery's cards beside each other when they fit
         const columns = terminal.columns ?? DEFAULT_COLUMNS;
-        const groups = layout.kind === "board" ? this.groups(rows, view, type) : [];
+        const groups = display.kind === "board" ? this.groups(rows, layout, type) : [];
         const width =
             Math.floor((columns - MARGIN.length) / Math.max(1, groups.length)) - GAP.length;
-        if (layout.kind === "board" && width >= BOARD_COLUMN) {
             return BoardPage.draw(this, groups, type, width, view.groupBy ?? []);
-        } else if (layout.kind === "calendar" && columns >= SIDE_BY_SIDE) {
             return CalendarPage.draw(this, this.page(rows, view, type, window));
-        } else if (layout.kind === "gallery") {
+        if (display.kind === "board" && width >= BOARD_COLUMN) {
+        } else if (display.kind === "calendar" && columns >= SIDE_BY_SIDE) {
+        } else if (display.kind === "gallery") {
             return GalleryPage.draw(this, rows, type);
         }
 
@@ -601,21 +601,21 @@ export class Frame {
         window?: TimeScale,
     ): string {
         // write a table by its columns, any other layout as its kind's records
-        const { layout } = view;
-        if (layout.kind === "table") {
-            return this.table(rows, Frame.columns(type, layout), type);
+        const { display } = layout;
+        if (display.kind === "table") {
+            return this.table(rows, Frame.columns(type, display), type);
         }
         const records =
-            layout.kind === "feed"
                 ? FeedPage.records(this, rows, view, type)
-                : layout.kind === "tree"
-                  ? TreePage.records(this, rows, layout, type)
-                  : layout.kind === "timeline"
+            display.kind === "feed"
+                : display.kind === "tree"
+                  ? TreePage.records(this, rows, display, type)
+                  : display.kind === "timeline"
                     ? TimelinePage.records(this, rows, type)
-                    : layout.kind === "board" || layout.kind === "list"
                       ? BoardPage.records(this, rows, view, type)
-                      : layout.kind === "calendar"
-                        ? CalendarPage.records(this, rows, layout, type, window)
+                    : display.kind === "board" || display.kind === "list"
+                      : display.kind === "calendar"
+                        ? CalendarPage.records(this, rows, display, type, window)
                         : GalleryPage.records(this, rows, type);
 
         return records.map((record) => record.join("\t")).join("\n");
@@ -629,18 +629,18 @@ export class Frame {
         window?: TimeScale,
     ): Page {
         // draw the layout's kind
-        const { layout } = view;
-        switch (layout.kind) {
+        const { display } = layout;
+        switch (display.kind) {
             case "table":
-                return TablePage.of(this, rows, layout, type);
+                return TablePage.of(this, rows, display, type);
             case "tree":
-                return TreePage.of(this, rows, layout, type);
+                return TreePage.of(this, rows, display, type);
             // draw a list, and a board's page, as group headings over lines
             case "list":
             case "board":
                 return ListPage.of(this, rows, view, type);
             case "calendar":
-                return CalendarPage.of(this, rows, layout, type, window);
+                return CalendarPage.of(this, rows, display, type, window);
             case "timeline":
                 return TimelinePage.of(this, rows, type);
             case "gallery":

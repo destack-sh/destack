@@ -1,4 +1,4 @@
-import { type ObjectType, ObjectView } from "@destack/object";
+import { type ObjectType, Layout } from "@destack/object";
 import type { JsonObject } from "@destack/schema";
 import { Cell } from "../cell.ts";
 import { Frame, type HeadedGroup } from "../frame.ts";
@@ -54,7 +54,7 @@ export const BoardPage = {
     records(
         frame: Frame,
         rows: readonly JsonObject[],
-        view: ObjectView,
+        layout: Layout,
         type: ObjectType,
     ): string[][] {
         // write each row under the keys of its groups, outermost first
@@ -71,10 +71,10 @@ export const BoardPage = {
         };
 
         // write each row alone in a list without groups, else under its groups' keys
-        if (view.groupBy === undefined || view.groupBy.length === 0) {
+        if (layout.groupBy === undefined || layout.groupBy.length === 0) {
             return rows.map((row) => [Frame.key(row["id"]), frame.titleText(type, row)]);
         }
 
-        return frame.groups(rows, view, type).flatMap((group) => records(group, []));
+        return frame.groups(rows, layout, type).flatMap((group) => records(group, []));
     },
 };

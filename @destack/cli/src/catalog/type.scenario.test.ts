@@ -409,9 +409,9 @@ test("group a view", async () => {
     await create(terminal, "Ideas");
 
     // draw the cards as a board by owner, then ask for a calendar, then a board without groups
-    const board = await line(terminal, ["cards", "--layout", "board", "--group", "owner"], true);
-    const calendar = await line(terminal, ["cards", "--layout", "calendar", "--json"]);
-    const ungrouped = await line(terminal, ["cards", "--layout", "board", "--json"]);
+    const board = await line(terminal, ["cards", "--display", "board", "--group", "owner"], true);
+    const calendar = await line(terminal, ["cards", "--display", "calendar", "--json"]);
+    const ungrouped = await line(terminal, ["cards", "--display", "board", "--json"]);
 
     // expect one column for the owner, headed by their handle, and both refusals
     expect([board.output, calendar.error, ungrouped.error]).toEqual([

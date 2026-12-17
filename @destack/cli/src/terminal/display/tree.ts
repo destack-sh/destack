@@ -1,5 +1,5 @@
 import type { ObjectType } from "@destack/object";
-import { ObjectTreeLayout } from "@destack/object";
+import { ObjectTreeDisplay } from "@destack/object";
 import type { JsonObject } from "@destack/schema";
 import { Frame } from "../frame.ts";
 import { Page } from "../page.ts";
@@ -10,10 +10,10 @@ export const TreePage = {
     of(
         frame: Frame,
         rows: readonly JsonObject[],
-        layout: ObjectTreeLayout,
+        display: ObjectTreeDisplay,
         type: ObjectType,
     ): Page {
-        const placed = ObjectTreeLayout.nest(layout, rows).map(({ row, isLast }) => ({
+        const placed = ObjectTreeDisplay.nest(display, rows).map(({ row, isLast }) => ({
             row,
             depth: isLast.length,
             guide: TreePage.guide(isLast),
@@ -21,7 +21,7 @@ export const TreePage = {
 
         return new Page(
             [],
-            frame.lines(placed, type, [layout.id, layout.parent], layout.id),
+            frame.lines(placed, type, [display.id, display.parent], display.id),
             frame.counted(rows, type),
         );
     },
@@ -46,12 +46,12 @@ export const TreePage = {
     records(
         frame: Frame,
         rows: readonly JsonObject[],
-        layout: ObjectTreeLayout,
+        display: ObjectTreeDisplay,
         type: ObjectType,
     ): string[][] {
-        return ObjectTreeLayout.nest(layout, rows).map(({ row, isLast }) => [
+        return ObjectTreeDisplay.nest(display, rows).map(({ row, isLast }) => [
             String(isLast.length),
-            Frame.key(row[layout.id]),
+            Frame.key(row[display.id]),
             frame.titleText(type, row),
         ]);
     },

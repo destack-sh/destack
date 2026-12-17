@@ -1,4 +1,4 @@
-import { type ObjectType, ObjectTreeLayout } from "@destack/object";
+import { type ObjectType, ObjectTreeDisplay } from "@destack/object";
 import { type JsonObject, present, TimeScale } from "@destack/schema";
 import { Axis } from "../axis.ts";
 import { Cell } from "../cell.ts";
@@ -31,10 +31,10 @@ export const TimelinePage = {
         // nest the rows by the type's tree, and place the timed ones on one axis
         const { terminal } = frame;
         const timed = present(type.timed, `the times of ${type.name}`);
-        const tree = type.layouts.find((each) => each.kind === "tree");
+        const tree = type.displays.find((each) => each.kind === "tree");
         const placed =
             tree?.kind === "tree"
-                ? ObjectTreeLayout.nest(tree, rows).map(({ row, isLast }) => ({
+                ? ObjectTreeDisplay.nest(tree, rows).map(({ row, isLast }) => ({
                       row,
                       depth: isLast.length,
                       guide: TreePage.guide(isLast),

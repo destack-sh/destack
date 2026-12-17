@@ -1,4 +1,4 @@
-import { type CalendarDay, ObjectCalendarLayout, type ObjectType } from "@destack/object";
+import { type CalendarDay, ObjectCalendarDisplay, type ObjectType } from "@destack/object";
 
 import { Locale } from "@destack/locale";
 import { type JsonObject, PlainDate, TimeZone, WEEK_DAYS, type TimeScale } from "@destack/schema";
@@ -18,12 +18,12 @@ export const CalendarPage = {
     of(
         frame: Frame,
         rows: readonly JsonObject[],
-        layout: ObjectCalendarLayout,
+        display: ObjectCalendarDisplay,
         type: ObjectType,
         window?: TimeScale,
     ): Page {
         // group the rows under their days, below the month
-        const days = ObjectCalendarLayout.days(layout, rows, frame.terminal.timeZone, window)
+        const days = ObjectCalendarDisplay.days(display, rows, frame.terminal.timeZone, window)
             .filter((day) => day.rows.length > 0)
             .map((day) => ({
                 key: day.date,
@@ -31,9 +31,9 @@ export const CalendarPage = {
                 rows: day.rows,
                 groups: [],
             }));
-        const header = [...CalendarPage.month(frame, rows, layout, type, window), ""];
+        const header = [...CalendarPage.month(frame, rows, display, type, window), ""];
 
-        return frame.grouped(days, type, [layout.by], header, rows);
+        return frame.grouped(days, type, [display.by], header, rows);
     },
 
     /** Draw a calendar page as its month beside its agenda, as khal does. */
@@ -59,21 +59,21 @@ export const CalendarPage = {
     month(
         frame: Frame,
         rows: readonly JsonObject[],
-        layout: ObjectCalendarLayout,
+        display: ObjectCalendarDisplay,
         type: ObjectType,
         window: TimeScale | undefined,
     ): string[] {
         // read the days, and the day the frame draws at
         const { terminal } = frame;
-        const days = ObjectCalendarLayout.days(layout, rows, terminal.timeZone, window);
+        const days = ObjectCalendarDisplay.days(display, rows, terminal.timeZone, window);
         const [start] = days;
         const end = days.at(-1);
         if (start === undefined || end === undefined) {
-            return [`${MARGIN}${terminal.style("dim", `no ${type.plural} with ${layout.by}`)}`];
+            return [`${MARGIN}${terminal.style("dim", `no ${type.plural} with ${display.by}`)}`];
         }
-        const [today] = ObjectCalendarLayout.days(
-            layout,
-            [{ [layout.by]: frame.context.moment.now }],
+        const [today] = ObjectCalendarDisplay.days(
+            display,
+            [{ [display.by]: frame.context.moment.now }],
             terminal.timeZone,
         );
 
@@ -137,11 +137,11 @@ export const CalendarPage = {
     records(
         frame: Frame,
         rows: readonly JsonObject[],
-        layout: ObjectCalendarLayout,
+        display: ObjectCalendarDisplay,
         type: ObjectType,
         window?: TimeScale,
     ): string[][] {
-        return ObjectCalendarLayout.days(layout, rows, frame.terminal.timeZone, window).flatMap(
+        return ObjectCalendarDisplay.days(display, rows, frame.terminal.timeZone, window).flatMap(
             (day) =>
                 day.rows.map((row) => [day.date, Frame.key(row["id"]), frame.titleText(type, row)]),
         );

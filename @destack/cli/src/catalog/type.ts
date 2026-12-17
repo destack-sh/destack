@@ -32,7 +32,7 @@ import {
 import { TERMINAL_SOURCE } from "../terminal/terminal.ts";
 import { type Action, type ActionCall, type ActionContext, Method } from "@destack/object";
 import { Frame } from "../terminal/frame.ts";
-import { FeedPage } from "../terminal/layout/feed.ts";
+import { FeedPage } from "../terminal/display/feed.ts";
 import { Pager } from "../terminal/pager.ts";
 import { type Environment, FileSystemError, Pipe } from "@destack/environment";
 import { MediaType } from "@destack/package/file";
@@ -281,18 +281,18 @@ function listCommand(noun: DiscoveryType): CommandBody {
             // shape a view: a table's columns from --fields, its query and its window bound to now
             const named = flags.columns(options);
             const shape = (view: ObjectView): Shaped => {
-                // draw a table by the named columns, else the view's layout
-                const layout =
-                    view.layout.kind === "table" && named !== undefined
+                // draw a table by the named columns, else the layout's display
+                const display =
+                    layout.display.kind === "table" && named !== undefined
                         ? { kind: "table" as const, fields: named }
-                        : view.layout;
+                        : layout.display;
                 const now = context.environment.clock.now();
                 const { timeZone } = context.environment;
                 const window =
-                    layout.kind === "calendar"
-                        ? ObjectCalendarLayout.month(now, timeZone)
+                    display.kind === "calendar"
+                        ? ObjectCalendarDisplay.month(now, timeZone)
                         : undefined;
-                const drawn = { ...view, layout };
+                const drawn = { ...layout, display };
                 const laidOut = noun.type.narrow(drawn, query, acting, window);
 
                 return { view: drawn, window, query: laidOut };
@@ -302,7 +302,7 @@ function listCommand(noun: DiscoveryType): CommandBody {
                 arrangedView(
                     noun,
                     chosen,
-                    CommandOption.string(options["layout"], "layout"),
+                    CommandOption.string(options["display"], "display"),
                     CommandOption.string(options["group"], "group"),
                 ),
             );
@@ -333,7 +333,7 @@ function listCommand(noun: DiscoveryType): CommandBody {
                 const live = terminal.live(json);
                 using interrupted = new Interrupt(context.environment.process);
                 // append each new event of a feed as it arrives, as tail -f follows a file
-                if (shaped.view.layout.kind === "feed") {
+                if (shaped.layout.display.kind === "feed") {
                     let previous = new Set<string>();
                     for await (const rows of watch(
                         noun,
@@ -384,7 +384,7 @@ function listCommand(noun: DiscoveryType): CommandBody {
     };
 }
 
-/** A view shaped for a list: its layout, its calendar window and the query reading its rows. */
+/** A layout shaped for a list: its display, its calendar window and the query reading its rows. */
 interface Shaped {
     /** The view drawn, a table's columns from --fields. */
     readonly view: ObjectView;
@@ -599,18 +599,18 @@ function chosenView(noun: DiscoveryType, name: string | undefined): ObjectView {
     return chosen;
 }
 
-/** Change a view by --layout and --group, as a person's change to a view does. */
 function arrangedView(
+/** Change a layout by --display and --group, as a person's change to a layout does. */
     noun: DiscoveryType,
     view: ObjectView,
     asked: string | undefined,
     group: string | undefined,
 ): ObjectView {
-    // take the type's layout of the kind asked, refusing one it does not offer
-    const layout =
-        asked === undefined ? undefined : noun.type.layouts.find((each) => each.kind === asked);
-    if (asked !== undefined && layout === undefined) {
-        const offered = noun.type.layouts.map((each) => each.kind).join(", ");
+    // take the type's display of the kind asked, refusing one it does not offer
+    const display =
+        asked === undefined ? undefined : noun.type.displays.find((each) => each.kind === asked);
+    if (asked !== undefined && display === undefined) {
+        const offered = noun.type.displays.map((each) => each.kind).join(", ");
         throw CliError.of(
             "USAGE_INVALID",
             `layout '${asked}' is invalid: '${noun.plural}' draw as '${offered}'`,
@@ -620,7 +620,7 @@ function arrangedView(
     // apply both, refusing a board left without a field grouping it
     const arranged = ObjectView.safeParse({
         ...view,
-        ...(layout === undefined ? {} : { layout }),
+        ...(display === undefined ? {} : { display }),
         ...(group === undefined ? {} : { groupBy: group.split(",") }),
     });
     if (!arranged.success) {
