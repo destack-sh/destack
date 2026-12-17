@@ -7,7 +7,6 @@
     "exports": {
         "./client": "./src/client/index.ts",
         "./server": "./src/server.ts",
-        "./setting": "./src/setting/index.ts",
         "./object": "./src/object/index.ts",
         "./package": "./src/package.ts",
         "./error": "./src/error/index.ts"
@@ -23,7 +22,6 @@
         "@destack/object": "workspace:*",
         "@destack/package": "workspace:*",
         "@destack/schema": "workspace:*",
-        "@destack/setting": "workspace:*",
         "@destack/social": "workspace:*",
         "@destack/installation": "workspace:*",
         "@destack/sync": "workspace:*",

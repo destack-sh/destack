@@ -8,9 +8,6 @@
         "./server": {
             "runtimes": ["bun", "workerd"],
             "internal": true
-        },
-        "./setting": {
-            "runtimes": ["bun", "workerd"]
         }
     }
 }

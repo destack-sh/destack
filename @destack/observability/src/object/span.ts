@@ -9,8 +9,7 @@ import {
     Instrumentation,
     PersonalAttributes,
 } from "../event/attribute.ts";
-import { EVENT_FLUSH } from "../event/policy.ts";
-import { telemetryRetention } from "../setting/index.ts";
+import { EVENT_FLUSH, TELEMETRY_RETENTION } from "../event/policy.ts";
 import { argument, plural, t } from "@destack/locale";
 
 /** A span's outcome, as OpenTelemetry's status codes name it. */
@@ -55,7 +54,7 @@ export const span = defineObject(
             kind: "events",
             indexes: ["trace"],
             flush: EVENT_FLUSH,
-            retention: { setting: telemetryRetention.definition },
+            retention: TELEMETRY_RETENTION,
             delivery: "at-most-once",
             subject: "person",
         },

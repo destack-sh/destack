@@ -3,8 +3,7 @@ import { through } from "@destack/access";
 import { space } from "@destack/account/object";
 import { defineObject, field } from "@destack/object";
 import { schema } from "@destack/schema";
-import { EVENT_FLUSH } from "../event/policy.ts";
-import { telemetryRetention } from "../setting/index.ts";
+import { EVENT_FLUSH, TELEMETRY_RETENTION } from "../event/policy.ts";
 import { IssueOpening } from "./issue.ts";
 import { argument, plural, t } from "@destack/locale";
 
@@ -29,7 +28,7 @@ export const exception = defineObject(
             kind: "events",
             indexes: ["issue"],
             flush: EVENT_FLUSH,
-            retention: { setting: telemetryRetention.definition },
+            retention: TELEMETRY_RETENTION,
             delivery: "exactly-once",
             subject: "person",
         },

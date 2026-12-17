@@ -4,8 +4,7 @@ import { space } from "@destack/account/object";
 import { defineObject, field } from "@destack/object";
 import { schema } from "@destack/schema";
 import { PersonalAttributes } from "../event/attribute.ts";
-import { EVENT_FLUSH } from "../event/policy.ts";
-import { analyticsRetention } from "../setting/index.ts";
+import { EVENT_FLUSH, ANALYTICS_RETENTION } from "../event/policy.ts";
 import { argument, plural, t } from "@destack/locale";
 
 /** What a visit keeps beside its keys. */
@@ -32,7 +31,7 @@ export const visit = defineObject(
         storage: {
             kind: "events",
             flush: EVENT_FLUSH,
-            retention: { setting: analyticsRetention.definition },
+            retention: ANALYTICS_RETENTION,
             delivery: "at-most-once",
             subject: "person",
         },

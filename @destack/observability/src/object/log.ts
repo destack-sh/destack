@@ -4,8 +4,7 @@ import { machine, space } from "@destack/account/object";
 import { type ChoiceDefinition, defineObject, field } from "@destack/object";
 import { schema } from "@destack/schema";
 import { AttributeKey, Instrumentation, PersonalAttributes } from "../event/attribute.ts";
-import { EVENT_FLUSH } from "../event/policy.ts";
-import { telemetryRetention } from "../setting/index.ts";
+import { EVENT_FLUSH, TELEMETRY_RETENTION } from "../event/policy.ts";
 import { argument, plural, t } from "@destack/locale";
 
 /** The severity ranges OpenTelemetry numbers in fours from 1, each with its tone. */
@@ -62,7 +61,7 @@ export const log = defineObject(
             kind: "events",
             indexes: ["trace"],
             flush: EVENT_FLUSH,
-            retention: { setting: telemetryRetention.definition },
+            retention: TELEMETRY_RETENTION,
             delivery: "at-most-once",
             subject: "person",
         },

@@ -5,8 +5,7 @@ import { defineObject, field } from "@destack/object";
 import { schema } from "@destack/schema";
 import { SESSION_STATUSES } from "@destack/telemetry";
 import { PersonalAttributes } from "../event/attribute.ts";
-import { EVENT_FLUSH } from "../event/policy.ts";
-import { telemetryRetention } from "../setting/index.ts";
+import { EVENT_FLUSH, TELEMETRY_RETENTION } from "../event/policy.ts";
 import { argument, plural, t } from "@destack/locale";
 
 /** What a session keeps beside its keys. */
@@ -27,7 +26,7 @@ export const session = defineObject(
         storage: {
             kind: "events",
             flush: EVENT_FLUSH,
-            retention: { setting: telemetryRetention.definition },
+            retention: TELEMETRY_RETENTION,
             delivery: "at-most-once",
             subject: "person",
         },

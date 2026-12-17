@@ -10,8 +10,6 @@ import { CallError } from "@destack/object";
 import type { TestCaller } from "@destack/object/test";
 import { testBuild } from "@destack/object/test";
 import { type Identifier, present, schema } from "@destack/schema";
-import { describeSetting } from "@destack/setting/inspect";
-import settingPackage from "@destack/setting/package";
 import { SOCIAL } from "@destack/social/test";
 import { TestPackage, TestSpace } from "@destack/machine/test";
 import { Scope } from "@destack/sync";
@@ -27,7 +25,6 @@ import {
     silence,
 } from "../object/index.ts";
 import { EMITTER_ATTRIBUTES } from "@destack/telemetry/otlp";
-import { analyticsRetention, telemetryRetention } from "../setting/index.ts";
 import observabilityPackage from "../package.ts";
 import observabilityServer from "../server.ts";
 import { type TestException, TestEmitter } from "./emitter.ts";
@@ -286,23 +283,15 @@ export class TestObservability implements AsyncDisposable {
     }
 }
 
-/** Write observability's build: its package, its settings and its notifications. */
+/** Write observability's build: its package and its notifications. */
 function observabilityBuild(crypto: Crypto) {
     return testBuild(observabilityPackage, crypto, {
         dependencies: [SOCIAL.build],
-        declared: [
-            ...[telemetryRetention, analyticsRetention].map((declared) => ({
-                kind: "setting",
-                kindPackageId: settingPackage.id,
-                name: declared.name,
-                description: describeSetting(declared),
-            })),
-            ...[issueRegressed, issueResolved, alertFiring, alertResolved].map((declared) => ({
-                kind: "notification",
-                kindPackageId: notification.package.id,
-                name: declared.name,
-                description: declared.describe(),
-            })),
-        ],
+        declared: [issueRegressed, issueResolved, alertFiring, alertResolved].map((declared) => ({
+            kind: "notification",
+            kindPackageId: notification.package.id,
+            name: declared.name,
+            description: declared.describe(),
+        })),
     });
 }
