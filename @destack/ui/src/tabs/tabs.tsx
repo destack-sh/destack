@@ -313,21 +313,6 @@ const styles = style.create({
     beside: {
         paddingInlineEnd: space[1],
     },
-    indicator: {
-        position: "absolute",
-        top: 0,
-        left: 0,
-        borderRadius: radius[3],
-        pointerEvents: "none",
-        transitionProperty: "translate, width, height",
-        transitionDuration: motion.durationMedium,
-        transitionTimingFunction: motion.easingStandard,
-    },
-    place: (left: string, top: string, width: string, height: string) => ({
-        translate: `${left} ${top}`,
-        width,
-        height,
-    }),
     trigger: {
         position: "relative",
         zIndex: 1,
@@ -875,10 +860,7 @@ export function TabsItem(properties: TabsItemProperties): JSX.Element {
                                 ? styles.stretch
                                 : [styles.shrink, sizing() === "fixed" && styles.fixed],
                         ],
-                        isSelected() && [
-                            styles.selected,
-                            strip.place() === undefined && markOf(variant()),
-                        ],
+                        isSelected() && [styles.selected, markOf(variant())],
                     ],
                     {
                         role: "presentation",
@@ -967,78 +949,6 @@ export function TabsClose(
     );
 }
 
-/** Render what slides to the selected tab, in place of the selected tab's own mark. */
-export function TabsIndicator(
-    properties: TabsElementProperties<JSX.HTMLAttributes<HTMLSpanElement>>,
-): JSX.Element {
-    // follow the selected tab, its list and its size
-    const strip = useTabs();
-    const { variant } = useContext(TabsListContext);
-    createEffect(
-        () => {
-            const value = strip.value();
-
-            return value === undefined ? undefined : strip.element(value);
-        },
-        (element) => {
-            // hide without a selected tab
-            if (element === undefined) {
-                return undefined;
-            }
-            const measure = (): void =>
-                strip.setPlace({
-                    left: element.offsetLeft,
-                    top: element.offsetTop,
-                    width: element.offsetWidth,
-                    height: element.offsetHeight,
-                });
-            measure();
-
-            // follow every tab, as each moves the ones after it
-            const resizes = new ResizeObserver(measure);
-            const list = element.parentElement;
-            [element, ...(list === null ? [] : [list, ...list.children])].forEach((each) =>
-                resizes.observe(each),
-            );
-
-            return () => {
-                resizes.disconnect();
-                strip.setPlace(undefined);
-            };
-        },
-    );
-
-    return renderElement(
-        "span",
-        "tabs-indicator",
-        properties,
-        () => {
-            const place = strip.place();
-
-            return [
-                styles.indicator,
-                markOf(variant()),
-                place !== undefined &&
-                    styles.place(
-                        `${String(place.left)}px`,
-                        `${String(place.top)}px`,
-                        `${String(place.width)}px`,
-                        `${String(place.height)}px`,
-                    ),
-            ];
-        },
-        {
-            "aria-hidden": "true",
-            get "data-orientation"() {
-                return strip.properties.orientation;
-            },
-            get hidden() {
-                return strip.place() === undefined;
-            },
-        },
-    );
-}
-
 /** The properties people change in a tab's controls and inspector. */
 const TABS_TRIGGER_PROPERTIES = {
     disabled: field
@@ -1106,7 +1016,7 @@ export const TabsTrigger = defineComponent({
                         variant() === "subtle" && styles.middle,
                         isSelected() && [
                             item === null && styles.selected,
-                            item === null && strip.place() === undefined && markOf(variant()),
+                            item === null && markOf(variant()),
                         ],
                     ],
                     {

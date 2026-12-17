@@ -2,7 +2,7 @@ import { expect, test } from "@destack/test";
 import { createSignal, Errored, flush, For, type JSX } from "@destack/view";
 import { markup, render } from "@destack/view/test";
 import { tabsTriggerDisabled } from "./tabs.scenario.tsx";
-import { Tabs, TabsClose, TabsIndicator, TabsItem, TabsList, TabsTrigger } from "./tabs.tsx";
+import { Tabs, TabsClose, TabsItem, TabsList, TabsTrigger } from "./tabs.tsx";
 import { type TabsState, useTabs } from "./index.ts";
 
 test("show only the selected panel", () => {
@@ -61,11 +61,6 @@ function middleClick(): MouseEvent {
     return new MouseEvent("auxclick", { button: 1, bubbles: true });
 }
 
-/** Read the classes of the first tab. */
-function classOf(root: Element): string | undefined {
-    return root.querySelector("[role=tab]")?.className;
-}
-
 test("close tabs", () => {
     const { container } = render(() => <Closable />);
     const tab = (name: string) =>
@@ -96,30 +91,6 @@ test("select after removal", () => {
     flush();
 
     expect({ tabs: tabsIn(container), told }).toEqual({ tabs: "a [c] d", told: ["c"] });
-});
-
-test("mark by indicator", () => {
-    const { container } = render(() => (
-        <Tabs defaultValue="a">
-            <TabsList>
-                <TabsTrigger value="a">a</TabsTrigger>
-                <TabsIndicator />
-            </TabsList>
-        </Tabs>
-    ));
-    flush();
-    const plain = render(() => (
-        <Tabs defaultValue="a">
-            <TabsList>
-                <TabsTrigger value="a">a</TabsTrigger>
-            </TabsList>
-        </Tabs>
-    ));
-
-    expect({
-        isShown: container.querySelector("[data-slot=tabs-indicator]")?.hasAttribute("hidden"),
-        isSame: classOf(container) === classOf(plain.container),
-    }).toEqual({ isShown: false, isSame: false });
 });
 
 /** Read the error a part is refused with. */

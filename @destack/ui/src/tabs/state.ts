@@ -6,7 +6,6 @@ import {
     createContext,
     createControllableSignal,
     createEffect,
-    createSignal,
     createUniqueId,
     flush,
     handle,
@@ -41,18 +40,6 @@ export const TabsItemContext = createContext<TabsItemState | null>(null);
 /** Whether moving the focus to a tab selects it, or Enter and Space do. */
 export type TabsActivationMode = "automatic" | "manual";
 
-/** Where a tab is in its list, in pixels. */
-export interface TabsPlace {
-    /** The distance from the list's left. */
-    readonly left: number;
-    /** The distance from the list's top. */
-    readonly top: number;
-    /** The tab's width. */
-    readonly width: number;
-    /** The tab's height. */
-    readonly height: number;
-}
-
 /** A tab with what is beside it. */
 export interface TabsItemState {
     /** The value the tab and its panel stand for. */
@@ -74,10 +61,6 @@ export class TabsState {
         Required<Pick<TabsAttributes, "activationMode">>;
     /** The selected value, controlled or the root's own. */
     readonly value: Accessor<string | undefined>;
-    /** Where the indicator is, undefined without one. */
-    readonly place: Accessor<TabsPlace | undefined>;
-    /** Replace where the indicator is. */
-    readonly setPlace: (place: TabsPlace | undefined) => void;
     /** The items around tabs. */
     readonly items: CollectionBuilder<TabsItemState>;
     /** The tabs in document order and the one with the tab stop. */
@@ -122,11 +105,6 @@ export class TabsState {
         this.#prefix = untrack(() => properties.idPrefix) ?? createUniqueId();
         this.#setValue = setValue;
         this.items = new CollectionBuilder(undefined, (item) => item.value);
-        const [place, setPlace] = createSignal<TabsPlace | undefined>(undefined, {
-            ownedWrite: true,
-        });
-        this.place = place;
-        this.setPlace = setPlace;
 
         // select the tab beside a selected one that is removed, as its focus does
         createEffect(

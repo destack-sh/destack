@@ -7,7 +7,6 @@ import { contentOr, mergeProperties, type RenderAttributes } from "../render/ind
 import { SortableContainer, SortableItem } from "../sortable/index.ts";
 import {
     TabsClose,
-    TabsIndicator,
     TabsItem,
     type TabsItemProperties,
     TabsList,
@@ -76,7 +75,6 @@ export function PaneTabsList(properties: PaneTabsListProperties): JSX.Element {
                     )
                 }
             </For>
-            <TabsIndicator />
         </SortableContainer>
     );
 }

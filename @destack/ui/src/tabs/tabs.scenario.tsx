@@ -9,7 +9,6 @@ import {
     Tabs,
     TabsClose,
     TabsContent,
-    TabsIndicator,
     TabsItem,
     TabsList,
     type TabsListProperties,
@@ -70,14 +69,6 @@ export const tabsTriggerDisabled = defineScenario({
     when: [{ set: { disabled: true } }],
 });
 
-/** A note's tabs with a mark sliding to the selected one. */
-export const tabsIndicator = defineScenario({
-    of: Tabs,
-    name: "indicator",
-    render: (properties) => <NoteTabs {...properties} hasIndicator />,
-    when: [{ set: { defaultValue: "edit" } }],
-});
-
 /** Render a note's edit, preview and history tabs, varying the tabs, the list or a tab. */
 function NoteTabs(
     properties: TabsProperties & {
@@ -85,12 +76,10 @@ function NoteTabs(
         readonly list?: Pick<TabsListProperties, "variant" | "sizing">;
         /** The properties of the history tab. */
         readonly history?: PropertiesOf<typeof TabsTrigger>;
-        /** Whether a mark slides to the selected tab. */
-        readonly hasIndicator?: boolean;
     },
 ): JSX.Element {
     return (
-        <Tabs {...omit(properties, "list", "history", "hasIndicator")}>
+        <Tabs {...omit(properties, "list", "history")}>
             <TabsList aria-label="Note" {...properties.list}>
                 <TabsTrigger value="edit">
                     <TabsTitle>Edit</TabsTitle>
@@ -101,7 +90,6 @@ function NoteTabs(
                 <TabsTrigger value="history" {...properties.history}>
                     <TabsTitle>History</TabsTitle>
                 </TabsTrigger>
-                {properties.hasIndicator === true ? <TabsIndicator /> : undefined}
             </TabsList>
             <TabsContent value="edit">Editor</TabsContent>
             <TabsContent value="preview">Rendered</TabsContent>
