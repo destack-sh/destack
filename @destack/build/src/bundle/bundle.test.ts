@@ -718,15 +718,61 @@ test("serve an app over the platform it was linked with", async () => {
     expect({
         bundle: bundle.digest,
         dependencies: bundle.dependencies.map((each) => each.digest),
-        missing,
+        missing: missing.map((each) => ({ ...each, bundle: each.bundle.digest })),
         again,
         code: await nth(bundle.dependencies, 0).code(view),
     }).toEqual({
         bundle: published.digest,
         dependencies: [first.digest],
-        missing: [{ packageId: released.id, image: firstImage }],
+        missing: [{ packageId: released.id, image: firstImage, bundle: first.digest }],
         again: [],
         code: await first.code(view),
+    });
+});
+
+test("serve an app over a platform its layer ships without that bundle", async () => {
+    // publish an app linked over a platform, then ship its image beside a changed platform's bundle
+    await using simulation = testSimulation();
+    const environment = simulation.environment("test");
+    const { files, crypto } = environment;
+    const directory = await files.makeTemporaryDirectory("test-bundle-unshipped-");
+    await using distributor = await LocalBuildStore.temporary(environment);
+    const platformImage = await platform(distributor, VIEW, crypto);
+    const linked = await new Linker(distributor, "release").link("browser", [platformImage], []);
+    const code = 'import { ViewModule } from "@example/view";\nexport const app = ViewModule;\n';
+    const appImage = await app(distributor, code, platformImage, crypto);
+    await new Linker(distributor, "release").link("browser", [appImage], [linked]);
+    const changed = {
+        ...VIEW,
+        "browser/index.js": `${VIEW["browser/index.js"]}export const added = 4;\n`,
+    };
+    const nextImage = await platform(distributor, changed, crypto);
+    const next = await new Linker(distributor, "release").link("browser", [nextImage], []);
+    const shipped = join(directory, "layer");
+    await distributor.writeLayer([platformImage, nextImage], [next.digest], shipped, "computer");
+
+    // pull the app into a store over the layer, then the platform image its bundle lacks
+    await using fresh = await TestBuildStore.create(environment);
+    const layered = new BuildStore({
+        blobs: fresh.blobs,
+        environment,
+        layer: await BuildLayer.open(shipped, environment),
+    });
+    await layered.pull(distributor, { kind: "image", digest: appImage }, "all");
+    const bundle = await layered.bundle(appImage, "browser");
+    for (const each of await bundle.missing(layered)) {
+        await layered.pull(distributor, { kind: "image", digest: each.image }, "all");
+        await each.bundle.pull(distributor, layered);
+    }
+
+    // expect the platform's bundle pulled after its image, so its chunks read
+    const view = found(linked.exports, "@example/view").chunk;
+    expect({
+        missing: await bundle.missing(layered),
+        code: await nth(bundle.dependencies, 0).code(view),
+    }).toEqual({
+        missing: [],
+        code: await linked.code(view),
     });
 });
 

@@ -808,10 +808,14 @@ export class BuildBundle {
         await store.attach(present(this.images[0], "an image"), attached);
     }
 
-    /** List the first images of the dependencies that a store lacks, with their packages. */
-    async missing(
-        store: BuildStore,
-    ): Promise<{ readonly packageId: PackageId; readonly image: Digest }[]> {
+    /** List the dependency bundles a store lacks, with their first images and packages. */
+    async missing(store: BuildStore): Promise<
+        {
+            readonly packageId: PackageId;
+            readonly image: Digest;
+            readonly bundle: BuildBundle;
+        }[]
+    > {
         // list the packages of the attached dependency manifests
         const attachments = await store.attachments(present(this.images[0], "an image"));
         const packages = new Map(
@@ -838,11 +842,26 @@ export class BuildBundle {
                         present(packageId, `the package of '${bundle.digest}'`),
                     ),
                     image,
+                    bundle,
                 });
             }
         }
 
         return missing;
+    }
+
+    /** Pull the files a store lacks from a source, then attach them to the first image. */
+    async pull(source: Pick<BuildStore, "read">, store: BuildStore): Promise<void> {
+        // read the files the store lacks, by the digests the manifest lists
+        const digests = this.files().map((file) => file.digest);
+        const sizes = await store.sizes(digests);
+        const lacking = [...new Set(digests.filter((digest) => !sizes.has(digest)))];
+        await store.write(
+            source.read(lacking.map((digest) => ({ kind: "file", digest }) as const)),
+        );
+
+        // attach them as a link does
+        await this.attach(store);
     }
 
     /** List the files by path and digest: the manifest, each chunk's code and map, each asset. */
