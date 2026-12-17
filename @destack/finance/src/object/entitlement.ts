@@ -1,5 +1,5 @@
 import type { Decision, FeatureReference } from "@destack/object";
-import { type ObjectQueryInput, type RowShape, Shape } from "@destack/object";
+import { EVERY_SCOPE, type ObjectQueryInput, type RowShape, Shape } from "@destack/object";
 import { space, Space, type Tenancy } from "@destack/account/object";
 import type { DatabaseConnection, Snapshot, Watch } from "@destack/db/database";
 import { type Identifier, schema } from "@destack/schema";
@@ -69,21 +69,21 @@ export class Entitlement {
 
     /** Write the queries of the plan rows of one account, or of every account. */
     static #queries(account: Identifier<"account"> | "every"): ObjectQueryInput[] {
-        // replicate every seller's default products with their features, the catalog's few rows
+        // replicate the sellers' default products and their features
         const catalog = [
-            seller.query({ scopes: "every" }),
-            product.query({ scopes: "every", where: { isDefault: true } }),
-            productFeature.query({ scopes: "every" }),
+            seller.query({ scope: EVERY_SCOPE }),
+            product.query({ scope: EVERY_SCOPE, where: { isDefault: true } }),
+            productFeature.query({ scope: EVERY_SCOPE }),
         ];
 
-        // replicate the account's own subscriptions, their items and its quotas, or everyone's
+        // replicate the subscriptions, their items and the quotas
         const owned = account === "every" ? {} : { account: { id: account } };
         const isOwned = account === "every" ? {} : { permission: "read" as const };
         const plans = [
-            subscription.query({ scopes: "every", where: owned }),
+            subscription.query({ scope: EVERY_SCOPE, where: owned }),
             // TODO #Performance: select the items by their subscription's account, not by a read check over every item
-            subscriptionItem.query({ scopes: "every", ...isOwned }),
-            quota.query({ scopes: "every", where: owned }),
+            subscriptionItem.query({ scope: EVERY_SCOPE, ...isOwned }),
+            quota.query({ scope: EVERY_SCOPE, where: owned }),
         ];
 
         return [...catalog, ...plans];

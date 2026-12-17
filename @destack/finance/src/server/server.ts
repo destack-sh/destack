@@ -1,3 +1,4 @@
+import { EVERY_SCOPE } from "@destack/object";
 import { implementCustomer } from "./customer.ts";
 import { FinanceError } from "../error/error.ts";
 import { implementCharge } from "./charge.ts";
@@ -59,13 +60,16 @@ export function implementFinance(
                 }),
         },
 
-        // follow every account and machine from the universe, which billing and quotas authorize by
+        // follow every account and machine from the universe
         // TODO #Architecture: follow a seller's buyers alone once sellers beside the platform sell, standing their rows on each call
         follows: [account, machine],
         shapes: [
             {
                 scope: Scope.universe.id,
-                queries: [account.query({ scopes: "every" }), machine.query({ scopes: "every" })],
+                queries: [
+                    account.query({ scope: EVERY_SCOPE }),
+                    machine.query({ scope: EVERY_SCOPE }),
+                ],
             },
         ],
     };
