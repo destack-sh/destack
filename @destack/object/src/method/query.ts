@@ -199,7 +199,9 @@ export class ViewSource implements ObjectSource {
         const reader = this.#read(query.table);
         const records =
             query.limit === 1 && query.orderBy === undefined
-                ? ViewSource.#listed(await reader.findFirst(where === undefined ? {} : { where }))
+                ? [await reader.findFirst(where === undefined ? {} : { where })].flatMap((row) =>
+                      row === undefined ? [] : [row],
+                  )
                 : await reader.findMany({
                       ...(where === undefined ? {} : { where }),
                       ...(query.orderBy === undefined ? {} : { orderBy: query.orderBy }),
@@ -434,11 +436,6 @@ export class ViewSource implements ObjectSource {
         });
 
         return [...new Map(values.map((value) => [ViewSource.#key(value), value])).values()];
-    }
-
-    /** List a row found, none for none. */
-    static #listed(row: Row | undefined): Row[] {
-        return row === undefined ? [] : [row];
     }
 
     /** Read the key of a column value, comparing values of any scalar type alike. */
