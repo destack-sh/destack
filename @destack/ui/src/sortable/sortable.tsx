@@ -60,6 +60,9 @@ const STILL: ReadonlyMap<string, number> = new Map();
 /** The line a target item shows along the edge the dragged item lands on. */
 const LINE = `calc(2 * ${stroke.border})`;
 
+/** The share of an item's length at each end where a drop lands beside it, as in tree views. */
+const ONTO_EDGE = 0.25;
+
 /** The type of an item and the type a container takes when neither sets one. */
 const DEFAULT_TYPE = "item";
 
@@ -78,6 +81,7 @@ const styles = style.create({
     // leave a gap where the dragged item lands
     gone: {
         opacity: 0,
+        pointerEvents: "none",
     },
     shifting: {
         transitionProperty: "translate, opacity",
@@ -162,6 +166,16 @@ export interface SortableMove {
     readonly items: readonly DragItem[];
 }
 
+/** A drop of one item onto another, such as a file onto a folder. */
+export interface SortableCombine {
+    /** The id of the dropped item. */
+    readonly id: string;
+    /** The type of the dropped item. */
+    readonly type: string;
+    /** The id of the item it lands onto. */
+    readonly onto: string;
+}
+
 /** Apply a move to the owner's lists: take the item out and insert it before its next neighbour. */
 export const SortableMove = {
     /** Move an item between keyed lists, before its next neighbour in the list it lands in. */
@@ -220,6 +234,10 @@ interface SortableEntry {
     readonly id: string;
     /** The id of its container. */
     readonly container: string;
+    /** The types of items it takes dropped onto it. */
+    readonly accepts: readonly string[];
+    /** Read what the item is called, which a drag onto it announces. */
+    readonly label: () => string;
     /** The item's element. */
     readonly element: () => HTMLElement | undefined;
 }
@@ -316,9 +334,13 @@ export class SortableState {
 
         // make room once per target, and again as items mount
         this.#rooms = createMemo(() => {
-            // make none without a drag, and with a line
+            // make none without a drag, with a line, and while it aims onto an item
             const aim = target();
-            if (manager.item() === undefined || this.properties.indicator !== "gap") {
+            if (
+                manager.item() === undefined ||
+                this.properties.indicator !== "gap" ||
+                aim?.kind === "item"
+            ) {
                 return STILL;
             }
             this.#mounts.items();
@@ -488,21 +510,25 @@ export class SortableState {
 
     /** Read the side of an item the dragged item lands on. */
     dropOf(id: string): SortableDrop | undefined {
-        // mark nothing where the others make room
-        if (this.properties.indicator === "gap") {
+        // mark the item it lands onto, else the side, unless the others make room
+        const marked = this.#marked();
+        if (marked?.id !== id) {
             return undefined;
         }
-        const marked = this.#marked();
 
-        return marked?.id === id ? marked.drop : undefined;
+        return marked.drop === "inside" || this.properties.indicator !== "gap"
+            ? marked.drop
+            : undefined;
     }
 
     /** Find the one item a drag at a target marks and the side it lands on. */
     #markedOf(
         target: DragTarget | undefined,
     ): { readonly id: string; readonly drop: SortableDrop } | undefined {
-        // mark nothing without a list target
-        if (target?.kind !== "list") {
+        // mark the item it lands onto, and nothing without a list target
+        if (target?.kind === "item") {
+            return { id: target.key, drop: "inside" };
+        } else if (target?.kind !== "list") {
             return undefined;
         }
 
@@ -561,7 +587,14 @@ export class SortableState {
                     : Math.min(from.kind === "list" ? from.index : 0, this.countOf(list.id)),
             }),
             describe: (target) => this.#describe(list, target),
-            drop: (operation) => this.properties.onMove?.(this.moveOf(operation)),
+            drop: (operation) =>
+                operation.target.kind === "item"
+                    ? this.properties.onCombine?.({
+                          id: operation.item,
+                          type: operation.type,
+                          onto: operation.target.key,
+                      })
+                    : this.properties.onMove?.(this.moveOf(operation)),
             transition: (change) => this.animate(change),
             height: list.height,
             scroller: () => list.window()?.scroller(),
@@ -586,12 +619,18 @@ export class SortableState {
 
     /** Find the place a point lands at among a container's items. */
     #targetAt(list: SortableList, x: number, y: number): DragTarget {
-        // find the first mounted item past the pointer along the container's direction
+        // land onto an item that takes the dragged one when the pointer is over its middle
         const isVertical = list.orientation() === "vertical";
         const items =
             list.window() === undefined
                 ? (this.#measured.get(list.id) ?? [])
                 : this.#boundsOf(list);
+        const onto = this.#ontoAt(items, x, y, isVertical);
+        if (onto !== undefined) {
+            return { kind: "item", droppable: list.id, key: onto };
+        }
+
+        // find the first mounted item past the pointer along the container's direction
         const isBackward = this.manager.locale().direction === "rtl";
         const found = items.findIndex(({ bounds }) => {
             // compare with its middle in the direction of the text
@@ -606,6 +645,41 @@ export class SortableState {
         const index = found === -1 || list.isEndOnly() ? items.length : found;
 
         return { kind: "list", droppable: list.id, index: this.#placeOf(list, items, index) };
+    }
+
+    /** Find the item whose middle a point is over and that takes the dragged item onto it. */
+    #ontoAt(
+        items: readonly SortableBounds[],
+        x: number,
+        y: number,
+        isVertical: boolean,
+    ): string | undefined {
+        // read the dragged item's type
+        const type = this.manager.current()?.type;
+        if (type === undefined) {
+            return undefined;
+        }
+
+        // take the item that takes the type, whose middle band along the container holds the point
+        const found = items
+            .filter(({ id }) => this.#items.get(id)?.accepts.includes(type) === true)
+            .find(({ bounds }) => {
+                // read where the point falls along the item and across it
+                const start = isVertical ? bounds.top : bounds.left;
+                const length = isVertical ? bounds.height : bounds.width;
+                const at = (isVertical ? y : x) - start;
+                const across = isVertical ? x - bounds.left : y - bounds.top;
+                const breadth = isVertical ? bounds.width : bounds.height;
+
+                return (
+                    at > length * ONTO_EDGE &&
+                    at < length * (1 - ONTO_EDGE) &&
+                    across >= 0 &&
+                    across <= breadth
+                );
+            });
+
+        return found?.id;
     }
 
     /** Read the bounds of a container's mounted items in order, leaving out the dragged one. */
@@ -716,6 +790,13 @@ export class SortableState {
 
     /** Describe a place in a container as its position among the items. */
     #describe(list: SortableList, target: DragTarget): DragPlace {
+        // name the item it lands onto
+        if (target.kind === "item") {
+            const item = present(this.#items.get(target.key), `the sortable item '${target.key}'`);
+
+            return { kind: "label", label: item.label() };
+        }
+
         return {
             kind: "position",
             position: (target.kind === "list" ? target.index : 0) + 1,
@@ -764,6 +845,8 @@ export interface SortableProperties extends SortableElementProperties<
 > {
     /** Handle a person dropping an item at another place, its promise settled once rendered. */
     readonly onMove?: (move: SortableMove) => unknown;
+    /** Handle a person dropping an item onto another that takes it. */
+    readonly onCombine?: (combine: SortableCombine) => unknown;
     /** How a drag shows where it lands: a line, or the others making room, a line by default. */
     readonly indicator?: SortableIndicator;
 }
@@ -818,6 +901,8 @@ export interface SortableItemProperties extends SortableElementProperties<
     readonly disabled?: boolean;
     /** The type of item. */
     readonly type?: string;
+    /** The types of items it takes dropped onto it, none by default. */
+    readonly accepts?: readonly string[];
     /** The element that lifts the item, its handle by default. */
     readonly activator?: SortableActivator;
     /** The ways a person lifts and moves the item, the pointer and the keys by default. */
@@ -843,7 +928,7 @@ export function Sortable(properties: SortableProperties): JSX.Element {
     const drags = useDragManager();
     const sortable = new SortableState(properties, drags.manager);
     const manager = sortable.manager;
-    const rest = omit(properties, "onMove", "indicator", "children");
+    const rest = omit(properties, "onMove", "onCombine", "indicator", "children");
 
     return (
         <SortableContext value={sortable}>
@@ -1020,7 +1105,16 @@ export function SortableItem(properties: SortableItemProperties): JSX.Element {
     if (container === null) {
         throw new TypeError("a sortable item needs a sortable container around it");
     }
-    const rest = omit(properties, "id", "label", "disabled", "type", "activator", "sensors");
+    const rest = omit(
+        properties,
+        "id",
+        "label",
+        "disabled",
+        "type",
+        "accepts",
+        "activator",
+        "sensors",
+    );
     let element: HTMLElement | undefined;
     let handle: HTMLElement | undefined;
 
@@ -1032,13 +1126,15 @@ export function SortableItem(properties: SortableItemProperties): JSX.Element {
     const isLiftedWhole = activator === "item";
 
     // add the item and the handle that takes the focus back
-    sortable.addItem({ id, container: container.id, element: () => element });
+    const accepts = untrack(() => properties.accepts ?? []);
+    const label = () => properties.label ?? element?.textContent?.trim() ?? id;
+    sortable.addItem({ id, container: container.id, accepts, label, element: () => element });
     const draggable = new Draggable(
         {
             id,
             type,
             kind: "move",
-            label: () => properties.label ?? element?.textContent?.trim() ?? id,
+            label,
             element: () => (isLiftedWhole ? element : handle),
             home: () => sortable.homeOf(id),
             isDisabled: () => properties.disabled === true,

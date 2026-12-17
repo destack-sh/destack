@@ -322,3 +322,39 @@ export const sortableMoveAcrossColumns = defineScenario({
         },
     ],
 });
+
+/** Files and folders in one list, where a file dropped onto a folder goes into it. */
+export const sortableFolders = defineScenario({
+    of: Sortable,
+    name: "folders",
+    render: (properties) => {
+        const [files, setFiles] = createSignal(["Notes", "Budget", "Itinerary"]);
+        const [filed, setFiled] = createSignal<readonly string[]>([]);
+
+        return (
+            <Sortable
+                {...properties}
+                indicator="gap"
+                onMove={(move) => setFiles(SortableMove.place(files(), move.id, move, (id) => id))}
+                onCombine={(combine) => {
+                    // file the dropped item in the folder
+                    setFiles(files().filter((file) => file !== combine.id));
+                    setFiled([...filed(), combine.id]);
+                }}
+            >
+                <SortableContainer id="files" label="Files" accepts={["file", "folder"]}>
+                    <SortableItem id="Photos" type="folder" accepts={["file"]} activator="item">
+                        {`Photos (${String(filed().length)})`}
+                    </SortableItem>
+                    <For each={files()}>
+                        {(file) => (
+                            <SortableItem id={file} type="file" activator="item">
+                                {file}
+                            </SortableItem>
+                        )}
+                    </For>
+                </SortableContainer>
+            </Sortable>
+        );
+    },
+});

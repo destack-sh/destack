@@ -19,6 +19,9 @@ import { inDocumentOrder } from "../collection/index.ts";
 import type { DragItem } from "./item.ts";
 import { NativeDrag } from "./native.ts";
 
+/** The controls an item is made of, which lift it: a tab, or a control marked as its face. */
+const FACES = "[role=tab], [data-drag-face]";
+
 /** The milliseconds a finger rests on an item before it lifts, as iOS and Android wait. */
 const LIFT_DELAY = 500;
 
@@ -81,6 +84,14 @@ export type DragTarget =
           readonly edge: "start" | "end";
       }
     | {
+          /** An item, which the dragged one lands onto. */
+          readonly kind: "item";
+          /** The droppable. */
+          readonly droppable: string;
+          /** The item's key. */
+          readonly key: string;
+      }
+    | {
           /** A side of a place, or its middle. */
           readonly kind: "side";
           /** The droppable. */
@@ -110,6 +121,8 @@ export const DragTarget = {
             return (
                 right.kind === "cell" && left.key === right.key && left.resource === right.resource
             );
+        } else if (left.kind === "item") {
+            return right.kind === "item" && left.key === right.key;
         } else if (left.kind === "edge") {
             return right.kind === "edge" && left.key === right.key && left.edge === right.edge;
         } else if (left.kind === "side") {
@@ -1115,8 +1128,8 @@ function isOnControl(event: PointerEvent): boolean {
     return (
         control !== null &&
         control !== event.currentTarget &&
-        // lift a tab's item by its tab
-        !control.matches("[role=tab]") &&
+        // lift an item by the control it is made of
+        !control.matches(FACES) &&
         event.currentTarget instanceof Node &&
         event.currentTarget.contains(control)
     );

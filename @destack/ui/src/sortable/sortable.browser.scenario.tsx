@@ -1,7 +1,7 @@
 import { defineScenario } from "@destack/scenario";
 import { Sortable } from "./sortable.tsx";
 import { viewInteraction } from "@destack/view/scenario";
-import { sortableLongList } from "./sortable.scenario.tsx";
+import { sortableFolders, sortableLongList } from "./sortable.scenario.tsx";
 
 /** Step a lifted item past the rows a virtual list mounts, which scrolls along with it. */
 export const sortableStepPastWindow = defineScenario({
@@ -102,6 +102,49 @@ export const sortableDragPastWindow = defineScenario({
                     is: "Task 1 dropped at position 104 of 1,000 in Tasks.",
                 },
             ],
+        },
+    ],
+});
+
+/** Drop a file onto a folder's middle, which files it there. */
+export const sortableCombineOntoFolder = defineScenario({
+    of: Sortable,
+    interaction: viewInteraction,
+    name: "combineOntoFolder",
+    from: sortableFolders,
+    parameters: {},
+    when: [
+        { pointerMove: { text: "Budget" } },
+        { pointerDown: {} },
+        { pointerMove: { text: "Notes" } },
+        { pointerMove: { text: "Photos (0)" } },
+        { pointerUp: {} },
+    ],
+    then: [
+        {
+            texts: { css: "[data-slot=sortable-item]" },
+            is: ["Photos (1)", "Notes", "Itinerary"],
+        },
+    ],
+});
+
+/** Drop a file near a folder's edge, which places it beside the folder. */
+export const sortableMoveBesideFolder = defineScenario({
+    of: Sortable,
+    interaction: viewInteraction,
+    name: "moveBesideFolder",
+    from: sortableFolders,
+    parameters: {},
+    when: [
+        { pointerMove: { text: "Itinerary" } },
+        { pointerDown: {} },
+        { pointerMove: { text: "Notes" }, position: { x: 10, y: 2 } },
+        { pointerUp: {} },
+    ],
+    then: [
+        {
+            texts: { css: "[data-slot=sortable-item]" },
+            is: ["Photos (0)", "Itinerary", "Notes", "Budget"],
         },
     ],
 });

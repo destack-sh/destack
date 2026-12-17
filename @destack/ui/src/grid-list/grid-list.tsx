@@ -1761,6 +1761,12 @@ function GridListHeading<Item>(view: {
     let element: HTMLElement | undefined;
     sortable?.addItem({
         id: key,
+        accepts: [],
+        label: () => {
+            const current = row();
+
+            return current.kind === "heading" ? current.label : key;
+        },
         container: grid.id,
         element: () =>
             grid.isSticky() && untrack(() => grid.isPast(index())) ? undefined : element,
