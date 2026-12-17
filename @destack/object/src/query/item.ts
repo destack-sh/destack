@@ -43,10 +43,13 @@ export type FindInput<
     Objects extends ObjectType,
     Options,
     Computed extends Extras = {},
+    Read = {},
 > = {
     readonly [Key in keyof Options]: Key extends "where"
         ? ConditionOf<Object, Objects, Computed>
-        : Options[Key];
+        : Key extends keyof FindOptions<Object, Objects, "many", Computed> | "extras" | keyof Read
+          ? Options[Key]
+          : never;
 } & FindOptions<Object, Objects, "many", Computed> & { readonly extras?: Computed };
 
 /** One relational read result of an object type: selected fields, extras and relation results. */

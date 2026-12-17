@@ -10,7 +10,8 @@ import {
 } from "../test/index.ts";
 import { testCallKey } from "@destack/object/test";
 import { TestDatabase } from "@destack/db/test";
-import { expect, onTestFinished, test, refusal } from "@destack/test";
+import { expect, expectTypeOf, onTestFinished, test, refusal } from "@destack/test";
+import type { FindInput } from "../query/item.ts";
 import {
     none,
     principal,
@@ -623,6 +624,11 @@ test("read rows in every scope", async () => {
         room: ["room"],
         every: ["other", "room"],
     });
+});
+
+test("refuse an unknown read option in the type", () => {
+    type Input = FindInput<typeof preference, typeof preference, { unknown: true }>;
+    expectTypeOf<Input["unknown"]>().toEqualTypeOf<never>();
 });
 
 test("push ancestor rows to early subscribers", async () => {

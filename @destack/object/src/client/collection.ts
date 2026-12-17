@@ -220,7 +220,7 @@ class Collection<Object extends ObjectType, Objects extends ObjectType> {
         const Computed extends Extras = {},
         const Options extends FindOptions<Object, Objects, "many", Computed> & ReadOptions = {},
     >(
-        options?: FindInput<Object, Objects, Options, Computed> & ReadOptions,
+        options?: FindInput<Object, Objects, Options, Computed, ReadOptions> & ReadOptions,
     ): ObjectQuery<readonly FindResult<Object, Objects, Options>[]> {
         // narrow the read by its view, and live rows by its scope, each row typed as the options select it
         const opened = this.#narrowed(options ?? {});
@@ -247,7 +247,7 @@ class Collection<Object extends ObjectType, Objects extends ObjectType> {
         const Options extends Omit<FindOptions<Object, Objects, "many", Computed>, "limit"> &
             ReadOptions = {},
     >(
-        options?: FindInput<Object, Objects, Options, Computed> & ReadOptions,
+        options?: FindInput<Object, Objects, Options, Computed, ReadOptions> & ReadOptions,
     ): ObjectQuery<FindResult<Object, Objects, Options> | undefined> {
         // narrow the read by its view to its first row, and live rows by its scope, typed as the options select it
         const first = { ...this.#narrowed(options ?? {}), limit: 1 };
@@ -361,7 +361,7 @@ class Collection<Object extends ObjectType, Objects extends ObjectType> {
         const Computed extends Extras = {},
         const Options extends FindOptions<Object, Objects, "many", Computed> & ReadOptions = {},
     >(
-        options: FindInput<Object, Objects, Options, Computed> &
+        options: FindInput<Object, Objects, Options, Computed, ReadOptions> &
             ReadOptions & { readonly view: ObjectView },
         properties: Readonly<Record<string, Field>> = {},
     ): ObjectQuery<readonly ObjectGroup<FindResult<Object, Objects, Options>>[]> {
