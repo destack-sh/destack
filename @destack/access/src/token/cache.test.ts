@@ -87,3 +87,19 @@ test("exchange after step-up", async () => {
         "token-4",
     ]);
 });
+
+test("share a pending exchange with a step-up it answers", async () => {
+    // ask a step-up while a plain exchange runs
+    const cache = new TokenCache();
+    let issued = 0;
+    const exchange = async () =>
+        accessToken(`token-${++issued}`, 10_000, { level: 2, authenticatedAt: 0 });
+    const stepUp = { assurance: 2, maxAge: 900_000 };
+    const tokens = await Promise.all([
+        cache.token("space", 0, exchange),
+        cache.token("space", 1, exchange, stepUp),
+    ]);
+
+    // expect one exchange for both
+    expect(tokens.map(identifier)).toEqual(["token-1", "token-1"]);
+});
