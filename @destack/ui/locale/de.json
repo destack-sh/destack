@@ -834,7 +834,7 @@
         },
         "1fkf4a0q757rg": {
             "source": "At the end",
-            "locations": ["src/timeline/drag.ts"],
+            "locations": ["src/tree/drop.ts"],
             "translation": "Am Ende"
         },
         "1fp63b4dyntlt": {
@@ -2052,7 +2052,7 @@
         },
         "20pf25ibni325": {
             "source": "Under {$p0}, before {$p1}",
-            "locations": ["src/timeline/drag.ts"],
+            "locations": ["src/tree/drop.ts"],
             "translation": "Unter {$p0}, vor {$p1}"
         },
         "20s8m10t2fmy1": {
@@ -3296,7 +3296,7 @@
         },
         "2kdqoxsivhznq": {
             "source": "Before {$p0}",
-            "locations": ["src/timeline/drag.ts"],
+            "locations": ["src/tree/drop.ts"],
             "translation": "Vor {$p0}"
         },
         "2kdsyq619kn38": {
@@ -3827,7 +3827,7 @@
         },
         "2sq54j4prgwr3": {
             "source": "Last under {$p0}",
-            "locations": ["src/timeline/drag.ts"],
+            "locations": ["src/tree/drop.ts"],
             "translation": "Als Letztes unter {$p0}"
         },
         "2t1xd2v35jfmt": {
