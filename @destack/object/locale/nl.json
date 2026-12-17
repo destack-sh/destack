@@ -902,6 +902,12 @@
             "locations": ["src/object/object.ts"],
             "translation": "bijgewerkt"
         },
+        "351oodunj5m4m": {
+            "source": "icon",
+            "context": "label",
+            "locations": ["src/trait/presentable.ts"],
+            "translation": "pictogram"
+        },
         "3523odsekfm4b": {
             "source": "Revoke access to {$objects}?",
             "locations": ["src/method/message.ts"],
@@ -981,6 +987,12 @@
             "source": "unarchived {$objects}",
             "locations": ["src/method/message.ts"],
             "translation": "heeft {$objects} uit archief gehaald"
+        },
+        "3fyioftdbqnri": {
+            "source": "cover",
+            "context": "label",
+            "locations": ["src/trait/presentable.ts"],
+            "translation": "omslag"
         },
         "3g1zk45ey3seo": {
             "source": "yesterday",
