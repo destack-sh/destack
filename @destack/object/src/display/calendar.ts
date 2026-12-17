@@ -11,20 +11,20 @@ export interface CalendarDay {
 }
 
 /** Objects on the days of a time or date field. */
-const calendarLayout = schema.object({
+const calendarDisplay = schema.object({
     /** The kind. */
     kind: schema.literal("calendar"),
     /** The time or date field placing the objects. */
     by: schema.string().min(1),
 });
 /** Objects on the days of a time or date field. */
-export type ObjectCalendarLayout = schema.Infer<typeof calendarLayout>;
+export type ObjectCalendarDisplay = schema.Infer<typeof calendarDisplay>;
 
 /** Objects on the days of a time or date field. */
-export const ObjectCalendarLayout = Object.assign(calendarLayout, {
+export const ObjectCalendarDisplay = Object.assign(calendarDisplay, {
     /** List a window's days in a time zone, each with its objects. */
     days(
-        layout: ObjectCalendarLayout,
+        display: ObjectCalendarDisplay,
         rows: readonly JsonObject[],
         timeZone: TimeZone,
         window?: TimeScale,
@@ -32,7 +32,7 @@ export const ObjectCalendarLayout = Object.assign(calendarLayout, {
         // group the objects by their date, a time's in the time zone
         const placed = new Map<PlainDate, JsonObject[]>();
         for (const row of rows) {
-            const value = row[layout.by];
+            const value = row[display.by];
             const date =
                 typeof value === "number"
                     ? TimeZone.date(timeZone, value)
@@ -76,7 +76,7 @@ export const ObjectCalendarLayout = Object.assign(calendarLayout, {
 
     /** Extend a list query to read the objects within a window, a date field's by its days. */
     query<Query extends { readonly where?: object; readonly orderBy?: object }>(
-        layout: ObjectCalendarLayout,
+        display: ObjectCalendarDisplay,
         query: Query,
         by: Field,
         timeZone: TimeZone,
@@ -95,7 +95,7 @@ export const ObjectCalendarLayout = Object.assign(calendarLayout, {
                       lt: TimeZone.date(timeZone, window.end),
                   }
                 : { gte: window.start, lt: window.end };
-        const within = { [layout.by]: range };
+        const within = { [display.by]: range };
 
         return {
             ...query,

@@ -2,22 +2,22 @@ import { type Message, t } from "@destack/locale";
 import { present, schema, type TimeScale, type TimeZone } from "@destack/schema";
 import type { Field } from "../field/field.ts";
 import type { ObjectType } from "../object/object.ts";
-import { ObjectBoardLayout } from "./board.ts";
-import { ObjectListLayout } from "./list.ts";
-import { ObjectCalendarLayout } from "./calendar.ts";
-import { ObjectFeedLayout } from "./feed.ts";
-import { ObjectGalleryLayout } from "./gallery.ts";
-import { ObjectTableLayout } from "./table.ts";
-import { ObjectTimelineLayout } from "./timeline.ts";
+import { ObjectBoardDisplay } from "./board.ts";
+import { ObjectListDisplay } from "./list.ts";
+import { ObjectCalendarDisplay } from "./calendar.ts";
+import { ObjectFeedDisplay } from "./feed.ts";
+import { ObjectGalleryDisplay } from "./gallery.ts";
+import { ObjectTableDisplay } from "./table.ts";
+import { ObjectTimelineDisplay } from "./timeline.ts";
 
-import { ObjectTreeLayout } from "./tree.ts";
+import { ObjectTreeDisplay } from "./tree.ts";
 
 /** The fields, tree and times of an object type. */
-export interface ObjectLayoutSource {
+export interface ObjectDisplaySource {
     /** The fields, by property. */
     readonly fields: Readonly<Record<string, Field>>;
     /** How the objects nest under each other, absent for objects that do not. */
-    readonly tree: ObjectTreeLayout | undefined;
+    readonly tree: ObjectTreeDisplay | undefined;
     /** Whether the type presents a cover, which a gallery shows. */
     readonly hasCover: boolean;
     /** Whether the type stores events, which a feed shows. */
@@ -26,22 +26,22 @@ export interface ObjectLayoutSource {
     readonly isTimed: boolean;
 }
 
-/** How a set of objects draws: a table, list, tree, board, calendar, timeline, gallery or feed. */
+/** How a list of objects draws: a table, list, tree, board, calendar, timeline, gallery or feed. */
 const kinds = schema.discriminatedUnion("kind", [
-    ObjectTableLayout,
-    ObjectListLayout,
-    ObjectTreeLayout,
-    ObjectBoardLayout,
-    ObjectCalendarLayout,
-    ObjectTimelineLayout,
-    ObjectGalleryLayout,
-    ObjectFeedLayout,
+    ObjectTableDisplay,
+    ObjectListDisplay,
+    ObjectTreeDisplay,
+    ObjectBoardDisplay,
+    ObjectCalendarDisplay,
+    ObjectTimelineDisplay,
+    ObjectGalleryDisplay,
+    ObjectFeedDisplay,
 ]);
 /** How a list of objects draws. */
-export type ObjectLayout = schema.Infer<typeof kinds>;
+export type ObjectDisplay = schema.Infer<typeof kinds>;
 
-/** How each layout kind reads, such as in a view switcher. */
-const TITLES: Readonly<Record<ObjectLayout["kind"], Message>> = {
+/** How each display kind reads, such as in a layout's options. */
+const TITLES: Readonly<Record<ObjectDisplay["kind"], Message>> = {
     table: t.context("option")`Table`,
     list: t.context("option")`List`,
     tree: t.context("option")`Tree`,
@@ -52,13 +52,13 @@ const TITLES: Readonly<Record<ObjectLayout["kind"], Message>> = {
     feed: t.context("option")`Feed`,
 };
 
-/** How a list of objects draws: a table, tree, board, calendar, timeline, gallery or feed. */
-export const ObjectLayout = Object.assign(kinds, {
-    /** How each layout kind reads. */
+/** How a list of objects draws: a table, list, tree, board, calendar, timeline, gallery or feed. */
+export const ObjectDisplay = Object.assign(kinds, {
+    /** How each display kind reads. */
     titles: TITLES,
 
-    /** List the layouts of a type. */
-    list(source: ObjectLayoutSource): ObjectLayout[] {
+    /** List the displays of a type. */
+    list(source: ObjectDisplaySource): ObjectDisplay[] {
         // derive a tree, a board by a grouping field, a calendar per time field, a timeline and a feed
         const fields = Object.entries(source.fields);
 
@@ -76,23 +76,23 @@ export const ObjectLayout = Object.assign(kinds, {
         ];
     },
 
-    /** Extend a list query to read what a layout shows, by its kind and its type. */
+    /** Extend a list query to read what a display shows, by its kind and its type. */
     query<Query extends { readonly where?: object; readonly orderBy?: object }>(
-        layout: ObjectLayout,
+        display: ObjectDisplay,
         query: Query,
         type: ObjectType,
         timeZone: TimeZone,
         window?: TimeScale,
     ): Query {
         // extend it by the kinds that window their objects
-        if (layout.kind === "calendar") {
-            const by = present(type.fields[layout.by], "the calendar's field");
+        if (display.kind === "calendar") {
+            const by = present(type.fields[display.by], "the calendar's field");
 
-            return ObjectCalendarLayout.query(layout, query, by, timeZone, window);
-        } else if (layout.kind === "timeline") {
+            return ObjectCalendarDisplay.query(display, query, by, timeZone, window);
+        } else if (display.kind === "timeline") {
             return present(type.timed, `the times of ${type.name}`).query(query, window);
-        } else if (layout.kind === "feed") {
-            return ObjectFeedLayout.query(query);
+        } else if (display.kind === "feed") {
+            return ObjectFeedDisplay.query(query);
         }
 
         return query;

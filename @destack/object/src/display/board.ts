@@ -1,9 +1,9 @@
 import { schema } from "@destack/schema";
 
 /** One column per group of a view, each object a card in its group's column. */
-export const ObjectBoardLayout = schema.object({
+export const ObjectBoardDisplay = schema.object({
     /** The kind. */
     kind: schema.literal("board"),
 });
 /** One column per group of a view. */
-export type ObjectBoardLayout = schema.Infer<typeof ObjectBoardLayout>;
+export type ObjectBoardDisplay = schema.Infer<typeof ObjectBoardDisplay>;

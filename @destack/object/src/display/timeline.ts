@@ -1,12 +1,12 @@
 import { schema } from "@destack/schema";
 
 /** One bar per object on a shared time axis, by the type's times. */
-const timelineLayout = schema.object({
+const timelineDisplay = schema.object({
     /** The kind. */
     kind: schema.literal("timeline"),
 });
 /** One bar per object on a shared time axis, by the type's times. */
-export type ObjectTimelineLayout = schema.Infer<typeof timelineLayout>;
+export type ObjectTimelineDisplay = schema.Infer<typeof timelineDisplay>;
 
 /** One bar per object on a shared time axis, by the type's times. */
-export const ObjectTimelineLayout = timelineLayout;
+export const ObjectTimelineDisplay = timelineDisplay;

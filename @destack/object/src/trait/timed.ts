@@ -1,6 +1,6 @@
 import { type JsonObject, type JsonValue, present, type TimeScale } from "@destack/schema";
 import { TimeUnit } from "../field/unit.ts";
-import { ObjectTreeLayout } from "../layout/tree.ts";
+import { ObjectTreeDisplay } from "../display/tree.ts";
 import type { ObjectType } from "../object/object.ts";
 import { type TraitBehavior, callableTrait } from "./trait.ts";
 
@@ -136,11 +136,11 @@ export class Timed {
     }
 
     /** Read the objects on the critical path: the chain of children that sets each parent's end. */
-    critical(tree: ObjectTreeLayout, rows: readonly JsonObject[]): ReadonlySet<JsonObject> {
+    critical(tree: ObjectTreeDisplay, rows: readonly JsonObject[]): ReadonlySet<JsonObject> {
         // read each timed object's period under its parent
         const entries = this.axis(rows)?.entries ?? [];
         const roots = new Set(
-            ObjectTreeLayout.nest(
+            ObjectTreeDisplay.nest(
                 tree,
                 entries.map((each) => each.row),
             )
@@ -201,7 +201,7 @@ export class Timed {
 /** Mark an object critical, then the children on its critical path. */
 function markCritical(
     entry: TimedEntry,
-    tree: ObjectTreeLayout,
+    tree: ObjectTreeDisplay,
     children: ReadonlyMap<string, readonly TimedEntry[]>,
     critical: Set<JsonObject>,
 ): void {

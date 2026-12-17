@@ -4,7 +4,7 @@ import type { IconName } from "@destack/icon/name";
 import { argument, type Localization, type Message, plural, t } from "@destack/locale";
 import { ObjectAppearance } from "../presentation/appearance.ts";
 import { ValueType } from "../presentation/value.ts";
-import { ObjectLayout } from "../layout/layout.ts";
+import { ObjectDisplay } from "../display/display.ts";
 import { ObjectLifecycle, PHASE_REASONS } from "./lifecycle.ts";
 import {
     type ObjectCompleted,
@@ -179,7 +179,7 @@ import {
 } from "../trait/trashable.ts";
 import { expiring, type ExpiryRule } from "../trait/expiring.ts";
 import { Timed, timed, type TimedDefinition } from "../trait/timed.ts";
-import type { ObjectTreeLayout } from "../layout/tree.ts";
+import type { ObjectTreeDisplay } from "../display/tree.ts";
 import type { ChoiceValue, Outcome } from "../field/choice.ts";
 import { published, type PublishedDefinition } from "../trait/published.ts";
 import {
@@ -1775,7 +1775,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
     }
 
     /** How the objects nest: under their parent, or under the one whose key a field holds. */
-    get nesting(): ObjectTreeLayout | undefined {
+    get nesting(): ObjectTreeDisplay | undefined {
         // nest a tree under its parent, else by the first field holding a key
         const keyed = Object.entries(this.fields).find(
             ([, field]) => field.referenced !== undefined,
@@ -1789,12 +1789,12 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         return undefined;
     }
 
-    /** The layouts a list of the objects offers, derived from its fields and traits. */
-    get layouts(): readonly ObjectLayout[] {
+    /** The displays a list of the objects offers, derived from its fields and traits. */
+    get displays(): readonly ObjectDisplay[] {
         // derive from the type's properties
         const properties = new Set(this.properties);
 
-        return ObjectLayout.list({
+        return ObjectDisplay.list({
             fields: Object.fromEntries(
                 Object.entries(this.fields).filter(([name]) => properties.has(name)),
             ),
@@ -1805,22 +1805,22 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         });
     }
 
-    /** The views lists show the objects in: the declared ones, else one per layout. */
-    get views(): readonly ObjectView[] {
-        // take the declared views, else derive one from each layout
-        const { views } = this.presentation;
-        if (views !== undefined) {
-            return views;
+    /** The layouts lists show the objects in: the declared ones, else one per display. */
+    get layouts(): readonly Layout[] {
+        // take the declared layouts, else derive one from each display
+        const { layouts } = this.presentation;
+        if (layouts !== undefined) {
+            return layouts;
         }
 
-        return this.layouts.map((layout) => ({
+        return this.displays.map((display) => ({
             name:
-                layout.kind === "calendar"
-                    ? `${layout.kind}-${Casing.kebab(layout.by)}`
-                    : layout.kind,
-            title: ObjectLayout.titles[layout.kind],
+                display.kind === "calendar"
+                    ? `${display.kind}-${Casing.kebab(display.by)}`
+                    : display.kind,
+            title: ObjectDisplay.titles[display.kind],
             children: "tree" as const,
-            layout,
+            display,
         }));
     }
 
@@ -1841,8 +1841,8 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
                   : "table";
 
         return present(
-            this.views.find((view) => view.layout.kind === kind),
-            `the ${kind} view of ${this.name}`,
+            this.layouts.find((layout) => layout.display.kind === kind),
+            `the ${kind} layout of ${this.name}`,
         );
     }
 
@@ -1886,7 +1886,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
             ...(Object.keys(orderBy).length === 0 ? {} : { orderBy }),
         };
 
-        return ObjectLayout.query(view.layout, ordered, this, context.moment.timeZone, window);
+        return ObjectDisplay.query(layout.display, ordered, this, context.moment.timeZone, window);
     }
 
     /** Read the times a write stamps on the state fields it moves, all of them on a creation. */
@@ -2539,7 +2539,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
             return { field, name: by, kind: "value" };
         }
         // group a string by its initial, except on a board, which moves objects between groups
-        else if (field?.type === "string" && view.layout.kind !== "board") {
+        else if (field?.type === "string" && layout.display.kind !== "board") {
             return { field, name: by, kind: "initial" };
         }
         // refuse any other field

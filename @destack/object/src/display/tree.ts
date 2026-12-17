@@ -10,7 +10,7 @@ export interface TreeRow<Row extends JsonObject = JsonObject> {
 }
 
 /** Objects nested under the object their parent field points to. */
-const treeLayout = schema.object({
+const treeDisplay = schema.object({
     /** The kind. */
     kind: schema.literal("tree"),
     /** The field with each object's identifier, which parents point to. */
@@ -19,17 +19,17 @@ const treeLayout = schema.object({
     parent: schema.string().min(1),
 });
 /** Objects nested under the object their parent field points to. */
-export type ObjectTreeLayout = schema.Infer<typeof treeLayout>;
+export type ObjectTreeDisplay = schema.Infer<typeof treeDisplay>;
 
 /** The empty last-sibling path shared by every root row. */
 const EMPTY_LAST: readonly boolean[] = [];
 
 /** Objects nested under the object their parent field points to. */
-export const ObjectTreeLayout = Object.assign(treeLayout, {
+export const ObjectTreeDisplay = Object.assign(treeDisplay, {
     /** Order objects depth first under their parents, one without a parent among them a root. */
-    nest<Row extends JsonObject>(layout: ObjectTreeLayout, rows: readonly Row[]): TreeRow<Row>[] {
+    nest<Row extends JsonObject>(display: ObjectTreeDisplay, rows: readonly Row[]): TreeRow<Row>[] {
         // index every row's key once
-        const { id, parent: parentField } = layout;
+        const { id, parent: parentField } = display;
         const keys = new Set<string>();
         const entries: { readonly row: Row; readonly key: string }[] = [];
         for (const row of rows) {

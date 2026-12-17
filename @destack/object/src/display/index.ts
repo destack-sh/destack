@@ -1,4 +1,4 @@
-export * from "./layout.ts";
+export * from "./display.ts";
 export * from "./table.ts";
 export * from "./list.ts";
 export * from "./tree.ts";

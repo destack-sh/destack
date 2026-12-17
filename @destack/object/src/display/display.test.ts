@@ -7,16 +7,16 @@ import { Scope } from "@destack/sync";
 import { Choice, defineObject, field, me } from "../index.ts";
 import { nested, orderable } from "../trait/index.ts";
 import { space } from "../test/space.ts";
-import { ObjectLayout } from "./layout.ts";
-import { ObjectView } from "../presentation/view.ts";
-import { ObjectCalendarLayout } from "./calendar.ts";
-import { ObjectTreeLayout } from "./tree.ts";
+import { ObjectDisplay } from "./display.ts";
+import { Layout } from "../presentation/layout.ts";
+import { ObjectCalendarDisplay } from "./calendar.ts";
+import { ObjectTreeDisplay } from "./tree.ts";
 import { ObjectError } from "../error/error.ts";
 
 /** The source locale, which renders a message title as written. */
 const SOURCE = Localization.of(SOURCE_LOCALE, [], { timeZone: "UTC" });
 
-/** Where views run: a space at a fixed moment. */
+/** Where layouts run: a space at a fixed moment. */
 const CONTEXT = {
     subject: undefined,
     scope: "space-1",
@@ -24,7 +24,7 @@ const CONTEXT = {
     moment: { now: Date.UTC(2026, 10, 19, 12), timeZone: "Europe/Zurich" },
 };
 
-/** The person a view runs for. */
+/** The person a layout runs for. */
 const PERSON = principal.user.reference(
     Scope.universe.id,
     "user-019f7480-0000-7000-8000-000000000002",
@@ -81,8 +81,8 @@ const line = defineObject({
     access: { permissions: { read: through("scope", "read") } },
 });
 
-test("offer layouts", () => {
-    expect(task.layouts).toEqual([
+test("offer displays", () => {
+    expect(task.displays).toEqual([
         { kind: "table" },
         { kind: "list" },
         { kind: "tree", id: "id", parent: "parent" },
@@ -95,49 +95,49 @@ test("offer layouts", () => {
 });
 
 test("offer a feed of events", () => {
-    expect({ layouts: line.layouts, views: line.views, view: line.view }).toEqual({
-        layouts: [{ kind: "table" }, { kind: "list" }, { kind: "board" }, { kind: "feed" }],
-        views: [
+    expect({ displays: line.displays, layouts: line.layouts, layout: line.layout }).toEqual({
+        displays: [{ kind: "table" }, { kind: "list" }, { kind: "board" }, { kind: "feed" }],
+        layouts: [
             {
                 name: "table",
                 title: t.context("option")`Table`,
                 children: "tree",
-                layout: { kind: "table" },
+                display: { kind: "table" },
             },
             {
                 name: "list",
                 title: t.context("option")`List`,
                 children: "tree",
-                layout: { kind: "list" },
+                display: { kind: "list" },
             },
             {
                 name: "board",
                 title: t.context("option")`Board`,
                 children: "tree",
-                layout: { kind: "board" },
+                display: { kind: "board" },
             },
             {
                 name: "feed",
                 title: t.context("option")`Feed`,
                 children: "tree",
-                layout: { kind: "feed" },
+                display: { kind: "feed" },
             },
         ],
-        view: {
+        layout: {
             name: "feed",
             title: t.context("option")`Feed`,
             children: "tree",
-            layout: { kind: "feed" },
+            display: { kind: "feed" },
         },
     });
 });
 
-test("read view groups", () => {
+test("read layout groups", () => {
     expect(task.groupValues(grouped("state"), "state")).toEqual(["todo", "started", "done"]);
     expect(() => task.groupValues(grouped("title"), "title")).toThrow(
         ObjectError.of(
             "DECLARATION_BROKEN",
-            "view 'board' groups by 'title', which is not an enum, state, integer with choices, subject, reference to ordered objects, or a string off a board",
+            "layout 'board' groups by 'title', which is not an enum, state, integer with choices, subject, reference to ordered objects, or a string off a board",
         ),
     );
 });
@@ -148,10 +148,10 @@ test("extend list queries", () => {
     const board = {
         name: "board",
         title: t`Board`,
-        layout: { kind: "board" as const },
+        display: { kind: "board" as const },
         groupBy: ["state"],
     };
-    const list = { name: "list", title: t`List`, layout: { kind: "list" as const } };
+    const list = { name: "list", title: t`List`, display: { kind: "list" as const } };
     const top = { parent: { id: { isNull: true } } };
     const children = { where: { parent: { id: "task-1" } } };
 
@@ -180,19 +180,25 @@ test("extend list queries", () => {
             installation: undefined,
             moment: { now: 0, timeZone: "UTC" },
         }),
-        calendar: ObjectLayout.query({ kind: "calendar", by: "dueAt" }, query, task, "UTC", window),
-        dates: ObjectLayout.query({ kind: "calendar", by: "dueOn" }, query, task, "UTC", {
+        calendar: ObjectDisplay.query(
+            { kind: "calendar", by: "dueAt" },
+            query,
+            task,
+            "UTC",
+            window,
+        ),
+        dates: ObjectDisplay.query({ kind: "calendar", by: "dueOn" }, query, task, "UTC", {
             start: Date.UTC(2026, 11, 1),
             end: Date.UTC(2027, 0, 1),
         }),
-        timeline: ObjectLayout.query({ kind: "timeline" }, query, task, "UTC", window),
-        table: ObjectLayout.query({ kind: "table" }, query, task, "UTC"),
-        feed: ObjectLayout.query({ kind: "feed" }, query, line, "UTC"),
+        timeline: ObjectDisplay.query({ kind: "timeline" }, query, task, "UTC", window),
+        table: ObjectDisplay.query({ kind: "table" }, query, task, "UTC"),
+        feed: ObjectDisplay.query({ kind: "feed" }, query, line, "UTC"),
     }).toEqual({
         board: { where: { AND: [query.where, top] }, orderBy: { state: "asc" } },
         list: { where: { AND: [query.where, top] } },
         nested: query,
-        // list a parent's children whatever the view nests
+        // list a parent's children whatever the layout nests
         children,
         calendar: { where: { AND: [query.where, { dueAt: { gte: 100, lt: 200 } }] } },
         dates: {
@@ -208,11 +214,11 @@ test("extend list queries", () => {
     });
 });
 
-test("order a view by its groups, then by its own order, else by place", () => {
+test("order a layout by its groups, then by its own order, else by place", () => {
     const board = {
         name: "board",
         title: t`Board`,
-        layout: { kind: "board" as const },
+        display: { kind: "board" as const },
         groupBy: ["state"],
     };
     const sorted = { ...board, orderBy: { title: "asc" as const } };
@@ -237,7 +243,7 @@ test("nest rows by key and by reference", () => {
         { id: "c", parent: "missing" },
         { id: "d", parent: task.reference("space-1", "a") },
     ];
-    const placed = ObjectTreeLayout.nest({ kind: "tree", id: "id", parent: "parent" }, rows);
+    const placed = ObjectTreeDisplay.nest({ kind: "tree", id: "id", parent: "parent" }, rows);
 
     expect(placed.map((each) => [each.row["id"], each.isLast])).toEqual([
         ["a", []],
@@ -254,17 +260,17 @@ test("lay out boards and calendars", () => {
         { title: "b", state: "todo", dueAt: 86_400_000 + 5 },
         { title: "c", state: "lost", dueAt: 86_400_000 * 3 },
     ];
-    const view = {
+    const layout = {
         name: "board",
         title: t`Board`,
-        layout: { kind: "board" as const },
+        display: { kind: "board" as const },
         groupBy: ["state"],
         hasEmptyGroups: true,
     };
-    const groups = task.groups(view, tasks, [task.groupValues(view, "state") ?? []]);
+    const groups = task.groups(layout, tasks, [task.groupValues(layout, "state") ?? []]);
 
     // place them on days
-    const days = ObjectCalendarLayout.days({ kind: "calendar", by: "dueAt" }, tasks, "UTC");
+    const days = ObjectCalendarDisplay.days({ kind: "calendar", by: "dueAt" }, tasks, "UTC");
     expect({
         groups: groups.map((group) => [group.value, group.rows.map((row) => row["title"])]),
         days: days.map((day) => [day.date, day.rows.map((row) => row["title"])]),
@@ -284,14 +290,14 @@ test("lay out boards and calendars", () => {
     });
 });
 
-/** Build a board view grouping by a field. */
-function grouped(by: string): ObjectView {
-    return { name: "board", title: t`Board`, layout: { kind: "board" }, groupBy: [by] };
+/** Build a board layout grouping by a field. */
+function grouped(by: string): Layout {
+    return { name: "board", title: t`Board`, display: { kind: "board" }, groupBy: [by] };
 }
 
-/** Build a list view keeping the objects a condition takes. */
-function filtered(where: OpenCondition): ObjectView {
-    return ObjectView.of({ name: "open", title: t`Open`, layout: { kind: "list" }, where });
+/** Build a list layout keeping the objects a condition takes. */
+function filtered(where: OpenCondition): Layout {
+    return Layout.of({ name: "open", title: t`Open`, display: { kind: "list" }, where });
 }
 
 test("group words by their initial", () => {
@@ -302,21 +308,21 @@ test("group words by their initial", () => {
         { id: "task-3", scope: "space-1", title: "email", state: "todo" },
         { id: "task-4", scope: "space-1", title: "42 checks", state: "todo" },
     ];
-    const view = {
+    const layout = {
         name: "index",
         title: t`Index`,
-        layout: { kind: "list" as const },
+        display: { kind: "list" as const },
         groupBy: ["state", "title"],
     };
-    const [todo] = task.groups(view, tasks, [task.groupValues(view, "state") ?? []]);
+    const [todo] = task.groups(layout, tasks, [task.groupValues(layout, "state") ?? []]);
     const initials = (todo?.groups ?? []).map((group) => [
-        Choice.group(task, view, group, CONTEXT, SOURCE).title,
+        Choice.group(task, layout, group, CONTEXT, SOURCE).title,
         group.rows.map((row) => row.title),
     ]);
 
     // set the state of a new task in a group, but no title
     const [first] = todo?.groups ?? [];
-    const defaults = first === undefined ? undefined : task.defaults(view, CONTEXT, first);
+    const defaults = first === undefined ? undefined : task.defaults(layout, CONTEXT, first);
 
     expect({ initials, defaults }).toEqual({
         initials: [
@@ -328,7 +334,7 @@ test("group words by their initial", () => {
     });
 });
 
-test("start an object with the values its view keeps", () => {
+test("start an object with the values its layout keeps", () => {
     // take a choice's first value, a set value, and nothing for a range
     expect([
         task.defaults(filtered({ state: { in: ["started", "todo"] } }), CONTEXT),
@@ -337,7 +343,7 @@ test("start an object with the values its view keeps", () => {
     ]).toEqual([{ state: "started" }, { state: "done" }, {}]);
 });
 
-test("start an object with the person its view keeps", () => {
+test("start an object with the person its layout keeps", () => {
     // take the person a filter compares by id, and nothing for anyone assigned
     const context = { ...CONTEXT, subject: PERSON };
     expect([
