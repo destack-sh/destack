@@ -170,6 +170,27 @@ export class RemoteBuildStore {
         await this.#upload(store, [...attached, ...objects], attachments, signal);
     }
 
+    /** Attach stored files to a build the server has, writing the files it lacks. */
+    async attach(
+        store: Pick<BuildStore, "heads" | "image" | "references" | "read" | "environment">,
+        subject: Digest,
+        files: readonly PackageFile[],
+        signal?: AbortSignal,
+    ): Promise<void> {
+        // send the files with the subject, which carries the attachments
+        const listed = await BuildObject.of(store, [{ kind: "image", digest: subject }]);
+        const root = listed.find((object) => object.kind === "image" && object.digest === subject);
+        const objects = files.map(
+            (file) => ({ kind: "file", digest: file.digest, size: file.size }) as const,
+        );
+        await this.#upload(
+            store,
+            [...objects, present(root, `image '${subject}'`)],
+            new Map([[subject, files]]),
+            signal,
+        );
+    }
+
     /** Split objects and their builds' attachments into uploads within the write limit. */
     static uploads(
         objects: readonly BuildObject[],

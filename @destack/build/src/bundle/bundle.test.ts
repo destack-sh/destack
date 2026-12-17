@@ -14,6 +14,9 @@ import { Failure } from "@destack/error";
 import { join } from "node:path";
 import { BuildLayer, type BuildLayerMachine } from "@destack/package/manifest";
 import { LocalBuildStore } from "../store/local.ts";
+import { BuildObject } from "../store/object.ts";
+import { RemoteBuildStore } from "../store/remote.ts";
+import { type PackageAccess, BuildStoreServer } from "../store/server.ts";
 import { BuildStore } from "../store/store.ts";
 import { TestBuildStore, testSimulation } from "../test/index.ts";
 import {
@@ -23,6 +26,12 @@ import {
     type BuildBundleRuntime,
 } from "./bundle.ts";
 import { Linker } from "./link.ts";
+
+/** The mount the registry tests serve stores below. */
+const MOUNT = new URL("https://packages.test/packages/");
+
+/** A host granting every pull and push. */
+const PUSHING: PackageAccess = { pull: async () => {}, push: async () => {} };
 
 /** The app the tests link over a platform. */
 const APP = {
@@ -751,18 +760,27 @@ test("serve an app over a platform its layer ships without that bundle", async (
     const shipped = join(directory, "layer");
     await distributor.writeLayer([platformImage, nextImage], [next.digest], shipped, "computer");
 
-    // pull the app into a store over the layer, then the platform image its bundle lacks
+    // publish the images and the platform's bundle to a registry, as the engine publish does
+    await using registry = await TestBuildStore.create(environment);
+    const serving = (request: Request) =>
+        new BuildStoreServer(registry, MOUNT, PUSHING).fetch(request);
+    const remote = new RemoteBuildStore(MOUNT.href, serving);
+    await remote.push(distributor, [platformImage, appImage]);
+    await linked.push(remote, distributor);
+
+    // pull the app into a store over the layer, then the platform bundle it lacks from the registry
     await using fresh = await TestBuildStore.create(environment);
     const layered = new BuildStore({
         blobs: fresh.blobs,
         environment,
         layer: await BuildLayer.open(shipped, environment),
     });
-    await layered.pull(distributor, { kind: "image", digest: appImage }, "all");
+    await layered.pull(registry, { kind: "image", digest: appImage }, "all");
     const bundle = await layered.bundle(appImage, "browser");
     for (const each of await bundle.missing(layered)) {
-        await layered.pull(distributor, { kind: "image", digest: each.image }, "all");
-        await each.bundle.pull(distributor, layered);
+        const root = BuildObject.path({ kind: "image", digest: each.image });
+        await layered.pull(registry, { kind: "image", digest: each.image }, "all");
+        await each.bundle.pull(new RemoteBuildStore(`${MOUNT.href}${root}/`, serving), layered);
     }
 
     // expect the platform's bundle pulled after its image, so its chunks read

@@ -932,6 +932,40 @@ test("push and serve an image's attachments", async () => {
     ]);
 });
 
+test("attach files to an image the server has", async () => {
+    // push an image, then store a file beside it
+    await using simulation = testSimulation();
+    const environment = simulation.environment("test");
+    const directory = await temporary(environment.files);
+    await using live = await openStore(join(directory, "live"), environment);
+    await using received = await openStore(join(directory, "received"), environment);
+    const source = live.store;
+    const image = await source.putImage(
+        BuildImage.of(await source.put(await written(SOURCES, environment.crypto))),
+    );
+    const accepting = (request: Request) =>
+        new BuildStoreServer(received.store, MOUNT, PUSHING).fetch(request);
+    await new RemoteBuildStore(MOUNT.href, accepting).push(source, [image]);
+    const bytes = new TextEncoder().encode("{}");
+    const file = await PackageFile.describe(
+        "bundle/manifest.json",
+        "application/json",
+        bytes,
+        environment.crypto,
+    );
+    await source.write(BuildObject.files([{ digest: file.digest, bytes }]));
+
+    // attach it to the pushed image, then read it back
+    await new RemoteBuildStore(MOUNT.href, accepting).attach(source, image, [file]);
+    const root = BuildObject.path({ kind: "image", digest: image });
+    const remote = new RemoteBuildStore(`${MOUNT.href}${root}/`, accepting);
+    const entries = await Array.fromAsync(remote.read([{ kind: "file", digest: file.digest }]));
+    expect([await remote.attachments(), entries.map((entry) => entry.path)]).toEqual([
+        [file],
+        [BuildObject.path({ kind: "file", digest: file.digest })],
+    ]);
+});
+
 test("refuse mismatched images", async () => {
     // serve a stored image, answering a read of another image with its bytes, as a mixed up server does
     await using simulation = testSimulation();

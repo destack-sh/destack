@@ -1,5 +1,5 @@
 import { OriginPath, PackageId, PackageRole } from "@destack/package";
-import { MediaType } from "@destack/package/file";
+import { MediaType, type PackageFile } from "@destack/package/file";
 import type { Runtime } from "@destack/package/runtime";
 import {
     type BuildLayer,
@@ -18,6 +18,7 @@ import {
 } from "@destack/schema";
 import { BuildError } from "../error/index.ts";
 import { BuildObject } from "../store/object.ts";
+import type { RemoteBuildStore } from "../store/remote.ts";
 import type { BuildStore } from "../store/store.ts";
 
 /** The file name of a chunk or its source map. */
@@ -766,7 +767,7 @@ export class BuildBundle {
     }
 
     /** Store the files the store lacks, then attach them and the dependency manifests. */
-    async attach(store: BuildStore): Promise<void> {
+    async attach(store: BuildStore): Promise<PackageFile[]> {
         // find the package of each dependency, from its first image
         const dependencies = this.stack().slice(1);
         const packages = await Promise.all(dependencies.map((each) => each.#package(store)));
@@ -806,6 +807,14 @@ export class BuildBundle {
             mediaType: MediaType.of(path),
         }));
         await store.attach(present(this.images[0], "an image"), attached);
+
+        return attached;
+    }
+
+    /** Push the bundle to a remote store, attached to its first image. */
+    async push(remote: Pick<RemoteBuildStore, "attach">, store: BuildStore): Promise<void> {
+        const files = await this.attach(store);
+        await remote.attach(store, present(this.images[0], "an image"), files);
     }
 
     /** List the dependency bundles a store lacks, with their first images and packages. */
