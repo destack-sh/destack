@@ -93,7 +93,7 @@ export class Reader {
     /** The authorizer whose policies define the tuples. */
     readonly #authorizer: Authorizer;
     /** The database as the tuples are read from it: live, or at a position. */
-    readonly #snapshot: Snapshot;
+    readonly snapshot: Snapshot;
     /** The scope chain the tuples are read for, nearest first. */
     readonly #scopes: readonly ObjectReference[];
     /** The stored chain of each scope read so far. */
@@ -124,7 +124,7 @@ export class Reader {
 
         // take the authorizer, the snapshot and the scope chain
         this.#authorizer = authorizer;
-        this.#snapshot = snapshot;
+        this.snapshot = snapshot;
         this.#scopes = scopes;
         this.record(scopes);
     }
@@ -306,7 +306,7 @@ export class Reader {
                 objects.map((object) => [Reader.#objectKey(object), []]),
             );
             for (const chunk of Reader.#chunks(objects)) {
-                for (const entry of await Relationship.readByObject(this.#snapshot, chunk)) {
+                for (const entry of await Relationship.readByObject(this.snapshot, chunk)) {
                     found(byObject, Reader.#objectKey(entry.object)).push(entry);
                 }
             }
@@ -988,7 +988,7 @@ export class Reader {
         const targetPermission = target.policy.permission(expression.permission);
 
         // deduplicate single direct target lookups within this reader, using the cache when complete
-        const { database } = this.#snapshot;
+        const { database } = this.snapshot;
         const { commits } = database.state;
         const singleId = ids.length === 1 && !expression.transitive ? ids[0] : undefined;
         const rowKey =
@@ -1004,7 +1004,7 @@ export class Reader {
                 // reuse or populate the cross-reader cache when the row was not prefetched
                 if (!this.#loaded.has(rowKey) && commits.isComplete) {
                     const cache = this.#authorizer.cache(database);
-                    const answer = await cache.getTree(key, this.#snapshot);
+                    const answer = await cache.getTree(key, this.snapshot);
                     if ("tree" in answer) {
                         return answer.tree;
                     }
@@ -1013,7 +1013,7 @@ export class Reader {
                     const tables = new Set<string>();
                     const reads = new ReadSet();
                     const generation = commits.generation;
-                    const recorded = this.#snapshot.tracking(tables).recording(reads);
+                    const recorded = this.snapshot.tracking(tables).recording(reads);
                     const reader = new Reader(this.#authorizer, recorded, this.#scopes);
                     const rows = await reader.#rows(target, within, [singleId], column);
                     const collected = await Promise.all(
@@ -1028,20 +1028,20 @@ export class Reader {
                         ),
                     );
                     const tree = Tree.some(collected);
-                    this.#snapshot.reads?.add(reads);
+                    this.snapshot.reads?.add(reads);
                     const read = [
                         ...new Set([
                             ...tables,
                             ...reads.tables.map((table) => table[TABLE].sqlName),
                         ]),
                     ];
-                    const isPositioned = this.#snapshot.position !== undefined;
+                    const isPositioned = this.snapshot.position !== undefined;
                     const isCacheable =
                         (isPositioned || generation === commits.generation) &&
                         read.every((table) => commits.isVersioned(table)) &&
-                        (isPositioned || (await this.#snapshot.touched(reads)) === undefined);
+                        (isPositioned || (await this.snapshot.touched(reads)) === undefined);
                     if (isCacheable) {
-                        await cache.putTree(key, tree, read, reads, this.#snapshot);
+                        await cache.putTree(key, tree, read, reads, this.snapshot);
                     }
 
                     return tree;
@@ -1354,7 +1354,7 @@ export class Reader {
         }
 
         // read the chain's objects from the scope rows
-        const read = Scope.chains(this.#snapshot, [scope]).then((chains) =>
+        const read = Scope.chains(this.snapshot, [scope]).then((chains) =>
             chains.get(scope)?.map((link) => link.object),
         );
         this.#chains.set(scope, read);
@@ -1380,7 +1380,7 @@ export class Reader {
         }
 
         // read them all and leave their conditions to each caller
-        const read = Relationship.readByObject(this.#snapshot, [object]).then(
+        const read = Relationship.readByObject(this.snapshot, [object]).then(
             (entries) => new Map([[key, entries]]),
         );
         this.#read.set(key, read);
@@ -1404,7 +1404,7 @@ export class Reader {
         const key = (value: string) => Reader.#rowKey(mapping, scope, column, value);
         const missing = values.filter((value) => !this.#loaded.has(key(value)));
         if (missing.length > 0) {
-            const read = TableMapping.read(this.#snapshot, mapping, scope, missing, column).then(
+            const read = TableMapping.read(this.snapshot, mapping, scope, missing, column).then(
                 (rows) => new Map(rows.map((row) => [TableMapping.text(row, column), row])),
             );
             for (const value of missing) {

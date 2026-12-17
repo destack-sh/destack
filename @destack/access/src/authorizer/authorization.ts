@@ -216,16 +216,16 @@ export class Authorization {
         return this.authorizer.checkRows(this.snapshot, permission, access, rows, reader, below);
     }
 
-    /** Resolve the caller's access in a scope's enclosed scopes, in reads shared by all. */
-    async descend(scope: string, below: readonly string[]): Promise<Map<string, Access>> {
-        // descend from the caller's own access, limiting each below as its grants limit this one
-        const descended = await this.authorizer.descend(
-            this.snapshot,
-            scope,
-            below,
-            this.context(),
-            { within: this.within },
-        );
+    /** Resolve the caller's access in a scope's enclosed scopes as of a snapshot. */
+    async descend(
+        scope: string,
+        below: readonly string[],
+        snapshot: Snapshot = this.snapshot,
+    ): Promise<Map<string, Access>> {
+        // resolve the caller in each enclosed scope
+        const descended = await this.authorizer.descend(snapshot, scope, below, this.context(), {
+            within: this.within,
+        });
 
         return this.isGranted
             ? descended
