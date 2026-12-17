@@ -13,7 +13,7 @@ import {
     BuildBundle,
     type BuildBundleRuntime,
     BUNDLE_RUNTIMES,
-    Linker,
+    BuildLinker,
 } from "@destack/build";
 import type { BundleMode } from "@destack/package/build";
 import { BuildError } from "@destack/build/error";
@@ -211,7 +211,10 @@ export class PlatformBuild implements AsyncDisposable {
             options.mode === "release"
                 ? (options.runtimes ?? BUNDLE_RUNTIMES)
                 : BuildBundle.runtimes(DistributionPlatform.targets(options.platform));
-        const bundles = await new Linker(store, "release").layer([...images.values()], runtimes);
+        const bundles = await new BuildLinker(store, "release").layer(
+            [...images.values()],
+            runtimes,
+        );
 
         // hand the store to the build, which closes it
         const owned = opened.move();
@@ -727,7 +730,7 @@ export class PlatformBuild implements AsyncDisposable {
         return this.bundles
             .filter(
                 (bundle) =>
-                    bundle.dependencies.length === 0 ||
+                    bundle.linkage === "static" ||
                     bundle.images.every((image) => images.includes(image)),
             )
             .map((bundle) => bundle.digest);
