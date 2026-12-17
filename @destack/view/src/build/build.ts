@@ -793,21 +793,27 @@ function packageObjects(
 
 /** Write a client view's module. */
 function viewModule(view: LocatedView, compilation: ViewPackage, declared: string): string {
-    // start the device worker
-    const worker = JSON.stringify(`${WORKER_MODULE}?worker&url`);
-    const entry = JSON.stringify(`${DEVICE_ENTRYPOINT}.js`);
-
     return [
         `import { ViewModule } from "${VIEW_PACKAGE}/browser";`,
         `import { ${view.export} as defined } from ${JSON.stringify(view.file)};`,
         PackageModule.import(compilation.package.id),
+        ...workerLines(),
+        `export const view = new ViewModule(defined, ${declared}, worker);`,
+        ``,
+    ].join("\n");
+}
+
+/** Write the lines binding `worker` to the URL of the package's device worker. */
+function workerLines(): string[] {
+    const worker = JSON.stringify(`${WORKER_MODULE}?worker&url`);
+    const entry = JSON.stringify(`${DEVICE_ENTRYPOINT}.js`);
+
+    return [
         `import device from ${worker};`,
         ``,
         `const worker = new URL(device, import.meta.url);`,
         `worker.searchParams.set("entry", new URL(${entry}, import.meta.url).href);`,
-        `export const view = new ViewModule(defined, ${declared}, worker);`,
-        ``,
-    ].join("\n");
+    ];
 }
 
 /** Write a view's entry: rendering its pages on the server, or mounting or hydrating it. */
@@ -842,17 +848,19 @@ function entryModule(
             ``,
         ].join("\n");
     }
-    // mount a client view's module in the document
+    // start the page's device at once, then load the view's module and mount it in the document
     else if (view.render.mode !== "static") {
         const module = JSON.stringify(ViewEntry.module(view.name));
 
         return [
             baseline,
             ...stylesheets,
-            `import { BrowserEnvironment, mount } from "${VIEW_PACKAGE}/browser";`,
-            `import { view } from ${module};`,
+            `import { BrowserEnvironment, PageDevice } from "${VIEW_PACKAGE}/browser/device";`,
+            ...workerLines(),
             ``,
-            `await mount(view, BrowserEnvironment.system);`,
+            `const started = PageDevice.read(worker, BrowserEnvironment.system);`,
+            `const [{ mount }, { view }] = await Promise.all([import("${VIEW_PACKAGE}/browser"), import(${module})]);`,
+            `await mount(view, started, BrowserEnvironment.system);`,
             ``,
         ].join("\n");
     }

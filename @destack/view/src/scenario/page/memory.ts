@@ -47,7 +47,8 @@ import {
 } from "@destack/object/client";
 import { DeviceReplica } from "@destack/object/device";
 import { RequestId } from "@destack/sync";
-import { ChannelReplica, DeviceElection, ObjectChannel } from "@destack/object/client/browser";
+import { ChannelReplica, ObjectChannel } from "@destack/object/client/browser";
+import { DeviceElection } from "@destack/object/client/election";
 import { broadcastChannel } from "@destack/db/channel";
 import { Digest, type JsonValue, nth, present, schema, type TimeZone } from "@destack/schema";
 import {
