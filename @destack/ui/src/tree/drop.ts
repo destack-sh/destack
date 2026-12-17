@@ -1,6 +1,5 @@
 import { type Message, t } from "@destack/locale";
-import type { Accessor, useLocale } from "@destack/view";
-import { INDENT } from "../disclosure/index.ts";
+import { type Accessor, createMemo, type useLocale } from "@destack/view";
 import { type DragManager, type DragTarget, Droppable } from "../drag/index.ts";
 import type { TreeMove, TreeProjection } from "./projection.ts";
 
@@ -14,18 +13,30 @@ export interface TreeDroppableOptions {
     readonly projection: TreeProjection;
     /** The scrolling element around the rows. */
     readonly element: Accessor<HTMLElement | undefined>;
+    /** The width a level indents by, as a CSS length. */
+    readonly indent: string;
     /** Read the gap nearest an offset from the top of the rows. */
     readonly gapAt: (offset: number) => number;
     /** Read the name of a row, which announcements call it by. */
     readonly label: (key: string) => string;
-    /** Hand on a row that lands in another place. */
+    /** Move a row that lands in another place. */
     readonly onMove: (move: TreeMove) => void;
+}
+
+/** A gap between a tree's rows that a dragged row lands in. */
+export interface TreeGap {
+    /** The index of the row after the gap. */
+    readonly index: number;
+    /** The depth the row lands at. */
+    readonly depth: number;
 }
 
 /** The rows of a flat tree as a place rows land in: a gap by height, a depth by travel or keys. */
 export class TreeDroppable {
     /** The drag manager it takes rows from. */
     readonly manager: DragManager;
+    /** The gap a row drag aims at and its depth, none where the row would stay as it is. */
+    readonly gap: Accessor<TreeGap | undefined>;
     /** The droppable's options. */
     readonly #options: TreeDroppableOptions;
 
@@ -51,10 +62,10 @@ export class TreeDroppable {
                 measure: () => {
                     const element = options.element();
                     bounds = element?.getBoundingClientRect();
-                    indent = element === undefined ? undefined : indentOf(element);
+                    indent = element === undefined ? undefined : indentOf(element, options.indent);
                 },
                 targetAt: (_x, y, operation) => {
-                    // read the gap nearest the pointer, none inside the moved row's children
+                    // read the gap nearest the pointer
                     const element = options.element();
                     if (bounds === undefined || indent === undefined || element === undefined) {
                         return undefined;
@@ -77,7 +88,7 @@ export class TreeDroppable {
                     return { kind: "list", droppable: options.id, index, depth };
                 },
                 step: (target, step) => {
-                    // nest a level deeper or shallower along the text, within the gap's depths
+                    // nest by the keys along the text
                     const operation = this.manager.operation();
                     const gap = gapOf(target);
                     if (operation === undefined) {
@@ -89,7 +100,7 @@ export class TreeDroppable {
                         return depth === gap.depth ? undefined : { ...gap, depth };
                     }
 
-                    // step a gap up or down to the next place, past the moved row's children
+                    // step to the next gap up or down
                     const index = projection.gapBeside(
                         operation.item,
                         gap.index,
@@ -103,13 +114,9 @@ export class TreeDroppable {
                     return { ...gap, index, depth };
                 },
                 enter: (from) => from,
-                describe: (target) => {
+                describe: (target, operation) => {
                     // describe a gap by the row it lands under and the row after it
-                    const operation = this.manager.operation();
                     const gap = gapOf(target);
-                    if (operation === undefined) {
-                        throw new TypeError("tree gap described outside a drag");
-                    }
                     const move = projection.place(operation.item, gap.index, gap.depth);
                     const parent = move.parent === null ? undefined : options.label(move.parent);
                     const next = move.next === null ? undefined : options.label(move.next);
@@ -117,7 +124,7 @@ export class TreeDroppable {
                     return { kind: "label", label: locale().render(gapMessage(parent, next)) };
                 },
                 drop: (operation) => {
-                    // hand on a row landing in another place
+                    // move a row that lands in another place
                     const gap = gapOf(operation.target);
                     if (projection.isMove(operation.item, gap.index, gap.depth)) {
                         options.onMove(projection.place(operation.item, gap.index, gap.depth));
@@ -126,6 +133,11 @@ export class TreeDroppable {
             },
             manager,
         );
+
+        // change the gap only when it moves
+        this.gap = createMemo(() => this.#gap(), {
+            equals: (one, other) => one?.index === other?.index && one?.depth === other?.depth,
+        });
     }
 
     /** Read the place a row stands in, where a drag of it starts. */
@@ -136,13 +148,15 @@ export class TreeDroppable {
         const row = rows[index];
         if (row === undefined) {
             throw new RangeError(`tree row '${key}' dragged while not shown`);
+        } else if (row.kind === "heading") {
+            throw new TypeError(`tree row '${key}' is a heading, which never moves`);
         }
 
         return { kind: "list", droppable: this.#options.id, index, depth: row.depth };
     }
 
     /** Read the gap a row drag aims at and its depth, none where the row would stay as it is. */
-    gap(): { readonly index: number; readonly depth: number } | undefined {
+    #gap(): TreeGap | undefined {
         // show a gap only where the drop moves the row
         const operation = this.manager.operation();
         const target = this.manager.targetIn(this.#options.id);
@@ -181,10 +195,10 @@ function gapOf(target: DragTarget): DragTarget & { readonly kind: "list"; readon
 }
 
 /** Measure the pixels a level of depth indents by, as the theme scales it. */
-function indentOf(element: HTMLElement): number {
+function indentOf(element: HTMLElement, indent: string): number {
     // lay out a probe as wide as the indent, then take it away
     const probe = document.createElement("div");
-    probe.style.width = INDENT;
+    probe.style.width = indent;
     element.append(probe);
     const width = probe.getBoundingClientRect().width;
     probe.remove();

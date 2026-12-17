@@ -161,15 +161,13 @@ export class TreeState {
                 : { ...defaultOf(untrack(() => properties.defaultValue)), onValueChange },
         );
 
-        // list the items outside collapsed parents, found by value
+        // list the mounted items, which collapsed parents leave out, found by value
         this.nodes = new CollectionBuilder(
             (node) => node.element(),
             (node) => node.value,
         );
         this.visible = new Collection({
-            sections: () => [
-                { key: "visible", items: this.nodes.items().filter((node) => this.isShown(node)) },
-            ],
+            sections: () => [{ key: "visible", items: this.nodes.items() }],
             key: (node) => node.value,
             text: (node) =>
                 node.element()?.querySelector("[data-slot=tree-item-row]")?.textContent ?? "",
@@ -184,43 +182,20 @@ export class TreeState {
         this.focus = new Focus({
             delegate: this.delegate,
             mode: "roving",
-            initial: () => this.lift(this.selection.values()[0] ?? this.visible.at(0)),
+            initial: () => {
+                // stop on the selected item where it shows, else on the first
+                const selected = this.selection.values()[0];
+
+                return selected !== undefined && this.node(selected) !== undefined
+                    ? selected
+                    : this.visible.at(0);
+            },
         });
     }
 
     /** Read the item of a value, undefined for no such item. */
     node(value: string): TreeNode | undefined {
         return this.nodes.item(value);
-    }
-
-    /** Report whether an item shows: every parent above it expanded. */
-    isShown(node: TreeNode): boolean {
-        for (let parent = this.#parentOf(node); parent !== undefined;) {
-            if (!parent.isExpanded()) {
-                return false;
-            }
-            parent = this.#parentOf(parent);
-        }
-
-        return true;
-    }
-
-    /** Read the outermost collapsed parent above an item, else the item itself. */
-    lift(value: string | undefined): string | undefined {
-        // walk up from the item, stopping at each collapsed parent that hides it
-        const node = value === undefined ? undefined : this.node(value);
-        let stop = value;
-        for (
-            let parent = node === undefined ? undefined : this.#parentOf(node);
-            parent !== undefined;
-        ) {
-            if (!parent.isExpanded()) {
-                stop = parent.value;
-            }
-            parent = this.#parentOf(parent);
-        }
-
-        return stop;
     }
 
     /** List the item a person is on at an element, none outside one. */
@@ -234,11 +209,6 @@ export class TreeState {
     /** Select an item and tell the change handler. */
     select(value: string): void {
         this.selection.add(value);
-    }
-
-    /** Read the parent of an item, undefined for a top-level one. */
-    #parentOf(node: TreeNode): TreeNode | undefined {
-        return node.parent === null ? undefined : this.node(node.parent);
     }
 }
 
@@ -521,9 +491,11 @@ export function TreeItemGroup(
         },
         get children() {
             return (
-                <TreeLevelContext value={level + 1}>
-                    <TreeParentContext value={value}>{properties.children}</TreeParentContext>
-                </TreeLevelContext>
+                <Show when={isExpanded()}>
+                    <TreeLevelContext value={level + 1}>
+                        <TreeParentContext value={value}>{properties.children}</TreeParentContext>
+                    </TreeLevelContext>
+                </Show>
             );
         },
     });
@@ -639,7 +611,7 @@ function expandOrCollapse(
     const child = tree.delegate.after(node.value);
     const isExpanded = node.isExpanded();
 
-    // expand, enter or collapse the item's own keys, leaving other cases to the tree
+    // expand, enter or collapse by the item's own keys
     if (!node.isParent() || event.target !== node.element()) {
         return false;
     } else if (event.key === opens && !isExpanded) {
@@ -668,7 +640,7 @@ function navigate(
     const node = active === undefined ? undefined : tree.node(active);
     const closes = direction === "rtl" ? "ArrowRight" : "ArrowLeft";
 
-    // run an action, open or close the item, choose it, step out to its parent, or move along
+    // handle the keys in order
     if (event.defaultPrevented || actions.press(event)) {
         return;
     } else if (node !== undefined && expandOrCollapse(event, tree, node, direction)) {

@@ -11,6 +11,7 @@ import {
 } from "../drag/index.ts";
 import type { Selection } from "../selection/index.ts";
 import type { TimelineOptions, TimelineRowPoint } from "./state.ts";
+import { INDENT } from "../disclosure/index.ts";
 import { TreeDroppable } from "../tree/index.ts";
 import { TimelineItem, type TimelineTree } from "./tree.ts";
 import type { TimelineWindow } from "./window.ts";
@@ -282,6 +283,7 @@ export class TimelineDrag {
                 type: ROW_TYPE,
                 projection: tree.projection,
                 element: scroller,
+                indent: INDENT,
                 gapAt,
                 label: (key) => tree.item(key).label,
                 onMove: (move) => options.onRowMove?.(move),
@@ -291,7 +293,7 @@ export class TimelineDrag {
         );
     }
 
-    /** Hand on a drop as a change: a link, or the items it moved. */
+    /** Report a drop as a change: a link, or the items it moved. */
     drop(operation: DragOperation & { readonly target: DragTarget }): void {
         // draw a link from the edge it left to another item's edge
         if (operation.kind === "link") {

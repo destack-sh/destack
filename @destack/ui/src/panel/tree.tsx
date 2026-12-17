@@ -1,0 +1,395 @@
+import type { ObjectRow } from "@destack/object";
+import { ObjectReference } from "@destack/sync";
+import { present, schema } from "@destack/schema";
+import * as style from "@destack/style";
+import { space, stroke, swatch } from "@destack/theme/tokens.stylex";
+import {
+    createEffect,
+    createMemo,
+    createSignal,
+    createUniqueId,
+    For,
+    type JSX,
+    onCleanup,
+    Show,
+    useActions,
+    useAppearance,
+    useEnvironment,
+    useLocale,
+    untrack,
+    useLocation,
+} from "@destack/view";
+import { ActionButton } from "../action/action-button.tsx";
+import { moveItems } from "../action/action.ts";
+import { ChoiceIcon } from "../choice-icon/index.ts";
+import { INDENT } from "../disclosure/index.ts";
+import { DragAnnouncer, Draggable, useDragManager } from "../drag/index.ts";
+import { useObjectNavigation } from "../object-chip/index.ts";
+import {
+    Tree,
+    TreeDroppable,
+    TreeItem,
+    TreeItemActions,
+    TreeItemGroup,
+    TreeItemGuide,
+    TreeItemIcon,
+    TreeItemRow,
+    TreeItemTitle,
+    type TreeMove,
+    TreeProjection,
+    type TreeRow,
+} from "../tree/index.ts";
+import { usePanelMenuListing } from "./listing.tsx";
+
+/** The identifiers of the rows open in a tree, as local storage keeps them. */
+const Expanded = schema.array(schema.string());
+
+/** The styles of a listing's tree. */
+const styles = style.create({
+    tree: {
+        position: "relative",
+    },
+    // draw the line a dragged row lands on, indented to its depth
+    drop: (top: number, depth: number) => ({
+        position: "absolute",
+        top: `${String(top)}px`,
+        insetInlineStart: `calc(${space.rowInset} + ${String(depth)} * ${INDENT})`,
+        insetInlineEnd: 0,
+        height: stroke.ring,
+        marginBlockStart: `calc(${stroke.ring} / -2)`,
+        backgroundColor: swatch.accentMark,
+        pointerEvents: "none",
+    }),
+});
+
+/** Render the listing's objects as a tree under their parents, moved by drag and by keys. */
+export function PanelMenuTree(properties: {
+    /** The objects, each in its place among its siblings. */
+    readonly rows: readonly ObjectRow[];
+}): JSX.Element {
+    // read the listing, the object shown, and the type's creation and move
+    const { view, type } = usePanelMenuListing();
+    const screen = present(view.showing(type), `the screen showing a '${type.name}'`);
+    const name = present(screen.parameter(type), `the parameter taking a '${type.name}'`);
+    const [location] = useLocation(view);
+    const shown = () => (location().screen === screen ? location().objects[name]?.id : undefined);
+    const locale = useLocale();
+    const navigation = useObjectNavigation();
+    const actions = useActions();
+    const appearance = useAppearance(type);
+    const move = type.methods["move"] === undefined ? undefined : type.action("move");
+
+    // group the rows by identifier and by parent, in their order
+    const byId = createMemo(() => new Map(properties.rows.map((row) => [row.id, row])));
+    const byParent = createMemo(() => Map.groupBy(properties.rows, parentOf));
+    const rowOf = (id: string) => present(byId().get(id), `the '${type.name}' '${id}'`);
+
+    // keep the rows a person opens in this view across visits
+    const { storage } = useEnvironment();
+    const key = `${view.name}.${type.name}.tree.expanded`;
+    const stored = storage.local.getItem(key);
+    const initial = stored === null ? [] : Expanded.parse(JSON.parse(stored));
+    const [expanded, setExpanded] = createSignal<ReadonlySet<string>>(new Set(initial), {
+        ownedWrite: true,
+    });
+    const expand = (id: string, isExpanded: boolean) => {
+        // add or remove the row, keeping the set when it holds the row already
+        setExpanded((previous) => {
+            if (previous.has(id) === isExpanded) {
+                return previous;
+            }
+            const next = new Set(previous);
+            if (isExpanded) {
+                next.add(id);
+            } else {
+                next.delete(id);
+            }
+
+            return next;
+        });
+    };
+    createEffect(expanded, (next) => storage.local.setItem(key, JSON.stringify([...next])));
+
+    // open the rows above the shown row, so it shows in place
+    createEffect(
+        () => {
+            // walk up from the shown row, none while the rows lack it, as after its deletion
+            const above: string[] = [];
+            const id = shown();
+            const row = id === undefined ? undefined : byId().get(id);
+            let parent = row === undefined ? null : parentOf(row);
+            while (parent !== null) {
+                above.push(parent);
+                parent = parentOf(rowOf(parent));
+            }
+
+            return above;
+        },
+        (above) => above.forEach((id) => expand(id, true)),
+    );
+
+    // lay the shown rows out flat, each open unless its children are hidden
+    const rows = createMemo(() => {
+        // walk each open row's children after it, depth first
+        const flat: TreeRow[] = [];
+        const walk = (parent: string | null, depth: number): void => {
+            for (const row of byParent().get(parent) ?? []) {
+                const hasChildren = byParent().has(row.id);
+                const isExpanded = expanded().has(row.id);
+                flat.push({ kind: "item", key: row.id, depth, isOpen: !hasChildren || isExpanded });
+                if (hasChildren && isExpanded) {
+                    walk(row.id, depth + 1);
+                }
+            }
+        };
+        walk(null, 0);
+
+        return flat;
+    });
+    const projection = new TreeProjection(rows);
+
+    // move a row by the type's move: under its new parent, after its new previous sibling
+    let element: HTMLElement | undefined;
+    const elements = new Map<string, HTMLElement>();
+    const place = (target: TreeMove): void => {
+        // read the type's move and the row
+        const action = present(move, `the move of '${type.name}'`);
+        const row = rowOf(target.key);
+
+        // move the row under its parent, after its sibling
+        actions.apply(action, element ?? null, {
+            ...action.on([type.reference(row.scope, row.id)]),
+            parent: target.parent === null ? null : type.reference(row.scope, target.parent),
+            after: target.previous,
+        });
+
+        // open the new parent, so the moved row stays in view
+        if (target.parent !== null) {
+            expand(target.parent, true);
+        }
+    };
+
+    // take dragged rows in the gaps between rows, where the type moves its objects
+    const drags = useDragManager();
+    const id = createUniqueId();
+    const droppable =
+        move === undefined
+            ? undefined
+            : new TreeDroppable(
+                  {
+                      id,
+                      type: id,
+                      projection,
+                      element: () => element,
+                      indent: INDENT,
+                      gapAt: (offset) => gapAt(rows(), elements, element, offset),
+                      label: (each) => appearance(rowOf(each)).title,
+                      onMove: place,
+                  },
+                  drags.manager,
+                  locale,
+              );
+
+    // move the focused row a place up or down, or a level in or out, by the move keys
+    onCleanup(
+        actions.handle(moveItems, {
+            isEnabled: (target) => move !== undefined && keyAt(target) !== undefined,
+            accepts: ({ direction }, target) => {
+                const each = keyAt(target);
+
+                return (
+                    each !== undefined &&
+                    direction !== undefined &&
+                    projection.move(each, direction, locale().direction) !== undefined
+                );
+            },
+            run: ({ element: target, values }) => {
+                const each = present(keyAt(target), "the row it moves");
+                place(
+                    present(
+                        projection.move(each, values.direction, locale().direction),
+                        "the place it moves to",
+                    ),
+                );
+            },
+        }),
+    );
+
+    // place the line a drag lands on at its gap's top, past the last row at the end
+    const line = createMemo(() => {
+        const gap = droppable?.gap();
+        if (gap === undefined || element === undefined) {
+            return undefined;
+        }
+
+        return { top: gapTop(rows(), elements, element, gap.index), depth: gap.depth };
+    });
+
+    // render a row and, while open, the rows under it
+    const Items = (each: { readonly parent: string | null }): JSX.Element => (
+        <For each={byParent().get(each.parent) ?? []} keyed={(row) => row.id}>
+            {(row) => {
+                // drag the row by its identifier, which it keeps for its life
+                const identifier = untrack(() => row().id);
+                onCleanup(() => elements.delete(identifier));
+                const draggable =
+                    droppable === undefined
+                        ? undefined
+                        : new Draggable(
+                              {
+                                  id: JSON.stringify([id, identifier]),
+                                  item: identifier,
+                                  type: id,
+                                  kind: "move",
+                                  label: () => appearance(row()).title,
+                                  element: () =>
+                                      elements.get(identifier)?.closest("li") ?? undefined,
+                                  home: () => droppable.home(identifier),
+                              },
+                              drags.manager,
+                          );
+                const lifting = draggable?.attributes([" "]);
+
+                return (
+                    <TreeItem
+                        value={row().id}
+                        expanded={expanded().has(row().id)}
+                        onExpandedChange={(isExpanded) => expand(row().id, isExpanded)}
+                        {...(draggable === undefined || lifting === undefined
+                            ? {}
+                            : {
+                                  ...draggable.pointerAttributes(),
+                                  onKeyDown: lifting.onKeyDown,
+                                  onBlur: lifting.onBlur,
+                              })}
+                    >
+                        <TreeItemRow
+                            ref={(created: HTMLElement) => void elements.set(identifier, created)}
+                        >
+                            <TreeItemGuide />
+                            <TreeItemIcon>
+                                <ChoiceIcon choice={{ value: row().id, ...appearance(row()) }} />
+                            </TreeItemIcon>
+                            <TreeItemTitle>{appearance(row()).title}</TreeItemTitle>
+                            <Show when={type.creation()}>
+                                {(creation) => (
+                                    <TreeItemActions>
+                                        <ActionButton
+                                            action={creation()}
+                                            given={{
+                                                parent: type.reference(row().scope, row().id),
+                                            }}
+                                            icon="plus"
+                                            isIconOnly
+                                            variant="ghost"
+                                            size="sm"
+                                        />
+                                    </TreeItemActions>
+                                )}
+                            </Show>
+                        </TreeItemRow>
+                        <Show when={byParent().has(row().id)}>
+                            <TreeItemGroup>
+                                <Items parent={row().id} />
+                            </TreeItemGroup>
+                        </Show>
+                    </TreeItem>
+                );
+            }}
+        </For>
+    );
+
+    return (
+        <>
+            {/* Rows */}
+            <Tree
+                aria-label={locale().capitalize(locale().render(type.declared.title, { count: 2 }))}
+                value={shown()}
+                ref={(created: HTMLElement) => (element = created)}
+                xstyle={styles.tree}
+                onValueChange={(each) => navigation.open(type.page(rowOf(each)), "here")}
+                reference={(each) => {
+                    const row = byId().get(each);
+
+                    return row === undefined ? undefined : type.reference(row.scope, row.id);
+                }}
+            >
+                <Items parent={null} />
+
+                {/* Line a dragged row lands on */}
+                <Show when={line()}>
+                    {(at) => (
+                        <li
+                            data-slot="panel-menu-tree-drop"
+                            aria-hidden="true"
+                            {...style.attrs(styles.drop(at().top, at().depth))}
+                        />
+                    )}
+                </Show>
+            </Tree>
+
+            {/* Announcements of drags */}
+            <Show when={droppable !== undefined && !drags.isShared}>
+                <DragAnnouncer manager={drags.manager} />
+            </Show>
+        </>
+    );
+}
+
+/** Read the identifier of a row's parent, null at the top. */
+function parentOf(row: ObjectRow): string | null {
+    const parent = row["parent"];
+
+    return parent === null ? null : ObjectReference.parse(parent).id;
+}
+
+/** Read the identifier of the row around an element, undefined outside one. */
+function keyAt(element: Element | null): string | undefined {
+    const item = element?.closest<HTMLElement>("[data-slot=tree-item]") ?? null;
+
+    return item?.dataset["value"];
+}
+
+/** Read the gap nearest an offset from the tree's top: before the first row below it. */
+function gapAt(
+    rows: readonly TreeRow[],
+    elements: ReadonlyMap<string, HTMLElement>,
+    tree: HTMLElement | undefined,
+    offset: number,
+): number {
+    // compare each shown row's middle with the offset
+    const top = tree?.getBoundingClientRect().top ?? 0;
+    const index = rows.findIndex((row) => {
+        const bounds = elements.get(row.key)?.getBoundingClientRect();
+
+        return bounds !== undefined && bounds.top - top + bounds.height / 2 > offset;
+    });
+
+    return index === -1 ? rows.length : index;
+}
+
+/** Read the top of a gap from the tree's top: its row's top, else the last row's bottom. */
+function gapTop(
+    rows: readonly TreeRow[],
+    elements: ReadonlyMap<string, HTMLElement>,
+    tree: HTMLElement,
+    index: number,
+): number {
+    // measure the row after the gap, else the row before it
+    const top = tree.getBoundingClientRect().top;
+    const after = rows[index];
+    const before = rows[index - 1];
+    if (after !== undefined) {
+        return (
+            present(elements.get(after.key), "the row after a gap").getBoundingClientRect().top -
+            top
+        );
+    } else if (before !== undefined) {
+        return (
+            present(elements.get(before.key), "the row before a gap").getBoundingClientRect()
+                .bottom - top
+        );
+    }
+
+    return 0;
+}

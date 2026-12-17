@@ -225,12 +225,16 @@ function Notes(properties: { readonly notes: readonly Note[] }): JSX.Element {
         }),
     );
 
-    // move notes into a group's stage, after another note or first
+    // move notes into a group's stage, under a note where given, after another note or first
     onCleanup(
         actions.handle(note.action("move"), {
             run: ({ values }) => {
-                // take the group's stage, then place the notes after the one given
+                // take the group's stage and the parent, then place the notes after the one given
                 const stage = schema.enum(STAGES).parse(values["stage"]);
+                const parent =
+                    values["parent"] === undefined
+                        ? undefined
+                        : ObjectReference.nullable().parse(values["parent"]);
                 const ids = new Set(
                     schema
                         .array(ObjectReference)
@@ -239,7 +243,9 @@ function Notes(properties: { readonly notes: readonly Note[] }): JSX.Element {
                 );
                 const after = schema.string().nullable().parse(values["after"]);
                 const moved = notes().flatMap((each) =>
-                    ids.has(each.id) ? [{ ...each, stage }] : [],
+                    ids.has(each.id)
+                        ? [{ ...each, stage, ...(parent === undefined ? {} : { parent }) }]
+                        : [],
                 );
                 const others = notes().filter((each) => !ids.has(each.id));
                 const index =
@@ -447,19 +453,48 @@ export const objectListRename = defineScenario({
     ],
 });
 
-/** Drag an idea onto the done heading, where it becomes done. */
-export const objectListDragToGroup = defineScenario({
+/** Nest a note under the one before it by the move keys, then take it out again. */
+export const objectListNestByKeys = defineScenario({
     of: ObjectList,
     interaction: viewInteraction,
-    name: "dragToGroup",
+    name: "nestByKeys",
     from: objectListNotes,
     parameters: {},
     when: [
-        { pointerMove: { text: "Pricing page" } },
-        { pointerDown: {} },
-        { pointerMove: { role: "columnheader", name: "Done" } },
+        { press: "j" },
+        { press: "j", then: [{ focused: {}, is: "Answers for the FAQ" }] },
         {
-            pointerUp: {},
+            press: "Shift+Alt+ArrowRight",
+            then: [
+                { count: { role: "button", name: "Pricing page" }, is: 1 },
+                { focused: {}, is: "Answers for the FAQ" },
+            ],
+        },
+        {
+            press: "Shift+Alt+ArrowLeft",
+            then: [{ count: { role: "button", name: "Pricing page" }, is: 0 }],
+        },
+    ],
+});
+
+/** Move a note down past the end of its group, to the start of the next one. */
+export const objectListMoveToGroupByKeys = defineScenario({
+    of: ObjectList,
+    interaction: viewInteraction,
+    name: "moveToGroupByKeys",
+    from: objectListNotes,
+    parameters: {},
+    when: [{ press: "j" }, { press: "j" }, { press: "Shift+Alt+ArrowDown" }],
+    then: [
+        {
+            names: { role: "gridcell" },
+            is: [
+                "Pricing page",
+                "Answers for the FAQ",
+                "Launch post",
+                "Customer quotes",
+                "Press brief",
+            ],
         },
     ],
 });

@@ -100,3 +100,57 @@ export const objectListItemMetaWidest = defineScenario({
         { starts: { css: "[data-title]" }, is: [67, 67, 67] },
     ],
 });
+
+/** Drag a note onto the done heading, to the start of that group. */
+export const objectListDragToGroup = defineScenario({
+    of: ObjectList,
+    interaction: viewInteraction,
+    name: "dragToGroup",
+    from: objectListNotes,
+    parameters: {},
+    when: [
+        { pointerMove: { role: "gridcell", name: "Pricing page" } },
+        { pointerDown: {} },
+        { pointerMove: { role: "columnheader", name: "Done" }, position: { x: 40, y: 10 } },
+        { pointerMove: { role: "columnheader", name: "Done" }, position: { x: 40, y: 30 } },
+        { pointerUp: {} },
+    ],
+    then: [
+        {
+            names: { role: "gridcell" },
+            is: [
+                "Answers for the FAQ",
+                "Launch post",
+                "Customer quotes",
+                "Pricing page",
+                "Press brief",
+            ],
+        },
+    ],
+});
+
+/** Drag a note along the text, under the note before it. */
+export const objectListNestByDrag = defineScenario({
+    of: ObjectList,
+    interaction: viewInteraction,
+    name: "nestByDrag",
+    from: objectListNotes,
+    parameters: {},
+    when: [
+        {
+            pointerMove: { role: "gridcell", name: "Answers for the FAQ" },
+            position: { x: 60, y: 20 },
+        },
+        { pointerDown: {} },
+        {
+            pointerMove: { role: "gridcell", name: "Answers for the FAQ" },
+            position: { x: 90, y: 20 },
+        },
+        {
+            pointerMove: { role: "gridcell", name: "Answers for the FAQ" },
+            position: { x: 130, y: 20 },
+        },
+        { pointerUp: {} },
+    ],
+    then: [{ count: { role: "button", name: "Pricing page" }, is: 1 }],
+});

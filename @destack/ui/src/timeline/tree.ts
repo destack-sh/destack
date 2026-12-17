@@ -157,6 +157,7 @@ export class TimelineTree {
         this.projection = new TreeProjection(
             createMemo(() =>
                 this.rows().map((node) => ({
+                    kind: "item" as const,
                     key: node.item.key,
                     depth: node.depth,
                     isOpen: !node.hasChildren || this.isUnfolded(node),
