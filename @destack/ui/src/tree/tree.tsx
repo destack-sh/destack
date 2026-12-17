@@ -27,7 +27,7 @@ import { Focus, ListDelegate } from "../focus/index.ts";
 import { contentOr, type ElementProperties, renderElement, type Render } from "../render/index.ts";
 import { Selection, type SingleSelection } from "../selection/index.ts";
 import { icons } from "../icon/icons.stylex.ts";
-import { rowMarker } from "./marker.stylex.ts";
+import { itemMarker, rowMarker } from "./marker.stylex.ts";
 
 /** The tree of the nearest tree, null outside one. */
 const TreeContext = createContext<TreeState | null>(null);
@@ -68,8 +68,12 @@ const styles = style.create({
             ":hover": { default: null, [media.hover]: color.hover },
         },
     },
+    // ring the focused row while the keyboard moves the focus, sparing a pointer's press
     focused: {
-        outlineStyle: "solid",
+        outlineStyle: {
+            default: "none",
+            [style.when.ancestor(":focus-visible", itemMarker)]: "solid",
+        },
         outlineWidth: stroke.ring,
         outlineOffset: `calc(-1 * ${stroke.ring})`,
         outlineColor: color.ring,
@@ -362,7 +366,7 @@ export function TreeItem(properties: TreeItemProperties): JSX.Element {
         addGroup: (group) => void groups.add(group),
     };
 
-    return renderElement("li", "tree-item", rest, styles.item, {
+    return renderElement("li", "tree-item", rest, [itemMarker, styles.item], {
         role: "treeitem" as const,
         "aria-labelledby": titleId,
         "aria-level": level,
