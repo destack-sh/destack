@@ -1,6 +1,7 @@
 import { isServer } from "@solidjs/web";
 import { type Accessor, createEffect, onSettled } from "solid-js";
 import { createEventListener, makeEventListener } from "./event-listener.ts";
+import { isEditableTarget } from "./keyboard.ts";
 import { access, createHydratableSignal, type FalsyValue, type MaybeAccessor } from "./utils.ts";
 import { useEnvironment } from "../page/context.ts";
 
@@ -44,17 +45,26 @@ export function createFocusSignal(target: MaybeAccessor<Element>): Accessor<bool
     return isActive;
 }
 
+/** Report whether the focus is free for an element: anywhere but in a field a person types in. */
+export function isFocusFree(element: HTMLElement): boolean {
+    const active = element.ownerDocument.activeElement;
+
+    return active === null || active.contains(element) || !isEditableTarget(active);
+}
+
 /** Focus the element the ref receives once settled, when it has the `autofocus` attribute. */
 export function autofocus(): (element: HTMLElement) => void {
-    // focus it once settled while nothing has the focus, or as its dialog or popover opens
+    // focus it once settled while the focus is free, or as its dialog or popover opens
     let target: HTMLElement | undefined;
     onSettled(() => {
-        // take the focus from the page, or from outside a layer that just opened
+        // take a free focus, or the focus from outside a layer that just opened
+        if (target?.hasAttribute("autofocus") !== true) {
+            return;
+        }
         const active = document.activeElement;
-        const layer = target?.closest(LAYERS) ?? null;
+        const layer = target.closest(LAYERS);
         const isOpening = layer !== null && (active === null || !layer.contains(active));
-        const isFree = active === null || active === document.body || isOpening;
-        if (isFree && target?.hasAttribute("autofocus") === true) {
+        if (isFocusFree(target) || isOpening) {
             target.focus({ preventScroll: true });
         }
     });

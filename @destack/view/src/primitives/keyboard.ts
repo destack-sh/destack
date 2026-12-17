@@ -372,7 +372,7 @@ function isSameSet(first: readonly string[], second: readonly string[]): boolean
 }
 
 /** Check whether an event's target is a field that takes typing. */
-function isEditableTarget(target: EventTarget | null): boolean {
+export function isEditableTarget(target: EventTarget | null): boolean {
     if (!(target instanceof HTMLElement)) {
         return false;
     }
