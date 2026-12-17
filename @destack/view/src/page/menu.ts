@@ -11,7 +11,7 @@ import {
 import { DeclarationReference } from "@destack/package/declare";
 import { SwatchName } from "@destack/style";
 import { type JsonValue, present, schema } from "@destack/schema";
-import { type Accessor, createMemo } from "solid-js";
+import { type Accessor, createMemo, mapArray } from "solid-js";
 import type { ActionRegistry } from "./action.ts";
 import { useLocale } from "./locale.ts";
 import { useAction } from "./state.ts";
@@ -163,13 +163,13 @@ export class PageMenuSource implements MenuSource {
                 ),
         );
 
-        // describe each action that runs at the element
+        // describe each action at the element in a memo of its own, the list following one per action
         const locale = useLocale();
-        this.entries = createMemo(() =>
-            [...this.#listed().values()].flatMap(
-                (action) => actions.entry(action, element(), locale(), given) ?? [],
-            ),
+        const described = mapArray(
+            () => [...this.#listed().values()],
+            (action) => createMemo(() => actions.entry(action, element(), locale(), given)),
         );
+        this.entries = createMemo(() => described().flatMap((entry) => entry() ?? []));
     }
 
     /** Follow the input of an entry while its text is not null, in the component calling it. */
