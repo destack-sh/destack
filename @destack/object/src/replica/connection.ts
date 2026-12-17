@@ -465,14 +465,22 @@ export class ObjectConnection implements ObjectRemote {
         return rows;
     }
 
-    /** Stream a call's values until aborted, a list's across the home's ends of its stream. */
+    /** Stream a streaming method's values until it ends or the signal aborts. */
     async *watch(
         object: ObjectType,
         name: string,
         input: JsonObject,
         signal?: AbortSignal,
     ): AsyncGenerator<JsonValue> {
-        // refuse a call that changes objects
+        // refuse a method that does not stream
+        if (object.method(name).isStreaming !== true) {
+            throw ObjectError.of(
+                "READ_INVALID",
+                `watch of '${object.name}.${name}' is invalid: must use a replica`,
+            );
+        }
+
+        // build the call in the connection's scope
         const scope = present(this.scope, `the scope '${object.name}.${name}' watches`);
         const built = object.callFrom(name, input, scope, this.#options.environment);
         if (built.kind !== "query") {
@@ -484,44 +492,18 @@ export class ObjectConnection implements ObjectRemote {
         const read = object.readScope(name, built.call.input);
 
         // stream its values until aborted
-        const isList = object.method(name).kind === "list";
-        const watching = new AbortController();
-        const stop =
-            signal === undefined ? watching.signal : AbortSignal.any([signal, watching.signal]);
         const json = schema.json();
-
-        // watch a list anew each time the home ends its stream, as on a lapsed credential or a drain
-        let last: unknown;
-        let isWatching = true;
-        try {
-            while (isWatching) {
-                const isRestart = last !== undefined;
-                const stream = await this.#call((store) =>
-                    store.watch({ scope: read, call: built.call }, { signal: stop }),
-                );
-                let isFirst = true;
-                for await (const value of stream) {
-                    // skip the first page of a new watch when it repeats the last one
-                    const isRepeat =
-                        isFirst && isRestart && JSON.stringify(value) === JSON.stringify(last);
-                    isFirst = false;
-                    last = value;
-                    if (signal?.aborted === true) {
-                        return;
-                    } else if (!isRepeat) {
-                        yield json.parse(value);
-                    }
-                }
-                isWatching = isList && signal?.aborted !== true;
-            }
-        } finally {
-            watching.abort();
+        const stream = await this.#call((store) =>
+            store.watch({ scope: read, call: built.call }, signal === undefined ? {} : { signal }),
+        );
+        for await (const value of stream) {
+            yield json.parse(value);
         }
     }
 
     /** Connect to a scope's home: this connection for its scope, else each enclosing home once. */
     home(home: string): ObjectConnection {
-        // call the follower's scope here, refusing another scope without homes
+        // call the follower's scope here
         const { homes } = this.#options;
         if (home === this.scope) {
             return this;

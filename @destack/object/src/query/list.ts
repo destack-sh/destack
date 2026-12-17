@@ -1,4 +1,4 @@
-import { included, ReplicaSet } from "@destack/sync";
+import { ReplicaSet } from "@destack/sync";
 import { Caller } from "@destack/access";
 import { ObjectError } from "../error/error.ts";
 import { Search, TABLE, Table, type OpenCondition } from "@destack/db";
@@ -13,6 +13,7 @@ import { EventLog } from "./event.ts";
 import { nestItem } from "./item.ts";
 import type { MethodCall } from "../method/call.ts";
 import type { ObjectType } from "../object/object.ts";
+import { EVERY_SCOPE } from "../method/kind.ts";
 import type { Follower } from "../server/follower.ts";
 import type { Authorization } from "../server/authorization.ts";
 import { Searchable } from "../trait/searchable.ts";
@@ -29,12 +30,12 @@ export function rollupValue(value: unknown): number | null {
     throw new TypeError("rollup value is not a number or null");
 }
 
-/** The query, page and view of a list's input. */
+/** A list's query, page, view and scope wildcard. */
 export type ListInput = {
     readonly [
         Key in keyof (typeof QueryFields & typeof PageFields & typeof ViewFields)
     ]?: schema.Infer<(typeof QueryFields & typeof PageFields & typeof ViewFields)[Key]>;
-};
+} & { readonly scope?: typeof EVERY_SCOPE };
 
 /** Report whether a call's input is an object of list options. */
 function isListInput(value: unknown): value is ListInput {
@@ -106,49 +107,7 @@ export async function list(call: MethodCall) {
     return { ...listed, ...split(listed.items, node, compiled, call.object) };
 }
 
-/** Stream a list call's page whenever its watched tables commit, until aborted. */
-export async function* watch(call: MethodCall) {
-    // refuse events types, which live only in the event log
-    if (call.object.storage === "events") {
-        throw ObjectError.of(
-            "READ_INVALID",
-            `watch of '${call.object.plural}' is invalid: events must be read without watching`,
-        );
-    }
-
-    // collect the tables whose commits can change this query's rows or access
-    const input: unknown = call.input;
-    if (!isListInput(input)) {
-        throw new TypeError("watch call input is not an object");
-    }
-    const { cursor: _cursor, limit: _limit, at: _at, branch: _branch, ...options } = input;
-    const compiled = await compile(call, options);
-    const tables = [...queryTables(compiled), ...call.execution.store.watched];
-
-    // yield each distinct page, sleeping on the commit log between updates
-    let previous: string | undefined;
-    while (!call.signal.aborted) {
-        const page = await list(call);
-        const serialized = canonicalize(page);
-        if (serialized !== previous) {
-            previous = serialized;
-            yield page;
-        }
-        await call.wait(tables);
-    }
-}
-
-/** Collect every table a compiled query and its included relations read. */
-function queryTables(query: sync.Query): Table[] {
-    const tables: Table[] = [query.table];
-    for (const name of Object.keys(query.with ?? {})) {
-        tables.push(...queryTables(included(query, name).query));
-    }
-
-    return tables;
-}
-
-/** Read a get call's object with the rollups its type computes, as its caller sees them. */
+/** Read a get call's object with its rollups. */
 export function get(call: MethodCall): Readonly<Record<string, unknown>> {
     // return the target directly when the type has no rollups
     const target: Readonly<Record<string, unknown>> = present(call.target, "a get call's object");
@@ -187,9 +146,13 @@ async function compile(
               }
             : options;
 
+    // read every scope for the wildcard, else the chain
+    const { scope, ...compiled } = resolvedOptions;
+    const chain = [...new Set([...call.object.readScopes(call.chain), ...replicated])];
+
     return {
-        ...call.relations.compile(call.object, resolvedOptions),
-        scopes: [...new Set([...call.object.readScopes(call.chain), ...replicated])],
+        ...call.relations.compile(call.object, compiled),
+        scopes: scope === EVERY_SCOPE ? "every" : chain,
     };
 }
 

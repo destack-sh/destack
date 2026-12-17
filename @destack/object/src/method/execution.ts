@@ -15,8 +15,6 @@ export type Execution = {
     readonly view?: Snapshot;
     /** The signal aborting a streaming call when the caller disconnects or the store drains. */
     readonly signal?: AbortSignal;
-    /** The commit generation captured before a streaming call's initial snapshot. */
-    readonly generation?: number;
     /** The identifier the call's record takes. */
     readonly callId: Identifier<"call">;
     /** The call that ran this one inside its transaction, absent for a sent call. */

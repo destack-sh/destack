@@ -3,7 +3,7 @@ import { defineDatabase } from "@destack/db";
 import { TestDatabase } from "@destack/db/test";
 import { argument, plural, t } from "@destack/locale";
 import { PackageVersion } from "@destack/package";
-import { schema } from "@destack/schema";
+import { present, schema } from "@destack/schema";
 import { Scope } from "@destack/sync";
 import { expect, onTestFinished, refusal, test } from "@destack/test";
 import { users } from "../../tests/fixture/user.ts";
@@ -11,6 +11,7 @@ import { ObjectCollection } from "../client/index.ts";
 import { field } from "../field/field.ts";
 import { definePackage, tablesOf } from "../index.ts";
 import { defineObject } from "../object/object.ts";
+import { EVERY_SCOPE } from "../method/kind.ts";
 import objectPackage from "../package.ts";
 import { implementPackage } from "../server/index.ts";
 import { ObjectStore } from "../server/store.ts";
@@ -83,17 +84,15 @@ async function serveTickers() {
         methods: {
             watch: async function* (call) {
                 try {
-                    while (!call.signal.aborted) {
-                        const [row] = await call.read(ticker.table).findMany({
-                            where: { id: call.target.id },
-                            limit: 1,
-                        });
-                        if (row === undefined) {
-                            return;
-                        }
-                        yield { row };
-                        await call.wait([ticker.table]);
-                    }
+                    // push the row until the caller aborts
+                    const [row] = await call.read(ticker.table).findMany({
+                        where: { id: call.target.id },
+                        limit: 1,
+                    });
+                    yield { row: present(row, "the watched ticker") };
+                    await new Promise((resolve) => {
+                        call.signal.addEventListener("abort", resolve, { once: true });
+                    });
                 } finally {
                     exits.count += 1;
                 }
@@ -123,7 +122,7 @@ async function serveTickers() {
                   alice.connect(tickerPackage, { scope: spaceId }),
               );
 
-    return { simulation, exits, client };
+    return { simulation, exits, client, alice };
 }
 
 test.each(["http", "connection"] as const)(
@@ -140,54 +139,52 @@ test.each(["http", "connection"] as const)(
         );
         const iterator = stream[Symbol.asyncIterator]();
 
-        // read the initial value, then wake on an update commit
+        // read the value, then abort
         const first = await iterator.next();
-        await tickers.update({ spaceId, id: created.id, value: 2 });
-        const second = await iterator.next();
-
-        // abort, then wait for the handler to exit
         controller.abort();
         await iterator.next().catch(() => undefined);
         await simulation.until(() => exits.count === 1, 1000);
 
-        expect([
-            first.done === true ? undefined : first.value.row.value,
-            second.done === true ? undefined : second.value.row.value,
-            exits.count,
-        ]).toEqual([1, 2, 1]);
+        expect([first.done === true ? undefined : first.value.row.value, exits.count]).toEqual([
+            1, 1,
+        ]);
     },
 );
 
-test("watch a list over a store connection", async () => {
-    // watch the space's tickers, then create and update one
+test.each(["http", "connection"] as const)("refuse a live list over %s", async (transport) => {
+    // watch tickers on a link
     const { client } = await serveTickers();
-    const tickers = client("connection").ticker;
-    const controller = new AbortController();
-    const watched = tickers.findMany({ scope: spaceId }).watch(controller.signal);
-    const iterator = watched[Symbol.asyncIterator]();
-    const empty = await iterator.next();
-    const created = await tickers.create({ spaceId, value: 10 });
-    const inserted = await iterator.next();
-    await tickers.update({ spaceId, id: created.id, value: 20 });
-    const updated = await iterator.next();
-    controller.abort();
-
-    // expect the list on each commit
-    const values = (read: typeof empty) =>
-        read.done === true ? undefined : read.value.map((row) => row.value);
-    expect([values(empty), values(inserted), values(updated)]).toEqual([[], [10], [20]]);
-});
-
-test("refuse a live read over HTTP", async () => {
-    // watch tickers over HTTP
-    const world = testSimulation().environment("client");
-    const client = ObjectCollection.http(tickerPackage, { url: "https://store.test" }, world);
-    const watched = client.ticker.findMany({ scope: spaceId }).watch(new AbortController().signal);
+    const watched = client(transport)
+        .ticker.findMany({ scope: spaceId })
+        .watch(new AbortController().signal);
 
     // refuse it
     expect(await refusal(watched[Symbol.asyncIterator]().next())).toEqual([
         "BAD_REQUEST",
         "READ_INVALID",
-        "live read of 'ticker' over HTTP is invalid: must use a replica or a store connection",
+        "watch of 'ticker' is invalid: must use a replica",
+    ]);
+});
+
+test.each(["http", "connection"] as const)("list every scope over %s", async (transport) => {
+    // list a ticker across every scope
+    const { client } = await serveTickers();
+    const tickers = client(transport).ticker;
+    const created = await tickers.create({ spaceId, value: 1 });
+    const listed = await tickers.findMany({ scope: EVERY_SCOPE });
+
+    expect(listed.map((row) => row.id)).toEqual([created.id]);
+});
+
+test("refuse the scope wildcard outside a list", async () => {
+    // create a ticker in every scope
+    const { alice } = await serveTickers();
+    const created = alice.call(ticker.call("create", { ...ticker.in(EVERY_SCOPE), value: 1 }));
+
+    // refuse it
+    expect(await refusal(created)).toEqual([
+        "BAD_REQUEST",
+        "SCOPE_INVALID",
+        "scope '-' of 'ticker.create' is invalid: must be a list",
     ]);
 });

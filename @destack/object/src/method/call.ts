@@ -181,10 +181,6 @@ export class MethodCall<
     readonly caller: AccessContext;
     /** Where the call runs: predicted on a client replica, or served by an authorized store. */
     readonly #location: CallLocation;
-    /** The refreshed snapshot a streaming call reads after waiting for a commit. */
-    #view: Snapshot | undefined;
-    /** The commit generation captured before the current streaming snapshot. */
-    #generation: number | undefined;
     /** The relations between the object types served together. */
     readonly relations: RelationGraph;
     /** The object types queried here over rows replicated from their home. */
@@ -231,9 +227,6 @@ export class MethodCall<
         this.relations = fields.relations;
         this.replicas = fields.replicas;
         this.#location = fields.location;
-        if (fields.location.kind === "store") {
-            this.#generation = fields.location.generation;
-        }
 
         // take the present optional fields
         if (fields.idempotencyKey !== undefined) {
@@ -554,25 +547,11 @@ export class MethodCall<
             : new AbortController().signal;
     }
 
-    /** Wait for a commit on any of the tables, then refresh this call's read view. */
-    async wait(tables?: readonly Table[]): Promise<void> {
-        // sleep on the database's commit log until a matching table commits or the call aborts
-        const { database } = this.snapshot;
-        const generation = this.#generation ?? database.state.commits.generation;
-        await database.log.waitUntil(
-            async (committed) => committed.size > 0,
-            this.signal,
-            tables === undefined ? { generation } : { generation, tables },
-        );
-        this.#generation = database.state.commits.generation;
-        this.#view = database.snapshot();
-    }
-
     /** The snapshot this call reads from. */
     get snapshot(): Snapshot {
         const location = this.execution;
 
-        return this.#view ?? location.view ?? location.transaction.view();
+        return location.view ?? location.transaction.view();
     }
 
     /** Write rows through the call's transaction, clearing removed access at the home. */
