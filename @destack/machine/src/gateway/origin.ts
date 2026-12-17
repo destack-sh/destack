@@ -151,8 +151,6 @@ export class Origin {
     readonly #sites = new Memo<StaticHost | undefined>();
     /** The build of each revision served so far, by revision. */
     readonly #builds = new Memo<Pick<Page, "image" | "reader">>();
-    /** Whether an image imports only bundles a page's image imports, by both images. */
-    readonly #compatibility = new Memo<boolean>();
     /** The module URLs of each image's builds, by image and base. */
     readonly #resolutions = new Memo<ModuleResolution>();
     /** The builds each image's page loads, its own and its map's, by image and base. */
@@ -281,27 +279,6 @@ export class Origin {
             return refused;
         }
     }
-    /** Report whether Home's image can mount an installation's views. */
-    async #isMountable(image: Digest, row: Installation): Promise<boolean> {
-        // frame an installation the space does not trust
-        const { machine } = this.#space;
-        if (row.trust === "untrusted") {
-            return false;
-        }
-
-        // mount it where the page imports each bundle it imports
-        const served = (await this.#image(row)).image;
-
-        return await this.#compatibility.read(`${image} ${served}`, async () => {
-            const [pageBundle, viewBundle] = await Promise.all([
-                machine.cache.bundle(image, "browser"),
-                machine.cache.bundle(served, "browser"),
-            ]);
-            const imports = new Set(pageBundle.dependencies.map((each) => each.digest));
-
-            return viewBundle.dependencies.every((each) => imports.has(each.digest));
-        });
-    }
     /** Read the build of the package module a path names: the page's own, else a mount's. */
     async #package(page: Page, pathname: string): Promise<BuildReader | undefined> {
         // read package module files alone
@@ -341,9 +318,9 @@ export class Origin {
         );
         const mounts = await Promise.all(
             others.map(async (each) =>
-                (await this.#isMountable(page.image, each))
-                    ? [{ packageId: each.packageId, ...(await this.#image(each)) }]
-                    : [],
+                each.trust === "untrusted"
+                    ? []
+                    : [{ packageId: each.packageId, ...(await this.#image(each)) }],
             ),
         );
 
@@ -1575,7 +1552,7 @@ export class Origin {
             ModuleResolution.of(
                 map,
                 await reader.digest(),
-                new Set(),
+                () => false,
                 { builds: prefix, modules: `${base}${OriginPath.module}/` },
                 (build) => this.#reader(build),
                 async (build) => build,
@@ -1939,10 +1916,10 @@ export class Origin {
             });
             const build = url.searchParams.get(BUILD_PARAMETER);
             const homeImage = (await this.#image(home)).image;
-            if (build !== homeImage || !(await this.#isMountable(homeImage, found))) {
+            if (build !== homeImage || found.trust === "untrusted") {
                 throw MachineError.of(
                     "MOUNT_BLOCKED",
-                    `cannot mount view '${name}' of '${found.name}': the space does not trust it, or Home's build '${build ?? "none"}' runs other bundles`,
+                    `cannot mount view '${name}' of '${found.name}': the space does not trust it, or Home's build '${build ?? "none"}' is not current`,
                 );
             }
 
