@@ -360,17 +360,18 @@ export class Authorization extends access.Authorization {
             passed = new Set();
         }
 
-        // resolve the scope's ancestors, and the scopes it encloses, which the rows left over below it live in
+        // resolve the scope's ancestors and the enclosed scopes of the rows left
         const ancestors = new Set(
             scope === this.access.scope ? this.access.scopes.map((link) => link.scope) : [],
         );
         const left = others.filter((entry) => !passed.has(entry.position));
         const under = left.filter((entry) => !ancestors.has(entry.scope));
         if (object.storage === "durable" && object.propagated === undefined && under.length > 0) {
-            below = await this.descend(scope, [...new Set(under.map((entry) => entry.scope))]);
+            const scopes = [...new Set(under.map((entry) => entry.scope))];
+            below = await this.descend(scope, scopes, reader?.snapshot);
         }
 
-        // check the permission on the rows of the scope, its ancestors and the scopes it encloses
+        // check the permission on each row's scope
         const local = scoped.filter(
             (entry) =>
                 !passed.has(entry.position) &&
@@ -1006,7 +1007,7 @@ export class Authorization extends access.Authorization {
         const below =
             permissions.size === 0 || others.length === 0
                 ? undefined
-                : await this.descend(scope, [...new Set(others)]);
+                : await this.descend(scope, [...new Set(others)], reader?.snapshot);
 
         // check each distinct read permission once over every row read by its key
         const moments: (number | undefined)[] = [];
