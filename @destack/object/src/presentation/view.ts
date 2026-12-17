@@ -57,10 +57,10 @@ const viewShape = schema.object({
     completed: ObjectCompleted.exactOptional(),
 });
 
-/** One way of looking at a type's objects, a board grouping them by a field. */
-const objectView = viewShape.refine(isBoardGrouped, {
-    message: "a board view groups its objects by a field",
-});
+/** One way of looking at a type's objects, a board grouping them and a tree grouping none. */
+const objectView = viewShape
+    .refine(isBoardGrouped, { message: "a board view groups its objects by a field" })
+    .refine(isTreeUngrouped, { message: "a tree view groups none of its objects" });
 /** One way of looking at a type's objects. */
 export type ObjectView = schema.Infer<typeof objectView>;
 
@@ -234,12 +234,20 @@ export const ObjectView = Object.assign(objectView, {
         return present(view.groupBy?.[0], `the field view '${view.name}' groups by`);
     },
 
-    /** Refuse a view whose board groups its objects by no field. */
-    requireGrouped(name: string, view: Omit<ObjectView, "name">): void {
+    /** Refuse a view whose board groups by no field, or whose tree groups by one. */
+    require(name: string, view: Omit<ObjectView, "name">): void {
+        // refuse a board without groups
         if (!isBoardGrouped(view)) {
             throw ObjectError.of(
                 "VIEW_INVALID",
                 `view '${name}' is invalid: a board view must group its objects by a field`,
+            );
+        }
+        // refuse a tree inside groups
+        else if (!isTreeUngrouped(view)) {
+            throw ObjectError.of(
+                "VIEW_INVALID",
+                `view '${name}' is invalid: a tree view must not group its objects`,
             );
         }
     },
@@ -266,4 +274,12 @@ function isBoardGrouped(view: {
     readonly groupBy?: readonly string[] | undefined;
 }): boolean {
     return view.layout.kind !== "board" || (view.groupBy ?? []).length > 0;
+}
+
+/** Report whether a view's tree, where it shows one, groups none of its objects. */
+function isTreeUngrouped(view: {
+    readonly children?: ObjectChildren | undefined;
+    readonly groupBy?: readonly string[] | undefined;
+}): boolean {
+    return view.children !== "tree" || (view.groupBy ?? []).length === 0;
 }

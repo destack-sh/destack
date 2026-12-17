@@ -24,7 +24,7 @@ test("save and read a view", async () => {
         scope: objects.scope,
     });
 
-    // save a board of tasks by status, then a board grouping nothing
+    // save a board of tasks by status, then a board grouping nothing and a tree grouping by status
     const board = {
         of: { packageId: viewsPackage.id, type: "task" },
         name: "by-status",
@@ -39,8 +39,21 @@ test("save and read a view", async () => {
             view: { title: t`Ungrouped`, layout: { kind: "board" } },
         }),
     );
+    const grouped = await refusal(
+        client.objectView.create({
+            ...request(),
+            ...board,
+            name: "grouped-tree",
+            view: {
+                title: t`Grouped tree`,
+                layout: { kind: "list" },
+                groupBy: ["status"],
+                children: "tree",
+            },
+        }),
+    );
 
-    expect({ view: { name: saved.name, ...saved.view }, ungrouped }).toEqual({
+    expect({ view: { name: saved.name, ...saved.view }, ungrouped, grouped }).toEqual({
         view: {
             name: "by-status",
             title: t`By status`,
@@ -51,6 +64,11 @@ test("save and read a view", async () => {
             "BAD_REQUEST",
             "VIEW_INVALID",
             "view 'ungrouped' is invalid: a board view must group its objects by a field",
+        ],
+        grouped: [
+            "BAD_REQUEST",
+            "VIEW_INVALID",
+            "view 'grouped-tree' is invalid: a tree view must not group its objects",
         ],
     });
 });

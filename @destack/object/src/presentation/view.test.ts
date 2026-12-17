@@ -54,6 +54,7 @@ test("arrange a view in place of its own arrangement", () => {
     });
     const own = ObjectViewArrangement.of(view);
     const person = { layout: { kind: "table" } } satisfies ObjectViewArrangement;
+    const tree = { ...own, children: "tree" } satisfies ObjectViewArrangement;
 
     // keep the view as it is under its own, and drop its grouping and folds under the person's
     expect(own).toEqual({ groupBy: ["status"], collapsed: ['"done"'], layout: { kind: "list" } });
@@ -64,6 +65,11 @@ test("arrange a view in place of its own arrangement", () => {
         where: { status: "todo" },
         layout: { kind: "table" },
     });
+
+    // refuse a person's tree inside the view's groups
+    expect(() => ObjectViewArrangement.apply(view, tree)).toThrow(
+        "a tree view groups none of its objects",
+    );
 });
 
 test("declare a view over its reader and the time it runs", () => {
