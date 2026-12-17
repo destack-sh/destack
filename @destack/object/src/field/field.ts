@@ -1490,7 +1490,9 @@ export class Field<Configuration extends FieldConfiguration = FieldConfiguration
 
         // refuse a currency or a unit no language writes
         if (!NumberFormat.safeParse(format).success) {
-            throw new TypeError(`no language writes the format ${JSON.stringify(format)}`);
+            throw new TypeError(
+                `format ${JSON.stringify(format)} is not supported by any language`,
+            );
         }
 
         return new Field<Configuration>({ ...this.#options, ...this.#flags, format });

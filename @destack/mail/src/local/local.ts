@@ -104,7 +104,7 @@ export class LocalTransport implements MailTransport {
             }
             // refuse once the time is up, else look again
             else if (clock.now() >= deadline) {
-                throw new Error(`no code for '${email}' arrived`);
+                throw new Error(`code for '${email}' did not arrive before deadline`);
             } else {
                 await clock.sleep(CODE_INTERVAL);
             }

@@ -687,7 +687,7 @@ export class AccessSchema {
                 if (!decided.has(name) && !sets.has(key) && !parents.has(key)) {
                     throw AccessError.of(
                         "DECLARATION_BROKEN",
-                        `no permission uses relation '${definition.name}.${name}'`,
+                        `relation '${definition.name}.${name}' is unused by any permission`,
                     );
                 }
             }
@@ -766,7 +766,7 @@ export class AccessSchema {
             throw AccessError.of(
                 "DECLARATION_BROKEN",
                 policy === undefined
-                    ? `no known type has identifiers like '${id}'`
+                    ? `type for identifier '${id}' not found`
                     : `several known types have identifiers like '${id}'`,
             );
         }

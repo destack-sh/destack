@@ -15,7 +15,7 @@ const BODIES: Readonly<Record<string, string>> = {
 function body(name: string): string {
     const found = BODIES[name];
     if (found === undefined) {
-        throw new TypeError(`no body named '${name}'`);
+        throw new TypeError(`body '${name}' not found`);
     }
 
     return found;

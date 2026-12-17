@@ -434,7 +434,7 @@ function numberOrder(left: number | bigint, right: number | bigint): number {
 function codePoint(text: string, index: number): number {
     const point = text.codePointAt(index);
     if (point === undefined) {
-        throw new RangeError(`no code point at ${index} of a ${text.length} unit text`);
+        throw new RangeError(`code point at ${index} is missing in ${text.length} unit text`);
     }
 
     return point;

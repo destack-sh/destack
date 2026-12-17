@@ -438,7 +438,7 @@ export class IdentityKeystore {
             signingKeys.find((key) => key.publishedAt + KEY_SET_MILLISECONDS <= now) ??
             signingKeys.at(-1);
         if (active === undefined) {
-            throw AccountError.of("SIGNING_KEY_BROKEN", "no signing key is stored");
+            throw AccountError.of("SIGNING_KEY_BROKEN", "signing key is missing");
         }
 
         return active;

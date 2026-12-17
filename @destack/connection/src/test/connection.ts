@@ -951,7 +951,9 @@ export class TestConnection {
                 ),
             at: (called) => {
                 if (called !== address) {
-                    throw new TypeError(`no connections at '${called}', only at '${address}'`);
+                    throw new TypeError(
+                        `connections at '${called}' not found: expected '${address}'`,
+                    );
                 }
 
                 return {
@@ -1012,7 +1014,7 @@ export class TestConnection {
         // route the package's mount as the gateway does
         const mount = PackageMount.of(request);
         if (mount?.packageId !== packageId) {
-            throw new TypeError(`no connections at '${request.url}'`);
+            throw new TypeError(`connections at '${request.url}' not found`);
         }
 
         // send the request below the mount with the subject's bearer

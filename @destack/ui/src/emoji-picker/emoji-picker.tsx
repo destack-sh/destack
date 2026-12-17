@@ -577,7 +577,7 @@ export function useEmojiPicker(): EmojiPickerState {
 function skinToneOf(value: string): SkinTone {
     const tone = SKIN_TONES.find((entry) => entry === value);
     if (tone === undefined) {
-        throw new TypeError(`no skin tone '${value}'`);
+        throw new TypeError(`skin tone '${value}' not found`);
     }
 
     return tone;
@@ -629,7 +629,7 @@ async function loadEmoji(
     const chosen = Locale.negotiate([tag], available) ?? "en";
     const url = EMOJI_LOCALES[chosen];
     if (url === undefined) {
-        throw new TypeError(`no emoji data in '${chosen}'`);
+        throw new TypeError(`emoji data in '${chosen}' not found`);
     }
 
     // fetch and read the locale's data

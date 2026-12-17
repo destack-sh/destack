@@ -751,7 +751,9 @@ export class Server implements AsyncDisposable {
                     permission.name,
                 )
             ) {
-                throw new TypeError(`no policy declares '${permission.type}.${permission.name}'`);
+                throw new TypeError(
+                    `policy declaring '${permission.type}.${permission.name}' not found`,
+                );
             }
         }
         // check each nested router

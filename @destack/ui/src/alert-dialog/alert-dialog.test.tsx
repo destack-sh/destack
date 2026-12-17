@@ -13,7 +13,7 @@ import { markup, render } from "@destack/view/test";
 function find(container: Element, selector: string): HTMLElement {
     const element = container.querySelector<HTMLElement>(selector);
     if (element === null) {
-        throw new TypeError(`no element matches '${selector}'`);
+        throw new TypeError(`element matching '${selector}' not found`);
     }
 
     return element;
@@ -23,7 +23,7 @@ function find(container: Element, selector: string): HTMLElement {
 function dialogOf(container: Element): HTMLDialogElement {
     const dialog = container.querySelector("dialog");
     if (dialog === null) {
-        throw new TypeError("no dialog element");
+        throw new TypeError("dialog element not found");
     }
 
     return dialog;

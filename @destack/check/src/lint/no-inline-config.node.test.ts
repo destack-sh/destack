@@ -222,7 +222,7 @@ tester.run("error-message-style", rules["error-message-style"], {
         "throw new Error(`cannot copy column '${entry.column}'`);",
         "throw new Error(`cannot copy column ${entry.column}`);",
         {
-            code: "throw new CallError(\"NOT_FOUND\", { message: `no note '${id}'` });",
+            code: "throw new CallError(\"NOT_FOUND\", { message: `note '${id}' not found` });",
             filename: SOURCE,
         },
         { code: "const failure = new CallError(code, options);", filename: SOURCE },
@@ -331,6 +331,32 @@ tester.run("error-message-style", rules["error-message-style"], {
             output: 'throw new CallError("FORBIDDEN", { message: "permission denied" });',
             filename: SOURCE,
             errors: [{ messageId: "style" }],
+        },
+        {
+            code: 'throw CallError.http("BAD_REQUEST", { message: "failed to parse request" });',
+            filename: SOURCE,
+            errors: [{ messageId: "word", data: { word: "failed to" } }],
+        },
+        {
+            code: 'throw Failure.http("NOT_FOUND", "No space found.");',
+            output: 'throw Failure.http("NOT_FOUND", "no space found");',
+            filename: SOURCE,
+            errors: [{ messageId: "style" }],
+        },
+        {
+            code: 'throw Failure.http("NOT_FOUND", "no space found");',
+            filename: SOURCE,
+            errors: [{ messageId: "leadingNo" }],
+        },
+        {
+            code: 'import { NoteError } from "./error.ts";\nthrow NoteError.peer("UPSTREAM", 503, "failed to reach upstream");',
+            filename: SOURCE,
+            errors: [{ messageId: "word", data: { word: "failed to" } }],
+        },
+        {
+            code: 'throw new TypeError("no endpoint takes it");',
+            filename: SOURCE,
+            errors: [{ messageId: "leadingNo" }],
         },
     ],
 });
@@ -1497,6 +1523,68 @@ tester.run("style-xstyle-last", rules["style-xstyle-last"], {
         {
             code: "const attributes = style.attributes([properties.xstyle, styles.note]);",
             errors: [{ messageId: "last" }],
+        },
+    ],
+});
+
+tester.run("telemetry-name", rules["telemetry-name"], {
+    valid: [
+        {
+            code: 'scope.log.info("destack.sync.rebased", { "destack.sync.tables": 2 });',
+            filename: SOURCE,
+            settings: SETTINGS,
+        },
+        {
+            code: 'scope.span("destack.sync.rebase", { "db.operation.name": "SELECT" }, () => 1);',
+            filename: SOURCE,
+            settings: SETTINGS,
+        },
+        {
+            code: 'scope.span("dns.lookup", { "dns.question.name": host }, () => 1);',
+            filename: SOURCE,
+            settings: SETTINGS,
+        },
+        {
+            code: 'scope.metric.counter("destack.cache.requests", { unit: "{request}", attributes: { "destack.cache.result": ["hit", "miss"] } });',
+            filename: SOURCE,
+            settings: SETTINGS,
+        },
+        {
+            code: 'scope.span("quiet", { blocks: 1 }, () => 1);',
+            filename: TEST,
+            settings: SETTINGS,
+        },
+    ],
+    invalid: [
+        {
+            code: 'scope.log.info("rebased", {});',
+            filename: SOURCE,
+            settings: SETTINGS,
+            errors: [{ messageId: "logPrefix" }],
+        },
+        {
+            code: 'scope.log.warn("destack.sync.rebased", { count: 2 });',
+            filename: SOURCE,
+            settings: SETTINGS,
+            errors: [{ messageId: "attribute" }],
+        },
+        {
+            code: 'scope.span("target", {}, () => 1);',
+            filename: SOURCE,
+            settings: SETTINGS,
+            errors: [{ messageId: "signal" }],
+        },
+        {
+            code: 'scope.metric.counter("saves", { attributes: {} });',
+            filename: SOURCE,
+            settings: SETTINGS,
+            errors: [{ messageId: "signal" }],
+        },
+        {
+            code: 'meter.createCounter("destack.cache.requests");',
+            filename: SOURCE,
+            settings: SETTINGS,
+            errors: [{ messageId: "rawInstrument" }],
         },
     ],
 });

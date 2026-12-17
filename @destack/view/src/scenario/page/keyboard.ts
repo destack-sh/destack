@@ -84,7 +84,7 @@ export class KeyboardDriver {
         // read the modifiers before the key
         const [key, ...modifiers] = shortcut.split("+").toReversed();
         if (key === undefined || key === "") {
-            throw new TypeError(`no key in '${shortcut}'`);
+            throw new TypeError(`key in shortcut '${shortcut}' not found`);
         }
         const flags = new Set<string>(this.keys);
         for (const modifier of modifiers) {

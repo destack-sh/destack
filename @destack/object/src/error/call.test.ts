@@ -76,7 +76,7 @@ test("read misdirected answers", async () => {
         CallError.data(moved, "MISDIRECTED_REQUEST"),
         await CallError.read(respond(partitioned), "MISDIRECTED_REQUEST"),
         CallError.data(
-            CallError.http("NOT_FOUND", { message: "no space-1" }),
+            CallError.http("NOT_FOUND", { message: "space 'space-1' not found" }),
             "MISDIRECTED_REQUEST",
         ),
         await CallError.read(new Response("misdirected", { status: 421 }), "MISDIRECTED_REQUEST"),

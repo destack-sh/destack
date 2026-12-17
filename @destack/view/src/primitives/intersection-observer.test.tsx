@@ -94,7 +94,7 @@ function readEntry(target: Element, change: Change): IntersectionObserverEntry {
 function latest(): StubObserver {
     const instance = instances.at(-1);
     if (instance === undefined) {
-        throw new Error("no observer was made");
+        throw new Error("observer was not created");
     }
 
     return instance;

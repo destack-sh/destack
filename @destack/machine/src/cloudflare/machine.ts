@@ -116,7 +116,7 @@ function peersOf(bindings: MachineBindings): ReadonlyMap<string, Fetcher> {
             if (!isFetcher(binding)) {
                 throw MachineError.of(
                     "CONFIGURATION_BROKEN",
-                    `no service binding '${name}' for '${host}'`,
+                    `service binding '${name}' for '${host}' is missing`,
                 );
             }
 

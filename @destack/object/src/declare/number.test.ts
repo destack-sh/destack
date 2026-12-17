@@ -67,7 +67,7 @@ test("refuse invalid formats", () => {
     expect(failures).toEqual([
         "TypeError: only number fields have a number format",
         "TypeError: an integer field takes a schema of whole numbers",
-        'TypeError: no language writes the format {"style":"unit","unit":"pixel"}',
+        'TypeError: format {"style":"unit","unit":"pixel"} is not supported by any language',
     ]);
 });
 

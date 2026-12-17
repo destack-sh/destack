@@ -21,7 +21,7 @@ import { dropdownMenuItemDisabled } from "./dropdown-menu.scenario.tsx";
 function find(container: Element, selector: string): HTMLElement {
     const element = container.querySelector<HTMLElement>(selector);
     if (element === null) {
-        throw new TypeError(`no element matches '${selector}'`);
+        throw new TypeError(`element matching '${selector}' not found`);
     }
 
     return element;

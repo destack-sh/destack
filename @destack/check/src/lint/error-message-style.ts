@@ -18,6 +18,9 @@ const CODE = /^[A-Z][A-Z0-9_]*$/u;
 /** The call failure constructor whose options include the message. */
 const CALL_ERROR = "CallError";
 
+/** The failure namespace whose `http` method takes a code and message. */
+const FAILURE = "Failure";
+
 /** The family failure constructor that takes its message after the failure. */
 const FAMILY_ERROR = "FamilyError";
 
@@ -67,6 +70,9 @@ const CONDITION_SHAPES: readonly (readonly [condition: string, shape: RegExp, wo
 
 /** Words an error message never uses, as they hide what is wrong. */
 const BANNED_WORDS = /\b(?:illegal|bad|unable|please|failed to|unexpected)\b/iu;
+
+/** A leading "no <noun>" phrasing, which hides what is missing instead of naming it. */
+const LEADING_NO = /^no\s+[a-z]/u;
 
 /** Read the name an expression reads: an identifier, or a member's property. */
 function nameOf(expression: ESTree.Node): string | undefined {
@@ -157,6 +163,7 @@ export const errorMessageStyle: Rule = {
             unquote: "leave counts, kinds and embedded text bare, as in exceeds ${limit} rows",
             shape: "write a {{condition}} message as '{{words}}'",
             word: "say what is wrong instead of '{{word}}'",
+            leadingNo: "name what is missing instead of starting with 'no'",
             missing: "give the call error a message that says what was refused",
         },
     },
@@ -283,7 +290,7 @@ export const errorMessageStyle: Rule = {
                 return;
             }
 
-            // refuse a banned word, then require the condition's words
+            // refuse a banned word, then require the condition's words, then refuse leading "no <noun>"
             const banned = BANNED_WORDS.exec(text)?.[0];
             const shape =
                 reason === undefined
@@ -297,6 +304,8 @@ export const errorMessageStyle: Rule = {
                     messageId: "shape",
                     data: { condition: shape[0], words: shape[2] },
                 });
+            } else if (LEADING_NO.test(text)) {
+                context.report({ node: message, messageId: "leadingNo" });
             }
         }
 
@@ -391,6 +400,7 @@ export const errorMessageStyle: Rule = {
             // check a named message
             if (message?.type === "Property") {
                 checkStyle(message.value);
+                checkShape(message.value);
             }
             // require a message unless opaque options may contain it
             else if (!isOpaque) {
@@ -422,6 +432,16 @@ export const errorMessageStyle: Rule = {
                 if (method === "of" && isCoded && isFamily(node, owner)) {
                     checkStyle(node.arguments[1]);
                     checkShape(node.arguments[1], reason.value);
+                }
+                // check a peer failure's message after its peer and status, as in NoteError.peer(peer, status, message)
+                else if (method === "peer" && isCoded && isFamily(node, owner)) {
+                    checkStyle(node.arguments[2]);
+                    checkShape(node.arguments[2]);
+                }
+                // check a failure's message after its code, as in Failure.http(code, message)
+                else if (method === "http" && owner === FAILURE) {
+                    checkStyle(node.arguments[1]);
+                    checkShape(node.arguments[1]);
                 }
                 // check a call error's options, as in CallError.http(code, { message })
                 else if (method === "http" && owner === CALL_ERROR) {

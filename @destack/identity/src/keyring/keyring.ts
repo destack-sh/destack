@@ -263,7 +263,7 @@ export class LocalKeyring implements Keyring {
     /** Refuse a name the keychain stores no root keys under. */
     static #required(keys: Keyset | undefined, name: string): Keyset {
         if (keys === undefined) {
-            throw IdentityError.of("KEY_BROKEN", `no root keys found in '${name}'`);
+            throw IdentityError.of("KEY_BROKEN", `root keys in '${name}' are missing`);
         }
 
         return keys;

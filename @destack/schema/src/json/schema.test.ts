@@ -348,7 +348,7 @@ function seeded(seed: number): () => number {
 function pick<Value>(random: () => number, choices: readonly Value[]): Value {
     const chosen = choices[Math.floor(random() * choices.length)];
     if (chosen === undefined) {
-        throw new RangeError("no choice to pick from");
+        throw new RangeError("choice list is empty");
     }
 
     return chosen;

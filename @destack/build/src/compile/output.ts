@@ -1230,7 +1230,10 @@ export class ModuleOutput implements Compilation {
         const emitted = compiled.exported[entrypoint];
         const facade = compiled.facades.get(entrypoint);
         if (emitted === undefined || facade === undefined) {
-            throw BuildError.of("INVARIANT_BROKEN", `no emitted entrypoint: '${entrypoint}'`);
+            throw BuildError.of(
+                "INVARIANT_BROKEN",
+                `emitted entrypoint '${entrypoint}' is missing`,
+            );
         }
 
         // start from the entry's module as the dependency plugin records it
@@ -1267,7 +1270,10 @@ export class ModuleOutput implements Compilation {
         // start from the entry's chunk
         const directory = `${compiled.output.directory}/`;
         if (emitted === undefined) {
-            throw BuildError.of("INVARIANT_BROKEN", `no emitted entrypoint: '${entrypoint}'`);
+            throw BuildError.of(
+                "INVARIANT_BROKEN",
+                `emitted entrypoint '${entrypoint}' is missing`,
+            );
         }
         const chunks = new Map(
             generated.flatMap((entry) => (entry.type === "chunk" ? [[entry.fileName, entry]] : [])),

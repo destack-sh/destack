@@ -397,12 +397,12 @@ test("read releases while applying", async () => {
         applied: {},
         store: await serve(world, database, async (view) => {
             await view.read(note.table).findMany();
-            throw new TypeError("no release in this test");
+            throw new TypeError("release is absent in this test");
         }),
     }).apply(world.clock.now());
 
     // refuse with the release's failure instead of waiting behind the step's transaction
-    await expect(applied).rejects.toThrow(new TypeError("no release in this test"));
+    await expect(applied).rejects.toThrow(new TypeError("release is absent in this test"));
 });
 
 test("apply in dependency order", async () => {

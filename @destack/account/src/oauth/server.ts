@@ -182,7 +182,7 @@ export class AuthorizationServer {
         const path = new URL(request.url).pathname.slice(this.#base.length);
         const endpoint = this.#endpoints.get(path);
         if (endpoint === undefined) {
-            throw new TypeError(`no endpoint takes '${path}'`);
+            throw new TypeError(`endpoint '${path}' not found`);
         }
 
         // take the request at the endpoint, refusing as RFC 6749 5.2 does

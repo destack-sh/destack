@@ -96,7 +96,7 @@ export class ResourceController {
         // take the providers of the object's kind
         const providers = options.providers.filter((provider) => provider.object.same(object));
         if (providers.length === 0) {
-            throw new TypeError(`no provider here provides ${object.name} resources`);
+            throw new TypeError(`provider for ${object.name} resources not found`);
         }
         this.#object = object;
         this.#kind = present(object.provisioned, `the kind of ${object.name}`).kind;

@@ -1200,7 +1200,7 @@ test("resolve policies by prefix", async () => {
     // find each identifier's type, and refuse one of no registered type and one two packages share
     expect(found.map((id) => authorizer.schema.policyOf(id))).toEqual([cell, entity]);
     expect(() => authorizer.schema.policyOf(unknown)).toThrow(
-        AccessError.of("DECLARATION_BROKEN", `no known type has identifiers like '${unknown}'`),
+        AccessError.of("DECLARATION_BROKEN", `type for identifier '${unknown}' not found`),
     );
     expect(() => authorizer.schema.policyOf(shared)).toThrow(
         AccessError.of(

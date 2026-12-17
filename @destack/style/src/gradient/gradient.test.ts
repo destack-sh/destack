@@ -3,7 +3,7 @@ import { Gradient } from "./index.ts";
 
 /** Refuse to resolve a reference, for gradients of literal colors. */
 function unresolved(reference: string): never {
-    throw new TypeError(`no token for '${reference}'`);
+    throw new TypeError(`token for '${reference}' not found`);
 }
 
 /** Draw every token red. */

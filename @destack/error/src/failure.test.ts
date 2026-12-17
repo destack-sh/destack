@@ -332,11 +332,11 @@ test("expose declared failures except a host's", () => {
 });
 
 test("describe reasonless failures", () => {
-    expect(Failure.http("NOT_FOUND", "no note")).toEqual({
+    expect(Failure.http("NOT_FOUND", "note not found")).toEqual({
         code: "NOT_FOUND",
         reason: "NOT_FOUND",
         domain: "http",
-        message: "no note",
+        message: "note not found",
     });
 });
 

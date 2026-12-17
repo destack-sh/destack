@@ -766,7 +766,7 @@ function driverOf<Type extends DriverType>(
 ): Type {
     const type = types.find((candidate) => candidate.interaction.name === interaction.name);
     if (type === undefined) {
-        throw new TypeError(`no driver plays the '${interaction.name}' interaction of '${name}'`);
+        throw new TypeError(`driver for interaction '${interaction.name}' of '${name}' not found`);
     }
 
     return type;
