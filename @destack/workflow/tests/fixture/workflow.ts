@@ -328,7 +328,7 @@ export async function openServed<Input, Output>(
     // run the world idle, then until the condition holds, the controllers' reports failing it
     const when = async (isMet: () => Promise<boolean>) => {
         await simulation.idle();
-        await simulation.waitUntil(isMet, clock.now() + UNTIL_MILLISECONDS);
+        await simulation.waitUntil(isMet, UNTIL_MILLISECONDS);
     };
 
     // run the world until the runs meet the condition, failing with their states
