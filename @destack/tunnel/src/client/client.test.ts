@@ -240,7 +240,7 @@ test("redial without tokens", async () => {
     });
 
     // warn of each failed dial, then stop
-    await simulation.waitUntil(() => telemetry.records().length === 2);
+    await simulation.until(() => telemetry.records().length === 2);
     await client.close();
     const failed = [
         warning(
@@ -282,7 +282,7 @@ test("redial without a URL", async () => {
     });
 
     // warn of the read, then of the dial
-    await simulation.waitUntil(() => telemetry.records().length === 2);
+    await simulation.until(() => telemetry.records().length === 2);
     await client.close();
     expect(telemetry.records()).toEqual([
         warning(
@@ -314,9 +314,9 @@ test("drop silent relays", async () => {
     });
 
     // dial again after the unanswered liveness probe drops the socket, and close while connected to a peer that never answers the close
-    await simulation.waitUntil(() => relay.connections.length >= 2);
+    await simulation.until(() => relay.connections.length >= 2);
     await client.close();
-    await simulation.waitUntil(() => relay.connections[1]?.closed !== undefined);
+    await simulation.until(() => relay.connections[1]?.closed !== undefined);
 
     // offer the token, ping and probe before dropping the first connection, and ping on the second before the close
     const ping = new Frame(FrameType.ping, FrameFlag.syn, 0).encode();
@@ -378,7 +378,7 @@ test("warn of refused tunnels", async () => {
     });
 
     // warn of each refusal as stated, never of the close, and never open
-    await simulation.waitUntil(() => telemetry.records().length === 2);
+    await simulation.until(() => telemetry.records().length === 2);
     await client.close();
     const refused = warning(`relay refused the tunnel to ${url}: '${failure}'`);
     expect([telemetry.records(), statuses]).toEqual([[refused, refused], []]);
@@ -404,7 +404,7 @@ test("report tunnel state", async () => {
     // open the tunnel, drop it, open the next, then close the client
     await client.opened();
     relay.drop();
-    await simulation.waitUntil(() => relay.connections() === 2 && statuses.length === 3);
+    await simulation.until(() => relay.connections() === 2 && statuses.length === 3);
     await client.close();
     expect(statuses).toEqual(["open", "dialing", "open"]);
 });
@@ -427,7 +427,7 @@ test("skip dropped tunnels", async () => {
     });
 
     // open only the second tunnel
-    await simulation.waitUntil(() => statuses.length === 1);
+    await simulation.until(() => statuses.length === 1);
     const opened = [relay.connections(), statuses];
     await client.close();
     expect(opened).toEqual([2, ["open"]]);

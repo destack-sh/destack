@@ -25,7 +25,7 @@ function pair(delay?: number) {
     const sent: Frame[] = [];
 
     // wait on the world until a condition holds
-    const until = (condition: () => boolean): Promise<void> => simulation.waitUntil(condition);
+    const until = (condition: () => boolean): Promise<void> => simulation.until(condition);
 
     // deliver each frame to the other session
     const channel = (deliver: () => Session) => ({
