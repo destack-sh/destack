@@ -113,7 +113,7 @@ export const ObjectAppearance = {
         }
     },
 
-    /** Read an object's color: stored, its choice's, or by the first condition met. */
+    /** Read an object's color: stored or by its id, its choice's, or by the first condition met. */
     color(
         type: ObjectType,
         row: JsonObject,
@@ -131,11 +131,12 @@ export const ObjectAppearance = {
         else if ("choice" in color) {
             return ObjectAppearance.chosen(type, color.choice, row, localization)?.color;
         }
-        // show the color stored, none without one
+        // show the color stored, else the hue its id picks
         else {
             const value = row[color.field];
+            const id = schema.string().parse(row["id"]);
 
-            return value === null || value === undefined ? undefined : Hue.parse(value);
+            return value === null || value === undefined ? Hue.of(id) : Hue.parse(value);
         }
     },
 

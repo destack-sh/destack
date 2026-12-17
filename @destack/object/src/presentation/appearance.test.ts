@@ -148,6 +148,19 @@ test("read appearance and card", () => {
     });
 });
 
+test("color an object without a stored color by its id", () => {
+    // read the hue of tasks without a color, the same task twice as a client and a server read it
+    const colors = ["task-1", "task-2", "task-1"].map(
+        (id) => ObjectAppearance.of(task, { ...TASK, id, color: null }, CONTEXT, SOURCE).color,
+    );
+
+    // expect one hue per id, every time, and a stored color over it
+    expect({ colors, stored: ObjectAppearance.of(task, TASK, CONTEXT, SOURCE).color }).toEqual({
+        colors: ["blue", "purple", "blue"],
+        stored: "cyan",
+    });
+});
+
 test("color by first condition", () => {
     // define chores colored by conditions rather than a stored color
     const chore = defineObject({
