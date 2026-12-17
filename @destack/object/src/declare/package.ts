@@ -1,4 +1,4 @@
-import { type ErrorFamily, type ReasonDeclarations, ReasonDescription } from "@destack/error";
+import { ErrorFamily, type ReasonDeclarations } from "@destack/error";
 import type { Table } from "@destack/db";
 import {
     DeclarationName,
@@ -20,6 +20,12 @@ import { ResourceDeclaration } from "@destack/resource";
 import { type CamelCase, Casing } from "../object/name.ts";
 import { objectView } from "../presentation/stored.ts";
 import { property } from "../property/property.ts";
+
+/** A package's error family. */
+export type PackageErrors = Pick<
+    ErrorFamily<ReasonDeclarations>,
+    "domain" | "describe" | "description"
+>;
 
 /** A package's handler of a protocol others define, at a path below the package's path. */
 export interface MountDeclaration extends Declaration {
@@ -84,7 +90,7 @@ export interface PackageOptions {
     /** What its installations can do, each with its name and what it needs. */
     readonly capabilities?: readonly (Capability & { readonly name: string })[];
     /** The reasons the package fails with, which its manifest lists. */
-    readonly errors?: Pick<ErrorFamily<ReasonDeclarations>, "describe">;
+    readonly errors?: PackageErrors;
     /** The oldest caller release the package serves, every release when absent. */
     readonly since?: Version;
 }
@@ -115,8 +121,8 @@ export interface Package<Options extends PackageOptions = PackageOptions> extend
     >;
     /** What its installations can do, by name, its main capability among them. */
     readonly capabilities: Readonly<Record<string, Capability>>;
-    /** The reasons the package fails with, as its manifest lists them. */
-    readonly errors: readonly ReasonDescription[];
+    /** The reasons the package fails with. */
+    readonly errors: PackageErrors;
 }
 
 /** A package's declarations of one kind, keyed by their names, none when it lists none. */
@@ -257,7 +263,7 @@ function handleOf<const Options extends PackageOptions, Identity extends object>
         >(secrets, (each) => each),
         capabilities:
             reason === undefined ? declaredOf(options) : capabilitiesOf(options, objects, reason),
-        errors: options.errors?.describe() ?? [],
+        errors: options.errors ?? new ErrorFamily(owner.name, {}, "caller"),
     };
 
     // add the identity beside the lazily routed procedures, then freeze the handle

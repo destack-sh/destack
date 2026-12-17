@@ -1196,7 +1196,7 @@ export interface PackageOptions {
     /** What its installations can do, each with its name and what it needs. */
     readonly capabilities?: readonly (Capability & { readonly name: string })[];
     /** The reasons the package fails with, which its manifest lists. */
-    readonly errors?: Pick<ErrorFamily<ReasonDeclarations>, "describe">;
+    readonly errors?: PackageErrors;
     /** The oldest caller release the package serves, every release when absent. */
     readonly since?: Version;
 }

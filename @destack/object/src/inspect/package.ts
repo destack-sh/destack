@@ -85,7 +85,7 @@ export function describePackage(handle: Package & PackageIdentity): PackageDescr
         ),
         views: Object.keys(handle.views),
         capabilities: handle.capabilities,
-        errors: handle.errors,
+        errors: handle.errors.describe(),
     });
 }
 
