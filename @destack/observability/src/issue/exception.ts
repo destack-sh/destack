@@ -1,4 +1,4 @@
-import { CALL_ERROR_STATUSES } from "@destack/error";
+import { CALL_ERROR_STATUSES, REASON_ATTRIBUTE } from "@destack/error";
 import { StackFrame } from "@destack/package/stack";
 import { Digest, type DigestCrypto, present } from "@destack/schema";
 import { FRAMES_ATTRIBUTE } from "@destack/telemetry/otlp";
@@ -31,13 +31,23 @@ export type ExceptionLevel = (typeof LEVELS)[number][1];
 /** The fields of an exception. */
 type ExceptionFields = Pick<
     Exception,
-    "errorType" | "type" | "message" | "stacktrace" | "frames" | "isEscaped" | "level" | "grouping"
+    | "errorType"
+    | "reason"
+    | "type"
+    | "message"
+    | "stacktrace"
+    | "frames"
+    | "isEscaped"
+    | "level"
+    | "grouping"
 >;
 
 /** An exception record read from its OpenTelemetry attributes. */
 export class Exception {
     /** The error type: a call error code, an error's own code or its name. */
     readonly errorType: string;
+    /** The package's stable failure reason, absent for an undeclared failure. */
+    readonly reason: string | undefined;
     /** The exception's class name, absent for a captured message. */
     readonly type: string | undefined;
     /** The message. */
@@ -57,6 +67,7 @@ export class Exception {
     constructor(fields: ExceptionFields) {
         // take the fields
         this.errorType = fields.errorType;
+        this.reason = fields.reason;
         this.type = fields.type;
         this.message = fields.message;
         this.stacktrace = fields.stacktrace;
@@ -83,6 +94,7 @@ export class Exception {
 
         return new Exception({
             errorType: textOf(attributes["error.type"]) ?? type ?? UNKNOWN_ERROR_TYPE,
+            reason: textOf(attributes[REASON_ATTRIBUTE]),
             type,
             message,
             stacktrace,
@@ -120,8 +132,11 @@ export class Exception {
             .map((frame) => frame.moniker ?? `${frame.path ?? frame.file}:${frame.function ?? ""}`)
             .filter((part, index, all) => part !== all[index - 1]);
 
-        // group a failure without in-app frames by its message
-        const grouping = [this.errorType, ...(parts.length === 0 ? [this.message] : parts)];
+        // group by the failure reason when declared, else the error type, and in-app frames or message
+        const grouping = [
+            this.reason ?? this.errorType,
+            ...(parts.length === 0 ? [this.message] : parts),
+        ];
 
         // replace the grouping by the capture's, expanding its default part
         const requested = this.grouping?.flatMap((part) =>

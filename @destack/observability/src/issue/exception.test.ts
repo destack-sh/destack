@@ -19,9 +19,11 @@ const exception = (
     frames: readonly StackFrame[],
     message = "page 9",
     grouping?: readonly string[],
+    reason?: string,
 ): Exception =>
     new Exception({
         errorType: "RangeError",
+        reason,
         type: "RangeError",
         message,
         stacktrace: undefined,
@@ -61,6 +63,13 @@ test("fingerprint exceptions", async () => {
         false,
         false,
     ]);
+
+    // split issues by declared failure reason even when errorType and frames match
+    const [firstReason, secondReason] = await Promise.all([
+        exception(symbols, "page 9", undefined, "DATABASE_BROKEN").fingerprint(testHost().crypto),
+        exception(symbols, "page 9", undefined, "SYNC_BROKEN").fingerprint(testHost().crypto),
+    ]);
+    expect(firstReason === secondReason).toBe(false);
 });
 
 /** Read an exception whose capture asks for a grouping. */
