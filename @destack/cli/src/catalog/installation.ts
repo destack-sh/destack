@@ -30,8 +30,8 @@ export type PackageSpecifier =
           readonly kind: "release";
           /** The package's name, such as @ada/tasks. */
           readonly name: string;
-          /** The version or channel, latest by default. */
-          readonly release: string;
+          /** The version or channel asked for, absent for the latest. */
+          readonly release: string | null;
       }
     | {
           /** A package directory of a checkout on this computer. */
@@ -49,7 +49,7 @@ export const PackageSpecifier = {
             return { kind: "checkout", directory: text };
         }
 
-        // read a package's version or channel, latest by default, after its name's leading separator
+        // read a package's version or channel after its name's leading separator
         const separator = text.lastIndexOf(VERSION_SEPARATOR);
         const name = separator > 0 ? text.slice(0, separator) : text;
         if (!PackageName.safeParse(name).success) {
@@ -62,7 +62,7 @@ export const PackageSpecifier = {
         return {
             kind: "release",
             name,
-            release: separator > 0 ? text.slice(separator + 1) : LATEST_CHANNEL,
+            release: separator > 0 ? text.slice(separator + 1) : null,
         };
     },
 
@@ -371,10 +371,15 @@ export class InstallationTarget {
     readonly output: Readonly<Record<string, string | null>>;
     /** What the terminal output says it runs and follows. */
     readonly detail: string;
+    /** Whether the person asked for what it runs: a version, a channel or a checkout. */
+    readonly isExplicit: boolean;
 
     /** Take the package, its version and what to report. */
     constructor(
-        fields: Pick<InstallationTarget, "packageId" | "source" | "fallback" | "output" | "detail">,
+        fields: Pick<
+            InstallationTarget,
+            "packageId" | "source" | "fallback" | "output" | "detail" | "isExplicit"
+        >,
     ) {
         // set the package, its version and what to report
         this.packageId = fields.packageId;
@@ -382,6 +387,7 @@ export class InstallationTarget {
         this.fallback = fields.fallback;
         this.output = fields.output;
         this.detail = fields.detail;
+        this.isExplicit = fields.isExplicit;
     }
 
     /** Resolve a package's release or channel: a version pins its release, a channel follows it. */
@@ -389,8 +395,9 @@ export class InstallationTarget {
         specifier: Extract<PackageSpecifier, { readonly kind: "release" }>,
         context: CommandContext,
     ): Promise<InstallationTarget> {
-        // take the package's name and the version or channel asked for
-        const { name: packageName, release: asked } = specifier;
+        // take the package's name and the version or channel asked for, else the latest
+        const { name: packageName } = specifier;
+        const asked = specifier.release ?? LATEST_CHANNEL;
         const source = ReleaseSource.of(asked);
 
         // find the package's release asked, naming the package the person asked for
@@ -426,10 +433,11 @@ export class InstallationTarget {
                 follows: followed,
             },
             detail: `${packageName} ${released} · ${updates}`,
+            isExplicit: specifier.release !== null,
         });
     }
 
-    /** Create the package's installation in a space, or change its installed one's version. */
+    /** Create the package's installation in a space, or change its installed one as asked. */
     async install(
         space: Identifier<"space">,
         asked: string | undefined,
@@ -492,13 +500,20 @@ export class InstallationTarget {
                 `installation '${installed.name}' already exists: it is the package's one installation in the space, so leave --name out`,
             );
         }
-        // change the version it runs
+        // refuse a reinstall that asks for nothing
+        else if (!this.isExplicit && parent.kind === "default" && trust === undefined) {
+            throw CliError.of(
+                "INSTALLATION_NAME_EXISTS",
+                `installation '${installed.name}' already exists: give a version or channel, such as @latest, to change what it runs`,
+            );
+        }
+        // change its source, placement and trust as asked
         else {
             await stacks.installation.update({
                 scope: space,
                 id: installed.id,
                 revision: installed.revision,
-                source,
+                ...(this.isExplicit ? { source } : {}),
                 ...placed,
                 kind: "manual",
                 ...(trust === undefined ? {} : { trust }),

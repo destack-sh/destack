@@ -1,6 +1,7 @@
 import { GitAuthor } from "@destack/git";
 import { resolve } from "node:path";
 import { MachineHome } from "@destack/machine/process";
+import { LATEST_CHANNEL } from "@destack/object";
 import { PackageName } from "@destack/package";
 import { present } from "@destack/schema";
 import { CommandOption, type CommandBody } from "../command/command.ts";
@@ -66,7 +67,7 @@ export const newCommand: CommandBody = {
                 kind: "template",
                 remote,
                 template: found.id,
-                release: template.release,
+                release: template.release ?? LATEST_CHANNEL,
                 name,
                 lease,
                 author: GitAuthor.of(await session.personal(session.credential.userId)),

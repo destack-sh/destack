@@ -183,6 +183,7 @@ export class LocalCheckout {
             fallback: PackageName.split(name).local,
             output: { package: name, repository: this.name, commit, directory: this.path },
             detail: `${name} from checkout '${this.path}' · updates on each push`,
+            isExplicit: true,
         });
     }
 

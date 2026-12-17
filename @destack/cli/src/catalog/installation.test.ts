@@ -8,7 +8,7 @@ test("parse package and checkout arguments", async () => {
         checkout: PackageSpecifier.read("./notes"),
         branched: await refusal(() => PackageSpecifier.read("@ada/notes#main")),
     }).toEqual({
-        latest: { kind: "release", name: "@ada/notes", release: "latest" },
+        latest: { kind: "release", name: "@ada/notes", release: null },
         pinned: { kind: "release", name: "@ada/notes", release: "2026.11.0" },
         checkout: { kind: "checkout", directory: "./notes" },
         branched: [

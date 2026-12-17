@@ -75,8 +75,9 @@ test("install, reinstall and place an app", async () => {
     const revisions = Revisions.parse(JSON.parse(history.output));
     const notebook = schema.looseObject({ id: schema.string() }).parse(JSON.parse(created.output));
 
-    // install again under no name and under another
-    const again = await run(["install", "@example/notebooks", "--json"]);
+    // install again asking for nothing, for the latest, and under another name
+    const again = await run(["install", "@example/notebooks"]);
+    const latest = await run(["install", "@example/notebooks@latest", "--json"]);
     const renamed = await run(["install", "@example/notebooks", "--name", "journal"]);
 
     // place the installation each way, refusing a missing parent and both options at once
@@ -107,7 +108,8 @@ test("install, reinstall and place an app", async () => {
     // install once the home serves the revision, show no notebooks then the created one, and log its call and its history
     expect({
         installing: [installing.code, installing.error],
-        again: [again.code, identify(again)],
+        again: [again.code, again.error],
+        latest: [latest.code, identify(latest)],
         renamed: [renamed.code, renamed.error],
         placements: { kept, top, below },
         missing: [missing.code, missing.error],
@@ -133,8 +135,13 @@ test("install, reinstall and place an app", async () => {
         })),
     }).toEqual({
         installing: [0, ""],
-        // answer a plain reinstall with the same installation, and refuse it under another name
-        again: [0, identify(installing)],
+        // refuse a reinstall that asks for nothing, answer @latest with the same installation
+        again: [
+            1,
+            "error  installation 'notebooks' already exists: give a version or channel, such as @latest, to change what it runs\n",
+        ],
+        latest: [0, identify(installing)],
+        // refuse it under another name
         renamed: [
             1,
             "error  installation 'notebooks' already exists: it is the package's one installation in the space, so leave --name out\n",

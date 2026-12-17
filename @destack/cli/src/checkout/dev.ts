@@ -123,6 +123,7 @@ export const devCommand: CommandBody = {
                 fallback: PackageName.split(checkout.package.name).local,
                 output: { package: checkout.package.name, directory: checkout.path },
                 detail: `${checkout.package.name} from checkout '${checkout.path}'`,
+                isExplicit: true,
             }).install(spaceId, undefined, { kind: "none" }, "trusted", context));
 
         // print the installation's address
