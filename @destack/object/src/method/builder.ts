@@ -960,11 +960,13 @@ export class MethodBuilder<
             },
             handler: (context) => context.deleteObject(),
             inverse: (step) => {
-                // restore from the trash
+                // restore from the trash, or create a removed row again from its key
                 const call =
-                    step.object.lifecycle.trashable === undefined
-                        ? undefined
-                        : Step.call(step, "restore", Step.target(step));
+                    step.object.lifecycle.trashable !== undefined
+                        ? Step.call(step, "restore", Step.target(step))
+                        : step.object.isRestorable(step.name)
+                          ? Step.call(step, "create", Step.keyed(step))
+                          : undefined;
 
                 return call === undefined ? undefined : [call];
             },

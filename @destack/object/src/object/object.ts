@@ -3021,10 +3021,17 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         };
     }
 
-    /** Read the kind of a method's messages, a deletion with a trash as moving to it. */
+    /** Read the kind of a method's messages, a deletion by where its row goes. */
     messageKind(this: ObjectType, name: string): MessageKind {
+        // read a deletion as a move to the trash, or as a removal its key undoes
         const { kind } = this.method(name);
-        const read = kind === "delete" && this.lifecycle.trashable !== undefined ? "trash" : kind;
+        const isDeletion = kind === "delete";
+        const read: MessageKind =
+            isDeletion && this.lifecycle.trashable !== undefined
+                ? "trash"
+                : isDeletion && this.isRestorable(name)
+                  ? "remove"
+                  : kind;
 
         return KIND_ALIASES[read] ?? read;
     }
@@ -3184,12 +3191,28 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
 
     /** Report whether a method removes its target for good, which people confirm first. */
     isDestructive(method: string): boolean {
+        // count a purge and a delete as final, but not a move to the trash or out of a set
         const { kind } = this.method(method);
+        const read = this.messageKind(method);
 
-        // count a delete as final unless the type has a trash: a controller's deletion removes for good
-        const isTrashable = this.lifecycle.trashable !== undefined;
+        return (
+            kind === "purge" || (DELETING_KINDS.has(kind) && read !== "trash" && read !== "remove")
+        );
+    }
 
-        return kind === "purge" || (DELETING_KINDS.has(kind) && !isTrashable);
+    /** Report whether creating from a deletion's key restores its row, with every field keyed. */
+    isRestorable(method: string): boolean {
+        // read the deletion's key, which a deletion by identifier lacks
+        const { kind, key } = this.method(method);
+        if (kind !== "delete" || key === undefined) {
+            return false;
+        }
+
+        // require the parent of a nested type and every declared field in the key
+        const keyed = new Set<string>(key);
+        const isParented = this.parent === undefined || keyed.has("parent");
+
+        return isParented && Object.keys(this.declared.fields).every((field) => keyed.has(field));
     }
 
     /** Report whether a method runs on an object as it is at a time, by its phase. */

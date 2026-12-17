@@ -6,6 +6,9 @@ import { field } from "../field/index.ts";
 import { defineObject, device, type ObjectType } from "../object/index.ts";
 import { archivable, trashable } from "../trait/index.ts";
 import type { MethodMessage } from "./message.ts";
+import { tagging } from "../tag/index.ts";
+import { link } from "../link/index.ts";
+import { term } from "../dictionary/index.ts";
 
 /** The cards of a device, which archive, delete to a trash, and verify. */
 const card = defineObject(
@@ -114,4 +117,46 @@ test("read a method's message kind, a deletion with a trash as moving to it", ()
     expect(
         ["archive", "delete", "remove", "add", "verify"].map((name) => card.messageKind(name)),
     ).toEqual(["archive", "trash", "trash", "create", "custom"]);
+});
+
+test("read a keyed deletion as a removal", () => {
+    // read the tag, link and term deletions of the built-in types
+    const deletions = [
+        [tagging, "untag"],
+        [link, "unlink"],
+        [term, "remove"],
+    ] as const;
+
+    // expect removals for the join rows, and a confirmed delete for the term
+    expect(
+        deletions.map(([type, method]) => [
+            type.name,
+            type.messageKind(method),
+            type.isDestructive(method),
+        ]),
+    ).toEqual([
+        ["tagging", "remove", false],
+        ["link", "remove", false],
+        ["term", "delete", true],
+    ]);
+});
+
+test("undo removing a tag by creating it again from its key", () => {
+    // take back an untag of a tag from a task
+    const parent = {
+        packageId: schema
+            .identifier("package")
+            .parse("package-01996ab0-0000-7000-8000-000000000009"),
+        type: "task",
+        id: "task-01996ab0-0000-7000-8000-000000000002",
+    };
+    const tag = { id: "tag-01996ab0-0000-7000-8000-000000000003" };
+    const inverse = tagging.method("untag").inverse?.({
+        object: tagging,
+        name: "untag",
+        input: { parent, tag },
+    });
+
+    // expect the same parent and tag created again
+    expect(inverse).toEqual([tagging.call("create", { parent, tag })]);
 });

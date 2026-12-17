@@ -1,4 +1,4 @@
-import { type JsonObject, JsonValue } from "@destack/schema";
+import { type JsonObject, JsonValue, present } from "@destack/schema";
 import type * as sync from "@destack/sync";
 import type { ObjectType } from "../object/object.ts";
 import { StateMachine } from "../field/field.ts";
@@ -54,6 +54,17 @@ export const Step = {
     /** Record a call to a named method of the step's object. */
     record(step: Step, name: string, input: JsonObject): sync.Call {
         return step.object.call(name, input);
+    },
+
+    /** Read the fields of the key the step's method found its object by, from its input. */
+    keyed(step: Step): JsonObject {
+        const key = present(step.object.method(step.name).key, `the key of '${step.name}'`);
+        const fields = key.map((field): [string, JsonValue] => [
+            field,
+            present(step.input[field], field),
+        ]);
+
+        return Object.fromEntries(fields);
     },
 
     /** Build the input identifying the step's object: the object it created, else its target. */
