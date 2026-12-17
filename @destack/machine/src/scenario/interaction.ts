@@ -176,5 +176,6 @@ export const machineInteraction = Interaction.union("machine", [
         step: schema.union([MachineCall, MachineAction]),
         observation: MachineObservation,
         globals: schema.object({}),
+        runtime: "any",
     }),
 ]);
