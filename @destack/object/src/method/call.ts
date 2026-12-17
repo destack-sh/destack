@@ -1141,7 +1141,7 @@ export class MethodCall<
 
         // require the grant to allow the written row
         if (location.kind === "store" && !location.isPredicted) {
-            const written = Row.parse({ ...this.target, ...revised });
+            const written: Row = { ...this.target, ...revised };
             await location.authorization.requireWrittenWithinGrant(
                 this.permission(),
                 this.object,
@@ -1254,7 +1254,7 @@ export class MethodCall<
         await this.write({
             table,
             before: current,
-            after: Row.parse({ ...current, ...stamped }),
+            after: { ...current, ...stamped },
         });
 
         // read the constrained row directly from the transaction's latest write
