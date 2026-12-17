@@ -12,9 +12,13 @@ export class Place {
         this.#values = values;
     }
 
-    /** Create a place with a current object, whatever its type. */
-    static current(reference: ObjectReference): Place {
-        return new Place(new Map([[ObjectInput.keyOf("current", reference), reference]]));
+    /** Create a place with current objects, whatever their types. */
+    static current(...references: readonly ObjectReference[]): Place {
+        const values = references.map(
+            (reference) => [ObjectInput.keyOf("current", reference), reference] as const,
+        );
+
+        return new Place(new Map(values));
     }
 
     /** Create a place with selected objects, each with those of its type. */
