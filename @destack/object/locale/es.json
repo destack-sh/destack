@@ -464,12 +464,6 @@
             "locations": ["src/layout/layout.ts"],
             "translation": "Cronograma"
         },
-        "1y2r0x4infzol": {
-            "source": "Remove term",
-            "context": "action",
-            "locations": ["src/dictionary/term.ts"],
-            "translation": "Quitar término"
-        },
         "1z7f3e2f1h5un": {
             "source": "{$objects} created",
             "locations": ["src/method/message.ts"],
@@ -859,6 +853,12 @@
             "context": "label",
             "locations": ["src/link/link.ts"],
             "translation": "tipo"
+        },
+        "2x5puzs8bwkf8": {
+            "source": "Delete term",
+            "context": "action",
+            "locations": ["src/dictionary/term.ts"],
+            "translation": "Eliminar término"
         },
         "2xnst6zffxit": {
             "source": "Remove tag",
