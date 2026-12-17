@@ -2781,9 +2781,11 @@ export class ControlLoop {
         failures.set(key, { count: failed, failure, isReported: isRepeated || isReported });
     }
 
-    /** Capture a failed reconciliation with its controller and key, as escaping the loop. */
+    /** Capture a failed reconciliation as an error with its controller and key. */
     #capture(controller: Job, key: string, error: unknown): void {
+        // report a transient failure as an error too, as the loop reports it only once it lasted
         this.#instruments.captureException(error, {
+            level: "error",
             isEscaped: true,
             tags: { controller: controller.name },
             attributes: { "destack.key": key },
