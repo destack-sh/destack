@@ -27,6 +27,24 @@ function installed(name: string, kind: "manual" | "automatic") {
     return { id, name, packageId: version(name).id, kind };
 }
 
+/** Refuse notes at generation 1 under one deploy or serve decision, as its reason and its wait. */
+function refuse(
+    condition: "deploy" | "serve",
+    status: "true" | "false" | "unknown",
+    reason: string,
+    state: "enabled" | "suspended" = "enabled",
+): [string, number | null] {
+    const decided = { status, reason, message: reason, observedGeneration: 1, changedAt: 0 };
+    const failure = Installation.unavailable({
+        name: "notes",
+        status: state,
+        generation: 1,
+        conditions: { [condition]: decided },
+    });
+
+    return [failure.reason, failure.retryAfter ?? null];
+}
+
 test("keep required installations", () => {
     // tasks, a root, requires contacts, which requires vault; an old unreached search stays from before
     const tasks = installed("tasks", "manual");
@@ -70,4 +88,27 @@ test("drop unrooted cycles", () => {
 
     // drop both non-roots, as a cycle among them is no root
     expect(unrequired.map((each) => each.name)).toEqual(["left", "right"]);
+});
+
+test("refuse an installation by its cause", () => {
+    // expect a retry only while it installs or its server restarts
+    expect({
+        suspended: refuse("deploy", "true", "Synced", "suspended"),
+        restarting: refuse("serve", "false", "ServerFailed"),
+        failed: refuse("deploy", "false", "BuildFailed"),
+        approval: refuse("deploy", "unknown", "AwaitingApproval"),
+        channel: refuse("deploy", "unknown", "WaitingForChannel"),
+        release: refuse("deploy", "unknown", "WaitingForRelease"),
+        settings: refuse("deploy", "unknown", "WaitingForSettings"),
+        building: refuse("deploy", "unknown", "WaitingForBuild"),
+    }).toEqual({
+        suspended: ["INSTALLATION_BLOCKED", null],
+        restarting: ["SERVING_UNAVAILABLE", 1000],
+        failed: ["INSTALLATION_BLOCKED", null],
+        approval: ["PLAN_BLOCKED", null],
+        channel: ["RELEASE_UNAVAILABLE", null],
+        release: ["RELEASE_UNAVAILABLE", null],
+        settings: ["SETTINGS_BLOCKED", null],
+        building: ["INSTALLATION_UNAVAILABLE", 1000],
+    });
 });

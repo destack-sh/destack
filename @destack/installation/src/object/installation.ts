@@ -188,12 +188,13 @@ export const WaitingReason = schema.enum([
 /** Why an installation is not ready yet. */
 export type WaitingReason = schema.Infer<typeof WaitingReason>;
 
-/** The deploy waits only a person ends, by publishing a release or setting a setting. */
-const PERSON_WAITS: ReadonlySet<WaitingReason> = new Set<WaitingReason>([
-    "WaitingForChannel",
-    "WaitingForRelease",
-    "WaitingForSettings",
-]);
+/** The deploy waits only a person ends, each with the refusal that tells the person. */
+const PERSON_WAITS: ReadonlyMap<WaitingReason, "RELEASE_UNAVAILABLE" | "SETTINGS_BLOCKED"> =
+    new Map([
+        ["WaitingForChannel", "RELEASE_UNAVAILABLE"],
+        ["WaitingForRelease", "RELEASE_UNAVAILABLE"],
+        ["WaitingForSettings", "SETTINGS_BLOCKED"],
+    ]);
 
 /** What a machine deploys installations on. */
 export const InstallationMachine = schema.object({
@@ -1069,7 +1070,7 @@ export const Installation = {
         const cause = installation.cause(installed);
         const condition = cause?.condition ?? null;
         const waiting = WaitingReason.safeParse(condition?.reason);
-        const isPersonWait = waiting.success && PERSON_WAITS.has(waiting.data);
+        const personWait = waiting.success ? PERSON_WAITS.get(waiting.data) : undefined;
 
         // refuse a suspended installation at once: it serves again only when enabled
         if (installed.status === "suspended") {
@@ -1106,9 +1107,9 @@ export const Installation = {
             );
         }
         // refuse at once an installation that waits on a person
-        else if (isPersonWait) {
+        else if (personWait !== undefined) {
             return InstallationError.of(
-                "INSTALLATION_UNAVAILABLE",
+                personWait,
                 `installation '${installed.name}' is unavailable: ${present(condition, "a waiting condition").message}`,
             );
         }

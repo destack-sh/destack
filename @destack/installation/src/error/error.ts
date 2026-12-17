@@ -1,4 +1,5 @@
 import { defineErrorFamily, type ReasonOf } from "@destack/error";
+import { t } from "@destack/locale";
 import { ScopeMove } from "@destack/object";
 
 /** The installation package's failures, each reason with the call error code it answers. */
@@ -68,9 +69,9 @@ export const InstallationError = defineErrorFamily({
         HOME_BLOCKED: {},
         HOOK_BLOCKED: {},
         HOSTNAME_BLOCKED: {},
-        INSTALLATION_BLOCKED: {},
+        INSTALLATION_BLOCKED: { description: t`This app cannot run. Check it in Apps.` },
         OUTPUT_ENTRY_BLOCKED: {},
-        PLAN_BLOCKED: {},
+        PLAN_BLOCKED: { description: t`This waits for its changes to be approved.` },
         PROVIDER_BLOCKED: {},
         REDIRECT_BLOCKED: {},
         RELEASE_BLOCKED: {},
@@ -82,6 +83,7 @@ export const InstallationError = defineErrorFamily({
         RESTORE_BLOCKED: {},
         ROLLBACK_BLOCKED: {},
         SERVING_BLOCKED: {},
+        SETTINGS_BLOCKED: { description: t`This app needs its settings before it opens.` },
         TARGET_BLOCKED: {},
         TRANSFER_BLOCKED: {},
 
@@ -103,10 +105,13 @@ export const InstallationError = defineErrorFamily({
         BUILD_UNAVAILABLE: {},
         CAPTURE_UNAVAILABLE: {},
         FOLLOW_UNAVAILABLE: {},
-        INSTALLATION_UNAVAILABLE: {},
+        INSTALLATION_UNAVAILABLE: { description: t`This app opens in a moment.` },
         INSTANCE_UNAVAILABLE: {},
+        RELEASE_UNAVAILABLE: { description: t`This app has no release to install yet.` },
         RESOURCE_UNAVAILABLE: {},
-        SERVING_UNAVAILABLE: {},
+        SERVING_UNAVAILABLE: {
+            description: t`This app did not start. It tries again in a moment.`,
+        },
     },
 });
 
