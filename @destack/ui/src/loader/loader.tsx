@@ -1,10 +1,7 @@
 import * as style from "@destack/style";
-import { motion, space } from "@destack/theme/tokens.stylex";
+import { delay, motion, space } from "@destack/theme/tokens.stylex";
 import type { JSX } from "@destack/view";
 import { Spinner } from "../spinner/index.ts";
-
-/** The wait before the loading indicator shows: a response within 100 ms reads as instant. */
-const LOADING_DELAY = "100ms";
 
 /** The loading indicator as it appears, from nothing. */
 const appear = style.keyframes({
@@ -22,7 +19,7 @@ const styles = style.create({
         animationName: appear,
         animationDuration: motion.durationShort,
         animationTimingFunction: motion.easingStandard,
-        animationDelay: LOADING_DELAY,
+        animationDelay: delay.loading,
         animationFillMode: "forwards",
     },
 });
