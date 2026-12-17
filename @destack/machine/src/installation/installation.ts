@@ -453,19 +453,18 @@ async function open(
     target: Installation,
     options: Pick<InstallationOptions, "accounts" | "space" | "known">,
 ): Promise<ResultOf<typeof installation, "open">> {
-    // require the revision the installation applies, whose build serves its views
+    // refuse an installation without a revision yet
     const { path } = context.input;
     const running = Installation.revision(target);
-    const revision =
-        running === null
-            ? undefined
-            : await context.read(installationRevision).findFirst({ where: { id: running.id } });
-    if (revision === undefined) {
-        throw InstallationError.of(
-            "VIEW_NOT_FOUND",
-            `view at '${path}' of '${target.name}' not found`,
-        );
+    if (running === null) {
+        throw Installation.unavailable(target);
     }
+
+    // read the revision it applies, whose build serves its views
+    const revision = present(
+        await context.read(installationRevision).findFirst({ where: { id: running.id } }),
+        `the revision '${running.id}' of '${target.name}'`,
+    );
 
     // read the revision's build and the view it mounts
     const built = await Build.require(context, Installation.space(target), revision.build.id);

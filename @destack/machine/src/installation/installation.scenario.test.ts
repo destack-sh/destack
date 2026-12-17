@@ -4,6 +4,7 @@ import {
     installationRevision,
     SERVE_CONDITION,
 } from "@destack/installation/object";
+import { LASTING_FAILURE_MILLISECONDS } from "@destack/environment";
 import { Plan } from "@destack/resource";
 import { RequestId, Scope, Subject } from "@destack/sync";
 import { testBuild, testIdentity } from "@destack/object/test";
@@ -221,6 +222,65 @@ test("uninstall an installation waiting for its channel", async () => {
 
     // remove it, though its source never resolved
     expect([causeOf(installation, waiting).reason, left]).toEqual(["WaitingForChannel", []]);
+});
+
+test("refuse to open an installation waiting for a release", async () => {
+    // install notes following beta, which has no release
+    const fixture = await TestSpace.open();
+    await fixture.serve();
+    const installer = fixture.as(fixture.owner.subject).client(installationPackage);
+    const created = await installer.installation.create({
+        scope: ids.space,
+        packageId: ids.package,
+        name: "notes",
+        source: { kind: "channel", channel: "beta" },
+        trust: "untrusted",
+    });
+    await fixture.simulation.idle();
+
+    // open its main view
+    const opened = installer.installation.open({
+        scope: ids.space,
+        id: created.id,
+        path: "/",
+        requested: [],
+    });
+
+    // expect a refusal at once with its cause
+    await expect(opened).rejects.toMatchObject({
+        reason: "RELEASE_UNAVAILABLE",
+        message: "installation 'notes' is unavailable: waiting for a release on channel 'beta'",
+        retryAfter: undefined,
+    });
+});
+
+test("wait out an install before opening an installation", async () => {
+    // publish notes, then install it and open its main view before it deploys
+    const fixture = await TestSpace.open();
+    await fixture.serve();
+    await fixture.publish(await fixtureBuild(ids.package, "2026.12.1", fixture.environment.crypto));
+    const installer = fixture.as(fixture.owner.subject).client(installationPackage);
+    const created = await installer.installation.create({
+        scope: ids.space,
+        packageId: ids.package,
+        name: "notes",
+        source: { kind: "channel", channel: "latest" },
+        trust: "untrusted",
+    });
+    const opening = installer.installation
+        .open({ scope: ids.space, id: created.id, path: "/", requested: [] })
+        .then(
+            () => undefined,
+            (error: unknown) => schema.looseObject({ reason: schema.string() }).parse(error).reason,
+        );
+
+    // let it deploy, then wait the asked second
+    await fixture.simulation.idle();
+    await fixture.simulation.jump(fixture.simulation.clock.now() + 1000);
+    const settled = await opening;
+
+    // expect the open to read the deployed build, which has no main view
+    expect(settled).toBe("VIEW_NOT_FOUND");
 });
 
 test("deploy each release its channel moves to", async () => {
