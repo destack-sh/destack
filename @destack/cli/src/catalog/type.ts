@@ -1166,15 +1166,18 @@ async function renderResult(
     addressed: string | undefined,
     acting: ActionContext,
 ): Promise<string> {
-    // word a transition by the state it moves to, and any other method by its kind
-    const to = noun.type.transition(method)?.to;
-    const word =
-        to === undefined ? RESULT_WORDS[noun.type.method(method).kind] : `Moved to ${plain(to)}`;
-
     // show what a method returned as it is, unless it answers its object
     const row = schema.jsonObject().safeParse(result);
+    const word = RESULT_WORDS[noun.type.method(method).kind];
+    const to = noun.type.transition(method)?.to;
     if (noun.type.method(method).result !== "object" || !row.success) {
         return JSON.stringify(result);
+    }
+    // say the state a transition moved the object to
+    else if (to !== undefined) {
+        const frame = new Frame(context.terminal, acting, new Map());
+
+        return frame.moved(plain(to), noun.name, noun.type, row.data, addressed);
     }
     // show the object a method without a word answers
     else if (word === undefined) {
