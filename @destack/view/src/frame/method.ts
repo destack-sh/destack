@@ -1,7 +1,7 @@
 import { Failure } from "@destack/error";
 import { IconName } from "@destack/icon";
 import { Shortcut } from "@destack/locale";
-import { ChosenIcon, Icon, Keybinding, ObjectSync } from "@destack/object";
+import { Glyph, Icon, Keybinding, ObjectSync } from "@destack/object";
 import { ObjectReference, Refusal } from "@destack/sync";
 import { DeclarationReference } from "@destack/package/declare";
 import { Format, schema } from "@destack/schema";
@@ -119,7 +119,7 @@ export const FrameApp = schema.object({
     /** The title, in the person's language. */
     title: schema.string().min(1),
     /** The icon: an emoji, a named icon, or the address of an image. */
-    icon: schema.union([ChosenIcon, schema.object({ source: schema.string().min(1) })]),
+    icon: schema.union([Glyph, schema.object({ source: schema.string().min(1) })]),
 });
 /** The app a frame shows. */
 export type FrameApp = schema.Infer<typeof FrameApp>;
