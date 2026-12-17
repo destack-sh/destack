@@ -68,7 +68,7 @@ export const searchCommand: CommandBody = {
         const types =
             typeNames === undefined
                 ? undefined
-                : (await connection.types())
+                : (await connection.types(location.placement.space))
                       .filter((entry) => typeNames.has(entry.name))
                       .map((entry) => ({ packageId: entry.package.id, type: entry.name }));
 

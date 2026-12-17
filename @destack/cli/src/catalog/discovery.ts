@@ -14,11 +14,15 @@ import {
     ObjectTypeEntry,
     StoreDescription,
     ObjectDescription,
-    type ObjectRemote,
 } from "@destack/object";
 import { graph } from "@destack/package";
 import registryPackage from "@destack/registry/package";
-import { DiscoveryStore, ObjectStoreDescription, ObjectConnection } from "@destack/object/client";
+import {
+    DiscoveryStore,
+    ObjectStoreDescription,
+    type ObjectStoreReader,
+    ObjectConnection,
+} from "@destack/object/client";
 import { type Environment, FileSystemError, TaskGroup } from "@destack/environment";
 import { Digest, nth, present, schema, Uuid } from "@destack/schema";
 import { type ObjectTypeReference, Scope, type Subject } from "@destack/sync";
@@ -760,7 +764,7 @@ class DiscoveryCache {
     store(
         described: Pick<StoreDescription, "digest">,
         connect: () => Promise<ObjectConnection>,
-    ): Pick<ObjectRemote, "declarations" | "types"> {
+    ): ObjectStoreReader {
         // connect once, on the first miss
         let connected: Promise<ObjectConnection> | undefined;
         const remote = () => (connected ??= connect());
@@ -772,16 +776,26 @@ class DiscoveryCache {
                 const digest = await Digest.json(types ?? null, this.#environment.crypto);
                 const file = `${described.digest}.${digest}.json`;
 
-                return await this.#read(file, schema.array(ObjectDescription), async () =>
-                    (await remote()).types(types, signal),
-                );
+                return await this.#read(file, schema.array(ObjectDescription), async () => {
+                    // read them at the described store, like its description
+                    const store = (await remote()).store;
+                    const options = signal === undefined ? {} : { signal };
+                    const input = types === undefined ? {} : { types: [...types] };
+                    const { objects } = await store.types(input, options);
+
+                    return objects.map((object) => ObjectDescription.parse(object));
+                });
             },
             declarations: async (build, kind, signal) => {
                 const file = `${build}.${kind.kindPackageId}.${kind.kind}.json`;
 
-                return await this.#read(file, schema.array(graph.Declaration), async () =>
-                    (await remote()).declarations(build, kind, signal),
-                );
+                return await this.#read(file, schema.array(graph.Declaration), async () => {
+                    // read them at the described store, like its description
+                    const store = (await remote()).store;
+                    const options = signal === undefined ? {} : { signal };
+
+                    return (await store.declarations({ build, ...kind }, options)).declarations;
+                });
             },
         };
     }
