@@ -100,7 +100,7 @@ const FrameContext = createContext<View | undefined>(undefined);
 export interface FrameRootProperties {
     /** The view whose routes and panels the frame shows. */
     readonly view: View;
-    /** The app's own dialogs, beside the routes and panels. */
+    /** The app's own dialogs, beside the routes, which a panel leaves to the shell. */
     readonly children?: JSX.Element;
 }
 
@@ -180,10 +180,10 @@ export function FrameRoot(properties: FrameRootProperties): JSX.Element {
                                 <FrameWindow view={properties.view} />
                             </Match>
                         </Switch>
-                        {properties.children}
 
-                        {/* Dialogs of actions, which a panel leaves to the shell */}
+                        {/* The app's dialogs and those of actions, which a panel leaves to the shell */}
                         <Show when={panel === null}>
+                            {properties.children}
                             <ActionDialog />
                         </Show>
                         <ActionMenu />
