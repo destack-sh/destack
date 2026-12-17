@@ -359,8 +359,8 @@ export class TerminalJob {
 
     /** Run the world until its output passes a check or it ended, refusing a late one. */
     async waitOutput(isDone: (output: string) => boolean): Promise<void> {
-        const deadline = this.#simulation.clock.now() + PRINT_MILLISECONDS;
-        await this.#simulation.waitUntil(() => this.#isEnded || isDone(this.output()), deadline);
+        const isMet = () => this.#isEnded || isDone(this.output());
+        await this.#simulation.waitUntil(isMet, PRINT_MILLISECONDS);
     }
 
     /** Interrupt it, as Ctrl-C sends SIGINT to the terminal's foreground job. */

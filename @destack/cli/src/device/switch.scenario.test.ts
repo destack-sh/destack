@@ -211,10 +211,7 @@ test("delete a space", async () => {
     // delete it, which opens the browser for a second factor, and approve that at the universe
     const unconfirmed = await terminal.printed(["space", desk, "delete", "--json"]);
     const deleting = terminal.start(["space", desk, "delete", "--yes", "--json"]);
-    await world.simulation.waitUntil(
-        () => terminal.opened().length > 0,
-        world.simulation.clock.now() + 60_000,
-    );
+    await world.simulation.waitUntil(() => terminal.opened().length > 0, 60_000);
     const [page] = terminal.opened();
     const back = await world.universe.approve(page ?? "", world.owner);
     // return the browser to the device's redirect, whose answer the simulated network may drop as it closes
