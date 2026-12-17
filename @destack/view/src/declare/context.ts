@@ -61,7 +61,7 @@ const viewContext = schema.object({
     build: Digest,
     /** The route path the page serves below, empty at its installation's own origin. */
     base: schema.string().regex(/^(?:\/[^\s?#/]+)*$/u),
-    /** The path the view's screens sit below: the base, then the view's path for a named view. */
+    /** The path the view's routes sit below: the base, then the view's path for a named view. */
     root: schema.string().regex(/^(?:\/[^\s?#/]+)*$/u),
     /** The person using the view, or an anonymous visitor. */
     user: Subject,

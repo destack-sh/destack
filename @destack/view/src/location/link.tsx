@@ -1,7 +1,7 @@
 import { present, type schema } from "@destack/schema";
 import type { ObjectReference } from "@destack/sync";
 import { ObjectPath } from "../declare/address.ts";
-import type { ScreenParameters, View } from "../declare/view.ts";
+import type { RouteParameters, View } from "../declare/view.ts";
 import { FramePlacement } from "../frame/method.ts";
 import { useShell } from "../frame/shell.tsx";
 import { useMount } from "../page/context.ts";
@@ -19,10 +19,10 @@ export interface LinkAttributes {
 /** Link anchors to locations of a view and to objects, and open objects without an anchor. */
 export interface ViewLink<State extends schema.Object> {
     /** Link an anchor to a location of the view or to an object. */
-    <Declared extends ScreenParameters>(
+    <Declared extends RouteParameters>(
         to: ViewDestination<State, Declared> | ObjectReference,
     ): LinkAttributes;
-    /** Open an object: on the view's screen showing it here, else through the shell. */
+    /** Open an object: on the view's route showing it here, else through the shell. */
     readonly open: (object: ObjectReference, placement: FramePlacement) => void;
 }
 
@@ -34,7 +34,7 @@ export function useLink<State extends schema.Object>(view: View<State>): ViewLin
     const shell = useShell();
 
     // link a location of the view, moved within the page
-    const screenLink = <Declared extends ScreenParameters>(
+    const routeLink = <Declared extends RouteParameters>(
         to: ViewDestination<State, Declared>,
     ): LinkAttributes => ({
         href: navigate.href(to),
@@ -59,10 +59,10 @@ export function useLink<State extends schema.Object>(view: View<State>): ViewLin
         return host;
     };
 
-    // open an object on the view's screen here, else in Home through the shell
+    // open an object on the view's route here, else in Home through the shell
     const open = (object: ObjectReference, placement: FramePlacement): void => {
         const destination = view.destination(object);
-        // move the view's own screen here
+        // move the view's own route here
         if (destination !== undefined && placement === "here") {
             navigate(destination, { history: "push" });
         }
@@ -72,15 +72,15 @@ export function useLink<State extends schema.Object>(view: View<State>): ViewLin
         }
     };
 
-    // link an object to the view's screen showing it, else to Home, which the shell opens it in
+    // link an object to the view's route showing it, else to Home, which the shell opens it in
     const objectLink = (object: ObjectReference): LinkAttributes => {
-        // link the view's own screen
+        // link the view's own route
         const destination = view.destination(object);
         if (destination !== undefined) {
-            return screenLink(destination);
+            return routeLink(destination);
         }
 
-        // link Home's screen of the object at the host, opened by the shell where the click asks
+        // link Home's route of the object at the host, opened by the shell where the click asks
         return {
             href: new URL(ObjectPath.of(object), hostOf(object).origin).href,
             onClick: (event: MouseEvent) => {
@@ -93,9 +93,9 @@ export function useLink<State extends schema.Object>(view: View<State>): ViewLin
     };
 
     // link either, and open objects
-    const link = <Declared extends ScreenParameters>(
+    const link = <Declared extends RouteParameters>(
         to: ViewDestination<State, Declared> | ObjectReference,
-    ) => ("packageId" in to ? objectLink(to) : screenLink(to));
+    ) => ("packageId" in to ? objectLink(to) : routeLink(to));
 
     return Object.assign(link, { open });
 }

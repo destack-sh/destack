@@ -184,7 +184,7 @@ export const viewExtension: BuildExtension = {
                 ),
                 stylesheets: pageStylesheets(compilation, bundle, view),
                 sandbox,
-                screens: view.screens,
+                routes: view.routes,
                 panels: view.panels,
                 opens: view.opens,
                 categories: view.categories,
@@ -203,7 +203,7 @@ export const viewExtension: BuildExtension = {
             };
         }
 
-        // refuse a second main view and a screen the origin cannot serve
+        // refuse a second main view and a route the origin cannot serve
         ViewDescription.validate(views);
 
         // describe the scenario page a development build emits, which its origin serves at its reserved path
@@ -363,8 +363,8 @@ function requireOneTheme(compilation: Compilation, views: number): void {
 export interface LocatedView extends DeclarationModule {
     /** The view's name. */
     readonly name: string;
-    /** The view's screens. */
-    readonly screens: ViewDescription["screens"];
+    /** The view's routes. */
+    readonly routes: ViewDescription["routes"];
     /** The view's panels. */
     readonly panels: ViewDescription["panels"];
     /** The object types the view opens. */
@@ -405,7 +405,7 @@ export function locate(compilation: ViewPackage): LocatedView[] {
         views.push({
             name: declaration.name,
             ...compilation.locate(declaration),
-            screens: ViewDescription.shape.screens.parse(description["screens"]),
+            routes: ViewDescription.shape.routes.parse(description["routes"]),
             panels: ViewDescription.shape.panels.parse(description["panels"]),
             opens: ViewDescription.shape.opens.parse(description["opens"]),
             categories: ViewDescription.shape.categories.parse(description["categories"]),

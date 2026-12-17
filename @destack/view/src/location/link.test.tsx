@@ -1,6 +1,6 @@
 import { t } from "@destack/locale";
 import { expect, test } from "@destack/test";
-import { defineScreen, defineView } from "../declare/view.ts";
+import { defineRoute, defineView } from "../declare/view.ts";
 import { render } from "../test/dom.ts";
 import { testBrowser } from "../test/browser.ts";
 import { Outlet } from "./outlet.tsx";
@@ -9,15 +9,15 @@ import { ViewContent } from "../page/mount.ts";
 
 test("move the page on a plain click alone", async () => {
     // link from a view's start to its archive
-    const archive = defineScreen("/archive", {
+    const archive = defineRoute("/archive", {
         title: t`Archive`,
         component: async () => ({ default: () => <p>Archive</p> }),
     });
     const notes = defineView({
         name: "notes",
         title: t`Notes`,
-        screens: [
-            defineScreen("/", {
+        routes: [
+            defineRoute("/", {
                 title: t`Start`,
                 component: async () => ({ default: () => <p>Start</p> }),
             }),
@@ -29,7 +29,7 @@ test("move the page on a plain click alone", async () => {
 
                 return (
                     <>
-                        <a {...link({ screen: archive, parameters: {} })}>Archive</a>
+                        <a {...link({ route: archive, parameters: {} })}>Archive</a>
                         <Outlet view={notes} />
                     </>
                 );

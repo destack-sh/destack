@@ -81,7 +81,7 @@ export class Shell {
     readonly navigation: FrameNavigation;
     /** The channel to the shell. */
     readonly #channel: FrameChannel<"frame">;
-    /** Move the app to its screen showing an object, which the outlet showing its screens gives. */
+    /** Move the app to its route showing an object, which the outlet showing its routes gives. */
     #navigate = Promise.withResolvers<(object: ObjectReference) => void>();
     /** Remove a refused change the shell dismisses, which the app's sync gives. */
     readonly #dismiss = Promise.withResolvers<(id: string) => Promise<void>>();
@@ -122,7 +122,7 @@ export class Shell {
             "keybindings.forward": ({ keybindings: forwarded }) => void setKeybindings(forwarded),
             "navigation.entry": (entry) => this.navigation.show(entry),
             "object.show": async ({ object }) => {
-                // move through the outlet showing the app's screens, once it shows
+                // move through the outlet showing the app's routes, once it shows
                 const navigate = await this.#navigate.promise;
                 navigate(object);
 
@@ -206,7 +206,7 @@ export class Shell {
         );
     }
 
-    /** Move the app for the shell, as the outlet showing its screens does, until stopped. */
+    /** Move the app for the shell, as the outlet showing its routes does, until stopped. */
     route(navigate: (object: ObjectReference) => void): () => void {
         // move through it from now, the moves waiting for an outlet first
         const routed = this.#navigate;

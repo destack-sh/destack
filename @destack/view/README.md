@@ -5,14 +5,14 @@ Build a package's views with Solid, reading and changing its space's objects liv
 ## Overview
 
 `@destack/view` is Destack's view layer, like Next.js on Solid 2 with live objects.
-You declare a view with its screens and state, and the view changes as its objects change.
+You declare a view with its routes and state, and the view changes as its objects change.
 
 1. **Views**: declare a view with `defineView`, and the object types it opens.
 2. **Live data**: read objects with `useQuery`, and see every change at once.
 3. **Forms**: let people edit values with `useForm`, and submit them when they are valid.
 4. **Actions**: run actions with `handle`, on the objects a part of a page shows.
-5. **Pages**: show screens with `Outlet`, `useLink` and `useLocation`, and set the document, settings and motion.
 6. **Frame**: run in Home's frame through `Shell`, and show statuses in its status bar with `defineStatus` and `StatusItem`.
+5. **Pages**: show routes with `Outlet`, `useLink` and `useLocation`, and set the document, settings and motion.
 7. **Scenarios**: click, type and check a view in its scenarios with `viewInteraction`.
 
 For example, this is how you declare a notes view that lists notes live.
@@ -21,7 +21,7 @@ For example, this is how you declare a notes view that lists notes live.
 import { argument, plural, t } from "@destack/locale";
 import { defineObject, field, shareable } from "@destack/object";
 import { type JSX, Outlet, useClient, useQuery } from "@destack/view";
-import { defineScreen, defineView } from "@destack/view/declare";
+import { defineRoute, defineView } from "@destack/view/declare";
 
 // declare a note type
 const note = defineObject({
@@ -47,7 +47,7 @@ export const notes = defineView({
     title: t`Notes`,
     categories: ["main"],
     objects: [note],
-    screens: [defineScreen("/", { title: t`Notes`, component: async () => ({ default: Notes }) })],
+    routes: [defineRoute("/", { title: t`Notes`, component: async () => ({ default: Notes }) })],
     component: async () => ({ default: (): JSX.Element => <Outlet view={notes} /> }),
 });
 ```
@@ -56,7 +56,7 @@ export const notes = defineView({
 
 ### Views
 
-`defineView` declares a view of a package: its screens, its state and the component that draws it.
+`defineView` declares a view of a package: its routes, its state and the component that draws it.
 The state lives in the address's query, so a reload or a shared link opens the same view.
 
 ```ts excerpt src/declare/view.ts
@@ -68,8 +68,8 @@ export interface ViewDefinition<State extends schema.Object = schema.Object> {
     readonly title: Message;
     /** The object types the view reads and changes, wherever its context opens them. */
     readonly objects?: readonly ObjectType[];
-    /** The view's screens, the first matching a path showing it. */
-    readonly screens?: readonly Screen[];
+    /** The view's routes, the first matching a path showing it. */
+    readonly routes?: readonly Route[];
     /** The view's panels, which a shell draws beside its tabs. */
     readonly panels?: readonly PanelDefinition[];
     /** The view's own state, which its address's query writes. */
@@ -373,7 +373,7 @@ The `keybindings` setting rebinds their keys, like `keybindings.json` in VS Code
 
 ### Pages
 
-Each screen has a path pattern below its view, and the page shows the first screen that matches its path.
+Each route has a path pattern below its view, and the page shows the first route that matches its path.
 
 | Pattern       | Path              | Parameters                                  |
 | ------------- | ----------------- | ------------------------------------------- |
@@ -388,37 +388,37 @@ Each screen has a path pattern below its view, and the page shows the first scre
 ```tsx
 import { schema } from "@destack/schema";
 import { useLocation } from "@destack/view";
-import type { Screen, View } from "@destack/view/declare";
+import type { Route, View } from "@destack/view/declare";
 
 /** The state of the notes view: a filter in the query. */
 const NotesState = schema.object({ filter: schema.string().default("") });
 
 declare const notes: View<typeof NotesState>;
-declare const archive: Screen;
+declare const archive: Route;
 
 const [location, navigate] = useLocation(notes);
-navigate({ screen: archive, parameters: {} });
+navigate({ route: archive, parameters: {} });
 navigate({ state: { filter: "draft" } });
 ```
 
 Each move adds a history entry _or_ replaces the current one.
 
-| Move                          | History                    |
-| ----------------------------- | -------------------------- |
-| to a screen or new parameters | adds an entry              |
-| to new state alone            | replaces the current entry |
+| Move                         | History                    |
+| ---------------------------- | -------------------------- |
+| to a route or new parameters | adds an entry              |
+| to new state alone           | replaces the current entry |
 
-The address reads at once, and `Outlet` alone looks up and waits for the screen's objects.
-A missing object fails only the screen, and panels still read the address.
+The address reads at once, and `Outlet` alone looks up and waits for the route's objects.
+A missing object fails only the route, and panels still read the address.
 
 | Read                 | At `/groceries` on `/:note`              |
 | -------------------- | ---------------------------------------- |
-| `location().screen`  | the screen of `/:note`                   |
+| `location().route`   | the route of `/:note`                    |
 | `location().texts`   | `{ note: "groceries" }`                  |
 | `location().objects` | `{ note }` when the navigation passed it |
 
-`Outlet` shows the current screen, and `useLink` gives an anchor a real address that moves the page.
-A link to an object goes to the view's screen for its type, else to Home, which opens the object in its own app.
+`Outlet` shows the current route, and `useLink` gives an anchor a real address that moves the page.
+A link to an object goes to the view's route for its type, else to Home, which opens the object in its own app.
 
 ```tsx
 import { Outlet, useLink } from "@destack/view";
@@ -431,7 +431,7 @@ function Navigation() {
 
     return (
         <nav>
-            <a {...link({ screen: archive, parameters: {} })}>Archive</a>
+            <a {...link({ route: archive, parameters: {} })}>Archive</a>
             <a {...link(page)}>Launch plan</a>
             <Outlet view={notes} />
         </nav>
@@ -452,14 +452,12 @@ Each part of a page has its own module.
 
 Home frames the view of each app and draws the space around it.
 
-| Region            | Owner | What it shows                                        |
-| ----------------- | ----- | ---------------------------------------------------- |
-| rail              | Home  | the apps of the space                                |
-| sidebar           | app   | the navigation of the app                            |
-| main              | app   | the content of the app                               |
-| inspector         | app   | the side content of the app                          |
-| status bar, start | Home  | the statuses of Home, such as the sync and workflows |
-| status bar, end   | app   | the statuses of the app                              |
+| Region    | Owner | What it shows                                             |
+| --------- | ----- | --------------------------------------------------------- |
+| rail      | Home  | the person's spaces and apps, each tile with its statuses |
+| sidebar   | app   | the navigation of the app                                 |
+| main      | app   | the content of the app                                    |
+| inspector | app   | the side content of the app                               |
 
 `defineStatus` declares a kind of status.
 `StatusItem` shows the status while it is mounted.
@@ -812,14 +810,14 @@ export function Analytics() {
 
 ### Open a note by its address
 
-A screen can show an object such as a note, and the note's address then ends in its key, like `/notes/groceries`.
+A route can show an object such as a note, and the note's address then ends in its key, like `/notes/groceries`.
 
 ```tsx
 import { argument, plural, t } from "@destack/locale";
 import { defineObject, field } from "@destack/object";
 import type { ObjectReference } from "@destack/sync";
 import { type JSX, Outlet } from "@destack/view";
-import { defineScreen, defineView } from "@destack/view/declare";
+import { defineRoute, defineView } from "@destack/view/declare";
 
 // declare a note type
 const note = defineObject({
@@ -841,8 +839,8 @@ export const notes = defineView({
     name: "notes",
     title: t`Notes`,
     objects: [note],
-    screens: [
-        defineScreen("/:note", {
+    routes: [
+        defineRoute("/:note", {
             parameters: { note },
             component: async () => ({ default: Note }),
         }),
@@ -1015,7 +1013,7 @@ export function scenarioOf(origin: string): string {
 ### Views
 
 A package's `view/` folder should mirror its `object/` folder: one folder per object type, and one folder per view.
-Screens run the queries, and the components below them take rows (of some form) - until two object types draw a component the same way and it moves into the kit (i.e. the usual).
+Routes run the queries, and the components below them take rows (of some form) - until two object types draw a component the same way and it moves into the kit (i.e. the usual).
 
 ```text
 src/
@@ -1024,17 +1022,17 @@ src/
 │   └── task.ts
 └── view/
     ├── main/
-    │   ├── view.ts                      the view's declaration, with every type's screens
-    │   └── root.tsx                     the frame, and the queries every screen shares
+    │   ├── view.ts                      the view's declaration, with every type's routes
+    │   └── root.tsx                     the frame, and the queries every route shares
     ├── project/
     │   └── ...
     └── task/
-        ├── screen.ts                    the screens of tasks: tasks and task
-        ├── tasks.tsx                    the screen of many tasks: reads the address, runs the queries
-        ├── task.tsx                     the screen of one task
+        ├── route.ts                     the routes of tasks: tasks and task
+        ├── tasks.tsx                    the route of many tasks: reads the address, runs the queries
+        ├── task.tsx                     the route of one task
         ├── row.tsx                      a task as a row of a list: takes the row, runs no queries
         ├── page.tsx                     a task as a page
-        └── tasks.browser.scenario.tsx   the journeys through the screens of tasks
+        └── tasks.browser.scenario.tsx   the journeys through the routes of tasks
 ```
 
 ### Files
@@ -1104,7 +1102,7 @@ Data comes from live queries instead of fetches.
 
 | Next.js              | `@destack/view`              | Difference                         |
 | -------------------- | ---------------------------- | ---------------------------------- |
-| pages and layouts    | `defineView`, `defineScreen` | declares the object types it opens |
+| pages and layouts    | `defineView`, `defineRoute`  | declares the object types it opens |
 | `fetch`, server data | `useClient`, `useQuery`      | live                               |
 | server actions       | `client.<type>.<method>`     | show at once, settle at their home |
 | static export        | `render: { mode: "static" }` | can hydrate only islands           |

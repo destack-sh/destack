@@ -1,4 +1,4 @@
-import { defineScreen, defineView } from "@destack/view/declare";
+import { defineRoute, defineView } from "@destack/view/declare";
 import { t } from "@destack/locale";
 import { schema } from "@destack/schema";
 
@@ -6,16 +6,16 @@ import { schema } from "@destack/schema";
 export const site = defineView({
     name: "site",
     title: t`Site`,
-    screens: [
-        defineScreen("/", {
+    routes: [
+        defineRoute("/", {
             title: t.context("title")`Home`,
             component: () => import("./page/home.tsx"),
         }),
-        defineScreen("/about", {
+        defineRoute("/about", {
             title: t.context("title")`About`,
             component: () => import("./page/about.tsx"),
         }),
-        defineScreen("/*path", {
+        defineRoute("/*path", {
             title: t.context("title")`Not found`,
             parameters: { path: schema.string() },
             component: () => import("./page/missing.tsx"),

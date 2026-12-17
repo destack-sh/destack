@@ -3,12 +3,12 @@ import { ViewRender } from "@destack/package/manifest";
 import { schema } from "@destack/schema";
 import type { View, ViewDeclaration } from "../declare/view.ts";
 
-/** Describe a view by its name, title, screens, panels, types, roles, packages, keys and render. */
+/** Describe a view: its name, routes, panels, actions, types, roles, packages, keys and render. */
 export function describeView(view: View): ViewDeclaration {
     return {
         name: view.name,
         title: view.title,
-        screens: view.screens.map((screen) => screen.describe()),
+        routes: view.routes.map((route) => route.describe()),
         panels: view.panels.map(({ name, title, region }) => ({ name, title, region })),
         opens: view.objects.map((object) => ({ packageId: object.package.id, type: object.name })),
         categories: [...view.categories],
@@ -31,12 +31,12 @@ function renderedOf(view: View): schema.Infer<typeof ViewRender.declaration> {
     return { mode: "static", origin: render.origin };
 }
 
-/** Relate a view to each object type its screens show. */
+/** Relate a view to each object type its routes show. */
 export function viewSymbols(view: View): graph.MemberSymbol[] {
     return schema.array(graph.MemberSymbol).parse([
         {
-            relationships: view.screens
-                .flatMap((screen) => Object.values(screen.describe().objects))
+            relationships: view.routes
+                .flatMap((route) => Object.values(route.describe().objects))
                 .map((object) => ({
                     kind: "opens",
                     symbol: { packageId: object.packageId, kind: "object", name: object.type },

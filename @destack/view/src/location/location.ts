@@ -4,12 +4,12 @@ import type { NavigationEntry } from "@destack/environment/browser";
 import { present, schema } from "@destack/schema";
 import { ObjectReference } from "@destack/sync";
 import { type Accessor, createMemo, createSignal, onCleanup, untrack } from "solid-js";
-import { ViewPath, ViewScreen } from "@destack/package/manifest";
+import { ViewPath, ViewRoute } from "@destack/package/manifest";
 import {
     ViewQuery,
-    type Screen,
-    type ScreenArguments,
-    type ScreenParameters,
+    type Route,
+    type RouteArguments,
+    type RouteParameters,
     type View,
 } from "../declare/view.ts";
 import { ViewError } from "../error/error.ts";
@@ -21,7 +21,7 @@ const SELECTION_LENGTH = 10_000;
 /** The state of a view's history entry: the objects its path addresses, and the selection. */
 /** The schema of a view's history entry's state. */
 const locationState = schema.object({
-    /** The objects, by the name of the screen parameter addressing each. */
+    /** The objects, by the name of the route parameter addressing each. */
     objects: schema.record(schema.string(), ObjectReference),
     /** The objects the person selects in the entry, in the order they selected them. */
     selection: schema.array(ObjectReference).max(SELECTION_LENGTH),
@@ -47,40 +47,40 @@ export const LocationState = Object.assign(locationState, {
 /** The state of a view's history entry: the objects its path addresses, and the selection. */
 export type LocationState = schema.Infer<typeof LocationState>;
 
-/** The address of a view's page: its path, screen, texts, objects and state. */
+/** The address of a view's page: its path, route, texts, objects and state. */
 export interface ViewLocation<State extends schema.Object> {
     /** The path below the view, such as `/blog/hello`. */
     readonly path: string;
-    /** The screen. */
-    readonly screen: Screen;
-    /** The texts of the screen's parameters in the path. */
+    /** The route. */
+    readonly route: Route;
+    /** The texts of the route's parameters in the path. */
     readonly texts: Readonly<Record<string, string>>;
     /** The objects the history entry keeps, by parameter. */
     readonly objects: Readonly<Record<string, ObjectReference>>;
     /** The view's own state. */
     readonly state: schema.Output<State>;
-    /** The state every view keeps, such as the view of the screen's list. */
+    /** The state every view keeps, such as the view of the route's list. */
     readonly query: ViewQuery;
 }
 
-/** Where to go: another screen and its parameters, other state, or both. */
-export type ViewDestination<State extends schema.Object, Declared extends ScreenParameters> = {
-    /** The state to change, over the current state on the same screen, else over its defaults. */
+/** Where to go: another route and its parameters, other state, or both. */
+export type ViewDestination<State extends schema.Object, Declared extends RouteParameters> = {
+    /** The state to change, over the current state on the same route, else over its defaults. */
     readonly state?: Partial<schema.Output<State>>;
-    /** The state every view keeps to change, over the current one on the same screen. */
+    /** The state every view keeps to change, over the current one on the same route. */
     readonly query?: ViewQuery;
 } & (
     | {
-          /** The screen, the current one when absent. */
-          readonly screen?: undefined;
-          /** The parameters to change on the current screen. */
+          /** The route, the current one when absent. */
+          readonly route?: undefined;
+          /** The parameters to change on the current route. */
           readonly parameters?: Readonly<Record<string, unknown>>;
       }
     | {
-          /** The screen. */
-          readonly screen: Screen<Declared>;
+          /** The route. */
+          readonly route: Route<Declared>;
           /** The arguments of its parameters, an object's row writing its key. */
-          readonly parameters: ScreenArguments<Declared>;
+          readonly parameters: RouteArguments<Declared>;
       }
 );
 
@@ -93,12 +93,12 @@ export interface NavigateOptions {
 /** Move a view's page to another location, or write the address of one. */
 export interface Navigate<State extends schema.Object> {
     /** Move the page to a destination. */
-    <Declared extends ScreenParameters>(
+    <Declared extends RouteParameters>(
         destination: ViewDestination<State, Declared>,
         options?: NavigateOptions,
     ): void;
     /** Write the address of a destination below the page's origin. */
-    readonly href: <Declared extends ScreenParameters>(
+    readonly href: <Declared extends RouteParameters>(
         destination: ViewDestination<State, Declared>,
     ) => string;
 }
@@ -122,24 +122,24 @@ export function useLocation<State extends schema.Object>(
             );
         }
 
-        // show the first screen whose pattern reads the path, and the view's start at its root
+        // show the first route whose pattern reads the path, and the view's start at its root
         const queryTexts = Object.fromEntries(address.searchParams);
         const state = view.readState(queryTexts);
-        const matched = view.screens.find((each) => ViewScreen.match(each, path) !== null);
-        const screen = matched ?? (path === "/" ? view.start() : undefined);
-        if (screen === undefined) {
+        const matched = view.routes.find((each) => ViewRoute.match(each, path) !== null);
+        const route = matched ?? (path === "/" ? view.start() : undefined);
+        if (route === undefined) {
             throw ViewError.of(
-                "SCREEN_NOT_FOUND",
-                `screen of '${path}' in view '${view.name}' not found`,
+                "ROUTE_NOT_FOUND",
+                `route of '${path}' in view '${view.name}' not found`,
             );
         }
 
         // take the texts and the entry's objects, none for a start read at the root
-        const texts = ViewScreen.match(screen, path) ?? {};
+        const texts = ViewRoute.match(route, path) ?? {};
 
         return {
             path,
-            screen,
+            route,
             texts,
             objects: LocationState.read(entry).objects,
             state,
@@ -166,46 +166,46 @@ export function useLocation<State extends schema.Object>(
     };
 
     // write a destination's address and the objects its entry keeps
-    const locate = <Declared extends ScreenParameters>(
+    const locate = <Declared extends RouteParameters>(
         destination: ViewDestination<State, Declared>,
     ) => {
-        // take the destination's texts and objects over the current ones on the same screen
+        // take the destination's texts and objects over the current ones on the same route
         const current = location();
-        const screen: Screen = destination.screen ?? current.screen;
-        const isSameScreen = screen === current.screen;
+        const route: Route = destination.route ?? current.route;
+        const isSameRoute = route === current.route;
         const given = destination.parameters ?? {};
-        const kept = isSameScreen ? (ViewScreen.match(screen, current.path) ?? {}) : {};
-        const texts = { ...kept, ...screen.texts(given) };
-        const objects = { ...(isSameScreen ? current.objects : {}), ...screen.objects(given) };
+        const kept = isSameRoute ? (ViewRoute.match(route, current.path) ?? {}) : {};
+        const texts = { ...kept, ...route.texts(given) };
+        const objects = { ...(isSameRoute ? current.objects : {}), ...route.objects(given) };
 
-        // take its state over the current state on the same screen, else over the defaults
-        const base = isSameScreen ? current.state : view.state.parse({});
+        // take its state over the current state on the same route, else over the defaults
+        const base = isSameRoute ? current.state : view.state.parse({});
         const state = view.writeState({ ...base, ...destination.state });
 
-        // take its query over the current one on the same screen, as parameters are
+        // take its query over the current one on the same route, as parameters are
         const query = ViewQuery.write({
-            ...(isSameScreen ? current.query : {}),
+            ...(isSameRoute ? current.query : {}),
             ...destination.query,
         });
 
         return {
-            href: write(ViewScreen.write(screen, texts), [
+            href: write(ViewRoute.write(route, texts), [
                 ...Object.entries(state),
                 ...Object.entries(query),
             ]),
             objects: Object.fromEntries(
-                objectTexts(screen, texts).flatMap(({ name }) => {
+                objectTexts(route, texts).flatMap(({ name }) => {
                     const object = objects[name];
 
                     return object === undefined ? [] : [[name, object] as const];
                 }),
             ),
-            isSameParameters: isSameScreen && JSON.stringify(texts) === JSON.stringify(kept),
+            isSameParameters: isSameRoute && JSON.stringify(texts) === JSON.stringify(kept),
         };
     };
 
     // move to a destination, adding an entry for other parameters and replacing it for other state
-    const move = <Declared extends ScreenParameters>(
+    const move = <Declared extends RouteParameters>(
         destination: ViewDestination<State, Declared>,
         options: NavigateOptions = {},
     ) => {
@@ -226,19 +226,19 @@ export function useLocation<State extends schema.Object>(
         });
     };
     const navigate = Object.assign(move, {
-        href: <Declared extends ScreenParameters>(destination: ViewDestination<State, Declared>) =>
+        href: <Declared extends RouteParameters>(destination: ViewDestination<State, Declared>) =>
             locate(destination).href,
     });
 
     return [location, navigate];
 }
 
-/** List a screen's object parameters with their types and the texts a path gives them. */
+/** List a route's object parameters with their types and the texts a path gives them. */
 function objectTexts(
-    screen: Screen,
+    route: Route,
     texts: Readonly<Record<string, string>>,
 ): { readonly name: string; readonly type: ObjectType; readonly text: string }[] {
-    return Object.entries(screen.parameters).flatMap(([name, parameter]) =>
+    return Object.entries(route.parameters).flatMap(([name, parameter]) =>
         parameter instanceof ObjectType
             ? [{ name, type: parameter, text: present(texts[name], `the text of '${name}'`) }]
             : [],

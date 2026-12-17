@@ -4,18 +4,18 @@ import { ObjectReference } from "@destack/sync";
 import { expect, test } from "@destack/test";
 import { createMemo, createSignal } from "../solid/reactive.ts";
 import { For, Show } from "../solid/flow.ts";
-import { defineScreen, defineView } from "../declare/view.ts";
+import { defineRoute, defineView } from "../declare/view.ts";
 import { render } from "../test/dom.ts";
 import { testBrowser } from "../test/browser.ts";
 import { NotFound, Outlet } from "./outlet.tsx";
 import { useLink } from "./link.tsx";
 import { ViewContent } from "../page/mount.ts";
 
-test("hold the shown screen while the next one loads", async () => {
-    // show a start screen, and an archive whose rows arrive once released
+test("hold the shown route while the next one loads", async () => {
+    // show a start route, and an archive whose rows arrive once released
     const rows = Promise.withResolvers<string>();
     let isArchiveRendered = false;
-    const archive = defineScreen("/archive", {
+    const archive = defineRoute("/archive", {
         title: t`Archive`,
         component: async () => ({
             default: () => {
@@ -29,8 +29,8 @@ test("hold the shown screen while the next one loads", async () => {
     const notes = defineView({
         name: "notes",
         title: t`Notes`,
-        screens: [
-            defineScreen("/", {
+        routes: [
+            defineRoute("/", {
                 title: t`Start`,
                 component: async () => ({ default: () => <p>Start</p> }),
             }),
@@ -42,7 +42,7 @@ test("hold the shown screen while the next one loads", async () => {
 
                 return (
                     <>
-                        <a {...link({ screen: archive, parameters: {} })}>Archive</a>
+                        <a {...link({ route: archive, parameters: {} })}>Archive</a>
                         <Outlet view={notes} />
                     </>
                 );
@@ -69,7 +69,7 @@ test("hold the shown screen while the next one loads", async () => {
     rows.resolve("Archived");
     await expect.poll(shown).toBe("Archived");
 
-    // keep the start screen while the archive waits, never the loading fallback
+    // keep the start route while the archive waits, never the loading fallback
     expect(waiting).toBe("Start");
 });
 
@@ -85,8 +85,8 @@ test("say an object is gone inside the outlet, keeping the frame around it", asy
     const notes = defineView({
         name: "notes",
         title: t`Notes`,
-        screens: [
-            defineScreen("/", {
+        routes: [
+            defineRoute("/", {
                 title: t`Start`,
                 component: async () => ({
                     default: () => (
@@ -127,13 +127,13 @@ test("say an object is gone inside the outlet, keeping the frame around it", asy
     await expect.poll(failed).toEqual(["NOT_FOUND", "Frame"]);
 });
 
-test("keep the shown screen's parameters while the next one loads", async () => {
+test("keep the shown route's parameters while the next one loads", async () => {
     // show a folder, and an archive with held rows
     const rows = Promise.withResolvers<string>();
     let isArchiveRendered = false;
     const named: (string | undefined)[] = [];
     const [count, setCount] = createSignal(0, { ownedWrite: true });
-    const archive = defineScreen("/archive", {
+    const archive = defineRoute("/archive", {
         title: t`Archive`,
         component: async () => ({
             default: () => {
@@ -144,7 +144,7 @@ test("keep the shown screen's parameters while the next one loads", async () => 
             },
         }),
     });
-    const folder = defineScreen("/folders/:folder", {
+    const folder = defineRoute("/folders/:folder", {
         title: t`Folder`,
         parameters: { folder: schema.string() },
         component: async () => ({
@@ -164,14 +164,14 @@ test("keep the shown screen's parameters while the next one loads", async () => 
     const notes = defineView({
         name: "notes",
         title: t`Notes`,
-        screens: [folder, archive],
+        routes: [folder, archive],
         component: async () => ({
             default: () => {
                 const link = useLink(notes);
 
                 return (
                     <>
-                        <a {...link({ screen: archive, parameters: {} })}>Archive</a>
+                        <a {...link({ route: archive, parameters: {} })}>Archive</a>
                         <Outlet view={notes} />
                     </>
                 );
@@ -204,12 +204,12 @@ test("keep the shown screen's parameters while the next one loads", async () => 
     expect({ waiting, named }).toEqual({ waiting: "drafts", named: ["drafts", "drafts"] });
 });
 
-/** Render notes at Start, with an archive link around the outlet and one in the screen. */
+/** Render notes at Start, with an archive link around the outlet and one in the route. */
 async function renderFocus(isAutofocus: boolean) {
-    // show a start screen, and an archive whose rows arrive once released
+    // show a start route, and an archive whose rows arrive once released
     const rows = Promise.withResolvers<string>();
     let isArchiveRendered = false;
-    const archive = defineScreen("/archive", {
+    const archive = defineRoute("/archive", {
         title: t`Archive`,
         component: async () => ({
             default: () => {
@@ -228,8 +228,8 @@ async function renderFocus(isAutofocus: boolean) {
     const notes = defineView({
         name: "notes",
         title: t`Notes`,
-        screens: [
-            defineScreen("/", {
+        routes: [
+            defineRoute("/", {
                 title: t`Start`,
                 component: async () => ({
                     default: () => {
@@ -237,7 +237,7 @@ async function renderFocus(isAutofocus: boolean) {
 
                         return (
                             <p>
-                                <a {...link({ screen: archive, parameters: {} })}>Open</a>
+                                <a {...link({ route: archive, parameters: {} })}>Open</a>
                             </p>
                         );
                     },
@@ -251,7 +251,7 @@ async function renderFocus(isAutofocus: boolean) {
 
                 return (
                     <>
-                        <a {...link({ screen: archive, parameters: {} })}>Archive</a>
+                        <a {...link({ route: archive, parameters: {} })}>Archive</a>
                         <Outlet view={notes} />
                     </>
                 );
@@ -288,25 +288,25 @@ async function renderFocus(isAutofocus: boolean) {
     return { container, follow };
 }
 
-test("keep the focus of a link around the screen", async () => {
+test("keep the focus of a link around the route", async () => {
     const { follow } = await renderFocus(true);
     const link = await follow("Archive");
 
     expect(document.activeElement).toBe(link);
 });
 
-test("focus the next screen's autofocus element once it settles", async () => {
+test("focus the next route's autofocus element once it settles", async () => {
     const { container, follow } = await renderFocus(true);
     await follow("Open");
 
     await expect.poll(() => document.activeElement).toBe(container.querySelector("input"));
 });
 
-test("focus the next screen where it has no autofocus element", async () => {
-    // land on the outlet's screen, which holds the archive's rows
+test("focus the next route where it has no autofocus element", async () => {
+    // land on the outlet's route, which holds the archive's rows
     const { container, follow } = await renderFocus(false);
     await follow("Open");
-    const screen = container.querySelector("p")?.closest("[tabindex='-1']");
+    const route = container.querySelector("p")?.closest("[tabindex='-1']");
 
-    await expect.poll(() => document.activeElement).toBe(screen);
+    await expect.poll(() => document.activeElement).toBe(route);
 });

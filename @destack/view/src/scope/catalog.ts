@@ -201,7 +201,7 @@ export interface LayoutSource<Row extends ObjectRow> {
     }) => ObjectQuery<ObjectTotals>;
 }
 
-/** The properties of the objects a screen or a section shows. */
+/** The properties of the objects a route or a section shows. */
 export interface LayoutQueryProperties {
     /** The layouts of the type. */
     readonly catalog: LayoutCatalog;
@@ -209,7 +209,7 @@ export interface LayoutQueryProperties {
     readonly within: JsonCondition;
 }
 
-/** The objects a screen or a section shows: by a view, filtered, within a condition. */
+/** The objects a route or a section shows: by a layout, filtered, within a condition. */
 export class LayoutQuery<Row extends ObjectRow> {
     /** The layouts of the type. */
     readonly catalog: LayoutCatalog;

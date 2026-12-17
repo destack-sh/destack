@@ -344,7 +344,7 @@ export class Frame {
         this.#isOpen = true;
     }
 
-    /** Ask the app to move to its screen showing an object after it opens a channel. */
+    /** Ask the app to move to its route showing an object after it opens a channel. */
     async navigate(object: ObjectReference): Promise<void> {
         const channel = await this.#channel.promise;
         await channel.request("object.show", { object });

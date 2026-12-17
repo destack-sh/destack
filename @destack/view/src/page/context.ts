@@ -92,7 +92,7 @@ export type ViewHost =
           readonly origin: string;
           /** The category the shell opens the view in. */
           readonly category: ViewCategory;
-          /** The panel of the view the shell opens, null for its screens. */
+          /** The panel of the view the shell opens, null for its routes. */
           readonly panel: string | null;
       }
     | {
@@ -107,7 +107,7 @@ export type ViewHost =
           readonly url: string;
           /** The category the shell opens the view in. */
           readonly category: ViewCategory;
-          /** The panel of the view the shell opens, null for its screens. */
+          /** The panel of the view the shell opens, null for its routes. */
           readonly panel: string | null;
       };
 
@@ -127,7 +127,7 @@ export const ViewHost = {
             throw new TypeError(`host '${given}' is invalid: must be an address`);
         }
 
-        // open it as the main view unless the shell gives another category, and its screens unless it gives a panel
+        // open it as the main view unless the shell gives another category, and its routes unless it gives a panel
         const category = ViewCategory.parse(address.searchParams.get(CATEGORY_PARAMETER) ?? "main");
         const panel = address.searchParams.get(PANEL_PARAMETER);
 

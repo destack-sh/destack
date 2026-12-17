@@ -9,7 +9,7 @@ function unreached(): never {
     throw new TypeError("the test mount reaches nothing");
 }
 
-/** Take the mount of a page a shell at Home opens, on one of its panels or on its screens. */
+/** Take the mount of a page a shell at Home opens, on one of its panels or on its routes. */
 export function framedMount(panel: string | null): ViewMount {
     return ViewMount.detached({
         context: ViewContext.parse({

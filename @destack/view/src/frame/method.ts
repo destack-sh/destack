@@ -13,7 +13,7 @@ import { StatusEntry } from "../status/status.ts";
 import { ActionEntry } from "../palette/entry.ts";
 
 /** The format of the protocol both sides of a frame speak. */
-export const FRAME_FORMAT = new Format("@destack/view", "frame", { current: 9, oldest: 9 });
+export const FRAME_FORMAT = new Format("@destack/view", "frame", { current: 10, oldest: 10 });
 
 /** A side of a frame: the framed app, or the shell around it. */
 export type FrameSide = "frame" | "shell";
@@ -104,11 +104,11 @@ export type FrameToast = schema.Infer<typeof FrameToast>;
 
 /** What a framed app shows, as a tab shows its page: a title, an icon and the object. */
 export const FrameDocument = schema.object({
-    /** The title: the shown object's, else the app's at its start, else the screen's. */
+    /** The title: the shown object's, else the app's at its start, else the route's. */
     title: schema.string(),
     /** The icon, null for the app's own. */
     icon: Icon.nullable(),
-    /** The innermost object the screen shows, null for a screen showing none. */
+    /** The innermost object the route shows, null for a route showing none. */
     object: ObjectReference.nullable(),
 });
 /** What a framed app shows. */
@@ -258,7 +258,7 @@ export const FRAME_METHODS = {
     "app.set": FrameMethod.define({ from: "shell", parameters: FrameApp }),
     /** Set the entry the app shows. */
     "navigation.entry": FrameMethod.define({ from: "shell", parameters: FrameEntry }),
-    /** Ask the app to move to its screen showing an object, as a navigation of its own. */
+    /** Ask the app to move to its route showing an object, as a navigation of its own. */
     "object.show": FrameMethod.define({
         from: "shell",
         parameters: schema.object({ object: ObjectReference }),

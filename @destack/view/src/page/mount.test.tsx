@@ -23,7 +23,7 @@ import { useLocale } from "./locale.ts";
 import type { Catalog } from "@destack/locale";
 import { changed, render } from "../test/dom.ts";
 import { Failure } from "@destack/error";
-import { defineScreen, defineView } from "../declare/view.ts";
+import { defineRoute, defineView } from "../declare/view.ts";
 import { Outlet } from "../location/index.ts";
 import type { JSX } from "../solid/component.ts";
 import { renderView, ViewContent } from "./mount.ts";
@@ -282,13 +282,13 @@ function Missing(): JSX.Element {
     throw Failure.error(Failure.http("NOT_FOUND", "page 'x' not found"));
 }
 
-test("keep a failed screen inside its outlet", async () => {
-    // draw a frame around an outlet whose screen fails
+test("keep a failed route inside its outlet", async () => {
+    // draw a frame around an outlet whose route fails
     const framed = defineView({
         name: "framed",
         title: t`Framed`,
-        screens: [
-            defineScreen("/", { title: t`Missing`, component: async () => ({ default: Missing }) }),
+        routes: [
+            defineRoute("/", { title: t`Missing`, component: async () => ({ default: Missing }) }),
         ],
         component: async () => ({
             default: () => (

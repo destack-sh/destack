@@ -18,7 +18,6 @@ export const ViewError = defineErrorFamily({
         PRERENDER_INVALID: {},
         RESPONSE_INVALID: {},
         ROUTE_INVALID: {},
-        SCREEN_INVALID: {},
         SITE_RULE_INVALID: {},
         SECURITY_LIFETIME_INVALID: {},
         SERVER_FUNCTION_INVALID: {},
@@ -28,7 +27,7 @@ export const ViewError = defineErrorFamily({
         VIEW_INVALID: {},
         CATALOG_NOT_FOUND: {},
         OBJECT_NOT_FOUND: {},
-        SCREEN_NOT_FOUND: {},
+        ROUTE_NOT_FOUND: {},
         VIEW_NOT_FOUND: {},
 
         // required

@@ -458,7 +458,7 @@ test("fail a view whose page shows no app, until the app connects", async () => 
     // tell of a refused page from the app's window, then connect the reloaded app
     const { element, frame, closing } = frameApp();
     const errors = reported();
-    const failure = Failure.http("NOT_FOUND", "screen of '/page-gone' not found");
+    const failure = Failure.http("NOT_FOUND", "route of '/page-gone' not found");
     const data = { destack: "frame.fail", failure };
     const source = element.contentWindow;
     window.dispatchEvent(new MessageEvent("message", { data, source, origin: APP_ORIGIN }));

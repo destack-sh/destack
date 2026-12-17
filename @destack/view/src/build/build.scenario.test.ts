@@ -272,7 +272,7 @@ test("generate a view's mount", async () => {
         symbol: { package: owner, symbol: { module: "src/view.ts", name: "main" } },
         source: { file: "src/view.ts", line: 0, column: 0 },
         description: {
-            screens: [
+            routes: [
                 {
                     path: "/:note",
                     objects: { note: { packageId: owner.id, type: "note" } },
@@ -505,7 +505,7 @@ test("generate a view's mount", async () => {
                     entrypoint: "output/browser/view-main.js",
                     stylesheets: ["output/browser/view-main.css"],
                     sandbox: { camera: {} },
-                    screens: [
+                    routes: [
                         {
                             path: "/:note",
                             objects: { note: { packageId: owner.id, type: "note" } },

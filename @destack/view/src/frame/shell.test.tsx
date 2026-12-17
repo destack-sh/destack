@@ -420,7 +420,7 @@ test("show a mounted panel the entry its frame kept, and the objects kept in it 
     // follow the kept entry
     await vi.waitFor(() => expect(shell.navigation.currentEntry.key).toBe("entry-2"));
 
-    // follow the objects the tab's screen keeps later
+    // follow the objects the tab's route keeps later
     const changes: unknown[] = [];
     using _listening = shell.navigation.on((change) => void changes.push(change.entry.state));
     frame.show({

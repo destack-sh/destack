@@ -32,7 +32,7 @@ test("describe a static view lazily", () => {
     expect(describeView(view)).toEqual({
         name: "site",
         title: view.title,
-        screens: [],
+        routes: [],
         panels: [],
         opens: [],
         categories: [],

@@ -23,7 +23,7 @@ export function PanelOutlet(properties: PanelOutletProperties): JSX.Element {
         `the panel '${properties.name}' of view '${properties.view.name}'`,
     );
 
-    // place the objects the screen keeps in the entry as current
+    // place the objects the route keeps in the entry as current
     const [location] = useLocation(properties.view);
     const actions = useActions();
     onCleanup(actions.place(() => Place.current(...Object.values(location().objects))));

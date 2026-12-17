@@ -1,6 +1,6 @@
 import { t } from "@destack/locale";
 import { expect, test } from "@destack/test";
-import { defineScreen, defineView } from "../declare/view.ts";
+import { defineRoute, defineView } from "../declare/view.ts";
 import { render } from "../test/dom.ts";
 import { testBrowser } from "../test/browser.ts";
 import { PanelOutlet } from "./panel.tsx";
@@ -11,8 +11,8 @@ test("show one of a view's panels", async () => {
     const notes = defineView({
         name: "notes",
         title: t`Notes`,
-        screens: [
-            defineScreen("/", {
+        routes: [
+            defineRoute("/", {
                 title: t`Start`,
                 component: async () => ({ default: () => <p>Start</p> }),
             }),

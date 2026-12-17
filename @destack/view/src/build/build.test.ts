@@ -24,7 +24,7 @@ function view(name: string): DeclarationDescription {
         symbol: { package: OWNER, symbol: { module: "src/view.ts", name } },
         source: { file: "src/view.ts", line: 0, column: 0 },
         description: {
-            screens: [],
+            routes: [],
             panels: [],
             opens: [],
             categories: [name === "main" ? "main" : "home"],

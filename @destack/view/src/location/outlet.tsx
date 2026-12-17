@@ -14,7 +14,7 @@ import {
     createContext,
     useContext,
 } from "solid-js";
-import type { Screen, View } from "../declare/view.ts";
+import type { Route, View } from "../declare/view.ts";
 import { ViewBoundary } from "../page/mount.ts";
 import { onBrowser } from "../solid/browser.ts";
 import { useActions } from "../page/action.ts";
@@ -29,8 +29,8 @@ import { LocationState, type Navigate, useLocation, type ViewLocation } from "./
 
 /** The styles of an outlet. */
 const styles = style.create({
-    // fill the frame like its screens
-    screen: {
+    // fill the frame like its routes
+    route: {
         display: "flex",
         flexDirection: "column",
         flexGrow: 1,
@@ -41,12 +41,12 @@ const styles = style.create({
     },
 });
 
-/** The location of the nearest outlet's screen and its navigation, null outside one. */
+/** The location of the nearest outlet's route and its navigation, null outside one. */
 const OutletContext = createContext<
     readonly [Accessor<ViewLocation<schema.Object>>, Navigate<schema.Object>] | null
 >(null);
 
-/** Read the location of the nearest outlet's screen and its navigation, as useLocation does. */
+/** Read the location of the nearest outlet's route and its navigation, as useLocation does. */
 export function useOutlet(): readonly [
     Accessor<ViewLocation<schema.Object>>,
     Navigate<schema.Object>,
@@ -56,35 +56,35 @@ export function useOutlet(): readonly [
 
 /** The properties of an outlet. */
 export interface OutletProperties<State extends schema.Object> {
-    /** The view whose screens the outlet shows. */
+    /** The view whose routes the outlet shows. */
     readonly view: View<State>;
 }
 
-/** Show the view's screen for the page's location, acting on the objects it opens. */
+/** Show the view's route for the page's location, acting on the objects it opens. */
 export function Outlet<State extends schema.Object>(
     properties: OutletProperties<State>,
 ): JSX.Element {
-    // place each object the screen opens as current
+    // place each object the route opens as current
     const [location, navigate] = useLocation(properties.view);
     const parameters = useParameters(location);
-    const objects = () => Object.values(location().screen.objects(parameters()));
+    const objects = () => Object.values(location().route.objects(parameters()));
     const actions = useActions();
     onCleanup(actions.place(() => Place.current(...objects())));
 
-    // create objects of the type the screen lists, else of the listed type it opens, where no list is nearer
+    // create objects of the type the route lists, else of the listed type it opens, where no list is nearer
     onCleanup(
         actions.place(() => {
-            const type = location().screen.creation(properties.view);
+            const type = location().route.creation(properties.view);
 
             return type === undefined ? new Place() : new Place().with(creating(type), {});
         }),
     );
 
-    // move a lost focus into the screen once each move to another path settles
+    // move a lost focus into the route once each move to another path settles
     let root: HTMLDivElement | undefined;
     onBrowser(() => {
         const path = createMemo(() => location().path);
-        createEffect(path, () => restoreFocus(present(root, "the outlet's screen")), {
+        createEffect(path, () => restoreFocus(present(root, "the outlet's route")), {
             defer: true,
         });
     });
@@ -94,7 +94,7 @@ export function Outlet<State extends schema.Object>(
     onBrowser(() => {
         createEffect(parameters, (values) => {
             const kept = untrack(location);
-            const addressed = kept.screen.objects(values);
+            const addressed = kept.route.objects(values);
             if (Object.keys(addressed).some((name) => kept.objects[name] === undefined)) {
                 const current = LocationState.read(navigation.currentEntry);
                 const state = { ...current, objects: addressed } satisfies LocationState;
@@ -107,25 +107,25 @@ export function Outlet<State extends schema.Object>(
     const shell = useShell();
     onBrowser(() => {
         if (shell !== null) {
-            followShell(properties.view, () => location().screen, objects, navigate, shell);
+            followShell(properties.view, () => location().route, objects, navigate, shell);
         }
     });
 
-    // show a screen's failure and wait inside the outlet, so the frame around it stays
+    // show a route's failure and wait inside the outlet, so the frame around it stays
     return createComponent(OutletContext, {
         value: [location, navigate] as const,
         get children() {
-            // show the screen's component, anew for each screen, below the outlet's location
-            const screen = createMemo(() => location().screen);
+            // show the route's component, anew for each route, below the outlet's location
+            const route = createMemo(() => location().route);
             const shown = createMemo(() =>
-                createComponent(screenComponent(screen().component), { parameters: parameters() }),
+                createComponent(routeComponent(route().component), { parameters: parameters() }),
             );
 
             return (
                 <div
                     ref={(created) => void (root = created)}
                     tabindex="-1"
-                    {...style.attrs(styles.screen)}
+                    {...style.attrs(styles.route)}
                 >
                     {createComponent(ViewBoundary, {
                         view: properties.view,
@@ -139,13 +139,13 @@ export function Outlet<State extends schema.Object>(
     });
 }
 
-/** Fail the screen as missing its object. */
+/** Fail the route as missing its object. */
 export function NotFound(properties: { readonly object: ObjectReference }): JSX.Element {
     const { type, id } = properties.object;
     throw ViewError.of("OBJECT_NOT_FOUND", `${type} '${id}' not found`);
 }
 
-/** Focus a screen's first autofocus element, else the screen, where the focus is lost. */
+/** Focus a route's first autofocus element, else the route, where the focus is lost. */
 function restoreFocus(root: HTMLElement): void {
     // keep the focus the person has
     const { activeElement, body } = root.ownerDocument;
@@ -153,7 +153,7 @@ function restoreFocus(root: HTMLElement): void {
         return;
     }
 
-    // focus the first autofocus element, else the screen
+    // focus the first autofocus element, else the route
     const candidate = root.querySelector("[autofocus]");
     if (candidate instanceof HTMLElement) {
         candidate.focus();
@@ -162,7 +162,7 @@ function restoreFocus(root: HTMLElement): void {
     }
 }
 
-/** Read the screen's parameters, looking up the objects the entry lacks. */
+/** Read the route's parameters, looking up the objects the entry lacks. */
 function useParameters<State extends schema.Object>(
     location: Accessor<ViewLocation<State>>,
 ): Accessor<Readonly<Record<string, unknown>>> {
@@ -172,10 +172,10 @@ function useParameters<State extends schema.Object>(
     return createMemo(
         () => {
             // read the parameters once every object is known
-            const { path, screen, texts, objects } = location();
+            const { path, route, texts, objects } = location();
             const read = (found: Readonly<Record<string, ObjectReference>>) =>
-                present(screen.read(texts, found), `the parameters of '${path}'`);
-            const missing = Object.entries(screen.parameters).flatMap(([name, parameter]) =>
+                present(route.read(texts, found), `the parameters of '${path}'`);
+            const missing = Object.entries(route.parameters).flatMap(([name, parameter]) =>
                 parameter instanceof ObjectType && objects[name] === undefined
                     ? [[name, parameter] as const]
                     : [],
@@ -222,23 +222,23 @@ function requireLookup(lookup: ObjectLookup | null, path: string): ObjectLookup 
     return lookup;
 }
 
-/** Take a screen's component as one of the values it reads from paths by its own parameters. */
-function screenComponent(
+/** Take a route's component as one of the values it reads from paths by its own parameters. */
+function routeComponent(
     component: Component<never>,
 ): Component<{ readonly parameters: Readonly<Record<string, unknown>> }> {
-    // oxlint-disable-next-line typescript/consistent-type-assertions, typescript/no-unsafe-type-assertion -- the screen reads these values by the parameters `defineScreen` typed its component with
+    // oxlint-disable-next-line typescript/consistent-type-assertions, typescript/no-unsafe-type-assertion -- the route reads these values by the parameters `defineRoute` typed its component with
     return component as Component<{ readonly parameters: Readonly<Record<string, unknown>> }>;
 }
 
 /** Tell the shell what the app shows, and move the app to the objects it asks for. */
 function followShell<State extends schema.Object>(
     view: View<State>,
-    screen: Accessor<Screen>,
+    route: Accessor<Route>,
     objects: Accessor<readonly ObjectReference[]>,
     navigate: Navigate<State>,
     shell: Shell,
 ): void {
-    // read the innermost object the screen shows
+    // read the innermost object the route shows
     const current = createMemo(() => objects().at(-1));
 
     // tell the shown title and icon once each changes
@@ -250,12 +250,12 @@ function followShell<State extends schema.Object>(
             // title the view's start by its app, as the shell presents it
             const found = object();
             const app = shell.app();
-            if (found === undefined && app !== null && screen() === view.start()) {
+            if (found === undefined && app !== null && route() === view.start()) {
                 return { title: app.title, icon: null, object: null };
             }
-            // title another screen without an object by its own title
+            // title another route without an object by its own title
             else if (found === undefined) {
-                return { title: screen().title(localization()), icon: null, object: null };
+                return { title: route().title(localization()), icon: null, object: null };
             }
             // present the object as its type does
             else {
@@ -276,15 +276,15 @@ function followShell<State extends schema.Object>(
     );
     createEffect(document, (described) => shell.describe(described));
 
-    // move to the screen showing an object of its type, for the shell
+    // move to the route showing an object of its type, for the shell
     onCleanup(
         shell.route((target) => {
-            // show the first screen for the target's type, else fail
+            // show the first route for the target's type, else fail
             const destination = view.destination(target);
             if (destination === undefined) {
                 throw ViewError.of(
-                    "SCREEN_NOT_FOUND",
-                    `screen of ${target.type} '${target.id}' in view '${view.name}' not found`,
+                    "ROUTE_NOT_FOUND",
+                    `route of ${target.type} '${target.id}' in view '${view.name}' not found`,
                 );
             }
             navigate(destination, { history: "push" });

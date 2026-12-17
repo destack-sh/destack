@@ -66,7 +66,7 @@ export interface FrameElementProperties {
     readonly address: Address | URL;
     /** The category the element opens the view in. */
     readonly category: ViewCategory;
-    /** The panel of the view the element opens, its screens when absent. */
+    /** The panel of the view the element opens, its routes when absent. */
     readonly panel?: string;
     /** The revision the installation serves; a change opens the view again. */
     readonly revision?: string | undefined;

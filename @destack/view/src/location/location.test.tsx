@@ -6,7 +6,7 @@ import { Digest, schema } from "@destack/schema";
 import { ViewDescription } from "@destack/package/manifest";
 import { Scope } from "@destack/sync";
 import { expect, onTestFinished, test, vi } from "@destack/test";
-import { defineScreen, defineView, type View } from "../declare/view.ts";
+import { defineRoute, defineView, type View } from "../declare/view.ts";
 import { ActionRegistry, useActions } from "../page/action.ts";
 import { ViewMount } from "../page/context.ts";
 import { ViewContext } from "../declare/context.ts";
@@ -41,14 +41,14 @@ function refuse(): never {
 }
 
 /** Read the path a view's page shows at an address of its origin, and the address of its board. */
-function shown(view: View, board: ReturnType<typeof defineScreen>, path: string): string {
+function shown(view: View, board: ReturnType<typeof defineRoute>, path: string): string {
     // render the view's location and the board's address
     const Location = () => {
         const [location, navigate] = useLocation(view);
 
         return (
             <p>
-                {location().path} {navigate.href({ screen: board, parameters: {} })}
+                {location().path} {navigate.href({ route: board, parameters: {} })}
             </p>
         );
     };
@@ -163,13 +163,13 @@ async function frameShell(path: string) {
     return { shell, channel, documents };
 }
 
-/** Declare a board and a screen for every other path, as one view's own. */
-function screens() {
-    const board = defineScreen("/board", {
+/** Declare a board and a route for every other path, as one view's own. */
+function routes() {
+    const board = defineRoute("/board", {
         title: t`Board`,
         component: async () => ({ default: () => <p /> }),
     });
-    const any = defineScreen("/*path", {
+    const any = defineRoute("/*path", {
         title: t`Any`,
         parameters: { path: schema.string() },
         component: async () => ({ default: () => <p /> }),
@@ -180,19 +180,19 @@ function screens() {
 
 test("read a main view's path at its root, and another view's below its name", () => {
     // declare a main view and a second view, each with a board
-    const first = screens();
-    const second = screens();
+    const first = routes();
+    const second = routes();
     const main = defineView({
         name: "main",
         title: t`Main`,
         categories: ["main"],
-        screens: first.all,
+        routes: first.all,
         component: async () => ({ default: () => <p /> }),
     });
     const side = defineView({
         name: "side",
         title: t`Side`,
-        screens: second.all,
+        routes: second.all,
         component: async () => ({ default: () => <p /> }),
     });
 
@@ -205,12 +205,12 @@ test("read a main view's path at its root, and another view's below its name", (
 
 test("keep the host's parameters in the addresses a page moves to", () => {
     // declare a main view with a board
-    const first = screens();
+    const first = routes();
     const main = defineView({
         name: "main",
         title: t`Main`,
         categories: ["main"],
-        screens: first.all,
+        routes: first.all,
         component: async () => ({ default: () => <p /> }),
     });
 
@@ -231,7 +231,7 @@ test("open at the first list, and keep the list's view in the query", () => {
         fields: { title: field.string() },
         access: { permissions: { read: none() } },
     });
-    const tasks = defineScreen("/tasks", {
+    const tasks = defineRoute("/tasks", {
         collection: task,
         component: async () => ({ default: () => <p /> }),
     });
@@ -240,7 +240,7 @@ test("open at the first list, and keep the list's view in the query", () => {
         title: t`Main`,
         categories: ["main"],
         objects: [task],
-        screens: [tasks],
+        routes: [tasks],
         component: async () => ({ default: () => <p /> }),
     });
 
@@ -250,7 +250,7 @@ test("open at the first list, and keep the list's view in the query", () => {
 
         return (
             <p>
-                {location().screen.path} {location().query.view ?? "first"}{" "}
+                {location().route.path} {location().query.layout ?? "first"}{" "}
                 {navigate.href({ query: { layout: "board" } })}
             </p>
         );
@@ -263,7 +263,7 @@ test("open at the first list, and keep the list's view in the query", () => {
     ]).toEqual(["/tasks first /tasks?layout=board", "/tasks board /tasks?layout=board"]);
 });
 
-test("read the address while its screen's object loads", async () => {
+test("read the address while its route's object loads", async () => {
     // declare notes by slug
     const note = defineObject({
         name: "note",
@@ -275,8 +275,8 @@ test("read the address while its screen's object loads", async () => {
         access: { permissions: { read: none() } },
     });
 
-    // open a note on its own screen
-    const opened = defineScreen("/:note", {
+    // open a note on its own route
+    const opened = defineRoute("/:note", {
         parameters: { note },
         component: async () => ({ default: () => <p>Note</p> }),
     });
@@ -287,7 +287,7 @@ test("read the address while its screen's object loads", async () => {
 
         return (
             <p>
-                {location().screen.path} {location().texts["note"]}
+                {location().route.path} {location().texts["note"]}
             </p>
         );
     };
@@ -296,7 +296,7 @@ test("read the address while its screen's object loads", async () => {
         title: t`Main`,
         categories: ["main"],
         objects: [note],
-        screens: [opened],
+        routes: [opened],
         component: async () => ({
             default: () => (
                 <>
@@ -318,8 +318,8 @@ test("read the address while its screen's object loads", async () => {
     expect(element.textContent).toEqual("/:note groceries");
 });
 
-test("keep the objects a path alone opens in its entry, rendering its screen once", async () => {
-    // declare notes, and count each render of a note's screen
+test("keep the objects a path alone opens in its entry, rendering its route once", async () => {
+    // declare notes, and count each render of a note's route
     const note = defineObject({
         name: "note",
         plural: "notes",
@@ -329,7 +329,7 @@ test("keep the objects a path alone opens in its entry, rendering its screen onc
         access: { permissions: { read: none() } },
     });
     let renders = 0;
-    const opened = defineScreen("/:note", {
+    const opened = defineRoute("/:note", {
         parameters: { note },
         component: async () => ({
             default: () => {
@@ -344,7 +344,7 @@ test("keep the objects a path alone opens in its entry, rendering its screen onc
         title: t`Main`,
         categories: ["main"],
         objects: [note],
-        screens: [opened],
+        routes: [opened],
         component: async () => ({ default: () => <Outlet view={main} /> }),
     });
     await main.preload();
@@ -355,7 +355,7 @@ test("keep the objects a path alone opens in its entry, rendering its screen onc
     const element = show(main, `/${id}`, () => <ViewContent view={main} />, refuse, tab);
     await expect.poll(() => element.textContent).toBe("Note");
 
-    // keep the note in the entry without a new screen
+    // keep the note in the entry without a new route
     await expect
         .poll(() => tab.navigation.currentEntry.state)
         .toEqual({
@@ -376,7 +376,7 @@ test("keep the objects a path alone opens in its entry, rendering its screen onc
 });
 
 test("show each path's own objects, moving between paths alone", async () => {
-    // declare notes, their screen showing the note's identifier
+    // declare notes, their route showing the note's identifier
     const note = defineObject({
         name: "note",
         plural: "notes",
@@ -385,7 +385,7 @@ test("show each path's own objects, moving between paths alone", async () => {
         fields: {},
         access: { permissions: { read: none() } },
     });
-    const opened = defineScreen("/:note", {
+    const opened = defineRoute("/:note", {
         parameters: { note },
         component: async () => ({
             default: (properties: {
@@ -398,7 +398,7 @@ test("show each path's own objects, moving between paths alone", async () => {
         title: t`Main`,
         categories: ["main"],
         objects: [note],
-        screens: [opened],
+        routes: [opened],
         component: async () => ({ default: () => <Outlet view={main} /> }),
     });
     await main.preload();
@@ -415,15 +415,15 @@ test("show each path's own objects, moving between paths alone", async () => {
     await expect.poll(() => element.textContent).toBe(second);
 });
 
-test("describe the shown screen to the shell framing its view", async () => {
-    // show the board screen, an outlet inside the shell
+test("describe the shown route to the shell framing its view", async () => {
+    // show the board route, an outlet inside the shell
     const { shell, documents } = await frameShell("/board");
-    const { all } = screens();
+    const { all } = routes();
     const main = defineView({
         name: "main",
         title: t`Main`,
         categories: ["main"],
-        screens: all,
+        routes: all,
         component: async () => ({ default: () => <p /> }),
     });
     show(main, "/board", () => (
@@ -438,9 +438,9 @@ test("describe the shown screen to the shell framing its view", async () => {
 });
 
 test("describe a view's start by its app once the shell tells it", async () => {
-    // show a start screen titled like another app
+    // show a start route titled like another app
     const { shell, channel, documents } = await frameShell("/");
-    const start = defineScreen("/", {
+    const start = defineRoute("/", {
         title: t`Home`,
         component: async () => ({ default: () => <p /> }),
     });
@@ -448,7 +448,7 @@ test("describe a view's start by its app once the shell tells it", async () => {
         name: "main",
         title: t`Main`,
         categories: ["main"],
-        screens: [start],
+        routes: [start],
         component: async () => ({ default: () => <p /> }),
     });
     show(main, "/", () => (
@@ -461,7 +461,7 @@ test("describe a view's start by its app once the shell tells it", async () => {
     // tell the app it shows Pages
     channel.notify("app.set", { title: "Pages", icon: { icon: "app/pages" } });
 
-    // describe the start by its screen, then by its app
+    // describe the start by its route, then by its app
     await vi.waitFor(() => expect(documents).toHaveLength(2));
     expect(documents.map((described) => described.title)).toEqual(["Home", "Pages"]);
 });
@@ -489,8 +489,8 @@ test("place the objects the location opens as current in a panel", async () => {
         title: t`Main`,
         categories: ["main"],
         objects: [note],
-        screens: [
-            defineScreen("/:note", {
+        routes: [
+            defineRoute("/:note", {
                 parameters: { note },
                 component: async () => ({ default: () => <p /> }),
             }),

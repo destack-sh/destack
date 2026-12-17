@@ -8,7 +8,7 @@ import { LineExporter } from "@destack/environment/line";
 import { type Catalog, t } from "@destack/locale";
 import { PackageId, PackageVersion } from "@destack/package";
 import { schema } from "@destack/schema";
-import { defineScreen, defineView } from "../declare/view.ts";
+import { defineRoute, defineView } from "../declare/view.ts";
 import { defineObject, field } from "@destack/object";
 import { none } from "@destack/access";
 import { useClient, useQuery } from "../scope/index.ts";
@@ -55,16 +55,16 @@ const site = defineView(
     {
         name: "site",
         title: t`Site`,
-        screens: [
-            defineScreen("/", {
+        routes: [
+            defineRoute("/", {
                 title: t`Home`,
                 component: async () => ({ default: () => "Home" }),
             }),
-            defineScreen("/about", {
+            defineRoute("/about", {
                 title: t`About`,
                 component: async () => ({ default: () => "About" }),
             }),
-            defineScreen("/*path", {
+            defineRoute("/*path", {
                 title: t`Page`,
                 parameters: { path: schema.string() },
                 component: async () => ({

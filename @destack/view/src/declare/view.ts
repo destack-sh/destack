@@ -10,8 +10,8 @@ import {
     type ViewAudience,
     type ViewCategory,
     ViewDescription,
-    ViewScreen,
-    type ViewScreenPriority,
+    ViewRoute,
+    type ViewRoutePriority,
 } from "@destack/package/manifest";
 import { Action, Keybinding, ObjectType } from "@destack/object";
 import { draft, type Package, type PackageErrors, RelationGraph } from "@destack/object";
@@ -122,8 +122,8 @@ export interface ViewDefinition<State extends schema.Object = schema.Object> {
     readonly title: Message;
     /** The object types the view reads and changes, wherever its context opens them. */
     readonly objects?: readonly ObjectType[];
-    /** The view's screens, the first matching a path showing it. */
-    readonly screens?: readonly Screen[];
+    /** The view's routes, the first matching a path showing it. */
+    readonly routes?: readonly Route[];
     /** The view's panels, which a shell draws beside its tabs. */
     readonly panels?: readonly PanelDefinition[];
     /** Load the module whose default export draws the view's inspector, the frame's own without. */
@@ -194,11 +194,11 @@ export interface ViewErroredProperties {
     readonly retry: () => void;
 }
 
-/** The parameters of a screen's path: a schema reads a text parameter, an object type an object. */
-export type ScreenParameters = Readonly<Record<string, schema.Schema | ObjectType>>;
+/** The parameters of a route's path: a schema reads a text parameter, an object type an object. */
+export type RouteParameters = Readonly<Record<string, schema.Schema | ObjectType>>;
 
-/** The values of a screen's parameters: an object type's as a reference, a schema's as it reads. */
-export type ScreenValues<Declared extends ScreenParameters> = {
+/** The values of a route's parameters: an object type's as a reference, a schema's as it reads. */
+export type RouteValues<Declared extends RouteParameters> = {
     readonly [Name in keyof Declared]: Declared[Name] extends ObjectType
         ? ObjectReference
         : Declared[Name] extends schema.Schema
@@ -206,20 +206,20 @@ export type ScreenValues<Declared extends ScreenParameters> = {
           : never;
 };
 
-/** An object a screen's parameter takes: a reference, or a row whose key its address writes. */
-export const ScreenObject = schema.looseObject({
+/** An object a route's parameter takes: a reference, or a row whose key its address writes. */
+export const RouteObject = schema.looseObject({
     /** The object's scope. */
     scope: schema.string().min(1),
     /** The object's identifier. */
     id: schema.string().min(1),
 });
-/** An object a screen's parameter takes. */
-export type ScreenObject = schema.Infer<typeof ScreenObject>;
+/** An object a route's parameter takes. */
+export type RouteObject = schema.Infer<typeof RouteObject>;
 
-/** The arguments of a screen's parameters: an object for an object type, else its value. */
-export type ScreenArguments<Declared extends ScreenParameters> = {
+/** The arguments of a route's parameters: an object for an object type, else its value. */
+export type RouteArguments<Declared extends RouteParameters> = {
     readonly [Name in keyof Declared]: Declared[Name] extends ObjectType
-        ? ScreenObject
+        ? RouteObject
         : Declared[Name] extends schema.Schema
           ? schema.Output<Declared[Name]>
           : never;
@@ -235,27 +235,30 @@ export type PathParameters<Path extends string> =
             ? Name
             : never;
 
-/** A screen as a view defines it: its parameters' schemas or types, priority and component. */
-export type ScreenDefinition<Path extends string, Declared extends ScreenParameters> = {
-    /** How strongly the view shows the screen's objects, as its default screen by default. */
-    readonly priority?: ViewScreenPriority;
-    /** Load the module whose default export shows the screen's parameters. */
-    readonly component: () => Promise<{
-        readonly default: Component<ScreenProperties<NoInfer<Declared>>>;
-    }>;
+/** Load the module whose default export shows a route's parameters. */
+type RouteComponent<Declared extends RouteParameters> = () => Promise<{
+    readonly default: Component<RouteProperties<Declared>>;
+}>;
+
+/** A route as a view defines it: its parameters' schemas or types, priority and component. */
+export type RouteDefinition<Path extends string, Declared extends RouteParameters> = {
+    /** How strongly the view shows the route's objects, as its default route by default. */
+    readonly priority?: ViewRoutePriority;
+    /** Load the module whose default export shows the route's parameters. */
+    readonly component: RouteComponent<NoInfer<Declared>>;
 } & ([PathParameters<Path>] extends [never]
     ? { readonly parameters?: Record<string, never> }
     : {
           readonly parameters: Declared & Record<PathParameters<Path>, schema.Schema | ObjectType>;
       }) &
     ([Extract<Declared[keyof Declared], { readonly controllers: unknown }>] extends [never]
-        ? ScreenTitle
+        ? RouteTitle
         : { readonly collection?: ObjectType; readonly title?: never });
 
-/** How a screen without an object is titled: by the type it lists, else by its own title. */
-type ScreenTitle =
+/** How a route without an object is titled: by the type it lists, else by its own title. */
+type RouteTitle =
     | {
-          /** The object type the screen lists, where trails of its objects start. */
+          /** The object type the route lists, where trails of its objects start. */
           readonly collection: ObjectType;
           /** No title of its own, as the listed type titles it. */
           readonly title?: never;
@@ -267,35 +270,35 @@ type ScreenTitle =
           readonly title: Message;
       };
 
-/** What a screen shows. */
-export interface ScreenProperties<Declared extends ScreenParameters = ScreenParameters> {
+/** What a route shows. */
+export interface RouteProperties<Declared extends RouteParameters = RouteParameters> {
     /** The values of its parameters. */
-    readonly parameters: ScreenValues<Declared>;
+    readonly parameters: RouteValues<Declared>;
 }
 
-/** A screen of a view: a path pattern below it, its parameters, and the component showing them. */
-export class Screen<Declared extends ScreenParameters = ScreenParameters> {
+/** A route of a view: a path pattern below it, its parameters, and the component showing them. */
+export class Route<Declared extends RouteParameters = RouteParameters> {
     /** The path pattern, such as `/`, `/blog/:slug`, `/docs/*path` or `/:task`. */
     readonly path: string;
     /** The schema or object type of each parameter. */
     readonly parameters: Declared;
-    /** How strongly the view shows the screen's objects. */
-    readonly priority: ViewScreenPriority;
-    /** The object type the screen lists, null for a screen listing none. */
+    /** How strongly the view shows the route's objects. */
+    readonly priority: ViewRoutePriority;
+    /** The object type the route lists, null for a route listing none. */
     readonly collection: ObjectType | null;
-    /** The declared title, null for a screen its object or its listed type titles. */
+    /** The declared title, null for a route its object or its listed type titles. */
     readonly #title: Message | null;
     /** The component, loaded as it first draws. */
     readonly component: LazyComponent<never>;
 
-    /** Create a screen from its path, parameters, priority, collection, title and component. */
+    /** Create a route from its path, parameters, priority, collection, title and component. */
     constructor(
         path: string,
         parameters: Declared,
-        priority: ViewScreenPriority,
+        priority: ViewRoutePriority,
         collection: ObjectType | null,
         title: Message | null,
-        component: () => Promise<{ readonly default: Component<ScreenProperties<Declared>> }>,
+        component: RouteComponent<Declared>,
     ) {
         // copy the definition
         this.path = path;
@@ -306,7 +309,7 @@ export class Screen<Declared extends ScreenParameters = ScreenParameters> {
         this.component = lazy(component);
     }
 
-    /** Read the title of the screen without an object: its listed type's plural, else its own. */
+    /** Read the title of the route without an object: its listed type's plural, else its own. */
     title(localization: Localization): string {
         // the listed type's plural title, as a sidebar lists it
         if (this.collection !== null) {
@@ -315,12 +318,12 @@ export class Screen<Declared extends ScreenParameters = ScreenParameters> {
             return localization.capitalize(plural);
         }
 
-        return localization.render(present(this.#title, `the title of screen '${this.path}'`));
+        return localization.render(present(this.#title, `the title of route '${this.path}'`));
     }
 
-    /** Find the type the screen creates: the one it lists, else a listed one it opens. */
+    /** Find the type the route creates: the one it lists, else a listed one it opens. */
     creation(view: View): ObjectType | undefined {
-        // take the listed type, else an opened object's type with a screen listing it
+        // take the listed type, else an opened object's type with a route listing it
         const opened = Object.values(this.parameters).filter(
             (parameter): parameter is ObjectType => parameter instanceof ObjectType,
         );
@@ -328,9 +331,9 @@ export class Screen<Declared extends ScreenParameters = ScreenParameters> {
         return this.collection ?? opened.find((type) => view.listing(type) !== undefined);
     }
 
-    /** Find the parameter taking one object of a type, absent where the screen takes none. */
+    /** Find the parameter taking one object of a type, absent where the route takes none. */
     parameter(type: ObjectType): string | undefined {
-        // take the screen's only parameter, where that one takes the type's objects
+        // take the route's only parameter, where that one takes the type's objects
         const names = Object.keys(this.parameters);
         const [name] = names;
         const parameter = name === undefined ? undefined : this.parameters[name];
@@ -340,8 +343,8 @@ export class Screen<Declared extends ScreenParameters = ScreenParameters> {
             : undefined;
     }
 
-    /** Describe the screen as manifests do: its path, object parameters' types and priority. */
-    describe(): ViewScreen {
+    /** Describe the route as manifests do: its path, object parameters' types and priority. */
+    describe(): ViewRoute {
         // list the object types of the parameters taking objects
         const objects = Object.entries(this.parameters).flatMap(([name, parameter]) =>
             parameter instanceof ObjectType
@@ -388,7 +391,7 @@ export class Screen<Declared extends ScreenParameters = ScreenParameters> {
                 // write an object by its key, else its identifier
                 const parameter = this.parameters[name];
                 if (parameter instanceof ObjectType) {
-                    return [name, parameter.address(ScreenObject.parse(value))];
+                    return [name, parameter.address(RouteObject.parse(value))];
                 }
                 // write a text as itself
                 else if (typeof value === "string") {
@@ -403,8 +406,8 @@ export class Screen<Declared extends ScreenParameters = ScreenParameters> {
     }
 
     /** Write its path below its view at the arguments, for a link from another view. */
-    write(values: ScreenArguments<Declared>): string {
-        return ViewScreen.write(this, this.texts(values));
+    write(values: RouteArguments<Declared>): string {
+        return ViewRoute.write(this, this.texts(values));
     }
 
     /** Reference the objects among the arguments, by parameter. */
@@ -416,7 +419,7 @@ export class Screen<Declared extends ScreenParameters = ScreenParameters> {
                 if (!(parameter instanceof ObjectType)) {
                     return [];
                 }
-                const { scope, id } = ScreenObject.parse(value);
+                const { scope, id } = RouteObject.parse(value);
 
                 return [[name, parameter.reference(scope, id)]];
             }),
@@ -424,36 +427,36 @@ export class Screen<Declared extends ScreenParameters = ScreenParameters> {
     }
 }
 
-/** Declare a screen of a view: a path pattern below the view, its parameters and its component. */
-export function defineScreen<
+/** Declare a route of a view: a path pattern below the view, its parameters and its component. */
+export function defineRoute<
     const Path extends `/${string}`,
-    const Declared extends ScreenParameters = {},
->(path: Path, definition: ScreenDefinition<Path, Declared>): Screen<NoInfer<Declared>> {
+    const Declared extends RouteParameters = {},
+>(path: Path, definition: RouteDefinition<Path, Declared>): Route<NoInfer<Declared>> {
     // require the pattern's parameters and the declared ones to be the same
-    ViewScreen.shape.path.parse(path);
+    ViewRoute.shape.path.parse(path);
     // oxlint-disable-next-line typescript/consistent-type-assertions, typescript/no-unsafe-type-assertion -- a path without parameters declares the empty parameters
     const parameters = (definition.parameters ?? {}) as Declared;
-    const named = ViewScreen.names({ path }).toSorted();
+    const named = ViewRoute.names({ path }).toSorted();
     const declared = Object.keys(parameters).toSorted();
     if (named.join() !== declared.join()) {
         throw ViewError.of(
-            "SCREEN_INVALID",
-            `screen '${path}' is invalid: has parameters '${named.join(", ")}' but declares '${declared.join(", ")}'`,
+            "ROUTE_INVALID",
+            `route '${path}' is invalid: has parameters '${named.join(", ")}' but declares '${declared.join(", ")}'`,
         );
     }
 
-    // require a title of a screen without an object or a listed type to title it
+    // require a title of a route without an object or a listed type to title it
     const collection = definition.collection ?? null;
     const title = definition.title ?? null;
     const isObject = Object.values(parameters).some((parameter) => parameter instanceof ObjectType);
     if (!isObject && collection === null && title === null) {
         throw ViewError.of(
-            "SCREEN_INVALID",
-            `screen '${path}' is invalid: shows no object and lists no type, so it needs a title`,
+            "ROUTE_INVALID",
+            `route '${path}' is invalid: shows no object and lists no type, so it needs a title`,
         );
     }
 
-    return new Screen(
+    return new Route(
         path,
         parameters,
         definition.priority ?? "default",
@@ -465,7 +468,7 @@ export function defineScreen<
 
 /** The schema of the state every view's address keeps in its query, beside the view's own. */
 const viewQuery = schema.object({
-    /** The name of the view of the list a screen shows, its type's first when absent. */
+    /** The name of the layout of the list a route shows, its type's first when absent. */
     layout: schema.string().min(1).exactOptional(),
 });
 
@@ -494,12 +497,12 @@ export type ViewQuery = schema.Output<typeof viewQuery>;
 /** Where a view opens: a path below it and some of its own state. */
 export type ViewProperties<State extends schema.Object> = schema.Output<View<State>["properties"]>;
 
-/** A screen of a view showing an object, with the object as its parameter. */
+/** A route of a view showing an object, with the object as its parameter. */
 export interface ViewObjectDestination {
-    /** The screen. */
-    readonly screen: Screen<Readonly<Record<string, ObjectType>>>;
+    /** The route. */
+    readonly route: Route<Readonly<Record<string, ObjectType>>>;
     /** The object, as the parameter taking it. */
-    readonly parameters: Readonly<Record<string, ScreenObject>>;
+    readonly parameters: Readonly<Record<string, RouteObject>>;
 }
 
 /** A view a package declares, acting under its user's grant to the package's installation. */
@@ -512,8 +515,8 @@ export class View<State extends schema.Object = schema.Object> {
     readonly title: Message;
     /** The object types the view reads and changes, wherever its context opens them. */
     readonly objects: readonly ObjectType[];
-    /** The view's screens, the first matching a path showing it. */
-    readonly screens: readonly Screen[];
+    /** The view's routes, the first matching a path showing it. */
+    readonly routes: readonly Route[];
     /** The view's panels, which a shell draws beside its tabs. */
     readonly panels: readonly Panel[];
     /** The view's own inspector, loaded as it first draws, null to draw the frame's. */
@@ -542,7 +545,7 @@ export class View<State extends schema.Object = schema.Object> {
     readonly properties: schema.Object<{
         /** The path below the view, such as `/projects/launch`. */
         path: schema.Schema<string>;
-        /** The query every view keeps, such as the list view a screen shows. */
+        /** The query every view keeps, such as the layout a route's list shows. */
         query: typeof viewQuery;
         /** Some of the view's own state, its defaults for the rest. */
         state: ReturnType<State["partial"]>;
@@ -555,7 +558,7 @@ export class View<State extends schema.Object = schema.Object> {
         this.name = definition.name;
         this.title = definition.title;
         this.objects = definition.objects ?? [];
-        this.screens = definition.screens ?? [];
+        this.routes = definition.routes ?? [];
         this.panels = (definition.panels ?? []).map((panel) => new Panel(panel));
         this.inspector = definition.inspector === undefined ? null : lazy(definition.inspector);
         this.state = state;
@@ -588,25 +591,25 @@ export class View<State extends schema.Object = schema.Object> {
         this.properties = properties as unknown as View<State>["properties"];
     }
 
-    /** Load the code of the view's root, screens, panels and inspector. */
+    /** Load the code of the view's root, routes, panels and inspector. */
     preload(): Promise<unknown[]> {
-        // load the root's, the screens', the panels' and the inspector's modules together
-        const screens = this.screens.map(({ component }) => component.preload());
+        // load the root's, the routes', the panels' and the inspector's modules together
+        const routes = this.routes.map(({ component }) => component.preload());
         const panels = this.panels.map(({ component }) => component.preload());
         const inspector = this.inspector === null ? [] : [this.inspector.preload()];
 
-        return Promise.all([this.component.preload(), ...screens, ...panels, ...inspector]);
+        return Promise.all([this.component.preload(), ...routes, ...panels, ...inspector]);
     }
 
-    /** Find the first screen showing objects of the reference's type, set to show it. */
+    /** Find the first route showing objects of the reference's type, set to show it. */
     destination(object: ObjectReference): ViewObjectDestination | undefined {
-        // find the screens with a parameter taking an object of the type
-        const found = this.screens.flatMap((screen) =>
-            Object.entries(screen.parameters).flatMap(([name, parameter]) =>
+        // find the routes with a parameter taking an object of the type
+        const found = this.routes.flatMap((route) =>
+            Object.entries(route.parameters).flatMap(([name, parameter]) =>
                 parameter instanceof ObjectType &&
                 parameter.package.id === object.packageId &&
                 parameter.name === object.type
-                    ? [{ screen, name }]
+                    ? [{ route, name }]
                     : [],
             ),
         );
@@ -619,7 +622,7 @@ export class View<State extends schema.Object = schema.Object> {
         const parameters = { [first.name]: { scope: object.scope, id: object.id } };
 
         // oxlint-disable-next-line typescript/consistent-type-assertions, typescript/no-unsafe-type-assertion -- the parameter named here takes an object of its type
-        return { screen: first.screen as Screen<Readonly<Record<string, ObjectType>>>, parameters };
+        return { route: first.route as Route<Readonly<Record<string, ObjectType>>>, parameters };
     }
 
     /** Read the view's state from its query's texts: text as itself, any other value as JSON. */
@@ -653,25 +656,25 @@ export class View<State extends schema.Object = schema.Object> {
         );
     }
 
-    /** Find the screen showing one object of a type, absent where none does. */
-    showing(type: ObjectType): Screen<Readonly<Record<string, ObjectType>>> | undefined {
-        return this.screens.find(
-            (screen): screen is Screen<Readonly<Record<string, ObjectType>>> =>
-                screen.parameter(type) !== undefined,
+    /** Find the route showing one object of a type, absent where none does. */
+    showing(type: ObjectType): Route<Readonly<Record<string, ObjectType>>> | undefined {
+        return this.routes.find(
+            (route): route is Route<Readonly<Record<string, ObjectType>>> =>
+                route.parameter(type) !== undefined,
         );
     }
 
-    /** Find the screen the view opens at: its root's, else its first list's, absent for neither. */
-    start(): Screen | undefined {
+    /** Find the route the view opens at: its root's, else its first list's, absent for neither. */
+    start(): Route | undefined {
         return (
-            this.screens.find((screen) => screen.path === "/") ??
-            this.screens.find((screen) => screen.collection !== null)
+            this.routes.find((route) => route.path === "/") ??
+            this.routes.find((route) => route.collection !== null)
         );
     }
 
-    /** Find the screen listing a type's objects, absent where none does. */
-    listing(type: ObjectType): Screen | undefined {
-        return this.screens.find((screen) => screen.collection?.same(type) === true);
+    /** Find the route listing a type's objects, absent where none does. */
+    listing(type: ObjectType): Route | undefined {
+        return this.routes.find((route) => route.collection?.same(type) === true);
     }
 
     /** The error families of the packages the view calls. */
@@ -740,9 +743,9 @@ export function defineView<State extends schema.Object = schema.Object<{}>>(
     const owner = ModuleMetadata.require(module, "defineView").package;
     DeclarationName.parse(definition.name);
 
-    // require each screen's object types to be ones the view opens
+    // require each route's object types to be ones the view opens
     const opened = definition.objects ?? [];
-    const shown = (definition.screens ?? []).flatMap((screen) => Object.values(screen.parameters));
+    const shown = (definition.routes ?? []).flatMap((route) => Object.values(route.parameters));
     const unopened = shown.find(
         (parameter) =>
             parameter instanceof ObjectType && !opened.some((each) => each.same(parameter)),
@@ -750,7 +753,7 @@ export function defineView<State extends schema.Object = schema.Object<{}>>(
     if (unopened instanceof ObjectType) {
         throw ViewError.of(
             "TYPE_INVALID",
-            `view '${definition.name}' is invalid: has a screen of '${unopened.name}' but does not open '${unopened.name}' objects`,
+            `view '${definition.name}' is invalid: has a route of '${unopened.name}' but does not open '${unopened.name}' objects`,
         );
     }
 

@@ -13,10 +13,10 @@ import { account, space } from "@destack/account/object";
 import { describeView } from "../inspect/index.ts";
 import { Package } from "@destack/object";
 import {
-    defineScreen,
+    defineRoute,
     defineView,
-    type ScreenDefinition,
-    type ScreenParameters,
+    type RouteDefinition,
+    type RouteParameters,
     type View,
     ViewQuery,
 } from "./view.ts";
@@ -107,12 +107,12 @@ test("describe a view without loading it", () => {
             name: "notes",
             title: t`Notes`,
             objects: [note],
-            screens: [
-                defineScreen("/", {
+            routes: [
+                defineRoute("/", {
                     title: t`Notes`,
                     component: unloaded,
                 }),
-                defineScreen("/:note", {
+                defineRoute("/:note", {
                     parameters: { note },
                     component: unloaded,
                 }),
@@ -133,14 +133,14 @@ test("describe a view without loading it", () => {
         { package: notes },
     );
 
-    // describe the name, screens, panels, categories, packages and the client mode it renders in by default, and keep the package and opened types
+    // describe the name, routes, panels, actions, categories, packages and the client mode it renders in by default, and keep the package and opened types
     expect([view.package, view.objects, describeView(view)]).toEqual([
         notes,
         [note],
         {
             name: "notes",
             title: view.title,
-            screens: [
+            routes: [
                 { path: "/", objects: {}, priority: "default" },
                 {
                     path: "/:note",
@@ -212,14 +212,14 @@ test("refuse own state under a key every view keeps", async () => {
     ]);
 });
 
-test("title a screen by its listed type, else by its own title", () => {
+test("title a route by its listed type, else by its own title", () => {
     // read the heading of a list of notes and of an archive in English
     const localization = Localization.of(SOURCE_LOCALE, [], { timeZone: "UTC" });
-    const listing = defineScreen("/notes", {
+    const listing = defineRoute("/notes", {
         collection: note,
         component: async () => ({ default: () => null }),
     });
-    const archive = defineScreen("/archive", {
+    const archive = defineRoute("/archive", {
         title: t`Archive`,
         component: async () => ({ default: () => null }),
     });
@@ -230,23 +230,23 @@ test("title a screen by its listed type, else by its own title", () => {
     ]);
 });
 
-test("refuse a screen with no object, list or title", async () => {
-    // declare a screen without a title through parameters too wide for the type to require one
-    const definition: ScreenDefinition<"/archive", ScreenParameters> = {
+test("refuse a route with no object, list or title", async () => {
+    // declare a route without a title through parameters too wide for the type to require one
+    const definition: RouteDefinition<"/archive", RouteParameters> = {
         component: async () => ({ default: () => null }),
     };
-    const refused = await refusal(() => defineScreen("/archive", definition));
+    const refused = await refusal(() => defineRoute("/archive", definition));
 
     expect(refused).toEqual([
         "BAD_REQUEST",
-        "SCREEN_INVALID",
-        "screen '/archive' is invalid: shows no object and lists no type, so it needs a title",
+        "ROUTE_INVALID",
+        "route '/archive' is invalid: shows no object and lists no type, so it needs a title",
     ]);
 });
 
-test("write screen arguments as path texts and references", () => {
-    // declare a screen of a page, a note and a filter
-    const screen = defineScreen("/:page/:note/:filter", {
+test("write route arguments as path texts and references", () => {
+    // declare a route of a page, a note and a filter
+    const route = defineRoute("/:page/:note/:filter", {
         parameters: { page, note, filter: schema.object({ tag: schema.string() }) },
         component: async () => ({ default: () => <p /> }),
     });
@@ -256,12 +256,12 @@ test("write screen arguments as path texts and references", () => {
     const values = { page: row, note: shown, filter: { tag: "home" } };
 
     // write a keyed row by its key, a reference by its identifier, and other values as JSON
-    expect(screen.texts(values)).toEqual({
+    expect(route.texts(values)).toEqual({
         page: "groceries",
         note: shown.id,
         filter: '{"tag":"home"}',
     });
-    expect(screen.objects(values)).toEqual({ page: page.reference(scope, row.id), note: shown });
+    expect(route.objects(values)).toEqual({ page: page.reference(scope, row.id), note: shown });
 });
 
 test("bind keys to actions", () => {
@@ -352,13 +352,13 @@ function thrown(declare: () => unknown): string {
     throw new TypeError("the declaration threw nothing");
 }
 
-test("find the screen showing an object of a type", () => {
-    // declare a view with a start, a screen of a page, and one of a note
-    const pageScreen = defineScreen("/page/:page", {
+test("find the route showing an object of a type", () => {
+    // declare a view with a start, a route of a page, and one of a note
+    const pageRoute = defineRoute("/page/:page", {
         parameters: { page },
         component: async () => ({ default: () => <p /> }),
     });
-    const noteScreen = defineScreen("/:note", {
+    const noteRoute = defineRoute("/:note", {
         parameters: { note },
         component: async () => ({ default: () => <p /> }),
     });
@@ -367,13 +367,13 @@ test("find the screen showing an object of a type", () => {
             name: "notes",
             title: t`Notes`,
             objects: [note, page],
-            screens: [
-                defineScreen("/", {
+            routes: [
+                defineRoute("/", {
                     title: t`Notes`,
                     component: async () => ({ default: () => <p /> }),
                 }),
-                pageScreen,
-                noteScreen,
+                pageRoute,
+                noteRoute,
             ],
             component: async () => ({ default: () => <p /> }),
         },
@@ -383,15 +383,15 @@ test("find the screen showing an object of a type", () => {
     const shown = note.reference(scope, "note-019f7480-0000-7000-8000-000000000004");
     const other = { ...shown, type: "budget" };
 
-    // show a note on its screen, a keyed page by its identifier, and nothing else
+    // show a note on its route, a keyed page by its identifier, and nothing else
     expect([
         view.destination(shown),
         view.destination(page.reference(scope, "page-019f7480-0000-7000-8000-000000000003")),
         view.destination(other),
     ]).toEqual([
-        { screen: noteScreen, parameters: { note: { scope, id: shown.id } } },
+        { route: noteRoute, parameters: { note: { scope, id: shown.id } } },
         {
-            screen: pageScreen,
+            route: pageRoute,
             parameters: { page: { scope, id: "page-019f7480-0000-7000-8000-000000000003" } },
         },
         undefined,

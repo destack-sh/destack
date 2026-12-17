@@ -25,7 +25,7 @@ export interface FrameNavigationShell {
 
 /** A framed app's session history, whose entries its shell keeps and sends. */
 export class FrameNavigation implements Navigation {
-    /** The path the view's screens sit below. */
+    /** The path the view's routes sit below. */
     readonly #root: string;
     /** The parameters the host gave the page's address, which every entry keeps. */
     readonly #parameters: readonly [string, string][];

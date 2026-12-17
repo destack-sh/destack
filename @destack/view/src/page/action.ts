@@ -474,7 +474,7 @@ export class ActionRegistry {
         );
 
         // put creations last, those a nearer place starts its type's objects in first,
-        //  so a key bound to several creates what the list or screen around shows
+        //  so a key bound to several creates what the list or route around shows
         const nearness = (action: Action) =>
             action.call?.isCreation === true && action.call.parent === undefined
                 ? (creating(action.call.object).nearest(places) ?? places.length)
