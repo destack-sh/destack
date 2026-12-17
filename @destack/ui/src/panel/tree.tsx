@@ -2,7 +2,8 @@ import type { ObjectRow } from "@destack/object";
 import { ObjectReference } from "@destack/sync";
 import { present, schema } from "@destack/schema";
 import * as style from "@destack/style";
-import { space, stroke, swatch } from "@destack/theme/tokens.stylex";
+import { media } from "@destack/style/media.stylex";
+import { color, space, stroke, swatch } from "@destack/theme/tokens.stylex";
 import {
     createEffect,
     createMemo,
@@ -48,6 +49,17 @@ const Expanded = schema.array(schema.string());
 const styles = style.create({
     tree: {
         position: "relative",
+    },
+    // color a row as the panel's other rows, muted until pointed at
+    row: {
+        color: {
+            default: color.mutedForeground,
+            ":hover": { default: null, [media.hover]: color.foreground },
+        },
+    },
+    // color the shown object's row as the panel's active row
+    shown: {
+        color: color.foreground,
     },
     // draw the line a dragged row lands on, indented to its depth
     drop: (top: number, depth: number) => ({
@@ -287,6 +299,7 @@ export function PanelMenuTree(properties: {
                     >
                         <TreeItemRow
                             ref={(created: HTMLElement) => void elements.set(identifier, created)}
+                            xstyle={[styles.row, shown() === row().id && styles.shown]}
                         >
                             <TreeItemGuide />
                             <TreeItemIcon>

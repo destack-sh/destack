@@ -13,11 +13,11 @@ import {
 } from "@destack/view";
 import type { View } from "@destack/view/declare";
 import { ChoiceIcon } from "../choice-icon/index.ts";
+import { PanelMenuSortableItem } from "./sortable.tsx";
 import { Icon } from "../icon/index.ts";
 import {
     PanelMenuAction,
     PanelMenuButton,
-    PanelMenuItem,
     PanelMenuNest,
     PanelMenuSub,
     PanelMenuSubButton,
@@ -69,7 +69,7 @@ export function PanelMenuListing(properties: {
                     {...link({ route, parameters: {} })}
                 >
                     <Icon icon={glyph} />
-                    {locale().capitalize(locale().render(type.declared.title, { count: 2 }))}
+                    {title()}
                 </PanelMenuButton>
                 <Show when={creation}>
                     {(action) => <PanelMenuAction action={action()} icon="plus" />}
@@ -77,7 +77,7 @@ export function PanelMenuListing(properties: {
                 <Show when={properties.children}>
                     {(children) => <PanelMenuNest>{children()}</PanelMenuNest>}
                 </Show>
-            </PanelMenuItem>
+            </PanelMenuSortableItem>
         </PanelMenuListingContext>
     );
 }

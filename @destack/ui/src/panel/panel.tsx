@@ -125,6 +125,10 @@ const styles = style.create({
         insetBlockStart: `calc((${size.row} - ${size[1]}) / 2)`,
         insetInlineEnd: `calc(${space.rowInset} - (${size[1]} - ${icon.base}) / 2)`,
     },
+    // push an action's keys to the end of its entry
+    menuKeys: {
+        marginInlineStart: "auto",
+    },
     menuBadge: {
         position: "absolute",
         display: "flex",
@@ -443,7 +447,7 @@ export interface PanelMenuActionButtonProperties<Inputs extends ActionInputs = A
     readonly children?: JSX.Element;
 }
 
-/** Render an entry that runs an action, such as searching or creating, its keys in its hint. */
+/** Render an entry that runs an action, such as searching or creating, its keys at its end. */
 export function PanelMenuActionButton<Inputs extends ActionInputs>(
     properties: PanelMenuActionButtonProperties<Inputs>,
 ): JSX.Element {
@@ -489,6 +493,15 @@ export function PanelMenuActionButton<Inputs extends ActionInputs>(
                     >
                         <Icon icon={properties.icon ?? properties.action.icon} />
                         {properties.children ?? title()}
+                        <Show when={keys()}>
+                            {(shortcut) => (
+                                <KbdShortcut
+                                    keys={shortcut()}
+                                    aria-hidden="true"
+                                    xstyle={styles.menuKeys}
+                                />
+                            )}
+                        </Show>
                     </PanelMenuButton>
                 )}
             />
