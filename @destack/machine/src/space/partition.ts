@@ -945,22 +945,6 @@ export class SpacePartition {
         return (await this.builds.storeOf(root, this.machine.targets)) !== undefined;
     }
 
-    /** Report whether the machine has an image and all its bundles. */
-    async #isComplete(image: Digest): Promise<boolean> {
-        // take a pulled image whose bundles for the machine's targets lack nothing
-        const { builds, targets } = this.machine;
-        if (!(await this.isPulled(image))) {
-            return false;
-        }
-        const lacking = await Promise.all(
-            BuildBundle.runtimes(targets).map(async (runtime) =>
-                (await builds.bundle(image, runtime)).missing(builds),
-            ),
-        );
-
-        return lacking.every((missing) => missing.length === 0);
-    }
-
     /** Pull an image with the builds it loads into the machine's builds once. */
     pull(packageId: PackageId, image: Digest): Promise<BuildImage> {
         // take an image pulled or pulling already
@@ -2833,12 +2817,12 @@ export class SpacePartition {
         const open = async (packageId: PackageId, image: Digest) => {
             // open the root of an image the machine keeps whole, as a pull may need this start to serve
             if (source === "machine") {
-                const isKept = await this.#isComplete(image);
-                if (!isKept) {
+                const isPulled = await this.isPulled(image);
+                if (!isPulled) {
                     unavailable.push(image);
                 }
 
-                return isKept ? await this.builds.root(image) : undefined;
+                return isPulled ? await this.builds.root(image) : undefined;
             }
             // pull an image
             else {
