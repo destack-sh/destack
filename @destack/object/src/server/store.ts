@@ -2560,9 +2560,7 @@ export class ObjectStore {
 
                 return {};
             }),
-            stream: store.stream.handler(({ input, context }) =>
-                this.source.relayed(input, context),
-            ),
+            stream: store.stream.handler(({ input, context }) => this.source.relay(input, context)),
             apply: store.apply.handler(async ({ input, context }) =>
                 this.#applyAs(
                     input.subscription,

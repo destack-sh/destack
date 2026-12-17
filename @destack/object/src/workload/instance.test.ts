@@ -563,7 +563,7 @@ test("follow writes across instances", async () => {
     // follow the notebooks on the west instance, snapshot first
     const controller = new AbortController();
     onTestFinished(() => controller.abort());
-    const pages = west.source.relayed(
+    const pages = west.source.relay(
         {
             ...west.source.queriesPublication.subscription({
                 name: "objects",

@@ -227,9 +227,9 @@ export class ObjectSource {
     }
 
     /** Stream a publication's replica to the caller its audience allows. */
-    async *relayed(request: sync.Subscription, context: RequestContext): AsyncGenerator<sync.Page> {
+    async *relay(request: sync.Subscription, context: RequestContext): AsyncGenerator<sync.Page> {
         // refuse follows during a drain
-        context.closing.throwIfAborted();
+        context.drain.throwIfAborted();
 
         // read the subscription and allow its caller
         const publication = this.publication(request);
@@ -290,7 +290,7 @@ export class ObjectSource {
         let snapshot = 0;
         let isLogged = false;
         try {
-            for await (const page of this.#relay(
+            for await (const page of this.#stream(
                 publication,
                 subscription,
                 follower,
@@ -329,7 +329,7 @@ export class ObjectSource {
     }
 
     /** Stream an authorized follower's replica by its publication. */
-    async *#relay(
+    async *#stream(
         publication: sync.Publication,
         subscription: sync.Subscription,
         follower: ReplicaFollower,
@@ -357,7 +357,7 @@ export class ObjectSource {
             const { after, ...request } = subscription;
             yield* this.#replicate(request, after, follower, context.request.signal, {
                 requested,
-                drain: context.closing,
+                drain: context.drain,
             });
         }
     }
@@ -769,7 +769,7 @@ export class ObjectSource {
         // follow the requested queries of rows homed elsewhere upstream for as long as the stream lasts
         const demand = this.#followQueries(
             scope,
-            AbortSignal.any([lifetime.signal, lifetime.closing]),
+            AbortSignal.any([lifetime.signal, lifetime.drain]),
         );
         const follow = (feed: dataflow.Feed) =>
             this.#replicating(feed, {
@@ -782,7 +782,7 @@ export class ObjectSource {
                 after: isResumed ? after : undefined,
                 previous: isResumed ? previous : undefined,
                 requested,
-                drain: AbortSignal.any([lifetime.closing, recompile.signal]),
+                drain: AbortSignal.any([lifetime.drain, recompile.signal]),
                 signal: lifetime.signal,
             });
 
@@ -1153,7 +1153,7 @@ export class ObjectSource {
     ): AsyncGenerator<sync.Page> {
         const { scope } = subscription;
         let isFirst = true;
-        while (!lifetime.closing.aborted) {
+        while (!lifetime.drain.aborted) {
             // open the audience and watch access rows until the request closes or access changes
             const revised = new AbortController();
             const signal = AbortSignal.any([lifetime.signal, revised.signal]);
@@ -1551,7 +1551,7 @@ export class ObjectSource {
         signal: AbortSignal,
     ): AsyncGenerator<sync.Page> {
         const requested = await this.#record(subscription, this.#inProcessOf(subscription));
-        yield* this.#access(subscription, follower, { signal, closing: signal }, requested);
+        yield* this.#access(subscription, follower, { signal, drain: signal }, requested);
     }
 
     /** Follow a caller's queries in a scope, recording its request, as a connection does. */
@@ -1561,7 +1561,7 @@ export class ObjectSource {
         signal: AbortSignal,
     ): AsyncGenerator<sync.Page> {
         const requested = await this.#record(subscription, this.#inProcessOf(subscription));
-        yield* this.#durable(subscription, follower, { signal, closing: signal }, requested);
+        yield* this.#durable(subscription, follower, { signal, drain: signal }, requested);
     }
 
     /** Follow a scope's ephemeral or external objects in this process, as its signing principal. */
@@ -1573,7 +1573,7 @@ export class ObjectSource {
         // decide the rows for the signing principal, recording its request as the store's own
         const follower = { subject: subscription.subject ?? this.store.principal };
         const requested = await this.#record(subscription, this.#inProcessOf(subscription));
-        const lifetime = { signal, closing: signal };
+        const lifetime = { signal, drain: signal };
 
         // follow the publication's storage
         yield* publication === this.ephemeralPublication
@@ -2166,7 +2166,7 @@ export class ObjectSource {
         return {
             audience,
             scopes,
-            drain: lifetime.closing,
+            drain: lifetime.drain,
             ...(request === undefined ? {} : { request }),
             isMoved,
             ...(refresh === undefined ? {} : { every: Duration.milliseconds(refresh.every) }),
@@ -2288,14 +2288,14 @@ interface StreamLifetime {
     /** The signal ending the stream at once. */
     readonly signal: AbortSignal;
     /** The signal ending the stream at its next completed page. */
-    readonly closing: AbortSignal;
+    readonly drain: AbortSignal;
 }
 
 /** How long a stream follows. */
 const StreamLifetime = {
     /** Follow for as long as a request lasts. */
     of(context: RequestContext): StreamLifetime {
-        return { signal: context.request.signal, closing: context.closing };
+        return { signal: context.request.signal, drain: context.drain };
     },
 };
 

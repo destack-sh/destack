@@ -724,7 +724,7 @@ async function relayedTitles(
     const subject = principal.user.reference(Scope.universe.id, user);
     const following = new AbortController();
     onTestFinished(() => following.abort());
-    const pages = reader.source.relayed(
+    const pages = reader.source.relay(
         {
             ...reader.source.queriesPublication.subscription({
                 name: "queries",

@@ -231,7 +231,7 @@ test("abort calls at the deadline", async () => {
     await simulation.jump(world.clock.now() + 1000);
 
     // expect the call's signal to end with it, while its streams live on
-    expect([Deadline.isPassed(context.signal), context.closing.aborted]).toEqual([true, false]);
+    expect([Deadline.isPassed(context.signal), context.drain.aborted]).toEqual([true, false]);
 });
 
 /** Apply the same identity and object rules to direct and forwarded requests. */

@@ -52,8 +52,8 @@ export class Server implements AsyncDisposable {
     readonly #stopped = Promise.withResolvers<void>();
     /** The shutdown. */
     #closing?: Promise<void>;
-    /** End the streams of accepted requests once draining starts. */
-    readonly #draining = new AbortController();
+    /** End the streams of accepted requests once the server drains. */
+    readonly #drain = new AbortController();
     /** Abort the readiness wait once the server closes. */
     readonly #starting = new AbortController();
     /** The readiness wait. */
@@ -369,7 +369,7 @@ export class Server implements AsyncDisposable {
         this.#connections.set(id, { connection, controller });
 
         // end the connection as the server drains, its follows ending at their sessions' lapses
-        this.#draining.signal.addEventListener("abort", () => void this.#end(id), { once: true });
+        this.#drain.signal.addEventListener("abort", () => void this.#end(id), { once: true });
 
         // answer the client's liveness pings at the host, without waking the server
         return hibernation.accept({
@@ -470,7 +470,7 @@ export class Server implements AsyncDisposable {
     ): Promise<RequestContextOptions> {
         // read the server's options and its drain
         const options = this.#options;
-        const draining = this.#draining.signal;
+        const drain = this.#drain.signal;
 
         // take the caller a voucher in this process vouches for, else verify the call's own credential, and require it current for the package or a protocol it implements
         let audience: PackageId = options.package.id;
@@ -518,7 +518,7 @@ export class Server implements AsyncDisposable {
             ...(authenticationError === undefined ? {} : { authenticationError }),
             linkSecrets,
             environment: options.environment,
-            draining,
+            drain,
             ...(authenticated === undefined
                 ? {}
                 : { lapse: this.#lapseOf(authenticated.credential) }),
@@ -539,7 +539,7 @@ export class Server implements AsyncDisposable {
         const lapse = RequestContext.lapse(
             credential,
             this.#options.environment.clock,
-            this.#draining.signal,
+            this.#drain.signal,
         );
         this.#lapses.set(key, lapse);
         lapse.addEventListener("abort", () => this.#lapses.delete(key), { once: true });
@@ -682,7 +682,7 @@ export class Server implements AsyncDisposable {
     async #close(): Promise<void> {
         // refuse new requests, and end the open calls with the same refusal
         this.health.set("draining", "the server drains its requests");
-        this.#draining.abort(this.health.refusal());
+        this.#drain.abort(this.health.refusal());
         if (!this.#requests.size) {
             this.#drained.resolve();
         }

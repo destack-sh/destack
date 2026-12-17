@@ -40,7 +40,7 @@ export class RequestContext {
     /** Abort on a close, the deadline, the caller's lapse or a drain. */
     readonly signal: AbortSignal;
     /** Abort when the request closes or the server drains, its caller's lapse aside. */
-    readonly closing: AbortSignal;
+    readonly drain: AbortSignal;
     /** The digests of the presented link secrets. */
     readonly linkSecrets: readonly string[];
     /** The watermarks the caller requires, its credential's among them. */
@@ -114,12 +114,12 @@ export class RequestContext {
         this.access = this.access.bind(this);
 
         // end the signal on a close, the deadline, a lapse or a drain
-        this.closing = AbortSignal.any([
+        this.drain = AbortSignal.any([
             this.request.signal,
-            ...(options.draining === undefined ? [] : [options.draining]),
+            ...(options.drain === undefined ? [] : [options.drain]),
         ]);
         this.signal = AbortSignal.any([
-            this.closing,
+            this.drain,
             ...(options.lapse === undefined ? [] : [options.lapse]),
             ...(options.deadline === undefined ? [] : [options.deadline.signal]),
         ]);
@@ -219,7 +219,7 @@ export interface RequestContextOptions {
     /** The clock, randomness and WebCrypto calls run on. */
     readonly environment: Pick<Environment, "clock" | "crypto" | "random">;
     /** Abort once the server drains, ending streams at their next consistent point. */
-    readonly draining?: AbortSignal;
+    readonly drain?: AbortSignal;
     /** Abort once the caller's credential lapses, one signal per credential. */
     readonly lapse?: AbortSignal;
     /** The request's deadline. */

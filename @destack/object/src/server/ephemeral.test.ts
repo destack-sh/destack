@@ -152,7 +152,7 @@ test("share presence across instances", async () => {
             relation: "viewer",
             subject: principal.user.reference("universe", users.bob),
         });
-        const durable = east.store.source.relayed(
+        const durable = east.store.source.relay(
             {
                 ...east.store.source.queriesPublication.subscription({
                     name: "objects",
@@ -565,7 +565,7 @@ async function serveBoards(world: Environment) {
             stream: (as: Identifier<"user">, writerId: string) => {
                 // read the pages in the background until closed, ending before the databases close
                 const { context: streamed, controller } = context(as, world);
-                const pages = store.source.relayed(
+                const pages = store.source.relay(
                     {
                         ...store.source.ephemeralPublication.subscription({
                             name: "ephemeral",

@@ -127,7 +127,7 @@ test("follow roles and members", async () => {
     });
 
     // follow the space's roles and the relationships inside it, its owner bound beside its row
-    const pages = store.source.relayed(
+    const pages = store.source.relay(
         {
             ...store.source.queriesPublication.subscription({
                 name: "objects",

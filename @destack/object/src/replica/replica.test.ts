@@ -1546,7 +1546,7 @@ test("refuse unvia'd chain follows", async () => {
         },
     });
     const first = async (): Promise<Page | undefined> => {
-        const pages = source.source.relayed(
+        const pages = source.source.relay(
             { ...subscription, revision: FOLLOWER_REVISION },
             subjectContext(subject, spaceId, { environment: world }),
         );
@@ -1570,7 +1570,7 @@ test("refuse unvia'd chain follows", async () => {
     const claim = (scopes: readonly string[], replicated: readonly string[]) =>
         refusal(
             source.source
-                .relayed(
+                .relay(
                     {
                         ...source.source.chainPublication.subscription({
                             name: ObjectSink.chainName(spaceId),
@@ -1668,7 +1668,7 @@ test("replicate a partition's chain", async () => {
         },
     });
     const first = async (): Promise<Page | undefined> => {
-        const pages = source.source.relayed(
+        const pages = source.source.relay(
             { ...subscription, revision: FOLLOWER_REVISION },
             subjectContext(subject, spaceId, { environment: world }),
         );
@@ -1703,7 +1703,7 @@ test("replicate a partition's chain", async () => {
     });
     const claimed = await refusal(
         source.source
-            .relayed(
+            .relay(
                 { ...claiming, revision: FOLLOWER_REVISION },
                 subjectContext(subject, spaceId, { environment: world }),
             )

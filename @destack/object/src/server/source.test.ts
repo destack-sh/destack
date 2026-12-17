@@ -412,7 +412,7 @@ test("refuse lapsed follows", async () => {
     });
     await simulation.jump(clock.now() + TOKEN_LIFETIME_MILLISECONDS);
     await Promise.resolve();
-    const pages = store.source.relayed(
+    const pages = store.source.relay(
         {
             ...store.source.queriesPublication.subscription({
                 name: "objects",
@@ -463,10 +463,10 @@ test("refuse follows during a drain", async () => {
     const draining = new AbortController();
     draining.abort(health.refusal());
     const context = subjectContext(alice, spaceId, {
-        draining: draining.signal,
+        drain: draining.signal,
         environment: world,
     });
-    const pages = store.source.relayed(
+    const pages = store.source.relay(
         {
             ...store.source.queriesPublication.subscription({
                 name: "objects",
@@ -543,7 +543,7 @@ test("follow mentions as replicas", async () => {
     };
     const following = new AbortController();
     onTestFinished(() => following.abort());
-    const pages = store.source.relayed(
+    const pages = store.source.relay(
         {
             ...store.source.queriesPublication.subscription({
                 name: "objects",
@@ -664,7 +664,7 @@ test("refuse anonymous and foreign followers", async () => {
         { target: spaceId },
     );
     const first = (context: RequestContext) =>
-        store.source.relayed({ ...subscription, revision: FOLLOWER_REVISION }, context).next();
+        store.source.relay({ ...subscription, revision: FOLLOWER_REVISION }, context).next();
     const anonymous = new RequestContext(new Request("https://test.local"), {
         audience: mention.package.id,
         scope: spaceId,
@@ -720,7 +720,7 @@ test("refuse malformed chains", async () => {
     // follow the space's chain as the space itself with parameters listing no scopes
     const following = new AbortController();
     onTestFinished(() => following.abort());
-    const pages = store.source.relayed(
+    const pages = store.source.relay(
         {
             name: `chain/${spaceId}`,
             publication: store.source.chainPublication.name,
@@ -784,7 +784,7 @@ test("end streams on newly served types", async () => {
     const alice = principal.user.reference("universe", users.alice);
     const following = new AbortController();
     onTestFinished(() => following.abort());
-    const pages = store.source.relayed(
+    const pages = store.source.relay(
         {
             name: QUERIES_PUBLICATION,
             publication: store.source.queriesPublication.name,
@@ -868,7 +868,7 @@ test("keep a stream through a newly served type", async () => {
     const alice = principal.user.reference("universe", users.alice);
     const following = new AbortController();
     onTestFinished(() => following.abort());
-    const pages = store.source.relayed(
+    const pages = store.source.relay(
         {
             name: QUERIES_PUBLICATION,
             publication: store.source.queriesPublication.name,
@@ -1067,7 +1067,7 @@ test("filter replicated rows by permission", async () => {
     // follow the loans alice may use, as alice
     const following = new AbortController();
     onTestFinished(() => following.abort());
-    const pages = store.source.relayed(
+    const pages = store.source.relay(
         {
             ...store.source.queriesPublication.subscription({
                 name: "loans",
@@ -1110,7 +1110,7 @@ test("filter replicated rows by permission", async () => {
     // list and replicate the loan alice may use alone, drop it once she may no longer use it, and refuse an undeclared permission
     const undeclared = await refusal(
         store.source
-            .relayed(
+            .relay(
                 {
                     ...store.source.queriesPublication.subscription({
                         name: "loans",
@@ -1174,7 +1174,7 @@ test("answer uninstalled follows empty", async () => {
     const following = new AbortController();
     onTestFinished(() => following.abort());
     const alice = principal.user.reference("universe", users.alice);
-    const pages = store.source.relayed(
+    const pages = store.source.relay(
         {
             ...store.source.queriesPublication.subscription({
                 name: "activity",
@@ -1223,7 +1223,7 @@ test("answer unserved follows empty", async () => {
     // follow the grants in the space as the space
     const following = new AbortController();
     onTestFinished(() => following.abort());
-    const pages = store.source.relayed(
+    const pages = store.source.relay(
         {
             ...store.source.queriesPublication.subscription({
                 name: spaceId,
@@ -1521,7 +1521,7 @@ async function serveTasks(world: Environment) {
             userContext(caller, spaceId, { environment: world }),
         );
     };
-    const pages = store.source.relayed(
+    const pages = store.source.relay(
         {
             ...store.source.queriesPublication.subscription({
                 name: "objects",
