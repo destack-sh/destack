@@ -1,21 +1,20 @@
 import { defineScenario } from "@destack/scenario";
 import * as style from "@destack/style";
-import { For, type JSX, useClient, useQuery, useStatuses } from "@destack/view";
+import { For, type JSX, Show, useClient, useQuery, useStatuses } from "@destack/view";
 import { viewInteraction } from "@destack/view/scenario";
 import { note, WIKI_CALLS, wiki } from "../../tests/fixture/wiki.ts";
-import { StatusBarEntry } from "./entry.tsx";
-import { StatusBar, StatusBarGroup } from "./status-bar.tsx";
+import { Icon } from "../icon/index.ts";
+import { Rail, RailContent, RailItem, RailStatus, RailTile } from "../rail/index.ts";
+import { StatusPanel } from "./status.tsx";
 import { SyncStatus } from "./sync.tsx";
 
 /** The height of the scenario's page: its frame's size container. */
 const VIEWPORT_HEIGHT = "100cqh";
 
-/** The styles of the scenario: the notes over a status bar at the window's foot. */
+/** The styles of the scenario: the space's rail beside its notes. */
 const styles = style.create({
     window: {
         display: "flex",
-        flexDirection: "column",
-        justifyContent: "space-between",
         blockSize: VIEWPORT_HEIGHT,
     },
 });
@@ -34,7 +33,7 @@ export const syncEditOffline = defineScenario({
     ],
     then: [
         { count: { text: "Rename Deploys!" }, is: 1 },
-        { count: { text: "1 waiting" }, is: 1 },
+        { count: { role: "button", name: "1 waiting" }, is: 1 },
     ],
 });
 
@@ -46,24 +45,27 @@ export const syncRefuseRename = defineScenario({
     from: syncEditOffline,
     parameters: {},
     when: [{ call: "note.delete", as: "owner", input: { id: "$deploys" } }, { rejoin: "device" }],
-    then: [{ count: { text: "1 failed" }, is: 1 }],
+    then: [{ count: { role: "button", name: "1 failed" }, is: 1 }],
 });
 
-/** Dismiss a refused change from the sync status's panel. */
+/** Dismiss a refused change from the sync status's panel on the tile. */
 export const syncDismissRefusal = defineScenario({
     of: wiki,
     interaction: viewInteraction,
     name: "dismissRefusal",
     from: syncRefuseRename,
     parameters: {},
-    when: [{ click: { text: "1 failed" } }, { click: { text: "Could not edit note" } }],
+    when: [
+        { click: { role: "button", name: "1 failed" } },
+        { click: { text: "Could not edit note" } },
+    ],
     then: [
-        { count: { text: "1 failed" }, is: 0 },
-        { count: { text: "Synced" }, is: 1 },
+        { count: { role: "button", name: "1 failed" }, is: 0 },
+        { count: { css: "[data-slot=rail-status]" }, is: 0 },
     ],
 });
 
-/** Render the space's notes, each renamed on a click, over the view's status bar. */
+/** Render the space's notes, each renamed on a click, beside the space's tile and its statuses. */
 function Notes(): JSX.Element {
     // read the view's statuses, and the notes by title
     const statuses = useStatuses();
@@ -72,6 +74,24 @@ function Notes(): JSX.Element {
 
     return (
         <div {...style.attrs(styles.window)}>
+            {/* Space's tile, its statuses on its corner */}
+            <Rail aria-label="Spaces">
+                <RailContent>
+                    <RailTile>
+                        <RailItem aria-label="Notes">
+                            <Icon icon="notebook" />
+                        </RailItem>
+                        <Show when={statuses.entries().length > 0}>
+                            <RailStatus entries={statuses.entries()}>
+                                <For each={statuses.entries()}>
+                                    {(entry) => <StatusPanel entry={entry} onRun={statuses.run} />}
+                                </For>
+                            </RailStatus>
+                        </Show>
+                    </RailTile>
+                </RailContent>
+            </Rail>
+
             {/* Notes */}
             <ul>
                 <For each={notes()}>
@@ -95,15 +115,6 @@ function Notes(): JSX.Element {
 
             {/* Sync */}
             <SyncStatus />
-
-            {/* Status bar */}
-            <StatusBar>
-                <StatusBarGroup>
-                    <For each={statuses.entries()}>
-                        {(entry) => <StatusBarEntry entry={entry} onRun={statuses.run} />}
-                    </For>
-                </StatusBarGroup>
-            </StatusBar>
         </div>
     );
 }

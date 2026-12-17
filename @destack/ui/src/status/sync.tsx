@@ -5,6 +5,7 @@ import {
     defineStatus,
     type JSX,
     onCleanup,
+    Show,
     type StatusContent,
     StatusItem,
     type StatusRow,
@@ -16,7 +17,7 @@ import { ViewState } from "@destack/view/declare";
 import type { FrameRefusal } from "@destack/view/frame";
 
 /** The view's sync status. */
-export const sync = defineStatus({ name: "sync", title: t.context("title")`Sync`, priority: 100 });
+export const sync = defineStatus({ name: "sync", title: t.context("title")`Sync` });
 
 /** The refused change a status row dismisses, by its mutation's id. */
 export const refusal = defineVariable({ name: "refusal", value: schema.uuidv7() });
@@ -30,7 +31,7 @@ export const dismissRefusal = defineAction({
     input: { id: refusal },
 });
 
-/** Show the view's sync in its status bar: refused changes to dismiss, else its connection. */
+/** Show the view's sync on its place while it needs the person: refusals, else its connection. */
 export function SyncStatus(): JSX.Element {
     // follow the view's sync
     const locale = useLocale();
@@ -50,8 +51,8 @@ export function SyncStatus(): JSX.Element {
         input: { id: change.id },
     });
 
-    // describe failures in words, and a calm sync by its icon
-    const content = (): StatusContent => {
+    // describe what asks for the person, and nothing of a calm sync
+    const content = (): StatusContent | undefined => {
         // read the refusals, waiting changes, pending queries and connection
         const state = viewSync.sync();
         const refusals = state.push.refusals;
@@ -91,35 +92,16 @@ export function SyncStatus(): JSX.Element {
         else if (connection === "connecting") {
             return {
                 text: locale().render(t.context("label")`Connecting`),
-                display: "icon",
                 progress: "indeterminate",
             };
         }
-        // syncing changes
-        else if (count > 0) {
-            return {
-                text: locale().render(t.context("label")`Syncing`),
-                icon: "cloud-upload",
-                display: "icon",
-            };
-        }
-        // syncing queries
-        else if (state.pull.isPending) {
-            return {
-                text: locale().render(t.context("label")`Syncing`),
-                icon: "cloud-download",
-                display: "icon",
-            };
-        }
-        // synced
+        // syncing or synced
         else {
-            return {
-                text: locale().render(t.context("label")`Synced`),
-                icon: "cloud-check",
-                display: "icon",
-            };
+            return undefined;
         }
     };
 
-    return <StatusItem status={sync} content={content()} />;
+    return (
+        <Show when={content()}>{(shown) => <StatusItem status={sync} content={shown()} />}</Show>
+    );
 }
