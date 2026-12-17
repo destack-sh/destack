@@ -932,6 +932,41 @@ test("push and serve an image's attachments", async () => {
     ]);
 });
 
+test("refuse to read a file outside an image by name", async () => {
+    // store an image without attachments
+    await using simulation = testSimulation();
+    const environment = simulation.environment("test");
+    await using opened = await openStore(await temporary(environment.files), environment);
+    const { store } = opened;
+    const image = await store.putImage(
+        BuildImage.of(await store.put(await written(SOURCES, environment.crypto))),
+    );
+    const bytes = new TextEncoder().encode("{}");
+    const file = await PackageFile.describe(
+        "other.json",
+        "application/json",
+        bytes,
+        environment.crypto,
+    );
+    await store.write(BuildObject.files([{ digest: file.digest, bytes }]));
+
+    // read a stored file the image does not list through the image's remote store
+    const serving = (request: Request) =>
+        new BuildStoreServer(store, MOUNT, PUSHING).fetch(request);
+    const root = BuildObject.path({ kind: "image", digest: image });
+    const remote = new RemoteBuildStore(`${MOUNT.href}${root}/`, serving);
+    const refused = await refusal(
+        Array.fromAsync(remote.read([{ kind: "file", digest: file.digest }])),
+    );
+
+    // expect the file and its image named
+    expect(refused).toEqual([
+        "NOT_FOUND",
+        "BLOB_NOT_FOUND",
+        `file '${file.digest}' of image '${image}' not found`,
+    ]);
+});
+
 test("push the attachments of an image the server has", async () => {
     // push an image, then attach a file to it
     await using simulation = testSimulation();
