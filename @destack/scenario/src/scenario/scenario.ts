@@ -527,7 +527,7 @@ export interface ScenarioDefinition<
     readonly interaction?: Interaction<Step, Observation, Globals>;
     /** Render the declaration with its properties, absent where a host renders it. */
     readonly render?: (properties: PropertiesOf<Of>) => Instance;
-    /** Where a host puts the declaration, else where its declaration says, else centred. */
+    /** Where a host puts the declaration, the host's choice when absent. */
     readonly layout?: ScenarioLayout;
     /** The globals it plays with, the host's own when absent. */
     readonly globals?: Globals;
@@ -557,8 +557,8 @@ export interface Scenario<
     readonly interaction: Interaction<Step, Observation, Globals> | undefined;
     /** Render the declaration with properties, its own or its start's render. */
     readonly render: ((properties: PropertiesOf<Of>) => Instance) | undefined;
-    /** Where a host puts the declaration, its own or its start's. */
-    readonly layout: ScenarioLayout;
+    /** Where a host puts the declaration, its own or its start's, the host's choice when absent. */
+    readonly layout: ScenarioLayout | undefined;
     /** The globals it plays with, its own or its start's, the host's when absent. */
     readonly globals: Globals | undefined;
     /** The named numbers its steps and observations refer to. */
@@ -702,7 +702,7 @@ export function defineScenario<Of, Step, Observation, Globals, Instance>(
         from,
         interaction,
         render,
-        layout: definition.layout ?? started?.layout ?? layoutOf(definition.of),
+        layout: definition.layout ?? started?.layout,
         globals,
         parameters,
         when: given,
@@ -790,8 +790,8 @@ function requireChecks(
 export const ScenarioDescription = schema.object({
     /** The interaction of the steps and observations, by symbol moniker, else its start's. */
     interaction: graph.Moniker.exactOptional(),
-    /** Where a host puts the declaration. */
-    layout: ScenarioLayout,
+    /** Where a host puts the declaration, the host's choice when absent. */
+    layout: ScenarioLayout.exactOptional(),
     /** The globals as JSON for the interaction, the host's when absent. */
     globals: schema.json().exactOptional(),
     /** The named numbers the steps and observations refer to. */
@@ -803,16 +803,6 @@ export const ScenarioDescription = schema.object({
 });
 /** The description of a scenario declaration in the graph. */
 export type ScenarioDescription = schema.Infer<typeof ScenarioDescription>;
-
-/** Read where a host puts a declaration: where it says, else centred. */
-function layoutOf(of: unknown): ScenarioLayout {
-    // take the layout of a declaration saying one
-    if (typeof of === "object" && of !== null && "layout" in of) {
-        return ScenarioLayout.parse(of.layout);
-    }
-
-    return "centered";
-}
 
 /** Require a name the module transform qualified by what its declaration shows. */
 function requireQualified(kind: string, name: string): void {

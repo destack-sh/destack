@@ -60,7 +60,7 @@ function count(
 }
 
 /** Read where a scenario of a declaration goes, padded where it says so. */
-function placed(of: unknown, layout?: "padded"): string {
+function placed(of: unknown, layout?: "padded"): string | undefined {
     return defineScenario({
         of,
         name: "count",
@@ -79,13 +79,13 @@ function refusal(declared: () => unknown): string {
     return "declared";
 }
 
-test("place a scenario where it says, else where its declaration says, else centred", () => {
-    // place a counter, a page saying it goes across the whole page, and a padded page
+test("place a scenario where it says, else where the host chooses", () => {
+    // place a counter, a page saying a layout of its own, and a padded counter
     const page = { layout: "fullscreen" } as const;
 
-    expect([placed(createCounter), placed(page), placed(page, "padded")]).toEqual([
-        "centered",
-        "fullscreen",
+    expect([placed(createCounter), placed(page), placed(createCounter, "padded")]).toEqual([
+        undefined,
+        undefined,
         "padded",
     ]);
 });
