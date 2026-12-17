@@ -303,7 +303,7 @@ export class Shell {
         this.#channel.notify("size.set", { height });
     }
 
-    /** Show a status of the app in the shell's status bar. */
+    /** Show a status of the app on its place in the shell. */
     show(entry: StatusEntry): void {
         this.#channel.notify("status.show", entry);
     }

@@ -11,8 +11,8 @@ You declare a view with its routes and state, and the view changes as its object
 2. **Live data**: read objects with `useQuery`, and see every change at once.
 3. **Forms**: let people edit values with `useForm`, and submit them when they are valid.
 4. **Actions**: run actions with `handle`, on the objects a part of a page shows.
-6. **Frame**: run in Home's frame through `Shell`, and show statuses in its status bar with `defineStatus` and `StatusItem`.
 5. **Pages**: show routes with `Outlet`, `useLink` and `useLocation`, and set the document, settings and motion.
+6. **Frame**: run in Home's frame through `Shell`, and show statuses on its rail tile with `defineStatus` and `StatusItem`.
 7. **Scenarios**: click, type and check a view in its scenarios with `viewInteraction`.
 
 For example, this is how you declare a notes view that lists notes live.
@@ -468,15 +468,15 @@ import { defineStatus, Show, StatusItem } from "@destack/view";
 
 declare const count: () => number;
 
-export const selection = defineStatus({ name: "selection", title: t`Selection`, priority: 20 });
+export const selection = defineStatus({ name: "selection", title: t`Selection` });
 
 <Show when={count() > 0}>
     <StatusItem status={selection} content={{ text: `${count()} selected` }} />
 </Show>;
 ```
 
-The bar shows the statuses of the highest `priority` that fit, and a right click on the bar hides or shows each one.
-A status with `rows` opens a panel on click, such as one row per running workflow.
+The app's tile shows its most urgent status on its corner: a danger tone first, then a warning, then work under way.
+A click on the corner opens each status's panel, with its action and its `rows`, such as one row per running workflow.
 
 ```ts excerpt src/status/status.ts
 /** What a status shows now: its text, icon, tone and progress, and what a click does. */
@@ -485,8 +485,6 @@ export const StatusContent = schema.object({
     text: schema.string().min(1),
     /** Its icon from the icon set, none without one. */
     icon: IconName.exactOptional(),
-    /** How it stands in the bar, its icon and text without one. */
-    display: StatusDisplay.exactOptional(),
     /** How much it asks for attention, the default without one. */
     tone: StatusTone.exactOptional(),
     /** How far its work has come, none for a status without work. */

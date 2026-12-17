@@ -25,11 +25,6 @@ export const StatusTone = schema.enum(["default", "warning", "danger"]);
 /** How much a status asks for attention. */
 export type StatusTone = schema.Infer<typeof StatusTone>;
 
-/** How a status stands in the bar: its icon and text, or its icon alone, its text as its label. */
-export const StatusDisplay = schema.enum(["full", "icon"]);
-/** How a status stands in the bar. */
-export type StatusDisplay = schema.Infer<typeof StatusDisplay>;
-
 /** One row of a status's panel, such as one running workflow. */
 export const StatusRow = schema.object({
     /** What it shows, in the person's language. */
@@ -58,8 +53,6 @@ export const StatusContent = schema.object({
     text: schema.string().min(1),
     /** Its icon from the icon set, none without one. */
     icon: IconName.exactOptional(),
-    /** How it stands in the bar, its icon and text without one. */
-    display: StatusDisplay.exactOptional(),
     /** How much it asks for attention, the default without one. */
     tone: StatusTone.exactOptional(),
     /** How far its work has come, none for a status without work. */
@@ -72,40 +65,34 @@ export const StatusContent = schema.object({
 /** What a status shows now. */
 export type StatusContent = schema.Infer<typeof StatusContent>;
 
-/** A status as a status bar shows it: its declaration, title and priority, and its content. */
+/** A status as its place shows it: its declaration, its title and its content. */
 export const StatusEntry = schema.object({
     /** The status's declaration. */
     status: DeclarationReference,
-    /** The status's title in the person's language, as the bar's menu lists it. */
+    /** The status's title in the person's language, as its panel heads it. */
     title: schema.string().min(1),
-    /** The status's priority: a higher one stays in the bar longer as it narrows. */
-    priority: schema.number().int(),
     /** What the status shows now. */
     content: StatusContent,
 });
-/** A status as a status bar shows it. */
+/** A status as its place shows it. */
 export type StatusEntry = schema.Infer<typeof StatusEntry>;
 
-/** What a package declares of a status: its name, its title and its priority. */
+/** What a package declares of a status: its name and its title. */
 export interface StatusDefinition {
     /** The name, unique among the package's declarations. */
     readonly name: string;
-    /** The title, as the status bar's menu lists it. */
+    /** The title, as its panel heads it. */
     readonly title: Message;
-    /** The priority: a higher one stays in the bar longer as it narrows. */
-    readonly priority: number;
 }
 
-/** A status a package declares: one kind of item it shows in the status bar. */
+/** A status a package declares: one kind of state its place shows, such as its rail tile. */
 export class Status implements Declaration {
     /** The declaring package. */
     readonly package: PackageVersion;
     /** The name, unique among the package's declarations. */
     readonly name: string;
-    /** The title, as the status bar's menu lists it. */
+    /** The title, as its panel heads it. */
     readonly title: Message;
-    /** The priority: a higher one stays in the bar longer as it narrows. */
-    readonly priority: number;
 
     /** Create a status of a package. */
     constructor(owner: PackageVersion, definition: StatusDefinition) {
@@ -113,7 +100,6 @@ export class Status implements Declaration {
         this.package = owner;
         this.name = definition.name;
         this.title = definition.title;
-        this.priority = definition.priority;
     }
 
     /** Build the status's entry with its content, its title rendered in the person's language. */
@@ -121,13 +107,12 @@ export class Status implements Declaration {
         return StatusEntry.parse({
             status: DeclarationReference.of(this),
             title: render(this.title),
-            priority: this.priority,
             content,
         });
     }
 }
 
-/** Declare a status: one kind of item a package shows in the status bar. */
+/** Declare a status: one kind of state a package shows on its place, such as its rail tile. */
 export function defineStatus(definition: StatusDefinition, module?: ModuleMetadata): Status {
     return new Status(ModuleMetadata.require(module, "defineStatus").package, definition);
 }
@@ -198,7 +183,7 @@ export interface StatusItemProperties {
     readonly content: StatusContent;
 }
 
-/** Show a status in the view's status bar while mounted, rendering nothing in place. */
+/** Show a status on the view's place while mounted, rendering nothing in place. */
 export function StatusItem(properties: StatusItemProperties): JSX.Element {
     // show each change in the person's language, and hide it on cleanup
     const registry = useStatuses();

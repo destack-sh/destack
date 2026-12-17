@@ -7,17 +7,16 @@ import { render } from "../test/dom.ts";
 import { StatusContext, StatusItem, StatusRegistry, defineStatus } from "./status.ts";
 
 /** The line of the cursor. */
-const cursor = defineStatus({ name: "cursor", title: t`Cursor`, priority: 100 });
+const cursor = defineStatus({ name: "cursor", title: t`Cursor` });
 
 /** The words of the document. */
-const words = defineStatus({ name: "words", title: t`Words`, priority: 10 });
+const words = defineStatus({ name: "words", title: t`Words` });
 
 /** Build the cursor's entry with its text. */
 function cursorEntry(text: string) {
     return {
         status: DeclarationReference.of(cursor),
         title: "Cursor",
-        priority: 100,
         content: { text },
     };
 }
@@ -48,7 +47,6 @@ test("show status items while they are mounted, in the order they first showed",
     const wordsEntry = {
         status: DeclarationReference.of(words),
         title: "Words",
-        priority: 10,
         content: { text: "12 words" },
     };
     expect(shown).toEqual([

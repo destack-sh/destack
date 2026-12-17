@@ -47,7 +47,7 @@ const OFFLINE = ObjectConnectionState.offline(new Error("connection is unavailab
 const BESIDE: FramePlacement = "beside";
 
 /** The status the framed app shows. */
-const cursor = defineStatus({ name: "cursor", title: t`Cursor`, priority: 100 });
+const cursor = defineStatus({ name: "cursor", title: t`Cursor` });
 
 /** The origin the framed app connects from. */
 const APP_ORIGIN = "https://tasks.example.test";
@@ -202,7 +202,6 @@ test("follow what a frame's own app says, and do what it asks of the shell", asy
     const item = {
         status: DeclarationReference.of(cursor),
         title: "Cursor",
-        priority: 100,
         content: { text: "Ln 4" },
     };
     const action = {

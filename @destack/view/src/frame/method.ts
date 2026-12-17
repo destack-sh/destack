@@ -357,7 +357,7 @@ export const FRAME_METHODS = {
         from: "frame",
         parameters: schema.object({ height: schema.number().min(0) }),
     }),
-    /** Show a status of the app in the shell's status bar, in the place of its last entry. */
+    /** Show a status of the app on its place in the shell, replacing its last entry. */
     "status.show": FrameMethod.define({ from: "frame", parameters: StatusEntry }),
     /** Stop showing a status of the app. */
     "status.hide": FrameMethod.define({
