@@ -85,7 +85,6 @@ import { ORIGIN_MOUNT, Origin, SPACE_MOUNT, type ViewMount } from "./origin.ts";
 import { MachineError } from "../error/index.ts";
 import { Failure } from "@destack/error";
 import { InstallationOrigin, S3Origin, SpaceAddress, SpaceOrigin } from "@destack/account/address";
-import { OAuthError } from "@destack/account/authentication";
 import { RouteRequest } from "./route.ts";
 import { PartitionRequest } from "../space/route.ts";
 
@@ -1512,21 +1511,8 @@ export class Gateway {
     }
 
     /** Exchange an installation's token for a subject's under its grant to it, at the universe. */
-    async exchange(
-        acting: Subject,
-        asked: ExchangeSubject,
-        target: ExchangeTarget,
-    ): Promise<string> {
-        // refuse an ended grant as an ended session, which signs the person in again
-        return await this.#tokens.exchange(acting, asked, target).catch((error: unknown) => {
-            throw OAuthError.is(error, "GRANT_INVALID")
-                ? MachineError.of(
-                      "SESSION_UNAUTHENTICATED",
-                      "authentication required: the person's grant or sign-in ended",
-                      { cause: error },
-                  )
-                : error;
-        });
+    exchange(acting: Subject, asked: ExchangeSubject, target: ExchangeTarget): Promise<string> {
+        return this.#tokens.exchange(acting, asked, target);
     }
 
     /** Act for a subject under its grant to an installation, as the universe verifies them. */

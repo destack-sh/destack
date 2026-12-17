@@ -271,7 +271,7 @@ export class Origin {
         } catch (error) {
             // refuse, clearing a session cookie the space did not sign
             const refused = this.#gateway.refuse(given, error);
-            if (MachineError.is(error, "SESSION_UNAUTHENTICATED")) {
+            if (Failure.of(error).reason === "SESSION_UNAUTHENTICATED") {
                 const url = new URL(given.url);
                 for (const [name, value] of new OriginCookie(SESSION_COOKIE, url).clear()) {
                     refused.headers.append(name, value);
