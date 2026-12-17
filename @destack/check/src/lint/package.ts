@@ -32,7 +32,7 @@ export const LintSettings = Object.assign(lintSettings, {
     read(settings: unknown): LintSettings {
         const parsed = schema.looseObject({ destack: lintSettings }).safeParse(settings);
         if (!parsed.success) {
-            throw new TypeError("the lint configuration lists no Destack packages; run configure");
+            throw new TypeError("the lint configuration lists no Destack packages; run fix");
         }
 
         return parsed.data.destack;

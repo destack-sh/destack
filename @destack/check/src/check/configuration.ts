@@ -598,7 +598,7 @@ export async function checkConfiguration(
             if (!isDeepStrictEqual(JSON.parse(source), configuration)) {
                 throw CheckError.of(
                     "CONFIGURATION_INVALID",
-                    `'${name}' is invalid: differs from the shared configuration; run configure`,
+                    `'${name}' is invalid: differs from the shared configuration; run fix`,
                 );
             }
         }
@@ -612,7 +612,7 @@ export async function checkConfiguration(
         if (existing !== (await readStandard(files))) {
             throw CheckError.of(
                 "CONFIGURATION_INVALID",
-                "'AGENTS.md' is invalid: differs from the toolchain's standard; run configure",
+                "'AGENTS.md' is invalid: differs from the toolchain's standard; run fix",
             );
         }
     }

@@ -154,7 +154,7 @@ test("refuse a hand-edited tsconfig.json", async () => {
     ).toEqual([
         "BAD_REQUEST",
         "CONFIGURATION_INVALID",
-        "'tsconfig.json' is invalid: differs from the shared configuration; run configure",
+        "'tsconfig.json' is invalid: differs from the shared configuration; run fix",
     ]);
 });
 
@@ -590,7 +590,7 @@ test("write AGENTS.md", async () => {
         refused: [
             "BAD_REQUEST",
             "CONFIGURATION_INVALID",
-            "'AGENTS.md' is invalid: differs from the toolchain's standard; run configure",
+            "'AGENTS.md' is invalid: differs from the toolchain's standard; run fix",
         ],
     });
 });
