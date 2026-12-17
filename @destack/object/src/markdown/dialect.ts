@@ -1,5 +1,5 @@
 import type { Hue } from "@destack/style";
-import type { ChosenIcon } from "../trait/presentable.ts";
+import type { Glyph } from "../trait/presentable.ts";
 import type { BlockContext, Element, InlineContext, Line, MarkdownConfig } from "@lezer/markdown";
 
 /** The character code of a dollar sign. */
@@ -52,7 +52,7 @@ const BACKSLASH = 92;
 
 /** The icon and color of each callout kind. */
 export const CALLOUTS: Readonly<
-    Record<CalloutKind, { readonly icon: ChosenIcon; readonly color: Hue }>
+    Record<CalloutKind, { readonly icon: Glyph; readonly color: Hue }>
 > = {
     NOTE: { icon: { icon: "lightbulb" }, color: "gray" },
     TIP: { icon: { icon: "circle-check" }, color: "green" },

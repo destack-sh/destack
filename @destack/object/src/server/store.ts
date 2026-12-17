@@ -1693,7 +1693,7 @@ export class ObjectStore {
         }
 
         // choose the strongest
-        const [chosen] = screens.toSorted(
+        const [chosen] = routes.toSorted(
             (left, right) =>
                 ViewScreenPriority.compare(left.screen.priority, right.screen.priority) ||
                 Ordinal.compare(left.installation, right.installation) ||

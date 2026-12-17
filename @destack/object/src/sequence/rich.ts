@@ -1,7 +1,7 @@
 import { schema } from "@destack/schema";
 import { Hue } from "@destack/style";
 import { ObjectReference, Subject } from "@destack/sync";
-import { ChosenIcon } from "../trait/presentable.ts";
+import { Glyph } from "../trait/presentable.ts";
 import { TextSchema } from "./schema.ts";
 
 /** A theme hue for a block, row or cell, null for none. */
@@ -37,7 +37,7 @@ export const TextValue = {
     /** A callout's icon and color. */
     callout: schema.object({
         /** The icon, null for none. */
-        icon: schema.union([ChosenIcon, schema.null()]),
+        icon: schema.union([Glyph, schema.null()]),
         /** The background. */
         color: COLOR,
     }),

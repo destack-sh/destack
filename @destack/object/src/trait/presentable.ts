@@ -33,7 +33,7 @@ const EMOJI_LENGTH = 15;
 /** The fields a presented type stores each object's icon, color and cover in. */
 export const PresentableField = { icon: "icon", color: "color", cover: "cover" } as const;
 
-/** The ways to choose an object's icon: an emoji or an icon set's icon. */
+/** The kinds of glyph: an emoji or an icon set's icon. */
 const CHOICES = [
     schema.object({
         /** The emoji. */
@@ -45,14 +45,12 @@ const CHOICES = [
     }),
 ] as const;
 
-/** An object's icon chosen from an emoji or an icon set, without images. */
-export const ChosenIcon = schema
-    .union([...CHOICES])
-    .meta({ id: "object.chosen-icon", title: "Icon" });
-/** An object's icon chosen from an emoji or an icon set, without images. */
-export type ChosenIcon = schema.Infer<typeof ChosenIcon>;
+/** A mark from text or an icon set: an emoji or a set's icon, which needs no file. */
+export const Glyph = schema.union([...CHOICES]).meta({ id: "object.glyph", title: "Icon" });
+/** A mark from text or an icon set. */
+export type Glyph = schema.Infer<typeof Glyph>;
 
-/** An object's icon: an emoji, an icon set's icon, or an image. */
+/** An object's icon: a glyph or an image. */
 export const Icon = schema
     .union([
         ...CHOICES,
@@ -79,7 +77,7 @@ export type Cover = schema.Infer<typeof Cover>;
 
 /** The schemas every reader of a description has as code, which descriptions refer to by id. */
 export const OBJECT_SCHEMAS: SchemaRegistry = {
-    "object.chosen-icon": ChosenIcon,
+    "object.glyph": Glyph,
     "object.icon": Icon,
     "object.cover": Cover,
     "object.file": ObjectFile,
@@ -115,10 +113,10 @@ export interface PresentableChoice {
     readonly choice: string;
 }
 
-/** The presentation a type declares: a chosen icon and a stored color, or each piece set. */
+/** The presentation a type declares: a glyph and a stored color, or each piece set. */
 export type PresentableDefinition = true | PresentableOptions;
 
-/** The fields presentation adds: the chosen icon, the color and the cover. */
+/** The fields presentation adds: the icon, the color and the cover. */
 export type PresentationFieldsOf<Presenting> = Presenting extends PresentableDefinition
     ? (Presenting extends { readonly icon: PresentableChoice }
           ? {}
@@ -261,11 +259,11 @@ export const Presentable = {
             return definition;
         }
 
-        // add each stored piece's field: a chosen icon, or one with images
+        // add each stored piece's field: a glyph, or an icon with images
         const { icon } = options;
         const stored =
             icon === true
-                ? Presentable.chosenIconField()
+                ? Presentable.glyphField()
                 : typeof icon === "object" && !("choice" in icon)
                   ? Presentable.iconField(icon)
                   : undefined;
@@ -335,7 +333,7 @@ export const Presentable = {
         });
     },
 
-    /** Read a definition's presentation options, a chosen icon and a stored color for `true`. */
+    /** Read a definition's presentation options, a glyph and a stored color for `true`. */
     options(definition: Pick<ObjectDefinition, "presentable">): PresentableOptions | undefined {
         // present nothing without the trait
         const presentable = definition.presentable;
@@ -419,10 +417,10 @@ export const Presentable = {
             .labeled(t.context("label")`icon`);
     },
 
-    /** The field storing an object's icon chosen from an emoji or an icon set, without images. */
-    chosenIconField() {
+    /** The field storing an object's icon as a glyph, which takes no image. */
+    glyphField() {
         return field
-            .json<Icon>(ChosenIcon)
+            .json<Icon>(Glyph)
             .optional()
             .labeled(t.context("label")`icon`);
     },

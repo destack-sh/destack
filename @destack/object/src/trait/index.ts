@@ -31,7 +31,7 @@ export {
     presentable,
     Presentable,
     type PresentableDefinition,
-    ChosenIcon,
+    Glyph,
     Cover,
     Icon,
     PresentableField,
