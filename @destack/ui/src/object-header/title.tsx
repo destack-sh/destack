@@ -29,6 +29,8 @@ export interface ObjectTitleInputProperties {
     readonly row: ObjectRow;
     /** The element that takes the focus as Enter keeps the title, the title by default. */
     readonly finalFocus?: () => HTMLElement | undefined;
+    /** Whether it starts editing unless a field has the focus, as a new page's title does. */
+    readonly defaultEdit?: boolean;
 }
 
 /** Render an object's title, set in place when a field titles it, untitled while empty. */
@@ -72,7 +74,7 @@ export function ObjectTitleInput(properties: ObjectTitleInputProperties): JSX.El
     const stored = () => schema.string().nullish().parse(properties.row[name]) ?? "";
     const commit = (value: string) => write(name, !required && value === "" ? null : value);
 
-    // write an untitled object's title at once, taking the focus unless a field has it
+    // edit the title in place
     return (
         <Editable
             ref={setElement}
@@ -80,7 +82,7 @@ export function ObjectTitleInput(properties: ObjectTitleInputProperties): JSX.El
             required={required && !isDefault}
             placeholder={shown().title}
             value={stored()}
-            defaultEdit={untrack(() => shown().isUntitled)}
+            defaultEdit={properties.defaultEdit === true}
             onValueCommitted={commit}
         >
             <EditablePreview />
