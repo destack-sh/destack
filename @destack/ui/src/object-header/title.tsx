@@ -7,10 +7,11 @@ import {
     untrack,
     useActions,
     useAppearance,
+    useLocale,
 } from "@destack/view";
 import * as style from "@destack/style";
 import { color } from "@destack/theme/tokens.stylex";
-import { Editable } from "../editable/index.ts";
+import { Editable, EditableInput, EditablePreview } from "../editable/index.ts";
 
 /** The styles of an object's title. */
 const styles = style.create({
@@ -58,47 +59,34 @@ export function ObjectTitleInput(properties: ObjectTitleInputProperties): JSX.El
 
     // read the title shown while the field is empty
     const shown = () => appearance(properties.row);
-    const text = (name: string): string => schema.string().parse(properties.row[name]);
+    const locale = useLocale();
 
     // show a derived or referenced title, grayed while untitled
     if (titled === undefined) {
         return <span {...style.attrs(shown().isUntitled && styles.untitled)}>{shown().title}</span>;
     }
-    // clear an optional field to none
-    else if (!titled.field.required) {
-        return (
-            <Editable
-                ref={setElement}
-                finalFocus={() => properties.finalFocus?.()}
-                placeholder={shown().title}
-                value={schema.string().nullish().parse(properties.row[titled.name]) ?? ""}
-                onValueCommitted={(value) => write(titled.name, value === "" ? null : value)}
+
+    // write an optional field cleared to none, and put back a required one left empty
+    const { name } = titled;
+    const { label, required, isDefault } = titled.field;
+    const stored = () => schema.string().nullish().parse(properties.row[name]) ?? "";
+    const commit = (value: string) => write(name, !required && value === "" ? null : value);
+
+    // write an untitled object's title at once, taking the focus unless a field has it
+    return (
+        <Editable
+            ref={setElement}
+            finalFocus={() => properties.finalFocus?.()}
+            required={required && !isDefault}
+            placeholder={shown().title}
+            value={stored()}
+            defaultEdit={untrack(() => shown().isUntitled)}
+            onValueCommitted={commit}
+        >
+            <EditablePreview />
+            <EditableInput
+                aria-label={locale().capitalize(locale().render(present(label, `field ${name}`)))}
             />
-        );
-    }
-    // clear a field with a default to empty text
-    else if (titled.field.isDefault) {
-        return (
-            <Editable
-                ref={setElement}
-                finalFocus={() => properties.finalFocus?.()}
-                placeholder={shown().title}
-                value={text(titled.name)}
-                onValueCommitted={(value) => write(titled.name, value)}
-            />
-        );
-    }
-    // put back a required field left empty
-    else {
-        return (
-            <Editable
-                ref={setElement}
-                finalFocus={() => properties.finalFocus?.()}
-                required
-                placeholder={shown().title}
-                value={text(titled.name)}
-                onValueCommitted={(value) => write(titled.name, value)}
-            />
-        );
-    }
+        </Editable>
+    );
 }
