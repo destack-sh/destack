@@ -1,5 +1,6 @@
 import type { ObjectType } from "@destack/object";
 import type { ObjectReplica } from "@destack/object/client";
+import type { ObjectTypeReference } from "@destack/sync";
 import { useMount, type ViewMount } from "../page/context.ts";
 import { type Accessor, createMemo, NotReadyError, onCleanup } from "../solid/reactive.ts";
 import { type ScopeOptions, scopeOf } from "./query.ts";
@@ -25,9 +26,9 @@ export function useReplica(object: ObjectType, options: ScopeOptions): Accessor<
         const signal = AbortSignal.any([stopping.signal, mount.signal]);
 
         // open the scope's replica, refusing a scope the page cannot open
-        const replica = refusing(() => scoped()).then((scope) =>
-            open(mount, object, scope, signal),
-        );
+        const replica = refusing(() => scoped())
+            .then((scope) => openType(mount, { ...object.typeReference, scope }, signal))
+            .then((opened) => opened.replica);
 
         // observe a refused open for each reader
         replica.catch(() => undefined);
@@ -50,18 +51,21 @@ function refusing<Value>(read: () => Value): Promise<Value> {
     }
 }
 
-/** Take the open replica of a scope, else open it, holding the type. */
-async function open(
+/** Take the open replica of a type's scope, else open it, and the type it holds as declared. */
+export async function openType(
     mount: ViewMount,
-    object: ObjectType,
-    scope: string,
+    reference: ObjectTypeReference & { readonly scope: string },
     signal: AbortSignal,
-): Promise<ObjectReplica> {
+): Promise<{ readonly replica: ObjectReplica; readonly type: ObjectType }> {
     // take the open replica of the scope, else open it
-    const replica = mount.clients().get(scope) ?? (await mount.open(scope, signal));
+    const replica =
+        mount.clients().get(reference.scope) ?? (await mount.open(reference.scope, signal));
 
-    // hold the type and its extensions, as another app's types are held once a view reads them
-    await replica.$declare([object, ...object.extensions].map((type) => type.typeReference));
+    // declare the type, then its extensions
+    const typeReference = { packageId: reference.packageId, type: reference.type };
+    await replica.$declare([typeReference]);
+    const type = replica.$type(typeReference);
+    await replica.$declare(type.extensions.map((extension) => extension.typeReference));
 
-    return replica;
+    return { replica, type };
 }

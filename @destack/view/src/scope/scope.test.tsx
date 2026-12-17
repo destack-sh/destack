@@ -1,17 +1,23 @@
 import { destackTheme } from "@destack/theme/declare";
 import { ViewMount } from "../page/context.ts";
 import { ViewContext } from "../declare/context.ts";
-import { space } from "@destack/account/object";
+import { organization, space, user } from "@destack/account/object";
 import { testWorld } from "../test/browser.ts";
 import { IconLibrary, IconSprite } from "@destack/icon";
 import { argument, Localization, plural, SOURCE_LOCALE, t } from "@destack/locale";
 import { none, principal, relation } from "@destack/access";
 import { TestDatabase } from "@destack/db/test";
-import { defineObject, field, ObjectError } from "@destack/object";
+import {
+    defineObject,
+    field,
+    ObjectDescription,
+    ObjectError,
+    type ObjectType,
+} from "@destack/object";
 import { ObjectRemote, type ObjectReplica, type Subscription } from "@destack/object/client";
 import { DeviceReplica, type DeviceClient } from "@destack/object/device";
 import { Digest, present, schema } from "@destack/schema";
-import { type ObjectReference, Scope } from "@destack/sync";
+import { type ObjectReference, ObjectTypeReference, Scope } from "@destack/sync";
 import { expect, onTestFinished, test, vi } from "@destack/test";
 import { renderView } from "../page/mount.ts";
 import { Errored, For, Show } from "../solid/flow.ts";
@@ -67,6 +73,21 @@ const card = defineObject(
         create: method.create(),
         update: method.update(),
     }),
+);
+
+/** A label in a space, of a type the view's replica opens without. */
+const label = defineObject(
+    {
+        name: "label",
+        plural: "labels",
+        title: t`${plural(argument("count"), { one: "label", other: "labels" })}`,
+        scope: space,
+        fields: { owner: field.reference(principal.user).caller(), title: field.string() },
+        access: {
+            permissions: { read: relation("owner"), write: relation("owner") },
+        },
+    },
+    (method) => ({ create: method.create() }),
 );
 
 /** The space the view opens, with its cards. */
@@ -662,6 +683,87 @@ test("follow objects by reference", async () => {
     );
 });
 
+test("follow an object of a type the replica opens without", async () => {
+    // make a store with the tables of cards and labels
+    const { simulation, tab } = testWorld();
+    const environment = simulation.environment("view");
+    const storage = await TestDatabase.create(DeviceReplica.tables({ card, label }), {
+        environment,
+    });
+    onTestFinished(() => storage.close());
+    await DeviceReplica.migrate(storage.database, SPACE_ID, { card, label });
+
+    // keep a label through a replica of both types
+    const writer = await DeviceReplica.open({
+        environment,
+        database: storage.database,
+        objects: { card, label },
+        scope: SPACE_ID,
+        caller: CONTEXT.user,
+        remote: ObjectRemote.unanswered(),
+    });
+    const urgent = await writer.label.create({ title: "Urgent" }).predicted;
+    await writer.$close();
+
+    // open the view's replica with cards alone, its home describing labels
+    const client = await DeviceReplica.open({
+        environment,
+        database: storage.database,
+        objects: { card },
+        scope: SPACE_ID,
+        caller: CONTEXT.user,
+        remote: {
+            ...ObjectRemote.unanswered(),
+            // NOTE #Suspicious: walking ObjectType.referenced from account misses organization
+            types: async () => described([label, user, organization]),
+        },
+    });
+    onTestFinished(() => client.$close());
+
+    // open the person's settings
+    const settings = await openOfflineReplica(
+        CONTEXT.user,
+        { ...settingReplica, objects: {} },
+        environment,
+    );
+
+    // show the label by reference, declaring its type first
+    const element = document.createElement("main");
+    onTestFinished(
+        renderView(
+            () => (
+                <Loading fallback={<span>waiting;</span>}>
+                    <Referenced
+                        reference={{ ...label.typeReference, scope: SPACE_ID, id: urgent.id }}
+                    />
+                </Loading>
+            ),
+            element,
+            {
+                package: import.meta.destack.package,
+                actions: new ActionRegistry(),
+                theme: destackTheme,
+                sprite: new IconSprite(new IconLibrary([]), new IconSpriteDocument(document)),
+                loading: TestLoading,
+                error: TestErrored,
+                mount: ViewMount.detached({
+                    context: CONTEXT,
+                    clients: () =>
+                        new Map<string, ObjectReplica>([
+                            [SPACE_ID, client],
+                            [CONTEXT.user.id, settings],
+                        ]),
+                    signal: new AbortController().signal,
+                    open: noSpace,
+                }),
+                localization: () => Localization.of(SOURCE_LOCALE, [], { timeZone: "UTC" }),
+                environment: tab,
+            },
+        ),
+    );
+    await changed(element, () => element.textContent === "Urgent;", RENDER_MILLISECONDS);
+});
+
 test("show an object its only reader waits for", async () => {
     // refer to one card that no other reader holds, inside a boundary that waits for it
     const { simulation, tab } = testWorld();
@@ -784,6 +886,23 @@ test("switch to an object whose reader holds another of its group", async () => 
     setOuter(cardOf(bread.id));
     await changed(element, () => element.textContent === "Bread;Cheese;", RENDER_MILLISECONDS);
 });
+
+/** Describe types and every type they reach, as a home answers for the types it serves. */
+function described(types: readonly ObjectType[]): ObjectDescription[] {
+    // walk the types it reaches, each once
+    const reached = new Map<string, ObjectType>();
+    const pending = [...types];
+    for (let each = pending.pop(); each !== undefined; each = pending.pop()) {
+        const key = ObjectTypeReference.key(each.typeReference);
+        if (!reached.has(key)) {
+            reached.set(key, each);
+            pending.push(...each.referenced, ...each.ancestors);
+            pending.push(...each.attachments.map((attachment) => attachment.object));
+        }
+    }
+
+    return [...reached.values()].map((each) => ObjectDescription.of(each));
+}
 
 /** Show a referenced card's title, else that it is missing. */
 function Referenced(properties: { readonly reference: ObjectReference }) {

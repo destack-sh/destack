@@ -1,5 +1,5 @@
 import { ObjectFile, type ObjectRow, type ObjectType, ScopePath } from "@destack/object";
-import { type ObjectReplica, Subscription } from "@destack/object/client";
+import { Subscription } from "@destack/object/client";
 import { canonicalize, type JsonObject, schema } from "@destack/schema";
 import { ObjectReference, ObjectTypeReference } from "@destack/sync";
 import { useContext } from "solid-js";
@@ -7,6 +7,7 @@ import { ViewError } from "../error/error.ts";
 import { ObjectLookupContext, type ViewMount } from "../page/context.ts";
 import { abortable } from "@destack/environment";
 import { scopeOf } from "./query.ts";
+import { openType } from "./replica.ts";
 import {
     type Accessor,
     createMemo,
@@ -73,15 +74,12 @@ export class ObjectLookup {
             { ...type.typeReference, scope },
             signal,
         );
-        const found =
-            replicaType === undefined
-                ? []
-                : await abortable(
-                      replica
-                          .$collection(replicaType)
-                          .findMany({ where: replicaType.match(scope, text), limit: 1 }),
-                      signal,
-                  );
+        const found = await abortable(
+            replica
+                .$collection(replicaType)
+                .findMany({ where: replicaType.match(scope, text), limit: 1 }),
+            signal,
+        );
 
         // fail loudly on a text no object holds
         const [row] = found;
@@ -255,7 +253,7 @@ class LookupGroup {
 
 /** One read of a group's objects. */
 interface LookupRead {
-    /** The objects found, by id, empty where the replica has no such type. */
+    /** The objects found, by id. */
     readonly objects: ReadonlyMap<string, LookupObject>;
 }
 
@@ -270,8 +268,8 @@ async function* follow(
     // take the scope's replica and the type
     const { replica, type } = await openType(mount, reference, signal);
 
-    // find nothing of a type the replica lacks, or without ids
-    if (type === undefined || ids.length === 0) {
+    // find nothing without ids
+    if (ids.length === 0) {
         yield { objects: new Map() };
     }
     // follow the objects live by id
@@ -296,23 +294,6 @@ function objectRow(row: JsonObject): ObjectRow {
         id: schema.string().parse(row["id"]),
         scope: schema.string().parse(row["scope"]),
     };
-}
-
-/** Take a scope's replica, opening it outside the view's context, and its type, none it lacks. */
-async function openType(
-    mount: ViewMount,
-    reference: ObjectTypeReference & { readonly scope: string },
-    signal: AbortSignal,
-): Promise<{ readonly replica: ObjectReplica; readonly type: ObjectType | undefined }> {
-    // take the open replica, else open it, then find the type among its own
-    const replica =
-        mount.clients().get(reference.scope) ?? (await mount.open(reference.scope, signal));
-    const key = ObjectTypeReference.key(reference);
-    const type = replica.$objects.value.find(
-        (each) => ObjectTypeReference.key(each.typeReference) === key,
-    );
-
-    return { replica, type };
 }
 
 /** Report whether two lists hold the same identifiers, in any order. */
