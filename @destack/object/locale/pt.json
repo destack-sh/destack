@@ -390,6 +390,12 @@
             "locations": ["src/method/message.ts"],
             "translation": "Eliminar {$objects}?"
         },
+        "1ukyvuso7k60h": {
+            "source": "until",
+            "context": "label",
+            "locations": ["src/trait/verifiable.ts"],
+            "translation": "até"
+        },
         "1v4i4s3u8ib7t": {
             "source": "Could not move {$objects} to trash",
             "locations": ["src/method/message.ts"],
