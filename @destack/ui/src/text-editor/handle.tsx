@@ -6,6 +6,7 @@ import { color, radius, stroke, swatch } from "@destack/theme/tokens.stylex";
 import {
     type Accessor,
     createEffect,
+    createMemo,
     createSignal,
     createUniqueId,
     type JSX,
@@ -187,7 +188,9 @@ export class TextEditorHandleState {
             },
             manager,
         );
-        this.drop = () => this.#dropOf(manager.operation()?.target);
+        this.drop = createMemo(() => this.#dropOf(manager.operation()?.target), {
+            equals: (one, other) => Position.isSameBox(one, other),
+        });
     }
 
     /** Set the handle element. */
