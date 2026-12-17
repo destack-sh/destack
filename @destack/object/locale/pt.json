@@ -8,6 +8,11 @@
             "locations": ["src/dictionary/term.ts"],
             "translation": "Propostos"
         },
+        "10kuzsucjannj": {
+            "source": "{$objects} removed",
+            "locations": ["src/method/message.ts"],
+            "translation": "Removido: {$objects}"
+        },
         "10micdeon0xuf": {
             "source": "Change {$type}",
             "context": "action",
@@ -157,6 +162,11 @@
             "context": "title",
             "locations": ["src/presentation/appearance.ts"],
             "translation": "Sem título"
+        },
+        "1dgls4tadfdcd": {
+            "source": "Could not remove {$objects}",
+            "locations": ["src/method/message.ts"],
+            "translation": "Não foi possível remover {$objects}"
         },
         "1dvnsqh9hlv05": {
             "source": "contains",
@@ -525,6 +535,11 @@
             "context": "action",
             "locations": ["src/trait/verifiable.ts"],
             "translation": "Verificar"
+        },
+        "25bryllehzbe3": {
+            "source": "removed {$objects}",
+            "locations": ["src/method/message.ts"],
+            "translation": "removeu {$objects}"
         },
         "25mgze2v0163f": {
             "source": "granted access to {$objects}",
@@ -1197,6 +1212,11 @@
             "context": "action",
             "locations": ["src/object/object.ts", "src/trait/provisioned.ts"],
             "translation": "Restaurar"
+        },
+        "5ijwns8n0md2": {
+            "source": "Remove {$objects}?",
+            "locations": ["src/method/message.ts"],
+            "translation": "Remover {$objects}?"
         },
         "5xzxl6wei2zj": {
             "source": "Move {$objects}?",

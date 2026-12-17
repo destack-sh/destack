@@ -7,8 +7,8 @@ export type MethodMessage = "title" | "question" | "success" | "failure" | "even
 /** The messages of a method besides its title, each taking the objects it changes. */
 type ChangeMessage = Exclude<MethodMessage, "title">;
 
-/** The kinds of change a method makes as people read it: its kind, or a deletion into the trash. */
-export type MessageKind = MethodKind | "trash";
+/** The kinds of change as people read them: a method's kind, or a deletion as trash or removal. */
+export type MessageKind = MethodKind | "trash" | "remove";
 
 /** The messages of the built-in changes, by kind, `objects` standing for the objects changed. */
 export const KIND_MESSAGES: Readonly<
@@ -37,6 +37,12 @@ export const KIND_MESSAGES: Readonly<
         success: t`${argument("objects")} deleted`,
         failure: t`Could not delete ${argument("objects")}`,
         event: t`deleted ${argument("objects")}`,
+    },
+    remove: {
+        question: t`Remove ${argument("objects")}?`,
+        success: t`${argument("objects")} removed`,
+        failure: t`Could not remove ${argument("objects")}`,
+        event: t`removed ${argument("objects")}`,
     },
     trash: {
         question: t`Move ${argument("objects")} to trash?`,
@@ -124,6 +130,7 @@ export const OUTCOME_KINDS: ReadonlySet<MessageKind> = new Set<MessageKind>([
     "create",
     "copy",
     "delete",
+    "remove",
     "trash",
     "restore",
     "purge",
@@ -136,6 +143,7 @@ export const OUTCOME_KINDS: ReadonlySet<MessageKind> = new Set<MessageKind>([
 /** The kinds that take objects out of view, whose success a person may undo. */
 export const REMOVAL_KINDS: ReadonlySet<MessageKind> = new Set<MessageKind>([
     "delete",
+    "remove",
     "trash",
     "archive",
 ]);

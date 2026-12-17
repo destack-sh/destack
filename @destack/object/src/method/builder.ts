@@ -960,11 +960,18 @@ export class MethodBuilder<
             },
             handler: (context) => context.deleteObject(),
             inverse: (step) => {
+                // take the step back by where its row went
+                const { object, name } = step;
+                let call: sync.Call | undefined;
+
                 // restore from the trash
-                const call =
-                    step.object.lifecycle.trashable === undefined
-                        ? undefined
-                        : Step.call(step, "restore", Step.target(step));
+                if (object.lifecycle.trashable !== undefined) {
+                    call = Step.call(step, "restore", Step.target(step));
+                }
+                // create a removed row again from its key
+                else if (object.isRestorable(name)) {
+                    call = Step.call(step, "create", Step.keyed(step));
+                }
 
                 return call === undefined ? undefined : [call];
             },
