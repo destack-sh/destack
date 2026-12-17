@@ -668,8 +668,8 @@ function navigate(
     const node = active === undefined ? undefined : tree.node(active);
     const closes = direction === "rtl" ? "ArrowRight" : "ArrowLeft";
 
-    // choose the focused item, step out to its parent, run an action, or move along the visible items
-    if (event.defaultPrevented) {
+    // run an action, open or close the item, choose it, step out to its parent, or move along
+    if (event.defaultPrevented || actions.press(event)) {
         return;
     } else if (node !== undefined && expandOrCollapse(event, tree, node, direction)) {
         return;
@@ -679,7 +679,7 @@ function navigate(
     } else if (event.key === closes && node?.parent !== undefined && node.parent !== null) {
         event.preventDefault();
         tree.focus.focus(node.parent);
-    } else if (!actions.press(event)) {
+    } else {
         tree.focus.move(event, direction);
     }
 }
