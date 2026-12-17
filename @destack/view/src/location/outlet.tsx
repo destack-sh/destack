@@ -241,26 +241,32 @@ function followShell<State extends schema.Object>(
     // read the innermost object the screen shows
     const current = createMemo(() => objects().at(-1));
 
-    // tell the current object's title and icon, else the screen's title, once each changes
+    // tell the current object's title and icon, else the app's title at its start or the screen's, once each changes
     const object = useObject(current);
     const context = useActionContext();
     const localization = useLocale();
     const document = createMemo(
         () => {
-            // title a screen without an object by its listed type or its own title
+            // title the view's start by its app, as the shell presents it
             const found = object();
-            if (found === undefined) {
+            const app = shell.app();
+            if (found === undefined && app !== null && screen() === view.start()) {
+                return { title: app.title, icon: null, object: null };
+            }
+            // title another screen without an object by its own title
+            else if (found === undefined) {
                 return { title: screen().title(localization()), icon: null, object: null };
             }
-
             // present the object as its type does
-            const appearance = found.type.appearance(found.row, context(), localization());
+            else {
+                const appearance = found.type.appearance(found.row, context(), localization());
 
-            return {
-                title: appearance.title,
-                icon: appearance.icon ?? null,
-                object: present(current(), "the current object"),
-            };
+                return {
+                    title: appearance.title,
+                    icon: appearance.icon ?? null,
+                    object: present(current(), "the current object"),
+                };
+            }
         },
         // compare them once they have a value
         {
