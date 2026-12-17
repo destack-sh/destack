@@ -1988,13 +1988,14 @@ function MenuChoices(properties: {
 function usePageSource<Inputs extends ActionInputs>(
     properties: MenuActionProperties<Inputs>,
 ): PageMenuSource {
+    // follow the action, and take what it is given as the menu opens
     const menu = useMenu();
-    const { action, given } = untrack(() => properties);
+    const given = untrack(() => properties.given);
 
     return new PageMenuSource(
         useActions(),
         () => menu.origin(),
-        () => [action],
+        () => [properties.action],
         given,
     );
 }
