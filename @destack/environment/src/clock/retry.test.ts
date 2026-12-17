@@ -1,5 +1,5 @@
 import { expect, test } from "@destack/test";
-import { Backoff, RetryPolicy } from "./retry.ts";
+import { Backoff, Outage, RetryPolicy } from "./retry.ts";
 import { waitAborted } from "./wait.ts";
 import { SimulatedClock } from "../simulation/index.ts";
 
@@ -46,6 +46,25 @@ test("back off until the policy stops", async () => {
         failure: new Error("stopped"),
         failures: 0,
     });
+});
+
+test("last past a minute and four failures", () => {
+    // fail four times in a minute, wait a minute, then succeed
+    const clock = new SimulatedClock(0);
+    const outage = new Outage(clock);
+    const lasting = [];
+    for (const at of [0, 1000, 3000, 7000]) {
+        clock.advance(at - clock.now());
+        outage.fail();
+        lasting.push(outage.isLasting);
+    }
+    clock.advance(60_000);
+    lasting.push(outage.isLasting);
+    outage.reset();
+    lasting.push(outage.isLasting);
+
+    // expect lasting only past both
+    expect(lasting).toEqual([false, false, false, false, true, false]);
 });
 
 test("end a wait once the network comes back", async () => {

@@ -15,6 +15,12 @@ export interface RetryPolicy {
     readonly jitter?: "full";
 }
 
+/** How long failures go on before they last: a minute. */
+export const LASTING_FAILURE_MILLISECONDS = 60_000;
+
+/** The failures before they last: four, 1, 2 and 4 s apart. */
+const LASTING_FAILURE_ATTEMPTS = 4;
+
 /** The bits of a draw's hash, which a double holds exactly. */
 const DRAW_BITS = 53;
 
@@ -93,7 +99,7 @@ export class Backoff {
         network: Pick<Network, "online">,
         draw: (failures: number) => number,
     ) {
-        // keep the policy, the clock and network the waits run on, and the jitter's draw
+        // keep the policy, clock, network and draw
         this.#policy = policy;
         this.#clock = clock;
         this.#network = network;
@@ -114,7 +120,7 @@ export class Backoff {
 
     /** Wait before the next attempt, ending early once the network comes back. */
     async wait(signal: AbortSignal): Promise<void> {
-        // end the wait at whichever comes first: the interval or the network's return
+        // end at the interval or the network's return
         const failures = this.#failures;
         const interval = RetryPolicy.interval(this.#policy, failures, () => this.#draw(failures));
         const ended = new AbortController();
@@ -136,5 +142,50 @@ export class Backoff {
     /** Forget the failures after a success. */
     reset(): void {
         this.#failures = 0;
+    }
+}
+
+/** An operation's failures since its last success. */
+export class Outage {
+    /** The clock the failures run on. */
+    readonly #clock: Pick<Clock, "now">;
+
+    /** How long failures go on before they last. */
+    readonly #lastingFor: number;
+
+    /** The failures since the last success. */
+    #failures = 0;
+
+    /** When the first failure happened, null after a success. */
+    #start: number | null = null;
+
+    /** Start without failures. */
+    constructor(clock: Pick<Clock, "now">, lastingFor = LASTING_FAILURE_MILLISECONDS) {
+        this.#clock = clock;
+        this.#lastingFor = lastingFor;
+    }
+
+    /** The failures since the last success. */
+    get failures(): number {
+        return this.#failures;
+    }
+
+    /** Whether the failures last past their time and attempts. */
+    get isLasting(): boolean {
+        const elapsed = this.#start === null ? 0 : this.#clock.now() - this.#start;
+
+        return elapsed >= this.#lastingFor && this.#failures >= LASTING_FAILURE_ATTEMPTS;
+    }
+
+    /** Count a failure. */
+    fail(): void {
+        this.#failures += 1;
+        this.#start ??= this.#clock.now();
+    }
+
+    /** Forget the failures after a success. */
+    reset(): void {
+        this.#failures = 0;
+        this.#start = null;
     }
 }
