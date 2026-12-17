@@ -413,12 +413,18 @@ export const Presentable = {
 
     /** The field storing an object's icon: an emoji, a set's icon or an image within limits. */
     iconField(limits: ObjectFileLimits) {
-        return field.json<Icon>(Icon, { blobs: "file.parts", limits }).optional();
+        return field
+            .json<Icon>(Icon, { blobs: "file.parts", limits })
+            .optional()
+            .labeled(t.context("label")`icon`);
     },
 
     /** The field storing an object's icon chosen from an emoji or an icon set, without images. */
     chosenIconField() {
-        return field.json<Icon>(ChosenIcon).optional();
+        return field
+            .json<Icon>(ChosenIcon)
+            .optional()
+            .labeled(t.context("label")`icon`);
     },
 
     /** The field storing an object's color. */
@@ -431,7 +437,10 @@ export const Presentable = {
 
     /** The field storing an object's cover, an image within limits. */
     coverField(limits: ObjectFileLimits) {
-        return field.json(Cover, { blobs: "file.parts", limits }).optional();
+        return field
+            .json(Cover, { blobs: "file.parts", limits })
+            .optional()
+            .labeled(t.context("label")`cover`);
     },
 };
 
