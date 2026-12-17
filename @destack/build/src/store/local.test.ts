@@ -539,7 +539,11 @@ test("pull partial layers whole", async () => {
     await layered.pull(distributor, root, ["workerd"]);
     const shipped = await read();
     await layered.pull(distributor, root, "all");
-    expect([shipped, await read()]).toEqual(["package file 'docs/notes.txt' not found", "kept"]);
+    const notes = await (await distributor.contents(release)).file("docs/notes.txt");
+    expect([shipped, await read()]).toEqual([
+        `package file 'docs/notes.txt' not found: blob '${notes.digest}' is missing`,
+        "kept",
+    ]);
 });
 
 test("ship a cloud layer's served files alone", async () => {
@@ -1448,6 +1452,10 @@ test("drop a pooled build's files with its tree", async () => {
         after: [false],
         isPooled: false,
         rows: [],
-        refused: ["NOT_FOUND", "BLOB_NOT_FOUND", "package file 'src/answer.ts' not found"],
+        refused: [
+            "NOT_FOUND",
+            "BLOB_NOT_FOUND",
+            `package file 'src/answer.ts' not found: blob '${module.digest}' is missing`,
+        ],
     });
 });

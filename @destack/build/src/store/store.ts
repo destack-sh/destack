@@ -2065,7 +2065,10 @@ export class BuildStore<
         else {
             const source = await this.#sourceOf(file.digest);
             if (source === undefined) {
-                throw BuildError.of("BLOB_NOT_FOUND", `package file '${file.path}' not found`);
+                throw BuildError.of(
+                    "BLOB_NOT_FOUND",
+                    `package file '${file.path}' not found: blob '${file.digest}' is missing`,
+                );
             }
             yield* source.#slice(file, offset, length);
         }

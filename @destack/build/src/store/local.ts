@@ -991,7 +991,10 @@ export class LocalBuildStore
         const located = await this.locate(placements.map(({ file }) => file.digest));
         const missing = placements.find(({ file }) => !located.has(file.digest));
         if (missing !== undefined) {
-            throw BuildError.of("BLOB_NOT_FOUND", `package file '${missing.file.path}' not found`);
+            throw BuildError.of(
+                "BLOB_NOT_FOUND",
+                `package file '${missing.file.path}' not found: blob '${missing.file.digest}' is missing`,
+            );
         }
 
         // clone each file a batch at a time
