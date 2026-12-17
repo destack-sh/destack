@@ -368,7 +368,7 @@ test("sync references and packages", async () => {
     };
     expect([await read(inside), await refusal(read(outside))]).toEqual([
         "notes",
-        ["NOT_FOUND", "NOT_FOUND", `package '${id}' not found`],
+        ["NOT_FOUND", "OBJECT_NOT_FOUND", `package '${id}' not found`],
     ]);
 });
 
@@ -509,7 +509,7 @@ test("lease checkouts", async () => {
             `permission 'repository.push' is forbidden: user '${tenant.reader.subject.scope}/${tenant.reader.subject.id}' cannot push repository '${tenant.forge.space}/${site.id}'`,
         ],
         local("write"),
-        ["NOT_FOUND", "NOT_FOUND", `repository '${site.id}' not found`],
+        ["NOT_FOUND", "OBJECT_NOT_FOUND", `repository '${site.id}' not found`],
     ]);
 
     // make the platform repository public: strangers then pull it, and still push nothing
