@@ -24,13 +24,21 @@ import {
     PanelMenuSubItem,
 } from "./panel.tsx";
 
-/** The view and type of the nearest listing's row, null outside one. */
-const PanelMenuListingContext = createContext<{
+/** The view and type of a listing's row. */
+export interface PanelMenuListingState {
     /** The view whose screens the row links to. */
     readonly view: View;
     /** The type the row lists. */
     readonly type: ObjectType;
-} | null>(null);
+}
+
+/** The view and type of the nearest listing's row, null outside one. */
+const PanelMenuListingContext = createContext<PanelMenuListingState | null>(null);
+
+/** Read the nearest listing's view and type, refusing a part outside one. */
+export function usePanelMenuListing(): PanelMenuListingState {
+    return present(useContext(PanelMenuListingContext), "the listing around");
+}
 
 /** Render a type's row, linked to its listing, with a button creating one and what nests below. */
 export function PanelMenuListing(properties: {
@@ -75,7 +83,7 @@ export function PanelMenuObjects(properties: {
     readonly rows: readonly ObjectRow[];
 }): JSX.Element {
     // read the screen showing one object, and the parameter taking it
-    const { view, type } = present(useContext(PanelMenuListingContext), "the listing around");
+    const { view, type } = usePanelMenuListing();
     const screen = present(view.showing(type), `the screen showing a '${type.name}'`);
     const name = present(screen.parameter(type), `the parameter taking a '${type.name}'`);
     const appearance = useAppearance(type);
