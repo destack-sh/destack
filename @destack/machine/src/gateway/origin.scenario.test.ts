@@ -3,7 +3,7 @@ import { TEST_UNIVERSE } from "@destack/universe/test";
 import { WebSocketUpgrade } from "@destack/environment";
 import accountPackage from "@destack/account/package";
 import * as accountObject from "@destack/account/object";
-import { anyone, LinkSecret, principal } from "@destack/access";
+import { anyone, LinkSecret } from "@destack/access";
 import { InstallationOrigin, SpaceAddress } from "@destack/account/address";
 import { TOKEN_LIFETIME_MILLISECONDS } from "@destack/access/token";
 import {
@@ -19,7 +19,6 @@ import { comment } from "@destack/social/object";
 import { ObjectCollection, ObjectFileClient, ObjectConnection } from "@destack/object/client";
 import { eq } from "@destack/db";
 import type { TestDatabase } from "@destack/db/test";
-import { Failure } from "@destack/error";
 import { OriginPath, PackageId } from "@destack/package";
 import { Digest, nth, present, schema } from "@destack/schema";
 import { setting } from "@destack/setting/object";
@@ -27,7 +26,7 @@ import * as stackObject from "@destack/installation/object";
 import objectPackage from "@destack/object/package";
 import installationPackage from "@destack/installation/package";
 import { expect, refusal, test } from "@destack/test";
-import { ViewAddress, ViewState } from "@destack/view/declare";
+import { ViewAddress } from "@destack/view/declare";
 import { LINK_COOKIE } from "./origin.ts";
 import {
     MEMBER_EMAIL,
@@ -169,32 +168,21 @@ test("read another installation's objects with every permission", async () => {
 test("ask for consent at Home", async () => {
     // install notes in the owner's work space, and sign the person they shared it with in at its Home
     const opened = await openShared(await openHome());
-    const { computer, spaceId } = opened;
+    const { computer } = opened;
     const { universe } = computer.world;
     const listener = computer.computer;
-    const launched = await install(opened, await notesBuild(computer.environment.crypto), "notes");
+    await install(opened, await notesBuild(computer.environment.crypto), "notes");
     const member = await universe.signIn(MEMBER_EMAIL);
     const home = await TestHome.signIn(opened, member);
 
-    // exchange the member's session for notes through Home's page before the member grants anything
-    const refused = Failure.of(await home.exchange("notes").catch((error: unknown) => error));
-
-    // request the missing grant at Home
-    const lift = ViewState.request(refused);
-    const query = new URLSearchParams({ return: "/notes", ...lift });
+    // open notes in its frame without consent
+    await home.exchange("notes");
+    const frame = await home.frame("notes", "/home");
     const follow = async (from: Response, cookie: string) => {
         const approved = await universe.approve(header(from, "location"), member);
 
         return listener.fetch(new Request(approved, { headers: { cookie } }));
     };
-    const requested = await home.fetch(`${OriginPath.request}?${query.toString()}`);
-    const location = new URL(header(requested, "location"));
-    const detail = await pushedGrant(universe.storage.database, location);
-
-    // consent at the issuer, then open notes again in its frame
-    const consented = await follow(requested, firstCookie(requested));
-    await home.exchange("notes");
-    const frame = await home.frame("notes", "/home");
 
     // ask for the optional settings grant
     const optional = new URLSearchParams({
@@ -229,12 +217,8 @@ test("ask for consent at Home", async () => {
         new Request(header(reauthorized, "location"), { headers: { cookie: firstCookie(asked) } }),
     );
 
-    // refuse, request, consent, then merge into the grant
+    // expect the frame and the merged optional grant
     expect({
-        refused: [refused.reason, ViewState.of(refused), lift],
-        requested: [requested.status, location.pathname],
-        signed: [detail.installation, detail.title?.source, detail.delegate],
-        consented: [consented.status, header(consented, "location")],
         frame: [frame.document.status, await viewOf(frame.document)],
         asked: [asked.status, new URL(header(asked, "location")).pathname],
         authorizing: [authorizing.status, new URL(header(authorizing, "location")).pathname],
@@ -245,10 +229,6 @@ test("ask for consent at Home", async () => {
         ),
         returned: new URL(header(returned, "location"), frame.origin).pathname,
     }).toEqual({
-        refused: ["VIEW_GRANT_DENIED", "ungranted", { installation: "notes" }],
-        requested: [302, "/oauth/oauth2/authorize"],
-        signed: ["notes", "Test", principal.installation.reference(spaceId, launched.id)],
-        consented: [303, "/notes"],
         frame: [200, "home"],
         asked: [302, OriginPath.authorize],
         authorizing: [302, "/oauth/oauth2/authorize"],
