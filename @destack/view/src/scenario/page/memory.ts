@@ -446,7 +446,7 @@ export class MemorySpace {
     /** Open the person's scope and follow their profile and settings, as a browser does. */
     async #follow(): Promise<void> {
         // open the replica, and wait for the person's profile and settings
-        const objects = Object.values(DeviceRole.objects([], ["user"]));
+        const objects = Object.values(DeviceRole.objects([], ["user", "device"]));
         const replica = await this.#replica(this.person.id, objects);
         await new ViewPerson(this.person.id).follow(replica);
         this.clients.set(this.person.id, replica);
@@ -667,7 +667,7 @@ export class MemorySpace {
             return undefined;
         }
         const opened = Object.values(
-            DeviceRole.objects(this.objects, [lives.same(space) ? "space" : "account"]),
+            DeviceRole.objects(this.objects, [lives.same(space) ? "space" : "account", "device"]),
         );
 
         // open the home on this page, then the person's replica
@@ -703,7 +703,7 @@ export class MemorySpace {
         }
         // open another space, with a new home on this page
         else {
-            const opened = Object.values(DeviceRole.objects(this.objects, ["space"]));
+            const opened = Object.values(DeviceRole.objects(this.objects, ["space", "device"]));
             const { universe } = this;
             if (!(universe instanceof MemoryPort)) {
                 await this.#home(universe, scope, space, opened, this.#lifetime);

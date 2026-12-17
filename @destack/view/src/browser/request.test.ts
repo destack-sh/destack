@@ -2,6 +2,8 @@ import { principal } from "@destack/access";
 import { t } from "@destack/locale";
 import { PackageVersion } from "@destack/package";
 import { schema } from "@destack/schema";
+import { account } from "@destack/account/object";
+import { discovery } from "@destack/object/client";
 import { expect, test } from "@destack/test";
 import { defineView } from "../declare/view.ts";
 import { DeviceRole } from "./request.ts";
@@ -26,13 +28,35 @@ test("store the person's profile, and every scope's settings and relationships",
         schema.identifier("device").parse("device-01996ab0-0000-7000-8000-0000000000f3"),
     );
 
-    // expect the user profile on the person's device only, and settings and relationships everywhere
+    // expect the profile and device settings only on the person's device
     expect({
         visitor: typeNames(DeviceRole.objects(view.objects, DeviceRole.played(undefined))),
         person: typeNames(DeviceRole.objects(view.objects, DeviceRole.played(device))),
     }).toEqual({
-        visitor: ["relationship", "setting", "device-setting"],
-        person: ["setting", "device-setting", "user", "relationship"],
+        visitor: ["relationship", "setting"],
+        person: ["setting", "user", "device-setting", "relationship"],
+    });
+});
+
+test("open every shared type a view reads in the universe", () => {
+    // read the accounts owning spaces, and a device's own discoveries
+    const owners = defineView(
+        {
+            name: "owners",
+            title: t`Owners`,
+            objects: [account, discovery],
+            component: () => Promise.reject(new Error("unloaded")),
+        },
+        { package: notes },
+    );
+
+    // expect the account in the universe, the discoveries in neither
+    expect({
+        universe: typeNames(DeviceRole.objects(owners.objects, ["universe"])),
+        space: typeNames(DeviceRole.objects(owners.objects, ["space"])),
+    }).toEqual({
+        universe: ["account", "relationship", "setting"],
+        space: ["relationship", "setting"],
     });
 });
 

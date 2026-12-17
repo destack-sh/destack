@@ -5,38 +5,54 @@ import { account, space, user } from "@destack/account/object";
 import { deviceSetting, setting } from "@destack/setting/object";
 
 /** Every part a scope plays for a page, whose object types the person's device stores together. */
-const DEVICE_ROLES = ["user", "account", "space"] as const;
+const DEVICE_ROLES = ["user", "device", "account", "space", "universe"] as const;
 
 /** The parts a scope plays for a page, each opening its own object types. */
 export const DeviceRole = Object.assign(schema.enum(DEVICE_ROLES), {
-    /** List the parts a page's scopes may play: the person's own only on their device. */
+    /** List the parts a page's scopes may play: the person's and the device's only on a device. */
     played(device: Subject | undefined): DeviceRole[] {
-        return DEVICE_ROLES.filter((role) => role !== "user" || device !== undefined);
+        return DEVICE_ROLES.filter(
+            (role) => (role !== "user" && role !== "device") || device !== undefined,
+        );
     },
 
-    /** List the object types some parts open among some types, keyed by type, relationships too. */
+    /** List the object types some parts open among some types, keyed by type. */
     objects(
         objects: readonly ObjectType[],
         roles: readonly (typeof DEVICE_ROLES)[number][],
     ): Readonly<Record<string, ObjectType>> {
         return Object.fromEntries(
-            roles.flatMap((role) =>
-                Object.entries(
-                    role === "user"
-                        ? ObjectType.keyed([setting, deviceSetting, user])
-                        : role === "account"
-                          ? ObjectType.keyed(
-                                objects.filter((object) => object.livesInType(account)),
-                            )
-                          : ObjectType.keyed([
-                                ...objects.filter((object) => object.livesInType(space)),
-                                relationship,
-                                setting,
-                                deviceSetting,
-                            ]),
-                ),
-            ),
+            roles.flatMap((role) => Object.entries(ObjectType.keyed(this.types(role, objects)))),
         );
+    },
+
+    /** List the object types one part opens among some types. */
+    types(role: (typeof DEVICE_ROLES)[number], objects: readonly ObjectType[]): ObjectType[] {
+        switch (role) {
+            // the person's profile and settings
+            case "user":
+                return [setting, user];
+            // the device's own settings
+            case "device":
+                return [deviceSetting];
+            // the types living in an account
+            case "account":
+                return objects.filter((object) => object.livesInType(account));
+            // the types living in a space, with its relationships and settings
+            case "space":
+                return [
+                    ...objects.filter((object) => object.livesInType(space)),
+                    relationship,
+                    setting,
+                ];
+            // every shared type, with relationships and settings
+            case "universe":
+                return [
+                    ...objects.filter((object) => object.storage !== "local"),
+                    relationship,
+                    setting,
+                ];
+        }
     },
 });
 /** The part a scope plays for a page. */

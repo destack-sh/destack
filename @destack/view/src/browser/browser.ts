@@ -10,7 +10,7 @@ import { present, Version } from "@destack/schema";
 import { OriginPath, PackageId } from "@destack/package";
 import { ChannelReplica } from "@destack/object/client/browser";
 import type { DeviceElection } from "@destack/object/client/election";
-import type { Subject } from "@destack/sync";
+import { Scope, type Subject } from "@destack/sync";
 import { principal } from "@destack/access";
 import {
     type Endpoint,
@@ -559,24 +559,28 @@ async function openTabs(
         return { tab, ready };
     };
 
+    // play the device's part on every tab once the browser has a device
+    const everywhere: DeviceRole[] = subject === undefined ? [] : ["device"];
+
     // join the device's channel once, through the first context scope's tab or the space's, and open each other scope over it
     const [[first, played] = [context.space, []], ...rest] = [...roles];
     const base = ChannelReplica.open({
         name: device.name,
         election: device.election,
-        objects: DeviceRole.objects(view.objects, played),
+        objects: DeviceRole.objects(view.objects, [...played, ...everywhere]),
         scope: first,
         caller: context.user,
         ...(subject === undefined ? {} : { device: subject }),
         environment,
     });
     const openTab = (scope: string, plays: readonly DeviceRole[]) =>
-        traced(base.$at(scope, DeviceRole.objects(view.objects, plays)));
+        traced(base.$at(scope, DeviceRole.objects(view.objects, [...plays, ...everywhere])));
 
-    // open another space of the person while a component asks, closing its tab once it stops
+    // open another scope while a component asks, closing its tab once it stops
     const open = async (scope: string, signal: AbortSignal) => {
-        // open its tab, and close it on abort
-        const { tab, ready } = openTab(scope, ["space"]);
+        // open the universe with its shared types, else another space of the person
+        const plays: DeviceRole[] = scope === Scope.universe.id ? ["universe"] : ["space"];
+        const { tab, ready } = openTab(scope, plays);
         signal.addEventListener("abort", () => void tab.$close(), { once: true });
 
         // return it once ready
