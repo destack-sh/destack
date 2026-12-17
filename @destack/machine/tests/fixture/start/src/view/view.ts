@@ -1,6 +1,6 @@
 import { space } from "@destack/account/object";
 import { setting } from "@destack/setting/object";
-import { defineScreen, defineView } from "@destack/view/declare";
+import { defineRoute, defineView } from "@destack/view/declare";
 import { schema } from "@destack/schema";
 import { t } from "@destack/locale";
 
@@ -10,8 +10,8 @@ export const start = defineView({
     title: t`Start`,
     categories: ["main", "home"],
     objects: [space, setting],
-    screens: [
-        defineScreen("/:app/*path", {
+    routes: [
+        defineRoute("/:app/*path", {
             title: t`App`,
             parameters: { app: schema.string(), path: schema.string() },
             component: () => import("./start.tsx"),

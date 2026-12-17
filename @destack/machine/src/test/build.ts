@@ -147,7 +147,7 @@ export async function fixtureBuild(
                             entrypoint: "view.js",
                             stylesheets: [],
                             sandbox: {},
-                            screens: [
+                            routes: [
                                 {
                                     path: "/:note",
                                     objects: { note: { packageId, type: "note" } },
@@ -155,6 +155,7 @@ export async function fixtureBuild(
                                 },
                             ],
                             panels: [],
+                            actions: [],
                             opens: [],
                             categories: [],
                             audience: "person",
@@ -165,7 +166,7 @@ export async function fixtureBuild(
                             entrypoint: "editor.js",
                             stylesheets: [],
                             sandbox: {},
-                            screens: [
+                            routes: [
                                 {
                                     path: "/:note",
                                     objects: { note: { packageId, type: "note" } },
@@ -173,6 +174,7 @@ export async function fixtureBuild(
                                 },
                             ],
                             panels: [],
+                            actions: [],
                             opens: [],
                             categories: [],
                             audience: "person",

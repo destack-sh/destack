@@ -110,7 +110,7 @@ export const TestViewBuild = {
                 description: {
                     name,
                     title: t`${name}`,
-                    screens: view.screens,
+                    routes: view.routes,
                     opens: view.opens,
                     categories: view.categories,
                     audience: view.audience,

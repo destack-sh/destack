@@ -284,7 +284,7 @@ export function notesBuild(
                 entrypoint: "browser/home.js",
                 stylesheets: [],
                 sandbox: { "clipboard-write": {} },
-                screens: [
+                routes: [
                     { path: "/", objects: {}, priority: "default" },
                     {
                         path: "/:note",
@@ -293,6 +293,7 @@ export function notesBuild(
                     },
                 ],
                 panels: [],
+                actions: [],
                 opens: [],
                 categories: ["main"],
                 audience: "person" as const,
@@ -303,7 +304,7 @@ export function notesBuild(
                 entrypoint: "browser/editor.js",
                 stylesheets: [],
                 sandbox: {},
-                screens: [
+                routes: [
                     {
                         path: "/:note",
                         objects: { note: { packageId: notes.id, type: "note" } },
@@ -311,6 +312,7 @@ export function notesBuild(
                     },
                 ],
                 panels: [],
+                actions: [],
                 opens: [],
                 categories: [],
                 audience: "person" as const,
@@ -332,7 +334,7 @@ export function draftsBuild(crypto: Crypto): Promise<BuildReader> {
                 entrypoint: "browser/editor.js",
                 stylesheets: [],
                 sandbox: {},
-                screens: [
+                routes: [
                     {
                         path: "/:note",
                         objects: { note: { packageId: notes.id, type: "note" } },
@@ -340,6 +342,7 @@ export function draftsBuild(crypto: Crypto): Promise<BuildReader> {
                     },
                 ],
                 panels: [],
+                actions: [],
                 opens: [],
                 categories: [],
                 audience: "person" as const,
@@ -362,8 +365,9 @@ export function tasksBuild(
         entrypoint: "browser/board.js",
         stylesheets: [],
         sandbox: {},
-        screens: [],
+        routes: [],
         panels: [],
+        actions: [],
         opens: [],
         categories: [],
         audience: "person" as const,
@@ -392,8 +396,9 @@ export function tasksBuild(
             description: {
                 name: "board",
                 title: t`Board`,
-                screens: [],
+                routes: [],
                 panels: [],
+                actions: [],
                 opens: [],
                 categories: [],
                 audience: "person" as const,
@@ -489,8 +494,9 @@ export function articlesBuild(crypto: Crypto): Promise<BuildReader> {
         entrypoint: "browser/reader.js",
         stylesheets: [],
         sandbox: {},
-        screens: [],
+        routes: [],
         panels: [],
+        actions: [],
         opens: [],
         categories: [],
         audience: "person" as const,
@@ -519,8 +525,9 @@ export function articlesBuild(crypto: Crypto): Promise<BuildReader> {
             description: {
                 name: "reader",
                 title: t`Reader`,
-                screens: [],
+                routes: [],
                 panels: [],
+                actions: [],
                 opens: [],
                 categories: [],
                 audience: "person" as const,

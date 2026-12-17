@@ -216,8 +216,8 @@ test("launch a view", async () => {
         ],
         unpresented: [
             "NOT_FOUND",
-            "SCREEN_NOT_FOUND",
-            `screen of folder objects of '${spaceId}' not found`,
+            "ROUTE_NOT_FOUND",
+            `route of folder objects of '${spaceId}' not found`,
         ],
     });
 });
@@ -316,7 +316,7 @@ test("open a view of Home's space in a frame for its person", async () => {
     const frame = await home.frame("tasks", `/board?host=${encodeURIComponent(home.origin)}`);
     const granted = await login.granted(principal.installation.reference(spaceId, board.id));
 
-    // load a missing screen for Home and another space
+    // load a missing route for Home and another space
     const missing = new URL(`${tasksOrigin}/board/nothing?host=${encodeURIComponent(home.origin)}`);
     const stranger = new URL(missing);
     stranger.searchParams.set("host", "http://elsewhere.space.localhost");
@@ -372,9 +372,9 @@ test("open a view of Home's space in a frame for its person", async () => {
             `frame-ancestors 'self' ${home.origin}`,
             refusalPage(home.origin, {
                 code: "NOT_FOUND",
-                reason: "SCREEN_NOT_FOUND",
+                reason: "ROUTE_NOT_FOUND",
                 domain: "@destack/machine",
-                message: "screen of '/nothing' not found",
+                message: "route of '/nothing' not found",
             }),
         ],
         foreign: [404, "frame-ancestors 'self'", ""],
@@ -538,8 +538,9 @@ test("serve a view's modules and assets", async () => {
                 entrypoint: "browser/greeting.js",
                 stylesheets: [],
                 sandbox: {},
-                screens: [],
+                routes: [],
                 panels: [],
+                actions: [],
                 opens: [],
                 categories: [],
                 audience: "person" as const,
@@ -705,8 +706,9 @@ test("serve development scenario pages", async () => {
                 entrypoint: "browser/greeting.js",
                 stylesheets: [],
                 sandbox: {},
-                screens: [],
+                routes: [],
                 panels: [],
+                actions: [],
                 opens: [],
                 categories: [],
                 audience: "person" as const,

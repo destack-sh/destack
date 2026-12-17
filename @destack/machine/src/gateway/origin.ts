@@ -48,7 +48,7 @@ import {
     ModuleResolution,
     BuildManifest,
     ViewDescription,
-    ViewScreen,
+    ViewRoute,
     ViewPath,
 } from "@destack/package/manifest";
 import { BuildBundle } from "@destack/build/bundle";
@@ -1672,7 +1672,7 @@ export class Origin {
                 name: SCENARIO_VIEW,
                 categories: [],
                 audience: "person",
-                screens: [],
+                routes: [],
                 path: "/",
                 module: null,
                 ...scenario,
@@ -1683,7 +1683,7 @@ export class Origin {
         const views = ViewDescription.list(reader.manifest);
         const read = ViewDescription.read(views, pathname);
 
-        // find the main view where its screens serve the path
+        // find the main view where its routes serve the path
         const main = ViewDescription.main(views);
         const shown = main === undefined ? undefined : views[main];
         const isMain = shown !== undefined && ViewDescription.shows(shown, read.path);
@@ -1809,7 +1809,7 @@ export class Origin {
             readonly entrypoint: string;
             readonly module: string | null;
             readonly stylesheets: readonly string[];
-            readonly screens: readonly ViewScreen[];
+            readonly routes: readonly ViewRoute[];
             readonly path: string;
         },
     ): Promise<Response> {
@@ -1849,9 +1849,9 @@ export class Origin {
             return await this.#signIn(url.origin, asked, page, { requested: [] });
         }
 
-        // refuse a path no screen reads, leaving its objects to the page
+        // refuse a path no route reads, leaving its objects to the page
         if (!ViewDescription.shows(view, view.path)) {
-            throw MachineError.of("SCREEN_NOT_FOUND", `screen of '${view.path}' not found`);
+            throw MachineError.of("ROUTE_NOT_FOUND", `route of '${view.path}' not found`);
         }
 
         // mount it in its context, for the person in their home or for an anonymous visitor

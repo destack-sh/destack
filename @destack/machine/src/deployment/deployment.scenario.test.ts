@@ -287,7 +287,7 @@ async function notesBuild(
                           entrypoint: "view.js",
                           stylesheets: [],
                           sandbox: Sandbox.select(sandbox, browser),
-                          screens: [],
+                          routes: [],
                           categories: [],
                           audience: "person",
                           packages: [],
