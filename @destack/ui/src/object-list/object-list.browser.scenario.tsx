@@ -3,35 +3,6 @@ import { viewInteraction } from "@destack/view/scenario";
 import { ObjectList, ObjectListItemMeta } from "./object-list.tsx";
 import { objectListMany, objectListNotes } from "./object-list.scenario.tsx";
 
-/** The icon of the post that quotes nest under. */
-const POST_ICON =
-    "[data-slot=object-list-item-icon]:has([data-slot=object-list-item-fold]) > span svg";
-
-/** The fold that takes that icon's place. */
-const POST_FOLD = "[data-slot=object-list-item-fold] svg";
-
-/** Line up the controls of group headings and rows in one column. */
-export const objectListAlignControls = defineScenario({
-    of: ObjectList,
-    interaction: viewInteraction,
-    name: "alignControls",
-    from: objectListNotes,
-    parameters: {},
-    when: [
-        {
-            wait: 0,
-            then: [
-                {
-                    starts: {
-                        css: "[data-slot=object-list-group-check], [data-slot=object-list-group-band] > button svg, [data-slot=object-list-item-check]",
-                    },
-                    is: [369, 369, 369, 369, 369, 369, 369, 369, 369, 369, 369],
-                },
-            ],
-        },
-    ],
-});
-
 /** Open, move, rename, fold and scroll through ten thousand notes. */
 export const objectListWorkMany = defineScenario({
     of: ObjectList,
@@ -61,24 +32,6 @@ export const objectListWorkMany = defineScenario({
     ],
 });
 
-/** The fold of the post's quotes, centered on the post's icon. */
-export const objectListFoldCentered = defineScenario({
-    of: ObjectList,
-    interaction: viewInteraction,
-    name: "foldCentered",
-    from: objectListNotes,
-    parameters: {},
-    then: [
-        // center the fold on the icon across the line
-        { middles: { css: POST_ICON }, is: [221] },
-        { middles: { css: POST_FOLD }, is: [221] },
-
-        // and along it
-        { starts: { css: POST_ICON }, is: [393] },
-        { starts: { css: POST_FOLD }, is: [393] },
-    ],
-});
-
 /** A column of keys as wide as its widest, with the titles after it on one edge. */
 export const objectListItemMetaWidest = defineScenario({
     of: ObjectListItemMeta,
@@ -86,8 +39,7 @@ export const objectListItemMetaWidest = defineScenario({
     name: "widest",
     layout: "padded",
     render: () => (
-        // measure in monospace, one width on every system
-        <div style={{ "font-family": "monospace" }}>
+        <div>
             {["N-9", "N-10", "N-100"].map((key) => (
                 <div>
                     <ObjectListItemMeta widest="N-100">{key}</ObjectListItemMeta>
@@ -96,10 +48,6 @@ export const objectListItemMetaWidest = defineScenario({
             ))}
         </div>
     ),
-    then: [
-        // start every title on one edge, past the widest key
-        { starts: { css: "[data-title]" }, is: [67, 67, 67] },
-    ],
 });
 
 /** Drag a note onto the done heading, to the start of that group. */

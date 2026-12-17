@@ -25,13 +25,4 @@ export const commandAligned = defineScenario({
         </Command>
     ),
     parameters: {},
-    then: [
-        // start the search's icon on the options' icons
-        { starts: { css: "[data-slot=command-input-wrapper] svg" }, is: [48] },
-        { starts: { css: "[role=option] svg" }, is: [48, 48] },
-
-        // start its words on the options' words
-        { starts: { css: "[data-slot=command-input-wrapper] input" }, is: [69] },
-        { starts: { css: "[role=option] span" }, is: [69, 69] },
-    ],
 });

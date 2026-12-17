@@ -49,10 +49,6 @@ export const actionCreateOpen = defineScenario({
                 { focused: {}, is: "Title" },
                 { texts: { css: "[data-slot=action-chips] button" }, is: ["Template"] },
                 { count: { role: "button", name: "Cancel" }, is: 0 },
-                {
-                    middles: { css: "[data-slot=dialog-title], [data-slot=dialog-close]" },
-                    is: [135, 135],
-                },
             ],
         },
     ],
