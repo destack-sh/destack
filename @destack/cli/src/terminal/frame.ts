@@ -6,7 +6,7 @@ import {
     ObjectAppearance,
     type ObjectGroup,
     type ObjectType,
-    ObjectView,
+    Layout,
     ObjectTableDisplay,
     TextSpan,
 } from "@destack/object";
@@ -38,7 +38,7 @@ export interface HeadedGroup {
     readonly choice: Choice;
     /** The rows in the group. */
     readonly rows: readonly JsonObject[];
-    /** The groups inside it by the view's next field, none past the last. */
+    /** The groups inside it by the layout's next field, none past the last. */
     readonly groups: readonly HeadedGroup[];
 }
 
@@ -497,12 +497,12 @@ export class Frame {
         ].join("\n");
     }
 
-    /** Group rows by each of a view's fields in turn, each group under its value's choice. */
-    groups(rows: readonly JsonObject[], view: ObjectView, type: ObjectType): HeadedGroup[] {
+    /** Group rows by each of a layout's fields in turn, each group under its value's choice. */
+    groups(rows: readonly JsonObject[], layout: Layout, type: ObjectType): HeadedGroup[] {
         // list each field's choices, else the objects it references, in their own order
         const { localization } = this.terminal;
-        const levels = (view.groupBy ?? []).map((by) => {
-            const { field, name } = type.grouping(view, by);
+        const levels = (layout.groupBy ?? []).map((by) => {
+            const { field, name } = type.grouping(layout, by);
             const choices =
                 field.choices === undefined
                     ? this.#referenced(type, name, rows)
@@ -531,7 +531,7 @@ export class Frame {
             };
         };
 
-        return type.groups(view, rows, listings).map(headed);
+        return type.groups(layout, rows, listings).map(headed);
     }
 
     /** List the objects a column's references point to as choices, in their own order. */
@@ -556,23 +556,23 @@ export class Frame {
         }));
     }
 
-    /** Draw rows by a view: records for a program, a drawing or the page for a person. */
+    /** Draw rows by a layout: records for a program, a drawing or the page for a person. */
     draw(
         rows: readonly JsonObject[],
-        view: ObjectView,
+        layout: Layout,
         type: ObjectType,
         window?: TimeScale,
     ): string {
-        // write records for a program, and tell a person which view is empty and which others there are
+        // write records for a program, and tell a person which layout is empty and which others there are
         const { terminal } = this;
         const { display } = layout;
         if (!terminal.isTerminal) {
-            return this.records(rows, view, type, window);
+            return this.records(rows, layout, type, window);
         } else if (rows.length === 0) {
-            const others = type.views.filter((each) => each.name !== view.name);
+            const others = type.layouts.filter((each) => each.name !== layout.name);
             const names = others.map((each) => `'${each.name}'`).join(", ");
-            const also = others.length === 0 ? "" : `, --view also takes ${names}`;
-            const text = `no ${type.plural} in view '${view.name}'${also}`;
+            const also = others.length === 0 ? "" : `, --layout also takes ${names}`;
+            const text = `no ${type.plural} in layout '${layout.name}'${also}`;
 
             return `${MARGIN}${terminal.style("dim", text)}`;
         }
@@ -582,21 +582,21 @@ export class Frame {
         const groups = display.kind === "board" ? this.groups(rows, layout, type) : [];
         const width =
             Math.floor((columns - MARGIN.length) / Math.max(1, groups.length)) - GAP.length;
-            return BoardPage.draw(this, groups, type, width, view.groupBy ?? []);
-            return CalendarPage.draw(this, this.page(rows, view, type, window));
         if (display.kind === "board" && width >= BOARD_COLUMN) {
+            return BoardPage.draw(this, groups, type, width, layout.groupBy ?? []);
         } else if (display.kind === "calendar" && columns >= SIDE_BY_SIDE) {
+            return CalendarPage.draw(this, this.page(rows, layout, type, window));
         } else if (display.kind === "gallery") {
             return GalleryPage.draw(this, rows, type);
         }
 
-        return this.page(rows, view, type, window).joined();
+        return this.page(rows, layout, type, window).joined();
     }
 
     /** Write rows as tab-separated records for a program: each object's place and title. */
     records(
         rows: readonly JsonObject[],
-        view: ObjectView,
+        layout: Layout,
         type: ObjectType,
         window?: TimeScale,
     ): string {
@@ -606,14 +606,14 @@ export class Frame {
             return this.table(rows, Frame.columns(type, display), type);
         }
         const records =
-                ? FeedPage.records(this, rows, view, type)
             display.kind === "feed"
+                ? FeedPage.records(this, rows, layout, type)
                 : display.kind === "tree"
                   ? TreePage.records(this, rows, display, type)
                   : display.kind === "timeline"
                     ? TimelinePage.records(this, rows, type)
-                      ? BoardPage.records(this, rows, view, type)
                     : display.kind === "board" || display.kind === "list"
+                      ? BoardPage.records(this, rows, layout, type)
                       : display.kind === "calendar"
                         ? CalendarPage.records(this, rows, display, type, window)
                         : GalleryPage.records(this, rows, type);
@@ -621,13 +621,8 @@ export class Frame {
         return records.map((record) => record.join("\t")).join("\n");
     }
 
-    /** Draw a view as a page: a header, its lines of objects and groups, and a footer. */
-    page(
-        rows: readonly JsonObject[],
-        view: ObjectView,
-        type: ObjectType,
-        window?: TimeScale,
-    ): Page {
+    /** Draw a layout as a page: a header, its lines of objects and groups, and a footer. */
+    page(rows: readonly JsonObject[], layout: Layout, type: ObjectType, window?: TimeScale): Page {
         // draw the layout's kind
         const { display } = layout;
         switch (display.kind) {
@@ -638,7 +633,7 @@ export class Frame {
             // draw a list, and a board's page, as group headings over lines
             case "list":
             case "board":
-                return ListPage.of(this, rows, view, type);
+                return ListPage.of(this, rows, layout, type);
             case "calendar":
                 return CalendarPage.of(this, rows, display, type, window);
             case "timeline":
@@ -646,7 +641,7 @@ export class Frame {
             case "gallery":
                 return GalleryPage.of(this, rows, type);
             case "feed":
-                return FeedPage.of(this, rows, view, type);
+                return FeedPage.of(this, rows, layout, type);
         }
     }
 

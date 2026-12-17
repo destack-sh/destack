@@ -5,7 +5,7 @@ import {
     Keybinding,
     type MethodKind,
     type ObjectType,
-    type ObjectView,
+    type Layout,
 } from "@destack/object";
 import { Keyboard, type KeyPress } from "@destack/locale";
 import { type JsonObject, JsonValue } from "@destack/schema";
@@ -30,7 +30,7 @@ const CONFIRMATION = "yes";
 /** The pager's own keys in browsing, by key: moves on the page and the modes they open. */
 const BROWSE_KEYS = new Map<
     string,
-    PageKey | "quit" | "palette" | "transitions" | "edit" | "view" | "filter"
+    PageKey | "quit" | "palette" | "transitions" | "edit" | "layout" | "filter"
 >([
     ["ArrowUp", "up"],
     ["k", "up"],
@@ -47,7 +47,7 @@ const BROWSE_KEYS = new Map<
     [":", "palette"],
     ["s", "transitions"],
     ["e", "edit"],
-    ["v", "view"],
+    ["v", "layout"],
     ["/", "filter"],
 ]);
 
@@ -90,7 +90,7 @@ type Typed = { readonly value: JsonValue | undefined } | "invalid";
 export type PagerStep =
     | { readonly kind: "draw" }
     | { readonly kind: "quit" }
-    | { readonly kind: "view"; readonly view: ObjectView }
+    | { readonly kind: "layout"; readonly layout: Layout }
     | {
           readonly kind: "run";
           readonly action: Action;
@@ -154,14 +154,8 @@ export class Pager {
         return new Pager(this, this.state, { kind: "browse" }, this.filter, status);
     }
 
-    /** Answer a key on a page of a type's objects, among its views and its declared actions. */
-    press(
-        event: KeyPress,
-        page: Page,
-        view: ObjectView,
-        frame: Frame,
-        height: number,
-    ): PagerAnswer {
+    /** Answer a key on a page of a type's objects, among its layouts and its declared actions. */
+    press(event: KeyPress, page: Page, layout: Layout, frame: Frame, height: number): PagerAnswer {
         // type into a filter, a palette or an input, else browse
         if (this.mode.kind === "filter") {
             return this.#filtering(event);
@@ -217,15 +211,15 @@ export class Pager {
                 ? this.#chosen(single, targets)
                 : this.#with({ kind: "palette", text: "", cursor: 0, actions: listed, targets });
         }
-        // switch to the next view the type offers
-        else if (intent === "view") {
-            const { views } = type;
-            const index = views.findIndex((each) => each.name === view.name);
-            const next = views[(index + 1) % views.length] ?? view;
+        // switch to the next layout the type offers
+        else if (intent === "layout") {
+            const { layouts } = type;
+            const index = layouts.findIndex((each) => each.name === layout.name);
+            const next = layouts[(index + 1) % layouts.length] ?? layout;
 
             return {
                 pager: new Pager(this, PageState.start(), this.mode, this.filter, ""),
-                step: { kind: "view", view: next },
+                step: { kind: "layout", layout: next },
             };
         } else if (intent === "filter") {
             return this.#with({ kind: "filter", text: this.filter });

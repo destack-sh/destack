@@ -68,9 +68,9 @@ export const LIST_OPTIONS = {
         argument: "fields",
     },
     watch: { type: "boolean", description: "Follow the rows as they change" },
-    view: {
+    layout: {
         type: "string",
-        description: "The view to show, one the type offers by name, such as waterfall",
+        description: "The layout to show, one the type offers by name, such as waterfall",
         argument: "name",
     },
     display: {
@@ -81,7 +81,7 @@ export const LIST_OPTIONS = {
     group: {
         type: "string",
         description:
-            "The fields to group the view's objects by, outer first, such as status,assignee",
+            "The fields to group the layout's objects by, outer first, such as status,assignee",
         argument: "fields",
     },
 } as const;

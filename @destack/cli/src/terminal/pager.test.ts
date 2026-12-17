@@ -8,7 +8,7 @@ import {
     presentable,
     type ObjectDisplay,
     type ObjectType,
-    type ObjectView,
+    type Layout,
 } from "@destack/object";
 import { expect, test } from "@destack/test";
 import { TestCli } from "../test/cli.ts";
@@ -107,7 +107,7 @@ function pressed(keys: readonly string[], type: ObjectType = ticket): PagerAnswe
         },
         new Map(),
     );
-    const page = frame.page(ROWS, viewOf({ kind: "table" }), type);
+    const page = frame.page(ROWS, layoutOf({ kind: "table" }), type);
     let answered: PagerAnswer = {
         pager: Pager.start(type, []),
         step: { kind: "draw" },
@@ -121,7 +121,7 @@ function pressed(keys: readonly string[], type: ObjectType = ticket): PagerAnswe
             metaKey: false,
             shiftKey: false,
         };
-        answered = answered.pager.press(event, page, type.view, frame, TerminalSize.VT100.rows);
+        answered = answered.pager.press(event, page, type.layout, frame, TerminalSize.VT100.rows);
     }
 
     return answered;
@@ -161,18 +161,18 @@ test("act filter and switch", () => {
                 .step,
         ),
         filter: pressed(["/", "s", "h", "Enter"]).pager.filter,
-        view: pressed(["v"]).step,
+        layout: pressed(["v"]).step,
         quit: ran(pressed(["q"]).step),
     }).toEqual({
         both: { method: "delete", targets: ["ticket-1", "ticket-2"], input: {} },
         filter: "sh",
-        view: { kind: "view", view: ticket.views[1] },
+        layout: { kind: "layout", layout: ticket.layouts[1] },
         quit: "quit",
     });
 });
 
-function viewOf(layout: ObjectLayout, groupBy?: string): ObjectView {
 /** Write a layout of a display, grouped by a field when given. */
+function layoutOf(display: ObjectDisplay, groupBy?: string): Layout {
     return {
         name: display.kind,
         title: t`View`,

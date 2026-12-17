@@ -8,8 +8,8 @@ import {
     numbered,
     presentable,
     RICH_TEXT,
-    type ObjectView,
     type ObjectDisplay,
+    type Layout,
 } from "@destack/object";
 import { schema } from "@destack/schema";
 import { expect, test } from "@destack/test";
@@ -103,11 +103,11 @@ test("show a table", () => {
     );
 });
 
-test("name an empty view and the others a person can show", () => {
+test("name an empty layout and the others a person can show", () => {
     const frame = new Frame(TestCli.terminal(TerminalSize.VT100), CONTEXT, new Map());
 
-    expect(frame.draw([], viewOf({ kind: "list" }), card)).toBe(
-        "  no cards in view 'list', --view also takes 'table'",
+    expect(frame.draw([], layoutOf({ kind: "list" }), card)).toBe(
+        "  no cards in layout 'list', --layout also takes 'table'",
     );
 });
 
@@ -327,7 +327,7 @@ const steps = [
 ];
 
 test("draw steps as a tree", () => {
-    const tree = viewOf({ kind: "tree", id: "span", parent: "parent" });
+    const tree = layoutOf({ kind: "tree", id: "span", parent: "parent" });
 
     expect({
         person: new Frame(TestCli.terminal(TerminalSize.VT100), CONTEXT, new Map()).draw(
@@ -350,7 +350,7 @@ test("draw steps as a tree", () => {
 });
 
 test("draw a waterfall", () => {
-    const timeline = viewOf({ kind: "timeline" });
+    const timeline = layoutOf({ kind: "timeline" });
 
     expect(
         new Frame(TestCli.terminal(TerminalSize.VT100), CONTEXT, new Map())
@@ -421,7 +421,7 @@ const records = [
 ];
 
 test("draw a feed", () => {
-    const feed = { ...viewOf({ kind: "feed" }), fields: ["severity", "name", "attributes"] };
+    const feed = { ...layoutOf({ kind: "feed" }), fields: ["severity", "name", "attributes"] };
 
     expect({
         person: new Frame(TestCli.terminal(TerminalSize.VT100), CONTEXT, new Map())
@@ -431,10 +431,10 @@ test("draw a feed", () => {
             .draw(records, feed, record)
             .split("\n"),
         derived: new Frame(TestCli.terminal(TerminalSize.VT100), CONTEXT, new Map())
-            .draw(records.slice(0, 1), viewOf({ kind: "feed" }), record)
+            .draw(records.slice(0, 1), layoutOf({ kind: "feed" }), record)
             .split("\n"),
     }).toEqual({
-        // write the title and card fields when the view names none
+        // write the title and card fields when the layout names none
         derived: ["12:00:01.250 destack.bundle.link ERROR", "", "  1 record"],
         // write oldest first, the severities padded, attributes as key=value, never cut
         person: [
@@ -453,7 +453,7 @@ test("draw a feed", () => {
 });
 
 test("draw a board", () => {
-    const board = viewOf({ kind: "board" }, "state");
+    const board = layoutOf({ kind: "board" }, "state");
 
     expect({
         person: new Frame(TestCli.terminal(TerminalSize.VT100), CONTEXT, new Map()).draw(
@@ -480,7 +480,7 @@ test("draw a board", () => {
 });
 
 test("draw a list without groups", () => {
-    const list = viewOf({ kind: "list" });
+    const list = layoutOf({ kind: "list" });
 
     expect(
         new Frame(TestCli.terminal(), CONTEXT, new Map()).draw(steps, list, step).split("\n"),
@@ -515,7 +515,7 @@ test("draw a calendar", () => {
             color: null,
         },
     ];
-    const calendar = viewOf({ kind: "calendar", by: "dueAt" });
+    const calendar = layoutOf({ kind: "calendar", by: "dueAt" });
     const window = { start: Date.UTC(2026, 10, 1), end: Date.UTC(2026, 11, 1) };
     const draw = (size: TerminalSize) =>
         new Frame(TestCli.terminal(size), CONTEXT, new Map())
@@ -554,8 +554,8 @@ test("draw a calendar", () => {
     });
 });
 
-function viewOf(layout: ObjectLayout, groupBy?: string): ObjectView {
 /** Write a layout of a display, grouped by a field when given. */
+function layoutOf(display: ObjectDisplay, groupBy?: string): Layout {
     return {
         name: display.kind,
         title: t`View`,
@@ -585,7 +585,7 @@ test("draw groups inside groups", () => {
     ];
     const draw = (kind: "list" | "board", size?: TerminalSize) =>
         new Frame(TestCli.terminal(size), CONTEXT, new Map())
-            .draw(tickets, { ...viewOf({ kind }), groupBy: ["state", "kind"] }, ticket)
+            .draw(tickets, { ...layoutOf({ kind }), groupBy: ["state", "kind"] }, ticket)
             .split("\n");
 
     expect({

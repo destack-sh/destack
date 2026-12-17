@@ -1,12 +1,7 @@
 import type { Message } from "@destack/locale";
 import { Condition, Predicate, Table, TABLE } from "@destack/db";
 import { type ObjectConnection } from "@destack/object/client";
-import {
-    ObjectCalendarLayout,
-    ObjectType,
-    ObjectView,
-    type ObjectQueryInput,
-} from "@destack/object";
+import { ObjectCalendarDisplay, ObjectType, Layout, type ObjectQueryInput } from "@destack/object";
 import { principal } from "@destack/access";
 import { ObjectTypeReference, Scope, type Subject } from "@destack/sync";
 import { type JsonObject, JsonValue, present, schema, type TimeScale, Uuid } from "@destack/schema";
@@ -278,9 +273,9 @@ function listCommand(noun: DiscoveryType): CommandBody {
                 ...(limit === undefined ? {} : { limit }),
             };
 
-            // shape a view: a table's columns from --fields, its query and its window bound to now
+            // shape a layout: a table's columns from --fields, its query and its window bound to now
             const named = flags.columns(options);
-            const shape = (view: ObjectView): Shaped => {
+            const shape = (layout: Layout): Shaped => {
                 // draw a table by the named columns, else the layout's display
                 const display =
                     layout.display.kind === "table" && named !== undefined
@@ -295,11 +290,11 @@ function listCommand(noun: DiscoveryType): CommandBody {
                 const drawn = { ...layout, display };
                 const laidOut = noun.type.narrow(drawn, query, acting, window);
 
-                return { view: drawn, window, query: laidOut };
+                return { layout: drawn, window, query: laidOut };
             };
-            const chosen = chosenView(noun, CommandOption.string(options["view"], "view"));
+            const chosen = chosenLayout(noun, CommandOption.string(options["layout"], "layout"));
             const shaped = shape(
-                arrangedView(
+                arrangedLayout(
                     noun,
                     chosen,
                     CommandOption.string(options["display"], "display"),
@@ -311,7 +306,7 @@ function listCommand(noun: DiscoveryType): CommandBody {
                     ? JSON.stringify(rows)
                     : (await Frame.of(context, noun, rows, acting)).draw(
                           rows,
-                          shaped.view,
+                          shaped.layout,
                           noun.type,
                           shaped.window,
                       );
@@ -323,7 +318,7 @@ function listCommand(noun: DiscoveryType): CommandBody {
                     : FeedPage.draw(
                           await Frame.of(context, noun, rows, acting),
                           rows,
-                          shaped.view,
+                          shaped.layout,
                           noun.type,
                       );
 
@@ -386,25 +381,25 @@ function listCommand(noun: DiscoveryType): CommandBody {
 
 /** A layout shaped for a list: its display, its calendar window and the query reading its rows. */
 interface Shaped {
-    /** The view drawn, a table's columns from --fields. */
-    readonly view: ObjectView;
+    /** The layout drawn, a table's columns from --fields. */
+    readonly layout: Layout;
     /** The month a calendar shows, absent for other layouts. */
     readonly window: TimeScale | undefined;
-    /** The query reading the view's rows. */
+    /** The query reading the layout's rows. */
     readonly query: Pick<ObjectQueryInput, "where" | "orderBy" | "limit">;
 }
 
-/** Page followed rows under a terminal's keys: move, filter, switch views and run actions. */
+/** Page followed rows under a terminal's keys: move, filter, switch layouts and run actions. */
 async function page(paging: {
     readonly shaped: Shaped;
-    readonly shape: (view: ObjectView) => Shaped;
+    readonly shape: (layout: Layout) => Shaped;
     readonly noun: DiscoveryType;
     readonly remote: ObjectConnection;
     readonly live: Live;
     readonly context: CommandContext;
     readonly signal: AbortSignal;
 }): Promise<void> {
-    // follow the view's rows and read the keys at once
+    // follow the layout's rows and read the keys at once
     const { shape, noun, remote, live, context, signal } = paging;
     const { terminal } = context;
     const { type } = noun;
@@ -442,20 +437,20 @@ async function page(paging: {
                 nextKey = keys.next();
                 const drawn = frame.page(
                     frame.titled(rows, type, pager.filter),
-                    shaped.view,
+                    shaped.layout,
                     type,
                     shaped.window,
                 );
-                const answered = pager.press(event.read.value, drawn, shaped.view, frame, height);
+                const answered = pager.press(event.read.value, drawn, shaped.layout, frame, height);
                 pager = answered.pager;
                 const { step } = answered;
 
-                // quit, follow another view's rows, or run a command on its targets
+                // quit, follow another layout's rows, or run a command on its targets
                 if (step.kind === "quit") {
                     return;
-                } else if (step.kind === "view") {
+                } else if (step.kind === "layout") {
                     await followed.return(undefined);
-                    shaped = shape(step.view);
+                    shaped = shape(step.layout);
                     followed = watch(noun, shaped.query, signal, context);
                     nextRows = followed.next();
                 } else if (step.kind === "run") {
@@ -468,7 +463,7 @@ async function page(paging: {
             // draw the page under the pager
             const drawn = frame.page(
                 frame.titled(rows, type, pager.filter),
-                shaped.view,
+                shaped.layout,
                 type,
                 shaped.window,
             );
@@ -581,31 +576,32 @@ async function invoke(
     return result;
 }
 
-/** Pick the view a list asks for by name, else the type's default. */
-function chosenView(noun: DiscoveryType, name: string | undefined): ObjectView {
-    // take the view by its name, else the default
-    const offered = noun.type.views;
-    const chosen = name === undefined ? noun.type.view : offered.find((view) => view.name === name);
+/** Pick the layout a list asks for by name, else the type's default. */
+function chosenLayout(noun: DiscoveryType, name: string | undefined): Layout {
+    // take the layout by its name, else the default
+    const offered = noun.type.layouts;
+    const chosen =
+        name === undefined ? noun.type.layout : offered.find((layout) => layout.name === name);
 
-    // refuse a view the type does not offer, listing those it does
+    // refuse a layout the type does not offer, listing those it does
     if (chosen === undefined) {
-        const names = offered.map((view) => view.name).join(", ");
+        const names = offered.map((layout) => layout.name).join(", ");
         throw CliError.of(
             "USAGE_INVALID",
-            `view '${name}' is invalid: '${noun.plural}' offer '${names}'`,
+            `layout '${name}' is invalid: '${noun.plural}' offer '${names}'`,
         );
     }
 
     return chosen;
 }
 
-function arrangedView(
 /** Change a layout by --display and --group, as a person's change to a layout does. */
+function arrangedLayout(
     noun: DiscoveryType,
-    view: ObjectView,
+    layout: Layout,
     asked: string | undefined,
     group: string | undefined,
-): ObjectView {
+): Layout {
     // take the type's display of the kind asked, refusing one it does not offer
     const display =
         asked === undefined ? undefined : noun.type.displays.find((each) => each.kind === asked);
@@ -618,15 +614,15 @@ function arrangedView(
     }
 
     // apply both, refusing a board left without a field grouping it
-    const arranged = ObjectView.safeParse({
-        ...view,
+    const arranged = Layout.safeParse({
+        ...layout,
         ...(display === undefined ? {} : { display }),
         ...(group === undefined ? {} : { groupBy: group.split(",") }),
     });
     if (!arranged.success) {
         throw CliError.of(
             "USAGE_INVALID",
-            `view '${view.name}' is invalid: a board groups its objects, so give --group <fields>`,
+            `layout '${layout.name}' is invalid: a board groups its objects, so give --group <fields>`,
         );
     }
 
