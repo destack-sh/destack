@@ -6,7 +6,7 @@ import {
     Corners,
     FillStack,
     FilterStack,
-    Layout,
+    AutoLayout,
     Motion,
     Opacity,
     Overflow,
@@ -26,7 +26,7 @@ import {
     FillStackInput,
     FilterStackInput,
     type InputProperties,
-    LayoutInput,
+    AutoLayoutInput,
     OpacityInput,
     OverflowInput,
     PositionInput,
@@ -196,11 +196,11 @@ function DesignPanel(properties: {
                         ))}
                         {field(
                             "layout",
-                            Layout,
+                            AutoLayout,
                             t.context("label")`Auto layout`,
                             "fieldset",
                             (input) => (
-                                <LayoutInput {...input} />
+                                <AutoLayoutInput {...input} />
                             ),
                         )}
                         {field(

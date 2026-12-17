@@ -3,7 +3,7 @@ import {
     BoxSides,
     Corners,
     type Dimension,
-    type Layout,
+    type AutoLayout,
     type Shadow,
     type Size,
     type Stroke,
@@ -26,7 +26,7 @@ import {
     FontFeaturesInput,
     type InputProperties,
     type Mixed,
-    LayoutInput,
+    AutoLayoutInput,
     MoneyInput,
     NumberInput,
     PaletteInput,
@@ -366,7 +366,7 @@ test("edit a duration", () => {
 test("lay out children", () => {
     // turn the layout into a column, then pad every side
     stubPopovers();
-    const start: Layout = {
+    const start: AutoLayout = {
         direction: "row",
         gap: px(8),
         align: "start",
@@ -374,7 +374,7 @@ test("lay out children", () => {
         isWrapping: false,
         padding: BoxSides.all(px(0)),
     };
-    const { container, given } = draw(LayoutInput, start);
+    const { container, given } = draw(AutoLayoutInput, start);
     press(container, "Column");
     fill(container, "All sides", "16");
 

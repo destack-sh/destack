@@ -20,7 +20,7 @@ export * from "./dimension.tsx";
 export * from "./duration.tsx";
 export * from "./filter.tsx";
 export * from "./font.tsx";
-export * from "./layout.tsx";
+export * from "./auto-layout.tsx";
 export * from "./money.tsx";
 export * from "./opacity.tsx";
 export * from "./overflow.tsx";

@@ -1,7 +1,13 @@
 import { Button } from "../button/index.ts";
 import { Choice } from "@destack/object";
 import { t } from "@destack/locale";
-import { BoxSides, Dimension, Layout, LAYOUT_DIRECTIONS, LayoutDirection } from "@destack/style";
+import {
+    BoxSides,
+    Dimension,
+    AutoLayout,
+    AUTO_LAYOUT_DIRECTIONS,
+    AutoLayoutDirection,
+} from "@destack/style";
 import { present } from "@destack/schema";
 import * as style from "@destack/style";
 import { type JSX, Show, useLocale } from "@destack/view";
@@ -22,14 +28,14 @@ import { NumberFieldInput, NumberFieldPrefix } from "../number-field/index.ts";
 
 /** The choices of the value's parts. */
 const CHOICES = {
-    direction: choices(LayoutDirection.options, LAYOUT_DIRECTIONS, {
+    direction: choices(AutoLayoutDirection.options, AUTO_LAYOUT_DIRECTIONS, {
         row: "arrow-right",
         column: "arrow-down",
     }),
 };
 
 /** The layout a person adds, children side by side from the start. */
-const NEW_LAYOUT: Layout = {
+const NEW_LAYOUT: AutoLayout = {
     direction: "row",
     gap: Dimension.zero,
     align: "start",
@@ -39,10 +45,10 @@ const NEW_LAYOUT: Layout = {
 };
 
 /** Render the input of a layout: its direction, gap, alignment, wrapping and padding. */
-export function LayoutInput(properties: InputProperties<Layout>): JSX.Element {
+export function AutoLayoutInput(properties: InputProperties<AutoLayout>): JSX.Element {
     // read the layout, children side by side where none is given
     const locale = useLocale();
-    const change = (next: Partial<Layout>): void =>
+    const change = (next: Partial<AutoLayout>): void =>
         properties.onValueChange({
             ...present(properties.value, "the value changed"),
             ...next,
@@ -117,7 +123,7 @@ export function LayoutInput(properties: InputProperties<Layout>): JSX.Element {
                                 choices={CHOICES.direction.map((each) => Choice.of(each, locale()))}
                                 value={current().direction}
                                 onValueChange={(next) =>
-                                    change({ direction: LayoutDirection.parse(next) })
+                                    change({ direction: AutoLayoutDirection.parse(next) })
                                 }
                             />
                             <DimensionInput
@@ -159,7 +165,7 @@ export function LayoutInput(properties: InputProperties<Layout>): JSX.Element {
 }
 
 /** Read a layout's place on the alignment grid, none while it spaces or stretches its children. */
-function placeOf(layout: Layout): Alignment | undefined {
+function placeOf(layout: AutoLayout): Alignment | undefined {
     // read along the direction as across for a row, and as down for a column
     const { align, justify } = layout;
     if (align === "stretch" || justify === "space-between") {
@@ -171,9 +177,9 @@ function placeOf(layout: Layout): Alignment | undefined {
 
 /** Read the alignment and justification a place on the grid gives a layout of a direction. */
 function alignmentOf(
-    direction: LayoutDirection,
+    direction: AutoLayoutDirection,
     place: Alignment,
-): Pick<Layout, "align" | "justify"> {
+): Pick<AutoLayout, "align" | "justify"> {
     return direction === "row"
         ? { align: place.y, justify: place.x }
         : { align: place.x, justify: place.y };
