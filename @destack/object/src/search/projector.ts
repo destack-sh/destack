@@ -1,4 +1,12 @@
-import { type ChangePage, inArray, type RecordImage, type Row, TABLE, Table } from "@destack/db";
+import {
+    type ChangePage,
+    DatabaseError,
+    inArray,
+    type RecordImage,
+    type Row,
+    TABLE,
+    Table,
+} from "@destack/db";
 import type { DatabaseConnection, LogCursor } from "@destack/db/database";
 import type { Clock } from "@destack/environment";
 import { JsonValue } from "@destack/schema";
@@ -11,6 +19,9 @@ const MAX_BODY_CHARACTERS = 131_072;
 
 /** Maximum log entries drained in one projection batch. */
 const BATCH_LIMIT = 500;
+
+/** Quiet window before background search projection flushes a burst of writes. */
+const COALESCE_MILLISECONDS = 250;
 
 /** Persistent log checkpoint name for the search projector. */
 const CHECKPOINT_NAME = "destack:search";
@@ -183,26 +194,18 @@ export class SearchProjector {
             throw signal.reason;
         }
 
-        // project each batch of new log pages directly without re-reading the log
-        for await (const page of this.#database.log.follow(
-            { after: this.#sequence, tables: this.#watched, limit: BATCH_LIMIT },
-            signal,
-        )) {
-            if (page.sequence <= this.#sequence) {
-                continue;
-            }
-            // drain pending declarations first
-            if (this.#isPending || this.#inflight !== undefined) {
-                await this.catchUp();
-            } else {
-                const pass = this.#projectPage(page).finally(() => {
-                    if (this.#inflight === pass) {
-                        this.#inflight = undefined;
-                    }
+        // wait for watched table commits, coalesce bursts over a short window, then catch up in one batch
+        while (!signal.aborted) {
+            const generation = this.#database.state.commits.generation;
+            const known = this.#database.state.commits.position;
+            if (known === undefined || known.sequence <= this.#sequence) {
+                await this.#database.log.waitUntil(() => Promise.resolve(true), signal, {
+                    generation,
+                    tables: this.#watched,
                 });
-                this.#inflight = pass;
-                await pass;
             }
+            await this.#database.state.clock.sleep(COALESCE_MILLISECONDS, signal);
+            await this.catchUp();
         }
     }
 
@@ -283,14 +286,29 @@ export class SearchProjector {
             return;
         }
 
-        // drain log entries in bounded pages, materializing and checkpointing each batch
+        // drain log entries in bounded pages, backfilling if compaction passed the saved cursor
         let cursor = this.#sequence;
         while (cursor < head.sequence) {
-            const page = await this.#database.log.read({
-                after: cursor,
-                tables: this.#watched,
-                limit: BATCH_LIMIT,
-            });
+            let page: ChangePage;
+            try {
+                page = await this.#database.log.read({
+                    after: cursor,
+                    tables: this.#watched,
+                    limit: BATCH_LIMIT,
+                });
+            } catch (error) {
+                if (!DatabaseError.is(error, "CHANGES_NOT_FOUND")) {
+                    throw error;
+                }
+                for (const object of this.#byKey.values()) {
+                    await this.#backfill(object);
+                }
+                const expiresAt = this.#clock.now() + CHECKPOINT_RETENTION_MILLISECONDS;
+                await this.#database.log.advance(this.#cursor, head.sequence, expiresAt);
+                this.#sequence = head.sequence;
+
+                return;
+            }
             const nextCursor =
                 page.sequence <= cursor
                     ? head.sequence
