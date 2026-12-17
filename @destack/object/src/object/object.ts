@@ -2790,13 +2790,13 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
                     : [],
             ),
         );
-        const settable = this.#settable();
+        const updates = this.#setters();
         const derived = Object.keys(this.methods).flatMap((name) => {
             // title the method when clients call it on an object
             const title = this.actionTitle(name, rows);
 
             return covered.has(name) ||
-                this.#isSetterCovered(name, settable) ||
+                this.#isSetterCovered(name, updates) ||
                 !this.#isClientMethod(name) ||
                 title === undefined ||
                 !rows.every((row) => this.#runsOn(name, row, context.moment.now))
@@ -2807,7 +2807,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         // derive an action setting each input people set, left out by the declared ones
         const named = new Set(declared.map((action) => action.name));
         const setters = this.derived.setters();
-        const set = [...this.#settable()].flatMap(([input, method]) => {
+        const set = [...this.#setters()].flatMap(([input, method]) => {
             // take a setter no declared action replaces, running on every selected object
             const action = setters.get(input) ?? this.#setter(input, method);
             const isOffered =
@@ -2823,11 +2823,11 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         return [...own, ...derived, ...set, ...attached];
     }
 
-    /** Report whether setters cover a method: an update or transition of settable fields. */
+    /** Report whether setters cover a method: an update or transition of fields with setters. */
     #isSetterCovered(
         this: ObjectType,
         name: string,
-        settable: ReadonlyMap<string, string>,
+        setters: ReadonlyMap<string, string>,
     ): boolean {
         // hide a transition of a state field that has a setter
         const { kind } = this.method(name);
@@ -2836,7 +2836,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
                 ([, each]) => each.machine?.transitions[name] !== undefined,
             ) ?? [undefined];
 
-            return field !== undefined && settable.has(field);
+            return field !== undefined && setters.has(field);
         }
         // hide an update whose fields all have setters, labels aside
         else if (kind === "update") {
@@ -2844,7 +2844,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
                 (input) => this.#fieldOf(input.name) !== undefined,
             );
 
-            return fields.length > 0 && fields.every((input) => settable.has(input.name));
+            return fields.length > 0 && fields.every((input) => setters.has(input.name));
         }
 
         return false;
@@ -3097,7 +3097,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
     }
 
     /** List each input people set one value of, with the first update clients call taking it. */
-    #settable(this: ObjectType): ReadonlyMap<string, string> {
+    #setters(this: ObjectType): ReadonlyMap<string, string> {
         // take the updates clients call, in declared order
         const updates = Object.keys(this.methods).filter(
             (name) => this.method(name).kind === "update" && this.#isClientMethod(name),
@@ -3111,20 +3111,20 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         ]);
 
         // keep each input whose field people set, at the first update taking it
-        const settable = new Map<string, string>();
+        const setters = new Map<string, string>();
         for (const method of updates) {
             for (const { name } of this.inputs(method)) {
                 const field = this.#fieldOf(name);
                 const isSet =
                     field !== undefined &&
                     (SET_TYPES.has(field.type) || field.isNamed || images.has(name));
-                if (isSet && !settable.has(name)) {
-                    settable.set(name, method);
+                if (isSet && !setters.has(name)) {
+                    setters.set(name, method);
                 }
             }
         }
 
-        return settable;
+        return setters;
     }
 
     /** Read the field an input writes: its own, or the subject named by its relation. */
@@ -4859,7 +4859,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
             setters: once(
                 () =>
                     new Map(
-                        [...type.#settable()].map(([input, method]) => [
+                        [...type.#setters()].map(([input, method]) => [
                             input,
                             type.#setter(input, method),
                         ]),
