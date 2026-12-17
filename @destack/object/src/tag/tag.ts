@@ -1,6 +1,7 @@
 import { principal, through } from "@destack/access";
 import { argument, plural, t } from "@destack/locale";
 import { schema } from "@destack/schema";
+import { Hue } from "@destack/style";
 import { field } from "../field/field.ts";
 import { defineObject } from "../object/object.ts";
 import { archivable, authored, nested, presentable, searchable } from "../trait/index.ts";
@@ -39,4 +40,15 @@ export const tag = defineObject(
         create: method.create({ title: t.context("action")`New tag` }),
         update: method.update(),
     }),
-);
+).implement({
+    methods: {
+        create: {
+            handle: (call, next) => {
+                // store the hue its id picks when the caller picks no color
+                const color = call.input.color ?? Hue.of(call.id);
+
+                return next(call.with({ input: { ...call.input, color } }));
+            },
+        },
+    },
+});

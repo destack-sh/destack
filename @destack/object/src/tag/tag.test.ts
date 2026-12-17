@@ -17,6 +17,7 @@ import {
 import objectPackage from "../package.ts";
 import { TestObjectStore, testIdentity } from "../test/index.ts";
 import { users } from "../../tests/fixture/user.ts";
+import { Hue } from "@destack/style";
 
 /** Tasks, which their writers tag. */
 const task = defineObject(
@@ -256,4 +257,18 @@ test("build the action adding tags", () => {
     expect(() => task.action("create", tagged)).toThrow(
         new TypeError("object 'issue' attaches no 'task.create'"),
     );
+});
+
+test("store the hue a new tag's id picks", async () => {
+    // create a tag without a color and one with a chosen color
+    await using objects = await TestObjectStore.open({
+        packages: [workPackage],
+        owners: [principal.user.reference(Scope.universe.id, users.alice)],
+    });
+    const work = objects.as(users.alice).client(workPackage);
+    const picked = await work.tag.create({ scope: objects.scope, name: "Q4" });
+    const chosen = await work.tag.create({ scope: objects.scope, name: "Health", color: "red" });
+
+    // expect the hue its id picks stored, and the chosen color kept
+    expect([picked.color, chosen.color]).toEqual([Hue.of(picked.id), "red"]);
 });
