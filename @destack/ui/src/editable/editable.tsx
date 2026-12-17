@@ -1,5 +1,6 @@
 import { Input } from "../input/index.ts";
 import { field } from "@destack/object";
+import { present } from "@destack/schema";
 import { t } from "@destack/locale";
 import * as style from "@destack/style";
 import { transition } from "@destack/theme/motion";
@@ -15,6 +16,7 @@ import {
     type JSX,
     merge,
     omit,
+    onSettled,
     Show,
     untrack,
     useContext,
@@ -510,18 +512,22 @@ export function EditableInput(properties: EditableInputProperties): JSX.Element 
 
 /** Render the text while it is changed, kept by Enter or leaving it, left by Escape. */
 function EditableText(properties: EditableInputProperties): JSX.Element {
-    // take the focus, the text selected
+    // take the focus once the text is in the page, the text selected
     const editable = useEditable();
     const locale = useLocale();
     editable.remember();
     type Text = HTMLInputElement | HTMLTextAreaElement;
-    const take = (element: Text): void =>
-        queueMicrotask(() => {
-            element.focus();
-            if (editable.properties.selectOnFocus !== false) {
-                element.select();
-            }
-        });
+    let text: Text | undefined;
+    const take = (element: Text): void => {
+        text = element;
+    };
+    onSettled(() => {
+        const element = present(text, "the editable's text");
+        element.focus();
+        if (editable.properties.selectOnFocus !== false) {
+            element.select();
+        }
+    });
     const press = (event: KeyboardEvent): void => {
         // break a line by Enter in a text with lines
         const isHeld = event.metaKey || event.ctrlKey;
