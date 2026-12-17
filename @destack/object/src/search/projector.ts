@@ -508,14 +508,7 @@ export class SearchProjector {
                 const chunks = await snapshot.read(textChunkTable).findMany({
                     where: {
                         scope,
-                        parent: {
-                            in: presentIds.map((id) => ({
-                                packageId,
-                                type: object.name,
-                                scope,
-                                id,
-                            })),
-                        },
+                        parent: { packageId, type: object.name, id: { in: presentIds } },
                     },
                     orderBy: { position: "asc" },
                 });

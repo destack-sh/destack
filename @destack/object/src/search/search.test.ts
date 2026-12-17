@@ -493,6 +493,47 @@ test("search a type the store serves after it opened", async () => {
     }).toEqual({ before: [], after: [["task", "Order tomato seeds"]] });
 });
 
+test("search a page of more text objects than one condition's terms", async () => {
+    // open a store serving pages
+    const world = testSimulation().environment("test");
+    const storage = await TestDatabase.create(
+        defineDatabase({
+            name: "search",
+            ...tablesOf({
+                packages: [objectPackage, { objects: { page }, tables: [] }],
+                follows: [],
+                tables: [],
+            }),
+        }),
+        { environment: world, isMigrated: true },
+    );
+    onTestFinished(() => storage.close());
+    await openSpace(storage.database, world, spaceId);
+    const store = await ObjectStore.memory(space.reference(Scope.universe.id, spaceId), {
+        chain: async () => undefined,
+        environment: world,
+        principal: spacePrincipal(spaceId),
+        servers: serversOf([page]),
+        callKey: testCallKey,
+        events: await testEvents(storage.database, world),
+        origin: { package: page.package },
+    });
+
+    // create more pages in one change than a condition with four terms each allows
+    const alice = userContext(users.alice, spaceId, { environment: world }).access();
+    const titles = Array.from({ length: 260 }, (_, index) => `Page ${String(index)}`);
+    await store.mutate(alice, {
+        id: RequestId.create(world),
+        calls: [
+            ...titles.map((title) => page.call("create", { spaceId, title })),
+            page.call("create", { spaceId, title: "Order tomato seeds" }),
+        ],
+    });
+    const found = await store.search(alice, spaceId, "tomato", { limit: 10 });
+
+    expect(found.hits.map((hit) => hit.row?.["title"])).toEqual(["Order tomato seeds"]);
+});
+
 test("search existing objects once a release makes their type searchable", async () => {
     // serve tasks opted out of search, and create one
     const world = testSimulation().environment("test");
