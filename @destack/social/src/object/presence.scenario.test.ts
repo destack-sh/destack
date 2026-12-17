@@ -66,7 +66,7 @@ test("show presence", async () => {
                 }),
             ),
         ),
-    ).toEqual(["NOT_FOUND", "NOT_FOUND", `article '${draft.id}' not found`]);
+    ).toEqual(["NOT_FOUND", "OBJECT_NOT_FOUND", `article '${draft.id}' not found`]);
     const carol = await fixture.follow("carol");
     expect(await rows(carol)).toEqual([]);
 
