@@ -6,7 +6,7 @@ import {
     ValueType,
     type ValueStructure,
 } from "@destack/object";
-import { Markdown } from "@destack/object/markdown";
+import { Markdown, type MentionForm } from "@destack/object/markdown";
 import type { Localization } from "@destack/locale";
 import { type JsonValue, PlainDate, schema, TimeZone } from "@destack/schema";
 import { ObjectReference, type Subject } from "@destack/sync";
@@ -59,13 +59,16 @@ export interface Cell {
 
 /** One value as a terminal draws it. */
 export const Cell = {
-    /** Write rich text as the Markdown a text flag reads, each mention by a label. */
+    /** Write rich text as Markdown, each mention by a label in a form. */
     markdown(
         type: Extract<ValueType, { readonly kind: "text"; readonly form: "spans" }>,
         value: JsonValue,
         label: (subject: Subject) => string,
+        form: MentionForm,
     ): string {
-        return Markdown.stringify(type.schema.nest(schema.array(TextSpan).parse(value)), label);
+        const blocks = type.schema.nest(schema.array(TextSpan).parse(value));
+
+        return Markdown.stringify(blocks, label, form);
     },
 
     /** Write plain text as a cell. */
@@ -220,7 +223,7 @@ function textOf(
     localization: Localization,
 ): string {
     return type.kind === "text" && type.form === "spans"
-        ? Cell.markdown(type, value, (subject) => subject.id)
+        ? Cell.markdown(type, value, (subject) => subject.id, "link")
         : ValueType.text(type, value, localization);
 }
 
