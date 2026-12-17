@@ -169,7 +169,7 @@ export class Session {
     endpoint(audience: PackageId, host: SessionHost = "universe"): ClientOptions;
     /** Read and call a package's objects on a host over HTTP. */
     client<Handle extends Package>(handle: Handle, host: SessionHost = "universe");
-    /** List the addresses of the spaces the person can open: their accounts' and others'. */
+    /** List the addresses of the spaces the person can open. */
     async spaces(this: Session<UserIdentity>): Promise<SpaceAddress[]>;
 }
 ```

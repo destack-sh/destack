@@ -1,16 +1,16 @@
-import { type Subject } from "@destack/sync";
+import { Scope, type Subject } from "@destack/sync";
 import { expect, test, refusal } from "@destack/test";
 import objectPackage from "@destack/object/package";
 import accountPackage from "../package.ts";
-import { Account, endpoint, space, placement } from "../object/index.ts";
+import { Account, account, endpoint, space, placement } from "../object/index.ts";
 import { OWNER_EMAIL, STRANGER_EMAIL, TestAccount, type TestPerson, ids } from "../test/index.ts";
 import { accessRelationship, Role } from "@destack/access";
 import { and, eq } from "@destack/db";
-import { Claim, type ClaimLookup, type ClaimOwner } from "@destack/object";
+import { EVERY_SCOPE, Claim, type ClaimLookup, type ClaimOwner } from "@destack/object";
 import { type Identifier, present } from "@destack/schema";
 
 test("decide space membership", async () => {
-    // create the owner's space, and make the member its viewer and the partner its guest
+    // create the owner's space and share it
     await using accounts = await TestAccount.open();
     const [owner, member, partner, stranger] = [
         await accounts.signIn(OWNER_EMAIL),
@@ -73,11 +73,13 @@ function create(
     });
 }
 
-/** List the spaces a person can open. */
-async function spacesOf(person: TestPerson) {
-    const { items } = await person.client(accountPackage).user.spaces({ id: person.id });
+/** List the identifiers of the spaces a person can open. */
+async function spacesOf(person: TestPerson): Promise<string[]> {
+    const spaces = await person
+        .client(accountPackage)
+        .space.findMany({ scope: EVERY_SCOPE, permission: "read" });
 
-    return items;
+    return spaces.map((each) => each.id).toSorted();
 }
 
 /** Order relationship tuples by their subject's identifier. */
@@ -85,7 +87,7 @@ function bySubject(left: readonly unknown[], right: readonly unknown[]): number 
     return String(left[3]).localeCompare(String(right[3]));
 }
 
-/** Read the placements of a person's personal account, in the order of their spaces. */
+/** Read the placements of a person's personal account. */
 function placements(fixture: TestAccount, person: TestPerson) {
     return fixture.database
         .select({
@@ -320,18 +322,113 @@ test("list the spaces a person can open, their own and others'", async () => {
         subject: member.subject,
     });
 
-    // list each person's spaces: their homes, the owner's rival account's included, and the work space
+    // list each person's spaces
     expect({ owner: await spacesOf(owner), member: await spacesOf(member) }).toEqual({
-        owner: [
-            { address: `@${owner.handle}`, account: owner.account, id: owner.home },
-            { address: `@${owner.handle}/work`, account: owner.account, id: created.id },
-            { address: "@rival", account: ids.other, id: Account.home(ids.other) },
-        ],
-        member: [
-            { address: `@${owner.handle}/work`, account: owner.account, id: created.id },
-            { address: `@${member.handle}`, account: member.account, id: member.home },
-        ].toSorted((left, right) => left.address.localeCompare(right.address)),
+        owner: [owner.home, created.id, Account.home(ids.other)].toSorted(),
+        member: [created.id, member.home].toSorted(),
     });
+});
+
+test("follow the spaces a person can open as access changes", async () => {
+    // create the owner's work space
+    await using fixture = await TestAccount.open();
+    const [owner, member] = [
+        await fixture.signIn(OWNER_EMAIL),
+        await fixture.signIn("member@example.com"),
+    ];
+    const created = await create(fixture, owner, "work");
+
+    // follow the member's spaces on a replica
+    const replica = await fixture.served.replicate(
+        { space },
+        { scope: Scope.universe.id, caller: member.subject },
+    );
+    const watching = new AbortController();
+    const watched = replica.space
+        .findMany({ scope: EVERY_SCOPE, permission: "read" })
+        .watch(watching.signal);
+    const spaces = watched[Symbol.asyncIterator]();
+    const next = async (): Promise<string[]> => {
+        const read = await spaces.next();
+        if (read.done === true) {
+            throw new TypeError("the spaces watch ended");
+        }
+
+        return read.value.map((row) => row.id).toSorted();
+    };
+
+    // share the work space with the member, then revoke it
+    const before = await next();
+    const shared = await owner.client(objectPackage).relationship.create({
+        scope: owner.account,
+        object: space.reference(owner.account, created.id),
+        relation: "viewer",
+        subject: member.subject,
+    });
+    const granted = await next();
+    await owner.client(objectPackage).relationship.delete({ scope: owner.account, id: shared.id });
+    const revoked = await next();
+    watching.abort();
+
+    // see the work space arrive and leave
+    expect({ before, granted, revoked }).toEqual({
+        before: [member.home],
+        granted: [created.id, member.home].toSorted(),
+        revoked: [member.home],
+    });
+});
+
+test("read a person's spaces and accounts once both are ready", async () => {
+    // create the owner's work space
+    await using fixture = await TestAccount.open();
+    const owner = await fixture.signIn(OWNER_EMAIL);
+    const created = await create(fixture, owner, "work");
+
+    // read the spaces and their accounts on one replica, as a shell does
+    const replica = await fixture.served.replicate(
+        { space, account },
+        { scope: Scope.universe.id, caller: owner.subject },
+    );
+    const spaces = replica.space.findMany({ scope: EVERY_SCOPE, permission: "read" }).subscribe();
+    const accounts = replica.account.findMany({ scope: EVERY_SCOPE }).subscribe();
+    await Promise.all([spaces.ready, accounts.ready]);
+
+    // have the owner's accounts and their spaces once ready
+    expect({
+        spaces: (await spaces.read()).map((row) => row.id).toSorted(),
+        accounts: (await accounts.read()).map((row) => row.id).toSorted(),
+    }).toEqual({
+        spaces: [created.id, owner.home, Account.home(ids.other)].toSorted(),
+        accounts: [owner.account, ids.other].toSorted(),
+    });
+    await Promise.all([spaces.close(), accounts.close()]);
+});
+
+test("read a person's spaces once declared on a replica of accounts", async () => {
+    // create the owner's work space
+    await using fixture = await TestAccount.open();
+    const owner = await fixture.signIn(OWNER_EMAIL);
+    const created = await create(fixture, owner, "work");
+
+    // follow the accounts on a replica, then declare the spaces and read them
+    const replica = await fixture.served.replicate(
+        { account },
+        { scope: Scope.universe.id, caller: owner.subject },
+    );
+    const accounts = replica.account.findMany({ scope: EVERY_SCOPE }).subscribe();
+    await accounts.ready;
+    await replica.$declare([space.typeReference]);
+    const spaces = replica
+        .$collection(space)
+        .findMany({ scope: EVERY_SCOPE, permission: "read" })
+        .subscribe();
+    await spaces.ready;
+
+    // have the owner's spaces once ready
+    expect((await spaces.read()).map((row) => row.id).toSorted()).toEqual(
+        [created.id, owner.home, Account.home(ids.other)].toSorted(),
+    );
+    await Promise.all([spaces.close(), accounts.close()]);
 });
 
 test("locate a space for its members, refusing a stranger", async () => {

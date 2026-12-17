@@ -116,12 +116,6 @@
             "locations": ["src/object/client.ts"],
             "translation": ".input {$count :number} .match $count one {{Client}} * {{Clients}}"
         },
-        "1kpt8xvrvtnvp": {
-            "source": "Read address",
-            "context": "action",
-            "locations": ["src/object/space.ts"],
-            "translation": "Adresse lesen"
-        },
         "1l5gf0a4p475y": {
             "source": [".input {$count :number}", ".match $count", "one {{stage}}", "* {{stages}}"],
             "locations": ["src/object/stage.ts"],
@@ -671,12 +665,6 @@
             ],
             "locations": ["src/object/hostname.ts"],
             "translation": ".input {$count :number} .match $count one {{Hostname}} * {{Hostnamen}}"
-        },
-        "v14g6vrxtizg": {
-            "source": "List spaces",
-            "context": "action",
-            "locations": ["src/object/user.ts"],
-            "translation": "Spaces auflisten"
         },
         "vu1e8gkhlya2": {
             "source": [

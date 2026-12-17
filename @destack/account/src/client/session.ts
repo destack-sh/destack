@@ -1,5 +1,6 @@
 import type { Environment } from "@destack/environment";
 import {
+    EVERY_SCOPE,
     Address,
     CallError,
     Claim,
@@ -334,12 +335,30 @@ export class Session<Principal extends Credential = Credential> {
         return personal;
     }
 
-    /** List the addresses of the spaces the person can open: their accounts' and others'. */
+    /** List the addresses of the spaces the person can open. */
     async spaces(this: Session<UserIdentity>): Promise<SpaceAddress[]> {
+        // read the spaces the person can open
         const accounts = this.client(accountPackage);
-        const { items } = await accounts.user.spaces({ id: this.credential.userId });
+        const spaces = await accounts.space.findMany({ scope: EVERY_SCOPE, permission: "read" });
 
-        return items.map((item) => SpaceAddress.parse(item.address));
+        // read their accounts' handles
+        const owners = await accounts.account.findMany({
+            scope: EVERY_SCOPE,
+            where: { id: { in: [...new Set(spaces.map((each) => each.scope))] } },
+        });
+        const handles = new Map(owners.map((each) => [each.id, each.handle]));
+
+        // write their addresses in order
+        const addresses = spaces.map((each) => {
+            const handle = present(
+                handles.get(each.scope),
+                `the handle of account '${each.scope}'`,
+            );
+
+            return SpaceAddress.of({ space: each.name, handle });
+        });
+
+        return addresses.toSorted((left, right) => left.localeCompare(right));
     }
 
     /** Resolve an address to what it locates, a relative one within a space. */
@@ -471,19 +490,31 @@ export class Session<Principal extends Credential = Credential> {
         return Address.of({ account: origin.handle, path: [origin.space, ...path], state });
     }
 
-    /** Read a space's address: its account's handle and its name, the home's handle alone. */
+    /** Read a space's address from its name and its account's handle. */
     async spaceAddress(
         this: Session<UserIdentity>,
         spaceId: Identifier<"space">,
         locate: (space: Identifier<"space">) => Promise<PlacementEndpoint>,
     ): Promise<SpaceAddress> {
+        // read the space in its account
         const place = await locate(spaceId);
-        const { address } = await this.client(accountPackage).space.address({
-            accountId: place.placement.scope,
-            id: spaceId,
+        const accounts = this.client(accountPackage);
+        const found = await accounts.space.findFirst({
+            scope: place.placement.scope,
+            where: { id: spaceId },
+        });
+        const row = present(found, `the space '${spaceId}'`);
+
+        // read its account's handle
+        const owner = await accounts.account.findFirst({
+            scope: EVERY_SCOPE,
+            where: { id: row.scope },
         });
 
-        return SpaceAddress.parse(address);
+        return SpaceAddress.of({
+            space: row.name,
+            handle: present(owner, `the account '${row.scope}'`).handle,
+        });
     }
 
     /** Call a space's store once, over a connection closed once it answered. */

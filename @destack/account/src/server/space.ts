@@ -3,8 +3,7 @@ import { accessRelationship, principal } from "@destack/access";
 import { type Call, Scope } from "@destack/sync";
 import type { SelectRecord } from "@destack/db";
 import type { Snapshot } from "@destack/db/database";
-import { type DigestCrypto, type Identifier, present, schema } from "@destack/schema";
-import { SpaceAddress } from "../address/address.ts";
+import { type DigestCrypto, type Identifier, schema } from "@destack/schema";
 import { Directory } from "../client/directory.ts";
 import { account } from "../object/account.ts";
 import { machine } from "../object/machine.ts";
@@ -13,7 +12,6 @@ import type { Entitlement } from "./entitlement.ts";
 import { decideSchedule } from "./placement.ts";
 import { PLACE_CONDITION, Space, space } from "../object/space.ts";
 import type { Installations } from "../object/installations.ts";
-import type { user } from "../object/user.ts";
 import { AccountError } from "../error/error.ts";
 
 /** Implement spaces, each installing the platform's installations. */
@@ -33,7 +31,6 @@ export function implementSpace(
                 handle: (context, next) => create(context, next, installations, entitlement),
             },
             update: { handle: update },
-            address,
             locate,
         },
         controllers: [
@@ -80,21 +77,6 @@ export function implementSpace(
             },
         ],
     });
-}
-
-/** Read a space's address from its name and its account's handle. */
-async function address(
-    context: MethodCallOf<typeof space, "address">,
-): Promise<ResultOf<typeof space, "address">> {
-    const { target } = context;
-    const owner = present(
-        await context
-            .read(account)
-            .findFirst({ where: { id: schema.identifier("account").parse(target.scope) } }),
-        `the account of ${target.id}`,
-    );
-
-    return { address: SpaceAddress.of({ space: target.name, handle: owner.handle }) };
 }
 
 /** Locate the space's placement and its machine's URL. */
@@ -249,39 +231,4 @@ async function placementCall(
         epoch: 1,
         schedule: decided,
     });
-}
-
-/** List the spaces a user can open, in their accounts and others', by address. */
-export async function spaces(
-    context: MethodCallOf<typeof user, "spaces">,
-): Promise<ResultOf<typeof user, "spaces">> {
-    // read the user's own accounts, and the spaces they have a role in
-    const person = principal.user.reference(Scope.universe.id, context.target.id);
-    const owned = await context.read(account).findMany({ where: { scope: context.target.id } });
-    const held = await context.read(accessRelationship).findMany({
-        where: {
-            subject: person,
-            object: { packageId: space.typeReference.packageId, type: space.name },
-        },
-    });
-    const ids = [...new Set(held.map((row) => space.identifier(row.object.id)))];
-
-    // read the spaces of either, then their accounts' handles
-    const rows = await context.read(space).findMany({
-        where: { OR: [{ scope: { in: owned.map((each) => each.id) } }, { id: { in: ids } }] },
-    });
-    const accounts = await context
-        .read(account)
-        .findMany({ where: { id: { in: rows.map((each) => each.scope) } } });
-    const handles = new Map<string, string>(accounts.map((each) => [each.id, each.handle]));
-
-    // write each space's address beside its account and identifier, sorted by address
-    const items = rows.map((each) => {
-        const handle = present(handles.get(each.scope), `the handle of account '${each.scope}'`);
-        const written = SpaceAddress.of({ space: each.name, handle });
-
-        return { address: written, account: each.scope, id: each.id };
-    });
-
-    return { items: items.toSorted((left, right) => left.address.localeCompare(right.address)) };
 }

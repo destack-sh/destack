@@ -2,6 +2,7 @@ import { TaskGroup, type Clock, type Environment } from "@destack/environment";
 import { TABLE } from "@destack/db";
 import type { Snapshot } from "@destack/db/database";
 import {
+    EVERY_SCOPE,
     Claim,
     ClaimLookup,
     claimTable,
@@ -52,18 +53,18 @@ export class Directory<View extends Pick<Snapshot, "read"> = Snapshot> {
         return {
             scope: Scope.universe.id,
             queries: [
-                region.query({ scopes: "every" }),
-                placement.query({ scopes: "every" }),
-                claim.query({ scopes: "every" }),
-                machine.query({ scopes: "every" }),
+                region.query({ scope: EVERY_SCOPE }),
+                placement.query({ scope: EVERY_SCOPE }),
+                claim.query({ scope: EVERY_SCOPE }),
+                machine.query({ scope: EVERY_SCOPE }),
                 // replicate the keys of machines alone, leaving out people's clients
                 key.query({
-                    scopes: "every",
+                    scope: EVERY_SCOPE,
                     where: {
                         parent: { packageId: machine.typeReference.packageId, type: machine.name },
                     },
                 }),
-                endpoint.query({ scopes: "every" }),
+                endpoint.query({ scope: EVERY_SCOPE }),
             ],
         };
     }

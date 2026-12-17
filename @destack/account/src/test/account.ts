@@ -353,6 +353,8 @@ interface Served {
     readonly served: TestObjectStore;
     /** The machines tests act as, by machine. */
     readonly machines: Map<string, MachineKey>;
+    /** The people signed in, by user. */
+    readonly people: Map<string, TestPerson>;
     /** The published releases declaring settings, by package and version. */
     readonly releases: Map<string, Promise<BuildReader>>;
     /** The email sign-in mailed. */
@@ -409,6 +411,8 @@ export class TestAccount implements AsyncDisposable {
     readonly #sessions: Map<string, TestSession>;
     /** The machines tests act as: the declared and the enrolled ones, by machine. */
     readonly #machines: Map<string, MachineKey>;
+    /** The people signed in, by user. */
+    readonly #people: Map<string, TestPerson>;
     /** The keychains storing the keys of the declared managed machines, by machine. */
     readonly #managedKeychains: ReadonlyMap<Identifier<"machine">, Keychain>;
     /** The keychain of the universe's keyring. */
@@ -454,6 +458,7 @@ export class TestAccount implements AsyncDisposable {
         this.simulation = state.simulation;
         this.#mail = served.mail;
         this.#machines = served.machines;
+        this.#people = served.people;
         this.#managedKeychains = state.managedKeychains;
         this.#keychain = state.keychain;
         this.#sessions = new Map(Object.entries(state.sessions));
@@ -621,22 +626,28 @@ export class TestAccount implements AsyncDisposable {
         const session = this.#sessions.get(email);
 
         // sign a person without an authenticator up or in with a mailed code, as the CLI does
+        let person: TestPerson;
         if (session === undefined) {
-            return TestPerson.signIn(this.#signIn(), email);
+            person = await TestPerson.signIn(this.#signIn(), email);
+        }
+        // refresh the client of a person with one, whom a mailed code no longer signs in
+        else {
+            const tokens = await this.issuer.refresh(session.clientId, session.refreshToken);
+            const refreshToken = TokenSet.refreshToken(tokens);
+            this.#sessions.set(email, { ...session, refreshToken });
+            person = new TestPerson(this.#signIn(), {
+                id: session.userId,
+                email,
+                handle: session.handle,
+                clientId: session.clientId,
+                tokens,
+            });
         }
 
-        // refresh the client of a person with one, whom a mailed code no longer signs in
-        const tokens = await this.issuer.refresh(session.clientId, session.refreshToken);
-        const refreshToken = TokenSet.refreshToken(tokens);
-        this.#sessions.set(email, { ...session, refreshToken });
+        // sign calls as them
+        this.#people.set(person.id, person);
 
-        return new TestPerson(this.#signIn(), {
-            id: session.userId,
-            email,
-            handle: session.handle,
-            clientId: session.clientId,
-            tokens,
-        });
+        return person;
     }
 
     /** Sign a person in by a mailed code in a new browser, signing them up in the eu if new. */
@@ -1193,6 +1204,7 @@ export class TestAccount implements AsyncDisposable {
         signIn.resolve(authenticator);
 
         // act as the declared managed machines with their keys
+        const people = new Map<string, TestPerson>();
         const machines = new Map(
             [...keys.managed].map(([id, keychain]) => [
                 id,
@@ -1211,6 +1223,7 @@ export class TestAccount implements AsyncDisposable {
                     // send the token the caller's key proves
                     const token = await TestAccount.#token(signer, {
                         machines,
+                        people,
                         identities,
                         keystore: authenticator.keystore,
                         database,
@@ -1245,6 +1258,7 @@ export class TestAccount implements AsyncDisposable {
             authenticate,
             served,
             machines,
+            people,
             releases,
             mail,
             issuer,
@@ -1282,6 +1296,8 @@ export class TestAccount implements AsyncDisposable {
         keys: {
             /** The machines tests act as, by machine. */
             readonly machines: ReadonlyMap<string, MachineKey>;
+            /** The people signed in, by user. */
+            readonly people: ReadonlyMap<string, TestPerson>;
             /** The identities of the spaces and installations tests act as, by subject. */
             readonly identities: Map<string, Identity>;
             /** The keystore storing the spaces' keys. */
@@ -1305,6 +1321,11 @@ export class TestAccount implements AsyncDisposable {
             const identity = found(keys.machines, subject.id);
 
             return identity.at(ISSUER, keys.send).token(audience, {});
+        }
+
+        // sign a person with their exchanged token
+        if (principal.user.is(subject)) {
+            return (await found(keys.people, subject.id).exchange(audience)).accessToken;
         }
 
         // sign a space or installation with its space's key, keeping its granted tokens

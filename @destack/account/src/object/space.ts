@@ -179,16 +179,6 @@ export const space = defineObject(
 
         delete: method.delete(),
 
-        /** Read the space's address `<name>--<handle>` in its account. */
-        address: method.query({
-            title: t.context("action")`Read address`,
-            permission: "read",
-            output: schema.object({
-                /** The address. */
-                address: schema.string().min(1),
-            }),
-        }),
-
         /** Locate the space's placement and its machine's URL. */
         locate: method.query({
             title: t.context("action")`Locate`,

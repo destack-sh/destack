@@ -10,7 +10,7 @@ import type { Crypto } from "@destack/environment";
 import { Scope } from "@destack/sync";
 import type { SelectRecord } from "@destack/db";
 import type { Snapshot } from "@destack/db/database";
-import { defineObject, field, nested, type Shape } from "@destack/object";
+import { EVERY_SCOPE, defineObject, field, nested, type Shape } from "@destack/object";
 import { IdentityOperation, KeySet, PublicKey } from "@destack/identity";
 import { Key } from "./key.ts";
 import { Digest, schema } from "@destack/schema";
@@ -121,7 +121,10 @@ export const Identity = {
     shape(): Shape {
         return {
             scope: Scope.universe.id,
-            queries: [identity.query({ scopes: "every" }), operation.query({ scopes: "every" })],
+            queries: [
+                identity.query({ scope: EVERY_SCOPE }),
+                operation.query({ scope: EVERY_SCOPE }),
+            ],
         };
     },
 

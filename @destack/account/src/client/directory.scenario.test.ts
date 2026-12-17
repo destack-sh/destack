@@ -3,16 +3,16 @@ import type { ObjectClient, ObjectsOf } from "@destack/object/client";
 import accountPackage from "../package.ts";
 import { defineDatabase } from "@destack/db";
 import { TestDatabase } from "@destack/db/test";
-import { Identifier, schema } from "@destack/schema";
+import { Identifier, present, schema } from "@destack/schema";
 import { Scope } from "@destack/sync";
 import { expect, onTestFinished, test, refusal } from "@destack/test";
 import { Recording } from "@destack/test/scenario";
-import { MachineOrigin } from "../address/index.ts";
+import { MachineOrigin, SpaceAddress } from "../address/index.ts";
 import { Directory } from "./index.ts";
 import { Account, endpoint, placement } from "../object/index.ts";
 import { DOMAINS, TestAccount, UNIVERSE, ids, STRANGER_EMAIL, OWNER_EMAIL } from "../test/index.ts";
 import { claimNames, place } from "../test/fixture.ts";
-import { Claimant } from "@destack/object";
+import { EVERY_SCOPE, Claimant } from "@destack/object";
 
 /** The origin of the region's relay serving the machine's tunnel. */
 const RELAY_ORIGIN = "https://relay-eu.machine.test";
@@ -41,12 +41,21 @@ async function placements(
     }));
 }
 
-/** Read a space's address as a caller. */
+/** Read a space's address as a caller, if they can see it. */
 async function addressOf(
     client: ObjectClient<ObjectsOf<typeof accountPackage>>,
     space: { readonly scope: Identifier<"account">; readonly id: Identifier<"space"> },
-): Promise<string> {
-    return (await client.space.address({ accountId: space.scope, id: space.id })).address;
+): Promise<string | undefined> {
+    // read the space in its account
+    const row = await client.space.findFirst({ scope: space.scope, where: { id: space.id } });
+    if (row === undefined) {
+        return undefined;
+    }
+
+    // read its account's handle
+    const owner = await client.account.findFirst({ scope: EVERY_SCOPE, where: { id: row.scope } });
+
+    return SpaceAddress.of({ space: row.name, handle: present(owner, "the account").handle });
 }
 
 /** Serve the owner's account with a place called notes on a machine its relay publishes. */
@@ -210,14 +219,9 @@ test("read a space's address", async () => {
     expect([
         await addressOf(owner.client(accountPackage), notes),
         await addressOf(member.client(accountPackage), board),
-        await refusal(addressOf(outsider.client(accountPackage), notes)),
-        await refusal(addressOf(outsider.client(accountPackage), board)),
-    ]).toEqual([
-        `@${personal.handle}/notes`,
-        "@initech/board",
-        ["NOT_FOUND", "OBJECT_NOT_FOUND", `space '${notes.id}' not found`],
-        ["NOT_FOUND", "OBJECT_NOT_FOUND", `space '${board.id}' not found`],
-    ]);
+        await addressOf(outsider.client(accountPackage), notes),
+        await addressOf(outsider.client(accountPackage), board),
+    ]).toEqual([`@${personal.handle}/notes`, "@initech/board", undefined, undefined]);
 });
 
 test("locate many spaces at once", async () => {
