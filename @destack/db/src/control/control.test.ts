@@ -1137,8 +1137,8 @@ test("capture lasting transient failures", async () => {
     });
 });
 
-test("retry after the asked wait", async () => {
-    // fail "asked" with a retry after a second and "unasked" without one, each until its third attempt
+test("wait at least the asked wait", async () => {
+    // fail "asked" with a 3 s wait and "unasked" without, until each fourth attempt
     const simulation = testSimulation();
     const { database, write } = await openJobs(simulation);
     await write([
@@ -1155,32 +1155,36 @@ test("retry after the asked wait", async () => {
         reconcile: async (rows) => {
             const { id } = nth(rows, 0);
             attempts.push([id, clock.now() - started]);
-            if (attempts.filter(([each]) => each === id).length < 3) {
+            if (attempts.filter(([each]) => each === id).length < 4) {
                 const failure = Failure.http("SERVICE_UNAVAILABLE", "service unavailable");
-                throw Failure.error(id === "asked" ? { ...failure, retryAfter: 1000 } : failure);
+                throw Failure.error(id === "asked" ? { ...failure, retryAfter: 3000 } : failure);
             }
         },
     };
     const loop = new ControlLoop(
         database,
         [{ projections: [], controllers: [controller], cursors: [] }],
-        { retry: { initialInterval: 60_000, maximumInterval: 60_000 } },
+        { retry: { initialInterval: 1000, maximumInterval: 60_000 } },
     );
     running(loop);
 
-    // run until both succeed: "asked" a second apart, "unasked" a backoff apart
+    // run until both succeed
     await loop.idle();
-    for (const at of [1000, 2000, 60_000, 120_000]) {
+    for (const at of [1000, 3000, 6000, 7000, 10_000]) {
         await simulation.jump(started + at);
         await loop.idle();
     }
+
+    // expect "asked" 3 s apart until the backoff passes it
     expect(attempts.toSorted(([left], [right]) => left.localeCompare(right))).toEqual([
         ["asked", 0],
-        ["asked", 1000],
-        ["asked", 2000],
+        ["asked", 3000],
+        ["asked", 6000],
+        ["asked", 10_000],
         ["unasked", 0],
-        ["unasked", 60_000],
-        ["unasked", 120_000],
+        ["unasked", 1000],
+        ["unasked", 3000],
+        ["unasked", 7000],
     ]);
 });
 

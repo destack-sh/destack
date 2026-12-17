@@ -2705,9 +2705,12 @@ export class ControlLoop {
                 // retry a first lost race at once
                 const isLostRace = failed === 1 && Failure.condition(failure) === "CONFLICT";
                 const drawn = RetryPolicy.draw(`${job.name} ${key} ${failed}`);
-                const interval =
-                    failure.retryAfter ??
-                    (isLostRace ? 0 : RetryPolicy.interval(this.#retry, failed, () => drawn));
+                const backoff = isLostRace
+                    ? 0
+                    : RetryPolicy.interval(this.#retry, failed, () => drawn);
+
+                // wait the backoff, at least the asked wait
+                const interval = Math.max(failure.retryAfter ?? 0, backoff);
                 this.#enqueue(job, key, this.#clock.now() + interval, "retry");
             }
         }
