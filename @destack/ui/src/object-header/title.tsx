@@ -1,4 +1,5 @@
 import type { ObjectRow, ObjectType } from "@destack/object";
+import { t } from "@destack/locale";
 import { type JsonValue, present, schema } from "@destack/schema";
 import {
     ActionRegistry,
@@ -7,10 +8,11 @@ import {
     untrack,
     useActions,
     useAppearance,
+    useLocale,
 } from "@destack/view";
 import * as style from "@destack/style";
 import { color } from "@destack/theme/tokens.stylex";
-import { Editable } from "../editable/index.ts";
+import { Editable, EditableInput, EditablePreview } from "../editable/index.ts";
 
 /** The styles of an object's title. */
 const styles = style.create({
@@ -55,8 +57,17 @@ export function ObjectTitleInput(properties: ObjectTitleInputProperties): JSX.El
     };
 
     // read the title shown while the field is empty
+    const locale = useLocale();
     const shown = () => appearance(properties.row);
     const text = (name: string): string => schema.string().parse(properties.row[name]);
+
+    // render the title as it reads, and as it is changed under its name
+    const content = () => (
+        <>
+            <EditablePreview />
+            <EditableInput aria-label={locale().render(t.context("label")`Title`)} />
+        </>
+    );
 
     // show a derived or referenced title, grayed while untitled
     if (titled === undefined) {
@@ -70,18 +81,23 @@ export function ObjectTitleInput(properties: ObjectTitleInputProperties): JSX.El
                 placeholder={shown().title}
                 value={schema.string().nullish().parse(properties.row[titled.name]) ?? ""}
                 onValueCommitted={(value) => write(titled.name, value === "" ? null : value)}
-            />
+            >
+                {content()}
+            </Editable>
         );
     }
-    // clear a field with a default to empty text
+    // clear a defaulted field to empty text, and edit it at once while empty
     else if (titled.field.isDefault) {
         return (
             <Editable
                 ref={setElement}
+                defaultEdit={untrack(() => text(titled.name)) === ""}
                 placeholder={shown().title}
                 value={text(titled.name)}
                 onValueCommitted={(value) => write(titled.name, value)}
-            />
+            >
+                {content()}
+            </Editable>
         );
     }
     // put back a required field left empty
@@ -93,7 +109,9 @@ export function ObjectTitleInput(properties: ObjectTitleInputProperties): JSX.El
                 placeholder={shown().title}
                 value={text(titled.name)}
                 onValueCommitted={(value) => write(titled.name, value)}
-            />
+            >
+                {content()}
+            </Editable>
         );
     }
 }

@@ -1114,7 +1114,11 @@
         "1lrjzcbp0prpr": {
             "source": "Title",
             "context": "label",
-            "locations": ["src/filter/filter.scenario.tsx", "src/sort/sort.scenario.tsx"],
+            "locations": [
+                "src/filter/filter.scenario.tsx",
+                "src/object-header/title.tsx",
+                "src/sort/sort.scenario.tsx"
+            ],
             "translation": "Titel"
         },
         "1ls1742vz0sl7": {
