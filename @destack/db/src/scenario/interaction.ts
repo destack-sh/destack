@@ -55,4 +55,5 @@ export const databaseInteraction = defineInteraction<
     step: DatabaseStep,
     observation: DatabaseObservation,
     globals: schema.object({}),
+    runtime: "any",
 });
