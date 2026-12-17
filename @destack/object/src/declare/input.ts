@@ -1,7 +1,7 @@
 import { IconName } from "@destack/icon";
 import { NumberInput } from "./number.ts";
 import { Condition, type JsonCondition } from "@destack/db";
-import { type Localization, Message } from "@destack/locale";
+import { LocaleTag, type Localization, Message } from "@destack/locale";
 import {
     fromJsonSchema,
     type JsonObject,
@@ -11,6 +11,7 @@ import {
     schema,
     SchemaReference,
     toJsonSchema,
+    TimeZone,
 } from "@destack/schema";
 import { ObjectReference, ObjectTypeReference } from "@destack/sync";
 import { FieldChoice } from "../field/choice.ts";
@@ -36,6 +37,8 @@ const VALUE_KINDS = [
     "date",
     "person",
     "message",
+    "language",
+    "zone",
     "number",
     "json",
     "choice",
@@ -61,6 +64,8 @@ const EXPECTED = {
     date: "a date",
     person: "a person",
     message: "a message",
+    language: "a language tag",
+    zone: "a time zone",
     number: "a number within its limits",
     json: "a value its schema takes",
 } as const;
@@ -412,6 +417,12 @@ export class ActionInput {
             return fromJsonSchema(taken.schema, OBJECT_SCHEMAS).safeParse(value).success;
         } else if (taken.kind === "message") {
             return Message.safeParse(value).success;
+        }
+        // take a language tag and a time zone name
+        else if (taken.kind === "language") {
+            return LocaleTag.safeParse(value).success;
+        } else if (taken.kind === "zone") {
+            return TimeZone.safeParse(value).success;
         }
         // take an object of its members, a variant's of the kind it names
         else if (taken.kind === "struct" || taken.kind === "variant") {
