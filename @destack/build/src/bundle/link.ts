@@ -56,7 +56,7 @@ const STYLESHEET_SUFFIX = ".css";
 const WORKER_LIMIT = 67_108_864;
 
 /** The linker of code into bundles. */
-export class Linker {
+export class BuildLinker {
     /** The store. */
     readonly #store: BuildStore;
     /** The mode of the images, whose release bundles it minifies. */
@@ -90,7 +90,7 @@ export class Linker {
 
             // reuse a bundle of the same code, bound to these images and dependencies
             const link = await store.scope.span("destack.build.link.open", {}, () =>
-                Link.open(runtime, images, dependencies, store, this.#mode),
+                BuildLink.open(runtime, images, dependencies, store, this.#mode),
             );
             const key = await store.scope.span("destack.build.link.key", {}, () => link.key());
             span.setAttributes({ "destack.build.link.key": key });
@@ -173,7 +173,7 @@ export class Linker {
 }
 
 /** One link of some images over lower bundles. */
-class Link {
+class BuildLink {
     /** The runtime. */
     readonly runtime: BuildBundleRuntime;
     /** The store. */
@@ -232,7 +232,7 @@ class Link {
         dependencies: readonly BuildBundle[],
         store: BuildStore,
         mode: BundleMode,
-    ): Promise<Link> {
+    ): Promise<BuildLink> {
         // open every build of the images at once
         const opened = await Promise.all(images.map((image) => store.image(image)));
         const readers = await store.readers(opened.flatMap((value) => BuildImage.builds(value)));
@@ -276,7 +276,7 @@ class Link {
             await Promise.all(
                 [...builds].map(
                     async (build) =>
-                        [build, await Link.#code(found(readers, build), runtime, store)] as const,
+                        [build, await BuildLink.#code(found(readers, build), runtime, store)] as const,
                 ),
             ),
         );
@@ -297,7 +297,7 @@ class Link {
                       ),
                   );
 
-        return new Link(
+        return new BuildLink(
             mode,
             runtime,
             store,
@@ -475,7 +475,7 @@ class Link {
             resolution,
             entries,
             installed,
-            Link.#reading(resolution, store),
+            BuildLink.#reading(resolution, store),
         );
 
         // refuse a worker over the limit
@@ -564,13 +564,13 @@ class Link {
         const exposures = new Map<string, string>();
         const build = await rolldown({
             input: Object.fromEntries(
-                [...named].map(([url, path]) => [path.slice(0, -3), Link.#id(url)]),
+                [...named].map(([url, path]) => [path.slice(0, -3), BuildLink.#id(url)]),
             ),
             platform: "browser",
             logLevel: "silent",
             preserveEntrySignatures: "strict",
             plugins: [
-                Link.#plugin(resolution, reading, {
+                BuildLink.#plugin(resolution, reading, {
                     runtime: this.runtime,
                     asset: (owner, path) => this.asset(owner, path),
                     published: async (owner, path) => await this.published(owner, path),
@@ -594,7 +594,7 @@ class Link {
                     entryFileNames: (chunk) =>
                         (chunk.facadeModuleId === null
                             ? undefined
-                            : named.get(Link.#url(chunk.facadeModuleId))) ?? "[hash].js",
+                            : named.get(BuildLink.#url(chunk.facadeModuleId))) ?? "[hash].js",
                     chunkFileNames: "[hash].js",
                     assetFileNames: `${ASSET_DIRECTORY}/[name]-[hash][extname]`,
                 }),
@@ -619,7 +619,7 @@ class Link {
                 outputs.flatMap((chunk) =>
                     chunk.facadeModuleId === null
                         ? []
-                        : [[Link.#url(chunk.facadeModuleId), chunk] as const],
+                        : [[BuildLink.#url(chunk.facadeModuleId), chunk] as const],
                 ),
             );
             const provided = new Set(dependencies.flatMap((bundle) => [...bundle.assets.keys()]));
@@ -656,7 +656,7 @@ class Link {
                 string,
                 { readonly chunk: Digest; readonly names: readonly string[] }
             >();
-            for (const [specifier, names] of await Link.#imported(outputs, exported)) {
+            for (const [specifier, names] of await BuildLink.#imported(outputs, exported)) {
                 const image = present(images[0], "an image");
                 const target = BuildBundle.resolve(exported, specifier, names, image);
                 imports.set(specifier, { chunk: target.chunk, names });
@@ -950,7 +950,7 @@ class Link {
                 }
 
                 // resolve through the images
-                const resolved = resolution.resolve(specifier, Link.#url(importer));
+                const resolved = resolution.resolve(specifier, BuildLink.#url(importer));
                 const isProvided =
                     isRuntimeModule(specifier, options.runtime) || isHostModule(specifier);
                 if (resolved === undefined && !isProvided) {
@@ -972,7 +972,7 @@ class Link {
                 // give exposures an entry chunk
                 const isExposed =
                     resolved !== undefined &&
-                    (await options.isExposed(specifier, Link.#url(importer), resolved));
+                    (await options.isExposed(specifier, BuildLink.#url(importer), resolved));
                 if (isExposed) {
                     const previous = options.exposures.get(key);
                     if (previous !== undefined && previous !== resolved) {
@@ -984,7 +984,7 @@ class Link {
                     options.exposures.set(key, resolved);
                     if (!options.named.has(resolved) && !exposed.has(resolved)) {
                         exposed.add(resolved);
-                        this.emitFile({ type: "chunk", id: Link.#id(resolved) });
+                        this.emitFile({ type: "chunk", id: BuildLink.#id(resolved) });
                     }
                 }
 
@@ -992,7 +992,7 @@ class Link {
                 return resolved === undefined
                     ? { id: specifier, external: true, moduleSideEffects: true }
                     : {
-                          id: Link.#id(resolved),
+                          id: BuildLink.#id(resolved),
                           moduleSideEffects:
                               !PackageModule.isSpecifier(specifier) &&
                               (await reading.hasSideEffects(resolved)),
@@ -1000,7 +1000,7 @@ class Link {
             },
             async load(loaded) {
                 // load a stylesheet as an empty module
-                const id = Link.#url(loaded);
+                const id = BuildLink.#url(loaded);
                 if (id.endsWith(STYLESHEET_SUFFIX)) {
                     return { code: "", moduleType: "js", moduleSideEffects: false };
                 }
@@ -1020,7 +1020,7 @@ class Link {
                         (await reading.load(url)) !== undefined;
                     if (isModule) {
                         const reference =
-                            emitted.get(url) ?? this.emitFile({ type: "chunk", id: Link.#id(url) });
+                            emitted.get(url) ?? this.emitFile({ type: "chunk", id: BuildLink.#id(url) });
                         emitted.set(url, reference);
 
                         return `import.meta.ROLLUP_FILE_URL_${reference}`;
@@ -1054,7 +1054,7 @@ class Link {
                         : `import.meta.ROLLUP_FILE_URL_${reference}`;
                 };
 
-                return await relocated(code, Link.#url(loaded), emit);
+                return await relocated(code, BuildLink.#url(loaded), emit);
             },
         };
     }
