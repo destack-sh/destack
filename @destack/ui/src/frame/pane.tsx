@@ -2,6 +2,7 @@ import * as style from "@destack/style";
 import { type JSX, Show } from "@destack/view";
 import { FrameElement, type FrameElementProperties } from "@destack/view/frame";
 import { Loader } from "../loader/index.ts";
+import { FrameActionMenu } from "./menu.tsx";
 
 /** The styles of a frame's pane: the frame and its loading indicator in one cell. */
 const styles = style.create({
@@ -14,7 +15,7 @@ const styles = style.create({
     },
 });
 
-/** Render an app's frame, with the loading indicator while its first render is not shown. */
+/** Render an app's frame, its loading indicator until its first render shows, and its menu. */
 export function FramePane(properties: FrameElementProperties): JSX.Element {
     // show the indicator until the frame shows or fails
     const isLoading = () => !properties.frame.isShown() && properties.frame.failure() === null;
@@ -27,6 +28,11 @@ export function FramePane(properties: FrameElementProperties): JSX.Element {
             {/* Loading indicator */}
             <Show when={isLoading()}>
                 <Loader xstyle={styles.layer} />
+            </Show>
+
+            {/* Menu the app opened over the window */}
+            <Show when={properties.frame.menu()}>
+                {(menu) => <FrameActionMenu menu={menu()} />}
             </Show>
         </div>
     );

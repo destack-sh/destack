@@ -2,12 +2,16 @@ import { t } from "@destack/locale";
 import { DeclarationReference } from "@destack/package/declare";
 import type { Action } from "@destack/object";
 import {
+    type ActionRegistry,
     type MenuEntry,
     type MenuSource,
     PageMenuSource,
     createEffect,
     createMemo,
+    createRoot,
     createSignal,
+    getOwner,
+    runWithOwner,
     For,
     isTextField,
     type JSX,
@@ -18,6 +22,7 @@ import {
     useActions,
     useLocale,
 } from "@destack/view";
+import { type Shell, useShell } from "@destack/view/frame";
 import { openItem, openMenu } from "./action.ts";
 import { Autocomplete, AutocompleteContext, AutocompleteState } from "../autocomplete/index.ts";
 import { Button, type ButtonProperties } from "../button/index.ts";
@@ -125,6 +130,36 @@ export function MenuEntryList(properties: {
     );
 }
 
+/** Show the actions on an element in a menu the framing shell draws at a point, until it closes. */
+function show(shell: Shell, actions: ActionRegistry, element: HTMLElement, point: Point): void {
+    createRoot((dispose) => {
+        // list those running, then as the rows of the objects it is on allow
+        const [listed, setListed] = createSignal(actions.actionsOn(element), { ownedWrite: true });
+        void actions.on(element).then(setListed, reportError);
+
+        // describe them at the element, leaving out the one that opens this menu
+        const source = new PageMenuSource(
+            actions,
+            () => element,
+            () => listed().filter((action) => action !== openMenu),
+        );
+
+        // mark what it is on while it shows, then focus it again where focus went nowhere
+        element.toggleAttribute("data-menu-open", true);
+        const anchor = { x: point.x, y: point.y, width: 0, height: 0 };
+        void shell
+            .menu(anchor, source)
+            .finally(() => {
+                element.removeAttribute("data-menu-open");
+                if (element.ownerDocument.activeElement === element.ownerDocument.body) {
+                    element.focus();
+                }
+                dispose();
+            })
+            .catch(reportError);
+    });
+}
+
 /** Read the place of an entry's group in a menu: open, set, the rest, and remove. */
 function groupOf(entry: MenuEntry): number {
     // open first
@@ -183,14 +218,25 @@ export function ActionMenu(): JSX.Element {
     const search = new AutocompleteState({});
     const state = new MenuState(null, {}, search);
     let content: HTMLElement | undefined;
+    const shell = useShell();
+    const owner = getOwner();
     const open = (target: Element, point: Point, focus: MenuFocus): boolean => {
         // leave the browser's menu where no action acts on anything but the page
         if (actions.targetAt(target)?.element === undefined) {
             return false;
         }
         const element = focusableAround(target, target.ownerDocument.documentElement);
-        const change = new OpenChange("trigger-press", undefined, { element, payload: undefined });
-        state.open(focus, change, point);
+
+        // ask a framing shell to draw it over the window, else draw it here
+        if (shell !== null) {
+            runWithOwner(owner, () => show(shell, actions, element, point));
+        } else {
+            const change = new OpenChange("trigger-press", undefined, {
+                element,
+                payload: undefined,
+            });
+            state.open(focus, change, point);
+        }
 
         return true;
     };

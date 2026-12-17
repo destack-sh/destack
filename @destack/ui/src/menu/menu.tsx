@@ -479,7 +479,7 @@ export class MenuState<Payload = unknown> {
         this.id = createUniqueId();
         this.state = new OpenState(options, this.id);
         this.#dismissal = new Dismissal();
-        const [point, setPoint] = createSignal<Point | undefined>(undefined);
+        const [point, setPoint] = createSignal<Point | undefined>(options.defaultPoint);
         const [mediaCount, setMediaCount] = createSignal(0, { ownedWrite: true });
         this.parent = parent;
         this.isOpen = this.state.isOpen;
@@ -872,6 +872,8 @@ export interface MenuRootProperties<Payload = unknown> extends MenuOptions {
 export interface MenuOptions extends OpenProperties {
     /** Move the focus once the menu closes, to its trigger without one, as Base UI's finalFocus. */
     readonly finalFocus?: (() => void) | undefined;
+    /** The point a context menu that starts open opens at. */
+    readonly defaultPoint?: Point | undefined;
 }
 
 /** The selected value of a radio group in a menu. */
