@@ -259,7 +259,10 @@ export class BuildStoreServer {
         const owned = new Set([...listed, ...attached].map((object) => object.digest));
         const outside = asked.find((object) => !owned.has(object.digest));
         if (outside !== undefined) {
-            return new Response(null, { status: 404 });
+            throw BuildError.of(
+                "BLOB_NOT_FOUND",
+                `${outside.kind} '${outside.digest}' of ${root.kind} '${root.digest}' not found`,
+            );
         }
 
         // refuse a missing file before the stream starts
