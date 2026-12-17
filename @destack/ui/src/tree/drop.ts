@@ -1,5 +1,5 @@
 import { type Message, t } from "@destack/locale";
-import type { Accessor, useLocale } from "@destack/view";
+import { type Accessor, createMemo, type useLocale } from "@destack/view";
 import { INDENT } from "../disclosure/index.ts";
 import { type DragManager, type DragTarget, Droppable } from "../drag/index.ts";
 import type { TreeMove, TreeProjection } from "./projection.ts";
@@ -22,10 +22,20 @@ export interface TreeDroppableOptions {
     readonly onMove: (move: TreeMove) => void;
 }
 
+/** A gap between a tree's rows that a dragged row lands in. */
+export interface TreeGap {
+    /** The index of the row after the gap. */
+    readonly index: number;
+    /** The depth the row lands at. */
+    readonly depth: number;
+}
+
 /** The rows of a flat tree as a place rows land in: a gap by height, a depth by travel or keys. */
 export class TreeDroppable {
     /** The drag manager it takes rows from. */
     readonly manager: DragManager;
+    /** The gap a row drag aims at and its depth, none where the row would stay as it is. */
+    readonly gap: Accessor<TreeGap | undefined>;
     /** The droppable's options. */
     readonly #options: TreeDroppableOptions;
 
@@ -122,6 +132,11 @@ export class TreeDroppable {
             },
             manager,
         );
+
+        // keep one gap while the pointer moves within it
+        this.gap = createMemo(() => this.#gap(), {
+            equals: (one, other) => one?.index === other?.index && one?.depth === other?.depth,
+        });
     }
 
     /** Read the place a row stands in, where a drag of it starts. */
@@ -140,7 +155,7 @@ export class TreeDroppable {
     }
 
     /** Read the gap a row drag aims at and its depth, none where the row would stay as it is. */
-    gap(): { readonly index: number; readonly depth: number } | undefined {
+    #gap(): TreeGap | undefined {
         // show a gap only where the drop moves the row
         const operation = this.manager.operation();
         const target = this.manager.targetIn(this.#options.id);
