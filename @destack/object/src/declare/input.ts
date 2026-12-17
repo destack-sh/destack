@@ -207,11 +207,11 @@ export class ActionInput {
         });
     }
 
-    /** Read what people call the input: its label, else its name. */
+    /** Read what people call the input: its label, which an input people see must have. */
     title(localization: Localization): string {
-        return this.label === undefined
-            ? this.name
-            : localization.capitalize(localization.render(this.label));
+        const label = present(this.label, `the label of input '${this.name}'`);
+
+        return localization.capitalize(localization.render(label));
     }
 
     /** Read a non-object value the input takes as a choice, titled in a locale. */
