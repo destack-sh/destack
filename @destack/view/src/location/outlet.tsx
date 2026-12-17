@@ -1,5 +1,5 @@
 import type { JSX } from "@solidjs/web";
-import { creating, ObjectInput, ObjectType, Place } from "@destack/object";
+import { creating, ObjectType, Place } from "@destack/object";
 import { canonicalize, present, type schema } from "@destack/schema";
 import { ObjectReference } from "@destack/sync";
 import {
@@ -54,15 +54,7 @@ export function Outlet<State extends schema.Object>(
     const parameters = useParameters(location);
     const objects = () => Object.values(location().screen.objects(parameters()));
     const actions = useActions();
-    onCleanup(
-        actions.place(() => {
-            const values = objects().map(
-                (object) => [ObjectInput.keyOf("current", object), object] as const,
-            );
-
-            return new Place(new Map(values));
-        }),
-    );
+    onCleanup(actions.place(() => Place.current(...objects())));
 
     // create objects of the type the screen lists, else of the listed type it opens, where no list is nearer
     onCleanup(

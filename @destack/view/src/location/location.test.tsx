@@ -7,15 +7,16 @@ import { ViewDescription } from "@destack/package/manifest";
 import { Scope } from "@destack/sync";
 import { expect, onTestFinished, test, vi } from "@destack/test";
 import { defineScreen, defineView, type View } from "../declare/view.ts";
-import { ActionRegistry } from "../page/action.ts";
+import { ActionRegistry, useActions } from "../page/action.ts";
 import { ViewMount } from "../page/context.ts";
 import { ViewContext } from "../declare/context.ts";
 import { renderView } from "../page/mount.ts";
 import { testBrowser } from "../test/browser.ts";
 import { useLocation } from "./location.ts";
 import { Outlet } from "./outlet.tsx";
+import { PanelOutlet } from "./panel.tsx";
 import type { JSX } from "@solidjs/web";
-import { defineObject, field } from "@destack/object";
+import { defineObject, field, ObjectInput } from "@destack/object";
 import { space } from "@destack/account/object";
 import { none } from "@destack/access";
 import { IconSpriteDocument } from "../page/sprite.ts";
@@ -465,4 +466,65 @@ test("describe a view's start by its app once the shell tells it", async () => {
     // describe the start by its screen, then by its app
     await vi.waitFor(() => expect(documents).toHaveLength(2));
     expect(documents.map((described) => described.title)).toEqual(["Home", "Pages"]);
+});
+
+test("place the objects the location opens as current in a panel", async () => {
+    // declare notes, a panel showing the current note's identifier
+    const note = defineObject({
+        name: "note",
+        plural: "notes",
+        title: t`Notes`,
+        scope: space,
+        fields: {},
+        access: { permissions: { read: none() } },
+    });
+    const Current = () => {
+        const actions = useActions();
+        const type = { packageId: note.package.id, type: note.name };
+        const current = () =>
+            ObjectInput.nearest(actions.places(null), "current", type)[0]?.id ?? "none";
+
+        return <p>{current()}</p>;
+    };
+    const main = defineView({
+        name: "main",
+        title: t`Main`,
+        categories: ["main"],
+        objects: [note],
+        screens: [
+            defineScreen("/:note", {
+                parameters: { note },
+                component: async () => ({ default: () => <p /> }),
+            }),
+        ],
+        panels: [
+            {
+                name: "outline",
+                title: t`Outline`,
+                region: "end",
+                component: async () => ({ default: Current }),
+            },
+        ],
+        component: async () => ({ default: () => <PanelOutlet view={main} name="outline" /> }),
+    });
+    await main.preload();
+
+    // show the panel alone, then open a note in the tab's entry
+    const scope = "space-01996ab0-0000-7000-8000-000000000005";
+    const id = "note-01996ab0-0000-7000-8000-000000000004";
+    const tab = testBrowser();
+    const element = show(
+        main,
+        `/${id}`,
+        () => <PanelOutlet view={main} name="outline" />,
+        refuse,
+        tab,
+    );
+    await expect.poll(() => element.textContent).toBe("none");
+    tab.navigation.updateCurrentEntry({
+        state: { objects: { note: note.reference(scope, id) }, selection: [] },
+    });
+
+    // read the note as current in the panel
+    await expect.poll(() => element.textContent).toBe(id);
 });
