@@ -1159,11 +1159,13 @@ async function renderResult(
     const word =
         to === undefined ? RESULT_WORDS[noun.type.method(method).kind] : `Moved to ${plain(to)}`;
 
-    // show what a method without a changed object returned
+    // show what a method returned as it is, unless it answers its object
     const row = schema.jsonObject().safeParse(result);
-    if (!row.success) {
+    if (noun.type.method(method).result !== "object" || !row.success) {
         return JSON.stringify(result);
-    } else if (word === undefined) {
+    }
+    // show the object a method without a word answers
+    else if (word === undefined) {
         const frame = await Frame.of(context, noun, [row.data], acting);
 
         return frame.record(row.data, noun.type);

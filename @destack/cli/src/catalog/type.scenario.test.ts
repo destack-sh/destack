@@ -82,6 +82,7 @@ test("call cards from the command line", async () => {
         "--json",
     ]);
     const related = await line(terminal, ["card", id, "relationships", "--json"]);
+    const relatedText = await line(terminal, ["card", id, "relationships"]);
     const got = await line(terminal, ["work:card", id, "--json"]);
     const plural = await line(terminal, ["cards", id, "--json"]);
 
@@ -182,6 +183,7 @@ test("call cards from the command line", async () => {
         created,
         updated,
         related,
+        relatedText,
         got,
         plural,
         conflict,
@@ -216,6 +218,12 @@ test("call cards from the command line", async () => {
         created: { ...stored, title: "Plans", revision: 1 },
         updated: { code: 0, output: `${JSON.stringify(stored)}\n`, error: "" },
         related: { code: 0, output: `${JSON.stringify({ items: [], cursor: null })}\n`, error: "" },
+        // print a page as it is, since the method answers no card
+        relatedText: {
+            code: 0,
+            output: `${JSON.stringify({ items: [], cursor: null })}\n`,
+            error: "",
+        },
         got: { code: 0, output: `${JSON.stringify(stored)}\n`, error: "" },
         plural: { code: 0, output: `${JSON.stringify(stored)}\n`, error: "" },
         conflict: {
