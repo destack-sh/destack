@@ -147,6 +147,7 @@
         "./virtualizer": "./src/virtualizer/index.ts",
         "./value-field": "./src/value-field/index.ts",
         "./view-bar": "./src/view-bar/index.ts",
+        "./view-state": "./src/view-state/index.ts",
         "./viewer": "./src/viewer/index.ts",
         "./virtual-list": "./src/virtual-list/index.ts",
         "./load-more": "./src/load-more/index.ts",

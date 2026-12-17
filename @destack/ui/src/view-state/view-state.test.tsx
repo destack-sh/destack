@@ -1,0 +1,105 @@
+import { Failure } from "@destack/error";
+import { ObjectError } from "@destack/object";
+import { expect, test } from "@destack/test";
+import { ViewMountContext } from "@destack/view";
+import { framedMount, render } from "@destack/view/test";
+import { ViewErrored, ViewLoading } from "./index.ts";
+
+/** Draw a failure's state with a retry that counts its calls. */
+function draw(failure: Failure): { readonly container: HTMLElement; readonly retries: number[] } {
+    const retries: number[] = [];
+    const { container } = render(() => (
+        <ViewErrored failure={failure} retry={() => retries.push(retries.length)} />
+    ));
+
+    return { container, retries };
+}
+
+test("draw each state's text and way out", () => {
+    // draw one failure for each state a person meets
+    const failures = [
+        Failure.http("NOT_FOUND", "page 'x' not found"),
+        Failure.http("UNAUTHORIZED", "authentication required: the session ended"),
+        ...[
+            ObjectError.of(
+                "BUILD_CONFLICT",
+                "cannot run build 'build-1': a later page runs build 'build-2'",
+            ),
+            ObjectError.of("SERVER_UNAVAILABLE", "store 'notes' is unavailable: it starts", {
+                retryAfter: 60_000,
+            }),
+            ObjectError.of("SERVER_UNAVAILABLE", "store 'notes' is unavailable: it is down"),
+            ObjectError.of("OBJECT_NOT_FOUND", "object 'note-1' not found"),
+        ].map((each) => Failure.of(each)),
+    ];
+
+    // expect each state's text and role
+    expect(
+        failures.map((failure) => {
+            const { container } = draw(failure);
+            const place = container.querySelector("[role=alert], [role=status]");
+
+            return [
+                container.textContent,
+                place?.getAttribute("role"),
+                place?.getAttribute("aria-busy") ?? null,
+            ];
+        }),
+    ).toEqual([
+        ["Nothing hereThere is no page at this address, or it moved.", "alert", null],
+        ["Sign in to continueYour session ended, so sign in again.Sign in", "alert", null],
+        ["A newer version is openReload to continue with it.Reload", "alert", null],
+        ["StartingThis opens in a moment.", "status", "true"],
+        ["Not available right nowTry again later.Try again", "alert", null],
+        ["Nothing hereThis was deleted, or you can no longer see it.", "alert", null],
+    ]);
+});
+
+test("retry a passing failure on try again", () => {
+    // press try again on a failure that may pass
+    const { container, retries } = draw(
+        Failure.of(
+            ObjectError.of("SERVER_UNAVAILABLE", "store 'notes' is unavailable: it is down"),
+        ),
+    );
+    container.querySelector("button")?.click();
+
+    expect(retries).toEqual([0]);
+});
+
+test("request what the person lifts on continue", () => {
+    // refuse a view for a missing grant
+    const refusal = Failure.parse({
+        code: "FORBIDDEN",
+        reason: "VIEW_GRANT_DENIED",
+        domain: "@destack/machine",
+        message: "view of 'tasks' is forbidden",
+        data: { installation: "tasks" },
+    });
+
+    // continue from the state, on the page
+    const consented: string[] = [];
+    const consenting = {
+        ...framedMount(null),
+        consent: (each: Failure) => consented.push(each.reason) > 0,
+    };
+    const { container } = render(() => (
+        <ViewMountContext value={() => consenting}>
+            <ViewErrored failure={refusal} retry={() => {}} />
+        </ViewMountContext>
+    ));
+    container.querySelector("button")?.click();
+
+    // request the grant once
+    expect([container.textContent, consented]).toEqual([
+        "Allow to continueThis needs your approval.Continue",
+        ["VIEW_GRANT_DENIED"],
+    ]);
+});
+
+test("hold the place while loading", () => {
+    // draw the empty, busy place
+    const { container } = render(() => <ViewLoading />);
+
+    expect(container.firstElementChild?.getAttribute("aria-busy")).toBe("true");
+});

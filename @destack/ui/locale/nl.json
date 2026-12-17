@@ -2336,6 +2336,12 @@
             "locations": ["src/number-field/number-field.tsx"],
             "translation": "Getalveld"
         },
+        "256e6tx0bbzob": {
+            "source": "Sign in",
+            "context": "action",
+            "locations": ["src/view-state/view-state.tsx"],
+            "translation": "Inloggen"
+        },
         "2575t1621vcn0": {
             "source": "Marks the control and colors the field, as for a refused value.",
             "locations": ["src/field/field.tsx"],
@@ -5712,8 +5718,8 @@
             "context": "action",
             "locations": [
                 "src/action/action.ts",
-                "src/object-view/status.tsx",
-                "src/player/player.tsx"
+                "src/player/player.tsx",
+                "src/view-state/view-state.tsx"
             ],
             "translation": "Opnieuw proberen"
         },
@@ -6965,6 +6971,12 @@
             "locations": ["src/color-picker/color-picker.tsx"],
             "translation": "Weigert elk onderdeel waar de kleur nu niet kan veranderen, zonder waarde zoals het veld."
         },
+        "h7bkqtw0nf4k": {
+            "source": "Reload",
+            "context": "action",
+            "locations": ["src/view-state/view-state.tsx"],
+            "translation": "Opnieuw laden"
+        },
         "hdgtbkd68qg": {
             "source": "In the fewest letters.",
             "locations": ["src/relative-time/relative-time.tsx"],
@@ -7867,6 +7879,12 @@
             "context": "action",
             "locations": ["src/text-editor/actions.ts"],
             "translation": "Doorhalen"
+        },
+        "wc1mo64e2gp8": {
+            "source": "Continue",
+            "context": "action",
+            "locations": ["src/view-state/view-state.tsx"],
+            "translation": "Doorgaan"
         },
         "wcf50anke2dj": {
             "source": "length",
