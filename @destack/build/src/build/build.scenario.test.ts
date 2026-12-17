@@ -39,6 +39,7 @@ export const greetingInteraction: Interaction<{ readonly greet: string }, { read
     step: schema.object({ greet: schema.string() }),
     observation: schema.object({ text: schema.object({}) }),
     globals: schema.object({}),
+    runtime: "any",
 };
 
 /** Greet the world. */
