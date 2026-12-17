@@ -11,7 +11,21 @@ import {
 } from "../panel/index.ts";
 import { Shell, ShellContent, ShellStart } from "../shell/index.ts";
 import { ShellLayout } from "@destack/view/frame/layout";
-import { Rail, RailContent, RailFooter, RailHeader, RailItem } from "./rail.tsx";
+import { Mark } from "../mark/index.ts";
+import {
+    Rail,
+    RailBadge,
+    RailContent,
+    RailFooter,
+    RailGroup,
+    RailGroupContent,
+    RailGroupTrigger,
+    RailHeader,
+    RailItem,
+    RailList,
+    RailSeparator,
+    RailTile,
+} from "./rail.tsx";
 import { viewInteraction } from "@destack/view/scenario";
 
 /** A space's apps down a rail, its tasks shown. */
@@ -22,7 +36,7 @@ export const railApps = defineScenario({
         <Rail aria-label="Apps">
             <RailHeader>
                 <RailItem aria-label="@example">
-                    <Avatar shape="square">
+                    <Avatar shape="square" size="lg" color="blue">
                         <AvatarFallback>E</AvatarFallback>
                     </Avatar>
                 </RailItem>
@@ -38,6 +52,97 @@ export const railApps = defineScenario({
                     <Icon icon="notebook" />
                 </RailItem>
             </RailContent>
+        </Rail>
+    ),
+});
+
+/** A person's rail across spaces: their own space open, another space, an app and two groups. */
+export const railSpaces = defineScenario({
+    of: Rail,
+    name: "spaces",
+    render: () => (
+        <Rail aria-label="Spaces and apps">
+            <RailContent>
+                {/* Own space under Destack's mark, its apps below it */}
+                <RailTile>
+                    <RailItem aria-label="Your space" count={3}>
+                        <Mark variant="tile" />
+                    </RailItem>
+                </RailTile>
+                <RailList>
+                    <RailItem aria-label="Tasks" active>
+                        <Icon icon="square-check" />
+                    </RailItem>
+                    <RailItem aria-label="Pages" unread={2}>
+                        <Icon icon="notebook" />
+                    </RailItem>
+                </RailList>
+                <RailSeparator />
+
+                {/* Another space, closed to its tile */}
+                <RailTile>
+                    <RailItem aria-label="@example">
+                        <Avatar shape="square" size="lg" color="green">
+                            <AvatarFallback>E</AvatarFallback>
+                        </Avatar>
+                    </RailItem>
+                </RailTile>
+
+                {/* An app pinned apart from its space, wearing the space's badge */}
+                <RailTile>
+                    <RailItem aria-label="Calendar in @example">
+                        <Icon icon="calendar" />
+                    </RailItem>
+                    <RailBadge>
+                        <Avatar shape="square" size="xs" color="green">
+                            <AvatarFallback>E</AvatarFallback>
+                        </Avatar>
+                    </RailBadge>
+                </RailTile>
+
+                {/* A closed group, its apps' marks on its tile */}
+                <RailGroup isOpen={false} color="orange">
+                    <RailGroupTrigger aria-label="Writing" count={1}>
+                        <Icon icon="notebook" />
+                        <Icon icon="mail" />
+                        <Icon icon="message-circle" />
+                    </RailGroupTrigger>
+                    <RailGroupContent>
+                        <RailList>
+                            <RailItem aria-label="Pages">
+                                <Icon icon="notebook" />
+                            </RailItem>
+                        </RailList>
+                    </RailGroupContent>
+                </RailGroup>
+
+                {/* An open group, its apps below its tile */}
+                <RailGroup isOpen color="purple">
+                    <RailGroupTrigger aria-label="Music" />
+                    <RailGroupContent>
+                        <RailList>
+                            <RailItem aria-label="Piano">
+                                <Icon icon="piano" />
+                            </RailItem>
+                            <RailItem aria-label="Chat">
+                                <Icon icon="message-circle" />
+                            </RailItem>
+                        </RailList>
+                    </RailGroupContent>
+                </RailGroup>
+
+                {/* Adding an app */}
+                <RailItem aria-label="Add an app">
+                    <Icon icon="plus" />
+                </RailItem>
+            </RailContent>
+            <RailFooter>
+                <RailItem aria-label="Account">
+                    <Avatar size="sm" color="cyan">
+                        <AvatarFallback>F</AvatarFallback>
+                    </Avatar>
+                </RailItem>
+            </RailFooter>
         </Rail>
     ),
 });
