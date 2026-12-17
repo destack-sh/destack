@@ -68,16 +68,12 @@ const TOPICS = [
     "residency",
     "ownAi",
     "managedAi",
-    "history",
     "caps",
     "early",
     "domains",
     "machines",
     "support",
 ] as const;
-
-/** The features every plan has that the Free card leaves to the comparison, to keep it short. */
-const UNLISTED: ReadonlySet<Feature> = new Set([features.defaultRetention]);
 
 /** The rows of a card: head, price, action, the line leading its list, and the list. */
 const CARD_ROWS = 5;
@@ -195,9 +191,7 @@ function PlanCard(properties: {
     const added = () => {
         const shown = properties.below === undefined ? [] : featuresOf(properties.below);
 
-        return featuresOf(properties.plan).filter(
-            (feature) => !shown.includes(feature) && !UNLISTED.has(feature),
-        );
+        return featuresOf(properties.plan).filter((feature) => !shown.includes(feature));
     };
 
     return (
@@ -362,10 +356,6 @@ function featureOf(plan: Plan, topic: Topic): Feature | undefined {
         return features.ownAi;
     } else if (topic === "managedAi") {
         return features.managedAi;
-    }
-    // keep events for their default spans, or as long as each space chooses
-    else if (topic === "history") {
-        return plan.isCustomRetention ? features.customRetention : features.defaultRetention;
     }
     // read what the plan unlocks
     else if (topic === "domains") {

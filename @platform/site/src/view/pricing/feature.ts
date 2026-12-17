@@ -104,22 +104,6 @@ export const features = {
         detail: "Keep going past the included usage at the unit prices, up to a monthly limit you set, instead of stopping writes.",
         icon: "arrow-up",
     },
-    retention: {
-        name: "retention",
-        detail: "How long logs, traces and activity stay: their default spans, or as long as you like.",
-        icon: "clock",
-    },
-    defaultRetention: {
-        name: "default retention",
-        detail: "Logs, traces and activity stay for their default spans, or shorter if you like.",
-        icon: "clock",
-    },
-    customRetention: {
-        name: "custom retention",
-        detail: "Keep logs, traces and activity as long as you like. They count as storage.",
-        icon: "clock",
-    },
-
     // support
     support: {
         name: "support",

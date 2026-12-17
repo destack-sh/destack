@@ -119,7 +119,6 @@ const catalogPlans = Object.entries(PLANS).map(([key, plan]) => {
         support: plan.productFeatures.support.value,
         isUncapped: !("overage" in plan && plan.overage === "capped"),
         isCustomDomains: "custom-domains" in plan.productFeatures,
-        isCustomRetention: "custom-retention" in plan.productFeatures,
         isEarlyAccess: "early-access" in plan.productFeatures,
         isDedicated: tenancies.includes("dedicated"),
         isContract: false,

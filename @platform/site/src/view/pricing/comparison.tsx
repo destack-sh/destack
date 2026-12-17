@@ -45,10 +45,6 @@ const groups: readonly { name: string; rows: readonly Row[] }[] = [
             },
             { feature: features.uncapped, cell: (plan) => plan.isUncapped },
             {
-                feature: features.retention,
-                cell: (plan) => (plan.isCustomRetention ? "custom" : "default"),
-            },
-            {
                 feature: features.pooled,
                 cell: (plan, _currency, audience) => plan.isContract || audience === "organisation",
             },
