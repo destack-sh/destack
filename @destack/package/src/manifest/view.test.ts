@@ -1,12 +1,12 @@
 import { expect, test, refusal } from "@destack/test";
-import { ViewDescription, ViewPath, ViewScreen } from "./view.ts";
+import { ViewDescription, ViewPath, ViewRoute } from "./view.ts";
 
 /** A view of no type, as an output compiles it. */
 const VIEW: ViewDescription = {
     entrypoint: "home.js",
     stylesheets: [],
     sandbox: {},
-    screens: [],
+    routes: [],
     panels: [],
     opens: [],
     categories: [],
@@ -37,13 +37,13 @@ test("list compiled views", async () => {
     });
 });
 
-test("find the main and home views, and refuse a screen colliding with a view", async () => {
+test("find the main and home views, and refuse a route colliding with a view", async () => {
     // find each category's one view, and refuse two
     const main = { ...VIEW, categories: ["main" as const] };
     const home = { ...VIEW, categories: ["home" as const] };
     const settings = { ...VIEW, entrypoint: "settings.js" };
-    const screen = { path: "/settings/theme", objects: {}, priority: "default" as const };
-    const collision = { ...main, screens: [screen] };
+    const route = { path: "/settings/theme", objects: {}, priority: "default" as const };
+    const collision = { ...main, routes: [route] };
 
     expect({
         main: ViewDescription.main({ main, settings }),
@@ -71,7 +71,7 @@ test("find the main and home views, and refuse a screen colliding with a view", 
         collision: [
             "BAD_REQUEST",
             "VIEW_MAIN_INVALID",
-            "view 'main' is invalid: its screen '/settings/theme' starts with a view's name",
+            "view 'main' is invalid: its route '/settings/theme' starts with a view's name",
         ],
     });
 });
@@ -147,12 +147,12 @@ test("tell the files an origin serves as is", () => {
     ]);
 });
 
-test("match and write screen paths", () => {
+test("match and write route paths", () => {
     // read paths through the root, a literal, a parameter and a rest, missing the others
     const patterns = ["/", "/about", "/blog/:slug", "/docs/*path", "/:task"];
     const paths = ["/", "/about/", "/blog/hello%20world", "/docs/a/b", "/docs", "/ENG-12", "/a/b"];
     const matches = paths.map((path) =>
-        patterns.map((pattern) => ViewScreen.match({ path: pattern }, path)),
+        patterns.map((pattern) => ViewRoute.match({ path: pattern }, path)),
     );
 
     expect(matches).toEqual([
@@ -165,16 +165,16 @@ test("match and write screen paths", () => {
         [null, null, null, null, null],
     ]);
 
-    // show a path a screen matches, and the root where every view opens
+    // show a path a route matches, and the root where every view opens
     const blog = {
-        screens: ["/", "/blog/:slug"].map((path) => ({
+        routes: ["/", "/blog/:slug"].map((path) => ({
             path,
             objects: {},
             priority: "default" as const,
         })),
     };
-    const tasks = { screens: [{ path: "/tasks", objects: {}, priority: "default" as const }] };
-    const bare = { screens: [] };
+    const tasks = { routes: [{ path: "/tasks", objects: {}, priority: "default" as const }] };
+    const bare = { routes: [] };
     expect([
         ViewDescription.shows(blog, "/blog/hello"),
         ViewDescription.shows(blog, "/contact/"),
@@ -185,11 +185,11 @@ test("match and write screen paths", () => {
 
     // write each pattern's path back, encoding parameters and keeping a rest's slashes
     expect([
-        ViewScreen.write({ path: "/" }, {}),
-        ViewScreen.write({ path: "/blog/:slug" }, { slug: "hello world" }),
-        ViewScreen.write({ path: "/docs/*path" }, { path: "a/b" }),
-        ViewScreen.write({ path: "/docs/*path" }, { path: "" }),
-        ViewScreen.names({ path: "/blog/:slug/*rest" }),
+        ViewRoute.write({ path: "/" }, {}),
+        ViewRoute.write({ path: "/blog/:slug" }, { slug: "hello world" }),
+        ViewRoute.write({ path: "/docs/*path" }, { path: "a/b" }),
+        ViewRoute.write({ path: "/docs/*path" }, { path: "" }),
+        ViewRoute.names({ path: "/blog/:slug/*rest" }),
     ]).toEqual(["/", "/blog/hello%20world", "/docs/a/b", "/docs", ["slug", "rest"]]);
 });
 

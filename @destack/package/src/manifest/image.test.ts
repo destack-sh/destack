@@ -160,7 +160,7 @@ function browserOutputs(
                       entrypoint: browserPath(view),
                       stylesheets: [],
                       sandbox: {},
-                      screens: [],
+                      routes: [],
                       panels: [],
                       opens: [],
                       categories: [],

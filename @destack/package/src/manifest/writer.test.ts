@@ -153,7 +153,7 @@ test("refuse a view whose file the build lacks", async () => {
         entrypoint: "browser/home.js",
         stylesheets: [],
         sandbox: {},
-        screens: [],
+        routes: [],
         panels: [],
         opens: [],
         categories: [],

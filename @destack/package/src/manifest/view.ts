@@ -17,49 +17,49 @@ const PANEL_REGIONS = ["start", "end"] as const;
 /** Who a view serves: a signed-in person, or anyone, signed in or not. */
 const VIEW_AUDIENCES = ["person", "anyone"] as const;
 
-/** The screen priorities, the strongest first. */
-const SCREEN_PRIORITIES = ["default", "option"] as const;
+/** The route priorities, the strongest first. */
+const ROUTE_PRIORITIES = ["default", "option"] as const;
 
-/** How strongly a view shows an object type: as its default screen, or as one offered beside it. */
-export const ViewScreenPriority = Object.assign(schema.enum(SCREEN_PRIORITIES), {
+/** How strongly a view shows an object type: as its default route, or as one offered beside it. */
+export const ViewRoutePriority = Object.assign(schema.enum(ROUTE_PRIORITIES), {
     /** Compare two priorities, ordering the stronger first. */
-    compare(left: ViewScreenPriority, right: ViewScreenPriority): number {
-        return SCREEN_PRIORITIES.indexOf(left) - SCREEN_PRIORITIES.indexOf(right);
+    compare(left: ViewRoutePriority, right: ViewRoutePriority): number {
+        return ROUTE_PRIORITIES.indexOf(left) - ROUTE_PRIORITIES.indexOf(right);
     },
 });
 /** How strongly a view shows an object type. */
-export type ViewScreenPriority = schema.Infer<typeof ViewScreenPriority>;
+export type ViewRoutePriority = schema.Infer<typeof ViewRoutePriority>;
 
-/** The pattern of a screen's path: literal and `:name` segments, then maybe a last `*name` rest. */
-const SCREEN_PATH_PATTERN =
+/** The pattern of a route's path: literal and `:name` segments, then maybe a last `*name` rest. */
+const ROUTE_PATH_PATTERN =
     /^\/(?:(?:[a-z0-9][a-z0-9._~-]*|:[a-z][a-zA-Z0-9]*)(?:\/(?:[a-z0-9][a-z0-9._~-]*|:[a-z][a-zA-Z0-9]*))*(?:\/\*[a-z][a-zA-Z0-9]*)?|\*[a-z][a-zA-Z0-9]*)?$/u;
 
-/** An object type a screen's parameter takes. */
-export const ViewScreenObject = schema.object({
+/** An object type a route's parameter takes. */
+export const ViewRouteObject = schema.object({
     /** The package declaring the object type. */
     packageId: PackageId,
     /** The object type. */
     type: schema.string().min(1),
 });
-/** An object type a screen's parameter takes. */
-export type ViewScreenObject = schema.Infer<typeof ViewScreenObject>;
+/** An object type a route's parameter takes. */
+export type ViewRouteObject = schema.Infer<typeof ViewRouteObject>;
 
-/** A view's screen: a path pattern below the view, its object parameters, and their priority. */
-const viewScreen = schema.object({
+/** A view's route: a path pattern below the view, its object parameters, and their priority. */
+const viewRoute = schema.object({
     /** The path pattern, such as `/`, `/blog/:slug`, `/docs/*path` or `/:task`. */
-    path: schema.string().regex(SCREEN_PATH_PATTERN),
+    path: schema.string().regex(ROUTE_PATH_PATTERN),
     /** The object types of the parameters that take objects, by parameter. */
-    objects: schema.record(schema.string(), ViewScreenObject),
+    objects: schema.record(schema.string(), ViewRouteObject),
     /** How strongly the view shows the objects. */
-    priority: ViewScreenPriority,
+    priority: ViewRoutePriority,
 });
 
-/** A view's screen, as its declaration describes it. */
-export const ViewScreen = Object.assign(viewScreen, {
+/** A view's route, as its declaration describes it. */
+export const ViewRoute = Object.assign(viewRoute, {
     /** Read the parameters' texts of a path below the view, null when the pattern misses it. */
-    match(screen: { readonly path: string }, path: string): Record<string, string> | null {
+    match(route: { readonly path: string }, path: string): Record<string, string> | null {
         // split both into segments, the root into none
-        const patterns = segments(screen.path);
+        const patterns = segments(route.path);
         const parts = segments(path);
         const parameters: Record<string, string> = {};
 
@@ -85,23 +85,23 @@ export const ViewScreen = Object.assign(viewScreen, {
     },
 
     /** List the names of the pattern's parameters. */
-    names(screen: { readonly path: string }): string[] {
-        return segments(screen.path)
+    names(route: { readonly path: string }): string[] {
+        return segments(route.path)
             .filter((pattern) => pattern.startsWith(":") || pattern.startsWith("*"))
             .map((pattern) => pattern.slice(1));
     },
 
     /** Write the path below the view that the pattern reads as the parameters' texts. */
-    write(screen: { readonly path: string }, parameters: Readonly<Record<string, string>>): string {
-        const parts = segments(screen.path).map((pattern) => {
+    write(route: { readonly path: string }, parameters: Readonly<Record<string, string>>): string {
+        const parts = segments(route.path).map((pattern) => {
             // fill a rest's segments and a parameter encoded, and keep a literal
             const name = pattern.slice(1);
             if (pattern.startsWith("*")) {
-                const text = present(parameters[name], `the '${pattern}' of '${screen.path}'`);
+                const text = present(parameters[name], `the '${pattern}' of '${route.path}'`);
 
                 return text.split("/").map(encodeURIComponent).join("/");
             } else if (pattern.startsWith(":")) {
-                const text = present(parameters[name], `the '${pattern}' of '${screen.path}'`);
+                const text = present(parameters[name], `the '${pattern}' of '${route.path}'`);
 
                 return encodeURIComponent(text);
             } else {
@@ -112,8 +112,8 @@ export const ViewScreen = Object.assign(viewScreen, {
         return `/${parts.filter((part) => part !== "").join("/")}`;
     },
 });
-/** A view's screen, as its declaration describes it. */
-export type ViewScreen = schema.Infer<typeof ViewScreen>;
+/** A view's route, as its declaration describes it. */
+export type ViewRoute = schema.Infer<typeof ViewRoute>;
 
 /** Who a view serves: a signed-in person, whom its origin signs in first, or anyone. */
 export const ViewAudience = schema.enum(VIEW_AUDIENCES);
@@ -205,12 +205,12 @@ const viewDescription = schema
         stylesheets: schema.array(PackagePath),
         /** The browser features the view may use beyond the bare sandbox. */
         sandbox: Sandbox,
-        /** The view's screens, so opening an object picks its view and screen. */
-        screens: schema.array(ViewScreen),
+        /** The view's routes, so opening an object picks its view and route. */
+        routes: schema.array(ViewRoute),
         /** The view's panels, which a shell draws beside its tabs. */
         panels: schema.array(ViewPanel),
         /** The object types the view opens, which its package's device stores. */
-        opens: schema.array(ViewScreenObject),
+        opens: schema.array(ViewRouteObject),
         /** The roles clients open the view in. */
         categories: schema.array(ViewCategory),
         /** Who the view serves. */
@@ -224,10 +224,10 @@ const viewDescription = schema
 
 /** A view a browser output compiles, as manifests describe it. */
 export const ViewDescription = Object.assign(viewDescription, {
-    /** A view as its declaration describes it: name, screens, packages and render mode. */
+    /** A view as its declaration describes it: name, routes, packages and render mode. */
     declaration: viewDescription
         .pick({
-            screens: true,
+            routes: true,
             panels: true,
             opens: true,
             categories: true,
@@ -262,11 +262,9 @@ export const ViewDescription = Object.assign(viewDescription, {
         return views;
     },
 
-    /** Report whether a view shows a path below it: its root, or one a screen matches. */
-    shows(view: { readonly screens: readonly { readonly path: string }[] }, path: string): boolean {
-        return (
-            path === "/" || view.screens.some((screen) => ViewScreen.match(screen, path) !== null)
-        );
+    /** Report whether a view shows a path below it: its root, or one a route matches. */
+    shows(view: { readonly routes: readonly { readonly path: string }[] }, path: string): boolean {
+        return path === "/" || view.routes.some((route) => ViewRoute.match(route, path) !== null);
     },
 
     /** Find the main view, refusing two. */
@@ -279,7 +277,7 @@ export const ViewDescription = Object.assign(viewDescription, {
         return only(views, "home");
     },
 
-    /** Write the path a view's screens sit below. */
+    /** Write the path a view's routes sit below. */
     root(name: string, view: { readonly categories: readonly ViewCategory[] }): string {
         return view.categories.includes("main") ? "" : `/${name}`;
     },
@@ -299,19 +297,19 @@ export const ViewDescription = Object.assign(viewDescription, {
         return { view: segment, path: pathname.slice(segment.length + 1) || "/" };
     },
 
-    /** Refuse a main view whose screens collide with views. */
+    /** Refuse a main view whose routes collide with views. */
     validate(
-        views: Readonly<Record<string, Pick<ViewDescription, "categories" | "screens">>>,
+        views: Readonly<Record<string, Pick<ViewDescription, "categories" | "routes">>>,
     ): void {
-        // take the main view's screens
+        // take the main view's routes
         const main = ViewDescription.main(views);
-        const screens = main === undefined ? undefined : views[main]?.screens;
-        if (main === undefined || screens === undefined) {
+        const routes = main === undefined ? undefined : views[main]?.routes;
+        if (main === undefined || routes === undefined) {
             return;
         }
 
-        // refuse a main screen starting with a view's name
-        const collision = screens.find(({ path }) => {
+        // refuse a main route starting with a view's name
+        const collision = routes.find(({ path }) => {
             const [, segment = ""] = path.split("/");
 
             return Object.hasOwn(views, segment);
@@ -319,7 +317,7 @@ export const ViewDescription = Object.assign(viewDescription, {
         if (collision !== undefined) {
             throw PackageError.of(
                 "VIEW_MAIN_INVALID",
-                `view '${main}' is invalid: its screen '${collision.path}' starts with a view's name`,
+                `view '${main}' is invalid: its route '${collision.path}' starts with a view's name`,
             );
         }
     },
@@ -399,7 +397,7 @@ export const ViewDescription = Object.assign(viewDescription, {
     },
 
     /** List view names by rank: views of no type first, then by strength and name. */
-    rank(views: Readonly<Record<string, Pick<ViewDescription, "screens">>>): string[] {
+    rank(views: Readonly<Record<string, Pick<ViewDescription, "routes">>>): string[] {
         return Object.entries(views)
             .map(([name, view]) => ({ name, strength: strength(view) }))
             .toSorted(
@@ -413,13 +411,13 @@ export const ViewDescription = Object.assign(viewDescription, {
 /** A view a browser output compiles, as manifests describe it. */
 export type ViewDescription = schema.Infer<typeof viewDescription>;
 
-/** Rank a view by its strongest screen of objects, first when it has none. */
-function strength(view: Pick<ViewDescription, "screens">): number {
-    const screens = view.screens.filter((screen) => Object.keys(screen.objects).length > 0);
+/** Rank a view by its strongest route of objects, first when it has none. */
+function strength(view: Pick<ViewDescription, "routes">): number {
+    const routes = view.routes.filter((route) => Object.keys(route.objects).length > 0);
 
-    return screens.length === 0
+    return routes.length === 0
         ? -1
-        : Math.min(...screens.map((screen) => SCREEN_PRIORITIES.indexOf(screen.priority)));
+        : Math.min(...routes.map((route) => ROUTE_PRIORITIES.indexOf(route.priority)));
 }
 
 /** Split a path below a view into its segments, the root into none, a trailing slash ignored. */
