@@ -27,8 +27,15 @@ import {
 } from "../object/index.ts";
 import { Git } from "./git.ts";
 import { type CompilerPool, type DevelopmentServer, Workspace } from "@destack/build";
-import { ObjectController, Report, type RowShape, Shape, SYNCED } from "@destack/object";
-import { type ObjectStore, STARTING_RETRY_MILLISECONDS } from "@destack/object/server";
+import {
+    ObjectController,
+    Report,
+    type RowShape,
+    Shape,
+    STARTING_RETRY_MILLISECONDS,
+    SYNCED,
+} from "@destack/object";
+import { type ObjectStore } from "@destack/object/server";
 import { Failure } from "@destack/error";
 import { Template } from "@destack/build/template";
 import type { Toolchain } from "@destack/package/toolchain";
