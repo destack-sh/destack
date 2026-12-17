@@ -128,10 +128,12 @@ test("report an object by the identifier people use", () => {
 
     expect([
         frame.event("Created", "ticket", ticket, numberedRow, undefined),
+        frame.transition("Started", "ticket", ticket, numberedRow, undefined),
         frame.event("Created", "card", card, { id: "card-1", headline: "Launch" }, undefined),
         frame.event("Deleted", "card", card, { headline: "Launch" }, "card-1"),
     ]).toEqual([
         "   Created  ticket 'Ship' TICKET-2",
+        "     Moved  ticket 'Ship' to Started TICKET-2",
         "   Created  card 'Launch' card-1",
         "   Deleted  card 'Launch' card-1",
     ]);

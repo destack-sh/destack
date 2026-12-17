@@ -389,11 +389,44 @@ export class Frame {
         row: JsonObject,
         addressed: string | undefined,
     ): string {
-        // read the identifier people use, else the one the call addressed
-        const id = row["id"] === undefined ? addressed : ObjectAppearance.identifier(type, row);
+        return this.#line(word, this.#subject(noun, type, row), type, row, addressed);
+    }
+
+    /** Draw that a transition moved an object to a state, after the object's title. */
+    transition(
+        to: string,
+        noun: string,
+        type: ObjectType,
+        row: JsonObject,
+        addressed: string | undefined,
+    ): string {
+        return this.#line(
+            "Moved",
+            `${this.#subject(noun, type, row)} to ${to}`,
+            type,
+            row,
+            addressed,
+        );
+    }
+
+    /** Name an object by its noun and its title, where it has one. */
+    #subject(noun: string, type: ObjectType, row: JsonObject): string {
         const title = type.presentation.title;
         const named = title === undefined ? undefined : row[title];
-        const subject = typeof named === "string" ? `${noun} '${named}'` : noun;
+
+        return typeof named === "string" ? `${noun} '${named}'` : noun;
+    }
+
+    /** Draw a done event about an object, its identifier people use after it. */
+    #line(
+        word: string,
+        subject: string,
+        type: ObjectType,
+        row: JsonObject,
+        addressed: string | undefined,
+    ): string {
+        // read the identifier people use, else the one the call addressed
+        const id = row["id"] === undefined ? addressed : ObjectAppearance.identifier(type, row);
 
         return this.terminal.event(word, "done", subject, id);
     }
