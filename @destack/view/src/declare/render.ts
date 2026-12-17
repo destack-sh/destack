@@ -4,11 +4,24 @@ import { ViewError } from "../error/error.ts";
 import { Failure } from "@destack/error";
 
 /** The message a framed page sends its shell when it shows no app. */
-export const FrameFailure = schema.object({
+const frameFailure = schema.object({
     /** The method that tells of the failure. */
     destack: schema.literal("frame.fail"),
     /** Why the page shows no app. */
     failure: Failure,
+});
+
+/** The message a framed page sends its shell when it shows no app, and the page that sends it. */
+export const FrameFailure = Object.assign(frameFailure, {
+    /** Write the page that tells the host framing it why it shows no app. */
+    page(failure: Failure, host: URL): string {
+        // post the failure to the host's origin, escaped for its script element
+        const message: FrameFailure = { destack: "frame.fail", failure };
+        const posted = JSON.stringify(message).replaceAll("<", "\\u003c");
+        const origin = JSON.stringify(host.origin).replaceAll("<", "\\u003c");
+
+        return `<!doctype html><script>parent.postMessage(${posted}, ${origin});</script>`;
+    },
 });
 /** The message a framed page sends its shell once it shows no app. */
 export type FrameFailure = schema.Infer<typeof FrameFailure>;
