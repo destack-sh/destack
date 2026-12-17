@@ -648,7 +648,7 @@ test("show packages by visibility", async () => {
         [["answer", "greeting"], "done", both],
         [
             ["answer"],
-            ["NOT_FOUND", "NOT_FOUND", `package '${greeting.packageId}' not found`],
+            ["NOT_FOUND", "OBJECT_NOT_FOUND", `package '${greeting.packageId}' not found`],
             ["answer@2026.9.0"],
         ],
     ]);
@@ -675,7 +675,7 @@ test("show packages by visibility", async () => {
         answer.image,
         ["NOT_FOUND", "RELEASE_NOT_FOUND", `release 'next' of '${answer.packageId}' not found`],
         "greeting",
-        ["NOT_FOUND", "NOT_FOUND", `package '${greeting.packageId}' not found`],
+        ["NOT_FOUND", "OBJECT_NOT_FOUND", `package '${greeting.packageId}' not found`],
     ]);
 });
 
