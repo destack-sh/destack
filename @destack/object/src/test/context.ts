@@ -26,6 +26,8 @@ export interface SubjectContextOptions
     readonly grants?: readonly Grant[];
     /** The signal ending the request. */
     readonly signal?: AbortSignal;
+    /** The server's drain, none by default. */
+    readonly draining?: AbortSignal;
     /** The world calls run in. */
     readonly environment: Pick<Environment, "clock" | "crypto" | "random">;
     /** The writes the request has seen, none by default. */
@@ -41,6 +43,7 @@ export function subjectContext(
     // sign the subject in for a minute with its actors, groups, grants, assurance and client
     const {
         signal,
+        draining,
         environment,
         assurance,
         attributes,
@@ -82,5 +85,6 @@ export function subjectContext(
         resources: new ResourceContext(),
         environment,
         lapse: RequestContext.lapse(credential, clock, request.signal),
+        ...(draining === undefined ? {} : { draining }),
     });
 }

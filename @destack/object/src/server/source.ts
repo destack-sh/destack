@@ -227,7 +227,10 @@ export class ObjectSource {
 
     /** Stream a publication's replica to the caller its audience allows. */
     async *relayed(request: sync.Subscription, context: RequestContext): AsyncGenerator<sync.Page> {
-        // read the subscription by its publication, refusing invalid parameters, and allow the caller by its audience
+        // refuse follows during a drain
+        context.closing.throwIfAborted();
+
+        // read the subscription and allow its caller
         const publication = this.publication(request);
         const subscription = publication.read(request);
         this.store.requireProtocolSubscription(context, request);

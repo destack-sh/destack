@@ -1,4 +1,5 @@
 import { TaskGroup } from "@destack/environment";
+import { Health } from "./health.ts";
 import { worldTelemetry } from "../test/world.ts";
 import {
     testSimulation,
@@ -426,6 +427,60 @@ test("refuse lapsed follows", async () => {
         "UNAUTHORIZED",
         "CREDENTIAL_UNAUTHENTICATED",
         "authentication required: the caller's credential lapsed",
+    ]);
+});
+
+test("refuse follows during a drain", async () => {
+    // serve a space's mentions
+    const simulation = testSimulation({ start: Date.UTC(2026, 9, 1) });
+    const world = simulation.environment("test");
+    const storage = await TestDatabase.create(
+        tablesOf({
+            packages: [objectPackage, { objects: { mention }, tables: [] }],
+            follows: [],
+            tables: [...replicaTables],
+        }).tables,
+        { environment: world, isMigrated: true },
+    );
+    onTestFinished(() => storage.close());
+    const { database } = storage;
+    await openSpace(database, world, spaceId);
+    const store = new ObjectStore({
+        chain: async () => undefined,
+        environment: world,
+        principal: spacePrincipal(spaceId),
+        servers: serversOf([mention]),
+        callKey: testCallKey,
+        events: await testEvents(database, world),
+        origin: { package: mention.package },
+    });
+
+    // drain the server, then follow as alice
+    const alice = principal.user.reference("universe", users.alice);
+    const health = new Health("space", world.telemetry);
+    health.set("draining", "it drains its spaces");
+    const draining = new AbortController();
+    draining.abort(health.refusal());
+    const context = subjectContext(alice, spaceId, {
+        draining: draining.signal,
+        environment: world,
+    });
+    const pages = store.source.relayed(
+        {
+            ...store.source.queriesPublication.subscription({
+                name: "objects",
+                scope: spaceId,
+                target: spaceId,
+                parameters: { queries: { mentions: mention.query() } },
+            }),
+            revision: FOLLOWER_REVISION,
+        },
+        context,
+    );
+    expect(await refusal(pages.next())).toEqual([
+        "SERVICE_UNAVAILABLE",
+        "SERVER_UNAVAILABLE",
+        "server 'space' is unavailable: draining: it drains its spaces",
     ]);
 });
 
