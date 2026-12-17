@@ -184,7 +184,7 @@ test("refuse an unrecorded build's graph", async () => {
 
     // refuse the open of an unknown build
     expect(await graphs.open(UNKNOWN_BUILD).catch((error: unknown) => error)).toEqual(
-        new TypeError(`build ${UNKNOWN_BUILD} is missing`),
+        new TypeError(`'build ${UNKNOWN_BUILD}' is missing`),
     );
 });
 

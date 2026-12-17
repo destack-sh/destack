@@ -34,7 +34,7 @@ const ARM: DistributionManifest = {
 
 test("refuse releases without images", () => {
     expect(() => DistributionManifest.releases(ARM, "workerd")).toThrow(
-        new TypeError("the workerd image of @destack/vault is missing"),
+        new TypeError("'the workerd image of @destack/vault' is missing"),
     );
 });
 

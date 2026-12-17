@@ -463,7 +463,7 @@ test("give an action its targets", () => {
     expect(() => open.on([target, target])).toThrow(
         new TypeError("'note.open' takes one target: got 2"),
     );
-    expect(() => pin.on([target])).toThrow(new TypeError("the target of pin is missing"));
+    expect(() => pin.on([target])).toThrow(new TypeError("'the target of pin' is missing"));
 });
 
 test("query and call targets", async () => {
