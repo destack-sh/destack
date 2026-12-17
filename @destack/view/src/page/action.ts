@@ -2209,28 +2209,56 @@ export class ActionRegistry {
 
     /** Read the title of a call's one target before it changes, null for several or none. */
     async #title(call: ActionCall, values: JsonObject): Promise<string | Message | null> {
-        // take the one target, and the client of its space
-        const given = call.target === undefined ? undefined : values[call.target];
+        // take the one target, else the one value referring to an object of the call's type
+        const { object } = call;
+        const own = ObjectTypeReference.key(object.typeReference);
+        const isOwn = (value: JsonValue | undefined) => {
+            const reference = ObjectReference.safeParse(value).data;
+
+            return reference !== undefined && ObjectTypeReference.key(reference) === own;
+        };
+        const given =
+            call.target === undefined ? Object.values(values).filter(isOwn) : values[call.target];
         const references = schema.array(ObjectReference).safeParse([given].flat()).data ?? [];
         const [reference] = references;
-        const client =
-            reference === undefined
-                ? undefined
-                : this.#clientOf(call.object.typeReference, reference.scope);
-        if (reference === undefined || references.length > 1 || client === undefined) {
+        if (reference === undefined || references.length > 1) {
             return null;
         }
 
-        // read its title field, a text or a message
-        const [row] = await client.$collection(call.object).getMany([reference]);
-        const { title } = call.object.presentation;
-        const stored = row === undefined || title === undefined ? undefined : row[title];
-        const message = Message.safeParse(stored);
+        // read its title field
+        const found = await this.#object(reference);
+        const { title } = object.presentation;
+
+        return found === undefined || title === undefined
+            ? null
+            : await this.#titled(found.type, title, found.row[title]);
+    }
+
+    /** Read a title field's value as a title, through the object a reference field titles by. */
+    async #titled(
+        type: ObjectType,
+        field: string,
+        value: JsonValue | undefined,
+    ): Promise<string | Message | null> {
+        // read the titling object's own title
+        if (type.titledBy === field) {
+            const titling = ObjectReference.safeParse(value).success
+                ? await this.#object(value)
+                : undefined;
+            const by = titling?.type.presentation.title;
+
+            return titling === undefined || by === undefined
+                ? null
+                : await this.#titled(titling.type, by, titling.row[by]);
+        }
+
+        // read a text or a message
+        const message = Message.safeParse(value);
         if (message.success) {
             return message.data;
         }
 
-        return typeof stored === "string" && stored !== "" ? stored : null;
+        return typeof value === "string" && value !== "" ? value : null;
     }
 
     /** Find the client with the type an action calls: the page's space's, else another's. */
