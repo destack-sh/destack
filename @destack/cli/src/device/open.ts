@@ -17,7 +17,7 @@ export const openCommand: CommandBody = {
     options: {
         view: {
             type: "string",
-            description: "The view to open it in, the one with its strongest screen by default",
+            description: "The view to open it in, the one with its strongest route by default",
             argument: "name",
         },
         browser: { type: "boolean", description: "Open in the browser" },
