@@ -339,6 +339,8 @@ export class ActionRegistry {
     /**
      * Run an action where a person is, asking for what neither places nor the given values supply.
      *
+     * A caller that gives values has decided, so it is asked only for required values it lacks.
+     *
      * Return the result of each call, none for a handled action, absent once the person cancels.
      */
     run<Inputs extends ActionInputs>(
