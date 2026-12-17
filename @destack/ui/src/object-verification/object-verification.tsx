@@ -117,7 +117,7 @@ export function ObjectVerification(properties: ObjectVerificationProperties): JS
                                 </DropdownMenuItem>
                             )}
                         </For>
-                        <DropdownMenuItem onSelect={() => run("verify", { until: null })}>
+                        <DropdownMenuItem onSelect={() => run("verify", {})}>
                             {locale().render(t.context("action")`Verify for good`)}
                         </DropdownMenuItem>
                         <DropdownMenuSeparator />
