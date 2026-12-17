@@ -40,7 +40,6 @@ import {
 import * as native from "@destack/account/native";
 import { connectBunSqlite, openBunSqlite } from "@destack/db/bun";
 import type { SqliteDatabase } from "@destack/db/sqlite";
-import type { DatabaseConnection } from "@destack/db/database";
 import type { EventStore } from "@destack/event/store";
 import type { Keychain } from "@destack/identity";
 import {
@@ -779,26 +778,7 @@ export class ComputerDevice<
         stack: AsyncDisposableStack,
         consent: SessionConsent = {},
     ): Promise<DeviceClient<Objects>> {
-        // store the objects in memory in the device's scope, closed after the client
-        const database = await connectBunSqlite(":memory:", DeviceReplica.tables(objects), {
-            environment: this.environment,
-        });
-        stack.defer(() => database.close());
-        await DeviceReplica.migrate(database, this.id, objects);
-
-        return this.replicate(session, location, objects, database, stack, consent);
-    }
-
-    /** Replicate a scope's objects as a person into a database until the stack closes. */
-    async replicate<const Objects extends Readonly<Record<string, ObjectType>>>(
-        session: Session<UserIdentity>,
-        location: DeviceLocation,
-        objects: Objects,
-        database: DatabaseConnection,
-        stack: AsyncDisposableStack,
-        consent: SessionConsent = {},
-    ): Promise<DeviceClient<Objects>> {
-        // connect to the package serving the objects, a whole space's at its stack
+        // connect to the package serving the objects
         const [first] = Object.values(objects);
         if (first === undefined) {
             throw MachineError.of("OBJECTS_REQUIRED", "object to open is required");
@@ -811,16 +791,29 @@ export class ComputerDevice<
                 : location.scope;
         const remote = session.connection(serving, scope, async () => this.host(location), consent);
 
-        // follow them as the person until the stack closes, the connection with it
+        // follow them as the person
+        return this.replica(objects, remote, session.credential.subject, stack);
+    }
+
+    /** Replicate a connection's objects as a caller until the stack closes. */
+    async replica<const Objects extends Readonly<Record<string, ObjectType>>>(
+        objects: Objects,
+        remote: ObjectConnection,
+        caller: Subject,
+        stack: AsyncDisposableStack,
+    ): Promise<DeviceClient<Objects>> {
+        // store the objects in memory
+        const database = await connectBunSqlite(":memory:", DeviceReplica.tables(objects), {
+            environment: this.environment,
+        });
+        stack.defer(() => database.close());
+        await DeviceReplica.migrate(database, this.id, objects);
+
+        // follow the connection's scope
+        const scope = present(remote.scope, "the scope of the replicated connection");
+
         return DeviceReplica.start(
-            {
-                environment: this.environment,
-                database,
-                objects,
-                scope,
-                caller: session.credential.subject,
-                remote,
-            },
+            { environment: this.environment, database, objects, scope, caller, remote },
             stack,
         );
     }
