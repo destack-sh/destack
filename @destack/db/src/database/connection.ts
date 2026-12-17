@@ -447,6 +447,7 @@ export class DatabaseConnection<
 
                 // create the session log's TEMP tables
                 if (this.state.log === "session" && this.dialect === "sqlite") {
+                    const isStarted = this.state.sessionLog !== undefined;
                     const sessionLog = new SessionLog(
                         sessionLogs(tables, options),
                         this.state.namespace,
@@ -454,6 +455,11 @@ export class DatabaseConnection<
                     await this.driver.session.exec(sessionLog.tables.join(";\n"));
                     this.state.sessionLog = sessionLog;
                     this.state.logging = "logged";
+
+                    // start a new epoch for a new session, whose positions restart
+                    if (!isStarted) {
+                        await this.log.renew();
+                    }
                 }
                 span.setAttributes({
                     "destack.migration.stamp": migrated.stamp,

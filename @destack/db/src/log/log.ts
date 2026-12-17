@@ -466,7 +466,7 @@ export class Log {
         return epoch;
     }
 
-    /** Start a new epoch after a restore. */
+    /** Start a new epoch, as after a restore or for a new session log. */
     async renew(): Promise<string> {
         // write a new epoch
         const epoch = Uuid.v7(this.database.state.environment);

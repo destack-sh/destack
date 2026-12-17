@@ -306,96 +306,97 @@ onSqlite("create a session log's triggers at a table's first committed write", a
     }).toEqual({ opened: 0, afterRollback: 0, afterSavepoint: 0, kept: 3, sequence: 3 });
 });
 
-onSqlite(
-    "keep session change logs in memory with fewer WAL bytes and preserve identity across reopen",
-    async () => {
-        // compare durable vs session log writes across 20 transactions on file-backed WASM SQLite
-        const world = testSimulation().environment("test");
-        const measure = async (filename: string, log: "durable" | "session") => {
-            const client = await WasmClient.file(filename, world);
-            const database = connectWasmSqlite(client, changeTables, {
-                name: filename,
-                log,
-                environment: world,
-            });
-            await database.migrate(changeTables, { scope: TEST_SCOPE });
-
-            // run 20 writes inside a span so storage bytes capture the WAL flush on close
-            const entered = SpanPath.enter(world.telemetry.context.active(), log);
-            let identity = "";
-            await world.telemetry.context.with(entered, async () => {
-                try {
-                    for (let i = 0; i < 20; i += 1) {
-                        await database.transaction((transaction) =>
-                            transaction
-                                .insert(note)
-                                .values({
-                                    id: `note-${i}`,
-                                    title: `Note ${i}`,
-                                    scope: "inbox",
-                                    subtitle: null,
-                                    views: BigInt(i),
-                                    labels: ["tag"],
-                                    editedAt: 1790244000123 + i,
-                                    attachment: new Uint8Array([i]),
-                                })
-                                .execute(),
-                        );
-                    }
-                    const position = await database.log.position();
-                    expect(position.sequence).toBe(60);
-                    identity = position.log;
-                } finally {
-                    await database.close();
-                }
-            });
-
-            return {
-                identity,
-                bytes: Number(SpanPath.totals(entered)["destack.storage.write.bytes"] ?? 0),
-            };
-        };
-
-        const durable = await measure("session-compare-durable.db", "durable");
-        const session = await measure("session-compare-session.db", "session");
-
-        // expect session logging to write significantly fewer bytes than durable logging
-        expect(session.bytes).toBeLessThan(durable.bytes);
-
-        // reopen the session database file: expect the same log identity and live TEMP triggers
-        const reopened = connectWasmSqlite(
-            await WasmClient.file("session-compare-session.db", world),
-            changeTables,
-            {
-                name: "session-reopened",
-                log: "session",
-                environment: world,
-            },
-        );
-        onTestFinished(() => reopened.close());
-        await reopened.migrate(changeTables, { scope: TEST_SCOPE });
-        await reopened.transaction((transaction) =>
-            transaction
-                .insert(note)
-                .values({
-                    id: "note-reopened",
-                    title: "Reopened",
-                    scope: "inbox",
-                    subtitle: null,
-                    views: 21n,
-                    labels: [],
-                    editedAt: 1790244000999,
-                    attachment: new Uint8Array(),
-                })
-                .execute(),
-        );
-        const position = await reopened.log.position();
-        expect({ identity: position.log, sequence: position.sequence }).toEqual({
-            identity: session.identity,
-            sequence: 3,
+onSqlite("keep session change logs in memory, renewing the epoch on reopen", async () => {
+    // compare durable vs session log writes across 20 transactions on file-backed WASM SQLite
+    const world = testSimulation().environment("test");
+    const measure = async (filename: string, log: "durable" | "session") => {
+        const client = await WasmClient.file(filename, world);
+        const database = connectWasmSqlite(client, changeTables, {
+            name: filename,
+            log,
+            environment: world,
         });
-    },
-);
+        await database.migrate(changeTables, { scope: TEST_SCOPE });
+
+        // run 20 writes inside a span so storage bytes capture the WAL flush on close
+        const entered = SpanPath.enter(world.telemetry.context.active(), log);
+        let identity = "";
+        let epoch = "";
+        await world.telemetry.context.with(entered, async () => {
+            try {
+                for (let i = 0; i < 20; i += 1) {
+                    await database.transaction((transaction) =>
+                        transaction
+                            .insert(note)
+                            .values({
+                                id: `note-${i}`,
+                                title: `Note ${i}`,
+                                scope: "inbox",
+                                subtitle: null,
+                                views: BigInt(i),
+                                labels: ["tag"],
+                                editedAt: 1790244000123 + i,
+                                attachment: new Uint8Array([i]),
+                            })
+                            .execute(),
+                    );
+                }
+                const position = await database.log.position();
+                expect(position.sequence).toBe(60);
+                identity = position.log;
+                epoch = position.epoch;
+            } finally {
+                await database.close();
+            }
+        });
+
+        return {
+            identity,
+            epoch,
+            bytes: Number(SpanPath.totals(entered)["destack.storage.write.bytes"] ?? 0),
+        };
+    };
+
+    const durable = await measure("session-compare-durable.db", "durable");
+    const session = await measure("session-compare-session.db", "session");
+
+    // expect session logging to write significantly fewer bytes than durable logging
+    expect(session.bytes).toBeLessThan(durable.bytes);
+
+    // reopen the session database file: expect the same log at a new epoch, as its positions restart
+    const reopened = connectWasmSqlite(
+        await WasmClient.file("session-compare-session.db", world),
+        changeTables,
+        {
+            name: "session-reopened",
+            log: "session",
+            environment: world,
+        },
+    );
+    onTestFinished(() => reopened.close());
+    await reopened.migrate(changeTables, { scope: TEST_SCOPE });
+    await reopened.transaction((transaction) =>
+        transaction
+            .insert(note)
+            .values({
+                id: "note-reopened",
+                title: "Reopened",
+                scope: "inbox",
+                subtitle: null,
+                views: 21n,
+                labels: [],
+                editedAt: 1790244000999,
+                attachment: new Uint8Array(),
+            })
+            .execute(),
+    );
+    const position = await reopened.log.position();
+    expect({
+        identity: position.log,
+        isRenewed: position.epoch !== session.epoch,
+        sequence: position.sequence,
+    }).toEqual({ identity: session.identity, isRenewed: true, sequence: 3 });
+});
 
 /** Build a note row with an identifier. */
 function noteRow(id: string) {
