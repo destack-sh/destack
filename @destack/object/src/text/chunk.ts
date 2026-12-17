@@ -890,30 +890,35 @@ async function recount(
         },
     });
 
-    // write each count, and delete a node the field no longer holds
-    return changed.map(({ type, key, value, delta }) => {
+    // write each count in order, and delete a node the field no longer holds
+    const counts: { readonly before: TextNodeRow | null; readonly after: TextNodeRow | null }[] =
+        [];
+    for (const { type, key, value, delta } of changed) {
         // add the change to the field's count
         const before = known.find((row) => row.type === type && row.key === key) ?? null;
         const total = (before?.count ?? 0) + delta;
         if (total < 0) {
             throw new TypeError(`${type} node of field '${parent.field}' counts below zero`);
         }
+
+        // create the node's row once the field first holds it
         const after =
             total === 0
                 ? null
                 : before === null
                   ? Table.complete(textNodeTable, {
                         ...parent,
-                        id: Identifier.create("node", context.environment),
+                        id: await context.generateId("node"),
                         type,
                         key,
                         value,
                         count: total,
                     })
                   : { ...before, count: total };
+        counts.push({ before, after });
+    }
 
-        return { before, after };
-    });
+    return counts;
 }
 
 /** Map a referencing text node to its derived link kind and object target. */
@@ -1037,7 +1042,7 @@ async function syncLinks(
         // create the derived link once the total becomes positive
         if (nextTotal > 0 && current === null) {
             const after = Table.complete(linkTable, {
-                id: Identifier.create("link", context.environment),
+                id: await context.generateId(linkType.identity),
                 scope: parent.scope,
                 parent: parent.parent,
                 kind,
@@ -1111,7 +1116,7 @@ async function recut(
                 before = FractionalIndex.between(before, after);
                 const created = Table.complete(textChunkTable, {
                     ...parent,
-                    id: Identifier.create("chunk", context.environment),
+                    id: await context.generateId("chunk"),
                     position: before,
                     ...chunkColumns(group, writers),
                 });
