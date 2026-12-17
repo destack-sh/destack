@@ -60,6 +60,7 @@ export const BuildError = defineErrorFamily({
         TIMEOUT_INVALID: {},
 
         // unsupported
+        BUNDLE_UNSUPPORTED: {},
         MANIFEST_FORMAT_UNSUPPORTED: {},
 
         // unavailable
