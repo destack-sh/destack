@@ -64,7 +64,7 @@ export const secret = defineObject(
         scope: [space, account, organization],
         fields: {
             /** The vault-local name. */
-            name: field.string(),
+            name: field.string().labeled(t.context("label")`name`),
             /** The version a read without a number answers, its `current` alias. */
             currentVersion: field.integer().optional(),
             /** The algorithm generating the secret's values, absent for values written as given. */
