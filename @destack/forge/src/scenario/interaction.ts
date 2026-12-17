@@ -45,4 +45,5 @@ export const forgeInteraction = defineInteraction<
     step: ForgeStep,
     observation: ForgeObservation,
     globals: schema.object({}),
+    runtime: "any",
 });
