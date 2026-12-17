@@ -11,6 +11,7 @@ export {
 export { PageRoot, type PageRootProperties } from "./root.ts";
 export { ViewBoundary, ViewContent } from "./mount.ts";
 export {
+    MenuChoice,
     type MenuInput,
     MenuEntry,
     MenuEntryState,

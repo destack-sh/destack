@@ -129,6 +129,9 @@ async function connect(actions: ActionRegistry, panel: string | null = null) {
             "actions.read": () => ({ actions: [], objects: [] }),
             "action.start": ignore,
             "frame.close": ignore,
+            "overlay.show": () => null,
+            "overlay.set": ignore,
+            "menu.input": ignore,
             "action.prompt": (question) => {
                 prompted.push(question);
 

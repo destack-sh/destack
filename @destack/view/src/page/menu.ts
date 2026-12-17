@@ -5,9 +5,11 @@ import {
     ActionInputDescription,
     type ActionInputs,
     type Choice,
+    Icon,
     type ValuesOf,
 } from "@destack/object";
 import { DeclarationReference } from "@destack/package/declare";
+import { SwatchName } from "@destack/style";
 import { type JsonValue, present, schema } from "@destack/schema";
 import { type Accessor, createMemo } from "solid-js";
 import type { ActionRegistry } from "./action.ts";
@@ -61,6 +63,51 @@ export const MenuEntry = schema.object({
 });
 /** An action as a menu lists it. */
 export type MenuEntry = schema.Infer<typeof MenuEntry>;
+
+/** A choice of an entry's input as it crosses between frames, with the keys picking it. */
+export const MenuChoice = Object.assign(
+    schema.object({
+        /** The value. */
+        value: schema.json(),
+        /** The title. */
+        title: schema.string(),
+        /** The icon, absent without one. */
+        icon: Icon.exactOptional(),
+        /** The color, absent without one. */
+        color: SwatchName.exactOptional(),
+        /** One sentence on when to choose it, absent without one. */
+        description: schema.string().exactOptional(),
+        /** The passage a search matched, absent without one. */
+        excerpt: schema.string().exactOptional(),
+        /** The values an object's card shows by field name, absent for a plain value. */
+        card: schema.jsonObject().exactOptional(),
+        /** Whether an object's title reads untitled, absent when it has a title. */
+        isUntitled: schema.boolean().exactOptional(),
+        /** The key combination picking it, null for none. */
+        shortcut: Shortcut.nullable(),
+    }),
+    {
+        /** Describe a choice for another frame, leaving out what it does not have. */
+        of(choice: Choice, shortcut: Shortcut | null): MenuChoice {
+            // keep the fields the choice has
+            const { value, title, icon, color, description, excerpt, card, isUntitled } = choice;
+
+            return {
+                value,
+                title,
+                ...(icon === undefined ? {} : { icon }),
+                ...(color === undefined ? {} : { color }),
+                ...(description === undefined ? {} : { description }),
+                ...(excerpt === undefined ? {} : { excerpt }),
+                ...(card === undefined ? {} : { card }),
+                ...(isUntitled === undefined ? {} : { isUntitled }),
+                shortcut,
+            };
+        },
+    },
+);
+/** A choice of an entry's input as it crosses between frames. */
+export type MenuChoice = schema.Infer<typeof MenuChoice>;
 
 /** The actions a menu lists and runs, wherever they live. */
 export interface MenuSource {

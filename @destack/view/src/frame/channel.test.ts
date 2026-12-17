@@ -51,6 +51,9 @@ function openPair(run: (action: DeclarationReference) => void) {
             "actions.read": () => ({ actions: [], objects: [] }),
             "action.start": ignore,
             "frame.close": ignore,
+            "overlay.show": () => null,
+            "overlay.set": ignore,
+            "menu.input": ignore,
         },
         closing.signal,
     );
@@ -69,6 +72,8 @@ function openPair(run: (action: DeclarationReference) => void) {
             },
             "action.prompt": () => null,
             "focus.enter": ignore,
+            "menu.follow": ignore,
+            "menu.run": ignore,
             "lifecycle.set": ignore,
             "sync.dismiss": ({ id }) => {
                 dismissed.push(id);
