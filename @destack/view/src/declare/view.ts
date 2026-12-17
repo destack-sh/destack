@@ -12,7 +12,7 @@ import {
     ViewRoute,
     type ViewRoutePriority,
 } from "@destack/package/manifest";
-import { Action, Keybinding, ObjectType } from "@destack/object";
+import { Action, ActionDescription, Keybinding, ObjectType } from "@destack/object";
 import { draft, type Package, type PackageErrors, RelationGraph } from "@destack/object";
 import { ObjectReference, type ObjectTypeReference } from "@destack/sync";
 import type { ActionDeclaration } from "../palette/declaration.ts";
@@ -54,6 +54,8 @@ const PAGE_PERMISSIONS: GrantDeclaration = {
 export const ViewDeclaration = ViewDescription.declaration.extend({
     /** The view's title, as people read it in a sidebar or an editor. */
     title: Message,
+    /** The actions the view runs without a selection, described for menus outside the view. */
+    actions: schema.array(ActionDescription),
     /** The keys the view binds to actions, by the action's declaration key. */
     keys: schema.record(DeclarationKey, schema.array(Keybinding).readonly()).readonly(),
 });

@@ -13,7 +13,7 @@ export function describeView(view: View): ViewDeclaration {
         actions: view
             .offered()
             .filter((action) => action.isStandalone())
-            .map((action) => action.reference),
+            .map((action) => action.describe()),
         opens: view.objects.map((object) => ({ packageId: object.package.id, type: object.name })),
         categories: [...view.categories],
         audience: view.audience,

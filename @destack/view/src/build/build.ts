@@ -410,7 +410,9 @@ export function locate(compilation: ViewPackage): LocatedView[] {
             ...compilation.locate(declaration),
             routes: ViewDescription.shape.routes.parse(description["routes"]),
             panels: ViewDescription.shape.panels.parse(description["panels"]),
-            actions: ViewDescription.shape.actions.parse(description["actions"]),
+            actions: ViewDeclaration.shape.actions
+                .parse(description["actions"])
+                .map((action) => ({ packageId: action.package.id, name: action.name })),
             opens: ViewDescription.shape.opens.parse(description["opens"]),
             categories: ViewDescription.shape.categories.parse(description["categories"]),
             audience: ViewDescription.shape.audience.parse(description["audience"]),
