@@ -447,7 +447,7 @@ test("refuse callers without the bucket permission", async () => {
     const other = { ...bucket, id: Identifier.create("bucket", fixture.environment) };
     expect(await refusal(client.files({ ...other, limit: 10 }))).toEqual([
         "NOT_FOUND",
-        "NOT_FOUND",
+        "OBJECT_NOT_FOUND",
         `bucket '${other.id}' not found`,
     ]);
 
@@ -535,7 +535,7 @@ test("open as the using installation", async () => {
     fixture.authentication = fixture.authenticate(other, [other]);
     expect(await refusal(client.files({ ...bucket, limit: 10 }))).toEqual([
         "NOT_FOUND",
-        "NOT_FOUND",
+        "OBJECT_NOT_FOUND",
         `bucket '${bucket.id}' not found`,
     ]);
 });
