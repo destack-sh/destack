@@ -110,7 +110,7 @@ export const InstallationError = defineErrorFamily({
         RELEASE_UNAVAILABLE: { description: t`This app has no release to install yet.` },
         RESOURCE_UNAVAILABLE: {},
         SERVING_UNAVAILABLE: {
-            description: t`This app did not start. It tries again in a moment.`,
+            description: t`Its last start failed. It tries again in a moment.`,
         },
     },
 });
