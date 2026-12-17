@@ -37,6 +37,7 @@ import { SignedRepository } from "@destack/update/publish";
 import { createRootKey, TestUpdate } from "@destack/update/test";
 import { Installation, installation, installationRevision } from "@destack/installation/object";
 import accountPackage from "@destack/account/package";
+import objectPackage from "@destack/object/package";
 import { HOME, TestWorld } from "../../test/world.ts";
 import * as scenarios from "../../scenario/home.ts";
 
@@ -927,9 +928,22 @@ test("wait to mutate over a stale access replica, then refuse past the lag", asy
     const refused = refusal(create("Refused"));
     await waiting();
     await simulation.jump(simulation.clock.now() + lag);
+    const settled = await simulation.wait(refused);
+
+    // count the lasting losses each replica reported, one per replica
+    const captured = new Map<string, number>();
+    for (const { message } of world.telemetry.take()) {
+        captured.set(message, (captured.get(message) ?? 0) + 1);
+    }
+
+    // expect the waited mutate, the refusal past the lag, and each lasting loss reported once
+    const universe = `wss://universe.test/${accountPackage.id}/store/connect`;
+    // NOTE #Cleanup: the world names no accessor for the space whose queries socket closes, see SYNC-15
+    const machine = `wss://eu.machine.test/spaces/space-01a0f4c2-c400-734e-a2bd-f1ab1f6e7721/${objectPackage.id}/store/connect`;
     expect({
         created: schema.looseObject({ name: schema.string() }).parse(created).name,
-        refused: await simulation.wait(refused),
+        refused: settled,
+        captured: Object.fromEntries(captured),
     }).toEqual({
         created: "Waited",
         refused: [
@@ -937,6 +951,10 @@ test("wait to mutate over a stale access replica, then refuse past the lag", asy
             "REPLICA_UNAVAILABLE",
             `access replica 'chain/${owner.home}' of '${owner.account}' is unavailable: its last page is older than ${lag} ms`,
         ],
+        captured: {
+            [`connection is unavailable: the credential for '${universe}' did not arrive: fetch failed: home cannot reach universe`]: 16,
+            [`connection is unavailable: the socket to '${machine}' closed with '1006'`]: 1,
+        },
     });
 });
 
