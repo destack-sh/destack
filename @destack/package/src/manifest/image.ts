@@ -62,7 +62,7 @@ export const BuildImage = Object.assign(image, {
     },
 
     /** Make an image of the same builds on another root build, linking what the root linked. */
-    rooted(value: BuildImage, root: Digest): BuildImage {
+    reroot(value: BuildImage, root: Digest): BuildImage {
         const { [value.root]: links = {}, ...others } = value.builds;
 
         return BuildImage.of(root, { ...others, [root]: links }, value.builtins);
