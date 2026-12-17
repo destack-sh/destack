@@ -80,7 +80,7 @@ test("verify, flag and unverify a guide by its owner's permission", async () => 
 
     // flag it as bob, then verify it for good, then unverify it
     const flagged = verificationOf(await bob.guide.flag({ ...request(), id }), now);
-    const verifiedRow = await alice.guide.verify({ ...request(), id, until: null });
+    const verifiedRow = await alice.guide.verify({ ...request(), id });
     const forever = verificationOf(verifiedRow, now);
     const unverifiedRow = await alice.guide.unverify({ ...request(), id });
     const unverified = verificationOf(unverifiedRow, now);

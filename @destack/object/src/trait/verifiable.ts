@@ -1,9 +1,9 @@
-import { schema } from "@destack/schema";
 import type { ObjectReference } from "@destack/sync";
 import { t } from "@destack/locale";
 import { ObjectError } from "../error/error.ts";
 import { field } from "../field/field.ts";
 import { method } from "../method/builder.ts";
+import type { InputOf } from "../method/input.ts";
 import type { Method } from "../method/method.ts";
 import { callableTrait, type TraitBehavior } from "./trait.ts";
 
@@ -15,11 +15,14 @@ export interface VerifiableDefinition<Permission extends string = string> {
     readonly flag: Permission;
 }
 
-/** The input of verifying an object: until when it holds, null for good. */
-const VERIFY_INPUT = schema.object({
-    /** The time the verification runs out, null for one that never does. */
-    until: schema.int().nullable(),
-});
+/** The input of verifying an object: until when it holds, absent for good. */
+const VERIFY_INPUT = {
+    /** The time the verification runs out, absent for one that never does. */
+    until: field
+        .time()
+        .optional()
+        .labeled(t.context("label")`until`),
+};
 
 /** The fields recording an object's verification and a flag that it is outdated. */
 const VERIFICATION_FIELDS = {
@@ -62,7 +65,7 @@ export type VerifiableMethodMap<Definition> =
               readonly verify: Method<{
                   kind: "custom";
                   permission: Permission;
-                  input: typeof VERIFY_INPUT;
+                  input: InputOf<typeof VERIFY_INPUT>;
                   mutates: true;
               }>;
               readonly unverify: Method<{ kind: "custom"; permission: Permission; mutates: true }>;
@@ -130,7 +133,7 @@ export const Verifiable = {
             })
             .replace(async (call) => {
                 // refuse a time already past
-                const { until } = call.input;
+                const until = call.input.until ?? null;
                 if (until !== null && until <= call.now) {
                     throw ObjectError.of(
                         "VERIFICATION_INVALID",
