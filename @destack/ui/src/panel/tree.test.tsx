@@ -259,9 +259,9 @@ test("nest and outdent a row by the move keys", () => {
     // nest the questions under the changelog, then take them out again
     const element = renderTree();
     const start = rowsOf(element);
-    press(element, "FAQ", { key: "ArrowRight", shiftKey: true, altKey: true });
+    press(element, "FAQ", { key: "ArrowRight", ctrlKey: true, shiftKey: true });
     const indented = rowsOf(element);
-    press(element, "FAQ", { key: "ArrowLeft", shiftKey: true, altKey: true });
+    press(element, "FAQ", { key: "ArrowLeft", ctrlKey: true, shiftKey: true });
 
     expect({ start, indented, outdented: rowsOf(element) }).toEqual({
         start: ["Guide", "Changelog", "FAQ"],
@@ -274,7 +274,7 @@ test("nest and outdent a row by the move keys", () => {
 test("move a row up past the row before", () => {
     // move the changelog above the guide, which keeps its setup folded inside
     const element = renderTree();
-    press(element, "Changelog", { key: "ArrowUp", shiftKey: true, altKey: true });
+    press(element, "Changelog", { key: "ArrowUp", ctrlKey: true, shiftKey: true });
 
     expect(rowsOf(element)).toEqual(["Changelog", "Guide", "FAQ"]);
 });

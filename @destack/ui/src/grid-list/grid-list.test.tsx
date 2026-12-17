@@ -480,7 +480,7 @@ test("step by j and k", () => {
 
 test("move rows across sections", () => {
     const { moves, focus } = drawLetters();
-    const keys = { altKey: true, shiftKey: true };
+    const keys = { ctrlKey: true, shiftKey: true };
     for (const [letter, key] of [
         ["a", "ArrowDown"],
         ["c", "ArrowDown"],
@@ -505,7 +505,7 @@ test("move selected rows", () => {
     focus("a");
     pressKey("x");
     pressKey("ArrowDown", { shiftKey: true });
-    pressKey("ArrowDown", { altKey: true, shiftKey: true });
+    pressKey("ArrowDown", { ctrlKey: true, shiftKey: true });
 
     expect(moves).toEqual([
         { ids: ["a", "b"], section: "first", previous: "c", next: undefined, parent: null },
@@ -515,7 +515,7 @@ test("move selected rows", () => {
 test("move sorted rows between sections alone", () => {
     const { moves, focus } = drawLetters("sorted");
     focus("a");
-    pressKey("ArrowDown", { altKey: true, shiftKey: true });
+    pressKey("ArrowDown", { ctrlKey: true, shiftKey: true });
 
     expect(moves).toEqual([
         { ids: ["a"], section: "none", previous: undefined, next: undefined, parent: null },

@@ -96,10 +96,10 @@ export const moveItems = defineAction({
     summary: t.context("action")`Move ${argument("direction")}`,
     category: t.context("title")`Edit`,
     keybinding: [
-        { keys: "shift+alt+up", input: { direction: "up" } },
-        { keys: "shift+alt+down", input: { direction: "down" } },
-        { keys: "shift+alt+left", input: { direction: "left" } },
-        { keys: "shift+alt+right", input: { direction: "right" } },
+        { keys: "mod+shift+up", input: { direction: "up" } },
+        { keys: "mod+shift+down", input: { direction: "down" } },
+        { keys: "mod+shift+left", input: { direction: "left" } },
+        { keys: "mod+shift+right", input: { direction: "right" } },
     ],
     input: { items, direction: DIRECTIONS },
 });

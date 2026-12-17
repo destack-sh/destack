@@ -464,14 +464,14 @@ export const objectListNestByKeys = defineScenario({
         { press: "j" },
         { press: "j", then: [{ focused: {}, is: "Answers for the FAQ" }] },
         {
-            press: "Shift+Alt+ArrowRight",
+            press: "ControlOrMeta+Shift+ArrowRight",
             then: [
                 { count: { role: "button", name: "Pricing page" }, is: 1 },
                 { focused: {}, is: "Answers for the FAQ" },
             ],
         },
         {
-            press: "Shift+Alt+ArrowLeft",
+            press: "ControlOrMeta+Shift+ArrowLeft",
             then: [{ count: { role: "button", name: "Pricing page" }, is: 0 }],
         },
     ],
@@ -484,7 +484,7 @@ export const objectListMoveToGroupByKeys = defineScenario({
     name: "moveToGroupByKeys",
     from: objectListNotes,
     parameters: {},
-    when: [{ press: "j" }, { press: "j" }, { press: "Shift+Alt+ArrowDown" }],
+    when: [{ press: "j" }, { press: "j" }, { press: "ControlOrMeta+Shift+ArrowDown" }],
     then: [
         {
             names: { role: "gridcell" },

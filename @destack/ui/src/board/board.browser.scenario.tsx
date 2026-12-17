@@ -24,7 +24,7 @@ export const boardWalkLongColumn = defineScenario({
             ],
         },
         {
-            press: "Alt+Shift+ArrowRight",
+            press: "ControlOrMeta+Shift+ArrowRight",
             then: [
                 { focused: {}, is: "Ticket 500" },
                 { texts: counts, is: ["499", "1"] },
