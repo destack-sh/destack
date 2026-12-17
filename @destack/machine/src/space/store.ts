@@ -9,6 +9,7 @@ import * as accountObject from "@destack/account/object";
 import { type Identifier, present, schema } from "@destack/schema";
 import { RequestId, type Subject, Scope } from "@destack/sync";
 import {
+    EVERY_SCOPE,
     grant,
     type ObjectType,
     type Isolate,
@@ -428,7 +429,7 @@ function spaceShapes(
     space: SpacePartition,
     start: SpacePartitionStart,
 ): readonly (Shape | RowShape)[] {
-    // follow the space's row as the machine wherever it is served, which it needs before acting as the space
+    // follow the space's row as the machine
     const served = schema.identifier("space").parse(space.principal.id);
     const host = principal.machine.reference(Scope.universe.id, space.machine.id);
     const shapes: (Shape | RowShape)[] = [
@@ -436,13 +437,16 @@ function spaceShapes(
             scope: Scope.universe.id,
             subject: host,
             queries: [
-                accountObject.space.query({ scopes: "every", where: { id: served } }),
+                accountObject.space.query({ scope: EVERY_SCOPE, where: { id: served } }),
                 accountObject.placement.query({
-                    scopes: "every",
+                    scope: EVERY_SCOPE,
                     where: { space: { id: served } },
                     with: { assignments: true },
                 }),
-                accountObject.machine.query({ scopes: "every", where: { id: space.machine.id } }),
+                accountObject.machine.query({
+                    scope: EVERY_SCOPE,
+                    where: { id: space.machine.id },
+                }),
             ],
         },
     ];
@@ -482,17 +486,17 @@ function spaceShapes(
 
                 return {
                     scope: Scope.universe.id,
-                    queries: [accountObject.user.query({ scopes: "every", where: { id } })],
+                    queries: [accountObject.user.query({ scope: EVERY_SCOPE, where: { id } })],
                 };
             },
         }),
-        // follow the grants people delegate to the space and its installations once it is placed here
+        // follow the grants delegated to the space
         Shape.per(accountObject.placement, {
             parameters: async () => undefined,
             where: () => ({ space: { id: served }, machine: { id: space.machine.id } }),
             shape: async () => ({
                 scope: Scope.universe.id,
-                queries: [grant.query({ scopes: "every", where: { delegateSpaceId: served } })],
+                queries: [grant.query({ scope: EVERY_SCOPE, where: { delegateSpaceId: served } })],
             }),
         }),
         // follow the profile of each person who grants into the space
@@ -509,7 +513,7 @@ function spaceShapes(
                 scope: Scope.universe.id,
                 queries: [
                     accountObject.user.query({
-                        scopes: "every",
+                        scope: EVERY_SCOPE,
                         where: { id: accountObject.user.identifier(row.delegator.id) },
                     }),
                 ],

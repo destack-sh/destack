@@ -24,6 +24,7 @@ import { channel } from "@destack/registry/object";
 import { STATE_ATTRIBUTE } from "@destack/environment";
 import { planOf } from "../space/entitlement.ts";
 import {
+    EVERY_SCOPE,
     claimTable,
     InstallationSource,
     ObjectController,
@@ -263,13 +264,13 @@ export class InstallationController {
                               subject: host,
                               queries: [
                                   claim.query({
-                                      scopes: "every",
+                                      scope: EVERY_SCOPE,
                                       where: { objectId: row.packageId },
                                   }),
                               ],
                           },
             }),
-            // follow the channel at the publisher's home once the claim arrived
+            // follow the channel at the publisher's home
             Shape.per(installation, {
                 parameters: async () => undefined,
                 reads: [claimTable],
@@ -291,7 +292,7 @@ export class InstallationController {
                               queries: [
                                   // with the package and release it refers to, required by its row
                                   channel.query({
-                                      scopes: "every",
+                                      scope: EVERY_SCOPE,
                                       where: { parent: { id: row.packageId }, name },
                                       with: { parent: true, release: true },
                                   }),

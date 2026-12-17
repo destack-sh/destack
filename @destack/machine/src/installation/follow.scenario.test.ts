@@ -1,6 +1,7 @@
 import accountPackage from "@destack/account/package";
 import { InstallationFollow } from "@destack/installation/client";
 import installationPackage from "@destack/installation/package";
+import { installation } from "@destack/installation/object";
 import { ObjectCollection } from "@destack/object/client";
 import { BuildManifest } from "@destack/package/manifest";
 import { type Identifier, present } from "@destack/schema";
@@ -27,8 +28,11 @@ async function openFollow(
     onTestFinished(() => connection.close("the test finished"));
     const stacks = ObjectCollection.connection(installationPackage, connection);
 
-    // follow an installation through it
-    const follow = (id: Identifier<"installation">) => new InstallationFollow(id, spaceId, stacks);
+    // follow an installation on a replica of the space's installations
+    const stack = new AsyncDisposableStack();
+    onTestFinished(() => stack.disposeAsync());
+    const replica = await device.open(session, { space: spaceId }, { installation }, stack);
+    const follow = (id: Identifier<"installation">) => new InstallationFollow(id, spaceId, replica);
 
     return { session, stacks, follow };
 }

@@ -27,7 +27,14 @@ import {
 } from "../object/index.ts";
 import { Git } from "./git.ts";
 import { type CompilerPool, type DevelopmentServer, Workspace } from "@destack/build";
-import { ObjectController, Report, type RowShape, Shape, SYNCED } from "@destack/object";
+import {
+    EVERY_SCOPE,
+    ObjectController,
+    Report,
+    type RowShape,
+    Shape,
+    SYNCED,
+} from "@destack/object";
 import { type ObjectStore, STARTING_RETRY_MILLISECONDS } from "@destack/object/server";
 import { Failure } from "@destack/error";
 import { Template } from "@destack/build/template";
@@ -185,11 +192,11 @@ export class CheckoutServer {
         });
     }
 
-    /** Follow the installations selecting this machine's checkouts, where it serves or works. */
+    /** Follow the installations selecting this machine's checkouts. */
     static shapes(machineId: Identifier<"machine">): RowShape[] {
         // follow the installations naming this machine
         const where = { machine: { id: machineId } };
-        const queries = [installation.query({ scopes: "every", where })];
+        const queries = [installation.query({ scope: EVERY_SCOPE, where })];
 
         return [
             // in each space the machine serves

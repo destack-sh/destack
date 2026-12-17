@@ -6,7 +6,7 @@ import { type Controller, Reconciliation } from "@destack/db/database";
 import { Failure } from "@destack/error";
 import { SPAN_CAUSE_ATTRIBUTE } from "@destack/environment";
 import { TelemetryScope } from "@destack/telemetry";
-import { CallError, ObjectRemote, type RowShape, Shape } from "@destack/object";
+import { EVERY_SCOPE, CallError, ObjectRemote, type RowShape, Shape } from "@destack/object";
 import type { ObjectStore } from "@destack/object/server";
 import { type Identifier, type JsonValue, schema } from "@destack/schema";
 import { ReplicaSet, Scope, Subject } from "@destack/sync";
@@ -78,14 +78,14 @@ export class MachineRunner {
         this.#directory = directory;
     }
 
-    /** Follow jobs placed on a machine, in the spaces it serves or has work in. */
+    /** Follow the jobs placed on a machine. */
     static shapes(machineId: Identifier<"machine">, includeJobs = true): RowShape[] {
         // skip shapes when this machine handles no jobs
         if (!includeJobs) {
             return [];
         }
         const runner = Subject.object(principal.machine.reference(Scope.universe.id, machineId));
-        const queries = [job.query({ scopes: "every", where: { runner } })];
+        const queries = [job.query({ scope: EVERY_SCOPE, where: { runner } })];
 
         return [
             // follow the jobs in each space the machine serves

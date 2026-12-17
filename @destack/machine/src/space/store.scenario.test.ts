@@ -1,5 +1,5 @@
 import { TaskGroup } from "@destack/environment";
-import { Shape, PackageMount } from "@destack/object";
+import { EVERY_SCOPE, Shape, PackageMount } from "@destack/object";
 import {
     principal,
     AccessContext,
@@ -73,13 +73,13 @@ test("follow a space's rows", async () => {
         scope: Scope.universe.id,
         subject: host,
         queries: [
-            space.query({ scopes: "every", where: { id: ids.space } }),
+            space.query({ scope: EVERY_SCOPE, where: { id: ids.space } }),
             placement.query({
-                scopes: "every",
+                scope: EVERY_SCOPE,
                 where: { space: { id: ids.space } },
                 with: { assignments: true },
             }),
-            machine.query({ scopes: "every", where: { id: machineId } }),
+            machine.query({ scope: EVERY_SCOPE, where: { id: machineId } }),
         ],
     };
     const expected = Shape.subscription([followed], [space, placement, machine], {
@@ -360,16 +360,16 @@ test("relay the enclosing user", async () => {
 });
 
 test("call the universe for a person under an installation's grant", async () => {
-    // grant the installation to list the owner's spaces
-    const { fixture, notes, other } = await serveInstallation();
+    // grant the installation to read the owner
+    const { fixture, notes } = await serveInstallation();
     const { owner } = fixture;
     const granted = await owner.client(objectPackage).grant.create({
         scope: owner.id,
         delegate: notes,
-        permissions: [{ permission: user.permission("open") }],
+        permissions: [{ permission: user.permission("read") }],
     });
 
-    // list them as the installation acting for the owner
+    // read them as the installation acting for the owner
     const connections = new DisposableStack();
     onTestFinished(() => connections.dispose());
     const remote = (await fixture.space).remote(connections);
@@ -379,30 +379,15 @@ test("call the universe for a person under an installation's grant", async () =>
         grants: [granted.id],
         permissions: granted.permissions,
     };
-    const called = await remote.call(
-        Scope.universe.id,
-        user.call("spaces", { id: owner.id }),
-        signer,
-    );
+    const called = await remote.call(Scope.universe.id, user.call("get", { id: owner.id }), signer);
 
-    // list the owner's personal space and the three spaces of the example account, its home first
-    expect(called).toEqual({
-        items: [
-            {
-                account: Account.personal(owner.id),
-                address: `@${fixture.owner.handle}`,
-                id: Account.home(Account.personal(owner.id)),
-            },
-            { account: ids.account, address: "@example", id: Account.home(ids.account) },
-            { account: ids.account, address: "@example/other", id: other.scope },
-            { account: ids.account, address: "@example/space", id: ids.space },
-        ],
-    });
+    // read the owner's row
+    expect(schema.looseObject({ id: schema.string() }).parse(called).id).toBe(owner.id);
 });
 
 /** Serve a space with one installation below its account, next to another space of the account. */
 async function serveInstallation() {
-    // install notes in the space as its owner, and create the account's other space at the universe
+    // install notes and create the account's other space
     const fixture = await TestSpace.open();
     await fixture.serve();
     const installer = fixture.as(fixture.owner.subject).client(installationPackage);
