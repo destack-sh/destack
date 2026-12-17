@@ -10,8 +10,8 @@ export type TreeRow =
           readonly key: string;
           /** The depth below the top, zero at the top. */
           readonly depth: number;
-          /** Whether rows may land under it now: it has no children, or they show. */
-          readonly isOpen: boolean;
+          /** The key of its last child while its children are hidden, null for none or shown. */
+          readonly lastChild: string | null;
       }
     | {
           /** A heading, which no family crosses. */
@@ -41,7 +41,7 @@ export interface TreeMove {
 export interface TreeDepths {
     /** The shallowest, the row after the gap's. */
     readonly min: number;
-    /** The deepest, one below the row before the gap where that row is open. */
+    /** The deepest, one below the item before the gap. */
     readonly max: number;
 }
 
@@ -81,9 +81,9 @@ export class TreeProjection {
     depths(key: string, index: number): TreeDepths {
         // read the rows around the gap, past the moved row and its children
         const { before, after } = this.#around(key, index);
-        const deepest = before?.kind === "item" ? before.depth + (before.isOpen ? 1 : 0) : 0;
+        const max = before?.kind === "item" ? before.depth + 1 : 0;
 
-        return { min: after?.kind === "item" ? after.depth : 0, max: deepest };
+        return { min: after?.kind === "item" ? after.depth : 0, max };
     }
 
     /** Fit a depth within the depths a moved row may take in a gap. */
@@ -113,10 +113,13 @@ export class TreeProjection {
         const sibling = (row: TreeRow | undefined): string | null =>
             row?.kind === "item" && row.depth === depth ? row.key : null;
 
+        // land after the hidden children of a parent right above, as its last child
+        const last = previous !== undefined && previous === parent ? parent.lastChild : null;
+
         return {
             key,
             parent: parent === undefined || depth === 0 ? null : parent.key,
-            previous: sibling(previous),
+            previous: sibling(previous) ?? last,
             next: sibling(after),
             heading: earlier[start]?.key ?? null,
         };

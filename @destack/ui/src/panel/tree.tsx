@@ -128,16 +128,17 @@ export function PanelMenuTree(properties: {
         (above) => above.forEach((id) => expand(id, true)),
     );
 
-    // lay the shown rows out flat, each open unless its children are hidden
+    // lay the shown rows out flat, each with its last child while its children are hidden
     const rows = createMemo(() => {
-        // walk each open row's children after it, depth first
+        // walk each expanded row's children after it, depth first
         const flat: TreeRow[] = [];
         const walk = (parent: string | null, depth: number): void => {
             for (const row of byParent().get(parent) ?? []) {
-                const hasChildren = byParent().has(row.id);
+                const children = byParent().get(row.id);
                 const isExpanded = expanded().has(row.id);
-                flat.push({ kind: "item", key: row.id, depth, isOpen: !hasChildren || isExpanded });
-                if (hasChildren && isExpanded) {
+                const lastChild = isExpanded ? null : (children?.at(-1)?.id ?? null);
+                flat.push({ kind: "item", key: row.id, depth, lastChild });
+                if (children !== undefined && isExpanded) {
                     walk(row.id, depth + 1);
                 }
             }
