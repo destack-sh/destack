@@ -1,7 +1,10 @@
 import { t } from "@destack/locale";
+import { DeclarationReference } from "@destack/package/declare";
 import type { Action } from "@destack/object";
 import {
-    type ActionRegistry,
+    type MenuEntry,
+    type MenuSource,
+    PageMenuSource,
     createEffect,
     createMemo,
     createSignal,
@@ -25,14 +28,13 @@ import { OpenChange } from "../layer/index.ts";
 import type { Point } from "../position/index.ts";
 import {
     Menu,
-    MenuAction,
+    MenuEntryItem,
     MenuContent,
     MenuState,
     MenuEmpty,
     type MenuFocus,
     MenuSearch,
     MenuSeparator,
-    MenuValue,
     useMenu,
 } from "../menu/index.ts";
 
@@ -41,7 +43,6 @@ export function MenuActionList(): JSX.Element {
     // list those running as the menu opens, then as the rows of the objects it is on allow
     const actions = useActions();
     const state = useMenu();
-    const locale = useLocale();
     const [read, setRead] = createSignal<
         { readonly element: Element | null; readonly actions: readonly Action[] } | undefined
     >(undefined, { ownedWrite: true });
@@ -67,12 +68,27 @@ export function MenuActionList(): JSX.Element {
         },
     );
 
+    // describe them where the menu opened, leaving out the one that opens this menu
+    const source = new PageMenuSource(
+        actions,
+        () => state.origin(),
+        () => listed().filter((action) => action !== openMenu),
+    );
+
+    return <MenuEntryList source={source} />;
+}
+
+/** Render a search and a source's entries in groups: open, set, the rest, and remove. */
+export function MenuEntryList(properties: {
+    /** Where the entries list and run. */
+    readonly source: MenuSource;
+}): JSX.Element {
     // group them, each group in the order its actions were declared
+    const state = useMenu();
+    const locale = useLocale();
+    const source = untrack(() => properties.source);
     const groups = createMemo(() => {
-        // leave out the one that opens this menu
-        const element = state.origin();
-        const shown = listed().filter((action) => action !== openMenu);
-        const byGroup = Map.groupBy(shown, (action) => groupOf(actions, action, element));
+        const byGroup = Map.groupBy(source.entries(), (entry) => groupOf(entry));
 
         return [...byGroup].toSorted(([one], [other]) => one - other);
     });
@@ -95,7 +111,12 @@ export function MenuActionList(): JSX.Element {
                         <Show when={index() > 0}>
                             <MenuSeparator />
                         </Show>
-                        <For each={group()[1]}>{(action) => <MenuAction action={action} />}</For>
+                        <For
+                            each={group()[1]}
+                            keyed={(entry) => DeclarationReference.key(entry.action)}
+                        >
+                            {(entry) => <MenuEntryItem entry={entry()} source={source} />}
+                        </For>
                     </>
                 )}
             </For>
@@ -104,23 +125,25 @@ export function MenuActionList(): JSX.Element {
     );
 }
 
-/** Read the place of an action's group in a menu. */
-function groupOf(actions: ActionRegistry, action: Action, element: Element | null): number {
-    // open first, and remove last
-    if (action === openItem) {
+/** Read the place of an entry's group in a menu: open, set, the rest, and remove. */
+function groupOf(entry: MenuEntry): number {
+    // open first
+    const { kind } = entry.state;
+    if (DeclarationReference.key(entry.action) === DeclarationReference.key(openItem.reference)) {
         return 0;
-    } else if (action.isDestructive) {
+    }
+    // remove last
+    else if (entry.isDestructive) {
         return 3;
     }
-
-    // put what sets a property a person picks before the rest
-    const [input, ...others] = untrack(() => actions.asked(action, element));
-    const isPicked = input !== undefined && others.length === 0;
-
-    return isPicked &&
-        (MenuValue.isTaken(input) || untrack(() => actions.isListed(action, input, element)))
-        ? 1
-        : 2;
+    // put what sets a property a person picks or enters before the rest
+    else if (kind === "pick" || kind === "enter") {
+        return 1;
+    }
+    // the rest
+    else {
+        return 2;
+    }
 }
 
 /** Render the button whose menu lists every action on what it sits in, such as a page's object. */

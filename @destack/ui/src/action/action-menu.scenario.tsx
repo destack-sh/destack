@@ -1,6 +1,7 @@
 import { t } from "@destack/locale";
 import { defineAction, field } from "@destack/object";
 import { defineScenario } from "@destack/scenario";
+import { viewInteraction } from "@destack/view/scenario";
 import * as style from "@destack/style";
 import { text } from "@destack/theme/text";
 import { color, space } from "@destack/theme/tokens.stylex";
@@ -192,4 +193,21 @@ export const actionMenuNotes = defineScenario({
     name: "notes",
     layout: "padded",
     render: () => <Notes />,
+});
+
+/** Open a note's menu, then the shelves it is put on. */
+export const actionMenuShelves = defineScenario({
+    of: ActionMenu,
+    interaction: viewInteraction,
+    name: "shelves",
+    from: actionMenuNotes,
+    parameters: {},
+    when: [
+        { click: { role: "gridcell", name: "Order form" }, button: "secondary" },
+        { click: { role: "menuitem", name: "Put on shelf" } },
+    ],
+    then: [
+        { texts: { role: "menuitemradio" }, is: ["Desk", "Archive", "Press"] },
+        { name: { role: "menuitemradio", checked: true }, is: "Desk" },
+    ],
 });
