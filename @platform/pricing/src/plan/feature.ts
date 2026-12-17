@@ -69,14 +69,6 @@ export const customDomains = defineFeature({
     resource: "domain",
 });
 
-/** Choosing how long an account's spaces keep events, past each setting's default. */
-export const customRetention = defineFeature({
-    name: "customRetention",
-    description: t`Choosing how long spaces keep events, past each setting's default.`,
-    kind: "boolean",
-    resource: "retention",
-});
-
 /** New apps and features before everyone else. */
 export const earlyAccess = defineFeature({
     name: "earlyAccess",

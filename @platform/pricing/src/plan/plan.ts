@@ -6,7 +6,6 @@ import {
     bucket,
     compute,
     customDomains,
-    customRetention,
     database,
     earlyAccess,
     network,
@@ -50,10 +49,10 @@ export const PLANS = {
             support: support.grant("email"),
         },
     },
-    // go: its fee in usage, then capped, with custom retention and early access
+    // go: its fee in usage, then capped, with early access
     go: {
         name: t.context("title")`Go`,
-        description: t`For your everyday stack, with all of Destack, custom retention and early access.`,
+        description: t`For your everyday stack, with all of Destack and early access.`,
         overage: "capped",
         prices: Fee.prices({ USD: 800, CAD: 1100, EUR: 800, CHF: 800, GBP: 800, AUD: 1300 }),
         productFeatures: {
@@ -63,7 +62,6 @@ export const PLANS = {
             network: network.grant(null),
             tenancy: tenancy.grant(["shared", "self"]),
             support: support.grant("email"),
-            "custom-retention": customRetention.grant(null),
             "early-access": earlyAccess.grant(null),
         },
     },
@@ -80,7 +78,6 @@ export const PLANS = {
             tenancy: tenancy.grant(["shared", "self"]),
             support: support.grant("email"),
             "custom-domains": customDomains.grant(null),
-            "custom-retention": customRetention.grant(null),
             "early-access": earlyAccess.grant(null),
         },
     },
@@ -97,7 +94,6 @@ export const PLANS = {
             tenancy: tenancy.grant(["shared", "dedicated", "self"]),
             support: support.grant("priority"),
             "custom-domains": customDomains.grant(null),
-            "custom-retention": customRetention.grant(null),
             "early-access": earlyAccess.grant(null),
         },
     },
