@@ -1306,9 +1306,10 @@ export class SpacePartition {
                 }
             },
             // describe the account store as the machine
-            describe: (signal) => machine.describe(signal),
-            declarations: (digest, kind, signal) => machine.declarations(digest, kind, signal),
-            types: (types, signal) => machine.types(types, signal),
+            describe: (scope, signal) => machine.describe(scope, signal),
+            declarations: (scope, digest, kind, signal) =>
+                machine.declarations(scope, digest, kind, signal),
+            types: (scope, types, signal) => machine.types(scope, types, signal),
         };
     }
     /** Connect to the universe's account store, signing each request. */

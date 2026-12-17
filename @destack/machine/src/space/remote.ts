@@ -106,25 +106,27 @@ export class PartitionRemote implements ObjectRemote, Disposable {
     }
 
     /** Describe the home's store as the space. */
-    async describe(signal?: AbortSignal): Promise<StoreDescription> {
-        return (await this.#signer([], undefined)).describe(signal);
+    async describe(scope: string, signal?: AbortSignal): Promise<StoreDescription> {
+        return (await this.#signer([], undefined)).describe(scope, signal);
     }
 
     /** Read a build's declarations of a kind at the home as the space. */
     async declarations(
+        scope: string,
         build: Digest,
         kind: Kind["identity"],
         signal?: AbortSignal,
     ): Promise<graph.Declaration[]> {
-        return (await this.#signer([], undefined)).declarations(build, kind, signal);
+        return (await this.#signer([], undefined)).declarations(scope, build, kind, signal);
     }
 
     /** Describe object types the home serves as the space, every one when given none. */
     async types(
+        scope: string,
         types?: readonly sync.ObjectTypeReference[],
         signal?: AbortSignal,
     ): Promise<ObjectDescription[]> {
-        return (await this.#signer([], undefined)).types(types, signal);
+        return (await this.#signer([], undefined)).types(scope, types, signal);
     }
 
     /** Locate the scope: a space at itself, an account's scope at its account's home partition. */

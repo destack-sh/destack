@@ -913,7 +913,7 @@ export class ComputerDevice<
         const connection = session.connection(objectPackage, place.placement.space, async () =>
             PlacementEndpoint.host(place),
         );
-        const views = await ComputerDevice.#views(connection).finally(() =>
+        const views = await ComputerDevice.#views(connection, place.placement.space).finally(() =>
             connection.close("the views arrived"),
         );
 
@@ -983,9 +983,9 @@ export class ComputerDevice<
     }
 
     /** List the installations' views. */
-    static async #views(connection: ObjectConnection) {
+    static async #views(connection: ObjectConnection, scope: string) {
         // read each installation's views
-        const description = await ObjectStoreDescription.read(connection);
+        const description = await ObjectStoreDescription.read(connection, scope);
         const installed = description.packages.flatMap((served) =>
             served.installation === null ? [] : [{ served, name: served.installation.name }],
         );
