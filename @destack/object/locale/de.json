@@ -390,6 +390,12 @@
             "locations": ["src/method/message.ts"],
             "translation": "{$objects} löschen?"
         },
+        "1ukyvuso7k60h": {
+            "source": "until",
+            "context": "label",
+            "locations": ["src/trait/verifiable.ts"],
+            "translation": "bis"
+        },
         "1v4i4s3u8ib7t": {
             "source": "Could not move {$objects} to trash",
             "locations": ["src/method/message.ts"],
@@ -902,6 +908,12 @@
             "locations": ["src/object/object.ts"],
             "translation": "aktualisiert"
         },
+        "351oodunj5m4m": {
+            "source": "icon",
+            "context": "label",
+            "locations": ["src/trait/presentable.ts"],
+            "translation": "Symbol"
+        },
         "3523odsekfm4b": {
             "source": "Revoke access to {$objects}?",
             "locations": ["src/method/message.ts"],
@@ -981,6 +993,12 @@
             "source": "unarchived {$objects}",
             "locations": ["src/method/message.ts"],
             "translation": "hat {$objects} aus dem Archiv geholt"
+        },
+        "3fyioftdbqnri": {
+            "source": "cover",
+            "context": "label",
+            "locations": ["src/trait/presentable.ts"],
+            "translation": "Titelbild"
         },
         "3g1zk45ey3seo": {
             "source": "yesterday",
