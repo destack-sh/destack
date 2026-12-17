@@ -7,6 +7,7 @@ import { space } from "../test/space.ts";
 import { TextSpan } from "../sequence/mark.ts";
 import { PLAIN_TEXT } from "../sequence/schema.ts";
 import { ValueType } from "./value.ts";
+import { textChunk } from "../text/object.ts";
 
 /** The source locale's rendering. */
 const SOURCE = Localization.of(SOURCE_LOCALE, [], { timeZone: "UTC" });
@@ -40,6 +41,11 @@ test("read an event's time to the millisecond", () => {
         event: [{ kind: "time", unit: "microsecond", precision: "millisecond" }, 1_796_329_408_033],
         field: [{ kind: "time", unit: "millisecond", precision: "minute" }, 1_796_329_408_033],
     });
+});
+
+test("read a relation's values as objects", () => {
+    // read the owner a text chunk's parent relation refers to, which no field declares
+    expect(textChunk.valueType("parent")).toEqual({ kind: "object", types: "any" });
 });
 
 test("read a text's blocks as plain text", () => {

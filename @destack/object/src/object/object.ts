@@ -2330,7 +2330,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
 
     /** Read what a field's, a property's or a column's values are, by its name. */
     valueType(name: string, properties: Readonly<Record<string, Field>> = {}): ValueType {
-        // read a field's own type, an event's time to the millisecond and a record's to the minute
+        // read a field's own type, the record times by their precision, and a relation's as objects
         const field = this.field(name, properties);
         if (field !== undefined) {
             return field.valueType;
@@ -2338,6 +2338,8 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
             return { kind: "time", unit: "microsecond", precision: "millisecond" };
         } else if (this.isRecordTime(name)) {
             return { kind: "time", unit: "millisecond", precision: "minute" };
+        } else if (Object.hasOwn(this.mapping.relations, name)) {
+            return { kind: "object", types: "any" };
         }
 
         // read any other column by its kind: text, a number, else any JSON
