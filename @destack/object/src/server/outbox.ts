@@ -2,7 +2,7 @@ import { Observable } from "../client/observable.ts";
 import { type Table, TABLE } from "@destack/db";
 import type { DatabaseConnection, RowChange } from "@destack/db/database";
 import { Failure } from "@destack/error";
-import { Backoff, RetryPolicy, TaskGroup } from "@destack/environment";
+import { Backoff, RetryPolicy } from "@destack/environment";
 import type { Subject } from "@destack/sync";
 import { canonicalize, found, type JsonValue, nth, present, schema, Uuid } from "@destack/schema";
 import * as sync from "@destack/sync";
@@ -97,14 +97,12 @@ export class Outbox {
     readonly #closing = new AbortController();
     /** The waiters for each queued mutation's outcome, by its identifier. */
     readonly #waiting = new Map<string, OutcomeWaiter[]>();
-    /** The mutations currently in flight in #push, whose outcomes #record has not recorded yet. */
-    readonly #pushing = new Set<string>();
+    /** Mutations in flight in #push, marked settled if confirmed before #record finishes. */
+    readonly #pushing = new Map<string, "pushing" | "settled">();
     /** The mutations a queueing receiver took, whose outcomes arrive on its pages. */
     readonly #queuedAt = new Set<string>();
     /** The parties that listened here and did not close yet, by origin. */
     readonly #parties = new Map<string, Party>();
-    /** The running settle loop, absent while none wait. */
-    #settling: Promise<void> | undefined;
     /** The results the home answered each executed mutation, until its waiters read them. */
     readonly #results = new Map<string, JsonValue>();
     /** The mutations waiting for their homes by identifier, followed while the outbox pushes. */
@@ -141,6 +139,7 @@ export class Outbox {
             tables,
             predict: (transaction, pending) => this.#predict(transaction, pending),
             reads: (call) => this.#reads(call, tables),
+            onEvent: (event) => this.#onPrediction(event),
             ...(branch === undefined ? {} : { branches: this.#branches(branch) }),
         });
     }
@@ -224,6 +223,13 @@ export class Outbox {
 
     /** End a mutation's waiters with its outcome, recording how long it took from its queueing. */
     #end(id: string, outcome: dataflow.MutationState): void {
+        // skip if already ended by another path
+        const waiters = this.#waiting.get(id);
+        if (waiters === undefined) {
+            return;
+        }
+        this.#waiting.delete(id);
+
         // record the time from queueing to the outcome
         const seconds = (this.#store.clock.now() - Uuid.time(id)) / MILLISECONDS;
         this.#confirms.record(seconds, {
@@ -231,10 +237,9 @@ export class Outbox {
         });
 
         // end the waiters
-        for (const waiter of this.#waiting.get(id) ?? []) {
+        for (const waiter of waiters) {
             waiter.resolve(outcome);
         }
-        this.#waiting.delete(id);
     }
 
     /** Listen to how the homes end the mutations a party queued here, until the returned stop. */
@@ -361,75 +366,83 @@ export class Outbox {
         return canonicalize(subject ?? null);
     }
 
-    /** Push the queued mutations until aborted, following the waiting ones meanwhile. */
+    /** Push the queued mutations until aborted, keeping waiting and refusal signals current. */
     async push(signal: AbortSignal): Promise<void> {
-        // run both in a group, joined before the push ends
-        const group = new TaskGroup(signal);
-        group.run(async (running) => await this.#push(running));
-        group.run(async (running) => await this.#observe(running));
-        await group.join();
+        // load any persisted waiting or refused mutations, then push until aborted
+        await this.#refresh();
+        await this.#push(signal);
         signal.throwIfAborted();
     }
 
-    /** Follow the waiting and refused mutations in one pass per change until aborted. */
-    async #observe(signal: AbortSignal): Promise<void> {
-        // list the tables to reread on
-        const { database } = this.#store;
-        const mutationName = sync.mutation[TABLE].sqlName;
-        const replicaName = sync.replicaPosition[TABLE].sqlName;
-        const mutationTables = [sync.mutation];
-        const allTables = [sync.mutation, sync.replicaPosition];
-
-        // read the waiting mutations, and the refused ones only while some exist
-        let listedWaiting: string | undefined;
-        let listedRefusals: string | undefined;
-        while (!signal.aborted) {
-            const { generation } = database.state.commits;
-            const acknowledged = this.prediction.changed;
-            const {
-                pending: waiting,
-                executed,
-                rejected,
-            } = await this.prediction.inspect(database);
-            const waitingIds = waiting.join(" ");
-            if (waitingIds !== listedWaiting) {
-                listedWaiting = waitingIds;
-                this.#instruments.log.debug("destack.outbox.counted", {
-                    "destack.outbox.waiting": waiting.length,
-                });
-                this.waiting.set(waiting);
+    /** Update waiting and refusal signals from a prediction lifecycle event. */
+    #onPrediction(event: dataflow.PredictionEvent): void {
+        // append a newly queued mutation
+        if (event.kind === "added") {
+            if (!this.waiting.value.includes(event.id)) {
+                this.#setWaiting([...this.waiting.value, event.id]);
             }
-            const refusals = rejected === 0 ? [] : await this.prediction.refused(database);
-            const listed = refusals.map((refusal) => refusal.id).join(" ");
-            if (listed !== listedRefusals) {
-                listedRefusals = listed;
-                this.#instruments.log.debug("destack.outbox.listed", {
-                    "destack.outbox.refusals": refusals.length,
-                });
-                this.refusals.set(refusals);
-            }
-
-            // wait for the next commit or acknowledgement
-            const tables = executed > 0 ? allTables : mutationTables;
-            await database.log
-                .waitUntil(
-                    async (written) =>
-                        written.has(mutationName) || (executed > 0 && written.has(replicaName)),
-                    AbortSignal.any([signal, acknowledged]),
-                    { generation, tables },
-                )
-                .catch((error: unknown) => {
-                    if (!acknowledged.aborted || signal.aborted) {
-                        throw error;
-                    }
-                });
         }
-        signal.throwIfAborted();
+        // drop an acknowledged mutation from the waiting list
+        else if (event.kind === "acknowledged") {
+            this.#setWaiting(this.waiting.value.filter((id) => id !== event.id));
+        }
+        // drop settled mutations from waiting and resolve local waiters
+        else if (event.kind === "settled") {
+            this.#setWaiting(this.waiting.value.filter((id) => !event.ids.includes(id)));
+            for (const id of event.ids) {
+                if (this.#pushing.has(id)) {
+                    this.#pushing.set(id, "settled");
+                } else if (this.#waiting.has(id) && !this.#queuedAt.has(id)) {
+                    this.#end(id, { kind: "settled" });
+                }
+            }
+        }
+        // reload waiting mutations after an epoch reset evicted executed ones
+        else {
+            void this.#refresh().catch((error: unknown) => {
+                if (!this.#closing.signal.aborted) {
+                    this.#instruments.captureException(error, { isEscaped: true });
+                }
+            });
+        }
+    }
+
+    /** Update the waiting signal and debug log only when its list changes. */
+    #setWaiting(next: readonly string[]): void {
+        // skip notifying when the waiting list is unchanged
+        const current = this.waiting.value;
+        if (next.length === current.length && next.every((id, index) => id === current[index])) {
+            return;
+        }
+        this.#instruments.log.debug("destack.outbox.counted", {
+            "destack.outbox.waiting": next.length,
+        });
+        this.waiting.set(next);
+    }
+
+    /** Read persisted waiting and refused mutations into their signals. */
+    async #refresh(): Promise<void> {
+        // read waiting and refused mutations once
+        const { database } = this.#store;
+        const { pending: waiting, rejected } = await this.prediction.inspect(database);
+        this.#setWaiting(waiting);
+        const refusals = rejected === 0 ? [] : await this.prediction.refused(database);
+        const current = this.refusals.value;
+        const isSame =
+            refusals.length === current.length &&
+            refusals.every((refusal, index) => refusal.id === current[index]?.id);
+        if (!isSame) {
+            this.#instruments.log.debug("destack.outbox.listed", {
+                "destack.outbox.refusals": refusals.length,
+            });
+            this.refusals.set(refusals);
+        }
     }
 
     /** Remove a refused mutation once its person dismisses it. */
     async dismiss(id: string): Promise<void> {
         await this.prediction.dismiss(this.#store.database, id);
+        await this.#refresh();
     }
 
     /** Push the queued mutations until aborted, retrying transient failures. */
@@ -450,18 +463,25 @@ export class Outbox {
                 limit: this.#mutations,
             });
 
-            // push the leading mutations of one home, a branch's edits as one push to the branch
+            // push the leading mutations of one home, releasing any later homes' mutations
             const { home, mutations } = this.#leading(pending.map((entry) => this.#pushed(entry)));
-            const written = await this.prediction.layerTables(
-                database,
-                pending.map((entry) => entry.id),
+            if (mutations.length < pending.length) {
+                const pushed = new Set(mutations.map((entry) => entry.id));
+                this.prediction.release(
+                    pending.filter((entry) => !pushed.has(entry.id)).map((entry) => entry.id),
+                );
+            }
+            const written = new Map<string, readonly string[]>(
+                pending.flatMap((entry) =>
+                    entry.tables === undefined ? [] : [[entry.id, entry.tables] as const],
+                ),
             );
             const edits = new Set(
                 pending.flatMap((entry) => (entry.branch === undefined ? [] : [entry.id])),
             );
             const origins = new Map(pending.map((entry) => [entry.id, entry.origin]));
             for (const entry of mutations) {
-                this.#pushing.add(entry.id);
+                this.#pushing.set(entry.id, "pushing");
             }
             try {
                 const { remote, chain } = present(
@@ -506,7 +526,8 @@ export class Outbox {
                     this.#instruments.captureException(error, { level: "warn" });
                 }
 
-                // back off, drawn from the leading mutation's request
+                // release claimed mutations and back off, drawn from the leading mutation's request
+                this.prediction.release(mutations.map((each) => each.id));
                 backoff.fail();
                 seed = present(mutations[0], "the leading mutation").id;
                 await backoff.wait(signal);
@@ -521,11 +542,37 @@ export class Outbox {
 
     /** Wait for a mutation's outcome, answering what its home answered or its rejection. */
     async outcome(id: string): Promise<JsonValue | undefined> {
-        // wait for the settle loop
+        // fail immediately if the outbox is already closed
+        if (this.#closing.signal.aborted) {
+            throw this.#closing.signal.reason;
+        }
+
+        // register the waiter and check once if the mutation may have already ended before this call
         const outcome = await new Promise<dataflow.MutationState>((resolve, reject) => {
             this.#waiting.set(id, [...(this.#waiting.get(id) ?? []), { resolve, reject }]);
-            if (this.#settling === undefined) {
-                this.#settling = this.#settle();
+            if (
+                !this.waiting.value.includes(id) &&
+                !this.#queuedAt.has(id) &&
+                !this.#pushing.has(id)
+            ) {
+                void this.prediction
+                    .outcomes(this.#store.database, [id])
+                    .then((outcomes) => {
+                        if (this.#queuedAt.has(id) || this.#pushing.has(id)) {
+                            return;
+                        }
+                        const state = found(outcomes, id);
+                        if (state.kind === "settled" || state.kind === "rejected") {
+                            this.#end(id, state);
+                        }
+                    })
+                    .catch((error: unknown) => {
+                        const failure = error instanceof Error ? error : new Error(String(error));
+                        for (const waiter of this.#waiting.get(id) ?? []) {
+                            waiter.reject(failure);
+                        }
+                        this.#waiting.delete(id);
+                    });
             }
         });
 
@@ -539,12 +586,18 @@ export class Outbox {
         return results;
     }
 
-    /** Close the outbox, failing the outcome waits, once it reads no more. */
+    /** Close the outbox, failing any pending outcome waits. */
     async close(): Promise<void> {
-        this.#closing.abort(
-            new DOMException("the outbox closed before its mutations settled", "AbortError"),
+        // abort and reject every pending outcome waiter
+        const error = new DOMException(
+            "the outbox closed before its mutations settled",
+            "AbortError",
         );
-        await this.#settling;
+        this.#closing.abort(error);
+        for (const { reject } of [...this.#waiting.values()].flat()) {
+            reject(error);
+        }
+        this.#waiting.clear();
     }
 
     /** Predict a queued mutation again, leaving one its home refuses for good. */
@@ -702,103 +755,83 @@ export class Outbox {
             outcomes.some(({ id, outcome }) => "error" in outcome || !isFollowed(id)) ||
             queued.some((id) => !isFollowed(id));
 
-        // acknowledge followed mutations in memory
-        let batch: {
-            readonly settled: string[];
-            readonly failures: { readonly id: string; readonly error: Failure }[];
-        };
-        if (!needsTransaction) {
+        // acknowledge followed mutations directly, wrapping in a transaction only for rejections or unfollowed drops
+        const record = async (connection: DatabaseConnection) => {
+            // collect unfollowed drops, settled ids and rejections across the batch
+            const unfollowed: string[] = [];
             const settled: string[] = [];
-            for (const { id, outcome } of outcomes) {
-                if ("value" in outcome) {
-                    const position = outcome.watermark ?? watermark;
-                    if (await this.prediction.acknowledge(database, id, position)) {
+            const failures: { readonly id: string; readonly error: Failure }[] = [];
+            const acknowledgeOrSettle = async (
+                id: string,
+                position: sync.Watermark = watermark,
+            ) => {
+                // acknowledge when a replica will confirm the mutation
+                if (isFollowed(id)) {
+                    if (
+                        await this.prediction.acknowledge(
+                            connection,
+                            id,
+                            position,
+                            pushed.written.get(id),
+                        )
+                    ) {
                         settled.push(id);
                     }
+                }
+                // settle immediately when no replica follows the written tables
+                else {
+                    unfollowed.push(id);
+                    settled.push(id);
+                }
+            };
+            for (const { id, outcome } of outcomes) {
+                // record an executed mutation
+                if ("value" in outcome) {
+                    await acknowledgeOrSettle(id, outcome.watermark ?? watermark);
                     if (this.#waiting.has(id)) {
                         this.#results.set(id, outcome.value);
                     }
                     if (!edits.has(id)) {
-                        await this.#options.executed?.(database, id, outcome.value);
+                        await this.#options.executed?.(connection, id, outcome.value);
                     }
                 }
+                // record a rejected mutation
+                else {
+                    await this.prediction.reject(connection, id, outcome.error);
+                    failures.push({ id, error: outcome.error });
+                }
             }
+
+            // acknowledge each queued mutation at its position
             for (const id of queued) {
-                if (await this.prediction.acknowledge(database, id, watermark)) {
-                    settled.push(id);
-                }
+                await acknowledgeOrSettle(id);
             }
-            batch = { settled, failures: [] };
-        }
-        // record rejections and settlements
-        else {
-            batch = await database.transaction(
-                async (transaction) => {
-                    // acknowledge followed mutations at the watermark
-                    const unfollowed: string[] = [];
-                    const settled: string[] = [];
-                    const failures: { readonly id: string; readonly error: Failure }[] = [];
-                    const acknowledgeOrSettle = async (
-                        id: string,
-                        position: sync.Watermark = watermark,
-                    ) => {
-                        // acknowledge when a replica will confirm the mutation
-                        if (isFollowed(id)) {
-                            if (await this.prediction.acknowledge(transaction, id, position)) {
-                                settled.push(id);
-                            }
-                        }
-                        // settle immediately when no replica follows the written tables
-                        else {
-                            unfollowed.push(id);
-                            settled.push(id);
-                        }
-                    };
-                    for (const { id, outcome } of outcomes) {
-                        // record an executed mutation
-                        if ("value" in outcome) {
-                            await acknowledgeOrSettle(id, outcome.watermark ?? watermark);
-                            // keep the results for local waiters
-                            if (this.#waiting.has(id)) {
-                                this.#results.set(id, outcome.value);
-                            }
-                            if (!edits.has(id)) {
-                                await this.#options.executed?.(transaction, id, outcome.value);
-                            }
-                        }
-                        // record a rejected mutation
-                        else {
-                            await this.prediction.reject(transaction, id, outcome.error);
-                            failures.push({ id, error: outcome.error });
-                        }
-                    }
 
-                    // acknowledge each queued mutation at its position
-                    for (const id of queued) {
-                        await acknowledgeOrSettle(id);
-                    }
+            // drop rejected mutations' writes and rebase remaining predictions when needed
+            if (failures.length > 0) {
+                await this.#options.rejected?.(
+                    connection,
+                    failures.map(({ id }) => id),
+                );
+            }
+            if (unfollowed.length > 0 || failures.length > 0) {
+                const rebaseOptions =
+                    unfollowed.length === 0
+                        ? { reason: "rejection" as const }
+                        : { reason: "unfollow" as const, drop: unfollowed };
+                const rebased = await this.prediction.rebase(
+                    connection,
+                    async () => {},
+                    rebaseOptions,
+                );
+                settled.push(...rebased.dropped);
+            }
 
-                    // drop the rejected mutations' writes
-                    if (failures.length > 0) {
-                        await this.#options.rejected?.(
-                            transaction,
-                            failures.map(({ id }) => id),
-                        );
-                    }
-                    // rebase the remaining predictions
-                    if (unfollowed.length > 0 || failures.length > 0) {
-                        const rebaseOptions =
-                            unfollowed.length === 0
-                                ? { reason: "rejection" as const }
-                                : { reason: "unfollow" as const, drop: unfollowed };
-                        await this.prediction.rebase(transaction, async () => {}, rebaseOptions);
-                    }
-
-                    return { settled, failures };
-                },
-                { constraints: "deferred" },
-            );
-        }
+            return { settled, failures };
+        };
+        const batch = needsTransaction
+            ? await database.transaction(record, { constraints: "deferred" })
+            : await record(database);
 
         // publish the outcomes no waiter here takes to the parties that queued them, such as tabs, holding them while none listens
         const published = Map.groupBy(
@@ -810,35 +843,25 @@ export class Outbox {
         }
 
         // release in-flight tracking now that results and acknowledgements are committed
+        const settled = [...batch.settled];
         for (const { id } of outcomes) {
+            if (this.#pushing.get(id) === "settled") {
+                settled.push(id);
+            }
             this.#pushing.delete(id);
         }
         for (const id of queued) {
             this.#pushing.delete(id);
         }
 
-        // end local waiters settled or rejected in this push
-        for (const id of batch.settled) {
-            if (this.#waiting.has(id) && !this.#queuedAt.has(id)) {
-                this.#end(id, { kind: "settled" });
-            }
+        // notify settled mutations through the single prediction event path and refresh on rejections
+        this.prediction.notifySettled(settled);
+        if (batch.failures.length > 0) {
+            await this.#refresh();
         }
         for (const { id, error } of batch.failures) {
             if (this.#waiting.has(id) && !this.#queuedAt.has(id)) {
                 this.#end(id, { kind: "rejected", error });
-            }
-        }
-
-        // end any local waiter whose replica confirmation committed while this push was in flight
-        const remaining = outcomes
-            .map((each) => each.id)
-            .filter((id) => this.#waiting.has(id) && !this.#queuedAt.has(id));
-        if (remaining.length > 0) {
-            const states = await this.prediction.outcomes(database, remaining);
-            for (const [id, outcome] of states) {
-                if (outcome.kind === "settled" || outcome.kind === "rejected") {
-                    this.#end(id, outcome);
-                }
             }
         }
     }
@@ -861,6 +884,9 @@ export class Outbox {
             await this.prediction.rebase(transaction, async () => {}, { reason: "rejection" });
         });
 
+        // refresh waiting and refusal signals now that rejections committed
+        await this.#refresh();
+
         // publish the rejections no waiter here takes to the parties that queued them
         const outcomes = ids.map((id) => ({ id, outcome: { error } }));
         const published = Map.groupBy(
@@ -877,55 +903,6 @@ export class Outbox {
             if (this.#waiting.has(id) && !this.#queuedAt.has(id)) {
                 this.#end(id, { kind: "rejected", error });
             }
-        }
-    }
-
-    /** Settle waiting mutations as their outcomes arrive. */
-    async #settle(): Promise<void> {
-        // settle the outcomes
-        const { database } = this.#store;
-        let failure: Error | undefined;
-        try {
-            await database.log.waitUntil(
-                async () => {
-                    // stop early once direct settlement ended every waiter
-                    if (this.#waiting.size === 0) {
-                        return true;
-                    }
-
-                    // leave in-flight pushes to #record and queued mutations to their pages
-                    const check = [...this.#waiting.keys()].filter(
-                        (id) => !this.#queuedAt.has(id) && !this.#pushing.has(id),
-                    );
-                    if (check.length === 0) {
-                        return false;
-                    }
-                    const outcomes = await this.prediction.outcomes(database, check);
-                    for (const [id, outcome] of outcomes) {
-                        const isEnded = outcome.kind === "settled" || outcome.kind === "rejected";
-                        if (isEnded) {
-                            this.#end(id, outcome);
-                        }
-                    }
-
-                    return this.#waiting.size === 0;
-                },
-                this.#closing.signal,
-                { tables: [sync.mutation] },
-            );
-        } catch (error) {
-            failure = error instanceof Error ? error : new Error(String(error));
-        }
-
-        // fail the rest, or restart for late waiters
-        this.#settling = undefined;
-        if (failure !== undefined) {
-            for (const { reject } of [...this.#waiting.values()].flat()) {
-                reject(failure);
-            }
-            this.#waiting.clear();
-        } else if (this.#waiting.size > 0) {
-            this.#settling = this.#settle();
         }
     }
 }
