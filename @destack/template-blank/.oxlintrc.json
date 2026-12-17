@@ -101,6 +101,7 @@
         "destack/style-shorthand": "error",
         "destack/style-tokens": "error",
         "destack/style-xstyle-last": "error",
+        "destack/telemetry-name": "error",
         "destack/valid-package-handle": "error"
     },
     "overrides": [

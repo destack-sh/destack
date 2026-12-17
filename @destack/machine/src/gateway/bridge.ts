@@ -93,7 +93,7 @@ export class SocketBridge {
                 "destack.bridge.refused",
                 {
                     "url.full": target,
-                    "websocket.close.code": ended.code,
+                    "destack.websocket.close.code": ended.code,
                     "destack.bridge.headers.size": headersSize,
                     ...(largest === undefined
                         ? {}

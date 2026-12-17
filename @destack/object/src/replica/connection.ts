@@ -854,8 +854,8 @@ class ObjectConnectionSocket {
                 "destack.connection.closed",
                 {
                     "url.full": ObjectConnectionSocket.#bare(located),
-                    "websocket.close.code": event.code,
-                    "websocket.close.reason": event.reason,
+                    "destack.websocket.close.code": event.code,
+                    "destack.websocket.close.reason": event.reason,
                 },
             );
 

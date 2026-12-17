@@ -197,7 +197,7 @@ export class PlatformBuild implements AsyncDisposable {
 
             // drop the packages whose image changed
             log.info("platform.release.changed", {
-                "destack.package.names": Object.keys(versions).filter(
+                "platform.package.names": Object.keys(versions).filter(
                     (name) => !unchanged.some(([each]) => each === name),
                 ),
             });

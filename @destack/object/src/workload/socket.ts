@@ -492,8 +492,8 @@ export class HibernationHost {
                 // record the close the runtime saw, such as a drop for a message over the limit
                 this.#instruments.log.info("destack.socket.closed", {
                     "destack.socket.instance": socket.attachment.instance,
-                    "websocket.close.code": code,
-                    "websocket.close.reason": reason,
+                    "destack.websocket.close.code": code,
+                    "destack.websocket.close.reason": reason,
                 });
                 this.#enqueue(socket, () => this.#close(socket, code, reason));
             },

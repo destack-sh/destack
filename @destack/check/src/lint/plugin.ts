@@ -35,6 +35,7 @@ import { styleMotion } from "./style-motion.ts";
 import { styleShorthand } from "./style-shorthand.ts";
 import { styleTokens } from "./style-tokens.ts";
 import { styleXstyleLast } from "./style-xstyle-last.ts";
+import { telemetryName } from "./telemetry-name.ts";
 import { packageLayout } from "./package-layout.ts";
 import { validPackageHandle } from "./valid-package-handle.ts";
 
@@ -87,6 +88,7 @@ export const rules = {
     "style-shorthand": styleShorthand,
     "style-tokens": styleTokens,
     "style-xstyle-last": styleXstyleLast,
+    "telemetry-name": telemetryName,
     "valid-package-handle": validPackageHandle,
 } satisfies Record<string, Rule>;
 

@@ -97,7 +97,7 @@ test("name the target and close event of a refused socket", async () => {
     expect(refused).toEqual([
         {
             "url.full": "wss://machine.test/connect?scope=space-1",
-            "websocket.close.code": 1006,
+            "destack.websocket.close.code": 1006,
             "destack.bridge.headers.size": 33,
             "destack.bridge.header.largest": "connection",
             "destack.bridge.header.largest.size": 17,
