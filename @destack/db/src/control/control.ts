@@ -39,6 +39,8 @@ import {
     abortable,
     waitAborted,
     type Environment,
+    LASTING_FAILURE_MILLISECONDS,
+    Outage,
 } from "@destack/environment";
 import type { Alarm } from "./alarm.ts";
 
@@ -53,12 +55,6 @@ const RELEASED_LOCKS = schema.array(schema.string());
 
 /** The retry of a failed reconciliation, doubling from a second up to 5 minutes. */
 const RETRY = RetryPolicy.of({ maximumInterval: 5 * 60_000 });
-
-/** How long a key may fail transiently before its failures are reported: a minute. */
-const TRANSIENT_REPORT_MILLISECONDS = 60_000;
-
-/** The transient failures a key reaches before a report, its retries 1, 2 and 4 s apart. */
-const TRANSIENT_REPORT_ATTEMPTS = 4;
 
 /** How long a stopping loop waits for its passes: controller-runtime's 30 s shutdown default. */
 const STOP_MILLISECONDS = 30_000;
@@ -450,7 +446,7 @@ export class ControlLoop {
         this.#monotonic = database.state.environment.telemetry.monotonic;
         this.#retry = { ...RETRY, ...options.retry };
         this.#clock = database.state.environment.clock;
-        this.#transientFor = options.transientFor ?? TRANSIENT_REPORT_MILLISECONDS;
+        this.#transientFor = options.transientFor ?? LASTING_FAILURE_MILLISECONDS;
         if (options.alarm !== undefined) {
             this.#alarm = options.alarm;
         }
@@ -2688,7 +2684,7 @@ export class ControlLoop {
                 }),
             );
             failures.delete(key);
-            job.transient.delete(key);
+            job.outages.delete(key);
         }
         // end a reconciliation the loop stopped without a failure
         catch (error) {
@@ -2703,10 +2699,10 @@ export class ControlLoop {
                 this.#report(work, error);
             }
 
-            // retry when the failure asks, else on backoff, leaving a declared refusal to the key's next change
+            // retry all but refusals
             const { count: failed, failure } = found(failures, key);
             if (!Failure.isRefusal(error)) {
-                // retry a first lost race at once, as the winning commit is in, and back off from the second
+                // retry a first lost race at once
                 const isLostRace = failed === 1 && Failure.condition(failure) === "CONFLICT";
                 const drawn = RetryPolicy.draw(`${job.name} ${key} ${failed}`);
                 const interval =
@@ -2744,7 +2740,7 @@ export class ControlLoop {
         }
     }
 
-    /** Record a key's failure, capturing it once, and a transient one once it persists. */
+    /** Record a key's failure and capture it once due. */
     #report(work: Due, error: unknown): void {
         // compare it with the key's reported failure
         const { controller, key } = work;
@@ -2758,15 +2754,15 @@ export class ControlLoop {
             previous.failure.reason === failure.reason &&
             previous.failure.message === failure.message;
 
-        // capture a new one due a report, in the pass's span when it failed in one
-        const isReported = !isRepeated && this.#recordFailure(work, failure, failed);
+        // capture a new failure once due
+        const isReported = !isRepeated && this.#recordFailure(work, failure);
         if (isReported) {
             this.#capture(controller, key, error);
         }
         failures.set(key, { count: failed, failure, isReported: isRepeated || isReported });
     }
 
-    /** Capture a failed reconciliation with its controller and key, as escaping the loop. */
+    /** Capture a key's failure as an error. */
     #capture(controller: Job, key: string, error: unknown): void {
         this.#instruments.captureException(error, {
             isEscaped: true,
@@ -2775,22 +2771,22 @@ export class ControlLoop {
         });
     }
 
-    /** Record when a key's transient failures began, answering whether one is due a report. */
-    #recordFailure(work: Due, failure: Failure, attempts: number): boolean {
-        // report a lasting failure at once
-        const at = this.#clock.now();
-        const since = work.controller.transient;
+    /** Record a key's failure, returning whether it is due a report. */
+    #recordFailure(work: Due, failure: Failure): boolean {
+        // report other failures at once
+        const outages = work.controller.outages;
         if (!Failure.isTransient(failure)) {
-            since.delete(work.key);
+            outages.delete(work.key);
 
             return true;
         }
 
-        // report a transient failure once it lasted past the window over several attempts
-        const first = since.get(work.key) ?? at;
-        since.set(work.key, first);
+        // report a transient failure once it lasts
+        const outage = outages.get(work.key) ?? new Outage(this.#clock, this.#transientFor);
+        outages.set(work.key, outage);
+        outage.fail();
 
-        return at - first >= this.#transientFor && attempts >= TRANSIENT_REPORT_ATTEMPTS;
+        return outage.isLasting;
     }
 
     /** Reconcile a key while the loop leads its controller. */
@@ -2962,8 +2958,8 @@ class Job {
     readonly changes = new Map<string, (() => void)[]>();
     /** The consecutive failures by key. */
     readonly failures = new Map<string, Backoff>();
-    /** When each key first failed transiently in its current run of failures. */
-    readonly transient = new Map<string, number>();
+    /** The outages by key, of transient failures. */
+    readonly outages = new Map<string, Outage>();
 
     /** Whether the loop leads it, settled once its lock is taken or refused, absent before. */
     leading: Promise<boolean> | undefined = undefined;
