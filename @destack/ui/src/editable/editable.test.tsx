@@ -90,6 +90,29 @@ test("edit commit and cancel", () => {
     });
 });
 
+test("go on to the owner's element as Enter keeps the change, and stay as Escape leaves it", () => {
+    const next = document.createElement("textarea");
+    document.body.append(next);
+    const title = text({ finalFocus: () => next });
+
+    // keep by Enter, going on, then leave by Escape, staying on the text
+    title.press("preview", "Enter");
+    title.write("One");
+    title.press("input", "Enter");
+    const isKept = document.activeElement === next;
+    title.find("preview")?.focus();
+    title.press("preview", "Enter");
+    title.press("input", "Escape");
+    const isLeft = document.activeElement === title.find("preview");
+    next.remove();
+
+    expect({ isKept, isLeft, told: title.told }).toEqual({
+        isKept: true,
+        isLeft: true,
+        told: ["keep One", "leave One"],
+    });
+});
+
 test("restore an empty required text", () => {
     const title = text({ required: true });
     title.press("preview", "Enter");
