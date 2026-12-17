@@ -418,21 +418,36 @@ test("refuse a connect from another origin than the app's first", async () => {
 });
 
 test("refuse a connect in a format the shell does not speak", async () => {
-    // connect the app in the format before the shell's oldest
+    // connect the app in the format before the shell's oldest, then after its current
     const { element, frame, closing } = frameApp();
     const errors = reported();
     const older = `destack.view.frame/${FRAME_FORMAT.oldest - 1}`;
+    const newer = `destack.view.frame/${FRAME_FORMAT.current + 1}`;
     connect(element.contentWindow, APP_ORIGIN, closing.signal, older);
-
-    // expect the refusal reported and shown on the frame, until the app connects in the shell's format
-    const refused = `frame connect is invalid: format '${older}' is not supported: this reads 'destack.view.frame/${FRAME_FORMAT.oldest}' to '${FRAME_FORMAT.tag}'`;
     flush();
-    const shown = frame.failure()?.message;
+    const unsupported = frame.failure();
+    connect(element.contentWindow, APP_ORIGIN, closing.signal, newer);
+    flush();
+    const conflict = frame.failure();
+
+    // expect each named refusal, unreported, until the app connects in the shell's format
     connect(element.contentWindow, APP_ORIGIN, closing.signal);
     flush();
-    expect({ errors, shown, cleared: frame.failure() }).toEqual({
-        errors: [refused],
-        shown: refused,
+    expect({
+        errors,
+        unsupported: [unsupported?.reason, unsupported?.message],
+        conflict: [conflict?.reason, conflict?.message],
+        cleared: frame.failure(),
+    }).toEqual({
+        errors: [],
+        unsupported: [
+            "FRAME_FORMAT_UNSUPPORTED",
+            `frame format '${older}' is not supported: older than the page reads`,
+        ],
+        conflict: [
+            "FRAME_FORMAT_CONFLICT",
+            `cannot connect app: frame format '${newer}' is newer than the page reads`,
+        ],
         cleared: null,
     });
 });

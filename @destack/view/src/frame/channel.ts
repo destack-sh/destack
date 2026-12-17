@@ -116,6 +116,8 @@ export class FrameChannel<Side extends FrameSide> {
             origin ??= event.origin;
             isStarted = true;
             const connect = FrameConnect.safeParse(event.data);
+            const format = FrameChannel.#format(event.data);
+            const version = FRAME_FORMAT.compare(format);
 
             // refuse a message from another origin
             if (event.origin !== origin) {
@@ -133,7 +135,25 @@ export class FrameChannel<Side extends FrameSide> {
             else if (failure.success) {
                 fail(Failure.error(failure.data.failure));
             }
-            // refuse a connect in another shape or format
+            // refuse an app older than the page reads
+            else if (!connect.success && version === "older") {
+                fail(
+                    ViewError.of(
+                        "FRAME_FORMAT_UNSUPPORTED",
+                        `frame format '${String(format)}' is not supported: older than the page reads`,
+                    ),
+                );
+            }
+            // refuse an app newer than the page
+            else if (!connect.success && version === "newer") {
+                fail(
+                    ViewError.of(
+                        "FRAME_FORMAT_CONFLICT",
+                        `cannot connect app: frame format '${String(format)}' is newer than the page reads`,
+                    ),
+                );
+            }
+            // refuse a connect in another shape
             else if (!connect.success) {
                 const detail = connect.error.issues.map((issue) => issue.message).join(", ");
                 fail(new TypeError(`frame connect is invalid: ${detail}`));
@@ -213,6 +233,13 @@ export class FrameChannel<Side extends FrameSide> {
         });
 
         return answer;
+    }
+
+    /** Read a message's format field, absent for a message without one. */
+    static #format(message: unknown): unknown {
+        return typeof message === "object" && message !== null
+            ? Reflect.get(message, "format")
+            : undefined;
     }
 
     /** Parse a method's parameters, naming the method and the value it refuses. */

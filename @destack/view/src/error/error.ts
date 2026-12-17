@@ -51,6 +51,7 @@ export const ViewError = defineErrorFamily({
         SCOPE_BLOCKED: {},
 
         // unsupported
+        FRAME_FORMAT_UNSUPPORTED: {},
         GEOLOCATION_UNSUPPORTED: {},
         SHARE_UNSUPPORTED: {},
 
@@ -60,6 +61,9 @@ export const ViewError = defineErrorFamily({
         QUERY_UNAVAILABLE: {},
         RENDER_UNAVAILABLE: {},
         VIEW_UNAVAILABLE: {},
+
+        // conflict
+        FRAME_FORMAT_CONFLICT: {},
 
         // unreachable
         CATALOG_UNREACHABLE: {},
