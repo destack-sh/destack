@@ -1,7 +1,7 @@
 import { t } from "@destack/locale";
 import { field } from "@destack/object";
 import * as style from "@destack/style";
-import { color, radius, space, stroke, weight } from "@destack/theme/tokens.stylex";
+import { color, radius, space, stroke, swatch, weight } from "@destack/theme/tokens.stylex";
 import { text } from "@destack/theme/text";
 import { type Accessor, createContext, type JSX, omit, useContext } from "@destack/view";
 import { type ElementProperties, renderElement } from "../render/index.ts";
@@ -23,6 +23,11 @@ const styles = style.create({
         borderRadius: radius[4],
         backgroundColor: color.card,
         color: color.foreground,
+        // mark the card a menu is on, as a selected card
+        boxShadow: {
+            default: null,
+            ":is([data-menu-open])": `0 0 0 ${stroke.ring} ${swatch.accentMark}`,
+        },
     },
     small: {
         gap: space[3],
