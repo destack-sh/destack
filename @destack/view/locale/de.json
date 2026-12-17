@@ -426,6 +426,12 @@
             "locations": ["src/palette/setting.ts"],
             "translation": "Öffnet die Palette, auch wenn Destack im Hintergrund ist."
         },
+        "5cvwryyz26fh": {
+            "source": "This app needs an update",
+            "context": "title",
+            "locations": ["src/declare/state.ts"],
+            "translation": "Diese App braucht ein Update"
+        },
         "5itpbnbl3vmc": {
             "source": "The commands you ran in each palette, which rank first.",
             "locations": ["src/palette/setting.ts"],
@@ -569,6 +575,11 @@
             "source": "Add at least {$p0}",
             "locations": ["src/form/form.ts"],
             "translation": "Füge mindestens {$p0} hinzu"
+        },
+        "z58o6gu4zf2v": {
+            "source": "Its version no longer runs here.",
+            "locations": ["src/declare/state.ts"],
+            "translation": "Ihre Version läuft hier nicht mehr."
         }
     }
 }

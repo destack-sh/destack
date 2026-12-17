@@ -13,6 +13,7 @@ export type ViewState =
     | "unauthorized"
     | "ungranted"
     | "outdated"
+    | "unsupported"
     | "failed";
 
 /** A refusal for a missing view grant, read for the installation it names. */
@@ -45,6 +46,10 @@ const STATES: Readonly<
     outdated: {
         title: t.context("title")`A newer version is open`,
         description: t`Reload to continue with it.`,
+    },
+    unsupported: {
+        title: t.context("title")`This app needs an update`,
+        description: t`Its version no longer runs here.`,
     },
     failed: {
         title: t.context("title")`Something went wrong`,
@@ -108,12 +113,20 @@ export const ViewState = {
 
     /** Read the state a failure leaves a page in. */
     of(failure: Pick<Failure, "code" | "reason" | "data">): ViewState {
-        // read a grant first, then a newer build, then the error code
+        // read a grant first, then a version, then the error code
         const isRequestable = ViewState.request(failure) !== undefined;
         if (isRequestable && failure.code === "FORBIDDEN") {
             return "ungranted";
-        } else if (failure.reason === "BUILD_CONFLICT") {
+        } else if (
+            failure.reason === "BUILD_CONFLICT" ||
+            failure.reason === "FRAME_FORMAT_CONFLICT"
+        ) {
             return "outdated";
+        } else if (
+            failure.reason === "FRAME_FORMAT_UNSUPPORTED" ||
+            failure.reason === "BUNDLE_UNSUPPORTED"
+        ) {
+            return "unsupported";
         } else if (failure.code === "SERVICE_UNAVAILABLE") {
             return "unavailable";
         } else if (failure.code === "NOT_FOUND") {
