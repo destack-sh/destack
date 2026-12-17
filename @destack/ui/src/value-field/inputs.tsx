@@ -1,4 +1,4 @@
-import { ChosenIcon, Icon, Keybindings, ObjectFile } from "@destack/object";
+import { Glyph, Icon, Keybindings, ObjectFile } from "@destack/object";
 import { Shortcut } from "@destack/locale";
 import { Hours, PlainTime } from "@destack/schema";
 import { ThemeDefinition } from "@destack/theme";
@@ -17,7 +17,7 @@ import { HoursInput } from "./hours.tsx";
 /** The kit's inputs of named schemas. */
 const KIT_INPUTS = new SchemaInputs([
     defineSchemaInput({ schema: Icon, placement: "inline", render: GlyphInput }),
-    defineSchemaInput({ schema: ChosenIcon, placement: "inline", render: GlyphInput }),
+    defineSchemaInput({ schema: Glyph, placement: "inline", render: GlyphInput }),
     defineSchemaInput({ schema: ObjectFile, placement: "inline", render: FileInput }),
     defineSchemaInput({ schema: PlainTime, placement: "inline", render: PlainTimeInput }),
     defineSchemaInput({ schema: Hours, placement: "inline", render: HoursInput }),

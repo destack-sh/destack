@@ -69,7 +69,7 @@ export function useGlyphInput(properties: GlyphInputProperties): GlyphInputState
     const icon = (): Icon | undefined =>
         properties.value === undefined ? undefined : Icon.parse(properties.value);
     const glyph = (): GlyphValue | undefined => {
-        // show a chosen icon, else the image sent here, else the one its object stores
+        // show a glyph, else the image sent here, else the one its object stores
         const chosen = icon();
         const shown = preview();
         if (chosen === undefined || !("file" in chosen)) {

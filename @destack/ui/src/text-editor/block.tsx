@@ -1,5 +1,5 @@
 import { type Message, t } from "@destack/locale";
-import type { ChosenIcon, TextBlockNode, TextSpan } from "@destack/object";
+import type { Glyph, TextBlockNode, TextSpan } from "@destack/object";
 import { CALLOUTS } from "@destack/object/markdown";
 
 /** The column identifiers of a new table. */
@@ -26,7 +26,7 @@ export interface TextEditorBlock {
     /** Other search words, such as h1. */
     readonly keywords: readonly string[];
     /** The icon. */
-    readonly icon: ChosenIcon;
+    readonly icon: Glyph;
     /** The spans to insert: one block node, or a table's rows and cells. */
     readonly spans: readonly TextSpan[];
 }

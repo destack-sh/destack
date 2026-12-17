@@ -61,7 +61,7 @@ const NAMED_ICONS: Readonly<Partial<Record<string, IconName>>> = {
     "schema.rating": "star",
     "schema.url": "link",
     "object.icon": "face-slightly-smiling",
-    "object.chosen-icon": "face-slightly-smiling",
+    "object.glyph": "face-slightly-smiling",
     "object.file": "paperclip",
     "object.cover": "image",
 };
