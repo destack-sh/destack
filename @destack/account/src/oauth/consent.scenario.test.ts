@@ -1,5 +1,5 @@
 import objectPackage from "@destack/object/package";
-import { accessGrant, principal } from "@destack/access";
+import { accessGrant, type Permission, principal } from "@destack/access";
 import { eq } from "@destack/db";
 import { Identifier, present } from "@destack/schema";
 import { Scope } from "@destack/sync";
@@ -340,4 +340,63 @@ test("grant space permissions implicitly, asking consent for the rest", async ()
             },
         ],
     });
+});
+
+test("merge a later grant into the live one, keeping its id", async () => {
+    // start an identity for a shared space with an installation
+    await using fixture = await TestAccount.open();
+    const owner = await fixture.signIn(OWNER_EMAIL);
+    const shared = await fixture.createSpace(owner);
+    await fixture.startIdentity(shared.spaceId, shared.machine);
+    const inbox = principal.installation.reference(
+        shared.spaceId,
+        Identifier.create("installation", fixture.environment),
+    );
+    const [signedIn] = await fixture.storage.database
+        .select({ id: session.table.id })
+        .from(session.table)
+        .where(eq(session.table.userId, owner.id));
+    const credential = present(signedIn, "the owner's session").id;
+
+    // grant reading clients, then reading sessions, within the shared space
+    const exchange = (permission: Permission, id: string) =>
+        fixture.identityOf(inbox).exchange(accountPackage.id, {
+            subject: owner.subject,
+            partition: shared.spaceId,
+            credential,
+            requested: {
+                type: GRANT_DETAIL,
+                delegate: inbox,
+                installation: "app",
+                package: "@example/app",
+                packageId: accountPackage.id,
+                space: `@${owner.handle}`,
+                permissions: [
+                    {
+                        entry: { permission, scope: shared.spaceId },
+                        within: "space",
+                        description: { package: accountPackage.id, id, source: id, values: {} },
+                    },
+                ],
+            },
+        });
+    const read = async () =>
+        await fixture.storage.database
+            .select({ id: accessGrant.id, permissions: accessGrant.permissions })
+            .from(accessGrant)
+            .where(eq(accessGrant.delegateId, inbox.id));
+    await exchange(client.permission("read"), "permission.client.read");
+    const [first] = await read();
+    await exchange(session.permission("read"), "permission.session.read");
+
+    // expect one grant under its first id with both permissions
+    expect(await read()).toEqual([
+        {
+            id: present(first, "the first grant").id,
+            permissions: [
+                { permission: client.permission("read"), scope: shared.spaceId },
+                { permission: session.permission("read"), scope: shared.spaceId },
+            ],
+        },
+    ]);
 });
