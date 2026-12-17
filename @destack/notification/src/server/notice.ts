@@ -5,13 +5,15 @@ import { argument, type Localization, SOURCE_LOCALIZATION, t } from "@destack/lo
 import {
     Chunk,
     type MethodCallOf,
-    type ObjectType,
     ObjectAppearance,
+    ObjectError,
+    type ObjectType,
     type ResultOf,
     revision,
     textChunk,
 } from "@destack/object";
 import { Mention } from "@destack/object/markdown";
+import { STARTING_RETRY_MILLISECONDS } from "@destack/object/server";
 import { type JsonObject, present, schema } from "@destack/schema";
 import { ObjectReference, Subject } from "@destack/sync";
 import { notice, type Position } from "../object/notice.ts";
@@ -88,10 +90,16 @@ async function notify(
 
     // read its type
     const source = { ...session.parent, scope: call.scope };
-    const type = present(
-        call.objects.find((object) => object.policy.is(source)),
-        `the type of '${source.type}'`,
-    );
+    const type = call.objects.find((object) => object.policy.is(source));
+
+    // ask a caller to wait for a starting store
+    if (type === undefined) {
+        throw ObjectError.of(
+            "SERVER_UNAVAILABLE",
+            `server '${source.packageId}' is unavailable: the store does not serve its ${source.type} yet`,
+            { retryAfter: STARTING_RETRY_MILLISECONDS },
+        );
+    }
     if (!type.attaches(notice)) {
         throw new TypeError(
             `object ${type.name} is invalid: it has revisions but does not take notices`,
