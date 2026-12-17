@@ -3,7 +3,7 @@ import { defineIcon } from "@destack/icon/declare";
 import { argument, plural, t } from "@destack/locale";
 import { schema, canonicalize, nth, toJsonSchema } from "@destack/schema";
 import { ObjectTypeReference } from "@destack/sync";
-import { expect, test } from "@destack/test";
+import { expect, refusal, test } from "@destack/test";
 import { field } from "../field/index.ts";
 import { defineObject } from "./index.ts";
 import { ObjectDescription, ExportIndex } from "./description.ts";
@@ -14,6 +14,7 @@ import {
     ObjectType,
     ObjectTypePool,
     nested,
+    orderable,
     provisioned,
 } from "../index.ts";
 import { claim } from "../../tests/fixture/claim.ts";
@@ -534,7 +535,7 @@ test("declare against each other", () => {
     ).toEqual(declareState([...host.tables, ...mark.tables], "sqlite"));
 });
 
-test("refuse code declarations", () => {
+test("refuse code declarations", async () => {
     // a method's inverse written as code, and a reference to a type the reader does not know
     const coded = defineObject(
         {
@@ -556,10 +557,41 @@ test("refuse code declarations", () => {
             "a description cannot store 'coded.methods.rename.mutation[0].inverse': no loaded package exports it",
         ),
     );
-    const key = ObjectTypeReference.key({ packageId: note.package.id, type: "note" });
-    expect(() => ObjectTypePool.of([space]).declare([ObjectDescription.of(sample)])).toThrow(
-        new TypeError(`a description refers to unknown object type '${key}'`),
-    );
+    const referred = ObjectTypeReference.key({ packageId: note.package.id, type: "note" });
+    const key = ObjectDescription.key(ObjectDescription.of(sample));
+    expect(
+        await refusal(() => ObjectTypePool.of([space]).declare([ObjectDescription.of(sample)])),
+    ).toEqual([
+        "BAD_REQUEST",
+        "DECLARATION_INVALID",
+        `object type '${key}' is invalid: a description refers to unknown object type '${referred}'`,
+    ]);
+});
+
+test("refuse a description this engine's types reject", async () => {
+    // describe a branch whose ordering declares move
+    const branch = defineObject({
+        name: "branch",
+        plural: "branches",
+        title: t`${plural(argument("count"), { one: "branch", other: "branches" })}`,
+        scope: space,
+        fields: { name: field.string() },
+        access: { permissions: ["write"] },
+        traits: [nested({ in: "self", optional: true, add: "write", move: "write" }), orderable()],
+    });
+    const described = ObjectDescription.of(branch);
+    const stale = {
+        ...described,
+        definition: { ...described.definition, orderable: { move: "write" } },
+    };
+
+    // refuse it as an invalid declaration
+    const key = ObjectDescription.key(described);
+    expect(await refusal(() => ObjectTypePool.of([space]).declare([stale]))).toEqual([
+        "BAD_REQUEST",
+        "DECLARATION_INVALID",
+        `object type '${key}' is invalid: object 'branch' moves by its nesting, so its ordering cannot declare move`,
+    ]);
 });
 
 test("describe foreign tables", () => {

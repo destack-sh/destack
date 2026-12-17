@@ -23,6 +23,7 @@ import {
     JsonValue,
 } from "@destack/schema";
 import { ObjectTypeReference } from "@destack/sync";
+import { ObjectError } from "../error/error.ts";
 import { field, Field, FIELD_MODIFIERS } from "../field/field.ts";
 import { Method } from "../method/method.ts";
 import { method } from "../method/builder.ts";
@@ -434,16 +435,13 @@ export class ObjectTypePool {
                 }),
             );
             if (ready.length === 0) {
-                throw new TypeError(
-                    `object types '${[...pending.keys()].join(", ")}' refer to each other: make one reference lazy`,
+                throw ObjectError.of(
+                    "DECLARATION_INVALID",
+                    `object types '${[...pending.keys()].join(", ")}' are invalid: one reference must be lazy, as they refer to each other`,
                 );
             }
             for (const [key, each] of ready) {
-                const { methods, ...definition } = ObjectDescription.decode(each, this);
-                const type = ObjectType.declare(
-                    { ...definition, ...(methods === undefined ? {} : { methods }) },
-                    { package: each.package },
-                );
+                const type = this.#declare(key, each);
                 this.add(type);
                 declared.set(key, type);
                 pending.delete(key);
@@ -453,6 +451,28 @@ export class ObjectTypePool {
         return descriptions.map((each) =>
             present(declared.get(ObjectDescription.key(each)), "the declared type"),
         );
+    }
+
+    /** Declare one description, refusing one that breaks an invariant of this engine's types. */
+    #declare(key: string, description: ObjectDescription): ObjectType {
+        // refuse an invalid description, as no retry changes it
+        try {
+            const { methods, ...definition } = ObjectDescription.decode(description, this);
+
+            return ObjectType.declare(
+                { ...definition, ...(methods === undefined ? {} : { methods }) },
+                { package: description.package },
+            );
+        } catch (error) {
+            // NOTE #Suspicious: an engine bug's TypeError reads as an invalid declaration too, until rules throw their own error
+            throw error instanceof TypeError
+                ? ObjectError.of(
+                      "DECLARATION_INVALID",
+                      `object type '${key}' is invalid: ${error.message}`,
+                      { cause: error },
+                  )
+                : error;
+        }
     }
 
     /** List the types descriptions refer to that neither the pool nor the descriptions declare. */
