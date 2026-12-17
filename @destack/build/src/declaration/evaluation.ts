@@ -1010,7 +1010,7 @@ function describedAt(index: number): string {
     const definition = `definition${index}`;
 
     return (
-        `{ layout: ${definition}.layout, ` +
+        `{ ...(${definition}.layout === undefined ? {} : { layout: ${definition}.layout }), ` +
         `...(${definition}.globals === undefined ? {} : { globals: ${definition}.globals }), ` +
         `parameters: ${definition}.parameters, when: ${definition}.when, then: ${definition}.then }`
     );
