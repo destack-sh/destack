@@ -662,12 +662,6 @@ export const shadow = defineConsts({
     overlay: "var(--destack-shadow-overlay)",
 });
 
-/** Waits before feedback shows, kept under the person's motion setting. */
-export const delay = defineConsts({
-    /** The wait before a loading state shows: work within 300 ms needs no indicator. */
-    loading: "300ms",
-});
-
 /** Durations and easings, collapsed to zero by the person's motion setting. */
 export const motion = defineConsts({
     /** Small changes such as hover and press. */
