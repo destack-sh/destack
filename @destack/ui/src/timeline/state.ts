@@ -34,13 +34,13 @@ import {
     type TimelineBarVariant,
     TimelineItem,
     type TimelineNode,
-    type TimelineRowMove,
     TimelineTree,
 } from "./tree.ts";
 import type { TimelineAxisMode } from "./scale.ts";
 import { TimelineWindow } from "./window.ts";
 import type { Render } from "../render/index.ts";
 import { CollectionBuilder } from "../collection/index.ts";
+import type { TreeMove } from "../tree/index.ts";
 
 /** The height of a row in pixels until it is measured, about Jaeger's. */
 const ROW_HEIGHT = 32;
@@ -70,7 +70,7 @@ export interface TimelineOptions {
     /** Read every item a change moves, such as the tasks a schedule pushes. */
     readonly propagate?: (changed: readonly TimelineItem[]) => readonly TimelineItem[];
     /** Handle the person moving a row, which makes the rows movable by a grip and keys. */
-    readonly onRowMove?: (move: TimelineRowMove) => void;
+    readonly onRowMove?: (move: TreeMove) => void;
     /** Read the object a row stands for, which actions on its type take, absent for none. */
     readonly reference?: (key: string) => ObjectReference | undefined;
     /** Handle the person opening an item. */
@@ -262,7 +262,7 @@ export class TimelineState {
 
     /** Move a row a place up or down among the rows. */
     stepRow(key: string, direction: 1 | -1): void {
-        const move = this.tree.step(key, direction);
+        const move = this.tree.projection.step(key, direction);
         if (move !== undefined) {
             this.options.onRowMove?.(move);
         }

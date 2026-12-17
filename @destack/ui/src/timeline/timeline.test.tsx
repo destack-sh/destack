@@ -1,3 +1,4 @@
+import type { TreeMove } from "../tree/index.ts";
 import { nth, type ScheduleLink, type TickUnit, type TimeScale } from "@destack/schema";
 import { expect, onTestFinished, test } from "@destack/test";
 import { space } from "@destack/theme/tokens.stylex";
@@ -27,7 +28,6 @@ import {
     type TimelineItem,
     TimelineMarker,
     TimelineMinimap,
-    type TimelineRowMove,
     TimelineRow,
     TimelineRowGuide,
     TimelineRowLabel,
@@ -731,7 +731,7 @@ test("move rows by keys and grips", () => {
         { key: "review", label: "Review", start: 6 * day, end: 7 * day },
         { key: "ship", label: "Ship", start: 7 * day, end: 7 * day },
     ];
-    const moves: TimelineRowMove[] = [];
+    const moves: TreeMove[] = [];
     const { container } = render(() => (
         <Plan items={plan} timeZone="UTC" onRowMove={(move) => moves.push(move)} />
     ));
@@ -767,8 +767,8 @@ test("move rows by keys and grips", () => {
     // the review lands between design and build, the phase after it, and ship first in the phase
     expect(moves).toEqual([
         { key: "review", parent: "phase", previous: "design", next: "build" },
-        { key: "phase", previous: "review", next: "ship" },
-        { key: "ship", parent: "phase", next: "design" },
+        { key: "phase", parent: null, previous: "review", next: "ship" },
+        { key: "ship", parent: "phase", previous: null, next: "design" },
     ]);
 });
 
@@ -781,7 +781,7 @@ test("nest by drag travel", () => {
         { key: "build", label: "Build", parent: "launch", start: 3 * DAY_MS, end: 6 * DAY_MS },
         { key: "review", label: "Review", start: 6 * DAY_MS, end: 7 * DAY_MS },
     ];
-    const moves: TimelineRowMove[] = [];
+    const moves: TreeMove[] = [];
     const nestIn = (tag: string, travel: number) => {
         const { container } = render(() => (
             <LocaleContext
@@ -835,9 +835,9 @@ test("nest by drag travel", () => {
         english: [null, null, "1", null],
         hebrew: [null, null, "1", null],
         moves: [
-            { key: "review", parent: "launch", previous: "build" },
-            { key: "review", parent: "launch", previous: "build" },
-            { key: "review", parent: "launch", previous: "build" },
+            { key: "review", parent: "launch", previous: "build", next: null },
+            { key: "review", parent: "launch", previous: "build", next: null },
+            { key: "review", parent: "launch", previous: "build", next: null },
         ],
     });
 });

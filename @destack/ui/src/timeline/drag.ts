@@ -295,7 +295,7 @@ export class TimelineDrag {
                     if (gapRows === undefined || indent === undefined || element === undefined) {
                         return undefined;
                     }
-                    const index = tree.gapOf(
+                    const index = tree.projection.gapOf(
                         operation.item,
                         gapAt(y - gapRows.top + element.scrollTop),
                     );
@@ -308,7 +308,11 @@ export class TimelineDrag {
                         locale().direction === "rtl" ? -operation.offsetX : operation.offsetX;
                     const levels = Math.round(travel / indent);
                     const from = rowGapOf(operation.from).depth;
-                    const depth = this.#depthIn(operation.item, index, from + levels);
+                    const depth = this.#tree.projection.depthIn(
+                        operation.item,
+                        index,
+                        from + levels,
+                    );
 
                     return { kind: "list", droppable: ROWS, index, depth };
                 },
@@ -320,13 +324,17 @@ export class TimelineDrag {
                         return undefined;
                     } else if (step === "inline-start" || step === "inline-end") {
                         const nested = gap.depth + (step === "inline-end" ? 1 : -1);
-                        const depth = this.#depthIn(operation.item, gap.index, nested);
+                        const depth = this.#tree.projection.depthIn(
+                            operation.item,
+                            gap.index,
+                            nested,
+                        );
 
                         return depth === gap.depth ? undefined : { ...gap, depth };
                     }
 
                     // step a gap up or down to the next place, past the moved row's children
-                    const index = tree.gapBeside(
+                    const index = tree.projection.gapBeside(
                         operation.item,
                         gap.index,
                         step === "block-start" ? -1 : 1,
@@ -334,7 +342,7 @@ export class TimelineDrag {
                     if (index === undefined) {
                         return undefined;
                     }
-                    const depth = this.#depthIn(operation.item, index, gap.depth);
+                    const depth = this.#tree.projection.depthIn(operation.item, index, gap.depth);
 
                     return { ...gap, index, depth };
                 },
@@ -346,10 +354,9 @@ export class TimelineDrag {
                     if (operation === undefined) {
                         throw new TypeError("timeline row gap described outside a drag");
                     }
-                    const move = tree.place(operation.item, gap.index, gap.depth);
-                    const parent =
-                        move.parent === undefined ? undefined : tree.item(move.parent).label;
-                    const next = move.next === undefined ? undefined : tree.item(move.next).label;
+                    const move = tree.projection.place(operation.item, gap.index, gap.depth);
+                    const parent = move.parent === null ? undefined : tree.item(move.parent).label;
+                    const next = move.next === null ? undefined : tree.item(move.next).label;
 
                     return { kind: "label", label: locale().render(gapMessage(parent, next)) };
                 },
@@ -369,8 +376,10 @@ export class TimelineDrag {
         // hand on a moved row as the place it lands in, where it moves
         else if (target.kind === "list") {
             const gap = rowGapOf(target);
-            if (this.#tree.isMove(operation.item, gap.index, gap.depth)) {
-                this.#options.onRowMove?.(this.#tree.place(operation.item, gap.index, gap.depth));
+            if (this.#tree.projection.isMove(operation.item, gap.index, gap.depth)) {
+                this.#options.onRowMove?.(
+                    this.#tree.projection.place(operation.item, gap.index, gap.depth),
+                );
             }
         }
         // hand on the items as the drag leaves them, with the ones they move along
@@ -478,16 +487,9 @@ export class TimelineDrag {
         const isMove =
             operation !== undefined &&
             gap !== undefined &&
-            this.#tree.isMove(operation.item, gap.index, gap.depth);
+            this.#tree.projection.isMove(operation.item, gap.index, gap.depth);
 
         return isMove ? gap : undefined;
-    }
-
-    /** Fit a depth within the depths a moved row may take in a gap. */
-    #depthIn(key: string, index: number, depth: number): number {
-        const { min, max } = this.#tree.depths(key, index);
-
-        return Math.min(Math.max(depth, min), max);
     }
 
     /** Read the id of the draggable of a bar's part: its body, an edge's handle or connector. */

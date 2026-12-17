@@ -1,3 +1,4 @@
+import type { TreeMove } from "../tree/index.ts";
 import * as style from "@destack/style";
 import { defineScenario } from "@destack/scenario";
 import { Duration, Schedule, ScheduleLink, ScheduleLinkType, TimeZone } from "@destack/schema";
@@ -18,7 +19,6 @@ import {
     TimelineCorner,
     TimelineHeader,
     type TimelineItem,
-    type TimelineRowMove,
     TimelineLinkLayer,
     TimelineMinimap,
     TimelineNow,
@@ -279,14 +279,14 @@ const LINKS: readonly ScheduleLink[] = [
 ];
 
 /** Place a moved item under its new parent, after the item before it or before the item after. */
-function placed(items: readonly TimelineItem[], move: TimelineRowMove): TimelineItem[] {
+function placed(items: readonly TimelineItem[], move: TreeMove): TimelineItem[] {
     // take the item out and give it its new parent
     const moved = items.find((item) => item.key === move.key);
     if (moved === undefined) {
         throw new RangeError(`timeline plan item '${move.key}' not found`);
     }
     const { parent: _parent, ...rest } = moved;
-    const item = move.parent === undefined ? rest : { ...rest, parent: move.parent };
+    const item = move.parent === null ? rest : { ...rest, parent: move.parent };
     const others = items.filter((each) => each.key !== move.key);
 
     // insert it after the item before it, else before the item after it, else at the end
