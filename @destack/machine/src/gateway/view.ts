@@ -5,9 +5,9 @@ import { MediaType, PackageFile } from "@destack/package/file";
 import { BuildManifest } from "@destack/package/manifest";
 import { InstallationOrigin } from "@destack/account/address";
 import type { Failure } from "@destack/error";
-import { type Digest, type JsonValue, present } from "@destack/schema";
+import { type Digest, present } from "@destack/schema";
 import {
-    type FrameFailure,
+    FrameFailure,
     HOST_PARAMETER,
     type PageHead,
     ViewEntry,
@@ -200,14 +200,9 @@ export class OriginView {
         }
 
         // answer a frame with a page that posts the failure to its host
-        const message: FrameFailure = { destack: "frame.fail", failure };
-        const script = `parent.postMessage(${OriginView.#script(message)}, ${OriginView.#script(host.origin)});`;
         headers.set("content-type", "text/html; charset=utf-8");
 
-        return new Response(`<!doctype html><script>${script}</script>`, {
-            status: refusal.status,
-            headers,
-        });
+        return new Response(FrameFailure.page(failure, host), { status: refusal.status, headers });
     }
 
     /** Read the host a page names in its own space. */
@@ -215,11 +210,6 @@ export class OriginView {
         const host = URL.parse(url.searchParams.get(HOST_PARAMETER) ?? "");
 
         return host !== null && InstallationOrigin.isSameSpace(url, host) ? host : undefined;
-    }
-
-    /** Write a value as JSON that is safe in a script element. */
-    static #script(value: JsonValue): string {
-        return JSON.stringify(value).replaceAll("<", "\\u003c");
     }
 
     /** Write a same-origin redirect location, collapsing leading slashes. */
