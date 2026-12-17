@@ -59,12 +59,12 @@ import {
 } from "@destack/package";
 import { type BuildReader, ViewDescription, ViewPanel, ViewPath } from "@destack/package/manifest";
 import { Plan } from "@destack/resource";
-import { Failure } from "@destack/error";
+import { Failure, type FamilyError } from "@destack/error";
 import { canonicalize, Digest, type Identifier, present, schema } from "@destack/schema";
 import { ObjectTypeReference, RequestId, Scope, type Subject } from "@destack/sync";
 import { space, Space } from "@destack/account/object";
 import type { StackClient } from "../client/client.ts";
-import { InstallationError } from "../error/index.ts";
+import { InstallationError, type InstallationReason } from "../error/index.ts";
 import { InstallationRevision, installationRevision, Resolution } from "./revision.ts";
 import { Database } from "./database.ts";
 import { MAIN_DATABASE } from "../declare/definition.ts";
@@ -187,6 +187,14 @@ export const WaitingReason = schema.enum([
 ]);
 /** Why an installation is not ready yet. */
 export type WaitingReason = schema.Infer<typeof WaitingReason>;
+
+/** The waits only a person can end, by the refusal each answers. */
+const PERSON_WAITS: ReadonlyMap<WaitingReason, "RELEASE_UNAVAILABLE" | "SETTINGS_BLOCKED"> =
+    new Map([
+        ["WaitingForChannel", "RELEASE_UNAVAILABLE"],
+        ["WaitingForRelease", "RELEASE_UNAVAILABLE"],
+        ["WaitingForSettings", "SETTINGS_BLOCKED"],
+    ]);
 
 /** What a machine deploys installations on. */
 export const InstallationMachine = schema.object({
@@ -1054,6 +1062,67 @@ export const Installation = {
         return served?.observedGeneration === installed.generation && served.status === "false";
     },
 
+    /** Refuse an installation its space does not serve, retrying only while it installs. */
+    unavailable(
+        installed: Pick<Installation, "name" | "status" | "conditions" | "generation">,
+    ): FamilyError<InstallationReason> {
+        // read what keeps it from current
+        const cause = installation.cause(installed);
+        const condition = cause?.condition ?? null;
+        const waiting = WaitingReason.safeParse(condition?.reason);
+        const personWait = waiting.success ? PERSON_WAITS.get(waiting.data) : undefined;
+
+        // refuse a suspended installation at once: it serves again only when enabled
+        if (installed.status === "suspended") {
+            return InstallationError.of(
+                "INSTALLATION_BLOCKED",
+                `cannot reach installation '${installed.name}': suspended`,
+            );
+        }
+        // retry an installation whose server restarts
+        else if (Installation.isRefused(installed)) {
+            const served = present(
+                installed.conditions[SERVE_CONDITION],
+                "a refused installation's serve condition",
+            );
+
+            return InstallationError.of(
+                "SERVING_UNAVAILABLE",
+                `installation '${installed.name}' is unavailable: ${served.message}`,
+                { retryAfter: NOT_SERVED_RETRY_MILLISECONDS },
+            );
+        }
+        // refuse a failed installation at once, with its failure
+        else if (cause?.progress === "failed" && condition !== null) {
+            return InstallationError.of(
+                "INSTALLATION_BLOCKED",
+                `cannot reach installation '${installed.name}': ${condition.message}`,
+            );
+        }
+        // refuse at once an installation whose plan awaits approval
+        else if (cause?.progress === "approval") {
+            return InstallationError.of(
+                "PLAN_BLOCKED",
+                `cannot reach installation '${installed.name}': its plan awaits approval`,
+            );
+        }
+        // refuse at once an installation that waits on a person
+        else if (personWait !== undefined) {
+            return InstallationError.of(
+                personWait,
+                `installation '${installed.name}' is unavailable: ${present(condition, "a waiting condition").message}`,
+            );
+        }
+        // retry an installation that installs or is not reconciled yet
+        else {
+            return InstallationError.of(
+                "INSTALLATION_UNAVAILABLE",
+                `installation '${installed.name}' is unavailable: this space does not serve it yet`,
+                { retryAfter: NOT_SERVED_RETRY_MILLISECONDS },
+            );
+        }
+    },
+
     /** Decide the serve condition: served, waiting on types, or refused. */
     served(outcome: Serving | undefined): Report {
         // decide nothing for one the space has not loaded
@@ -1129,15 +1198,10 @@ export const Installation = {
                       })
                       .from(installation.table)
                       .where(and(installation.inScope(spaceId), eq(installation.table.id, id)));
-        const deployed = row?.conditions[DEPLOY_CONDITION];
-        const isAwaiting =
-            deployed?.reason === "WaitingForChannel" || deployed?.reason === "WaitingForRelease";
 
         // answer a moving space's installation with where it moves
         const moved =
-            served === undefined && id !== undefined
-                ? await Installation.moved(database, id, spaceId)
-                : undefined;
+            id === undefined ? undefined : await Installation.moved(database, id, spaceId);
         // send a moving space's caller to where it moves
         if (moved !== undefined) {
             throw InstallationError.of(
@@ -1148,39 +1212,9 @@ export const Installation = {
                 },
             );
         }
-        // refuse a suspended installation at once: it serves again only when enabled
-        else if (row?.status === "suspended") {
-            throw InstallationError.of(
-                "INSTALLATION_BLOCKED",
-                `cannot reach installation '${installed.installation}': suspended`,
-            );
-        }
-        // refuse at once an installation waiting for a release nobody published
-        else if (row !== undefined && isAwaiting) {
-            throw InstallationError.of(
-                "RELEASE_UNAVAILABLE",
-                `installation '${row.name}' is unavailable: ${deployed.message}`,
-            );
-        }
-        // refuse at once an installation the space failed to serve
-        else if (row !== undefined && Installation.isRefused(row)) {
-            const condition = present(
-                row.conditions[SERVE_CONDITION],
-                "a refused installation's serve condition",
-            );
-            throw InstallationError.of(
-                "SERVING_UNAVAILABLE",
-                `installation '${row.name}' is unavailable: ${condition.message}`,
-                { retryAfter: NOT_SERVED_RETRY_MILLISECONDS },
-            );
-        }
-        // retry an installation the space does not serve yet
-        else if (id !== undefined) {
-            throw InstallationError.of(
-                "INSTALLATION_UNAVAILABLE",
-                `installation '${installed.installation}' is unavailable: this space does not serve it yet`,
-                { retryAfter: NOT_SERVED_RETRY_MILLISECONDS },
-            );
+        // refuse an installation its space does not serve yet
+        else if (row !== undefined) {
+            throw Installation.unavailable(row);
         }
         // refuse an installation this machine does not have
         else {

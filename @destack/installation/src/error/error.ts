@@ -82,6 +82,7 @@ export const InstallationError = defineErrorFamily({
         RESTORE_BLOCKED: {},
         ROLLBACK_BLOCKED: {},
         SERVING_BLOCKED: {},
+        SETTINGS_BLOCKED: {},
         TARGET_BLOCKED: {},
         TRANSFER_BLOCKED: {},
 
