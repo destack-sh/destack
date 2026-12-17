@@ -15,6 +15,8 @@ const ICONS: Readonly<Record<ValueKind, IconName>> = {
     choice: "circle-chevron-down",
     person: "user",
     message: "languages",
+    language: "speech",
+    zone: "earth",
     object: "box",
     json: "braces",
     struct: "list-tree",

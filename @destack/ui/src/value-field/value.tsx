@@ -93,7 +93,12 @@ function draw(type: ValueType, value: JsonValue | undefined, locale: Localizatio
     // write absence muted, text as it reads, and a number in the reader's format
     if (value === undefined) {
         return <span {...style.attrs(styles.absent)}>{ABSENT}</span>;
-    } else if (type.kind === "text" || type.kind === "message") {
+    } else if (
+        type.kind === "text" ||
+        type.kind === "message" ||
+        type.kind === "language" ||
+        type.kind === "zone"
+    ) {
         return <span {...style.attrs(styles.title)}>{ValueType.text(type, value, locale)}</span>;
     } else if (type.kind === "number") {
         const number = locale.number(schema.number().parse(value), type.format);

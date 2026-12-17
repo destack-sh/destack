@@ -309,6 +309,10 @@ function KindInput(
     switch (type.kind) {
         case "text":
             return <TextInput {...properties} />;
+        case "language":
+        case "zone":
+            // NOTE #Incomplete: a language and a time zone take typed text until they get pickers
+            return <TextInput {...properties} />;
         case "message":
             // NOTE #Incomplete: a message takes any JSON until messages get their own input
             return <SchemaValueInput {...properties} type={ValueType.any} />;
