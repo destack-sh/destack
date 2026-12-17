@@ -87,7 +87,7 @@ test("fail by the runner", async () => {
     );
 
     expect({ refused, failure: run?.["failure"], again }).toEqual({
-        refused: ["NOT_FOUND", "NOT_FOUND", `job '${placedJob.id}' not found`],
+        refused: ["NOT_FOUND", "OBJECT_NOT_FOUND", `job '${placedJob.id}' not found`],
         failure,
         again: [
             "PRECONDITION_FAILED",
@@ -135,7 +135,7 @@ test("forward placed calls", async () => {
     }).toEqual({
         notes: [["built", alice.id]],
         answered: schema.jsonObject().parse(JSON.parse(JSON.stringify(notes[0]))),
-        refused: ["NOT_FOUND", "NOT_FOUND", `job '${placedJob.id}' not found`],
+        refused: ["NOT_FOUND", "OBJECT_NOT_FOUND", `job '${placedJob.id}' not found`],
     });
 });
 
