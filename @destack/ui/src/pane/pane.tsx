@@ -205,6 +205,7 @@ export function PaneGroup(properties: PaneGroupProperties): JSX.Element {
         "reference",
         "content",
         "label",
+        "icon",
         "href",
         "children",
     );

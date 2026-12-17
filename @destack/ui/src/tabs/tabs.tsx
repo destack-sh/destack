@@ -102,12 +102,11 @@ const MOST_WIDTH = `calc(7 * ${size[2]})`;
 
 /** The styles of tabs and their elements. */
 const styles = style.create({
-    // stand as high as the rail's header on the shell's chrome, so its line runs on from it
+    // stand as high as the rail's header on the shell's chrome, its ground showing through
     header: {
         boxSizing: "border-box",
         flexShrink: 0,
         blockSize: size[3],
-        backgroundColor: color.sidebar,
     },
     // join a header's row
     tabs: {
@@ -285,10 +284,11 @@ const styles = style.create({
         display: "inline-grid",
         placeItems: "center",
     },
-    // show the cross under the pointer or the focus
+    // show the cross on the selected tab, under the pointer or the focus
     cross: {
         opacity: {
             default: 0,
+            [style.when.ancestor(":is([data-active])", itemMarker)]: 1,
             [style.when.ancestor(":has(:focus-visible)", itemMarker)]: 1,
             [style.when.ancestor(":hover", itemMarker)]: { default: null, [media.hover]: 1 },
         },
@@ -359,14 +359,20 @@ const styles = style.create({
 /** The ground of each variant's list. */
 const variants = style.create({
     default: {},
-    line: {},
+    // stand on the ground around it, the panels' edge running along its floor
+    line: {
+        alignSelf: "stretch",
+        width: "auto",
+        justifyContent: "flex-start",
+        paddingInline: space[2],
+    },
+    // stand on the ground around it, the panels' edge running along its floor
     card: {
         alignSelf: "stretch",
         alignItems: "center",
         width: "auto",
         justifyContent: "flex-start",
         paddingInline: space[2],
-        backgroundColor: color.muted,
     },
     subtle: {},
 });
@@ -376,7 +382,9 @@ const contents = style.create({
     default: {
         padding: stroke.ring,
     },
+    // run as tall as the strip, so the selected tab's line lies on the panels' edge
     line: {
+        alignSelf: "stretch",
         gap: space[1],
     },
     // run as tall as the strip, so the selected tab reaches the panel below
@@ -395,11 +403,22 @@ const looks = style.create({
     default: {
         borderRadius: radius[2],
     },
-    line: {},
+    // muted until selected or under the pointer, over the panels' edge at its foot
+    line: {
+        position: "relative",
+        alignSelf: "stretch",
+        marginBlockEnd: `calc(-1 * ${stroke.border})`,
+        color: {
+            default: color.mutedForeground,
+            ":is([data-active])": color.foreground,
+            ":hover": { default: null, [media.hover]: color.foreground },
+        },
+    },
     // stand on the strip's floor, rounded atop, so the selected one runs on into its panel
     card: {
         alignSelf: "stretch",
         marginBlockStart: space[1],
+        marginBlockEnd: `calc(-1 * ${stroke.border})`,
         borderEndStartRadius: 0,
         borderEndEndRadius: 0,
         backgroundColor: {
@@ -426,7 +445,17 @@ const words = style.create({
         height: `calc(${size[2]} - 2 * ${stroke.ring})`,
         borderRadius: radius[2],
     },
-    line: {},
+    // stand a chrome row tall, filled under the pointer, as a sidebar's rows are
+    line: {
+        height: size.row,
+        paddingInline: space[2],
+        borderRadius: radius[2],
+        fontWeight: weight.regular,
+        backgroundColor: {
+            default: null,
+            ":hover": { default: null, [media.hover]: color.hover },
+        },
+    },
     // stand a step shorter than a control, so a bar's tabs keep air above and below
     card: {
         height: `calc(${size[2]} - ${space[1]} - 2 * ${stroke.border})`,
@@ -463,6 +492,7 @@ const closePlaces = style.create({
 const marks = style.create({
     default: {},
     line: {
+        zIndex: 1,
         backgroundColor: { default: null, [media.forcedColors]: "Highlight" },
         borderRadius: 0,
         boxShadow: {
@@ -471,13 +501,16 @@ const marks = style.create({
             ":is([data-orientation=vertical]:dir(rtl))": `inset calc(-1 * ${stroke.ring}) 0 0 ${color.foreground}`,
         },
     },
-    // the ground of the panels the strip is over
+    // the ground of the panels below, edged atop and aside, covering their edge at its foot
     card: {
+        zIndex: 1,
         backgroundColor: {
             default: color.background,
             ":hover": { default: null, [media.hover]: color.background },
             [media.forcedColors]: "Highlight",
         },
+        borderColor: color.border,
+        borderBlockEndColor: color.background,
     },
     subtle: {
         backgroundColor: { default: color.selected, [media.forcedColors]: "Highlight" },
@@ -921,12 +954,12 @@ export function TabsClose(
                             {properties.children}
                         </span>
                         <span {...style.attributes([styles.closeFace, styles.over])}>
-                            <Icon icon="x" size="0.75em" />
+                            <Icon icon="x" />
                         </span>
                     </span>
                 ) : (
                     <span {...style.attributes([styles.closeFace, styles.cross])}>
-                        <Icon icon="x" size="0.75em" />
+                        <Icon icon="x" />
                     </span>
                 );
             },
