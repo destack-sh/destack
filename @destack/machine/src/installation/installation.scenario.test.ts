@@ -938,6 +938,38 @@ test("serve around failing installations", async () => {
         // capture the failed start at the machine, the removed setting refused once before the restart
         captured: ["installation 'regional' serves nothing: its server did not start"],
     });
+
+    // count the starts of the failed installation and of the space's others
+    const starts = (isFailed: boolean) =>
+        world.simulation.telemetry.spans.filter(
+            (span) =>
+                span.name === "destack.space.serve.start" &&
+                span.attributes["destack.space.id"] === regionalSpace &&
+                (span.attributes["destack.id"] === installed.id) === isFailed,
+        ).length;
+    const [failedBefore, healthyBefore] = [starts(true), starts(false)];
+
+    // start it again within the lasting minute
+    await world.simulation.jump(world.simulation.clock.now() + LASTING_FAILURE_MILLISECONDS / 2);
+    await world.simulation.idle();
+    const inside = { restarted: starts(true) - failedBefore, captured: world.telemetry.take() };
+
+    // report it once lasting, restarting nothing that serves
+    await world.simulation.jump(world.simulation.clock.now() + LASTING_FAILURE_MILLISECONDS);
+    await world.simulation.idle();
+    expect({
+        inside: { restarted: inside.restarted, captured: inside.captured.length },
+        lasting: world.telemetry.take().map((captured) => captured.message),
+        restarted: starts(true) - failedBefore,
+        healthy: starts(false) - healthyBefore,
+    }).toEqual({
+        inside: { restarted: 4, captured: 0 },
+        lasting: [
+            `space '${regionalSpace}' is unavailable: installations 'regional' did not start`,
+        ],
+        restarted: 8,
+        healthy: 0,
+    });
 });
 
 test("restart with a channel's release installed", async () => {
