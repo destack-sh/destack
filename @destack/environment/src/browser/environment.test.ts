@@ -228,7 +228,7 @@ test("deliver past a throwing listener and fail the world", async () => {
 
     // send once, then let the world run the delivery
     sending.send("commit");
-    const failed = await simulation.waitUntil(() => false).catch((error: unknown) => error);
+    const failed = await simulation.until(() => false).catch((error: unknown) => error);
 
     // deliver to the other listener, and fail the world with its error
     expect({ received, failed }).toEqual({

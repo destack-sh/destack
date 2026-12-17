@@ -442,9 +442,9 @@ test("skip to the next timer", async () => {
     });
     let isAwake = false;
     void simulation.clock.sleep(24 * 60 * 60_000).then(() => (isAwake = true));
-    await simulation.waitUntil(() => isAwake);
+    await simulation.until(() => isAwake);
     const woke = simulation.clock.now();
-    const refused = await simulation.waitUntil(() => false).catch((error: Error) => error.message);
+    const refused = await simulation.until(() => false).catch((error: Error) => error.message);
 
     // skip the day and refuse the idle run
     expect([woke - START, refused]).toEqual([
@@ -471,7 +471,7 @@ test("hold time while work runs", async () => {
     }, 20);
 
     // run until the timer fires
-    await simulation.waitUntil(() => isFired);
+    await simulation.until(() => isFired);
     const fired = simulation.clock.now() - START;
 
     // run to a time past one more timer
@@ -524,7 +524,7 @@ test("hold the clock until response head", async () => {
 
             return response;
         });
-    await simulation.waitUntil(() => isAnswered);
+    await simulation.until(() => isAnswered);
     const answeredAt = simulation.clock.now() - START;
     const ended = polled.text().then(() => simulation.clock.now() - START);
     await simulation.run(START + 60_000);
@@ -720,13 +720,13 @@ test("carry socket messages in order", async () => {
     simulation.network.degrade({ delay: { least: 5, most: 50 } });
     const server = serveEcho(simulation, "server");
     const client = open(simulation, "browser", "ada");
-    await simulation.waitUntil(() => client.socket.readyState === WebSocket.OPEN);
+    await simulation.until(() => client.socket.readyState === WebSocket.OPEN);
     for (const message of ["one", "two", "three"]) {
         client.socket.send(message);
     }
-    await simulation.waitUntil(() => client.events.length === 4);
+    await simulation.until(() => client.events.length === 4);
     client.socket.close();
-    await simulation.waitUntil(() => client.events.length === 5);
+    await simulation.until(() => client.events.length === 5);
 
     // the answers arrived in order, and the close reached both ends
     expect([client.events, server.events]).toEqual([
@@ -770,7 +770,7 @@ test("forward an upgrade's headers to the socket's server", async () => {
     });
     const { network } = simulation.environment("relay");
     const socket = network.forward(upgrade, "wss://machine.test/connect");
-    await simulation.waitUntil(() => socket.readyState === WebSocket.OPEN);
+    await simulation.until(() => socket.readyState === WebSocket.OPEN);
     socket.close();
 
     expect([heads, socket.protocol]).toEqual([
@@ -796,7 +796,7 @@ test("fail refused sockets", async () => {
             }),
     });
     const refused = open(simulation, "laptop", "ada");
-    await simulation.waitUntil(() => refused.events.length === 1);
+    await simulation.until(() => refused.events.length === 1);
     expect([refused.events, cancelled]).toEqual([["close 1006"], ["cancelled"]]);
 });
 
@@ -808,7 +808,7 @@ test("fail sockets to unserved hosts at once", async () => {
         start: START,
     });
     const refused = open(simulation, "laptop", "ada");
-    await simulation.waitUntil(() => refused.events.length === 1);
+    await simulation.until(() => refused.events.length === 1);
 
     // the socket closed abnormally, before any time passed
     expect([refused.events, simulation.clock.now()]).toEqual([["close 1006"], START]);
@@ -826,20 +826,20 @@ test("break sockets on partition", async () => {
     await server.start(serve);
     const cut = open(simulation, "browser", "ada");
     const crashed = open(simulation, "laptop", "grace");
-    await simulation.waitUntil(() => cut.events.length === 1 && crashed.events.length === 1);
+    await simulation.until(() => cut.events.length === 1 && crashed.events.length === 1);
 
     // cut the browser off, then crash the server and connect it while it is down
     simulation.network.partition("browser", "server");
     server.crash();
     const down = open(simulation, "laptop", "lin");
-    await simulation.waitUntil(() => down.events.length === 1);
+    await simulation.until(() => down.events.length === 1);
 
     // restart it, and close an open socket by stopping its listener
     const listener = await server.start(serve);
     const stopped = open(simulation, "laptop", "ming");
-    await simulation.waitUntil(() => stopped.events.length === 1);
+    await simulation.until(() => stopped.events.length === 1);
     await listener.stop(true);
-    await simulation.waitUntil(() => stopped.events.length === 2);
+    await simulation.until(() => stopped.events.length === 2);
 
     // each socket ended the way its fault ends a connection
     expect([cut.events, crashed.events, down.events, stopped.events]).toEqual([
@@ -970,11 +970,11 @@ test("carry TCP bytes in order", async () => {
     const client = connectUpper(simulation, "app");
     let isOpen = false;
     void client.socket.opened.then(() => (isOpen = true));
-    await simulation.waitUntil(() => isOpen);
+    await simulation.until(() => isOpen);
     const writer = client.socket.writable.getWriter();
     await writer.write(ENCODER.encode("ehlo\r\n"));
     await writer.write(ENCODER.encode("starttls\r\n"));
-    await simulation.waitUntil(() => client.received.length === 2);
+    await simulation.until(() => client.received.length === 2);
 
     // start TLS, refuse the old socket's writes, and talk over the new one
     const secure = client.socket.startTls();
@@ -986,12 +986,12 @@ test("carry TCP bytes in order", async () => {
         new WritableStream({ write: (chunk) => void answered.push(DECODER.decode(chunk)) }),
     );
     await secure.writable.getWriter().write(ENCODER.encode("quit\r\n"));
-    await simulation.waitUntil(() => answered.length === 1);
+    await simulation.until(() => answered.length === 1);
 
     // close the new socket, which ends the server's end too
     let isClosed = false;
     void secure.close().then(() => (isClosed = true));
-    await simulation.waitUntil(() => isClosed);
+    await simulation.until(() => isClosed);
 
     // refuse TLS on a plain connect
     const plain = simulation.network.of("app").connect({ hostname: "smtp.test", port: 25 });
@@ -1087,7 +1087,7 @@ test("refuse TCP without a listener", async () => {
         connectUpper(simulation, "worker"),
         connectUpper(simulation, "cron"),
     ];
-    await simulation.waitUntil(() => server.accepted.length === 3);
+    await simulation.until(() => server.accepted.length === 3);
 
     // cut the app off, release the worker, and stop the listener
     simulation.network.partition("app", "mail");
@@ -1994,7 +1994,7 @@ test("answer idle and wait", async () => {
     // answer at the start once the chain settled, then at the timer
     await simulation.idle();
     const first = { done, now: clock.now() - START };
-    await simulation.waitUntil(() => isFired);
+    await simulation.until(() => isFired);
 
     expect([first, clock.now() - START]).toEqual([{ done: 0, now: 0 }, 1000]);
 });
@@ -2344,7 +2344,7 @@ test("write files without moving the clock", async () => {
         await files.writeTextFile(join(made, "today.md"), "plans");
         directory = made;
     });
-    await simulation.waitUntil(() => directory !== "");
+    await simulation.until(() => directory !== "");
     await writing;
     const writtenAt = simulation.clock.now();
 

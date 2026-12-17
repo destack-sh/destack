@@ -133,8 +133,8 @@ export class Simulation {
     jump(to: number): Promise<void>;
     /** Wait for the world's next idle point: nothing left to do before its next timer. */
     idle(): Promise<void>;
-    /** Wait for the world's idle points until a condition is met, refusing it past a deadline. */
-    async waitUntil(condition: () => boolean | Promise<boolean>, deadline?: number): Promise<void>;
+    /** Wait for idle points until a condition holds, refusing it past a timeout in milliseconds. */
+    async until(condition: () => boolean | Promise<boolean>, timeout?: number): Promise<void>;
     /** Read a node by its name, made on its first read with its effects on the world's clock. */
     node(name: string): SimulatedNode;
     /** Jump a node's clock by some milliseconds in a clock fault, back when negative. */

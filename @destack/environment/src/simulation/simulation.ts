@@ -875,13 +875,13 @@ export class Simulation {
         return answer.promise;
     }
 
-    /** Wait for the world's idle points until a condition is met, refusing it past a deadline. */
-    async waitUntil(condition: () => boolean | Promise<boolean>, deadline?: number): Promise<void> {
-        // stop the world's time at the deadline, withdrawing the deadline once the wait ends
+    /** Wait for idle points until a condition holds, refusing it past a timeout in milliseconds. */
+    async until(condition: () => boolean | Promise<boolean>, timeout?: number): Promise<void> {
+        // stop the world's time at the timeout, withdrawing it once the wait ends
         const withdrawn = new AbortController();
         let isLate = false;
-        if (deadline !== undefined) {
-            void this.clock.sleep(deadline - this.clock.now(), withdrawn.signal).then(
+        if (timeout !== undefined) {
+            void this.clock.sleep(timeout, withdrawn.signal).then(
                 () => (isLate = true),
                 () => undefined,
             );
@@ -890,9 +890,9 @@ export class Simulation {
             // check after the work due now, then after each move of time
             let isSettled = false;
             while (!(await condition())) {
-                // refuse a condition the deadline passed
+                // refuse a condition the timeout passed
                 if (isLate) {
-                    throw new Error("the world reached its deadline before its condition was met");
+                    throw new Error("the world reached its timeout before its condition was met");
                 }
                 await (isSettled ? this.#step() : this.idle());
                 isSettled = true;
