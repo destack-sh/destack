@@ -2782,12 +2782,20 @@ export class SpacePartition {
             );
             const rows = await this.#serveInstalled(installed, signal);
             failed = rows.filter((row) => this.#failed.has(row.id)).map((row) => row.name);
-            this.health.set(
-                "up",
-                failed.length === 0
-                    ? "the space serves its installed set"
-                    : `the space serves its installed set except ${failed.join(", ")}`,
-            );
+
+            // report a space with missing builds as starting
+            if (unavailable.length > 0) {
+                this.health.set("starting", `it waits for builds ${unavailable.join(", ")}`);
+            }
+            // report a space with every build as up
+            else {
+                this.health.set(
+                    "up",
+                    failed.length === 0
+                        ? "the space serves its installed set"
+                        : `the space serves its installed set except ${failed.join(", ")}`,
+                );
+            }
             isServing =
                 rows.length > 0 && rows.every((row) => installation.progress(row) !== "waiting");
         }
