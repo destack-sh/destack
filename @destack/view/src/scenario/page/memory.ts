@@ -476,10 +476,10 @@ export class MemorySpace {
                     {
                         ...node.$store.asRemote(Caller.of(this.person)),
                         reconnect: () => remote.reconnect(),
-                        describe: (signal) => remote.describe(signal),
-                        declarations: (build, kind, signal) =>
-                            remote.declarations(build, kind, signal),
-                        types: (types, signal) => remote.types(types, signal),
+                        describe: (scope, signal) => remote.describe(scope, signal),
+                        declarations: (scope, build, kind, signal) =>
+                            remote.declarations(scope, build, kind, signal),
+                        types: (scope, types, signal) => remote.types(scope, types, signal),
                     },
                     this.#environment,
                     async (scope) => await this.#served(scope),
@@ -988,7 +988,7 @@ export class MemorySpace {
         const remote = present(this.#remotes.get(scope), `the connection of scope '${scope}'`);
         const client = present(this.clients.get(scope), `the replica of scope '${scope}'`);
 
-        return await ObjectStoreDescription.read(remote, client.$objects.value);
+        return await ObjectStoreDescription.read(remote, scope, client.$objects.value);
     }
 
     /** Find an object of a type by its text in the space. */

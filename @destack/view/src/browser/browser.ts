@@ -597,9 +597,9 @@ async function openTabs(
     const person = tab === undefined ? [] : [new ViewPerson(context.user.id).follow(tab)];
     const ready = Promise.all([...opened.map((each) => each.ready), ...person]).then(() => {});
 
-    // describe the machine once for every reader
+    // describe the space's store once for every reader
     let description: Promise<ObjectStoreDescription> | undefined;
-    const described = () => (description ??= base.$describe());
+    const described = () => (description ??= base.$describe(context.space));
 
     return {
         tabs,
