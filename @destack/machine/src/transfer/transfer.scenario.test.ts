@@ -1141,9 +1141,9 @@ test("move again after a cancel", async () => {
         ).installation.get({ scope: ids.space, id: ids.notes });
 
     // let the target machine destroy the cancelled move's copy once the space no longer moves there
-    await target.simulation.waitUntil(
+    await target.simulation.until(
         async () => (await target.machine.storage.list()).length === 0,
-        target.simulation.clock.now() + ABANDON_MILLISECONDS,
+        ABANDON_MILLISECONDS,
     );
     const abandoned = await target.machine.storage.list();
 
@@ -1277,7 +1277,7 @@ async function openMove() {
         (await source.machine.directory.snapshot
             .read(accountObject.machine.table)
             .findFirst({ where: { id: enrolled.id } })) !== undefined;
-    await source.simulation.waitUntil(isKnown);
+    await source.simulation.until(isKnown);
 
     return {
         source,
@@ -1334,10 +1334,7 @@ async function runMove(
     }
 
     // run until the placement settles, then take the target's refusals
-    await simulation.waitUntil(
-        async () => isSettled(await placementOf(universe)),
-        simulation.clock.now() + budget,
-    );
+    await simulation.until(async () => isSettled(await placementOf(universe)), budget);
     const refused = target.takeRefusals();
 
     // let both machines' directories show the settled placement

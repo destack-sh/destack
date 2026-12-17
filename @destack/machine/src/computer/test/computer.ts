@@ -188,7 +188,7 @@ export class TestComputer implements AsyncDisposable {
 
     /** Wait until the world captures a failure, answering the first. */
     async refused(): Promise<CapturedRecord> {
-        await this.world.simulation.waitUntil(() => this.captured().length > 0);
+        await this.world.simulation.until(() => this.captured().length > 0);
 
         return nth(this.captured(), 0);
     }

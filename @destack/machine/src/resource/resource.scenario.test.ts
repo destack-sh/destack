@@ -190,7 +190,7 @@ test("retry failed provisioning", async () => {
 
         return row !== undefined && Provisioned.isSynced(row);
     };
-    await fixture.simulation.waitUntil(isApplied);
+    await fixture.simulation.until(isApplied);
     fixture.expectRefusals([]);
     expect(failure).toEqual(null);
 });

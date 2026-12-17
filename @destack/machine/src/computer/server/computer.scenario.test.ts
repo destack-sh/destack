@@ -907,7 +907,7 @@ test("wait to mutate over a stale access replica, then refuse past the lag", asy
             calls: [tag.call("create", { scope: owner.home, name })],
         });
     const waiting = () =>
-        simulation.waitUntil(() =>
+        simulation.until(() =>
             simulation.telemetry
                 .running()
                 .some(({ span }) => span.name === "destack.access.replica.wait"),
@@ -965,7 +965,7 @@ test("stop a restart's apply pass waiting for a stale access replica", async () 
     const restarted = await home.restart({ bundle });
 
     // close the computer while the follow waits for the replicas
-    await simulation.waitUntil(() =>
+    await simulation.until(() =>
         simulation.telemetry
             .running()
             .some(({ span }) => span.name === "destack.access.replica.wait"),
