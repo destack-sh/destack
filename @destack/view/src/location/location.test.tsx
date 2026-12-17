@@ -104,6 +104,60 @@ function show(
     return element;
 }
 
+/** Frame a view's shell at a path, keeping each document the app describes to its host. */
+async function frameShell(path: string) {
+    // take the port the shell sends its parent, closing both ends after the test
+    const closing = new AbortController();
+    onTestFinished(() => closing.abort());
+    const connected = Promise.withResolvers<MessagePort>();
+    const { parent } = window;
+    const posting = parent.postMessage.bind(parent);
+    onTestFinished(() => void (parent.postMessage = posting));
+    parent.postMessage = (_message: unknown, _origin: unknown, transfer?: Transferable[]) => {
+        const [port] = transfer ?? [];
+        if (port instanceof MessagePort) {
+            connected.resolve(port);
+        }
+    };
+    const shell = new Shell(
+        { kind: "frame", origin: "https://home.example.test", category: "main", panel: null },
+        { root: "/main" },
+        new ActionRegistry(),
+        new SettingPreview(),
+        { navigation: new MemoryNavigation(`https://tasks.example.test/main${path}`) },
+        closing.signal,
+    );
+
+    // answer as the shell, keeping each document the app describes
+    const documents: FrameDocument[] = [];
+    const channel = new FrameChannel<"shell">(
+        await connected.promise,
+        {
+            "navigation.navigate": ignore,
+            "navigation.traverse": ignore,
+            "document.set": (described) => void documents.push(described),
+            "object.open": ignore,
+            "actions.set": ignore,
+            "action.run": () => null,
+            "focus.leave": ignore,
+            "size.set": ignore,
+            "status.show": ignore,
+            "status.hide": ignore,
+            "toast.show": ignore,
+            "toast.dismiss": ignore,
+            "sync.set": ignore,
+            "content.show": ignore,
+            "actions.read": () => ({ actions: [], objects: [] }),
+            "action.start": ignore,
+            "frame.close": ignore,
+            "action.prompt": () => null,
+        },
+        closing.signal,
+    );
+
+    return { shell, channel, documents };
+}
+
 /** Declare a board and a screen for every other path, as one view's own. */
 function screens() {
     const board = defineScreen("/board", {
@@ -357,56 +411,8 @@ test("show each path's own objects, moving between paths alone", async () => {
 });
 
 test("describe the shown screen to the shell framing its view", async () => {
-    // take the port the shell sends its parent, closing both ends after the test
-    const closing = new AbortController();
-    onTestFinished(() => closing.abort());
-    const connected = Promise.withResolvers<MessagePort>();
-    const { parent } = window;
-    const posting = parent.postMessage.bind(parent);
-    onTestFinished(() => void (parent.postMessage = posting));
-    parent.postMessage = (_message: unknown, _origin: unknown, transfer?: Transferable[]) => {
-        const [port] = transfer ?? [];
-        if (port instanceof MessagePort) {
-            connected.resolve(port);
-        }
-    };
-    const shell = new Shell(
-        { kind: "frame", origin: "https://home.example.test", category: "main", panel: null },
-        { root: "/main" },
-        new ActionRegistry(),
-        new SettingPreview(),
-        { navigation: new MemoryNavigation("https://tasks.example.test/main/board") },
-        closing.signal,
-    );
-
-    // answer as the shell, keeping each document the app describes
-    const documents: FrameDocument[] = [];
-    void new FrameChannel<"shell">(
-        await connected.promise,
-        {
-            "navigation.navigate": ignore,
-            "navigation.traverse": ignore,
-            "document.set": (described) => void documents.push(described),
-            "object.open": ignore,
-            "actions.set": ignore,
-            "action.run": () => null,
-            "focus.leave": ignore,
-            "size.set": ignore,
-            "status.show": ignore,
-            "status.hide": ignore,
-            "toast.show": ignore,
-            "toast.dismiss": ignore,
-            "sync.set": ignore,
-            "content.show": ignore,
-            "actions.read": () => ({ actions: [], objects: [] }),
-            "action.start": ignore,
-            "frame.close": ignore,
-            "action.prompt": () => null,
-        },
-        closing.signal,
-    );
-
     // show the board screen, an outlet inside the shell
+    const { shell, documents } = await frameShell("/board");
     const { all } = screens();
     const main = defineView({
         name: "main",
@@ -424,4 +430,33 @@ test("describe the shown screen to the shell framing its view", async () => {
     // describe the board by its title, without an object
     await vi.waitFor(() => expect(documents).toHaveLength(1));
     expect(documents).toEqual([{ title: "Board", icon: null, object: null }]);
+});
+
+test("describe a view's start by its app once the shell tells it", async () => {
+    // show a start screen titled like another app
+    const { shell, channel, documents } = await frameShell("/");
+    const start = defineScreen("/", {
+        title: t`Home`,
+        component: async () => ({ default: () => <p /> }),
+    });
+    const main = defineView({
+        name: "main",
+        title: t`Main`,
+        categories: ["main"],
+        screens: [start],
+        component: async () => ({ default: () => <p /> }),
+    });
+    show(main, "/", () => (
+        <ShellContext value={shell}>
+            <Outlet view={main} />
+        </ShellContext>
+    ));
+    await vi.waitFor(() => expect(documents).toHaveLength(1));
+
+    // tell the app it shows Pages
+    channel.notify("app.set", { title: "Pages", icon: { icon: "app/pages" } });
+
+    // describe the start by its screen, then by its app
+    await vi.waitFor(() => expect(documents).toHaveLength(2));
+    expect(documents.map((described) => described.title)).toEqual(["Home", "Pages"]);
 });
