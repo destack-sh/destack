@@ -90,7 +90,8 @@ const SCHEMA = schema.looseObject({
 
 /** A property of a method's input as JSON Schema: its type and its choices. */
 const PROPERTY = schema.looseObject({
-    type: schema.unknown().exactOptional(),
+    type: schema.union([schema.string(), schema.array(schema.string())]).exactOptional(),
+    anyOf: schema.array(schema.jsonObject()).exactOptional(),
     enum: schema.array(schema.union([schema.string(), schema.number()])).exactOptional(),
     default: schema.json().exactOptional(),
 });
@@ -144,11 +145,15 @@ export class ActionInput {
     readonly default: JsonValue | undefined;
     /** Whether no form asks for it. */
     readonly isHidden: boolean;
+    /** Whether it takes null, which clears a value, apart from leaving it out. */
+    readonly isNullable: boolean;
 
     /** Create an input. */
     constructor(
         definition: Pick<ActionInput, "name" | "label" | "presence" | "type"> &
-            Partial<Pick<ActionInput, "icon" | "description" | "default" | "isHidden">> &
+            Partial<
+                Pick<ActionInput, "icon" | "description" | "default" | "isHidden" | "isNullable">
+            > &
             Partial<Pick<ActionInput, "variable">>,
     ) {
         // take the name, the label, the presence and the value
@@ -161,57 +166,44 @@ export class ActionInput {
         this.description = definition.description;
         this.default = definition.default;
         this.isHidden = definition.isHidden ?? false;
+        this.isNullable = definition.isNullable ?? false;
     }
 
     /** Copy the input without its default. */
     withoutDefault(): ActionInput {
-        const { name, label, presence, type, variable, icon, description, isHidden } = this;
-
-        return new ActionInput({
-            name,
-            label,
-            presence,
-            type,
-            variable,
-            icon,
-            description,
-            isHidden,
-        });
+        return this.#with({ default: undefined });
     }
 
     /** Copy the input under a label. */
     labeled(label: Message): ActionInput {
-        const { name, presence, type, variable, icon, description, isHidden } = this;
-        const given = this.default === undefined ? {} : { default: this.default };
-
-        return new ActionInput({
-            name,
-            label,
-            presence,
-            type,
-            variable,
-            icon,
-            description,
-            isHidden,
-            ...given,
-        });
+        return this.#with({ label });
     }
 
     /** Narrow an input of objects to some types, unchanged for undefined. */
     narrow(types: readonly ObjectTypeReference[] | undefined): ActionInput {
         return types === undefined || this.type.kind !== "object"
             ? this
-            : new ActionInput({
-                  name: this.name,
-                  label: this.label,
-                  presence: this.presence,
-                  type: { ...this.type, types },
-                  variable: this.variable,
-                  icon: this.icon,
-                  description: this.description,
-                  default: this.default,
-                  isHidden: this.isHidden,
-              });
+            : this.#with({ type: { ...this.type, types } });
+    }
+
+    /** Copy the input with some of its parts replaced. */
+    #with(changes: Partial<ConstructorParameters<typeof ActionInput>[0]>): ActionInput {
+        const { name, label, presence, type, variable, icon, description, isHidden, isNullable } =
+            this;
+
+        return new ActionInput({
+            name,
+            label,
+            presence,
+            type,
+            variable,
+            icon,
+            description,
+            default: this.default,
+            isHidden,
+            isNullable,
+            ...changes,
+        });
     }
 
     /** Read what people call the input: its label, else its name. */
@@ -380,9 +372,13 @@ export class ActionInput {
 
     /** Report whether the input takes a value: objects of its type, a choice, or its kind. */
     takes(value: JsonValue): boolean {
-        // take objects of the type, several only where several are selected
+        // take null where the input clears a value
         const taken = this.type;
-        if (taken.kind === "object") {
+        if (value === null) {
+            return this.isNullable;
+        }
+        // take objects of the type, several only where several are selected
+        else if (taken.kind === "object") {
             const isSeveral = Array.isArray(value) && taken.source === "selected";
             const references = schema
                 .array(ObjectReference)
@@ -458,7 +454,8 @@ export class ActionInput {
     /** Describe the input by its name, its label, its presence and what it takes. */
     describe(): ActionInputDescription {
         // describe what each kind needs: choices, numbers, a schema, objects, a form or a unit
-        const { name, label, presence, type, variable, icon, description, isHidden } = this;
+        const { name, label, presence, type, variable, icon, description, isHidden, isNullable } =
+            this;
         const given = this.default;
         const shared = {
             name,
@@ -470,6 +467,7 @@ export class ActionInput {
             ...(description === undefined ? {} : { description }),
             ...(given === undefined ? {} : { default: given }),
             ...(isHidden ? { isHidden } : {}),
+            ...(isNullable ? { isNullable } : {}),
         };
         if (type.kind === "choice") {
             return { ...shared, choices: [...type.choices] };
@@ -525,6 +523,7 @@ export class ActionInput {
             description: description.description,
             default: description.default,
             isHidden: description.isHidden ?? false,
+            isNullable: description.isNullable ?? false,
         });
     }
 
@@ -641,8 +640,24 @@ export class ActionInput {
 
     /** Read an input a JSON Schema takes. */
     static ofSchema(name: string, value: JsonValue, presence: InputPresence): ActionInput {
+        // unwrap a schema that also allows null
+        const { type, anyOf, enum: choices, default: given } = PROPERTY.parse(value);
+        const rest = Object.fromEntries(
+            Object.entries(JsonValue.object(value)).filter(([key]) => key !== "anyOf"),
+        );
+        const others = anyOf?.filter((each) => each["type"] !== "null");
+        const types = Array.isArray(type) ? type.filter((each) => each !== "null") : undefined;
+        if (others?.length === 1 && anyOf?.length === 2) {
+            const inner = ActionInput.ofSchema(name, { ...rest, ...others[0] }, presence);
+
+            return inner.#with({ isNullable: true });
+        } else if (types?.length === 1 && type?.length === 2) {
+            const inner = ActionInput.ofSchema(name, { ...rest, type: types[0] }, presence);
+
+            return inner.#with({ isNullable: true });
+        }
+
         // take one of its choices, or a value of its type
-        const { type, enum: choices, default: given } = PROPERTY.parse(value);
         const taken: ActionType =
             choices !== undefined
                 ? {
@@ -675,6 +690,8 @@ export const ActionInputDescription = schema.object({
     variable: schema.string().min(1).exactOptional(),
     /** Whether no form asks for it. */
     isHidden: schema.literal(true).exactOptional(),
+    /** Whether it takes null, which clears a value. */
+    isNullable: schema.literal(true).exactOptional(),
     /** How a text is stored: plain, or as a text's spans. */
     form: schema.enum(["plain", "spans"]).exactOptional(),
     /** The unit a time or a duration counts in. */

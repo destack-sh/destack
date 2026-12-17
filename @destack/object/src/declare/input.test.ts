@@ -1,7 +1,8 @@
-import { t } from "@destack/locale";
+import { argument, plural, t } from "@destack/locale";
 import { schema, JsonValue, PlainTime, toJsonSchema } from "@destack/schema";
 import { expect, test } from "@destack/test";
-import { field, TextList } from "../field/index.ts";
+import { defineObject, field, nested, TextList } from "../index.ts";
+import { Scope } from "@destack/sync";
 import { ActionInput } from "./input.ts";
 import { Color, Gradient } from "@destack/style";
 
@@ -245,3 +246,57 @@ function outline(type: ReturnType<typeof ActionInput.structure>) {
 function member(input: ActionInput) {
     return [input.name, input.presence, input.type.kind];
 }
+
+test("take null where an input clears a value", () => {
+    // nest outlines optionally, and steps always
+    const title = t`${plural(argument("count"), { one: "item", other: "items" })}`;
+    const outlines = defineObject({
+        name: "outline",
+        plural: "outlines",
+        title,
+        scope: Scope.universe.id,
+        fields: {},
+        traits: [
+            nested({ in: "self", optional: true, delete: "cascade", add: "write", move: "write" }),
+        ],
+    });
+    const step = defineObject({
+        name: "step",
+        plural: "steps",
+        title,
+        scope: Scope.universe.id,
+        fields: {},
+        traits: [nested({ in: "self", delete: "cascade", add: "write", move: "write" })],
+    });
+    const parents = [outlines, step].map((type) =>
+        type.action("move").inputs.find((each) => each.name === "parent"),
+    );
+
+    // read optional fields and schemas allowing null as nullable, the rest as not
+    const inputs = [
+        ...parents,
+        ActionInput.of("due", field.date().optional()),
+        ActionInput.of("due", field.date()),
+        ActionInput.ofSchema("note", { anyOf: [{ type: "string" }, { type: "null" }] }, "optional"),
+        ActionInput.ofSchema("count", { type: ["integer", "null"] }, "optional"),
+        ActionInput.ofSchema("count", { type: "integer" }, "optional"),
+    ];
+    const back = inputs.map((input) => input && ActionInput.from(input.describe()));
+
+    // take null alone where nullable, before and after a description
+    expect(
+        [inputs, back].map((each) =>
+            each.map((input) => [input?.type.kind, input?.isNullable, input?.takes(null)]),
+        ),
+    ).toEqual(
+        Array.from({ length: 2 }, () => [
+            ["object", true, true],
+            ["object", false, false],
+            ["date", true, true],
+            ["date", false, false],
+            ["text", true, true],
+            ["number", true, true],
+            ["number", false, false],
+        ]),
+    );
+});
