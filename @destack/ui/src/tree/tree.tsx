@@ -250,6 +250,10 @@ interface TreeNode {
     readonly parent: string | null;
     /** Whether the item's children show. */
     readonly isExpanded: Accessor<boolean>;
+    /** Whether items nest under it. */
+    readonly isParent: Accessor<boolean>;
+    /** Show or hide the item's children. */
+    readonly expand: (isExpanded: boolean) => void;
     /** The item's element, undefined until it renders. */
     readonly element: Accessor<HTMLElement | undefined>;
     /** Select the item and toggle a parent, as a click does. */
@@ -333,7 +337,6 @@ export function Tree(properties: TreeProperties): JSX.Element {
 export function TreeItem(properties: TreeItemProperties): JSX.Element {
     // read the tree, the item's depth, its value for its lifetime and whether it is a parent
     const tree = useTree();
-    const locale = useLocale();
     const level = useContext(TreeLevelContext);
     const parent = useContext(TreeParentContext);
     const value = untrack(() => properties.value);
@@ -366,6 +369,8 @@ export function TreeItem(properties: TreeItemProperties): JSX.Element {
         value,
         parent,
         isExpanded,
+        isParent,
+        expand: setExpanded,
         element: () => element,
         activate,
     });
@@ -423,12 +428,6 @@ export function TreeItem(properties: TreeItemProperties): JSX.Element {
             // follow the focus onto the item's own element
             if (event.target === event.currentTarget) {
                 tree.focus.enter(value);
-            }
-        },
-        onKeyDown: (event) => {
-            // expand, enter and collapse with the arrow keys along the reading direction
-            if (event.target === event.currentTarget && isParent()) {
-                expandOrCollapse(event, tree, value, isExpanded(), setExpanded, locale().direction);
             }
         },
         get children() {
@@ -627,34 +626,34 @@ export function TreeItemGuide(properties: TreeItemElementProperties): JSX.Elemen
     );
 }
 
-/** Expand or enter a parent, or collapse an open one. */
+/** Expand or enter a parent, or collapse an open one, reporting whether the key did. */
 function expandOrCollapse(
     event: KeyboardEvent,
     tree: TreeState,
-    value: string,
-    isExpanded: boolean,
-    setExpanded: (isExpanded: boolean) => void,
+    node: TreeNode,
     direction: Direction,
-): void {
+): boolean {
     // read the key that opens and the key that closes
     const opens = direction === "rtl" ? "ArrowLeft" : "ArrowRight";
     const closes = direction === "rtl" ? "ArrowRight" : "ArrowLeft";
-    const child = tree.delegate.after(value);
+    const child = tree.delegate.after(node.value);
+    const isExpanded = node.isExpanded();
 
-    // expand, enter or collapse, leaving other cases to the tree
-    if (event.key === opens && !isExpanded) {
-        event.preventDefault();
-        event.stopPropagation();
-        setExpanded(true);
-    } else if (event.key === opens && isExpanded && child !== undefined) {
-        event.preventDefault();
-        event.stopPropagation();
+    // expand, enter or collapse the item's own keys, leaving other cases to the tree
+    if (!node.isParent() || event.target !== node.element()) {
+        return false;
+    } else if (event.key === opens && !isExpanded) {
+        node.expand(true);
+    } else if (event.key === opens && child !== undefined) {
         tree.focus.focus(child);
     } else if (event.key === closes && isExpanded) {
-        event.preventDefault();
-        event.stopPropagation();
-        setExpanded(false);
+        node.expand(false);
+    } else {
+        return false;
     }
+    event.preventDefault();
+
+    return true;
 }
 
 /** Move the focus among a tree's visible items, or to a parent. */
@@ -671,6 +670,8 @@ function navigate(
 
     // choose the focused item, step out to its parent, run an action, or move along the visible items
     if (event.defaultPrevented) {
+        return;
+    } else if (node !== undefined && expandOrCollapse(event, tree, node, direction)) {
         return;
     } else if ((event.key === "Enter" || event.key === " ") && node !== undefined) {
         event.preventDefault();
