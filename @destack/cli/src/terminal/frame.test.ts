@@ -202,21 +202,16 @@ test("show rich text whole below the fields", () => {
     const person = new Frame(TestCli.terminal(TerminalSize.VT100), CONTEXT, references);
     const program = new Frame(TestCli.terminal(), CONTEXT, new Map());
 
-    // print the body on its own lines to a person, the mention by its title,
+    // print the body on its own lines to a person, the mention as its title,
     //  on one line to a program, the mention by its id, and an empty body not at all
     expect({
         person: person.record(row, note),
         program: program.record(row, note),
         empty: person.record({ id: "note-2", title: "Empty", body: [] }, note),
     }).toEqual({
-        person: [
-            "  Garden  note-1",
-            "",
-            "  Body",
-            "  ## Seeds",
-            "",
-            `  - tomato for ${Mention.markdown(launch, "Launch")}`,
-        ].join("\n"),
+        person: ["  Garden  note-1", "", "  Body", "  ## Seeds", "", "  - tomato for @Launch"].join(
+            "\n",
+        ),
         program: `id\tnote-1\ntitle\tGarden\nbody\t## Seeds  - tomato for ${Mention.markdown(launch, "card-1")}`,
         empty: "  Empty  note-2\n",
     });

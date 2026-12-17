@@ -413,7 +413,7 @@ export class Frame {
               )
             : Object.keys(row);
 
-        // show a person each rich text whole below the fields, as Markdown
+        // show a person each rich text whole below the fields, as Markdown with plain mentions
         const texts = terminal.isTerminal
             ? Object.keys(row).flatMap((field) => {
                   // draw the type's unhidden rich text, and leave an empty or absent one out
@@ -425,8 +425,11 @@ export class Frame {
                       valueType.form === "spans" &&
                       value !== null &&
                       value !== undefined
-                          ? Cell.markdown(valueType, value, (subject) =>
-                                this.#mention(field, subject),
+                          ? Cell.markdown(
+                                valueType,
+                                value,
+                                (subject) => this.#mention(field, subject),
+                                "text",
                             )
                           : "";
 
