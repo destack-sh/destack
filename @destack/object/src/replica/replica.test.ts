@@ -1,3 +1,4 @@
+import { EVERY_SCOPE } from "../method/kind.ts";
 import { type Environment, waitAborted, abortable, TaskGroup } from "@destack/environment";
 import { worldTelemetry } from "../test/world.ts";
 import { FOLLOWER_REVISION } from "@destack/sync/test";
@@ -182,7 +183,7 @@ const ACCOUNTS_SHAPE = {
 /** The spaces and their documents at the universe. */
 const DOCUMENTS_SHAPE = {
     scope: Scope.universe.id,
-    queries: [accountSpace.query({ scopes: "every" }), document.query({ scopes: "every" })],
+    queries: [accountSpace.query({ scope: EVERY_SCOPE }), document.query({ scope: EVERY_SCOPE })],
 };
 
 test("decide over relayed access", async () => {
@@ -808,7 +809,7 @@ test("end waits on dropped shapes", async () => {
     // follow the other space's activity at a fixed key
     const activity = {
         scope: otherSpaceId,
-        queries: [accountSpace.query({ scopes: "every" })],
+        queries: [accountSpace.query({ scope: EVERY_SCOPE })],
     };
 
     // store an account and its two spaces at home, and a document of the first space on a machine
@@ -1411,7 +1412,7 @@ test("replicate two spaces' chains", async () => {
             shapes: [
                 {
                     scope: Scope.universe.id,
-                    queries: [accountSpace.query({ scopes: "every" })],
+                    queries: [accountSpace.query({ scope: EVERY_SCOPE })],
                 },
             ],
         }),
@@ -1828,20 +1829,23 @@ test("wait only for chain replicas", async () => {
     // run in a world of its own
     const world = testSimulation().environment("test");
 
-    // follow the documents at the universe for the store, the spaces there and a space's activity for alice, and accounts on demand
+    // follow documents, spaces, activity and accounts
     const alice = principal.user.reference(Scope.universe.id, Identifier.create("user", world));
     const declared = {
         scope: Scope.universe.id,
-        queries: [accountSpace.query({ scopes: "every" }), document.query({ scopes: "every" })],
+        queries: [
+            accountSpace.query({ scope: EVERY_SCOPE }),
+            document.query({ scope: EVERY_SCOPE }),
+        ],
     };
     const behalf = {
         scope: Scope.universe.id,
-        queries: [accountSpace.query({ scopes: "every" })],
+        queries: [accountSpace.query({ scope: EVERY_SCOPE })],
         subject: alice,
     };
     const elsewhere = {
         scope: spaceId,
-        queries: [accountSpace.query({ scopes: "every" })],
+        queries: [accountSpace.query({ scope: EVERY_SCOPE })],
         subject: alice,
     };
     const shapes = [declared, behalf, elsewhere];
@@ -2156,8 +2160,8 @@ test("replicate a declared scoped table", async () => {
                     {
                         scope: Scope.universe.id,
                         queries: [
-                            accountSpace.query({ scopes: "every" }),
-                            document.query({ scopes: "every" }),
+                            accountSpace.query({ scope: EVERY_SCOPE }),
+                            document.query({ scope: EVERY_SCOPE }),
                         ],
                     },
                 ],

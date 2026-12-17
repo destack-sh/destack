@@ -28,9 +28,8 @@ export class QueryCache {
         verb: "rows" | "results",
         object: ObjectType,
         query: Omit<ObjectQueryInput, "object" | "package">,
-        scope: string | undefined,
     ): string {
-        return canonicalize([verb, object.package.id, object.name, scope ?? null, query]);
+        return canonicalize([verb, object.package.id, object.name, query]);
     }
 
     /** Follow a query for one reader, sharing the live query under its key, else opening it. */

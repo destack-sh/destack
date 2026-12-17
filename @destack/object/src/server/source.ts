@@ -46,6 +46,7 @@ import {
     type ObjectQueryInput,
 } from "../replica/replica.ts";
 import { FOLLOW, ObjectType, REPLICATE, type ObjectStorage } from "../object/object.ts";
+import { EVERY_SCOPE } from "../method/kind.ts";
 import { ExternalStorage } from "./external.ts";
 import { Authorization } from "./authorization.ts";
 import { EphemeralStorage } from "./ephemeral.ts";
@@ -594,7 +595,7 @@ export class ObjectSource {
         }
 
         // follow the row from the universe
-        const query = object.query({ scopes: "every", where: { id } });
+        const query = object.query({ scope: EVERY_SCOPE, where: { id } });
         await this.store.acquire({ scope: Scope.universe.id, queries: [query] }, QUERY_TTL, signal);
     }
 

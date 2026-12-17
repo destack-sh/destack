@@ -15,7 +15,8 @@ import { ObjectError } from "../error/error.ts";
 import { COLLECTION_READS, type CollectionRead, Method } from "../method/method.ts";
 import type { CallInput, MethodOutput, MutationName, QueryName } from "../method/procedure.ts";
 import type { Field } from "../field/field.ts";
-import type { ObjectType } from "../object/object.ts";
+import { type ObjectType } from "../object/object.ts";
+import { EVERY_SCOPE } from "../method/kind.ts";
 import { ObjectGroup, type ObjectGroupListing, type ObjectView } from "../presentation/view.ts";
 import { ObjectFacet } from "../presentation/facet.ts";
 import { ObjectTotals } from "../presentation/totals.ts";
@@ -47,7 +48,7 @@ export type ObjectAggregateGroup<Options extends sync.Aggregate = sync.Aggregate
 
 /** What a read takes beside its query: the scope it reads, and the view it shows. */
 export interface ReadOptions {
-    /** The scope the read reads, on a replica every followed one when absent. */
+    /** The scope the read reads, `-` for every scope. */
     readonly scope?: string;
     /** The view whose filter, order and nesting the read takes on. */
     readonly view?: ObjectView;
@@ -63,19 +64,16 @@ export interface ObjectSource {
     readonly rows: (
         object: ObjectType,
         query: Omit<ObjectQueryInput, "object" | "package">,
-        scope?: string,
     ) => Subscription<readonly FindResult[]>;
     /** Follow an aggregate query's groups live. */
     readonly results: (
         object: ObjectType,
         query: Omit<ObjectQueryInput, "object" | "package">,
-        scope?: string,
     ) => Subscription<readonly sync.AggregateGroup[]>;
-    /** Find a query's items once in a scope, each nested and selected as the query asks. */
+    /** Find a query's items once, each nested and selected as the query asks. */
     readonly find: (
         object: ObjectType,
         query: Omit<ObjectQueryInput, "object" | "package">,
-        scope?: string,
     ) => Promise<readonly FindResult[]>;
     /** Get the objects a query addresses by reference, resolving identifiers and keys. */
     readonly get: (
@@ -83,11 +81,10 @@ export interface ObjectSource {
         query: Omit<ObjectQueryInput, "object" | "package">,
         references: readonly { readonly scope?: string; readonly id: string }[],
     ) => Promise<readonly FindResult[]>;
-    /** Measure an aggregate query's groups once in a scope. */
+    /** Measure an aggregate query's groups once. */
     readonly measure: (
         object: ObjectType,
         query: Omit<ObjectQueryInput, "object" | "package">,
-        scope?: string,
     ) => Promise<readonly sync.AggregateGroup[]>;
     /** Call a method that changes objects, predicted where a replica holds them. */
     readonly call: (object: ObjectType, name: string, input: JsonObject) => Submission<unknown>;
@@ -222,22 +219,20 @@ class Collection<Object extends ObjectType, Objects extends ObjectType> {
     >(
         options?: FindInput<Object, Objects, Options, Computed, ReadOptions> & ReadOptions,
     ): ObjectQuery<readonly FindResult<Object, Objects, Options>[]> {
-        // narrow the read by its view, and live rows by its scope, each row typed as the options select it
+        // narrow the read by its view
         const opened = this.#narrowed(options ?? {});
-        const scoped = Collection.scoped(opened, options?.scope);
         // oxlint-disable-next-line typescript/consistent-type-assertions, typescript/no-unsafe-type-assertion -- the source selects each row as the options ask
         const typed = (row: FindResult) => row as FindResult<Object, Objects, Options>;
 
         return ObjectQuery.of(
             this.object,
-            scoped,
+            opened,
             this.#source.connection,
-            () => {
-                const live = this.#source.rows(this.object, scoped, options?.scope);
-
-                return Subscription.map(live, (items) => items.map(typed));
-            },
-            async () => (await this.#source.find(this.object, opened, options?.scope)).map(typed),
+            () =>
+                Subscription.map(this.#source.rows(this.object, opened), (items) =>
+                    items.map(typed),
+                ),
+            async () => (await this.#source.find(this.object, opened)).map(typed),
         );
     }
 
@@ -249,25 +244,21 @@ class Collection<Object extends ObjectType, Objects extends ObjectType> {
     >(
         options?: FindInput<Object, Objects, Options, Computed, ReadOptions> & ReadOptions,
     ): ObjectQuery<FindResult<Object, Objects, Options> | undefined> {
-        // narrow the read by its view to its first row, and live rows by its scope, typed as the options select it
+        // narrow the read to its first row
         const first = { ...this.#narrowed(options ?? {}), limit: 1 };
-        const scoped = Collection.scoped(first, options?.scope);
         // oxlint-disable-next-line typescript/consistent-type-assertions, typescript/no-unsafe-type-assertion -- the source selects each row as the options ask
         const typed = (row: FindResult) => row as FindResult<Object, Objects, Options>;
 
         return ObjectQuery.of(
             this.object,
-            scoped,
+            first,
             this.#source.connection,
-            () => {
-                const live = this.#source.rows(this.object, scoped, options?.scope);
-
-                return Subscription.map(live, ([item]) =>
+            () =>
+                Subscription.map(this.#source.rows(this.object, first), ([item]) =>
                     item === undefined ? undefined : typed(item),
-                );
-            },
+                ),
             async () => {
-                const [item] = await this.#source.find(this.object, first, options?.scope);
+                const [item] = await this.#source.find(this.object, first);
 
                 return item === undefined ? undefined : typed(item);
             },
@@ -285,17 +276,17 @@ class Collection<Object extends ObjectType, Objects extends ObjectType> {
         reference: Pick<ObjectReference, "id"> & Partial<Pick<ObjectReference, "scope">>,
         options?: FindInput<Object, Objects, Options, Computed>,
     ): ObjectQuery<FindResult<Object, Objects, Options>> {
-        // read the object its identifier or key addresses, wherever the caller may read
+        // read the addressed object in every scope
         const opened: Omit<ObjectQueryInput, "object" | "package"> = {
             ...options,
-            scopes: "every",
+            scope: EVERY_SCOPE,
             where: this.object.match(reference.scope, reference.id),
             limit: 1,
         };
         // oxlint-disable-next-line typescript/consistent-type-assertions, typescript/no-unsafe-type-assertion -- the source selects each row as the options ask
         const typed = (row: FindResult) => row as FindResult<Object, Objects, Options>;
 
-        // refuse a reference to no object the caller can read, as its home does
+        // refuse a missing object
         const require = <Item>(item: Item | undefined): Item => {
             if (item === undefined) {
                 throw CallError.missing(this.object.name, reference.id);
@@ -333,11 +324,11 @@ class Collection<Object extends ObjectType, Objects extends ObjectType> {
             Partial<Pick<ObjectReference, "scope">>)[],
         options?: FindInput<Object, Objects, Options, Computed>,
     ): ObjectQuery<readonly FindResult<Object, Objects, Options>[]> {
-        // read every object the references address, wherever the caller may read
+        // read the addressed objects in every scope
         const addressed = references.map(({ scope, id }) => this.object.match(scope, id));
         const opened: Omit<ObjectQueryInput, "object" | "package"> = {
             ...options,
-            scopes: "every",
+            scope: EVERY_SCOPE,
             where: { OR: addressed },
         };
         // oxlint-disable-next-line typescript/consistent-type-assertions, typescript/no-unsafe-type-assertion -- the source selects each row as the options ask
@@ -492,6 +483,7 @@ class Collection<Object extends ObjectType, Objects extends ObjectType> {
         const groupBy = aggregate.groupBy ?? [];
         const asked = {
             ...(narrowed.where === undefined ? {} : { where: narrowed.where }),
+            ...(scope === undefined ? {} : { scope }),
             aggregate: { ...aggregate, groupBy: object.stored(groupBy) },
         };
 
@@ -504,15 +496,13 @@ class Collection<Object extends ObjectType, Objects extends ObjectType> {
                 ),
             );
 
-        // measure live groups by the scope's rows, and once through the source, which reads the scope its own way
-        const scoped = Collection.scoped(asked, scope);
-
+        // measure the groups
         return ObjectQuery.of(
             this.object,
-            scoped,
+            asked,
             this.#source.connection,
-            () => Subscription.map(this.#source.results(this.object, scoped, scope), shape),
-            async () => shape(await this.#source.measure(this.object, asked, scope)),
+            () => Subscription.map(this.#source.results(this.object, asked), shape),
+            async () => shape(await this.#source.measure(this.object, asked)),
         );
     }
 
@@ -521,29 +511,16 @@ class Collection<Object extends ObjectType, Objects extends ObjectType> {
         return this.#source.upload(this.object, body, input);
     }
 
-    /** Narrow a read to what its view shows where it runs, leaving it as it is without one. */
+    /** Narrow a read to what its view shows. */
     #narrowed(
         options: Omit<ObjectQueryInput, "object" | "package"> & ReadOptions,
     ): Omit<ObjectQueryInput, "object" | "package"> {
-        // narrow to what the view shows where it runs, leaving the scope to the reads
-        const { scope: _scope, view, window, ...query } = options;
+        // narrow to what the view shows where it runs
+        const { view, window, ...query } = options;
 
         return view === undefined
             ? query
             : this.object.narrow(view, query, this.#context(), window);
-    }
-
-    /** Narrow a query to the rows living in a scope, for a replica holding several scopes. */
-    static scoped(
-        query: Omit<ObjectQueryInput, "object" | "package">,
-        scope: string | undefined,
-    ): Omit<ObjectQueryInput, "object" | "package"> {
-        return scope === undefined
-            ? query
-            : {
-                  ...query,
-                  where: query.where === undefined ? { scope } : { AND: [query.where, { scope }] },
-              };
     }
 
     /** Define each collection on a client by its key, refusing a key the client already has. */

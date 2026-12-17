@@ -12,8 +12,6 @@ export type FindOptions<
     Cardinality extends "one" | "many" = "many",
     Computed extends Extras = Extras,
 > = db.FindOptions<ModelOf<Object, Objects>, Cardinality, Computed> & {
-    /** Every scope the follower may read, instead of the followed scope's chain. */
-    readonly scopes?: "every";
     /** Which trashed rows of a trashable type to select, none by default. */
     readonly deleted?: "exclude" | "include" | "only";
     /** Which archived rows of an archivable type to select, none by default. */

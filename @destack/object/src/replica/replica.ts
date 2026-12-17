@@ -185,8 +185,8 @@ export interface ObjectQueryInput extends FindOptions {
     readonly object: string;
     /** The package declaring the type, telling apart packages' types that share a name. */
     readonly package: PackageId;
-    /** Every scope the follower may read, instead of the followed scope's chain. */
-    readonly scopes?: "every";
+    /** The scope the query reads, `-` for every scope. */
+    readonly scope?: string;
     /** Which trashed rows of a trashable type to select, none by default. */
     readonly deleted?: "exclude" | "include" | "only";
     /** Which archived rows of an archivable type to select, none by default. */
@@ -203,7 +203,7 @@ export interface ObjectQueryInput extends FindOptions {
 const objectQueryInput: schema.Schema<ObjectQueryInput> = schema.object({
     object: schema.string().min(1),
     package: PackageId,
-    scopes: schema.literal("every").exactOptional(),
+    scope: schema.string().min(1).exactOptional(),
     ...QueryFields,
 });
 

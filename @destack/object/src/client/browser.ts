@@ -91,14 +91,14 @@ export class ChannelReplica<
         const reads = remote.reads(options.scope);
         this.$source = {
             ...reads,
-            // share each query among the tab's readers, let go at once, as the device keeps it for its time to live
-            rows: (object, query, scope) =>
-                this.#queries.subscribe(QueryCache.key("rows", object, query, scope), () =>
-                    reads.rows(object, query, scope),
+            // share each query among the tab's readers
+            rows: (object, query) =>
+                this.#queries.subscribe(QueryCache.key("rows", object, query), () =>
+                    reads.rows(object, query),
                 ),
-            results: (object, query, scope) =>
-                this.#queries.subscribe(QueryCache.key("results", object, query, scope), () =>
-                    reads.results(object, query, scope),
+            results: (object, query) =>
+                this.#queries.subscribe(QueryCache.key("results", object, query), () =>
+                    reads.results(object, query),
                 ),
             call: (object, name, input) => this.$call(object, name, input),
             ask: (object, name, input) => this.$ask(object, name, input),

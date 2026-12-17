@@ -658,6 +658,8 @@ export const task = defineObject(
 );
 ```
 
+A `list` reads every scope the caller can read with the scope `-`, such as `POST /accounts/-/spaces/query`.
+
 Each standard method requires its standard verb, unless its options give another `permission`.
 
 | Method        | What it does                                               | Permission |
@@ -2019,9 +2021,10 @@ Access is declared on each type and decided per row, and apps read each other's 
 
 Standard methods follow the API Improvement Proposals of Google.
 
-| AIP                         | `@destack/object`                           | Difference                          |
-| --------------------------- | ------------------------------------------- | ----------------------------------- |
-| AIP-122 resource names      | `key`                                       | unique among live objects only      |
-| AIP-131 to AIP-135          | `get`, `list`, `create`, `update`, `delete` |                                     |
-| AIP-160 filters             | `where`                                     | JSON conditions, or a filter string |
-| AIP-155 request identifiers | `requestId`                                 | required on every write             |
+| AIP                                | `@destack/object`                           | Difference                           |
+| ---------------------------------- | ------------------------------------------- | ------------------------------------ |
+| AIP-122 resource names             | `key`                                       | unique among live objects only       |
+| AIP-131 to AIP-135                 | `get`, `list`, `create`, `update`, `delete` |                                      |
+| AIP-160 filters                    | `where`                                     | JSON conditions, or a filter string  |
+| AIP-155 request identifiers        | `requestId`                                 | required on every write              |
+| AIP-159 reading across collections | the scope `-` (`EVERY_SCOPE`)               | `list` only, below the store's scope |

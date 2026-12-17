@@ -1,3 +1,4 @@
+import { EVERY_SCOPE } from "../method/kind.ts";
 import { TaskGroup } from "@destack/environment";
 import {
     TestObjectStore,
@@ -270,7 +271,7 @@ test("list published objects from another space", async () => {
     // follow the universe's notes as grace through a space that does not serve them
     const reader = await openReader(world, universe, [note]);
     const titles = await relayedTitles(reader, world, users.grace, {
-        notes: note.query({ scopes: "every" }),
+        notes: note.query({ scope: EVERY_SCOPE }),
     });
 
     // expect the shared note in the first complete page
@@ -298,7 +299,7 @@ test("list a published object whose owner scope lives outside the reader's chain
     // follow the listings as grace through a space without their chain
     const reader = await openReader(world, universe, [listing]);
     const titles = await relayedTitles(reader, world, users.grace, {
-        listings: listing.query({ scopes: "every" }),
+        listings: listing.query({ scope: EVERY_SCOPE }),
     });
     const held = await reader.database.select({ title: listing.table.title }).from(listing.table);
 

@@ -80,11 +80,8 @@ export class ViewSource implements ObjectSource {
         object: ObjectType,
         query: Omit<ObjectQueryInput, "object" | "package">,
     ): Subscription<readonly FindResult[]> {
-        // read the compiled query's items, selected and nested as the query asks
-        const compiled: Query = {
-            ...this.#relations.compile(object, query),
-            scopes: "every",
-        };
+        // read the query's items in every scope
+        const compiled = this.#relations.read(object, query, "every");
         const read = () => this.#items(compiled, undefined);
         const items: Subscription<readonly Item[]> = {
             ready: Promise.resolve(),
@@ -109,9 +106,8 @@ export class ViewSource implements ObjectSource {
     find(
         object: ObjectType,
         query: Omit<ObjectQueryInput, "object" | "package">,
-        scope?: string,
     ): Promise<readonly FindResult[]> {
-        return Subscription.read(this.rows(object, ObjectCollection.scoped(query, scope)));
+        return Subscription.read(this.rows(object, query));
     }
 
     /** Get the objects in the view a query addresses by reference. */

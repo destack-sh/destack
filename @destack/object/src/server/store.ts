@@ -145,9 +145,9 @@ import { MethodCall, RowRevision, type ResultsOf, type Run } from "../method/cal
 import { CallSite } from "../method/site.ts";
 import { Limits } from "../method/limits.ts";
 import { Method } from "../method/method.ts";
-import { watch } from "../query/list.ts";
 import { callableProcedures } from "../method/procedure.ts";
-import { ACCESS_KINDS, type ObjectStorage, ObjectType } from "../object/object.ts";
+import { ACCESS_KINDS, LIST_METHOD, type ObjectStorage, ObjectType } from "../object/object.ts";
+import { EVERY_SCOPE } from "../method/kind.ts";
 import { ObjectTypePool, ObjectDescription, type KnownDeclaration } from "../object/description.ts";
 import { ObjectController } from "../object/controller.ts";
 import { Chunk } from "../text/chunk.ts";
@@ -2673,6 +2673,32 @@ export class ObjectStore {
             : AccessContext.of(Caller.anonymous(), context.clock.now());
     }
 
+    /** Read a call's scope with the wildcard as the store's own. */
+    #readScope(object: ObjectType, name: string, input: JsonObject): string {
+        // read the named scope
+        const scope = object.readScope(name, input);
+        if (scope !== EVERY_SCOPE) {
+            return scope;
+        }
+
+        // refuse the wildcard outside a list
+        if (name !== LIST_METHOD) {
+            throw ObjectError.of(
+                "SCOPE_INVALID",
+                `scope '${EVERY_SCOPE}' of '${object.name}.${name}' is invalid: must be a list`,
+            );
+        }
+
+        return this.scope;
+    }
+
+    /** Read the scope of a call of a type the store knows. */
+    #readCallScope(call: sync.Call): string | undefined {
+        const object = this.typeOf(call);
+
+        return object === undefined ? undefined : this.#readScope(object, call.method, call.input);
+    }
+
     /** Answer one routed procedure as its request's caller. */
     async #answer(
         object: ObjectType,
@@ -2684,7 +2710,7 @@ export class ObjectStore {
         const method = object.method(name);
         const isEphemeral = object.storage === "ephemeral";
         const { [isEphemeral ? "writerId" : "requestId"]: named, ...rest } = input;
-        const scope = object.readScope(name, rest);
+        const scope = this.#readScope(object, name, rest);
         await this.enter(context, scope, method.mutates);
         const caller = context.access(scope);
 
@@ -2776,9 +2802,9 @@ export class ObjectStore {
         site: CallSite,
         options: QueryOptions,
     ): Promise<unknown> {
-        // ask a query of a type whose rows live outside the chain at their home, which authorizes it
+        // ask a query of an outside type at its home
         const found = this.typeOf(call);
-        const at = found?.readScope(call.method, call.input);
+        const at = this.#readCallScope(call);
         const isServed = found !== undefined && this.objects.some((served) => served.same(found));
         const home = isServed || at === undefined ? undefined : await this.#home(at);
         if (home !== undefined && at !== undefined) {
@@ -2788,7 +2814,7 @@ export class ObjectStore {
         // resolve the call, reading only a method the caller's grant allows
         const { object, name, input } = this.#resolve(call, false, site);
         const method = object.method(name);
-        const scope = object.readScope(name, input);
+        const scope = this.#readScope(object, name, input);
         await this.#limit([{ object, name, input }], scope, caller);
 
         // refuse joining a durable transaction for objects living elsewhere
@@ -2861,25 +2887,20 @@ export class ObjectStore {
         raw: unknown,
         context: RequestContext,
     ): Promise<AsyncGenerator> {
-        // refuse a call that neither streams nor lists
-        const method = object.method(name);
-        if (method.isStreaming !== true && method.kind !== "list") {
+        // refuse a method that does not stream
+        if (object.method(name).isStreaming !== true) {
             throw ObjectError.of(
                 "METHOD_INVALID",
-                `watch of '${object.name}.${name}' is invalid: it neither streams nor lists`,
+                `watch of '${object.name}.${name}' is invalid: must use a replica`,
             );
         }
 
-        // stream the method's values, or the list's page on each commit
+        // stream the method's values
         const input = schema.jsonObject().parse(raw);
-        const scope = object.readScope(name, input);
+        const scope = this.#readScope(object, name, input);
         await this.enter(context, scope, false);
-        const caller = context.access(scope);
-        const call = object.call(name, input);
 
-        return method.isStreaming === true
-            ? await this.#stream(caller, call, context.signal)
-            : await this.#stream(caller, call, context.signal, (called) => watch(called));
+        return await this.#stream(context.access(scope), object.call(name, input), context.signal);
     }
 
     /** Stream values from a streaming method until it completes or the caller disconnects. */
@@ -2887,14 +2908,12 @@ export class ObjectStore {
         caller: AccessContext,
         call: sync.Call,
         signal: AbortSignal,
-        run?: (called: MethodCall) => AsyncIterable<unknown>,
     ): Promise<AsyncGenerator> {
         // resolve the call, check limits, authorize, and load any target row before streaming
         const { object, name, input } = this.#resolve(call, false, CallSite.of(caller));
-        const scope = object.readScope(name, input);
+        const scope = this.#readScope(object, name, input);
         await this.#limit([{ object, name, input }], scope, caller);
         const database = await this.#databaseOf(object, scope);
-        const { generation } = database.state.commits;
         const reading = Transaction.reading(database);
         const authorizing =
             object.storage === "durable" ? reading : Transaction.reading(this.database);
@@ -2915,13 +2934,13 @@ export class ObjectStore {
 
         // authorize and invoke the streaming handler with the request's abort signal
         const called = context.with({
-            location: { ...context.execution, signal, generation },
+            location: { ...context.execution, signal },
             run: this.#invoker(reading, context, context.execution.callId, {}),
         });
         let stream: unknown;
         try {
             await method.authorize?.(called);
-            stream = run === undefined ? Method.invoke(method, called) : run(called);
+            stream = Method.invoke(method, called);
         } catch (error) {
             throw await this.#conceal(authorization, caller, called.target, error);
         }
@@ -3244,7 +3263,7 @@ export class ObjectStore {
         }
 
         // authorize the caller in the call's scope, at the calling method's time
-        const scope = object.readScope(name, input);
+        const scope = this.#readScope(object, name, input);
         const authorization = await this.authorizeHere(transaction, scope, caller, {
             ...(parent === undefined ? {} : { now: parent.now }),
             calls: [{ object, name }],
@@ -3261,8 +3280,10 @@ export class ObjectStore {
     #mutationScope(originals: readonly ReturnType<typeof ObjectType.resolve>[]): string {
         // require every call to act in the first call's scope
         const first = nth(originals, 0);
-        const scope = first.object.readScope(first.name, first.input);
-        if (originals.some((call) => call.object.readScope(call.name, call.input) !== scope)) {
+        const scope = this.#readScope(first.object, first.name, first.input);
+        if (
+            originals.some((call) => this.#readScope(call.object, call.name, call.input) !== scope)
+        ) {
             throw ObjectError.of(
                 "SCOPES_INVALID",
                 "mutation is invalid: its calls must act in one scope",
@@ -3711,7 +3732,7 @@ export class ObjectStore {
                 const first = this.#isUplinked(leading)
                     ? ObjectType.resolve(this.replicated, leading, true, site)
                     : this.#resolve(leading, true, site);
-                if (first.object.readScope(first.name, first.input) !== scope) {
+                if (this.#readScope(first.object, first.name, first.input) !== scope) {
                     throw ObjectError.of(
                         "SCOPE_INVALID",
                         `mutation pushed to '${scope}' is invalid: acts in another scope`,
@@ -3821,7 +3842,7 @@ export class ObjectStore {
         // forward a call of a type another store serves, or in a scope only another home holds
         const view = this.database.snapshot();
         const isElsewhere = async (call: sync.Call) => {
-            const scope = this.typeOf(call)?.readScope(call.method, call.input);
+            const scope = this.#readCallScope(call);
             const [held] = scope === undefined ? [] : await Scope.read(view, [scope]);
 
             return (
@@ -3841,7 +3862,7 @@ export class ObjectStore {
     async #requireForwardable(caller: AccessContext, call: sync.Call): Promise<void> {
         // check delegated calls on rows the store holds
         const object = present(this.typeOf(call), `the type of ${call.method}`);
-        const scope = object.readScope(call.method, call.input);
+        const scope = this.#readScope(object, call.method, call.input);
         const isHeld = await this.isReplica(object, this.database.snapshot(), scope);
         if (caller.grants.length === 0 || !isHeld) {
             return;
@@ -3938,7 +3959,7 @@ export class ObjectStore {
         if (object === undefined) {
             return undefined;
         }
-        const scope = object.readScope(call.method, call.input);
+        const scope = this.#readScope(object, call.method, call.input);
         const [requestVersion, replicaVersion] =
             this.database.cacheVersions([
                 replicaRequest[TABLE].sqlName,
@@ -4004,7 +4025,7 @@ export class ObjectStore {
         }
 
         // call a scope outside the chain at its home's remote, else the store's remote
-        const scope = this.typeOf(call)?.readScope(call.method, call.input);
+        const scope = this.#readCallScope(call);
         const homed = scope === undefined ? undefined : await this.#home(scope);
         const remote = homed ?? this.subscriber?.remote;
 
@@ -4046,7 +4067,7 @@ export class ObjectStore {
             mutation.calls.map(async (call) => {
                 // read the call's scope when its rows replicate here or live outside the chain
                 const object = this.typeOf(call);
-                const scope = object?.readScope(call.method, call.input);
+                const scope = this.#readCallScope(call);
                 const isReplica =
                     object !== undefined &&
                     scope !== undefined &&
@@ -5024,14 +5045,23 @@ export class ObjectStore {
     ): string | undefined {
         // read the scope field of the object the package routes the call to
         const object = routed.find((each) => each.key === context.path[0]);
+        const [, name] = context.path;
         const input =
             context.input === undefined ? undefined : PROCEDURE_INPUT.parse(context.input);
         const field = object?.route.field;
         const named = field === undefined ? undefined : input?.[field];
 
-        return typeof named === "string"
-            ? named
-            : (context.request.target?.scope ?? context.request.scope);
+        // read a named scope as the call does, else the target's or the request's
+        if (
+            object !== undefined &&
+            name !== undefined &&
+            input !== undefined &&
+            typeof named === "string"
+        ) {
+            return this.#readScope(object, name, schema.jsonObject().parse(input));
+        }
+
+        return context.request.target?.scope ?? context.request.scope;
     }
 
     /** Build one method context with its permitted target at the given revision. */
@@ -5051,7 +5081,7 @@ export class ObjectStore {
     }> {
         // refuse executing row changes to replicas, which their home writes and this store predicts
         const method = object.method(name);
-        const scope = object.readScope(name, input);
+        const scope = this.#readScope(object, name, input);
         const isRowChange = method.mutates && !ACCESS_KINDS.has(method.kind);
         if (isRowChange && (await this.isReplica(object, transaction.view(), scope))) {
             throw ObjectError.of(
@@ -5067,7 +5097,11 @@ export class ObjectStore {
             name,
             input,
         );
-        authorization.requireScopeOf(object);
+
+        // require the type in the call's scope
+        if (fields["scope"] !== EVERY_SCOPE) {
+            authorization.requireScopeOf(object);
+        }
         const snapshot = await this.#view(database, authorization, scope, at, branch);
         const view = snapshot ?? transaction.view();
         const resolved = await object.resolve(name, fields, scope, view);
@@ -5130,7 +5164,7 @@ export class ObjectStore {
     ): Promise<MethodCall> {
         // parse the input, resolving the target's key, as the home does
         const method = object.method(name);
-        const scope = object.readScope(name, input);
+        const scope = this.#readScope(object, name, input);
         const { fields, id, keyed, revision } = ObjectStore.#fields(object, name, input);
         const view = transaction.view();
         const resolved = await object.resolve(name, fields, scope, view);
@@ -5220,6 +5254,10 @@ export class ObjectStore {
                 keyed[property] = value;
             } else if (property !== field) {
                 fields[property] = value;
+            }
+            // pass the wildcard to the list
+            else if (value === EVERY_SCOPE) {
+                fields["scope"] = EVERY_SCOPE;
             }
         }
 

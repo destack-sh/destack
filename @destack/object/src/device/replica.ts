@@ -357,21 +357,19 @@ export class DeviceReplica<
         this.#queries = new QueryCache(options.environment.clock, QUERY_TTL);
         this.$source = {
             connection: this.#connections.connection,
-            rows: (object, query, scope) =>
-                this.#queries.subscribe(QueryCache.key("rows", object, query, scope), () => {
+            rows: (object, query) =>
+                this.#queries.subscribe(QueryCache.key("rows", object, query), () => {
                     const live = this.#followRows(object, query);
 
                     return ObjectQuery.nest(live, live.query, query);
                 }),
-            results: (object, query, scope) =>
-                this.#queries.subscribe(QueryCache.key("results", object, query, scope), () =>
+            results: (object, query) =>
+                this.#queries.subscribe(QueryCache.key("results", object, query), () =>
                     this.#followGroups(object, query),
                 ),
-            find: (object, query, scope) =>
-                this.#find(object, ObjectCollection.scoped(query, scope)),
+            find: (object, query) => this.#find(object, query),
             get: (object, query, references) => this.#get(object, query, references),
-            measure: (object, query, scope) =>
-                this.#measure(object, ObjectCollection.scoped(query, scope)),
+            measure: (object, query) => this.#measure(object, query),
             call: (object, name, input) => this.$call(object, name, input),
             ask: (object, name, input) => this.$ask(object, name, input),
             upload: ObjectSource.refuseUpload("a device's replica"),
@@ -1796,8 +1794,7 @@ export class DeviceReplica<
                     if (encoded !== last) {
                         last = encoded;
                         const position = await database.log.position();
-                        latest = { value, position };
-                        yield latest;
+                        yield { value, position };
                     }
                     await waitAborted(AbortSignal.any([stopped, changed]));
                 }

@@ -20,6 +20,7 @@ import { Scope, type Query } from "@destack/sync";
 import { present } from "@destack/schema";
 import type { ObjectQueryInput } from "../replica/replica.ts";
 import { ObjectType } from "../object/object.ts";
+import { EVERY_SCOPE } from "../method/kind.ts";
 import { Field } from "../field/field.ts";
 import type { KnownDeclaration } from "../object/description.ts";
 import { textChunk, textNode } from "../text/object.ts";
@@ -226,35 +227,50 @@ export class RelationGraph {
         // compile each query
         return Object.fromEntries(
             Object.entries(named).map(([name, query]): [string, Query] => {
-                // find the object type of the query's package, and require its scope level
-                const { object: objectName, package: packageId, scopes, ...options } = query;
+                // find the query's object type
+                const { object: objectName, package: packageId, ...options } = query;
                 const object = this.objects.find(
                     (entry) => entry.name === objectName && entry.package.id === packageId,
                 );
                 if (!object) {
                     throw ObjectError.of("TYPE_NOT_FOUND", `object type '${objectName}' not found`);
                 }
-                // read every scope's rows, each decided by its access
-                else if (scopes === "every") {
-                    return [name, { ...this.compile(object, options), scopes }];
-                }
                 // refuse a type of another scope level
-                else if (object.isGlobal !== isGlobal) {
+                else if (options.scope !== EVERY_SCOPE && object.isGlobal !== isGlobal) {
                     throw ObjectError.of(
                         "SCOPE_INVALID",
                         `object '${objectName}' is invalid: not in scope '${scope}'`,
                     );
                 }
 
-                return [
-                    name,
-                    {
-                        ...this.compile(object, options),
-                        scopes: object.readScopes(chain),
-                    },
-                ];
+                return [name, this.read(object, options, chain)];
             }),
         );
+    }
+
+    /** Compile an object query in a scope chain. */
+    read(
+        object: ObjectType,
+        query: Omit<ObjectQueryInput, "object" | "package">,
+        chain: readonly string[] | "every",
+    ): Query {
+        // narrow to the named scope's rows
+        const { scope, ...options } = query;
+        const isEvery = scope === EVERY_SCOPE || chain === "every";
+        const where =
+            scope === undefined || scope === EVERY_SCOPE
+                ? options.where
+                : options.where === undefined
+                  ? { scope }
+                  : { AND: [options.where, { scope }] };
+
+        // read every scope, else the chain
+        const compiled = this.compile(object, {
+            ...options,
+            ...(where === undefined ? {} : { where }),
+        });
+
+        return { ...compiled, scopes: isEvery ? "every" : object.readScopes(chain) };
     }
 
     /** Compile one object query: its table, the served types' relations and what it selects. */

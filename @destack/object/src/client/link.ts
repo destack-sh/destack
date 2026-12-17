@@ -39,18 +39,11 @@ export interface ObjectTransport {
         input: JsonObject,
         options?: { readonly signal?: AbortSignal },
     ) => Promise<unknown>;
-    /** Stream a list call's page on each commit until the signal aborts. */
-    readonly watch: (
-        object: ObjectType,
-        name: string,
-        input: JsonObject,
-        signal: AbortSignal,
-    ) => AsyncIterable<unknown>;
 }
 
 /** The transports of links. */
 export const ObjectTransport = {
-    /** Reach a package's procedures over HTTP, refusing live reads. */
+    /** Reach a package's procedures over HTTP. */
     http(
         target: ClientTarget<ProcedureRouter>,
         options: ClientOptions,
@@ -68,14 +61,16 @@ export const ObjectTransport = {
                         ? { writerId }
                         : { [REQUEST_FIELD]: RequestId.create(environment) };
 
+                // refuse a call without its scope
+                object.readScope(name, input);
+
                 return procedure([object.key, name], { ...named, ...input });
             },
-            ask: (object, name, input, asked) => procedure([object.key, name], input, asked),
-            watch: (object) => {
-                throw ObjectError.of(
-                    "READ_INVALID",
-                    `live read of '${object.name}' over HTTP is invalid: must use a replica or a store connection`,
-                );
+            ask: (object, name, input, asked) => {
+                // refuse a call without its scope
+                object.readScope(name, input);
+
+                return procedure([object.key, name], input, asked);
             },
         };
     },
@@ -89,7 +84,6 @@ export const ObjectTransport = {
                 object.method(name).isStreaming === true
                     ? connection.watch(object, name, input, asked?.signal)
                     : await connection.run(object, name, input),
-            watch: (object, name, input, signal) => connection.watch(object, name, input, signal),
         };
     },
 };
@@ -109,34 +103,20 @@ export class ObjectLink implements ObjectSource {
         return this.#transport.connection;
     }
 
-    /** Follow a query's objects live over the type's list. */
+    /** Read a query's objects once over the type's list. */
     rows(
         object: ObjectType,
         query: Omit<ObjectQueryInput, "object" | "package">,
-        scope?: string,
     ): Subscription<readonly FindResult[]> {
-        return this.#watch(
-            object,
-            query,
-            scope,
-            (page) => ObjectLink.#select(page, query),
-            () => this.find(object, query, scope),
-        );
+        return ObjectLink.#once(object, () => this.find(object, query));
     }
 
-    /** Follow an aggregate query's groups live over the type's list. */
+    /** Read an aggregate query's groups once over the type's list. */
     results(
         object: ObjectType,
         query: Omit<ObjectQueryInput, "object" | "package">,
-        scope?: string,
     ): Subscription<readonly sync.AggregateGroup[]> {
-        return this.#watch(
-            object,
-            query,
-            scope,
-            (page) => schema.array(sync.AggregateGroup).parse(page.groups ?? []),
-            () => this.measure(object, query, scope),
-        );
+        return ObjectLink.#once(object, () => this.measure(object, query));
     }
 
     /** Refuse an upload, which goes to the store of a space a page is in. */
@@ -151,12 +131,11 @@ export class ObjectLink implements ObjectSource {
     async find(
         object: ObjectType,
         query: Omit<ObjectQueryInput, "object" | "package">,
-        scope?: string,
     ): Promise<readonly FindResult[]> {
         // read each page, placing what it includes in each record
         const { columns: _columns, ...listed } = query;
         const found: FindResult[] = [];
-        for await (const page of this.#pages(object, listed, scope)) {
+        for await (const page of this.#pages(object, listed)) {
             found.push(...ObjectLink.#select(page, query));
         }
 
@@ -169,25 +148,24 @@ export class ObjectLink implements ObjectSource {
         query: Omit<ObjectQueryInput, "object" | "package">,
         references: readonly { readonly scope?: string; readonly id: string }[],
     ): Promise<readonly FindResult[]> {
-        // read several objects, or relations and extras, through the list, which alone includes them
+        // read through the list for several objects or relations
         const getter = Object.entries(object.methods).find(
             ([, method]) => method.kind === "get" && Method.isRouted(method),
         );
         const isPlain = query.with === undefined && query.extras === undefined;
         const [reference] = references;
         if (getter === undefined || !isPlain || reference === undefined || references.length > 1) {
-            return await this.find(object, query, reference?.scope);
+            return await this.find(object, query);
         }
 
-        // else ask the type's get, its refusal being the home's answer
+        // else ask the type's get
         const [name] = getter;
         const field = object.route.field;
         const scoped =
             field === undefined || reference.scope === undefined
                 ? {}
                 : { [field]: reference.scope };
-        const input = ObjectLink.#scoped(object, name, { ...scoped, id: reference.id });
-        const record = await this.#transport.ask(object, name, input);
+        const record = await this.#transport.ask(object, name, { ...scoped, id: reference.id });
 
         return [
             mapValues<JsonObject, FindResult>(schema.jsonObject().parse(record), (value) => value),
@@ -198,20 +176,15 @@ export class ObjectLink implements ObjectSource {
     async measure(
         object: ObjectType,
         query: Omit<ObjectQueryInput, "object" | "package">,
-        scope?: string,
     ): Promise<readonly sync.AggregateGroup[]> {
-        const [page] = await Array.fromAsync(this.#pages(object, query, scope));
+        const [page] = await Array.fromAsync(this.#pages(object, query));
 
         return schema.array(sync.AggregateGroup).parse(page?.groups ?? []);
     }
 
     /** Call a method that changes objects. */
     call(object: ObjectType, name: string, input: JsonObject): Submission<unknown> {
-        const answered = this.#transport.change(
-            object,
-            name,
-            ObjectLink.#scoped(object, name, input),
-        );
+        const answered = this.#transport.change(object, name, input);
 
         return new Submission(answered, answered);
     }
@@ -223,37 +196,30 @@ export class ObjectLink implements ObjectSource {
         input: JsonObject,
         options?: { readonly signal?: AbortSignal },
     ): Promise<unknown> {
-        return this.#transport.ask(object, name, ObjectLink.#scoped(object, name, input), options);
+        return this.#transport.ask(object, name, input, options);
     }
 
-    /** Read a type's list pages in a scope, up to the query's limit. */
+    /** Read a type's list pages in the query's scope, up to its limit. */
     async *#pages(
         object: ObjectType,
         query: Omit<ObjectQueryInput, "object" | "package">,
-        scope: string | undefined,
     ): AsyncGenerator<ArrivedPage> {
-        // find the type's list method and the field it takes the scope in, refusing a read naming none
+        // find the list method and its scope field
         const name = LIST_METHOD;
         const field = object.route.field;
-        if (field !== undefined && scope === undefined) {
-            throw ObjectError.of(
-                "READ_INVALID",
-                `read of '${object.name}' is invalid: missing scope`,
-            );
-        }
-        const scoped = field === undefined ? {} : { [field]: scope };
+
+        // route the list to the query's scope
+        const { scope, ...asked } = query;
+        const scoped = field === undefined || scope === undefined ? {} : { [field]: scope };
 
         // read pages until the last one or the limit
-        const { scopes: _scopes, ...listed } = query;
-        const { limit = Infinity } = listed;
+        const { limit = Infinity } = query;
         let read = 0;
         let cursor: string | null = null;
         do {
             const size = Math.min(MAX_PAGE_LIMIT, limit - read);
             const paged = cursor === null ? {} : { cursor };
-            const input = schema
-                .jsonObject()
-                .parse({ ...scoped, ...listed, limit: size, ...paged });
+            const input = schema.jsonObject().parse({ ...scoped, ...asked, limit: size, ...paged });
             const page = ARRIVED_PAGE.parse(await this.#transport.ask(object, name, input));
             yield page;
             read += page.items.length;
@@ -261,42 +227,17 @@ export class ObjectLink implements ObjectSource {
         } while (cursor !== null && read < limit);
     }
 
-    /** Follow a query's pages live over the transport. */
-    #watch<Value>(
-        object: ObjectType,
-        query: Omit<ObjectQueryInput, "object" | "package">,
-        scope: string | undefined,
-        shape: (page: ArrivedPage) => Value,
-        read: () => Promise<Value>,
-    ): Subscription<Value> {
-        // refuse a read without a scope, then build the list input
-        const name = LIST_METHOD;
-        const field = object.route.field;
-        if (field !== undefined && scope === undefined) {
-            throw ObjectError.of(
-                "READ_INVALID",
-                `read of '${object.name}' is invalid: missing scope`,
-            );
-        }
-        const scoped = field === undefined ? {} : { [field]: scope };
-        const { columns: _columns, scopes: _scopes, ...listed } = query;
-        const input = schema.jsonObject().parse({ ...scoped, ...listed });
-        const transport = this.#transport;
-
+    /** Read a query once, refusing a watch. */
+    static #once<Value>(object: ObjectType, read: () => Promise<Value>): Subscription<Value> {
         return {
             ready: Promise.resolve(),
             read,
             latest: () => undefined,
-            async *watch(signal) {
-                // stream the list's pages in arrival order
-                let sequence = 0;
-                for await (const raw of transport.watch(object, name, input, signal)) {
-                    sequence += 1;
-                    yield {
-                        value: shape(ARRIVED_PAGE.parse(raw)),
-                        position: { log: "", epoch: "", sequence },
-                    };
-                }
+            watch: () => {
+                throw ObjectError.of(
+                    "READ_INVALID",
+                    `watch of '${object.name}' is invalid: must use a replica`,
+                );
             },
             close: async () => {},
         };
@@ -353,18 +294,5 @@ export class ObjectLink implements ObjectSource {
         };
 
         return page.items.map((item) => place(item));
-    }
-
-    /** Read a call's input, refusing one without a scope. */
-    static #scoped(object: ObjectType, name: string, input: JsonObject): JsonObject {
-        const field = object.route.field;
-        if (field !== undefined && input[field] === undefined) {
-            throw ObjectError.of(
-                "METHOD_INVALID",
-                `call of '${object.name}.${name}' is invalid: missing '${field}'`,
-            );
-        }
-
-        return input;
     }
 }

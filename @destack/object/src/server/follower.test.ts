@@ -1,3 +1,4 @@
+import { EVERY_SCOPE } from "../method/kind.ts";
 import { testSimulation, testEvents, serversOf, followReplicas } from "../test/index.ts";
 import { testCallKey } from "../test/context.ts";
 import { expect, onTestFinished, test } from "@destack/test";
@@ -807,13 +808,13 @@ const card = defineObject(
 /** The people and their profiles a space reads. */
 const PEOPLE = {
     scope: Scope.universe.id,
-    queries: [person.query({}), profile.query({ scopes: "every" })],
+    queries: [person.query({}), profile.query({ scope: EVERY_SCOPE })],
 };
 
 /** The people and the badges a space is shown. */
 const SHOWN = {
     scope: Scope.universe.id,
-    queries: [person.query({}), badge.query({ scopes: "every" })],
+    queries: [person.query({}), badge.query({ scope: EVERY_SCOPE })],
 };
 
 /** The cards a space lists. */

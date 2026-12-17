@@ -1,3 +1,4 @@
+import { EVERY_SCOPE } from "../method/kind.ts";
 import { TaskGroup } from "@destack/environment";
 import { Health } from "./health.ts";
 import { worldTelemetry } from "../test/world.ts";
@@ -332,11 +333,11 @@ test("follow calling machines on demand", async () => {
     );
     const after = await follower.source.within(caller, follower.database.snapshot());
 
-    // expect the machine's row followed once it entered, placing it inside its space
+    // expect the machine's row inside its space
     expect({ before, afterUser, shapes: await shapes(), after }).toEqual({
         before: [],
         afterUser: [],
-        shapes: [canonicalize([machine.query({ scopes: "every", where: { id: machineId } })])],
+        shapes: [canonicalize([machine.query({ scope: EVERY_SCOPE, where: { id: machineId } })])],
         after: [{ ...space.reference(Scope.universe.id, spaceId), relation: CONTAINED }],
     });
 });
@@ -1228,7 +1229,7 @@ test("answer unserved follows empty", async () => {
                 name: spaceId,
                 scope: spaceId,
                 target: spaceId,
-                parameters: { queries: { grants: grant.query({ scopes: "every" }) } },
+                parameters: { queries: { grants: grant.query({ scope: EVERY_SCOPE }) } },
             }),
             revision: FOLLOWER_REVISION,
         },

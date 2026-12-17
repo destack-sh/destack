@@ -1,6 +1,7 @@
 import { Scope, type Call, RequestId, type Subject } from "@destack/sync";
 import { expect, test, onTestFinished, refusal } from "@destack/test";
 import {
+    EVERY_SCOPE,
     Package,
     CallSite,
     defineObject,
@@ -1722,7 +1723,7 @@ test("include several reference types", async () => {
         references.map((reference, index) =>
             device
                 .$collection(nth(types, index))
-                .findFirst({ scopes: "every", where: { id: reference.id } }),
+                .findFirst({ scope: EVERY_SCOPE, where: { id: reference.id } }),
         ),
     );
 

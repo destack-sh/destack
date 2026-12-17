@@ -1,3 +1,4 @@
+import { EVERY_SCOPE } from "../../src/method/kind.ts";
 import { TestAccess } from "@destack/access/test";
 import {
     AccessContext,
@@ -175,13 +176,13 @@ export async function openApprovals(): Promise<TestApproval> {
     });
     onTestFinished(() => universal[Symbol.asyncDispose]());
 
-    // follow the grants people give the space and its agent from the universe, as the space
+    // follow the grants of the space and its agent
     const spaceId = Identifier.create("space", universal.environment);
     const scope = principal.space.reference(Scope.universe.id, spaceId);
     const grants = {
         scope: Scope.universe.id,
         queries: [scope, agentOf(spaceId)].map((delegate) =>
-            grant.query({ scopes: "every", where: { delegate } }),
+            grant.query({ scope: EVERY_SCOPE, where: { delegate } }),
         ),
     };
     const publisher = universal.as(scope).connect(objectPackage, { scope: scope.id });

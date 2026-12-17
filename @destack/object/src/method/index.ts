@@ -1,3 +1,4 @@
+export { EVERY_SCOPE } from "./kind.ts";
 export { BATCH_LIMIT, method, MethodBuilder, type MethodTarget } from "./builder.ts";
 export {
     defineMethod,

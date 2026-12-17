@@ -29,7 +29,15 @@ import { QUERY_TTL } from "../replica/shape.ts";
 import { definePackage } from "@destack/object";
 import { ObjectCollection, Subscription } from "@destack/object/client";
 import { Feed } from "@destack/sync/dataflow";
-import { defineObject, field, propagated, tablesOf, shareable, ViewSource } from "../index.ts";
+import {
+    defineObject,
+    EVERY_SCOPE,
+    field,
+    propagated,
+    tablesOf,
+    shareable,
+    ViewSource,
+} from "../index.ts";
 import { ObjectConnection, type ObjectRemote } from "./index.ts";
 import { DeviceReplica } from "../device/index.ts";
 import { ObjectError } from "../error/error.ts";
@@ -409,8 +417,8 @@ const HOME_SHAPE = {
     scope: Scope.universe.id,
     queries: [
         person.query({}),
-        room.query({ scopes: "every" }),
-        preference.query({ scopes: "every" }),
+        room.query({ scope: EVERY_SCOPE }),
+        preference.query({ scope: EVERY_SCOPE }),
     ],
 };
 
@@ -517,7 +525,9 @@ test("read universe rows through a room", async () => {
         await loops.close();
         await client.$close();
     });
-    const live = client.person.findMany({ scopes: "every", where: { id: personId } }).subscribe();
+    const live = client.person
+        .findMany({ scope: EVERY_SCOPE, where: { id: personId } })
+        .subscribe();
     await live.ready;
 
     // read the person row the room's replica holds
@@ -556,7 +566,9 @@ test("read one's own universe row", async () => {
         await loops.close();
         await client.$close();
     });
-    const live = client.person.findMany({ scopes: "every", where: { id: personId } }).subscribe();
+    const live = client.person
+        .findMany({ scope: EVERY_SCOPE, where: { id: personId } })
+        .subscribe();
     await live.ready;
 
     // read the person row her home stores
@@ -610,17 +622,17 @@ test("read rows in every scope", async () => {
         ),
     );
 
-    // read the room's preferences, then every scope's
-    const names = async (scopes?: "every") => {
+    // read the room's preferences and every scope's
+    const names = async (scope?: typeof EVERY_SCOPE) => {
         const live = client.preference
-            .findMany({ orderBy: { name: "asc" }, ...(scopes === undefined ? {} : { scopes }) })
+            .findMany({ orderBy: { name: "asc" }, ...(scope === undefined ? {} : { scope }) })
             .subscribe();
         const rows = await live.read();
         await live.close();
 
         return rows.map((each) => each.name);
     };
-    expect({ room: await names(), every: await names("every") }).toEqual({
+    expect({ room: await names(), every: await names(EVERY_SCOPE) }).toEqual({
         room: ["room"],
         every: ["other", "room"],
     });
