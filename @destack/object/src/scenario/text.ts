@@ -84,4 +84,5 @@ export const textInteraction = defineInteraction<TextStep, TextObservation, Reco
     step: TextStep,
     observation: TextObservation,
     globals: schema.object({}),
+    runtime: "any",
 });

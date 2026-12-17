@@ -121,6 +121,7 @@ export const objectInteraction = defineInteraction<
     step: CallStep,
     observation: ObjectObservation,
     globals: schema.object({}),
+    runtime: "any",
 });
 
 /** A step of a person's client: a call it predicts and pushes, or a query of its local replica. */
@@ -141,4 +142,5 @@ export const clientInteraction = defineInteraction<
         /** Where each client stores its replica database: in memory, or on disk via WASM SQLite. */
         storage: schema.enum(["memory", "wasm"]).exactOptional(),
     }),
+    runtime: "any",
 });
