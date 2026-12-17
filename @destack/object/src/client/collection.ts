@@ -298,9 +298,7 @@ class Collection<Object extends ObjectType, Objects extends ObjectType> {
         // refuse a reference to no object the caller can read, as its home does
         const require = <Item>(item: Item | undefined): Item => {
             if (item === undefined) {
-                throw CallError.http("NOT_FOUND", {
-                    message: `${this.object.name} '${reference.id}' not found`,
-                });
+                throw CallError.missing(this.object.name, reference.id);
             }
 
             return item;

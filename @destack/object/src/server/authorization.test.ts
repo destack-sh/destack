@@ -206,7 +206,7 @@ test("list and revoke relationships", async () => {
         lists: { alice: both, bob: both, carol: [] },
         carol: [
             "NOT_FOUND",
-            "NOT_FOUND",
+            "OBJECT_NOT_FOUND",
             `relationship '${present(reading, "bob's reading").id}' not found`,
         ],
         bob: [

@@ -325,9 +325,7 @@ export const ObjectPolicy = {
         // refuse a missing or trashed object
         const deletedAt: unknown = row?.["deletedAt"];
         if (row === undefined || type === undefined) {
-            throw CallError.http("NOT_FOUND", {
-                message: `${object.type} '${object.id}' not found`,
-            });
+            throw CallError.missing(object.type, object.id);
         } else if (deleted === "exclude" && deletedAt !== undefined && deletedAt !== null) {
             throw ObjectError.of("OBJECT_BLOCKED", `cannot change ${object.type}: in the trash`);
         }

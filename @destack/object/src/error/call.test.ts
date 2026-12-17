@@ -157,6 +157,56 @@ test("find concealed denials", () => {
     ]);
 });
 
+test("conceal a denial exactly as a miss reads", () => {
+    // hide a denial of a note, and refuse a missing note of the same identifier
+    const denial = ObjectError.of(
+        "PERMISSION_DENIED",
+        "permission 'note.read' is forbidden: user 'universe/user-1' cannot read note 'space-1/note-1'",
+        {
+            data: {
+                permission: {
+                    packageId: "package-01996ab0-0000-7000-8000-000000000001",
+                    type: "note",
+                    name: "read",
+                },
+                scope: "space-1",
+                objectId: "note-1",
+            },
+        },
+    );
+    const concealed = CallError.conceal(denial, "note", "note-1");
+    const missing = CallError.missing("note", "note-1");
+
+    // send the same body and status for both, keeping the denial only as the concealed cause
+    const sent = [concealed, missing].map((error) => CallError.of(error));
+    expect({
+        bodies: sent.map((error) => error?.toJSON()),
+        statuses: sent.map((error) => error?.status),
+        denials: [CallError.denial(concealed), CallError.denial(missing)],
+    }).toEqual({
+        bodies: [
+            {
+                defined: true,
+                code: "NOT_FOUND",
+                status: 404,
+                message: "note 'note-1' not found",
+                reason: "OBJECT_NOT_FOUND",
+                domain: "@destack/object",
+            },
+            {
+                defined: true,
+                code: "NOT_FOUND",
+                status: 404,
+                message: "note 'note-1' not found",
+                reason: "OBJECT_NOT_FOUND",
+                domain: "@destack/object",
+            },
+        ],
+        statuses: [404, 404],
+        denials: [CallError.of(denial), undefined],
+    });
+});
+
 test("set Retry-After", () => {
     // answer two refusals
     const { telemetry } = testSimulation().environment("test");

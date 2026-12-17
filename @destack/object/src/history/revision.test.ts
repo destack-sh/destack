@@ -182,7 +182,7 @@ test("group and revert revisions", async () => {
     ]);
     expect(await refusal(read(first.from))).toEqual([
         "NOT_FOUND",
-        "NOT_FOUND",
+        "OBJECT_NOT_FOUND",
         `page '${created.id}' not found`,
     ]);
 
@@ -197,14 +197,14 @@ test("group and revert revisions", async () => {
     // find nothing for bob before he was granted the page, nor for carol ever
     expect(await refusal(read(beforeGrant))).toEqual([
         "NOT_FOUND",
-        "NOT_FOUND",
+        "OBJECT_NOT_FOUND",
         `page '${created.id}' not found`,
     ]);
     expect(await read(third.from)).toEqual(["Roadmap", "outline"]);
     as(users.carol);
     expect(await refusal(read(third.from))).toEqual([
         "NOT_FOUND",
-        "NOT_FOUND",
+        "OBJECT_NOT_FOUND",
         `page '${created.id}' not found`,
     ]);
 

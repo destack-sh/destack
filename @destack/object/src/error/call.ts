@@ -17,11 +17,12 @@ import {
     CALL_ERROR_STATUSES,
     Failure,
     type CallErrorCode,
+    type FamilyError,
     FailureReason,
     HTTP_DOMAIN,
 } from "@destack/error";
 import { PartitionRoute, ScopeMove } from "./detail.ts";
-import { refuseInput } from "./error.ts";
+import { ObjectError, refuseInput } from "./error.ts";
 
 /** The failures every procedure declares to oRPC, by status alone, keeping a thrown one as is. */
 export const DECLARED_ERRORS = {
@@ -349,9 +350,24 @@ export class CallError<Code extends ORPCErrorCode, Data> extends ORPCError<Code,
         return response;
     }
 
-    /** Hide a denial as a missing resource. */
-    static conceal(denial: Error, message: string): CallError<"NOT_FOUND", unknown> {
-        return CallError.http("NOT_FOUND", { message, cause: denial });
+    /** Refuse a missing object by its identifier, null for a new one, as a hidden one reads too. */
+    static missing(
+        type: string,
+        id: string | null,
+        options?: ErrorOptions,
+    ): FamilyError<"OBJECT_NOT_FOUND"> {
+        const message = id === null ? `${type} not found` : `${type} '${id}' not found`;
+
+        return ObjectError.of("OBJECT_NOT_FOUND", message, options);
+    }
+
+    /** Hide a denial as a missing object, reading as a real miss does. */
+    static conceal(
+        denial: Error,
+        type: string,
+        id: string | null,
+    ): FamilyError<"OBJECT_NOT_FOUND"> {
+        return CallError.missing(type, id, { cause: denial });
     }
 
     /** Find the denial in a failure. */

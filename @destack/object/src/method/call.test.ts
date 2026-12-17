@@ -227,7 +227,7 @@ test("invoke as the caller", async () => {
     // refuse straightening user-2's book through user-1's shelf, rolling back the whole call
     expect(await refusal(call(shelf, "straighten", { id: home.id, book: foreign.id }))).toEqual([
         "NOT_FOUND",
-        "NOT_FOUND",
+        "OBJECT_NOT_FOUND",
         `book '${foreign.id}' not found`,
     ]);
     const rows = await storage.database
@@ -346,7 +346,7 @@ test("invoke as the space", async () => {
     // hide the space's methods from the routes and from pushes, routing only the slips' reads
     expect([rows, forged, Object.keys(slip.procedures), (await pushed).outcomes]).toEqual([
         [{ id: lent.slip, borrower: users.grace, shelf: "home!", isReturned: true }],
-        ["NOT_FOUND", "NOT_FOUND", "slip not found"],
+        ["NOT_FOUND", "OBJECT_NOT_FOUND", "slip not found"],
         ["get", "list"],
         [
             {

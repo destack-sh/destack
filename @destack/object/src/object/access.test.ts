@@ -820,7 +820,7 @@ test("let owner roles create", async () => {
     ]).toEqual([
         "done",
         "done",
-        ["NOT_FOUND", "NOT_FOUND", "asset not found"],
+        ["NOT_FOUND", "OBJECT_NOT_FOUND", "asset not found"],
         ["FORBIDDEN", "PERMISSION_DENIED"],
     ]);
 });

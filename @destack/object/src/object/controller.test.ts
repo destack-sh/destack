@@ -537,7 +537,7 @@ test("run controller calls as the space", async () => {
             "PERMISSION_DENIED",
             `permission 'reminder.notify' is forbidden: user 'universe/${users.frank}' cannot notify reminder '${spaceId}/${due.id}'`,
         ],
-        ["NOT_FOUND", "NOT_FOUND", `reminder '${due.id}' not found`],
+        ["NOT_FOUND", "OBJECT_NOT_FOUND", `reminder '${due.id}' not found`],
     ]);
 });
 

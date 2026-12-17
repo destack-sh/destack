@@ -133,7 +133,7 @@ test("share page trees", async () => {
     const week = await create("First week", onboarding.id);
     expect(await refusal(bob.page.get({ scope: spaceId, id: week.id }))).toEqual([
         "NOT_FOUND",
-        "NOT_FOUND",
+        "OBJECT_NOT_FOUND",
         `page '${week.id}' not found`,
     ]);
     expect(
@@ -144,7 +144,7 @@ test("share page trees", async () => {
                 title: "Spam",
             }),
         ),
-    ).toEqual(["NOT_FOUND", "NOT_FOUND", `page '${week.id}' not found`]);
+    ).toEqual(["NOT_FOUND", "OBJECT_NOT_FOUND", `page '${week.id}' not found`]);
 
     // share the tree's root: editors edit every subpage but may not delete or move them
     await alice.page.grant({
@@ -184,7 +184,7 @@ test("share page trees", async () => {
     });
     expect(await refusal(bob.page.get({ scope: spaceId, id: week.id }))).toEqual([
         "NOT_FOUND",
-        "NOT_FOUND",
+        "OBJECT_NOT_FOUND",
         `page '${week.id}' not found`,
     ]);
     expect(
@@ -218,7 +218,7 @@ test("share page trees", async () => {
     ).toEqual(["Handbook", "Onboarding", "Tools"]);
     expect(await refusal(connect({}).page.get({ scope: spaceId, id: handbook.id }))).toEqual([
         "NOT_FOUND",
-        "NOT_FOUND",
+        "OBJECT_NOT_FOUND",
         `page '${handbook.id}' not found`,
     ]);
     expect(
