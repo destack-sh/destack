@@ -154,89 +154,92 @@ export class DatabaseDriver {
                     ? session.client.statements
                     : undefined;
             const work = statements === undefined ? undefined : new StatementWork();
-            const execute = () =>
-                state.scope.measure(
-                    DURATION,
-                    attributes,
-                    async () => {
-                        // run it, classifying driver errors and counting its rows, none for a transaction
-                        const previous = statements?.work;
-                        if (statements !== undefined) {
-                            statements.work = work;
-                        }
-                        let value: Value;
-                        try {
-                            value = await run();
-                        } catch (error) {
-                            throw classifyError(error, state.declared);
-                        } finally {
-                            if (statements !== undefined) {
-                                statements.work = previous;
-                            }
-                        }
-                        rows = isTransaction
-                            ? 0
-                            : Array.isArray(value)
-                              ? value.length
-                              : typeof value === "number"
-                                ? value
-                                : 0;
+            const execute = async (): Promise<Value> => {
+                // run and time the statement directly without an extra measure wrapper
+                const startedMonotonic = state.environment.telemetry.monotonic.now();
+                const previous = statements?.work;
+                if (statements !== undefined) {
+                    statements.work = work;
+                }
+                let failure: unknown;
+                try {
+                    const value = await run();
+                    rows = isTransaction
+                        ? 0
+                        : Array.isArray(value)
+                          ? value.length
+                          : typeof value === "number"
+                            ? value
+                            : 0;
 
-                        return value;
-                    },
-                    (seconds) => {
-                        // split a transaction's time into its statements' and the time between them
-                        StatementTime.of(entered)?.add(seconds);
+                    return value;
+                } catch (error) {
+                    const classified = classifyError(error, state.declared);
+                    failure = classified;
+                    throw classified;
+                } finally {
+                    if (statements !== undefined) {
+                        statements.work = previous;
+                    }
+                    const seconds =
+                        (state.environment.telemetry.monotonic.now() - startedMonotonic) /
+                        MILLISECONDS_PER_SECOND;
+                    state.durations.record(
+                        seconds,
+                        failure === undefined
+                            ? attributes
+                            : { ...attributes, "error.type": Failure.of(failure).code },
+                    );
 
-                        // add the run to the running spans' totals when inside a span
-                        if (isSpanned) {
-                            SpanPath.add(entered, {
-                                "db.client.operation.count": 1,
-                                [WRITES]: WRITE_OPERATIONS.has(statement.operation) ? 1 : 0,
-                                [counted !== undefined ? IDLE : DURATION]:
-                                    counted !== undefined ? seconds - counted.seconds : seconds,
-                                "db.response.returned_rows": rows,
-                            });
-                            if (!isTransaction) {
-                                SpanPath.count(
-                                    entered,
-                                    STATEMENT_SHAPES_ATTRIBUTE,
-                                    StatementShape.key(attributes),
-                                );
-                            }
-                        }
-                        if (rows > 0) {
-                            state.rows.add(rows, attributes);
-                        }
+                    // split a transaction's time into its statements' and the time between them
+                    StatementTime.of(entered)?.add(seconds);
 
-                        // record the engine work of a statement its engine reports: its execution, and each prepare
-                        if (work !== undefined && work.isExecuted) {
-                            state.executions.record(
-                                work.execution / MILLISECONDS_PER_SECOND,
-                                attributes,
+                    // add the run to the running spans' totals when inside a span
+                    if (isSpanned) {
+                        SpanPath.add(entered, {
+                            "db.client.operation.count": 1,
+                            [WRITES]: WRITE_OPERATIONS.has(statement.operation) ? 1 : 0,
+                            [counted !== undefined ? IDLE : DURATION]:
+                                counted !== undefined ? seconds - counted.seconds : seconds,
+                            "db.response.returned_rows": rows,
+                        });
+                        if (!isTransaction) {
+                            SpanPath.count(
+                                entered,
+                                STATEMENT_SHAPES_ATTRIBUTE,
+                                StatementShape.key(attributes),
                             );
-                            for (const prepare of work.prepares) {
-                                state.prepares.record(
-                                    prepare / MILLISECONDS_PER_SECOND,
-                                    attributes,
-                                );
-                            }
                         }
+                    }
+                    if (rows > 0) {
+                        state.rows.add(rows, attributes);
+                    }
 
-                        // span a slow statement over its time, showing its text except for scripts
-                        if (!isTransaction && seconds >= SLOW_STATEMENT_SECONDS) {
-                            const spanned =
-                                statement.operation === "SCRIPT"
-                                    ? attributes
-                                    : { ...attributes, "db.query.text": statement.text };
-                            state.scope.span.record(operation ?? "QUERY", spanned, {
-                                start: started,
-                                end: clock.now(),
-                                elapsed: seconds * MILLISECONDS_PER_SECOND,
-                            });
+                    // record the engine work of a statement its engine reports: its execution, and each prepare
+                    if (work !== undefined && work.isExecuted) {
+                        state.executions.record(
+                            work.execution / MILLISECONDS_PER_SECOND,
+                            attributes,
+                        );
+                        for (const prepare of work.prepares) {
+                            state.prepares.record(prepare / MILLISECONDS_PER_SECOND, attributes);
                         }
-                    },
-                );
+                    }
+
+                    // span a slow statement over its time, showing its text except for scripts
+                    if (!isTransaction && seconds >= SLOW_STATEMENT_SECONDS) {
+                        const spanned =
+                            statement.operation === "SCRIPT"
+                                ? attributes
+                                : { ...attributes, "db.query.text": statement.text };
+                        state.scope.span.record(operation ?? "QUERY", spanned, {
+                            start: started,
+                            end: clock.now(),
+                            elapsed: seconds * MILLISECONDS_PER_SECOND,
+                        });
+                    }
+                }
+            };
 
             return counted !== undefined
                 ? context.with(entered.setValue(STATEMENT_TIME, counted), execute)

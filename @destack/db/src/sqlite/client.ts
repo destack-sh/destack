@@ -241,11 +241,12 @@ export class SqliteWorkQueue {
         const queuing = context.active();
         if (this.#pending === 0) {
             this.#waitTime.record(0, this.#poolAttributes);
-            if (SpanPath.of(queuing) !== undefined) {
+            const path = SpanPath.of(queuing);
+            if (path !== undefined) {
                 SpanPath.add(queuing, { [WAIT]: 0 });
             }
             this.#pending = 1;
-            const running = this.#start(work, environment.scheduler, SpanPath.of(queuing), false);
+            const running = this.#start(work, environment.scheduler, path, false);
             const result = running.finally(() => {
                 this.#pending -= 1;
             });
