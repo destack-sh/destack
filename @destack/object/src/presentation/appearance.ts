@@ -163,9 +163,9 @@ export const ObjectAppearance = {
 
     /** Read an object's title, else untitled. */
     title(type: ObjectType, row: JsonObject, localization: Localization): string {
-        // read an untitled nested object as its type
+        // read an untitled object nested in another type as its type, such as a comment
         const titled = ObjectAppearance.titled(type, row, localization);
-        if (titled === undefined && type.parent !== undefined) {
+        if (titled === undefined && type.parent !== undefined && type.parent.object !== type) {
             return localization.capitalize(localization.render(type.title));
         }
 

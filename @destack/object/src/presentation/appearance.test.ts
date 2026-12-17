@@ -2,7 +2,7 @@ import { argument, Localization, plural, SOURCE_LOCALE, t } from "@destack/local
 import { expect, test } from "@destack/test";
 import { through } from "@destack/access";
 import { now } from "@destack/db";
-import { defineObject, field } from "../index.ts";
+import { defineObject, field, nested } from "../index.ts";
 import { space } from "../test/space.ts";
 import { ObjectAppearance } from "./appearance.ts";
 import { ObjectView } from "./view.ts";
@@ -174,6 +174,38 @@ test("color an object without a stored color by its id when its type asks", () =
         stored: of(label, "label-1", "red"),
         task: of(task, "task-1", null),
     }).toEqual({ labels: ["blue", "cyan", "blue"], stored: "red", task: undefined });
+});
+
+test("read an untitled object as its type only under another type", () => {
+    // define a tree of pages and the notes on a page, neither titled
+    const access = {
+        permissions: { read: through("scope", "read"), write: through("scope", "read") },
+    } as const;
+    const page = defineObject({
+        name: "page",
+        plural: "pages",
+        title: t`${plural(argument("count"), { one: "page", other: "pages" })}`,
+        scope: space,
+        fields: { title: field.string().default("") },
+        access,
+        traits: [nested({ in: "self", optional: true, add: "write" })],
+    });
+    const note = defineObject({
+        name: "note",
+        plural: "notes",
+        title: t`${plural(argument("count"), { one: "note", other: "notes" })}`,
+        scope: space,
+        fields: { title: field.string().default("") },
+        access,
+        traits: [nested({ in: page, add: "write" })],
+    });
+    const row = { id: "x1", scope: "space-1", title: "" };
+
+    // expect a page in the tree untitled, and a note read as its type
+    expect({
+        page: ObjectAppearance.title(page, { ...row, parent: null }, SOURCE),
+        note: ObjectAppearance.title(note, { ...row, parent: "x0" }, SOURCE),
+    }).toEqual({ page: "Untitled", note: "Note" });
 });
 
 test("color by first condition", () => {
