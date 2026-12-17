@@ -1,0 +1,702 @@
+{
+    "package": "package-01a0c80b-614c-76c1-90c6-f83bdcd72b32",
+    "locale": "pt",
+    "messages": {
+        "10z40kdp5e3im": {
+            "source": "Unsubscribe",
+            "context": "action",
+            "locations": ["src/object/client.ts"],
+            "translation": "Cancelar subscrição"
+        },
+        "112znb8pbxcgn": {
+            "source": "Host",
+            "context": "action",
+            "locations": ["src/object/machine.ts"],
+            "translation": "Alojar"
+        },
+        "12mb7956yx5ma": {
+            "source": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{passkey}}",
+                "* {{passkeys}}"
+            ],
+            "locations": ["src/object/passkey.ts"],
+            "translation": ".input {$count :number} .match $count one {{chave de acesso}} * {{chaves de acesso}}"
+        },
+        "12unbcgyhiyq2": {
+            "source": "Default space",
+            "context": "title",
+            "locations": ["src/native/setting.ts"],
+            "translation": "Espaço predefinido"
+        },
+        "13693tss50ste": {
+            "source": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{notarization}}",
+                "* {{notarizations}}"
+            ],
+            "locations": ["src/object/notarization.ts"],
+            "translation": ".input {$count :number} .match $count one {{notarização}} * {{notarizações}}"
+        },
+        "163zt1wmn2471": {
+            "source": "List invitations",
+            "context": "action",
+            "locations": ["src/object/user.ts"],
+            "translation": "Listar convites"
+        },
+        "18mxyit9k6e4v": {
+            "source": "Rate",
+            "context": "action",
+            "locations": ["src/object/machine.ts"],
+            "translation": "Avaliar"
+        },
+        "18stsel9ybjng": {
+            "source": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{organization}}",
+                "* {{organizations}}"
+            ],
+            "locations": ["src/object/organization.ts"],
+            "translation": ".input {$count :number} .match $count one {{organização}} * {{organizações}}"
+        },
+        "1b4jn0von6t6k": {
+            "source": "Spaces",
+            "context": "title",
+            "locations": ["src/setting/group.ts"],
+            "translation": "Espaços"
+        },
+        "1brlvskolz2j8": {
+            "source": "Assign",
+            "context": "action",
+            "locations": ["src/object/placement.ts"],
+            "translation": "Atribuir"
+        },
+        "1ct5ulpag5omz": {
+            "source": "Disable",
+            "context": "action",
+            "locations": ["src/object/machine.ts"],
+            "translation": "Desativar"
+        },
+        "1f7c92fadf6f": {
+            "source": "Accounts",
+            "context": "title",
+            "locations": ["src/package.ts"],
+            "translation": "Contas"
+        },
+        "1h31psafwqhek": {
+            "source": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{assignment}}",
+                "* {{assignments}}"
+            ],
+            "locations": ["src/object/placement.ts"],
+            "translation": ".input {$count :number} .match $count one {{atribuição}} * {{atribuições}}"
+        },
+        "1ilp4m4zi0uqq": {
+            "source": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{domain}}",
+                "* {{domains}}"
+            ],
+            "locations": ["src/object/domain.ts"],
+            "translation": ".input {$count :number} .match $count one {{domínio}} * {{domínios}}"
+        },
+        "1kpe9t6s0jjs4": {
+            "source": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{client}}",
+                "* {{clients}}"
+            ],
+            "locations": ["src/object/client.ts"],
+            "translation": ".input {$count :number} .match $count one {{cliente}} * {{clientes}}"
+        },
+        "1kpt8xvrvtnvp": {
+            "source": "Read address",
+            "context": "action",
+            "locations": ["src/object/space.ts"],
+            "translation": "Ler endereço"
+        },
+        "1l5gf0a4p475y": {
+            "source": [".input {$count :number}", ".match $count", "one {{stage}}", "* {{stages}}"],
+            "locations": ["src/object/stage.ts"],
+            "translation": ".input {$count :number} .match $count one {{etapa}} * {{etapas}}"
+        },
+        "1lfyjs3gu3aoc": {
+            "source": "This app is unknown to Destack.",
+            "locations": ["src/authentication/token.ts"],
+            "translation": "O Destack não conhece esta app."
+        },
+        "1n5u4qt20eomm": {
+            "source": [".input {$count :number}", ".match $count", "one {{key}}", "* {{keys}}"],
+            "locations": ["src/object/key.ts"],
+            "translation": ".input {$count :number} .match $count one {{chave}} * {{chaves}}"
+        },
+        "1nn7044d02895": {
+            "source": "Suggest handle",
+            "context": "action",
+            "locations": ["src/object/user.ts"],
+            "translation": "Sugerir identificador"
+        },
+        "1pf4kj0ag9v0n": {
+            "source": "Locate",
+            "context": "action",
+            "locations": ["src/object/space.ts"],
+            "translation": "Localizar"
+        },
+        "1s7h743rk5ks9": {
+            "source": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{identity}}",
+                "* {{identities}}"
+            ],
+            "locations": ["src/object/identity.ts"],
+            "translation": ".input {$count :number} .match $count one {{identidade}} * {{identidades}}"
+        },
+        "1tve8655wrbps": {
+            "source": "This app may not sign you in with Destack.",
+            "locations": ["src/authentication/token.ts"],
+            "translation": "Esta app não pode iniciar a tua sessão com o Destack."
+        },
+        "1uv3zgn9h3ru2": {
+            "source": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{application}}",
+                "* {{applications}}"
+            ],
+            "locations": ["src/object/application.ts"],
+            "translation": ".input {$count :number} .match $count one {{aplicação}} * {{aplicações}}"
+        },
+        "1vrepi06wola7": {
+            "source": "Withdraw",
+            "context": "action",
+            "locations": ["src/object/placement.ts"],
+            "translation": "Retirar"
+        },
+        "1wdzhcuei714i": {
+            "source": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{user login}}",
+                "* {{user logins}}"
+            ],
+            "locations": ["src/object/user-login.ts"],
+            "translation": ".input {$count :number} .match $count one {{início de sessão de utilizador}} * {{inícios de sessão de utilizador}}"
+        },
+        "1zzq01v5rplqt": {
+            "source": "email",
+            "context": "label",
+            "locations": ["src/object/user.ts"],
+            "translation": "e-mail"
+        },
+        "21t7hw8wu9a3c": {
+            "source": "Check your name, handle and region, then try again.",
+            "locations": ["src/error/error.ts"],
+            "translation": "Verifica o teu nome, identificador e região e tenta de novo."
+        },
+        "24hcyv9qwsel8": {
+            "source": "time zone",
+            "context": "label",
+            "locations": ["src/object/user.ts"],
+            "translation": "fuso horário"
+        },
+        "24oad87v39soc": {
+            "source": "Verify",
+            "context": "action",
+            "locations": ["src/object/domain.ts"],
+            "translation": "Verificar"
+        },
+        "277q8vr9zxivn": {
+            "source": "List keys",
+            "context": "action",
+            "locations": ["src/object/identity.ts"],
+            "translation": "Listar chaves"
+        },
+        "27b29qknvy8i0": {
+            "source": "Leave",
+            "context": "action",
+            "locations": ["src/object/machine.ts"],
+            "translation": "Sair"
+        },
+        "27qf4xrr7qmci": {
+            "source": "Type work instead of work--example.",
+            "locations": ["src/setting/space.ts"],
+            "translation": "Escreve work em vez de work--example."
+        },
+        "28f296us1bvzf": {
+            "source": "That code expired. Send a new one.",
+            "locations": ["src/error/error.ts"],
+            "translation": "Esse código expirou. Pede um novo."
+        },
+        "2ccmx13wun5ip": {
+            "source": "Drain",
+            "context": "action",
+            "locations": ["src/object/machine.ts"],
+            "translation": "Esvaziar"
+        },
+        "2e1t7lab12wk6": {
+            "source": "Enable",
+            "context": "action",
+            "locations": ["src/object/machine.ts"],
+            "translation": "Ativar"
+        },
+        "2e86atdlmv4ct": {
+            "source": "Who the terminal and desktop act as.",
+            "locations": ["src/native/setting.ts"],
+            "translation": "Em nome de quem agem o terminal e o ambiente de trabalho."
+        },
+        "2eq6chi4xkg2y": {
+            "source": "Read recipient",
+            "context": "action",
+            "locations": ["src/object/user.ts"],
+            "translation": "Ler destinatário"
+        },
+        "2gndm8zo268tq": {
+            "source": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{account}}",
+                "* {{accounts}}"
+            ],
+            "locations": ["src/object/account.ts"],
+            "translation": ".input {$count :number} .match $count one {{conta}} * {{contas}}"
+        },
+        "2h3sk492romrd": {
+            "source": "Read holder",
+            "context": "action",
+            "locations": ["src/object/claim.ts"],
+            "translation": "Ler titular"
+        },
+        "2i0tviouidp9r": {
+            "source": "title",
+            "context": "label",
+            "locations": ["src/object/space.ts"],
+            "translation": "título"
+        },
+        "2i7gbltcgq67y": {
+            "source": [".input {$count :number}", ".match $count", "one {{login}}", "* {{logins}}"],
+            "locations": ["src/native/login.ts"],
+            "translation": ".input {$count :number} .match $count one {{início de sessão}} * {{inícios de sessão}}"
+        },
+        "2j7c8scwaz3h2": {
+            "source": "Revoke others",
+            "context": "action",
+            "locations": ["src/object/session.ts"],
+            "translation": "Revogar as outras"
+        },
+        "2l6l96w0otlsa": {
+            "source": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{region}}",
+                "* {{regions}}"
+            ],
+            "locations": ["src/object/region.ts"],
+            "translation": ".input {$count :number} .match $count one {{região}} * {{regiões}}"
+        },
+        "2meg64w6ug5uj": {
+            "source": "Revoke",
+            "context": "action",
+            "locations": ["src/object/client.ts", "src/object/key.ts", "src/object/session.ts"],
+            "translation": "Revogar"
+        },
+        "2nrmipb8gafgv": {
+            "source": "Sign people and machines in, and manage their accounts, organizations and spaces.",
+            "locations": ["src/package.ts"],
+            "translation": "Inicia a sessão de pessoas e máquinas e gere as suas contas, organizações e espaços."
+        },
+        "2oy8fyg3032ec": {
+            "source": "name",
+            "context": "label",
+            "locations": [
+                "src/object/account.ts",
+                "src/object/application.ts",
+                "src/object/client.ts",
+                "src/object/group.ts",
+                "src/object/organization.ts",
+                "src/object/user.ts"
+            ],
+            "translation": "nome"
+        },
+        "2ph4ucxqj3fxg": {
+            "source": "Read payer",
+            "context": "action",
+            "locations": ["src/object/placement.ts"],
+            "translation": "Ler pagador"
+        },
+        "2q4u5lb0wlbmp": {
+            "source": "This sign-in expired. Go back to the app and try again.",
+            "locations": ["src/authentication/token.ts"],
+            "translation": "Este início de sessão expirou. Volta à app e tenta de novo."
+        },
+        "2qogb3d19lowr": {
+            "source": "Rename",
+            "context": "action",
+            "locations": ["src/object/machine.ts", "src/object/space.ts"],
+            "translation": "Mudar o nome"
+        },
+        "2qukzt7onompi": {
+            "source": "The space commands use when they don't name one.",
+            "locations": ["src/native/setting.ts"],
+            "translation": "O espaço que os comandos usam quando não indicam nenhum."
+        },
+        "2rdzhpiw070k": {
+            "source": "Place",
+            "context": "action",
+            "locations": ["src/object/placement.ts"],
+            "translation": "Colocar"
+        },
+        "2snxy3wakztk3": {
+            "source": "Report",
+            "context": "action",
+            "locations": [
+                "src/object/client.ts",
+                "src/object/machine.ts",
+                "src/object/placement.ts"
+            ],
+            "translation": "Reportar"
+        },
+        "2sq82xy732opm": {
+            "source": "Relay",
+            "context": "action",
+            "locations": ["src/object/machine.ts"],
+            "translation": "Retransmitir"
+        },
+        "2t7ghnx74t4nq": {
+            "source": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{challenge}}",
+                "* {{challenges}}"
+            ],
+            "locations": ["src/object/challenge.ts"],
+            "translation": ".input {$count :number} .match $count one {{desafio}} * {{desafios}}"
+        },
+        "2tsmr94ojc1qu": {
+            "source": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{OAuth consent}}",
+                "* {{OAuth consents}}"
+            ],
+            "locations": ["src/object/oauth-consent.ts"],
+            "translation": ".input {$count :number} .match $count one {{consentimento OAuth}} * {{consentimentos OAuth}}"
+        },
+        "2twosit2c49ay": {
+            "source": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{authorization code}}",
+                "* {{authorization codes}}"
+            ],
+            "locations": ["src/object/authorization-code.ts"],
+            "translation": ".input {$count :number} .match $count one {{código de autorização}} * {{códigos de autorização}}"
+        },
+        "2usdb0syea1e5": {
+            "source": "kind",
+            "context": "label",
+            "locations": ["src/object/organization.ts"],
+            "translation": "tipo"
+        },
+        "2vbtswtpwtmiv": {
+            "source": "The mail could not be sent. Try again in a moment.",
+            "locations": ["src/error/error.ts"],
+            "translation": "Não foi possível enviar o e-mail. Tenta de novo daqui a pouco."
+        },
+        "2vkeewyjsodqa": {
+            "source": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{operation}}",
+                "* {{operations}}"
+            ],
+            "locations": ["src/object/identity.ts"],
+            "translation": ".input {$count :number} .match $count one {{operação}} * {{operações}}"
+        },
+        "2zanzv0wubw4e": {
+            "source": [".input {$count :number}", ".match $count", "one {{space}}", "* {{spaces}}"],
+            "locations": ["src/object/space.ts"],
+            "translation": ".input {$count :number} .match $count one {{espaço}} * {{espaços}}"
+        },
+        "341ppbx4m7q11": {
+            "source": "Prove",
+            "context": "action",
+            "locations": ["src/object/client.ts"],
+            "translation": "Provar"
+        },
+        "38u0l58mhsshd": {
+            "source": "Link",
+            "context": "action",
+            "locations": ["src/object/client.ts"],
+            "translation": "Ligar"
+        },
+        "39cylnoghm2es": {
+            "source": [".input {$count :number}", ".match $count", "one {{user}}", "* {{users}}"],
+            "locations": ["src/object/user.ts"],
+            "translation": ".input {$count :number} .match $count one {{utilizador}} * {{utilizadores}}"
+        },
+        "39nr37e4vf5t6": {
+            "source": [".input {$count :number}", ".match $count", "one {{claim}}", "* {{claims}}"],
+            "locations": ["src/object/claim.ts"],
+            "translation": ".input {$count :number} .match $count one {{reivindicação}} * {{reivindicações}}"
+        },
+        "3ai5mv7uqopze": {
+            "source": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{refresh token}}",
+                "* {{refresh tokens}}"
+            ],
+            "locations": ["src/object/refresh-token.ts"],
+            "translation": ".input {$count :number} .match $count one {{token de atualização}} * {{tokens de atualização}}"
+        },
+        "3an4zxy9clk09": {
+            "source": "handle",
+            "context": "label",
+            "locations": ["src/object/account.ts"],
+            "translation": "identificador"
+        },
+        "3c4u3jqmd1us8": {
+            "source": "This sign-in took too long. Start it again.",
+            "locations": ["src/error/error.ts"],
+            "translation": "Este início de sessão demorou demasiado. Começa de novo."
+        },
+        "3demstohr42sy": {
+            "source": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{session}}",
+                "* {{sessions}}"
+            ],
+            "locations": ["src/object/session.ts"],
+            "translation": ".input {$count :number} .match $count one {{sessão}} * {{sessões}}"
+        },
+        "3eiw7ffwhlblp": {
+            "source": "That code was tried too often. Send a new one.",
+            "locations": ["src/error/error.ts"],
+            "translation": "Esse código foi tentado vezes demais. Pede um novo."
+        },
+        "3g32ioo57sa02": {
+            "source": "Sign-in",
+            "context": "title",
+            "locations": ["src/setting/group.ts"],
+            "translation": "Início de sessão"
+        },
+        "3jh2o6pdzbbw8": {
+            "source": "logo",
+            "context": "label",
+            "locations": ["src/object/organization.ts"],
+            "translation": "logótipo"
+        },
+        "3kafvfxpwk6lm": {
+            "source": [".input {$count :number}", ".match $count", "one {{group}}", "* {{groups}}"],
+            "locations": ["src/object/group.ts"],
+            "translation": ".input {$count :number} .match $count one {{grupo}} * {{grupos}}"
+        },
+        "3kxppc2mz2v15": {
+            "source": "Decide",
+            "context": "action",
+            "locations": ["src/object/placement.ts"],
+            "translation": "Decidir"
+        },
+        "3m5ox0sosum6h": {
+            "source": "language",
+            "context": "label",
+            "locations": ["src/object/user.ts"],
+            "translation": "idioma"
+        },
+        "3mkbekird5ewc": {
+            "source": "home",
+            "context": "label",
+            "locations": ["src/object/user.ts"],
+            "translation": "início"
+        },
+        "3qddj2tbxz4hy": {
+            "source": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{machine}}",
+                "* {{machines}}"
+            ],
+            "locations": ["src/object/machine.ts"],
+            "translation": ".input {$count :number} .match $count one {{máquina}} * {{máquinas}}"
+        },
+        "3rwgvvditmquz": {
+            "source": "Short names",
+            "context": "title",
+            "locations": ["src/setting/space.ts"],
+            "translation": "Nomes curtos"
+        },
+        "3t99dpup2y5do": {
+            "source": "Move",
+            "context": "action",
+            "locations": ["src/object/placement.ts"],
+            "translation": "Mover"
+        },
+        "3ukgbhuw4i8lb": {
+            "source": "Nobody signed up with this email yet. Create your Destack first.",
+            "locations": ["src/error/error.ts"],
+            "translation": "Ainda ninguém se registou com este e-mail. Cria primeiro o teu Destack."
+        },
+        "7ac0wt0fmxrb": {
+            "source": "Sign in to continue.",
+            "locations": ["src/error/error.ts"],
+            "translation": "Inicia sessão para continuar."
+        },
+        "bs30312aqe7v": {
+            "source": "Unassign",
+            "context": "action",
+            "locations": ["src/object/placement.ts"],
+            "translation": "Remover atribuição"
+        },
+        "dj2araya5ysv": {
+            "source": "Tunnel",
+            "context": "action",
+            "locations": ["src/object/machine.ts"],
+            "translation": "Encaminhar por túnel"
+        },
+        "hfv86uk4cm5n": {
+            "source": "Check handle",
+            "context": "action",
+            "locations": ["src/object/user.ts"],
+            "translation": "Verificar identificador"
+        },
+        "hvmsput6fctl": {
+            "source": "Manage accounts, roles and machines in the universe",
+            "locations": ["src/package.ts"],
+            "translation": "Gerir contas, funções e máquinas do universo"
+        },
+        "igu55r4j8ywb": {
+            "source": "Subscribe",
+            "context": "action",
+            "locations": ["src/object/client.ts"],
+            "translation": "Subscrever"
+        },
+        "jrqumj4jguui": {
+            "source": "Active account",
+            "context": "title",
+            "locations": ["src/native/setting.ts"],
+            "translation": "Conta ativa"
+        },
+        "kzfdtdzqe26a": {
+            "source": "Rotate",
+            "context": "action",
+            "locations": ["src/object/refresh-token.ts"],
+            "translation": "Rodar"
+        },
+        "l0pvuzaf3vqv": {
+            "source": "Another code was checked at the same time. Try again.",
+            "locations": ["src/error/error.ts"],
+            "translation": "Outro código foi verificado ao mesmo tempo. Tenta de novo."
+        },
+        "lgv1vwhr4xn1": {
+            "source": "Redeem",
+            "context": "action",
+            "locations": ["src/object/authorization-code.ts"],
+            "translation": "Resgatar"
+        },
+        "ltuq0u8qmfql": {
+            "source": "This sign-in link is broken. Go back to the app and try again.",
+            "locations": ["src/authentication/token.ts"],
+            "translation": "Esta ligação de início de sessão está estragada. Volta à app e tenta de novo."
+        },
+        "mglldt4r3t4a": {
+            "source": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{authorization request}}",
+                "* {{authorization requests}}"
+            ],
+            "locations": ["src/object/authorization-request.ts"],
+            "translation": ".input {$count :number} .match $count one {{pedido de autorização}} * {{pedidos de autorização}}"
+        },
+        "msxb0yz1c95l": {
+            "source": "That code is not right. Try again.",
+            "locations": ["src/error/error.ts"],
+            "translation": "Esse código não está certo. Tenta de novo."
+        },
+        "nudpacay9eaf": {
+            "source": "That handle is taken. Choose another one.",
+            "locations": ["src/error/error.ts"],
+            "translation": "Esse identificador já está ocupado. Escolhe outro."
+        },
+        "p4kr0ruu9yro": {
+            "source": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{device authorization}}",
+                "* {{device authorizations}}"
+            ],
+            "locations": ["src/object/device-authorization.ts"],
+            "translation": ".input {$count :number} .match $count one {{autorização de dispositivo}} * {{autorizações de dispositivo}}"
+        },
+        "pf5knxhqjggg": {
+            "source": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{endpoint}}",
+                "* {{endpoints}}"
+            ],
+            "locations": ["src/object/endpoint.ts"],
+            "translation": ".input {$count :number} .match $count one {{endpoint}} * {{endpoints}}"
+        },
+        "tjqv26ztf4xd": {
+            "source": "Too many wrong codes. Wait a moment, then try again.",
+            "locations": ["src/error/error.ts"],
+            "translation": "Demasiados códigos errados. Espera um momento e tenta de novo."
+        },
+        "toc7xi28zyq8": {
+            "source": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{factor}}",
+                "* {{factors}}"
+            ],
+            "locations": ["src/object/factor.ts"],
+            "translation": ".input {$count :number} .match $count one {{fator}} * {{fatores}}"
+        },
+        "u8kdtajqpzdk": {
+            "source": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{hostname}}",
+                "* {{hostnames}}"
+            ],
+            "locations": ["src/object/hostname.ts"],
+            "translation": ".input {$count :number} .match $count one {{nome de anfitrião}} * {{nomes de anfitrião}}"
+        },
+        "v14g6vrxtizg": {
+            "source": "List spaces",
+            "context": "action",
+            "locations": ["src/object/user.ts"],
+            "translation": "Listar espaços"
+        },
+        "vu1e8gkhlya2": {
+            "source": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{accreditation}}",
+                "* {{accreditations}}"
+            ],
+            "locations": ["src/object/accreditation.ts"],
+            "translation": ".input {$count :number} .match $count one {{acreditação}} * {{acreditações}}"
+        },
+        "y04b4i3n8oo2": {
+            "source": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{placement}}",
+                "* {{placements}}"
+            ],
+            "locations": ["src/object/placement.ts"],
+            "translation": ".input {$count :number} .match $count one {{colocação}} * {{colocações}}"
+        }
+    }
+}
