@@ -13,7 +13,6 @@ export const SettingError = defineErrorFamily({
         VALUE_INVALID: {},
 
         // blocked
-        DEFAULT_BLOCKED: {},
         SETTING_BLOCKED: {},
     },
 });

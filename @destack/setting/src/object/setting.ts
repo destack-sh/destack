@@ -2,10 +2,10 @@ import { waitAborted } from "@destack/environment";
 import { SettingError } from "../error/index.ts";
 import { DeclarationReference } from "@destack/package/declare";
 import { LogPosition, type SelectRecord } from "@destack/db";
-import type { DatabaseConnection, Snapshot } from "@destack/db/database";
+import type { Snapshot } from "@destack/db/database";
 import { deviceSetting, type DeviceSettingValue } from "./device-setting.ts";
 import { Scope } from "@destack/sync";
-import { Setting, SettingMetadata, SettingScope } from "../setting/setting.ts";
+import { Setting } from "../setting/setting.ts";
 import { SettingSelection } from "../setting/placement.ts";
 import { DeviceValue, SettingResolution } from "../setting/resolution.ts";
 import { EVERY_SCOPE, defineObject, field, declarable, propagated } from "@destack/object";
@@ -16,8 +16,8 @@ import {
     ObjectQuery,
     type QuerySnapshot,
 } from "@destack/object/client";
-import { canonicalize, Duration, type Identifier, present, schema } from "@destack/schema";
-import { DeclarationName, type PackageVersion, PackageId } from "@destack/package";
+import { canonicalize, type Identifier, present, schema } from "@destack/schema";
+import { DeclarationName, PackageId } from "@destack/package";
 import { SETTING_MODES } from "../setting/mode.ts";
 import { argument, plural, t } from "@destack/locale";
 
@@ -123,51 +123,6 @@ export interface SettingChain {
 
 /** Reads of the setting values placed in a database. */
 export const SettingValue = {
-    /** Read the retention a package's setting of days gives a scope. */
-    retention(
-        database: DatabaseConnection,
-    ): (described: object, owner: PackageVersion, scope: string) => Promise<number> {
-        return async (described, owner, scope) => {
-            // rebuild the setting from the definition its kind's description stores, refusing anything but days
-            const definition = schema.record(schema.string(), schema.unknown()).parse(described);
-            const {
-                schema: value,
-                default: declaredDefault,
-                scope: kind,
-                overrides,
-                ...metadata
-            } = definition;
-            if (!(value instanceof schema.Schema)) {
-                throw new TypeError(
-                    `setting '${String(metadata["name"])}' of '${owner.name}' has no value schema`,
-                );
-            }
-
-            // require a default, which a scope without a placed value resolves to
-            if (declaredDefault === undefined) {
-                throw SettingError.of(
-                    "DEFAULT_BLOCKED",
-                    `cannot apply retention setting '${String(metadata["name"])}' of '${owner.name}': missing default`,
-                );
-            }
-            const defaultDays = schema.number().int().positive().parse(declaredDefault);
-            const declared = new Setting(owner, {
-                ...SettingMetadata.parse(metadata),
-                ...SettingScope.parse({ scope: kind, overrides }),
-                schema: value,
-                default: defaultDays,
-            });
-
-            // resolve it in a scope of its scope type, and give its default where none can be placed, such as a machine
-            const isApplied = schema.identifier(declared.definition.scope).safeParse(scope).success;
-            const days = isApplied
-                ? await SettingValue.resolve(database.snapshot(), declared, { scope })
-                : defaultDays;
-
-            return Duration.milliseconds({ days: schema.number().int().positive().parse(days) });
-        };
-    },
-
     /** Resolve a setting for a selection from the values placed along its scope's chain. */
     async resolve<Value extends schema.Schema>(
         reader: Pick<Snapshot, "read">,

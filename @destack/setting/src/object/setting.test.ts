@@ -1,5 +1,4 @@
 import { Subject } from "@destack/sync";
-import { Duration } from "@destack/schema";
 import { expect, onTestFinished, refusal, test } from "@destack/test";
 import { deviceSetting, setting, SettingValue } from "./index.ts";
 import settingPackage from "../package.ts";
@@ -11,11 +10,8 @@ import {
     selection,
     space,
 } from "../../tests/fixture/value.ts";
-import { editor, history, lineNumbers, SETTINGS } from "../../tests/fixture/setting/index.ts";
+import { editor, lineNumbers, SETTINGS } from "../../tests/fixture/setting/index.ts";
 import { openSettingStore } from "../test/index.ts";
-
-/** The milliseconds in a day. */
-const DAY = Duration.milliseconds({ days: 1 });
 
 test("write declared values", async () => {
     // serve Alice's personal scope, writing as her
@@ -207,51 +203,6 @@ test("resolve for a client", async () => {
         overridden: [{ kind: "default", package: editor.package }],
         enforcement: "ordinary",
     });
-});
-
-test("read retention days", async () => {
-    // set one space's history to a week as its owner, beside a space and Alice's scope setting nothing
-    await using kept = await openSettingStore({ settings: SETTINGS });
-    await using other = await openSettingStore({ settings: SETTINGS });
-    await using personal = await openSettingStore({ settings: SETTINGS, scope: aliceUser });
-    await kept
-        .as(kept.scope)
-        .client(settingPackage)
-        .setting.create({
-            scope: kept.scope,
-            ...named(history),
-            mode: "set",
-            value: 7,
-            edition: 1,
-        });
-
-    // read the space's week, the default in the other space, and the default in Alice's personal scope
-    const { definition } = history;
-    expect([
-        await SettingValue.retention(kept.database)(definition, history.package, kept.scope),
-        await SettingValue.retention(other.database)(definition, history.package, other.scope),
-        await SettingValue.retention(personal.database)(definition, history.package, alice),
-    ]).toEqual([7 * DAY, 30 * DAY, 30 * DAY]);
-});
-
-test("refuse defaultless retention", async () => {
-    // describe the history setting as required, with no default to resolve to
-    await using kept = await openSettingStore({ settings: SETTINGS });
-    const { default: _default, ...required } = history.definition;
-
-    expect(
-        await refusal(
-            SettingValue.retention(kept.database)(
-                { ...required, required: true },
-                history.package,
-                kept.scope,
-            ),
-        ),
-    ).toEqual([
-        "PRECONDITION_FAILED",
-        "DEFAULT_BLOCKED",
-        `cannot apply retention setting '${history.definition.name}' of '${history.package.name}': missing default`,
-    ]);
 });
 
 test("follow scope values", async () => {
