@@ -13,10 +13,9 @@ import {
     PanelMenuButton,
     PanelMenuItem,
 } from "../panel/index.ts";
-import { StatusBar, StatusBarGroup, StatusBarItem } from "../status-bar/index.ts";
 import { ShellLayout } from "@destack/view/frame/layout";
 import { ShellMap, ShellMapRegion } from "./map.tsx";
-import { Shell, ShellContent, ShellEnd, ShellStart, ShellToggle } from "./shell.tsx";
+import { Shell, ShellContent, ShellEnd, ShellStart } from "./shell.tsx";
 
 /** The width of the map of the panels, as wide as a menu. */
 const MAP_WIDTH = "12rem";
@@ -127,22 +126,6 @@ export function SpaceFrame(): JSX.Element {
                     </EmptyContent>
                 </Empty>
             </ShellContent>
-
-            {/* Statuses */}
-            <StatusBar aria-label="Status">
-                <StatusBarGroup>
-                    <ShellToggle
-                        region="start"
-                        priority={20}
-                        label="Projects"
-                        aria-label="Projects"
-                    />
-                    <StatusBarItem priority={10}>Synced</StatusBarItem>
-                </StatusBarGroup>
-                <StatusBarGroup align="end">
-                    <ShellToggle region="end" priority={20} label="Details" aria-label="Details" />
-                </StatusBarGroup>
-            </StatusBar>
         </Shell>
     );
 }

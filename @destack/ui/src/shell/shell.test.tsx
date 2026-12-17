@@ -3,7 +3,6 @@ import { expect, test } from "@destack/test";
 import { createSignal, flush } from "@destack/view";
 import { ShellLayout } from "@destack/view/frame/layout";
 import { markup, render } from "@destack/view/test";
-import { StatusBar } from "../status-bar/index.ts";
 import {
     Shell,
     ShellContent,
@@ -48,9 +47,7 @@ test("fold and unfold a region from its toggle, saving each layout", () => {
         >
             <ShellStart aria-label="Projects">Projects</ShellStart>
             <ShellContent>Tasks</ShellContent>
-            <StatusBar aria-label="Status">
-                <ShellToggle region="start" label="Projects" aria-label="Projects" />
-            </StatusBar>
+            <ShellToggle region="start" aria-label="Projects" />
         </Shell>
     ));
 

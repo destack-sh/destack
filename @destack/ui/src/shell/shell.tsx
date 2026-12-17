@@ -4,7 +4,7 @@ import type { PanelRegion } from "@destack/package/manifest";
 import { present } from "@destack/schema";
 import * as style from "@destack/style";
 import { media } from "@destack/style/media.stylex";
-import { color, radius, shadow, size, space, stroke, width } from "@destack/theme/tokens.stylex";
+import { color, shadow, size, space, stroke, width } from "@destack/theme/tokens.stylex";
 import {
     type Accessor,
     createContext,
@@ -19,10 +19,10 @@ import {
     useEnvironment,
     useLocale,
 } from "@destack/view";
+import { Button, type ButtonProperties } from "../button/index.ts";
 import { Icon } from "../icon/index.ts";
 import { Move } from "../interaction/index.ts";
 import { type ElementProperties, mergeProperties, renderElement } from "../render/index.ts";
-import { StatusBarButton, type StatusBarButtonProperties } from "../status-bar/index.ts";
 import { ShellLayout } from "@destack/view/frame/layout";
 import { createElementSize } from "@destack/view/primitives/resize-observer";
 import { toggleEnd, toggleStart } from "./actions.ts";
@@ -49,7 +49,7 @@ const REACH = {
     [media.pointerCoarse]: `calc(-1 * ${space[3]})`,
 };
 
-/** The icon of the status bar's button that folds and unfolds each region. */
+/** The icon of the button that folds and unfolds each region. */
 const TOGGLE_ICONS: Readonly<Record<PanelRegion, IconName>> = {
     start: "panel-left",
     end: "panel-right",
@@ -58,14 +58,13 @@ const TOGGLE_ICONS: Readonly<Record<PanelRegion, IconName>> = {
 /** The shell around a part, null outside one. */
 const ShellContext = createContext<ShellState | null>(null);
 
-/** The styles of a shell: its rail, its regions around its content, over its status bar. */
+/** The styles of a shell: its rail, and its regions around its content. */
 const styles = style.create({
     shell: {
         display: "grid",
-        gridTemplateAreas:
-            '"rail start content end ." "rail start . . ." "rail status status status status"',
-        gridTemplateColumns: `auto auto minmax(0, 1fr) auto ${space[2]}`,
-        gridTemplateRows: `minmax(0, 1fr) ${space[2]} auto`,
+        gridTemplateAreas: '"rail start content end"',
+        gridTemplateColumns: "auto auto minmax(0, 1fr) auto",
+        gridTemplateRows: "minmax(0, 1fr)",
         position: "relative",
         containerType: "inline-size",
         blockSize: VIEWPORT_HEIGHT,
@@ -80,23 +79,26 @@ const styles = style.create({
         minBlockSize: 0,
         containerType: "size",
     },
+    // stand apart from the content by a line
     start: {
         backgroundColor: color.sidebar,
+        borderInlineEndWidth: stroke.border,
+        borderInlineEndStyle: "solid",
+        borderInlineEndColor: color.border,
         gridArea: "start",
         inlineSize: width.sidebar,
         maxInlineSize: `${String(LARGEST_SHARE * 100)}cqw`,
     },
-    // set the end region apart from the content by a gap, its card after the gap
+    // stand apart from the content by a line
     end: {
+        borderInlineStartWidth: stroke.border,
+        borderInlineStartStyle: "solid",
+        borderInlineStartColor: color.border,
         gridArea: "end",
-        paddingInlineStart: space[2],
         inlineSize: width.sidebar,
         maxInlineSize: `${String(LARGEST_SHARE * 100)}cqw`,
-        "::before": {
-            insetInline: `${space[2]} 0`,
-        },
     },
-    // draw a card under the element, below its header's band
+    // draw a ground under the element below its header's band, edged atop
     card: {
         isolation: "isolate",
         "::before": {
@@ -105,8 +107,8 @@ const styles = style.create({
             zIndex: -1,
             insetBlock: `${size[3]} 0`,
             insetInline: 0,
-            borderRadius: radius[3],
             backgroundColor: color.background,
+            boxShadow: `0 calc(-1 * ${stroke.border}) ${color.border}`,
         },
     },
     // lay a side region over the content as a sheet in a narrow shell, its column taking no room
@@ -276,7 +278,7 @@ export function useShell(): ShellState {
     return shell;
 }
 
-/** Render an app's frame: a rail, its regions around its content, and a status bar under them. */
+/** Render an app's frame: a rail, and its regions around its content. */
 export function Shell(properties: ShellProperties): JSX.Element {
     // measure whether it is narrow in rems of the page's root size
     const [element, setElement] = createSignal<HTMLElement>();
@@ -383,14 +385,17 @@ export function ShellEnd(properties: ShellElementProperties<HTMLElement>): JSX.E
     return <ShellRegion {...properties} region="end" />;
 }
 
-/** Render a shell's content, between its rail and over its status bar. */
+/** Render a shell's content, between its regions. */
 export function ShellContent(properties: ShellElementProperties<HTMLElement>): JSX.Element {
     return renderElement("main", "shell-content", properties, [styles.card, styles.content]);
 }
 
-/** Render the status bar's button that folds a region away and unfolds it, pressed while shown. */
+/** Render the button that folds a region away and unfolds it, pressed while shown. */
 export function ShellToggle(
-    properties: Omit<StatusBarButtonProperties, "children" | "onClick" | "aria-pressed"> & {
+    properties: Omit<
+        ButtonProperties,
+        "children" | "onClick" | "aria-pressed" | "isIconOnly" | "variant" | "size"
+    > & {
         /** The region the button folds and unfolds. */
         readonly region: PanelRegion;
     },
@@ -398,13 +403,16 @@ export function ShellToggle(
     const shell = useShell();
 
     return (
-        <StatusBarButton
+        <Button
             {...omit(properties, "region")}
+            isIconOnly
+            variant="ghost"
+            size="sm"
             aria-pressed={shell.isFolded(properties.region) ? "false" : "true"}
             onClick={() => shell.toggle(properties.region)}
         >
             <Icon icon={TOGGLE_ICONS[properties.region]} />
-        </StatusBarButton>
+        </Button>
     );
 }
 
