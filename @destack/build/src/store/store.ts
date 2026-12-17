@@ -1019,7 +1019,7 @@ export class BuildStore<
         return BuildBundle.platform(runtime, this.layer, this.environment.crypto);
     }
 
-    /** Read an image's bundle for a runtime once. */
+    /** Read an image's bundle for a runtime once, an app's bound to the platform's. */
     bundle(image: Digest, runtime: BuildBundleRuntime): Promise<BuildBundle> {
         return this.#bundle(`${image} ${runtime}`, async () => {
             // take the platform's bundle for a builtin or library
@@ -1029,20 +1029,15 @@ export class BuildStore<
                 return platform;
             }
 
-            // take the bundle linked in this store, else the published one
-            const linked = await BuildBundle.find(
-                { runtime, images: [image], dependencies: [platform] },
-                this,
-            );
-            const bundle = linked ?? (await this.#published(image, runtime));
+            // bind the newest link of the app to the platform
+            const fields = { runtime, linkage: "dynamic", images: [image] } as const;
+            const bundle = (await BuildBundle.newest(fields, this)).bind(platform);
 
             // log the bundle and the platform
             this.scope.log.info("destack.build.bundled", {
                 "destack.build.image": image,
                 "destack.build.runtime": runtime,
                 "destack.build.bundle": bundle.digest,
-                "destack.build.bundle.source": linked === undefined ? "published" : "linked",
-                "destack.build.bundle.dependencies": bundle.dependencies.map((each) => each.digest),
                 "destack.build.platform": platform.digest,
             });
 
@@ -1062,29 +1057,6 @@ export class BuildStore<
         reading.catch(() => this.#bundles.delete(key));
 
         return reading;
-    }
-
-    /** Read the one bundle an app's publisher attached for a runtime. */
-    async #published(image: Digest, runtime: BuildBundleRuntime): Promise<BuildBundle> {
-        // list the image's bundles for the runtime
-        const attached = await BuildBundle.attached(image, this);
-        const published = attached.filter((bundle) => bundle.runtime === runtime);
-        const [bundle] = published;
-
-        // refuse none, and refuse several, as nothing tells which one its publisher meant
-        if (bundle === undefined) {
-            throw BuildError.of(
-                "BUNDLE_NOT_FOUND",
-                `bundle of image '${image}' for '${runtime}' not found: its publisher attached none`,
-            );
-        } else if (published.length > 1) {
-            throw BuildError.of(
-                "BUNDLE_INVALID",
-                `bundles of image '${image}' for '${runtime}' are invalid: it attaches '${String(published.length)}' over other platforms, not one`,
-            );
-        }
-
-        return bundle;
     }
 
     /** Link the builtins an image leaves to its host, from the layer the store ships. */

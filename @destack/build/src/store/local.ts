@@ -630,12 +630,11 @@ export class LocalBuildStore
         const links: BuildLayerBundle[] = [];
         for (const digest of bundles) {
             const bundle = await BuildBundle.read(digest, this);
-            const dependencies = bundle.dependencies.map((each) => each.digest);
             links.push({
                 digest,
                 runtime: bundle.runtime,
+                linkage: bundle.linkage,
                 images: [...bundle.images],
-                dependencies,
             });
             for (const file of bundle.files()) {
                 if (machine !== "cloud" || !file.path.endsWith(MAP_SUFFIX)) {

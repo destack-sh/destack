@@ -21,6 +21,7 @@ import { BuildError } from "../error/index.ts";
 import type { BuildStore } from "../store/store.ts";
 import {
     BuildBundle,
+    type BuildBundleLinkage,
     type BuildBundleRuntime,
     LINK_CACHE_KEY,
     PUBLISHED_URL,
@@ -68,11 +69,11 @@ export class BuildLinker {
         this.#mode = mode;
     }
 
-    /** Link a set of images for a runtime over lower bundles, in any order. */
+    /** Link a set of images for a runtime, in any order. */
     async link(
         runtime: BuildBundleRuntime,
         images: readonly Digest[],
-        dependencies: readonly BuildBundle[],
+        linkage: BuildBundleLinkage,
     ): Promise<BuildBundle> {
         // sort the images: a bundle is identified by its set of images
         const store = this.#store;
@@ -81,20 +82,20 @@ export class BuildLinker {
 
         return await store.scope.span("destack.build.link", attributes, async (span) => {
             // reuse the images' bundle
-            const attached = await BuildBundle.find({ runtime, images, dependencies }, store);
+            const attached = await BuildBundle.find({ runtime, linkage, images }, store);
             if (attached !== undefined) {
                 span.setAttributes({ "destack.build.link.cache": "attached" });
 
                 return attached;
             }
 
-            // reuse a bundle of the same code, bound to these images and dependencies
+            // reuse a bundle of the same code, bound to these images
             const link = await store.scope.span("destack.build.link.open", {}, () =>
-                BuildLink.open(runtime, images, dependencies, store, this.#mode),
+                BuildLink.open(runtime, images, linkage, store, this.#mode),
             );
             const key = await store.scope.span("destack.build.link.key", {}, () => link.key());
             span.setAttributes({ "destack.build.link.key": key });
-            const cached = await BuildBundle.cached(key, { images, dependencies }, store);
+            const cached = await BuildBundle.cached(key, images, store);
             if (cached !== undefined) {
                 await store.scope.span("destack.build.link.attach", {}, () => cached.attach(store));
                 span.setAttributes({ "destack.build.link.cache": "cached" });
@@ -133,22 +134,24 @@ export class BuildLinker {
             return [];
         }
 
-        // link each runtime's platform bundle in turn, then its app bundles in parallel
+        // link each runtime's platform, then its apps bound to it
         const bundles: BuildBundle[] = [];
         for (const runtime of runtimes) {
-            const dependencies = await this.link(runtime, platform, []);
+            const host = await this.link(runtime, platform, "static");
             const apps = await Promise.all(
                 images
                     .filter((_, index) => BuildBundle.isApp(nth(roots, index), runtime))
-                    .map((image) => this.link(runtime, [image], [dependencies])),
+                    .map(async (image) =>
+                        (await this.link(runtime, [image], "dynamic")).bind(host),
+                    ),
             );
-            bundles.push(dependencies, ...apps);
+            bundles.push(host, ...apps);
         }
 
         return bundles;
     }
 
-    /** Link an app over a store's platform bundles, for each runtime the layer bundles. */
+    /** Link an app for each runtime a store's layer bundles, refusing one its platform lacks. */
     async app(image: Digest, platforms: BuildStore): Promise<BuildBundle[]> {
         // read the app's root and the runtimes the platform layer bundles that it has code for
         const store = this.#store;
@@ -160,19 +163,20 @@ export class BuildLinker {
         // link a release for each runtime in parallel
         return await Promise.all(
             runtimes.map(async (runtime) => {
+                // bind it to the layer's platform
                 const platform = await BuildBundle.platform(
                     runtime,
                     platforms.layer,
                     platforms.environment.crypto,
                 );
 
-                return await this.link(runtime, [image], [platform]);
+                return (await this.link(runtime, [image], "dynamic")).bind(platform);
             }),
         );
     }
 }
 
-/** One link of some images over lower bundles. */
+/** One link of some images. */
 class BuildLink {
     /** The runtime. */
     readonly runtime: BuildBundleRuntime;
@@ -180,8 +184,10 @@ class BuildLink {
     readonly store: BuildStore;
     /** The images it links. */
     readonly images: readonly Digest[];
-    /** The bundles it imports from. */
-    readonly dependencies: readonly BuildBundle[];
+    /** How it links the engine. */
+    readonly linkage: BuildBundleLinkage;
+    /** The engine packages it imports from its host by name, none for a static link. */
+    readonly hosted: ReadonlySet<string>;
     /** The roots of the images. */
     readonly roots: readonly BuildManifest[];
     /** The images with modules or pages for the runtime. */
@@ -192,6 +198,8 @@ class BuildLink {
     readonly resolution: ModuleResolution | undefined;
     /** Each build's id: the digest of its code for the runtime. */
     readonly #ids: ReadonlyMap<Digest, Digest>;
+    /** The engine builds its host serves, none for a static link. */
+    readonly #hostedBuilds: ReadonlySet<Digest>;
     /** The reader of each build of the images. */
     readonly #readers: ReadonlyMap<Digest, BuildReader>;
     /** The mode of the images, whose release bundles it minifies. */
@@ -203,7 +211,8 @@ class BuildLink {
         runtime: BuildBundleRuntime,
         store: BuildStore,
         images: readonly Digest[],
-        dependencies: readonly BuildBundle[],
+        linkage: BuildBundleLinkage,
+        hosted: { readonly names: ReadonlySet<string>; readonly builds: ReadonlySet<Digest> },
         roots: readonly BuildManifest[],
         members: readonly BuildImage[],
         map: ImportMap,
@@ -216,7 +225,9 @@ class BuildLink {
         this.runtime = runtime;
         this.store = store;
         this.images = images;
-        this.dependencies = dependencies;
+        this.linkage = linkage;
+        this.hosted = hosted.names;
+        this.#hostedBuilds = hosted.builds;
         this.roots = roots;
         this.members = members;
         this.map = map;
@@ -225,11 +236,11 @@ class BuildLink {
         this.#readers = readers;
     }
 
-    /** Open a link of some images over lower bundles: their roots, import map and build ids. */
+    /** Open a link of some images: their roots, import map, build ids and hosted modules. */
     static async open(
         runtime: BuildBundleRuntime,
         images: readonly Digest[],
-        dependencies: readonly BuildBundle[],
+        linkage: BuildBundleLinkage,
         store: BuildStore,
         mode: BundleMode,
     ): Promise<BuildLink> {
@@ -276,10 +287,19 @@ class BuildLink {
             await Promise.all(
                 [...builds].map(
                     async (build) =>
-                        [build, await BuildLink.#code(found(readers, build), runtime, store)] as const,
+                        [
+                            build,
+                            await BuildLink.#code(found(readers, build), runtime, store),
+                        ] as const,
                 ),
             ),
         );
+
+        // take the engine packages a dynamic link imports from its host
+        const hosted =
+            linkage === "static"
+                ? { names: new Set<string>(), builds: new Set<Digest>() }
+                : BuildLink.#hosted(map, members, readers);
 
         // resolve the modules before any cache answers for the images, refusing two builds of one package
         const resolution =
@@ -289,7 +309,7 @@ class BuildLink {
                       ModuleResolution.of(
                           map,
                           present(members[0], `an image with a ${runtime} output`).root,
-                          new Set(BuildBundle.exported(dependencies).keys()),
+                          (specifier) => BuildLink.isHosted(specifier, hosted.names),
                           PREFIXES,
                           read,
                           async (build) => found(ids, build),
@@ -302,13 +322,52 @@ class BuildLink {
             runtime,
             store,
             images,
-            dependencies,
+            linkage,
+            hosted,
             roots,
             members,
             map,
             resolution,
             ids,
             readers,
+        );
+    }
+
+    /** Take the engine packages of some images: their builtins and their mapped engine builds. */
+    static #hosted(
+        map: ImportMap,
+        members: readonly BuildImage[],
+        readers: ReadonlyMap<Digest, BuildReader>,
+    ): { readonly names: Set<string>; readonly builds: Set<Digest> } {
+        // take the builtins the images leave to their host
+        const names = new Set(members.flatMap((member) => member.builtins));
+        const builds = new Set<Digest>();
+
+        // take each mapped engine build, by its package's name
+        const targets = [map.imports, ...Object.values(map.scopes)].flatMap((each) =>
+            Object.values(each),
+        );
+        for (const target of targets) {
+            const [matched] = target.matchAll(BUILD_URL);
+            const build = Digest.parse(
+                present(matched?.groups?.["digest"], `build of '${target}'`),
+            );
+            const { manifest } = found(readers, build);
+            if (BuildBundle.isPlatform(manifest) && BuildManifest.isPackage(manifest)) {
+                names.add(BuildManifest.package(manifest).name);
+                builds.add(build);
+            }
+        }
+
+        return { names, builds };
+    }
+
+    /** Report whether a specifier imports a module of some packages. */
+    static isHosted(specifier: string, names: ReadonlySet<string>): boolean {
+        return (
+            ImportMap.isBare(specifier) &&
+            !PackageModule.isSpecifier(specifier) &&
+            names.has(DependencyName.of(specifier))
         );
     }
 
@@ -371,7 +430,7 @@ class BuildLink {
         return await Digest.json(code, store.environment.crypto);
     }
 
-    /** Digest what a link reads: roots, import map and dependencies, each build by its id. */
+    /** Digest what a link reads: roots, import map and hosted modules, each build by its id. */
     async key(): Promise<Digest> {
         // rename each build URL to its id before the digest sorts them
         const renamed = (url: string) =>
@@ -393,20 +452,14 @@ class BuildLink {
             ),
         };
 
-        // digest it over what it reads of the dependencies
-        const dependencies = {
-            exports: Object.fromEntries(BuildBundle.exported(this.dependencies)),
-            assets: this.dependencies
-                .flatMap((bundle) => [...bundle.assets.keys()])
-                .toSorted((left, right) => Ordinal.compare(left, right)),
-        };
-
+        // digest it with how it links the engine
         return await Digest.json(
             {
                 cacheKey: LINK_CACHE_KEY,
                 mode: this.mode,
                 runtime: this.runtime,
-                dependencies,
+                linkage: this.linkage,
+                hosted: [...this.hosted].toSorted((left, right) => Ordinal.compare(left, right)),
                 read,
             },
             this.store.environment.crypto,
@@ -416,7 +469,7 @@ class BuildLink {
     /** Bundle the images' code. */
     async bundle(): Promise<BuildBundle> {
         // link an empty bundle
-        const { runtime, store, images, dependencies, roots, members, map, resolution } = this;
+        const { runtime, linkage, store, images, roots, members, map, resolution } = this;
         const { crypto } = store.environment;
         if (resolution === undefined) {
             const empty = {
@@ -426,15 +479,18 @@ class BuildLink {
                 assets: new Map(),
             };
 
-            return await BuildBundle.of({ runtime, images, dependencies, ...empty }, crypto);
+            return await BuildBundle.of({ runtime, linkage, images, ...empty }, crypto);
         }
 
-        // export the specifiers and pages
+        // export the specifiers and pages, leaving the host's
         const entries = new Map(
-            Object.entries(map.imports).map(([specifier, target]) => {
+            Object.entries(map.imports).flatMap(([specifier, target]) => {
                 const [build = "", ...path] = target.slice(PREFIXES.builds.length).split("/");
+                const url = resolution.url(Digest.parse(build), path.join("/"));
 
-                return [specifier, resolution.url(Digest.parse(build), path.join("/"))] as const;
+                return BuildLink.isHosted(specifier, this.hosted)
+                    ? []
+                    : [[specifier, url] as const];
             }),
         );
         const workloads = new Set<string>();
@@ -499,34 +555,15 @@ class BuildLink {
         installed: ReadonlySet<string>,
         reading: ModuleReading,
     ): Promise<BuildBundle> {
-        // leave lower bundles' specifiers external
-        const { images, dependencies, store } = this;
+        // leave the host's modules external
+        const { images, store, hosted } = this;
         const { scope } = store;
         const { crypto } = store.environment;
-        const exported = BuildBundle.exported(dependencies);
-        const packages = new Set(
-            [...exported.keys()].map((specifier) => DependencyName.of(specifier)),
-        );
-        const isExternal = (specifier: string) => {
-            if (installed.has(specifier) || exported.has(specifier)) {
-                return true;
-            } else if (
-                ImportMap.isBare(specifier) &&
-                !PackageModule.isSpecifier(specifier) &&
-                packages.has(DependencyName.of(specifier))
-            ) {
-                throw BuildError.of(
-                    "LINK_INVALID",
-                    `import '${specifier}' is invalid: the dependencies do not export the specifier`,
-                );
-            }
+        const isExternal = (specifier: string) => BuildLink.isHosted(specifier, hosted);
 
-            return false;
-        };
-
-        // expose a platform package's bare imports of packages
+        // expose a static link's bare imports of packages
         const isExposed = async (specifier: string, importer: string, resolved: string) => {
-            if (dependencies.length > 0 || !ImportMap.isBare(specifier)) {
+            if (this.linkage === "dynamic" || !ImportMap.isBare(specifier)) {
                 return false;
             }
             const located = present(resolution.locate(importer), `module '${importer}'`);
@@ -540,21 +577,6 @@ class BuildLink {
             const imported = (await this.read(target.build)).manifest;
 
             return BuildManifest.isPackage(imported);
-        };
-
-        // key npm specifiers by version
-        const keyOf = async (specifier: string, resolved: string) => {
-            // read the specifier's build
-            const { build } = present(resolution.locate(resolved), `module '${resolved}'`);
-            const { manifest } = await this.read(build);
-
-            // keep a package specifier
-            if (BuildManifest.isPackage(manifest)) {
-                return specifier;
-            }
-            const { name, version } = manifest.package;
-
-            return `${name}@${version}${specifier.slice(DependencyName.of(specifier).length)}`;
         };
 
         // bundle the entries, minified for a release
@@ -574,9 +596,9 @@ class BuildLink {
                     runtime: this.runtime,
                     asset: (owner, path) => this.asset(owner, path),
                     published: async (owner, path) => await this.published(owner, path),
+                    installed,
                     isExternal,
                     isExposed,
-                    key: keyOf,
                     named,
                     exposures,
                 }),
@@ -609,7 +631,7 @@ class BuildLink {
                         code: chunk.code,
                         map: chunk.map?.toString(),
                     })),
-                    (specifier) => exported.get(specifier)?.chunk,
+                    isExternal,
                     crypto,
                 ),
             );
@@ -622,7 +644,6 @@ class BuildLink {
                         : [[BuildLink.#url(chunk.facadeModuleId), chunk] as const],
                 ),
             );
-            const provided = new Set(dependencies.flatMap((bundle) => [...bundle.assets.keys()]));
             const copied = new Map<string, Uint8Array<ArrayBuffer>>();
             const exports = new Map(
                 await scope.span("destack.build.link.styles", {}, () =>
@@ -634,13 +655,7 @@ class BuildLink {
                                 digested.get(chunk.fileName),
                                 `chunk '${chunk.fileName}'`,
                             ).digest;
-                            const files = await this.#files(
-                                url,
-                                resolution,
-                                reading,
-                                provided,
-                                copied,
-                            );
+                            const files = await this.#files(url, resolution, reading, copied);
 
                             return [
                                 key,
@@ -651,21 +666,13 @@ class BuildLink {
                 ),
             );
 
-            // record the lower imports
-            const imports = new Map<
-                string,
-                { readonly chunk: Digest; readonly names: readonly string[] }
-            >();
-            for (const [specifier, names] of await BuildLink.#imported(outputs, exported)) {
-                const image = present(images[0], "an image");
-                const target = BuildBundle.resolve(exported, specifier, names, image);
-                imports.set(specifier, { chunk: target.chunk, names });
-            }
+            // record the names imported from the host
+            const imports = await BuildLink.#imported(outputs, isExternal);
 
             // collect the assets, with the ones the builds publish by name
             const assets = new Map([
                 ...copied,
-                ...(await this.#published(provided)),
+                ...(await this.#published()),
                 ...generated.output.flatMap((file) =>
                     file.type === "asset"
                         ? [
@@ -683,8 +690,8 @@ class BuildLink {
             return await BuildBundle.of(
                 {
                     runtime: this.runtime,
+                    linkage: this.linkage,
                     images,
-                    dependencies,
                     chunks: BuildBundle.chunked(digested),
                     exports,
                     imports,
@@ -697,13 +704,15 @@ class BuildLink {
         }
     }
 
-    /** Read the assets the link's builds publish by name, absent from the lower bundles. */
-    async #published(provided: ReadonlySet<string>): Promise<Map<string, Uint8Array<ArrayBuffer>>> {
+    /** Read the assets the link's builds publish by name, leaving the host's. */
+    async #published(): Promise<Map<string, Uint8Array<ArrayBuffer>>> {
+        // read each own build's published assets
         const published = new Map<
             string,
             { readonly digest: Digest; readonly bytes: Uint8Array<ArrayBuffer> }
         >();
-        for (const build of this.#ids.keys()) {
+        const builds = [...this.#ids.keys()].filter((build) => !this.#hostedBuilds.has(build));
+        for (const build of builds) {
             // list the files below each of the build's asset directories for the runtime
             const reader = await this.store.contents(build);
             const directories = BuildManifest.outputs(reader.manifest, this.runtime).map(
@@ -716,7 +725,7 @@ class BuildLink {
                     ? []
                     : [{ file, path: BuildBundle.published(file.path.slice(directory.length)) }];
             });
-            for (const { file, path } of assets.filter((each) => !provided.has(each.path))) {
+            for (const { file, path } of assets) {
                 // take each asset once by its name, refusing two assets of one name
                 const known = published.get(path);
                 if (known !== undefined && known.digest !== file.digest) {
@@ -732,12 +741,11 @@ class BuildLink {
         return new Map([...published].map(([path, each]) => [path, each.bytes]));
     }
 
-    /** List the stylesheets an entry applies and the assets they and its chunks load. */
+    /** List an entry's own stylesheets and the assets they and its chunks load. */
     async #files(
         url: string,
         resolution: ModuleResolution,
         reading: ModuleReading,
-        provided: ReadonlySet<string>,
         copied: Map<string, Uint8Array<ArrayBuffer>>,
     ): Promise<{ readonly stylesheets: string[]; readonly assets: string[] }> {
         // leave stylesheets and assets to pages
@@ -772,8 +780,13 @@ class BuildLink {
             assets: [],
         };
         for (const file of [...stylesheets, ...assets]) {
-            // find the file's published name, if any
+            // leave the host's files to its exports
             const located = present(resolution.locate(file), `file '${file}'`);
+            if (this.#hostedBuilds.has(located.build)) {
+                continue;
+            }
+
+            // find the file's published name, if any
             const name = await this.published(located.build, located.path);
 
             // take a published file by its name
@@ -781,10 +794,10 @@ class BuildLink {
             if (name !== undefined) {
                 bundled = BuildBundle.published(name);
             }
-            // copy another file the lower bundles lack
+            // copy another file once
             else {
                 bundled = this.asset(located.build, located.path);
-                if (!provided.has(bundled) && !copied.has(bundled)) {
+                if (!copied.has(bundled)) {
                     copied.set(bundled, present(await reading.asset(file), `file '${file}'`));
                 }
             }
@@ -799,18 +812,18 @@ class BuildLink {
         return listed;
     }
 
-    /** Collect the names imported from lower bundles. */
+    /** Collect the names imported from the host, by specifier. */
     static async #imported(
         outputs: readonly OutputChunk[],
-        exported: ReadonlyMap<string, unknown>,
+        isHosted: (specifier: string) => boolean,
     ): Promise<Map<string, string[]>> {
         const names = new Map<string, Set<string>>();
         for (const chunk of outputs) {
             const [imports] = await parseImports(chunk.code);
             for (const imported of imports) {
-                // take a lower import's names
+                // take a host import's names
                 const { specifier } = imported;
-                if (typeof specifier !== "string" || !exported.has(specifier)) {
+                if (typeof specifier !== "string" || !isHosted(specifier)) {
                     continue;
                 }
                 const taken = names.get(specifier) ?? new Set<string>();
@@ -914,13 +927,13 @@ class BuildLink {
             readonly runtime: BuildBundleRuntime;
             readonly asset: (build: Digest, path: string) => string;
             readonly published: (build: Digest, path: string) => Promise<string | undefined>;
+            readonly installed: ReadonlySet<string>;
             readonly isExternal: (specifier: string) => boolean;
             readonly isExposed: (
                 specifier: string,
                 importer: string,
                 resolved: string,
             ) => Promise<boolean>;
-            readonly key: (specifier: string, resolved: string) => Promise<string>;
             readonly named: ReadonlyMap<string, string>;
             readonly exposures: Map<string, string>;
         },
@@ -937,14 +950,14 @@ class BuildLink {
                 }
 
                 // import an app's package module beside its chunks
-                if (PackageModule.isSpecifier(specifier) && options.isExternal(specifier)) {
+                if (options.installed.has(specifier)) {
                     return {
                         id: `./${PackageModule.file(PackageModule.id(specifier))}`,
                         external: true,
                         moduleSideEffects: false,
                     };
                 }
-                // keep provided specifiers external
+                // keep the host's modules external
                 else if (options.isExternal(specifier)) {
                     return { id: specifier, external: true, moduleSideEffects: true };
                 }
@@ -960,28 +973,19 @@ class BuildLink {
                     );
                 }
 
-                // keep a lower npm release external
-                const key =
-                    resolved !== undefined && ImportMap.isBare(specifier)
-                        ? await options.key(specifier, resolved)
-                        : specifier;
-                if (key !== specifier && options.isExternal(key)) {
-                    return { id: key, external: true, moduleSideEffects: true };
-                }
-
                 // give exposures an entry chunk
                 const isExposed =
                     resolved !== undefined &&
                     (await options.isExposed(specifier, BuildLink.#url(importer), resolved));
                 if (isExposed) {
-                    const previous = options.exposures.get(key);
+                    const previous = options.exposures.get(specifier);
                     if (previous !== undefined && previous !== resolved) {
                         throw BuildError.of(
                             "DEPENDENCY_INVALID",
-                            `import '${specifier}' of '${importer}' is invalid: '${key}' resolves to '${resolved}', elsewhere to '${previous}'`,
+                            `import '${specifier}' of '${importer}' is invalid: it resolves to '${resolved}', elsewhere to '${previous}'`,
                         );
                     }
-                    options.exposures.set(key, resolved);
+                    options.exposures.set(specifier, resolved);
                     if (!options.named.has(resolved) && !exposed.has(resolved)) {
                         exposed.add(resolved);
                         this.emitFile({ type: "chunk", id: BuildLink.#id(resolved) });
@@ -1020,7 +1024,8 @@ class BuildLink {
                         (await reading.load(url)) !== undefined;
                     if (isModule) {
                         const reference =
-                            emitted.get(url) ?? this.emitFile({ type: "chunk", id: BuildLink.#id(url) });
+                            emitted.get(url) ??
+                            this.emitFile({ type: "chunk", id: BuildLink.#id(url) });
                         emitted.set(url, reference);
 
                         return `import.meta.ROLLUP_FILE_URL_${reference}`;
