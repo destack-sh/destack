@@ -123,6 +123,11 @@ export class Binder {
         return [...this.#objects.values()];
     }
 
+    /** List the resource types, such as databases. */
+    resources(): readonly ResourceType<typeof space>[] {
+        return [...this.#resources.values()].map((each) => each.object);
+    }
+
     /** Serve databases: a purge drops a package's kept tables from a space's database. */
     databases() {
         return database.implement({

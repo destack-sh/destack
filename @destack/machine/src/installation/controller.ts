@@ -41,6 +41,7 @@ import {
     PackageDescription,
     RelationGraph,
     SYNCED,
+    AWAITING_APPROVAL,
 } from "@destack/object";
 import { KNOWN_TYPES } from "@destack/installation/stack";
 import { ObjectTypeReference, Scope, type Subject } from "@destack/sync";
@@ -1845,6 +1846,19 @@ export class InstallationController {
                 table: each.object.table[TABLE].sqlName,
                 condition: Condition.schema.parse(condition),
             });
+        }
+
+        // wait on approval of a resource's plan
+        const resources = this.#options.binder.resources();
+        const rollout = await Rollout.read(call, resources, this.#target, call.environment.crypto);
+        const addresses = rollout.plans.flatMap((each) =>
+            each.kind === "resource" ? [each.address] : [],
+        );
+        if (addresses.length > 0) {
+            const message = `waiting for approval of ${addresses.join(", ")}`;
+            const decision = { status: "unknown", reason: AWAITING_APPROVAL, message } as const;
+
+            return { decision, fields: { waits } };
         }
 
         // describe what it waits for
