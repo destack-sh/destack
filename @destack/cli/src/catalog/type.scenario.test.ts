@@ -240,7 +240,10 @@ test("call cards from the command line", async () => {
                 2,
                 "error  option '--sort' is invalid: takes a value, so write '--sort'=<value> when the value starts with a dash",
             ],
-            [2, "error  identifier 'list' is invalid: pass an identifier, as 'cards' lists them"],
+            [
+                2,
+                "error  title 'list' is invalid: pass an identifier or a title, as 'cards' lists them",
+            ],
         ],
         retitled: await printedOf(action),
         again: {
@@ -315,6 +318,38 @@ Usage: destack card create
       --cover <path>      The cover, from a file, null for none
       --input <json>      The method's input as a JSON object, - for stdin, @path for a file
 `,
+    });
+});
+
+test("find a card by its title", async () => {
+    // create a card titled once and two titled alike
+    const terminal = await open(boardHome);
+    const plans = await create(terminal, "Plans");
+    const ideas = [await create(terminal, "Ideas"), await create(terminal, "Ideas")];
+
+    // show the one titled so ignoring case, and refuse an ambiguous and a missing title
+    const shown = await line(terminal, ["card", "plans", "--json"]);
+    const outcome = async (words: string[]) => {
+        const { code, error } = await line(terminal, words);
+
+        return [code, error.trim()];
+    };
+
+    // expect the card, and each refusal naming the matches or the words to pass
+    expect({
+        shown: [shown.code, Printed.parse(JSON.parse(shown.output)).id],
+        ambiguous: await outcome(["card", "ideas"]),
+        missing: await outcome(["card", "drafts"]),
+    }).toEqual({
+        shown: [0, plans],
+        ambiguous: [
+            2,
+            `error  title 'ideas' is invalid: '${ideas[0]}', '${ideas[1]}' have it, so pass an identifier`,
+        ],
+        missing: [
+            2,
+            "error  title 'drafts' is invalid: pass an identifier or a title, as 'cards' lists them",
+        ],
     });
 });
 
@@ -547,14 +582,14 @@ test("create a repository", async () => {
             .array(Repository)
             .parse(JSON.parse(listed.output))
             .map(({ name, hosting }) => [name, hosting]),
-        // refuse a name for an account, which accounts have no key for, before any call
+        // refuse a title no account has
         refused: [refused.code, refused.error.trim()],
     }).toEqual({
         created: [0, "", "site"],
         listed: [["site", "platform"]],
         refused: [
             2,
-            "error  identifier 'owner' is invalid: pass an identifier, as 'accounts' lists them",
+            "error  title 'owner' is invalid: pass an identifier or a title, as 'accounts' lists them",
         ],
     });
 });

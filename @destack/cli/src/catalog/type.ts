@@ -1,5 +1,5 @@
 import type { Message } from "@destack/locale";
-import { Condition, TABLE } from "@destack/db";
+import { Condition, Predicate, TABLE } from "@destack/db";
 import { type ObjectConnection } from "@destack/object/client";
 import {
     ObjectCalendarLayout,
@@ -48,6 +48,9 @@ import { CliError } from "../error/index.ts";
 
 /** The lines a terminal is taken to have when it reports none: 24, the VT100's. */
 const DEFAULT_ROWS = 24;
+
+/** The most objects a title lookup reads, enough to name the matches of an ambiguous title. */
+const TITLE_MATCHES = 10;
 
 /** A list page of rows. */
 const PAGE = ListPage.schema(schema.jsonObject());
@@ -179,39 +182,73 @@ export class DiscoveryType {
         return found[0];
     }
 
-    /** Refuse a value the type cannot find: no identifier, live number or key of it. */
-    requireFindable(key: string): void {
-        // read whether the value finds one of its objects
+    /** Find an object's row by its identifier, live number, key or title. */
+    async find(value: string, context: CommandContext): Promise<JsonObject> {
+        // get the object by an identifier, a live number or a key, which its get method resolves
         const { type } = this;
-        const isFound = type.identifies(key) || type.identify(key) !== "id";
+        const remote = await this.client(context);
+        if (type.identifies(value) || type.identify(value) !== "id") {
+            const row = await remote.run(type, this.method("get"), { id: value });
 
-        // ask for a number or an identifier where the type numbers its objects
-        if (!isFound && type.numbering?.identifier === "live") {
+            return schema.jsonObject().parse(row);
+        }
+
+        // find the objects titled so, ignoring case
+        const title = this.requireTitle(value);
+        const where = Condition.schema.parse({ [title]: { ilike: Predicate.literal(value) } });
+        const rows = await remote.list(type, { where, limit: TITLE_MATCHES });
+        const [row] = rows;
+
+        // refuse no match and several matches, naming each match
+        if (row === undefined) {
             throw CliError.of(
                 "USAGE_INVALID",
-                `identifier '${key}' is invalid: pass a number or an identifier, as '${this.plural}' lists them`,
+                `title '${value}' is invalid: pass an identifier or a title, as '${this.plural}' lists them`,
+            );
+        } else if (rows.length > 1) {
+            const ids = rows.map(
+                (each) => schema.looseObject({ id: schema.string() }).parse(each).id,
+            );
+            throw CliError.of(
+                "USAGE_INVALID",
+                `title '${value}' is invalid: '${ids.join("', '")}' have it, so pass an identifier`,
+            );
+        }
+
+        return row;
+    }
+
+    /** Read the text field a value finds objects by, refusing a type without a text title. */
+    requireTitle(value: string): string {
+        // read the title field where it takes text
+        const { type } = this;
+        const title = type.presentation.title;
+        if (title !== undefined && type.fields[title]?.type === "string") {
+            return title;
+        }
+        // ask for a number or an identifier where the type numbers its objects
+        else if (type.numbering?.identifier === "live") {
+            throw CliError.of(
+                "USAGE_INVALID",
+                `identifier '${value}' is invalid: pass a number or an identifier, as '${this.plural}' lists them`,
             );
         }
         // ask for an identifier elsewhere
-        else if (!isFound) {
+        else {
             throw CliError.of(
                 "USAGE_INVALID",
-                `identifier '${key}' is invalid: pass an identifier, as '${this.plural}' lists them`,
+                `identifier '${value}' is invalid: pass an identifier, as '${this.plural}' lists them`,
             );
         }
     }
 
-    /** Find an object's identifier by a value, refusing values the type cannot find. */
-    async identify(key: string, context: CommandContext): Promise<string> {
-        // take an identifier as given, and require a live number or key for anything else
-        this.requireFindable(key);
-        if (this.type.identifies(key)) {
-            return key;
+    /** Find an object's identifier by a value, as `find` finds it. */
+    async identify(value: string, context: CommandContext): Promise<string> {
+        // take an identifier as given, else read the found row's
+        if (this.type.identifies(value)) {
+            return value;
         }
-
-        // get the object by its key, which its get method resolves
-        const remote = await this.client(context);
-        const row = await remote.run(this.type, this.method("get"), { id: key });
+        const row = await this.find(value, context);
 
         return schema.looseObject({ id: schema.string() }).parse(row).id;
     }
@@ -805,10 +842,7 @@ function getCommand(noun: DiscoveryType, id: string): Command {
             }
             // read it once through the noun's get method
             else {
-                noun.requireFindable(id);
-                const row = schema
-                    .jsonObject()
-                    .parse(await remote.run(noun.type, noun.method("get"), { id }));
+                const row = await noun.find(id, context);
 
                 // write a program the row, and a person the record
                 if (json || !context.terminal.isTerminal) {
@@ -1075,12 +1109,19 @@ async function methodInput(
         sent.set(flag, path === undefined ? null : await sendFile(noun, flag, path, context));
     }
 
-    // refuse a key of a listed type without keys, leaving the server to resolve the others
+    // find a listed type's object by its title, leaving the server to resolve identifiers and keys
     const checked = await flags.identify(options, async (identity, value) => {
+        // open the listed type the flag refers to
         const listed = (await context.discovery()).identity(identity);
-        await listed?.open(context).then((found) => found.requireFindable(value));
+        const found = await listed?.open(context);
 
-        return value;
+        // pass an identifier or a key on as it is
+        const isAddressed =
+            found === undefined ||
+            found.type.identifies(value) ||
+            found.type.identify(value) !== "id";
+
+        return isAddressed ? value : await found.identify(value, context);
     });
 
     // address the people the subject flags give, the subjects mentions in text flags name,
