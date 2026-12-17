@@ -107,9 +107,9 @@ test("store forwarded exports", async () => {
         answers,
     }).toEqual({
         forwarded: 200,
-        refused: ["NOT_FOUND", "NOT_FOUND", "items.0: log not found"],
+        refused: ["NOT_FOUND", "OBJECT_NOT_FOUND", "items.0: log not found"],
         // refuse the member's exception, hidden from them, keeping neither its record nor an issue
-        refusedException: ["NOT_FOUND", "NOT_FOUND", "items.0: exception not found"],
+        refusedException: ["NOT_FOUND", "OBJECT_NOT_FOUND", "items.0: exception not found"],
         issues: [],
         // keep the machine's records alone, stamped with the forwarder's installation and build
         kept: [
