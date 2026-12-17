@@ -47,6 +47,7 @@ function openPair(run: (action: DeclarationReference) => void) {
             "toast.dismiss": ignore,
             "sync.set": (sync) => void synced.push(sync),
             "content.show": ignore,
+            "failure.show": ignore,
             "action.prompt": () => null,
             "actions.read": () => ({ actions: [], objects: [] }),
             "action.start": ignore,

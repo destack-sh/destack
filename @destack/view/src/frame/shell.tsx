@@ -6,7 +6,9 @@ import type { ObjectReference } from "@destack/sync";
 import { type ActionRegistry, palette, useActions } from "../page/action.ts";
 import type { BrowserEnvironment } from "@destack/environment/browser";
 import type { ViewContext } from "../declare/context.ts";
+import type { Failure } from "@destack/error";
 import { ViewState } from "../declare/state.ts";
+import { Errored } from "../solid/flow.ts";
 import { EnvironmentContext, useEnvironment, useMount, type ViewHost } from "../page/context.ts";
 import { useLocale } from "../page/locale.ts";
 import { useSync, type ViewSync } from "../scope/sync.ts";
@@ -286,6 +288,11 @@ export class Shell {
         this.#channel.notify("frame.close", {});
     }
 
+    /** Tell the shell why the app failed, which it draws in the app's place. */
+    fail(failure: Failure): void {
+        this.#channel.notify("failure.show", failure);
+    }
+
     /** Tell the shell the app's first render settled. */
     showContent(): void {
         this.#channel.notify("content.show", {});
@@ -494,14 +501,23 @@ export function ShellRoot(properties: {
     connect(shell, host, signal);
     onSettled(() => shell.showContent());
 
-    // give the app the shell's navigation, which keeps its entries
+    // give the app the shell's navigation, and tell the shell a failure
     return createComponent(ShellContext, {
         value: shell,
         get children() {
             return createComponent(EnvironmentContext, {
                 value: { ...environment, navigation: shell.navigation },
                 get children() {
-                    return properties.children;
+                    return createComponent(Errored, {
+                        fallback: (thrown: () => unknown) => {
+                            shell.fail(ViewState.report(thrown()));
+
+                            return null;
+                        },
+                        get children() {
+                            return properties.children;
+                        },
+                    });
                 },
             });
         },

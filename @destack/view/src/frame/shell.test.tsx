@@ -1,3 +1,4 @@
+import { Failure } from "@destack/error";
 import { ObjectReference } from "@destack/sync";
 import { TelemetryScope } from "@destack/telemetry";
 import { testHost } from "@destack/test/host";
@@ -101,6 +102,7 @@ async function connect(actions: ActionRegistry, panel: string | null = null) {
     const traversed: number[] = [];
     const prompted: FrameQuestion[] = [];
     const toasted: (FrameToast | string)[] = [];
+    const failed: Failure[] = [];
     const isOpened = Promise.withResolvers<void>();
     const channel = new FrameChannel<"shell">(
         await connected.promise,
@@ -126,6 +128,7 @@ async function connect(actions: ActionRegistry, panel: string | null = null) {
             "toast.dismiss": ({ id }) => void toasted.push(id),
             "sync.set": ignore,
             "content.show": ignore,
+            "failure.show": (failure) => void failed.push(failure),
             "actions.read": () => ({ actions: [], objects: [] }),
             "action.start": ignore,
             "frame.close": ignore,
@@ -150,6 +153,7 @@ async function connect(actions: ActionRegistry, panel: string | null = null) {
         traversed,
         prompted,
         toasted,
+        failed,
         preview,
         isOpened: isOpened.promise,
     };
@@ -163,6 +167,18 @@ test("show the setting values the shell previews", async () => {
     await vi.waitFor(() => expect(preview.values()).toEqual({ appearance: "dark" }));
     channel.notify("setting.preview", { values: {} });
     await vi.waitFor(() => expect(preview.values()).toEqual({}));
+});
+
+test("show the app's failure at the shell", async () => {
+    const { shell, failed } = await connect(new ActionRegistry());
+
+    // fail the app as an ended session does
+    const failure = Failure.http(
+        "UNAUTHORIZED",
+        "authentication required: the person's session ended",
+    );
+    shell.fail(failure);
+    await vi.waitFor(() => expect(failed).toEqual([failure]));
 });
 
 test("show and dismiss the app's toasts at the shell", async () => {

@@ -1,16 +1,14 @@
 import { principal } from "@destack/access";
 import { Failure } from "@destack/error";
 import { InstallationOrigin, SpaceAddress } from "@destack/account/address";
-import { Digest, present } from "@destack/schema";
+import { Digest } from "@destack/schema";
 import { Scope } from "@destack/sync";
 import { expect, test } from "@destack/test";
 import { ViewAddress } from "../declare/address.ts";
 import { ViewContext } from "../declare/context.ts";
-import { ViewState } from "../declare/state.ts";
 import { ViewMount } from "../page/context.ts";
 import { MountRoot } from "../page/mount.ts";
 import { changed, render } from "../test/dom.ts";
-import * as style from "@destack/style";
 import { FrameElement } from "./element.tsx";
 import { Frame } from "./frame.ts";
 import { OriginPath } from "@destack/package";
@@ -52,24 +50,10 @@ const CONTEXT = ViewContext.parse({
     user: principal.user.reference(Scope.universe.id, "user-01996ab0-0000-7000-8000-000000000001"),
 });
 
-/** The styles a host gives the frame. */
-const styles = style.create({
-    hidden: { visibility: "hidden" },
-});
-
 /** Refuse what the frame's page does not reach. */
 function unreached(what: string): never {
     throw new TypeError(`the frame's page reaches no '${what}'`);
 }
-
-/** A refusal of the board until its person grants it. */
-const UNGRANTED = Failure.parse({
-    code: "FORBIDDEN",
-    reason: "VIEW_GRANT_DENIED",
-    domain: "@destack/machine",
-    message: "view grant is denied",
-    data: { installation: "tasks" },
-});
 
 /** A refusal of the board to a person without access. */
 const FORBIDDEN = Failure.http("FORBIDDEN", "view 'board' is forbidden");
@@ -79,7 +63,6 @@ function showBoard(options: {
     readonly answers?: readonly (Response | Promise<Response>)[];
     readonly trust?: "trusted" | "untrusted";
     readonly address?: string;
-    readonly xstyle?: style.Styles;
     readonly panel?: string;
 }) {
     // answer each call of the page's origin with the next answer
@@ -129,7 +112,6 @@ function showBoard(options: {
                 title="Tasks"
                 trust={options.trust ?? "trusted"}
                 frame={frame}
-                {...(options.xstyle === undefined ? {} : { xstyle: options.xstyle })}
                 {...(options.panel === undefined ? {} : { panel: options.panel })}
             />
         </MountRoot>
@@ -171,46 +153,13 @@ test("frame another space's view through its universe", async () => {
     });
 });
 
-test("draw a refused exchange", async () => {
+test("fail the frame on a refused exchange, drawing nothing", async () => {
     // refuse the exchange as a space does a person without access
-    const { container, calls } = showBoard({
+    const { container, calls, frame } = showBoard({
         answers: [Response.json(FORBIDDEN, { status: 403 })],
     });
-    await changed(container, () => container.textContent !== "", RENDER_MILLISECONDS);
+    await expect.poll(() => frame.failure()?.code).toBe("FORBIDDEN");
 
-    // draw the refusal in the view's place
-    expect([calls, container.querySelector("iframe"), container.textContent]).toEqual([
-        [`${ORIGIN}${OriginPath.token}`],
-        null,
-        "FORBIDDEN",
-    ]);
-});
-
-test("draw a refused exchange in the element's styles", async () => {
-    // refuse the exchange of a hidden view
-    const { container } = showBoard({
-        answers: [Response.json(FORBIDDEN, { status: 403 })],
-        xstyle: styles.hidden,
-    });
-    await changed(container, () => container.textContent !== "", RENDER_MILLISECONDS);
-
-    // expect the state hidden like the view
-    const state = container.firstElementChild;
-    expect(state?.getAttribute("class")).toBe(style.attrs(styles.hidden).class);
-});
-
-test("leave a panel's missing grant to its view's screens", async () => {
-    // refuse the board's inspector until its person grants the view
-    const { container, frame } = showBoard({
-        answers: [Response.json(UNGRANTED, { status: 403 })],
-        panel: "inspector",
-    });
-    await changed(container, () => container.firstElementChild !== null, RENDER_MILLISECONDS);
-
-    // leave the panel's place empty, and tell its shell the frame waits on the grant
-    expect([
-        container.querySelector("iframe"),
-        container.innerHTML,
-        ViewState.of(present(frame.failure(), "the panel's failure")),
-    ]).toEqual([null, "<div></div>", "ungranted"]);
+    // leave the drawing to the kit
+    expect([calls, container.innerHTML]).toEqual([[`${ORIGIN}${OriginPath.token}`], ""]);
 });

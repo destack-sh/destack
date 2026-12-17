@@ -82,8 +82,10 @@ export class Frame {
     readonly sync: Accessor<FrameSync>;
     /** The height of the app's content, null until it says. */
     readonly size: Accessor<number | null>;
-    /** Why the app failed to load, connect or attach, null once a channel opens. */
+    /** Why the app failed to load, connect, attach or render, null once a channel opens. */
     readonly failure: Accessor<Failure | null>;
+    /** How often the person asked to load the app again. */
+    readonly retries: Accessor<number>;
     /** Whether the app painted its first content since it last opened a channel. */
     readonly isShown: Accessor<boolean>;
     /** The menu the app opened over the window, null while none is open. */
@@ -97,6 +99,7 @@ export class Frame {
         readonly sync: (sync: FrameSync) => void;
         readonly size: (height: number | null) => void;
         readonly failure: (failure: Failure | null) => void;
+        readonly retries: (retries: number) => void;
         readonly isShown: (isShown: boolean) => void;
         readonly menu: (menu: FrameMenu | null) => void;
     };
@@ -134,6 +137,7 @@ export class Frame {
         const [sync, setSync] = createSignal<FrameSync>(ObjectSync.connecting, frameSignal("sync"));
         const [size, setSize] = createSignal<number | null>(null, frameSignal("size"));
         const [failure, setFailure] = createSignal<Failure | null>(null, frameSignal("failure"));
+        const [retries, setRetries] = createSignal(0, frameSignal("retries"));
         const [isShown, setShown] = createSignal(false, frameSignal("isShown"));
         const [menu, setMenu] = createSignal<FrameMenu | null>(null, frameSignal("menu"));
         this.document = document;
@@ -141,6 +145,7 @@ export class Frame {
         this.sync = sync;
         this.size = size;
         this.failure = failure;
+        this.retries = retries;
         this.isShown = isShown;
         this.menu = menu;
         this.#set = {
@@ -149,6 +154,7 @@ export class Frame {
             sync: (next) => void setSync(next),
             size: (next) => void setSize(next),
             failure: (next) => void setFailure(next),
+            retries: (next) => void setRetries(next),
             isShown: (next) => void setShown(next),
             menu: (next) => void setMenu(next),
         };
@@ -221,6 +227,7 @@ export class Frame {
                     this.#enter(edge);
                 }
             },
+            "failure.show": (failure: Failure) => this.fail(failure, log),
             "action.prompt": (question: FrameQuestion) => this.#shell.prompt(question),
             "actions.read": async () => await this.#shell.actions(),
             "action.start": ({ action }: { readonly action: DeclarationReference }) =>
@@ -266,6 +273,13 @@ export class Frame {
             x: anchor.x + box.left + element.clientLeft,
             y: anchor.y + box.top + element.clientTop,
         };
+    }
+
+    /** Load a failed app again. */
+    retry(): void {
+        if (untrack(this.failure) !== null) {
+            this.#set.retries(untrack(this.retries) + 1);
+        }
     }
 
     /** Forget why the app failed, before its element loads it again. */

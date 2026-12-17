@@ -1,3 +1,4 @@
+import { Failure } from "@destack/error";
 import { IconName } from "@destack/icon";
 import { Shortcut } from "@destack/locale";
 import { ChosenIcon, Icon, Keybinding, ObjectSync } from "@destack/object";
@@ -12,7 +13,7 @@ import { StatusEntry } from "../status/status.ts";
 import { ActionEntry } from "../palette/entry.ts";
 
 /** The format of the protocol both sides of a frame speak. */
-export const FRAME_FORMAT = new Format("@destack/view", "frame", { current: 8, oldest: 8 });
+export const FRAME_FORMAT = new Format("@destack/view", "frame", { current: 9, oldest: 9 });
 
 /** A side of a frame: the framed app, or the shell around it. */
 export type FrameSide = "frame" | "shell";
@@ -374,6 +375,8 @@ export const FRAME_METHODS = {
     "sync.set": FrameMethod.define({ from: "frame", parameters: FrameSync }),
     /** Show the app's content once its first render settles, which the shell hides until then. */
     "content.show": FrameMethod.define({ from: "frame", parameters: schema.object({}) }),
+    /** Show why the app's view failed, which the shell draws in its place. */
+    "failure.show": FrameMethod.define({ from: "frame", parameters: Failure }),
     /** Read the actions the shell runs where the person is, and the objects they selected there. */
     "actions.read": FrameMethod.define({
         from: "frame",

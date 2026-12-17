@@ -9,7 +9,6 @@ import type { Address } from "@destack/object";
 import { OriginPath, type ViewCategory } from "@destack/package";
 import type { JSX } from "../solid/component.ts";
 import { ViewAddress } from "../declare/address.ts";
-import { ViewState } from "../declare/state.ts";
 import { PageHead } from "../declare/render.ts";
 import {
     BUILD_PARAMETER,
@@ -18,7 +17,7 @@ import {
     PANEL_PARAMETER,
 } from "../declare/context.ts";
 import { useActions } from "../page/action.ts";
-import { useEnvironment, useMount, ViewErroredContext, type ViewMount } from "../page/context.ts";
+import { useEnvironment, useMount, type ViewMount } from "../page/context.ts";
 import { Show } from "../solid/flow.ts";
 import {
     type Accessor,
@@ -27,7 +26,6 @@ import {
     onCleanup,
     untrack,
 } from "../solid/reactive.ts";
-import { useContext } from "../solid/context.ts";
 import { type Frame, useFrames } from "./frame.ts";
 
 /** The styles of a framed view: it fills its box, without the frame's own border. */
@@ -91,7 +89,6 @@ export function FrameElement(properties: FrameElementProperties): JSX.Element {
     useFrames()().adopt(frame, closing.signal);
     const mount = useMount();
     const actions = useActions();
-    const Errored = useContext(ViewErroredContext);
     const environment = useEnvironment();
     const { log } = TelemetryScope.of(import.meta.destack.package, environment.telemetry);
     const opened = useView(properties, closing.signal, log);
@@ -160,36 +157,18 @@ export function FrameElement(properties: FrameElementProperties): JSX.Element {
         },
     );
 
+    // draw nothing while the app fails, as the kit draws the failure
     return (
-        <Show
-            when={opened.failure()}
-            keyed
-            fallback={
-                <Show when={opened.shown()} keyed>
-                    {(shown) => (
-                        <Show
-                            when={shown.kind === "frame"}
-                            fallback={
-                                <div
-                                    ref={setElement}
-                                    role="region"
-                                    aria-label={properties.title}
-                                    data-slot={frame.isShown() ? undefined : "loading"}
-                                    aria-busy={frame.isShown() ? undefined : "true"}
-                                    {...style.attrs([
-                                        styles.frame,
-                                        !frame.isShown() && styles.hidden,
-                                        properties.xstyle,
-                                    ])}
-                                />
-                            }
-                        >
-                            {/* Frame on the view's origin */}
-                            <iframe
-                                ref={(framing) => frame.attach(framing, closing.signal, log)}
-                                src={shown.location}
-                                title={properties.title}
-                                allow="clipboard-read; clipboard-write; fullscreen"
+        <Show when={opened.failure() === undefined}>
+            <Show when={opened.shown()} keyed>
+                {(shown) => (
+                    <Show
+                        when={shown.kind === "frame"}
+                        fallback={
+                            <div
+                                ref={setElement}
+                                role="region"
+                                aria-label={properties.title}
                                 data-slot={frame.isShown() ? undefined : "loading"}
                                 aria-busy={frame.isShown() ? undefined : "true"}
                                 {...style.attrs([
@@ -198,23 +177,25 @@ export function FrameElement(properties: FrameElementProperties): JSX.Element {
                                     properties.xstyle,
                                 ])}
                             />
-                        </Show>
-                    )}
-                </Show>
-            }
-        >
-            {/* Failure, in the element's styles: a panel leaves a missing grant to its screens */}
-            {(refused) => (
-                <div {...style.attrs(properties.xstyle)}>
-                    <Show
-                        when={
-                            properties.panel === undefined || ViewState.of(refused) !== "ungranted"
                         }
                     >
-                        <Errored failure={refused} retry={() => opened.retry()} />
+                        {/* Frame on the view's origin */}
+                        <iframe
+                            ref={(framing) => frame.attach(framing, closing.signal, log)}
+                            src={shown.location}
+                            title={properties.title}
+                            allow="clipboard-read; clipboard-write; fullscreen"
+                            data-slot={frame.isShown() ? undefined : "loading"}
+                            aria-busy={frame.isShown() ? undefined : "true"}
+                            {...style.attrs([
+                                styles.frame,
+                                !frame.isShown() && styles.hidden,
+                                properties.xstyle,
+                            ])}
+                        />
                     </Show>
-                </div>
-            )}
+                )}
+            </Show>
         </Show>
     );
 }
@@ -227,7 +208,6 @@ function useView(
 ): {
     readonly shown: Accessor<Shown | undefined>;
     readonly failure: Accessor<Failure | undefined>;
-    readonly retry: () => void;
 } {
     // open the view
     const mount = useMount();
@@ -307,14 +287,18 @@ function useView(
         },
     );
 
-    // retry a frame only while it still fails
-    const retry = () => {
-        if (untrack(failure) !== undefined) {
-            load("retry");
-        }
-    };
+    // open it again on each retry
+    //  NOTE #Cleanup: retries pass an event as state; reload through the element instead
+    createEffect(
+        () => frame.retries(),
+        (retries) => {
+            if (retries > 0) {
+                load("retry");
+            }
+        },
+    );
 
-    return { shown, failure, retry };
+    return { shown, failure };
 }
 
 /** Find how a page shows an address's view. */
