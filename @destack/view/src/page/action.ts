@@ -19,7 +19,15 @@ import {
     useContext,
 } from "solid-js";
 import { ObjectReference, ObjectTypeReference, SyncError } from "@destack/sync";
-import { Keyboard, KeyPress, type Localization, Message, type Shortcut, t } from "@destack/locale";
+import {
+    argument,
+    Keyboard,
+    KeyPress,
+    type Localization,
+    Message,
+    type Shortcut,
+    t,
+} from "@destack/locale";
 import {
     type Action,
     type ActionCall,
@@ -618,6 +626,26 @@ export class ActionRegistry {
         };
     }
 
+    /** Write an action's title with some input values, as adding inside for a nested creation. */
+    title<Inputs extends ActionInputs>(
+        action: Action<Inputs>,
+        localization: Localization,
+        given: Partial<ValuesOf<Inputs>> = {},
+    ): string {
+        // title a creation under an object of its own type as adding one inside
+        const { call } = action;
+        const isInside =
+            call?.isCreation === true &&
+            call.object.parent?.object === call.object &&
+            "parent" in given;
+
+        return isInside
+            ? localization.render(t.context("action")`Add ${argument("type")} inside`, {
+                  type: localization.render(call.object.declared.title, { count: 1 }),
+              })
+            : localization.render(action.title);
+    }
+
     /** Read what a menu does with an action: pick or enter its one input, turn it on, or run it. */
     #state<Inputs extends ActionInputs>(
         action: Action<Inputs>,
@@ -657,7 +685,7 @@ export class ActionRegistry {
         // write the title without a sentence, or while an input is missing
         const { values, asked } = this.#resolve(action, element, JsonValue.object(given));
         if (action.summary === undefined || asked.some(({ presence }) => presence === "required")) {
-            return localization.render(action.title);
+            return this.title(action, localization, given);
         }
 
         // count objects, title a choice the input or the handler lists, and write any other value

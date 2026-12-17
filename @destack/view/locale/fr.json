@@ -70,6 +70,12 @@
             "locations": ["src/setting/group.ts"],
             "translation": "Accessibilité"
         },
+        "1ffcj7l3w6oui": {
+            "source": "Add {$type} inside",
+            "context": "action",
+            "locations": ["src/page/action.ts"],
+            "translation": "Ajouter {$type} à l’intérieur"
+        },
         "1h24uokidmy25": {
             "source": "Extra small",
             "context": "option",
