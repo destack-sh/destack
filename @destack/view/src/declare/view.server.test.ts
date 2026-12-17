@@ -34,6 +34,7 @@ test("describe a static view lazily", () => {
         title: view.title,
         routes: [],
         panels: [],
+        actions: [],
         opens: [],
         categories: [],
         audience: "person",

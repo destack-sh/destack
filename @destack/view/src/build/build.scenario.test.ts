@@ -280,6 +280,7 @@ test("generate a view's mount", async () => {
                 },
             ],
             panels: [],
+            actions: [],
             opens: [
                 { packageId: owner.id, type: "note" },
                 { packageId: social.id, type: "comment" },
@@ -513,6 +514,7 @@ test("generate a view's mount", async () => {
                         },
                     ],
                     panels: [],
+                    actions: [],
                     opens: [
                         { packageId: owner.id, type: "note" },
                         { packageId: social.id, type: "comment" },

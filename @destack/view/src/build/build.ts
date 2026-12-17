@@ -186,6 +186,7 @@ export const viewExtension: BuildExtension = {
                 sandbox,
                 routes: view.routes,
                 panels: view.panels,
+                actions: view.actions,
                 opens: view.opens,
                 categories: view.categories,
                 audience: view.audience,
@@ -367,6 +368,8 @@ export interface LocatedView extends DeclarationModule {
     readonly routes: ViewDescription["routes"];
     /** The view's panels. */
     readonly panels: ViewDescription["panels"];
+    /** The actions the view runs without a selection. */
+    readonly actions: ViewDescription["actions"];
     /** The object types the view opens. */
     readonly opens: ViewDescription["opens"];
     /** The roles clients open the view in. */
@@ -407,6 +410,7 @@ export function locate(compilation: ViewPackage): LocatedView[] {
             ...compilation.locate(declaration),
             routes: ViewDescription.shape.routes.parse(description["routes"]),
             panels: ViewDescription.shape.panels.parse(description["panels"]),
+            actions: ViewDescription.shape.actions.parse(description["actions"]),
             opens: ViewDescription.shape.opens.parse(description["opens"]),
             categories: ViewDescription.shape.categories.parse(description["categories"]),
             audience: ViewDescription.shape.audience.parse(description["audience"]),

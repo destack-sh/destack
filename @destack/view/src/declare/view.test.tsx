@@ -149,6 +149,7 @@ test("describe a view without loading it", () => {
                 },
             ],
             panels: [{ name: "outline", title: t`Outline`, region: "end" }],
+            actions: [],
             opens: [{ packageId: note.package.id, type: "note" }],
             categories: ["home"],
             audience: "person",

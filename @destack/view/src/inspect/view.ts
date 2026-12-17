@@ -10,6 +10,10 @@ export function describeView(view: View): ViewDeclaration {
         title: view.title,
         routes: view.routes.map((route) => route.describe()),
         panels: view.panels.map(({ name, title, region }) => ({ name, title, region })),
+        actions: view
+            .offered()
+            .filter((action) => action.isStandalone())
+            .map((action) => action.reference),
         opens: view.objects.map((object) => ({ packageId: object.package.id, type: object.name })),
         categories: [...view.categories],
         audience: view.audience,

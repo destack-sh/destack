@@ -26,6 +26,7 @@ function view(name: string): DeclarationDescription {
         description: {
             routes: [],
             panels: [],
+            actions: [],
             opens: [],
             categories: [name === "main" ? "main" : "home"],
             audience: "person",
