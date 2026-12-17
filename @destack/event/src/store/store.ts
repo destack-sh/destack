@@ -40,7 +40,6 @@ import {
     EventKind,
     EventTime,
     OUT_OF_ORDER_MILLISECONDS,
-    type SettingRetention,
 } from "../kind/kind.ts";
 import { type PersonalKeyring, PersonalSeal } from "./personal-keyring.ts";
 import { EventCursor, EventFilter, type EventOrder } from "../query/filter.ts";
@@ -84,8 +83,6 @@ export interface EventStoreOptions {
     readonly kinds: readonly EventKind[];
     /** The keyring sealing personal values, needed by kinds with a subject. */
     readonly personal?: PersonalKeyring;
-    /** Read the retention a scope's setting gives, for kinds that retain segments by a setting. */
-    readonly settings?: SettingRetention;
     /** The clock segments flush, compact and expire by, and the telemetry the store traces on. */
     readonly environment: Pick<Environment, "clock" | "telemetry">;
 }
@@ -100,8 +97,6 @@ export class EventStore {
     readonly #archive: EventArchive;
     /** The keyring sealing personal values. */
     readonly #personal: PersonalKeyring | undefined;
-    /** Read the retention a scope's setting gives, absent for none. */
-    readonly #settings: EventStoreOptions["settings"];
     /** The clock that tells a late event from a recent one, as segments flush by it. */
     readonly #clock: Clock;
     /** The spans and durations of the store's verbs, and the dropped writes it captures. */
@@ -131,11 +126,9 @@ export class EventStore {
         });
         this.#archive = new EventArchive({
             blobs: options.blobs,
-            settings: options.settings,
             environment: options.environment,
         });
         this.#personal = options.personal;
-        this.#settings = options.settings;
         this.#clock = options.environment.clock;
         this.register(options.kinds);
     }
@@ -147,14 +140,9 @@ export class EventStore {
 
     /** Store events of some more kinds, replacing an earlier kind of the same key. */
     register(kinds: readonly EventKind[]): void {
-        // require a keyring for subjects and a settings reader for retention settings
+        // require a keyring for subjects
         if (this.#personal === undefined && kinds.some((kind) => kind.subject !== undefined)) {
             throw new TypeError("event kinds with a subject need a personal keyring");
-        } else if (
-            this.#settings === undefined &&
-            kinds.some((kind) => typeof kind.policy.retention !== "number")
-        ) {
-            throw new TypeError("event kinds with a retention setting need a settings reader");
         }
 
         // refuse a kind listed twice

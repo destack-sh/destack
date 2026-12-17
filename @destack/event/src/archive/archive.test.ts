@@ -41,9 +41,6 @@ const MINUTE = 60_000;
 /** A day, in milliseconds. */
 const DAY = 24 * 60 * MINUTE;
 
-/** A retention setting, which the test's reader reads two days for space-1 and a day elsewhere. */
-const KEEP = { name: "keep" };
-
 /** The description of a space's meter readings, stored exactly once. */
 const READING = {
     package: meters,
@@ -933,17 +930,12 @@ test("refuse updates of a table kind", async () => {
 });
 
 test("compact and expire segments", async () => {
-    // retain space-1's readings two days by their setting, every other scope's one
+    // retain readings two days
     const scoped = testKind({
         ...READING,
-        policy: {
-            flush: { maxAge: MINUTE, maxRows: 4 },
-            retention: { setting: KEEP },
-        },
+        policy: { flush: { maxAge: MINUTE, maxRows: 4 }, retention: 2 * DAY },
     });
-    const fixture = await TestEventStore.open([scoped], async (setting, owner, scope) =>
-        setting === KEEP && owner.id === meters.id && scope === "space-1" ? 2 * DAY : DAY,
-    );
+    const fixture = await TestEventStore.open([scoped]);
     onTestFinished(() => fixture[Symbol.asyncDispose]());
     await fixture.simulation.jump(TEST_START);
     const { store, database } = fixture;
@@ -981,7 +973,7 @@ test("read collected segments as deleted", async () => {
     );
     await simulation.run(TEST_START + 61 * MINUTE);
     const environment = simulation.environment("archive");
-    const archive = new EventArchive({ blobs, settings: undefined, environment });
+    const archive = new EventArchive({ blobs, environment });
     const filter: EventFilter = { scopes: ["space-1"] };
     const chosen = await archive.choose(reading, filter, undefined, "ascending");
 

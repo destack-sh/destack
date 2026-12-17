@@ -23,7 +23,7 @@ import type { BlobPlacement } from "@destack/resource";
 import { present, type Digest } from "@destack/schema";
 import type { AsyncBuffer } from "hyparquet";
 import { BloomFilter, type ChosenSegment, chosenSegment, eventSegment } from "./catalog.ts";
-import { type Event, type EventKind, EventTime, type SettingRetention } from "../kind/kind.ts";
+import { type Event, type EventKind, EventTime } from "../kind/kind.ts";
 import { EventCursor, EventFilter, type EventOrder } from "../query/filter.ts";
 import { SegmentFile } from "./segment.ts";
 import { TelemetryScope } from "@destack/telemetry";
@@ -52,8 +52,6 @@ class DeletedSegment extends Error {
 export interface EventArchiveOptions {
     /** The blobs of the segments, over the database of the hot events and the catalog. */
     readonly blobs: BlobStore;
-    /** Read the retention a scope's setting gives a kind with segments by one. */
-    readonly settings: SettingRetention | undefined;
     /** The telemetry the archive traces on. */
     readonly environment: Pick<Environment, "telemetry">;
 }
@@ -62,16 +60,13 @@ export interface EventArchiveOptions {
 export class EventArchive {
     /** The blobs of the segments, which their catalog rows keep alive. */
     readonly #blobs: BlobStore;
-    /** The reader of scopes' retention settings. */
-    readonly #settings: SettingRetention | undefined;
     /** The spans and durations of the archive's verbs. */
     readonly #scope: TelemetryScope;
 
     /** Store segments as the options say. */
     constructor(options: EventArchiveOptions) {
-        // store the blobs and the settings
+        // store the blobs
         this.#blobs = options.blobs;
-        this.#settings = options.settings;
         this.#scope = TelemetryScope.of(import.meta.destack.package, options.environment.telemetry);
     }
 
@@ -409,8 +404,7 @@ export class EventArchive {
         // apply the caller's change alone for events already past their retention
         const first = present(events.at(0), "a segment's first event");
         const last = present(events.at(-1), "a segment's last event");
-        const retention = await kind.retention(scope, this.#settings);
-        const expiresAt = EventTime.milliseconds(last.time) + retention;
+        const expiresAt = EventTime.milliseconds(last.time) + kind.policy.retention;
         const { now, flushedAt } = times;
         if (expiresAt <= now) {
             await this.#database.transaction(change);

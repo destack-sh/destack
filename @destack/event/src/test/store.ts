@@ -21,7 +21,6 @@ import {
     type EventKeyFields,
     type EventKeyType,
     type EventKindDescription,
-    type SettingRetention,
     eventColumns,
 } from "../kind/kind.ts";
 import { eventTables } from "../stack/db.ts";
@@ -143,10 +142,7 @@ export class TestEventStore implements AsyncDisposable {
     }
 
     /** Open events of some kinds over a fresh database, memory blobs and new keyring. */
-    static async open(
-        kinds: readonly EventKind[],
-        settings?: SettingRetention,
-    ): Promise<TestEventStore> {
+    static async open(kinds: readonly EventKind[]): Promise<TestEventStore> {
         // migrate the kinds' tables and the control loop's on the fixture's clock
         const tables = [...eventTables(kinds), ...CONTROL_TABLES];
         const simulation = testSimulation({ seed: 1, start: START });
@@ -162,7 +158,6 @@ export class TestEventStore implements AsyncDisposable {
                     blobs: fixture.blobs,
                     kinds,
                     personal: new DatabasePersonalKeyring(database.database, keyring, environment),
-                    ...(settings === undefined ? {} : { settings }),
                     environment: { clock: fixture.clock, telemetry: environment.telemetry },
                 }),
             database,

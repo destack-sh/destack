@@ -114,22 +114,12 @@ export const FlushPolicy = schema.object({
 /** When a scope's hot events flush into a segment. */
 export type FlushPolicy = schema.Infer<typeof FlushPolicy>;
 
-/** How long a kind's segments stay: milliseconds, or a setting of its package per scope. */
-export type EventRetention = number | { readonly setting: object };
-
-/** Read the milliseconds a scope retains segments under a package's setting. */
-export type SettingRetention = (
-    setting: object,
-    owner: PackageVersion,
-    scope: string,
-) => Promise<number>;
-
 /** When a scope's hot events flush and how long its segments stay. */
 export interface EventPolicy {
     /** When hot events flush. */
     readonly flush: FlushPolicy;
-    /** How long segments are retained. */
-    readonly retention: EventRetention;
+    /** How long segments are retained, in milliseconds. */
+    readonly retention: number;
 }
 
 /** The column type of a query key: text, a whole number, a number, or a JSON map of entries. */
@@ -163,7 +153,7 @@ export const EventTable = {
     },
 };
 
-/** An event kind as the engine stores it: the object type's table, keys, data and settings. */
+/** An event kind as the engine stores it: the object type's table, keys, data and policy. */
 export interface EventKindDescription<Fields extends EventKeyFields, Data extends JsonValue> {
     /** The declaring package. */
     readonly package: PackageVersion;
@@ -177,7 +167,7 @@ export interface EventKindDescription<Fields extends EventKeyFields, Data extend
     readonly data: schema.Schema<Data>;
     /** Whether every event is stored exactly once or at most once. */
     readonly delivery: Delivery;
-    /** When hot events flush and how long segments stay, unless a store sets others per scope. */
+    /** When hot events flush and how long segments stay. */
     readonly policy: EventPolicy;
     /** Whether segments are locked and chained for the retention, as audit trails are. */
     readonly isLocked?: boolean;
@@ -304,25 +294,6 @@ export class EventKind<
         return this.#definition.policy;
     }
 
-    /** Read the milliseconds a scope retains the kind's segments, through a store's settings. */
-    async retention(scope: string, settings: SettingRetention | undefined): Promise<number> {
-        // take the fixed retention, else the scope's setting, refusing a store without settings
-        const { retention } = this.#definition.policy;
-        if (typeof retention === "number") {
-            return retention;
-        } else if (settings === undefined) {
-            throw new TypeError(
-                `event kind '${this.key}' reads its retention from a setting, but its store has no settings reader`,
-            );
-        }
-
-        return schema
-            .number()
-            .int()
-            .positive()
-            .parse(await settings(retention.setting, this.package, scope));
-    }
-
     /** Whether segments are locked, chained and never compacted. */
     get isLocked(): boolean {
         return this.#definition.isLocked === true;
@@ -396,12 +367,10 @@ export class EventKind<
         // check the policy and each key's column type
         FlushPolicy.parse(definition.policy.flush);
         const { retention } = definition.policy;
-        if (typeof retention === "number") {
-            schema.number().int().positive().parse(retention);
-        }
+        schema.number().int().positive().parse(retention);
 
         // require a locked kind to retain for one of the lock classes
-        const days = typeof retention === "number" ? retention / DAY_MILLISECONDS : undefined;
+        const days = retention / DAY_MILLISECONDS;
         const isClass = LOCKED_RETENTION_DAYS.some((each) => each === days);
         if (definition.isLocked === true && !isClass) {
             throw new TypeError(
