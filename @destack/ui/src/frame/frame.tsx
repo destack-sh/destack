@@ -71,8 +71,8 @@ const styles = style.create({
     card: {
         backgroundColor: "transparent",
     },
-    // fill the frame or the shell's content with the screen
-    screens: {
+    // fill the frame or the shell's content with the route
+    routes: {
         display: "flex",
         flexDirection: "column",
         flexGrow: 1,
@@ -98,16 +98,16 @@ const FrameContext = createContext<View | undefined>(undefined);
 
 /** The properties of a frame's root. */
 export interface FrameRootProperties {
-    /** The view whose screens and panels the frame shows. */
+    /** The view whose routes and panels the frame shows. */
     readonly view: View;
-    /** The app's own dialogs, beside the screens and panels. */
+    /** The app's own dialogs, beside the routes and panels. */
     readonly children?: JSX.Element;
 }
 
 /**
- * Render an app's frame: the panel its shell opens, else its screens, with the dialogs of actions.
+ * Render an app's frame: the panel its shell opens, else its routes, with the dialogs of actions.
  *
- * Outside a shell, the page is the shell of its own tab, and frames its panels around its screens.
+ * Outside a shell, the page is the shell of its own tab, and frames its panels around its routes.
  */
 export function FrameRoot(properties: FrameRootProperties): JSX.Element {
     // show what the shell opens, the same on the server and in the browser
@@ -123,7 +123,7 @@ export function FrameRoot(properties: FrameRootProperties): JSX.Element {
     // draw the view's own inspector, else the frame's
     const Inspector = properties.view.inspector;
 
-    // link and open objects: on the view's own screen, else Home's at the shell, none without either
+    // link and open objects: on the view's own route, else Home's at the shell, none without either
     const link = useLink(properties.view);
     const navigation: ObjectNavigation = {
         link: (reference) =>
@@ -168,9 +168,9 @@ export function FrameRoot(properties: FrameRootProperties): JSX.Element {
                                 </div>
                             </Match>
 
-                            {/* The screens of the shell's tab */}
+                            {/* The routes of the shell's tab */}
                             <Match when={host !== null}>
-                                <div {...style.attrs(text.sm, styles.screens)}>
+                                <div {...style.attrs(text.sm, styles.routes)}>
                                     <Outlet view={properties.view} />
                                 </div>
                             </Match>
@@ -196,7 +196,7 @@ export function FrameRoot(properties: FrameRootProperties): JSX.Element {
     );
 }
 
-/** Render a screen's header in a frame: the start region's toggle, then where the person is. */
+/** Render a route's header in a frame: the start region's toggle, then where the person is. */
 export function FrameHeader(properties: HeaderElementProperties): JSX.Element {
     // toggle the start region outside a shell, where the page frames its panels itself
     const view = useFrame();
@@ -231,7 +231,7 @@ function FrameToggle(): JSX.Element {
 }
 
 /**
- * Render the page as the shell of its own tab, with its panels framed around its screens.
+ * Render the page as the shell of its own tab, with its panels framed around its routes.
  *
  * Each panel loads the page's own address in a frame, and follows the page's entry as a tab's.
  */
@@ -335,9 +335,9 @@ function FrameWindow(properties: { readonly view: View }): JSX.Element {
 
     return (
         <Shell layout={layout()} onLayoutChange={(next) => void store(next)}>
-            {/* Screens */}
+            {/* Routes */}
             <ShellContent>
-                <div {...style.attrs(text.sm, styles.screens)}>
+                <div {...style.attrs(text.sm, styles.routes)}>
                     <Outlet view={properties.view} />
                 </div>
             </ShellContent>

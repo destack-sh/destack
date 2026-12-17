@@ -30,7 +30,7 @@ import { ObjectFieldValue } from "../value-field/index.ts";
 /** The lines of an object's description its preview shows at most. */
 const DESCRIPTION_LINES = 4;
 
-/** Link and open objects: on the view's own screen, else in Home through the shell. */
+/** Link and open objects: on the view's own route, else in Home through the shell. */
 export interface ObjectNavigation {
     /** Link an object to its page, none where nothing opens it. */
     readonly link: (reference: ObjectReference) => LinkAttributes | undefined;

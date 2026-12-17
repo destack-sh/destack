@@ -26,7 +26,7 @@ import {
 
 /** The view and type of a listing's row. */
 export interface PanelMenuListingState {
-    /** The view whose screens the row links to. */
+    /** The view whose routes the row links to. */
     readonly view: View;
     /** The type the row lists. */
     readonly type: ObjectType;
@@ -42,27 +42,32 @@ export function usePanelMenuListing(): PanelMenuListingState {
 
 /** Render a type's row, linked to its listing, with a button creating one and what nests below. */
 export function PanelMenuListing(properties: {
-    /** The view whose screens the row links to. */
+    /** The view whose routes the row links to. */
     readonly view: View;
     /** The type the row lists. */
     readonly type: ObjectType;
     /** What nests below the row, such as its objects. */
     readonly children?: JSX.Element;
 }): JSX.Element {
-    // read the listing, active on every screen listing the type
+    // read the listing, active on every route listing the type
     const { view, type } = properties;
-    const screen = present(view.listing(type), `the listing of '${type.name}'`);
+    const route = present(view.listing(type), `the listing of '${type.name}'`);
     const glyph = present(type.declared.icon, `the icon of '${type.name}'`);
     const creation = type.creation();
     const locale = useLocale();
     const link = useLink(view);
     const [location] = useLocation(view);
-    const isActive = () => location().screen === screen;
+    const isActive = () => location().route === route;
+    const title = () => locale().capitalize(locale().render(type.declared.title, { count: 2 }));
 
     return (
         <PanelMenuListingContext value={{ view, type }}>
-            <PanelMenuItem>
-                <PanelMenuButton active={isActive()} {...link({ screen, parameters: {} })}>
+            <PanelMenuSortableItem name={type.name} title={title()}>
+                <PanelMenuButton
+                    active={isActive()}
+                    data-drag-face
+                    {...link({ route, parameters: {} })}
+                >
                     <Icon icon={glyph} />
                     {locale().capitalize(locale().render(type.declared.title, { count: 2 }))}
                 </PanelMenuButton>
@@ -77,20 +82,20 @@ export function PanelMenuListing(properties: {
     );
 }
 
-/** Render the objects of the listing's type below its row, each linked to its own screen. */
+/** Render the objects of the listing's type below its row, each linked to its own route. */
 export function PanelMenuObjects(properties: {
     /** The objects, in the order the app lists them. */
     readonly rows: readonly ObjectRow[];
 }): JSX.Element {
-    // read the screen showing one object, and the parameter taking it
+    // read the route showing one object, and the parameter taking it
     const { view, type } = usePanelMenuListing();
-    const screen = present(view.showing(type), `the screen showing a '${type.name}'`);
-    const name = present(screen.parameter(type), `the parameter taking a '${type.name}'`);
+    const route = present(view.showing(type), `the route showing a '${type.name}'`);
+    const name = present(route.parameter(type), `the parameter taking a '${type.name}'`);
     const appearance = useAppearance(type);
     const link = useLink(view);
     const [location] = useLocation(view);
     const isActive = (row: ObjectRow) =>
-        location().screen === screen && location().objects[name]?.id === row.id;
+        location().route === route && location().objects[name]?.id === row.id;
 
     return (
         <PanelMenuSub>
@@ -100,7 +105,7 @@ export function PanelMenuObjects(properties: {
                         <PanelMenuSubButton
                             active={isActive(row())}
                             {...link({
-                                screen,
+                                route,
                                 parameters: { [name]: type.reference(row().scope, row().id) },
                             })}
                         >

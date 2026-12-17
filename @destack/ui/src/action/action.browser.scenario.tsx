@@ -35,7 +35,7 @@ export const actionDuplicate = defineScenario({
     then: [{ texts: { css: "[data-title]" }, is: ["Deploys", "Incidents", "Incidents"] }],
 });
 
-/** Open a new note under the screen's top, its title first and its template as a chip. */
+/** Open a new note under the route's top, its title first and its template as a chip. */
 export const actionCreateOpen = defineScenario({
     of: wiki,
     interaction: viewInteraction,

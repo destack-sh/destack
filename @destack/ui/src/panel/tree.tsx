@@ -69,10 +69,10 @@ export function PanelMenuTree(properties: {
 }): JSX.Element {
     // read the listing, the object shown, and the type's creation and move
     const { view, type } = usePanelMenuListing();
-    const screen = present(view.showing(type), `the screen showing a '${type.name}'`);
-    const name = present(screen.parameter(type), `the parameter taking a '${type.name}'`);
+    const route = present(view.showing(type), `the route showing a '${type.name}'`);
+    const name = present(route.parameter(type), `the parameter taking a '${type.name}'`);
     const [location] = useLocation(view);
-    const shown = () => (location().screen === screen ? location().objects[name]?.id : undefined);
+    const shown = () => (location().route === route ? location().objects[name]?.id : undefined);
     const locale = useLocale();
     const navigation = useObjectNavigation();
     const actions = useActions();

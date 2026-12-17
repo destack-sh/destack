@@ -39,7 +39,7 @@ const styles = style.create({
 
 /** The properties of an object's trail. */
 export interface ObjectTrailProperties<State extends schema.Object> {
-    /** The view whose screens the trail links to. */
+    /** The view whose routes the trail links to. */
     readonly view: View<State>;
     /** The object the trail leads to. */
     readonly reference: ObjectReference;
@@ -154,7 +154,7 @@ function ObjectTrailApp<State extends schema.Object>(properties: {
                         <BreadcrumbItem>
                             <Show when={properties.view.start()} fallback={<span>{label}</span>}>
                                 {(start) => (
-                                    <BreadcrumbLink {...link({ screen: start(), parameters: {} })}>
+                                    <BreadcrumbLink {...link({ route: start(), parameters: {} })}>
                                         {label}
                                     </BreadcrumbLink>
                                 )}
@@ -168,9 +168,9 @@ function ObjectTrailApp<State extends schema.Object>(properties: {
     );
 }
 
-/** Render a link to the screen listing a type's objects, unless the app's step links there. */
+/** Render a link to the route listing a type's objects, unless the app's step links there. */
 function ObjectTrailListing<State extends schema.Object>(properties: {
-    /** The view whose screens the trail links to. */
+    /** The view whose routes the trail links to. */
     readonly view: View<State>;
     /** The type. */
     readonly type: ObjectType;
@@ -180,18 +180,18 @@ function ObjectTrailListing<State extends schema.Object>(properties: {
     const link = useLink(properties.view);
     const shell = useShell();
     const listing = () => {
-        const screen = properties.view.listing(properties.type);
+        const route = properties.view.listing(properties.type);
         const isApp = shell !== null && shell.app() !== null;
 
-        return isApp && screen === properties.view.start() ? undefined : screen;
+        return isApp && route === properties.view.start() ? undefined : route;
     };
 
     return (
         <Show when={listing()}>
-            {(screen) => (
+            {(route) => (
                 <>
                     <BreadcrumbItem>
-                        <BreadcrumbLink {...link({ screen: screen(), parameters: {} })}>
+                        <BreadcrumbLink {...link({ route: route(), parameters: {} })}>
                             {locale().capitalize(
                                 locale().render(properties.type.declared.title, { count: 2 }),
                             )}
@@ -204,22 +204,22 @@ function ObjectTrailListing<State extends schema.Object>(properties: {
     );
 }
 
-/** Render a link to the screen showing an object, its title alone where the view shows none. */
+/** Render a link to the route showing an object, its title alone where the view shows none. */
 function ObjectTrailLink<State extends schema.Object>(
     properties: ObjectTrailProperties<State>,
 ): JSX.Element {
-    // follow the object to find the screen showing its type, and the parameter taking it
+    // follow the object to find the route showing its type, and the parameter taking it
     const link = useLink(properties.view);
     const found = useObject(() => properties.reference);
     const to = () => {
-        // take the object's screen and the parameter taking it
+        // take the object's route and the parameter taking it
         const object = found();
-        const screen = object === undefined ? undefined : properties.view.showing(object.type);
-        const name = object === undefined ? undefined : screen?.parameter(object.type);
+        const route = object === undefined ? undefined : properties.view.showing(object.type);
+        const name = object === undefined ? undefined : route?.parameter(object.type);
 
-        return screen === undefined || name === undefined
+        return route === undefined || name === undefined
             ? undefined
-            : { screen, parameters: { [name]: properties.reference } };
+            : { route, parameters: { [name]: properties.reference } };
     };
 
     return (

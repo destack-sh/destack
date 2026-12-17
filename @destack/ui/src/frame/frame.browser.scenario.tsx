@@ -1,12 +1,12 @@
 import { t } from "@destack/locale";
 import { defineScenario } from "@destack/scenario";
 import { ViewContent } from "@destack/view";
-import { defineScreen, defineView } from "@destack/view/declare";
+import { defineRoute, defineView } from "@destack/view/declare";
 import { viewInteraction } from "@destack/view/scenario";
 import { PanelContent } from "../panel/index.ts";
 import { FrameHeader, FrameRoot } from "./frame.tsx";
 
-/** The groceries list, as the notes' one screen. */
+/** The groceries list, as the notes' one route. */
 function Groceries() {
     return (
         <>
@@ -26,8 +26,8 @@ function Lists() {
     );
 }
 
-/** The notes' screen. */
-const groceries = defineScreen("/", {
+/** The notes' route. */
+const groceries = defineRoute("/", {
     title: t.context("title")`Groceries`,
     component: async () => ({ default: Groceries }),
 });
@@ -44,15 +44,15 @@ const lists = {
 const notes = defineView({
     name: "notes",
     title: t.context("title")`Notes`,
-    screens: [groceries],
+    routes: [groceries],
     panels: [lists],
     component: async () => ({ default: () => <FrameRoot view={notes} /> }),
 });
 
-/** The notes' root, its screen and panel loaded. */
+/** The notes' root, its route and panel loaded. */
 await notes.preload();
 
-/** An app's frame outside a shell, its start panel beside its screen, the inspector folded. */
+/** An app's frame outside a shell, its start panel beside its route, the inspector folded. */
 export const frameNotes = defineScenario({
     of: notes,
     interaction: viewInteraction,

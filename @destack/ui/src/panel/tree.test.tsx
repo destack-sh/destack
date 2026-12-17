@@ -19,7 +19,7 @@ import {
     useActions,
     ViewMount,
 } from "@destack/view";
-import { defineScreen, defineView, ViewContext } from "@destack/view/declare";
+import { defineRoute, defineView, ViewContext } from "@destack/view/declare";
 import { renderView, testBrowser } from "@destack/view/test";
 import { ObjectNavigationContext } from "../object-chip/index.ts";
 import { PanelMenu } from "./panel.tsx";
@@ -97,12 +97,12 @@ const view = defineView({
     name: "wiki",
     title: t.context("title")`Wiki`,
     objects: [page],
-    screens: [
-        defineScreen("/pages", {
+    routes: [
+        defineRoute("/pages", {
             collection: page,
             component: async () => ({ default: () => null }),
         }),
-        defineScreen("/pages/:page", {
+        defineRoute("/pages/:page", {
             parameters: { page },
             component: async () => ({ default: () => null }),
         }),
