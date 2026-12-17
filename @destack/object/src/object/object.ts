@@ -2067,6 +2067,23 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         return Object.fromEntries([...fixed, ...grouped]);
     }
 
+    /** Read whether an object reaches some values by its state machines' transitions. */
+    allows(row: JsonObject, values: JsonObject): boolean {
+        // keep each state the values leave alone, else find a transition into it
+        return Object.entries(values).every(([name, value]) => {
+            const machine = this.fields[name]?.machine;
+            const from = row[name];
+
+            return (
+                machine === undefined ||
+                value === from ||
+                (typeof from === "string" &&
+                    typeof value === "string" &&
+                    StateMachine.between(machine, from, value) !== undefined)
+            );
+        });
+    }
+
     /** Read the values of a group and its outer groups, as an object of the group stores them. */
     #groupValues(
         view: ObjectView,
