@@ -55,21 +55,14 @@ function opened(): DiscoveryType {
     );
 }
 
-test("find an object by its live identifier", async () => {
-    // address a task by its identifier, its live identifier, and a word that is neither
+test("refuse a title for a type without a text title", async () => {
+    // address a task, which has no title, by a word
     const type = opened();
 
-    expect([
-        await refusal(() => type.requireFindable("task-01996ab0-0000-7000-8000-000000000001")),
-        await refusal(() => type.requireFindable("TASK-1")),
-        await refusal(() => type.requireFindable("list")),
-    ]).toEqual([
-        "done",
-        "done",
-        [
-            "BAD_REQUEST",
-            "USAGE_INVALID",
-            "identifier 'list' is invalid: missing key, so give an identifier, or list them with 'tasks'",
-        ],
+    // ask for a number or an identifier
+    expect(await refusal(() => type.requireTitle("list"))).toEqual([
+        "BAD_REQUEST",
+        "USAGE_INVALID",
+        "identifier 'list' is invalid: pass a number or an identifier, as 'tasks' lists them",
     ]);
 });

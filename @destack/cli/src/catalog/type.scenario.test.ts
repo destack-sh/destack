@@ -82,6 +82,7 @@ test("call cards from the command line", async () => {
         "--json",
     ]);
     const related = await line(terminal, ["card", id, "relationships", "--json"]);
+    const relatedText = await line(terminal, ["card", id, "relationships"]);
     const got = await line(terminal, ["work:card", id, "--json"]);
     const plural = await line(terminal, ["cards", id, "--json"]);
 
@@ -182,6 +183,7 @@ test("call cards from the command line", async () => {
         created,
         updated,
         related,
+        relatedText,
         got,
         plural,
         conflict,
@@ -216,6 +218,12 @@ test("call cards from the command line", async () => {
         created: { ...stored, title: "Plans", revision: 1 },
         updated: { code: 0, output: `${JSON.stringify(stored)}\n`, error: "" },
         related: { code: 0, output: `${JSON.stringify({ items: [], cursor: null })}\n`, error: "" },
+        // print the page as JSON
+        relatedText: {
+            code: 0,
+            output: `${JSON.stringify({ items: [], cursor: null })}\n`,
+            error: "",
+        },
         got: { code: 0, output: `${JSON.stringify(stored)}\n`, error: "" },
         plural: { code: 0, output: `${JSON.stringify(stored)}\n`, error: "" },
         conflict: {
@@ -234,7 +242,7 @@ test("call cards from the command line", async () => {
             ],
             [
                 2,
-                "error  identifier 'list' is invalid: missing key, so give an identifier, or list them with 'cards'",
+                "error  title 'list' is invalid: pass an identifier or a title, as 'cards' lists them",
             ],
         ],
         retitled: await printedOf(action),
@@ -310,6 +318,38 @@ Usage: destack card create
       --cover <path>      The cover, from a file, null for none
       --input <json>      The method's input as a JSON object, - for stdin, @path for a file
 `,
+    });
+});
+
+test("find a card by its title", async () => {
+    // create a card titled once and two titled alike
+    const terminal = await open(boardHome);
+    const plans = await create(terminal, "Plans");
+    const ideas = [await create(terminal, "Ideas"), await create(terminal, "Ideas")];
+
+    // find a title in any case, then refuse an ambiguous and a missing one
+    const shown = await line(terminal, ["card", "plans", "--json"]);
+    const outcome = async (words: string[]) => {
+        const { code, error } = await line(terminal, words);
+
+        return [code, error.trim()];
+    };
+
+    // expect the card and both refusals
+    expect({
+        shown: [shown.code, Printed.parse(JSON.parse(shown.output)).id],
+        ambiguous: await outcome(["card", "ideas"]),
+        missing: await outcome(["card", "drafts"]),
+    }).toEqual({
+        shown: [0, plans],
+        ambiguous: [
+            2,
+            `error  title 'ideas' is invalid: '${ideas[0]}', '${ideas[1]}' have it, so pass an identifier`,
+        ],
+        missing: [
+            2,
+            "error  title 'drafts' is invalid: pass an identifier or a title, as 'cards' lists them",
+        ],
     });
 });
 
@@ -542,14 +582,14 @@ test("create a repository", async () => {
             .array(Repository)
             .parse(JSON.parse(listed.output))
             .map(({ name, hosting }) => [name, hosting]),
-        // refuse a name for an account, which accounts have no key for, before any call
+        // refuse a title no account has
         refused: [refused.code, refused.error.trim()],
     }).toEqual({
         created: [0, "", "site"],
         listed: [["site", "platform"]],
         refused: [
             2,
-            "error  identifier 'owner' is invalid: missing key, so give an identifier, or list them with 'accounts'",
+            "error  title 'owner' is invalid: pass an identifier or a title, as 'accounts' lists them",
         ],
     });
 });
