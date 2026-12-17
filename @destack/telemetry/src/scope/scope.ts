@@ -33,12 +33,6 @@ const CAPTURED = Symbol.for("destack.telemetry.captured");
 
 /** Trace, metric, and log instruments attributed to one package. */
 export interface TelemetryScope {
-    /** Create spans attributed to the package. */
-    readonly tracer: Tracer;
-    /** Create metric instruments attributed to the package. */
-    readonly meter: PackageMeter;
-    /** Emit logs attributed to the package. */
-    readonly logger: Logger;
     /** Emit structured log records named by literal event names. */
     readonly log: Log;
     /** Run work in a child span, or read the active span. */
@@ -46,11 +40,9 @@ export interface TelemetryScope {
     /** Run work, recording its seconds on the named duration, with the failure it ends in. */
     readonly measure: SpanRunner["measure"];
     /** Declare metric instruments whose attributes take bounded values. */
-    readonly metric: MetricFactory;
+    readonly metric: TelemetryMeter;
     /** Record a failure the package handled as an exception in the active trace. */
     readonly captureException: (error: unknown, context?: CaptureContext) => void;
-    /** Record a message as an exception-level event in the active trace. */
-    readonly captureMessage: (message: string, context?: CaptureContext) => void;
     /** Record an action a person took under a literal name, with its properties. */
     readonly track: (name: string, attributes?: Attributes) => void;
     /** Record a view a person opened at a route. */
@@ -85,12 +77,15 @@ export interface CaptureContext {
     readonly isEscaped?: boolean;
 }
 
-/** The values each metric attribute takes: bounded lists, so a metric's series stay bounded. */
-export type AttributeDomain = Readonly<Record<string, readonly (string | boolean)[]>>;
+/** The values one metric attribute takes: a finite list, or a schema-bounded symbol. */
+export type AttributeValues = readonly (string | boolean)[] | "bounded";
+
+/** The values each metric attribute takes: bounded domains, so a metric's series stay bounded. */
+export type AttributeDomain = Readonly<Record<string, AttributeValues>>;
 
 /** The attributes a domain allows on one measurement. */
 export type DomainAttributes<Domain extends AttributeDomain> = {
-    readonly [Key in keyof Domain]?: Domain[Key][number];
+    readonly [Key in keyof Domain]?: Domain[Key] extends "bounded" ? string : Domain[Key][number];
 };
 
 /** A declared metric: its unit, description and bounded attributes. */
@@ -104,7 +99,7 @@ export interface MetricDefinition<Domain extends AttributeDomain> {
 }
 
 /** Declares a package's metric instruments with bounded attributes, checked by the compiler. */
-export class MetricFactory {
+export class TelemetryMeter {
     /** The package's meter. */
     readonly #meter: PackageMeter;
 
@@ -225,13 +220,10 @@ function instrument(
     const span = SpanRunner.of(tracer, meter, telemetry);
 
     return {
-        tracer,
-        meter,
-        logger,
         log: new Log(source, logger, telemetry),
         span,
         measure: span.measure,
-        metric: new MetricFactory(meter),
+        metric: new TelemetryMeter(meter),
         captureException: (error, capture) => {
             // skip a failure captured where it happened
             if (isCaptured(error)) {
@@ -248,13 +240,6 @@ function instrument(
             const level = capture?.level ?? (isTransient ? "warn" : "error");
             emitException(logger, attributes, telemetry, { ...capture, level });
         },
-        captureMessage: (message, capture) =>
-            emitException(
-                logger,
-                { "exception.message": message, "exception.escaped": false },
-                telemetry,
-                capture,
-            ),
         track: (name, attributes = {}) =>
             logger.emit({
                 eventName: ACTION_EVENT,

@@ -9,7 +9,7 @@ import {
 import type { LogRecordProcessor, ReadWriteLogRecord } from "@opentelemetry/sdk-logs";
 import type { ReadableSpan, Span, SpanProcessor } from "@opentelemetry/sdk-trace";
 import { hrTimeToMilliseconds } from "@opentelemetry/core";
-import { MetricFactory } from "../scope/scope.ts";
+import { TelemetryMeter } from "../scope/scope.ts";
 
 /** How long a local root runs before its trace counts as slow and is kept: a second. */
 const SLOW_MILLISECONDS = 1000;
@@ -21,7 +21,7 @@ const PENDING_TRACES = 1000;
 const PENDING_SIGNALS = 1000;
 
 /** Declare the tail sampler's counters on a meter. */
-function counters(metric: MetricFactory) {
+function counters(metric: TelemetryMeter) {
     return {
         evicted: metric.counter("destack.telemetry.tail.evicted", {
             unit: "{trace}",
@@ -32,7 +32,7 @@ function counters(metric: MetricFactory) {
             unit: "{signal}",
             description:
                 "Spans and log records of undecided traces dropped beyond each trace's bound.",
-            attributes: { signal: ["span", "log"] },
+            attributes: { "destack.telemetry.signal": ["span", "log"] },
         }),
     };
 }
@@ -89,7 +89,7 @@ export class TailSampler {
 
         // count on the telemetry package's own meter
         const { name, version } = import.meta.destack.package;
-        this.#counters = counters(new MetricFactory(meters.getMeter(name, version)));
+        this.#counters = counters(new TelemetryMeter(meters.getMeter(name, version)));
     }
 
     /** Start buffering an unsampled local root's trace, and pass sampled spans on. */
@@ -177,7 +177,7 @@ export class TailSampler {
         if (buffered.length < PENDING_SIGNALS) {
             buffered.push(signal);
         } else {
-            this.#counters.dropped.add(1, { signal: kind });
+            this.#counters.dropped.add(1, { "destack.telemetry.signal": kind });
         }
     }
 

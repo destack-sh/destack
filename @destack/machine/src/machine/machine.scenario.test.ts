@@ -75,10 +75,14 @@ test("serve spaces while the relay is closed", async () => {
     // restart it, serve the space, and warn of the tunnel
     const restarted = await computer.restart();
     await restarted.ready(space);
-    await restarted.refused();
-    const warned = restarted.captured().map((record) => record.attributes["exception.message"]);
-    expect([...new Set(warned)]).toEqual([
-        "tunnel did not open: dialing https://relay-eu.machine.test/tunnel failed: TypeError: fetch failed: nothing serves https://relay-eu.machine.test",
+    const warnings = () =>
+        world.telemetry
+            .records()
+            .filter((record) => record.event === "destack.tunnel.failed")
+            .map((record) => record.attributes["destack.tunnel.reason"]);
+    await world.simulation.until(() => warnings().length > 0);
+    expect([...new Set(warnings())]).toEqual([
+        "dialing https://relay-eu.machine.test/tunnel failed: TypeError: fetch failed: nothing serves https://relay-eu.machine.test",
     ]);
 });
 

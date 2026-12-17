@@ -16,8 +16,9 @@ export function traceCalls(
 ) => Promise<Result> {
     // declare the statements per call, by method, as the procedure tree bounds the methods
     const scope = TelemetryScope.of(import.meta.destack.package, environment.telemetry);
-    const statements = scope.meter.createHistogram("destack.call.statements", {
+    const statements = scope.metric.histogram("destack.call.statements", {
         unit: "{statement}",
+        attributes: { "rpc.method": "bounded" },
     });
 
     return <Result>(

@@ -177,12 +177,12 @@ function forwardingRelay(simulation: Simulation) {
 }
 
 /** Describe a warning the tunnel package recorded. */
-function warning(message: string) {
+function warning(event: string, attributes: Record<string, string>) {
     return {
         scope: "@destack/tunnel",
-        event: "exception",
+        event,
         severity: "WARN",
-        attributes: { "exception.escaped": false, "exception.message": message },
+        attributes,
     };
 }
 
@@ -243,9 +243,9 @@ test("redial without tokens", async () => {
     await simulation.until(() => telemetry.records().length === 2);
     await client.close();
     const failed = [
-        warning(
-            `tunnel did not open: dialing ${relay.url} failed: TypeError: the issuer is unreachable`,
-        ),
+        warning("destack.tunnel.failed", {
+            "destack.tunnel.reason": `dialing ${relay.url} failed: TypeError: the issuer is unreachable`,
+        }),
     ];
     expect([telemetry.records(), statuses, audiences]).toEqual([
         [...failed, ...failed],
@@ -285,12 +285,13 @@ test("redial without a URL", async () => {
     await simulation.until(() => telemetry.records().length === 2);
     await client.close();
     expect(telemetry.records()).toEqual([
-        warning(
-            "tunnel did not open: reading the relay's URL failed: TypeError: the universe is unreachable",
-        ),
-        warning(
-            `tunnel did not open: dialing ${relay.url} failed: TypeError: the issuer is unreachable`,
-        ),
+        warning("destack.tunnel.failed", {
+            "destack.tunnel.reason":
+                "reading the relay's URL failed: TypeError: the universe is unreachable",
+        }),
+        warning("destack.tunnel.failed", {
+            "destack.tunnel.reason": `dialing ${relay.url} failed: TypeError: the issuer is unreachable`,
+        }),
     ]);
 });
 
@@ -334,9 +335,9 @@ test("drop silent relays", async () => {
             },
         ],
         [
-            warning(
-                `tunnel did not open: ${relay.url} closed with 1000 'the relay did not answer a probe'`,
-            ),
+            warning("destack.tunnel.failed", {
+                "destack.tunnel.reason": `${relay.url} closed with 1000 'the relay did not answer a probe'`,
+            }),
         ],
         [],
     ]);
@@ -380,7 +381,10 @@ test("warn of refused tunnels", async () => {
     // warn of each refusal as stated, never of the close, and never open
     await simulation.until(() => telemetry.records().length === 2);
     await client.close();
-    const refused = warning(`relay refused the tunnel to ${url}: '${failure}'`);
+    const refused = warning("destack.tunnel.refused", {
+        "destack.tunnel.url": url,
+        "destack.tunnel.detail": failure,
+    });
     expect([telemetry.records(), statuses]).toEqual([[refused, refused], []]);
 });
 

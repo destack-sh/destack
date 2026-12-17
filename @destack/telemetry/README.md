@@ -69,12 +69,6 @@ The scope prefixes the names of the package's signals, such as `example.` for `@
 
 ```ts excerpt src/scope/scope.ts
 export interface TelemetryScope {
-    /** Create spans attributed to the package. */
-    readonly tracer: Tracer;
-    /** Create metric instruments attributed to the package. */
-    readonly meter: PackageMeter;
-    /** Emit logs attributed to the package. */
-    readonly logger: Logger;
     /** Emit structured log records named by literal event names. */
     readonly log: Log;
     /** Run work in a child span, or read the active span. */
@@ -82,11 +76,9 @@ export interface TelemetryScope {
     /** Run work, recording its seconds on the named duration, with the failure it ends in. */
     readonly measure: SpanRunner["measure"];
     /** Declare metric instruments whose attributes take bounded values. */
-    readonly metric: MetricFactory;
+    readonly metric: TelemetryMeter;
     /** Record a failure the package handled as an exception in the active trace. */
     readonly captureException: (error: unknown, context?: CaptureContext) => void;
-    /** Record a message as an exception-level event in the active trace. */
-    readonly captureMessage: (message: string, context?: CaptureContext) => void;
     /** Record an action a person took under a literal name, with its properties. */
     readonly track: (name: string, attributes?: Attributes) => void;
     /** Record a view a person opened at a route. */

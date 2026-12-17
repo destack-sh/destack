@@ -312,10 +312,10 @@ export class TunnelClient {
     #receive(dial: Dial, event: MessageEvent): void {
         // warn of the refusal a refused socket states as a call error's body
         if (dial.socket.protocol === REFUSAL_PROTOCOL) {
-            this.#instruments.captureMessage(
-                `relay refused the tunnel to ${dial.url}: '${String(event.data)}'`,
-                { level: "warn" },
-            );
+            this.#instruments.log.warn("destack.tunnel.refused", {
+                "destack.tunnel.url": dial.url,
+                "destack.tunnel.detail": String(event.data),
+            });
         }
         // read a binary frame
         else if (event.data instanceof ArrayBuffer) {
@@ -367,7 +367,9 @@ export class TunnelClient {
     /** Warn that the tunnel did not open, unless the client closed. */
     #warn(reason: string): void {
         if (!this.#tasks.signal.aborted) {
-            this.#instruments.captureMessage(`tunnel did not open: ${reason}`, { level: "warn" });
+            this.#instruments.log.warn("destack.tunnel.failed", {
+                "destack.tunnel.reason": reason,
+            });
         }
     }
 

@@ -10,14 +10,15 @@ import {
     type SQLWrapper,
 } from "../sql/index.ts";
 import type { Clock, Environment } from "@destack/environment";
-import {
-    DURATION_BUCKETS,
-    STATEMENT_EXECUTION_METRIC,
-    STATEMENT_PREPARE_METRIC,
-} from "@destack/environment";
+import { STATEMENT_EXECUTION_METRIC, STATEMENT_PREPARE_METRIC } from "@destack/environment";
 import { PreparedQueryCache } from "../query/prepared.ts";
 import { Digest, schema, Version } from "@destack/schema";
-import { type Attributes, TelemetryScope } from "@destack/telemetry";
+import {
+    type Counter,
+    type DomainAttributes,
+    type Histogram,
+    TelemetryScope,
+} from "@destack/telemetry";
 import { classifyError, DatabaseError, type NameTable } from "../error/error.ts";
 import { DatabaseDriver } from "./driver.ts";
 import { TransactionSpans } from "./spans.ts";
@@ -1034,6 +1035,18 @@ export interface DatabaseConnectionOptions {
 /** Whether a database or a write logs: through change triggers, through none, or unknown. */
 export type Logging = "logged" | "unlogged" | "unknown";
 
+/** The bounded attributes recorded on database statement metrics. */
+const STATEMENT_ATTRIBUTES = {
+    "db.system.name": ["sqlite", "postgresql"],
+    "db.namespace": "bounded",
+    "db.operation.name": "bounded",
+    "db.collection.name": "bounded",
+    "error.type": "bounded",
+} as const;
+
+/** The attributes cached for each database statement metric shape. */
+type StatementAttributes = DomainAttributes<typeof STATEMENT_ATTRIBUTES>;
+
 /** The operations, shutdown and commit watch of one physical connection. */
 export class DatabaseConnectionState {
     /** Where the connection's database runs. */
@@ -1045,15 +1058,15 @@ export class DatabaseConnectionState {
     /** The spans and durations of the database's package on the environment's telemetry. */
     readonly scope: TelemetryScope;
     /** The commits that lost a race on their reads and ran again, counted by database. */
-    readonly retries: ReturnType<TelemetryScope["meter"]["createCounter"]>;
+    readonly retries: Counter<{ readonly "db.namespace"?: string }>;
     /** The rows statements returned or changed, counted by operation and table. */
-    readonly rows: ReturnType<TelemetryScope["meter"]["createCounter"]>;
+    readonly rows: Counter<StatementAttributes>;
     /** The host seconds statements and transactions ran, by operation and table. */
-    readonly durations: ReturnType<TelemetryScope["meter"]["createHistogram"]>;
+    readonly durations: Histogram<StatementAttributes>;
     /** The host seconds statements executed in the engine, by operation and table. */
-    readonly executions: ReturnType<TelemetryScope["meter"]["createHistogram"]>;
+    readonly executions: Histogram<StatementAttributes>;
     /** The host seconds of each statement prepare, by operation and table. */
-    readonly prepares: ReturnType<TelemetryScope["meter"]["createHistogram"]>;
+    readonly prepares: Histogram<StatementAttributes>;
     /** The spans this process's latest logging transactions ran in. */
     readonly transactionSpans: TransactionSpans;
     /** The SQL names of the tables the declaration replicates, empty over bare tables. */
@@ -1099,7 +1112,7 @@ export class DatabaseConnectionState {
     /** The cached automatic projections of tables read on this connection. */
     readonly #projections = new WeakMap<Table, Projection>();
     /** The cached statement telemetry attributes by operation and table. */
-    readonly #statementAttributes = new Map<string, Attributes>();
+    readonly #statementAttributes = new Map<string, StatementAttributes>();
     /** The cipher of sensitive columns, absent until the database is keyed. */
     cipher: ColumnCipher | undefined = undefined;
     /** Whether the database has a log, unknown until a write first looks. */
@@ -1133,17 +1146,25 @@ export class DatabaseConnectionState {
         this.name = options.name;
         this.scope = TelemetryScope.of(import.meta.destack.package, options.environment.telemetry);
         this.transactionSpans = new TransactionSpans(this.scope);
-        this.rows = this.scope.meter.createCounter("destack.db.rows", { unit: "{row}" });
-        this.durations = this.scope.meter.createHistogram("db.client.operation.duration", {
-            unit: "s",
-            advice: { explicitBucketBoundaries: DURATION_BUCKETS },
+        this.rows = this.scope.metric.counter("destack.db.rows", {
+            unit: "{row}",
+            attributes: STATEMENT_ATTRIBUTES,
         });
-        this.executions = this.scope.meter.createHistogram(STATEMENT_EXECUTION_METRIC, {
+        this.durations = this.scope.metric.histogram("db.client.operation.duration", {
             unit: "s",
+            attributes: STATEMENT_ATTRIBUTES,
         });
-        this.prepares = this.scope.meter.createHistogram(STATEMENT_PREPARE_METRIC, { unit: "s" });
-        this.retries = this.scope.meter.createCounter("destack.transaction.retries", {
+        this.executions = this.scope.metric.histogram(STATEMENT_EXECUTION_METRIC, {
+            unit: "s",
+            attributes: STATEMENT_ATTRIBUTES,
+        });
+        this.prepares = this.scope.metric.histogram(STATEMENT_PREPARE_METRIC, {
+            unit: "s",
+            attributes: STATEMENT_ATTRIBUTES,
+        });
+        this.retries = this.scope.metric.counter("destack.transaction.retries", {
             unit: "{retry}",
+            attributes: { "db.namespace": "bounded" },
         });
         this.preparedQueries = new PreparedQueryCache(this.scope);
         this.renderings = new Cache({
@@ -1325,7 +1346,10 @@ export class DatabaseConnectionState {
     }
 
     /** Read the cached telemetry attributes of a statement's operation and table. */
-    statementAttributes(operation: string | undefined, table: string | undefined): Attributes {
+    statementAttributes(
+        operation: string | undefined,
+        table: string | undefined,
+    ): StatementAttributes {
         // reuse the operation and table's static attribute record
         const key = `${operation ?? ""}\u0000${table ?? ""}`;
         let attributes = this.#statementAttributes.get(key);

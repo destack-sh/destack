@@ -225,7 +225,6 @@ test("capture handled failures", async () => {
             }),
         });
         scope.captureException(new Error("could not save the note", { cause: refused }));
-        scope.captureMessage("quota nearly reached", { level: "warn", fingerprint: ["quota"] });
         await telemetry.flush();
     } finally {
         await telemetry.shutdown();
@@ -275,15 +274,6 @@ test("capture handled failures", async () => {
                 "exception.type": "Error",
                 "exception.message": "could not save the note",
                 "exception.escaped": false,
-            },
-        ],
-        [
-            "exception",
-            "WARN",
-            {
-                "exception.message": "quota nearly reached",
-                "exception.escaped": false,
-                "exception.fingerprint": { values: [{ stringValue: "quota" }] },
             },
         ],
     ]);

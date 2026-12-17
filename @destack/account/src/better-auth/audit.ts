@@ -5,13 +5,7 @@ import type { Outcome } from "@destack/sync";
 import { AuditRecorder, type Journal } from "@destack/object/server";
 import { Scope } from "@destack/sync";
 import { present, schema, zip } from "@destack/schema";
-import {
-    SpanStatusCode,
-    SeverityNumber,
-    TelemetryScope,
-    isSpanContextValid,
-    type Span,
-} from "@destack/telemetry";
+import { SpanStatusCode, TelemetryScope, isSpanContextValid, type Span } from "@destack/telemetry";
 import type { BetterAuthPlugin } from "better-auth";
 import { createAuthMiddleware } from "better-auth/api";
 import { queueAfterTransactionHook } from "@better-auth/core/context";
@@ -32,14 +26,6 @@ const READS = new Set([
     ...METADATA_PATHS,
     "/ok",
 ]);
-
-/** Authentication log severity in the shared telemetry model. */
-const SEVERITIES = {
-    debug: SeverityNumber.DEBUG,
-    info: SeverityNumber.INFO,
-    warn: SeverityNumber.WARN,
-    error: SeverityNumber.ERROR,
-};
 
 /** One authentication protocol request with its HTTP method. */
 export const authenticationRequest = defineAuditAction({
@@ -81,16 +67,16 @@ export class BetterAuthAudit {
     }
 
     /** Record that Better Auth logged a diagnostic at a level, leaving out its message. */
-    log(level: keyof typeof SEVERITIES): void {
-        const { context, clock } = this.journal.environment.telemetry;
-        this.#scope.logger.emit({
-            eventName: "destack.authentication.logged",
-            severityNumber: SEVERITIES[level],
-            severityText: level.toUpperCase(),
-            context: context.active(),
-            timestamp: clock.now(),
-            observedTimestamp: clock.now(),
-        });
+    log(level: "debug" | "info" | "warn" | "error"): void {
+        // route errors as warnings on the structured log, as Better Auth supplies no thrown error
+        const attributes = { "destack.authentication.level": level };
+        if (level === "debug") {
+            this.#scope.log.debug("destack.authentication.logged", attributes);
+        } else if (level === "info") {
+            this.#scope.log.info("destack.authentication.logged", attributes);
+        } else {
+            this.#scope.log.warn("destack.authentication.logged", attributes);
+        }
     }
 
     /** Record issued sessions after authentication plugins have completed their challenges. */
