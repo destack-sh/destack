@@ -26,7 +26,8 @@ const dayOffsets = new Map<string, Map<number, number | undefined>>();
 const timeZoneSchema = schema
     .string()
     .max(TIME_ZONE_LENGTH)
-    .regex(/^[A-Za-z][A-Za-z0-9_+-]*(?:\/[A-Za-z0-9_+-]+)*$/u);
+    .regex(/^[A-Za-z][A-Za-z0-9_+-]*(?:\/[A-Za-z0-9_+-]+)*$/u)
+    .meta({ id: "schema.timeZone", title: "Time zone" });
 /** An IANA time zone name. */
 export type TimeZone = schema.Infer<typeof timeZoneSchema>;
 
