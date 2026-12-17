@@ -840,8 +840,19 @@ export class TestComputer implements AsyncDisposable {
         installationId: Identifier<"installation">,
         name: string,
     ): Promise<void> {
-        // follow the installation over its watch stream until served
-        const stack = await this.installations(login, spaceId);
+        // follow the installation's row live
+        const { device } = this;
+        const host = await device.host({ space: spaceId }).catch((error: unknown) => {
+            throw this.#failure(`space ${spaceId} did not locate`, error);
+        });
+        const connection = (await device.session(login)).connection(
+            installationPackage,
+            spaceId,
+            async () => host,
+        );
+        using closing = new DisposableStack();
+        closing.defer(() => connection.close("the install finished"));
+        const stack = ObjectCollection.connection(installationPackage, connection);
         const follow = new InstallationFollow(installationId, spaceId, stack);
 
         // follow it until served, describing the world past the deadline

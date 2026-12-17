@@ -4,7 +4,7 @@ import installationPackage from "@destack/installation/package";
 import { ObjectCollection } from "@destack/object/client";
 import { BuildManifest } from "@destack/package/manifest";
 import { type Identifier, present } from "@destack/schema";
-import { expect, refusal, test } from "@destack/test";
+import { expect, onTestFinished, refusal, test } from "@destack/test";
 import type { Login } from "@destack/account/native";
 import { TestComputer, TestDistribution } from "@destack/machine/computer/test";
 import { HOME, TestWorld } from "../test/world.ts";
@@ -19,15 +19,13 @@ async function openFollow(
     login: Login["row"],
     spaceId: Identifier<"space">,
 ) {
-    // connect to the space's stack package as the person
+    // connect to the space's installations as the person
     const { device } = computer;
     const session = await device.session(login.id);
     const host = await device.host({ space: spaceId });
-    const stacks = ObjectCollection.http(
-        installationPackage,
-        session.endpoint(installationPackage.id, host),
-        device.environment,
-    );
+    const connection = session.connection(installationPackage, spaceId, async () => host);
+    onTestFinished(() => connection.close("the test finished"));
+    const stacks = ObjectCollection.connection(installationPackage, connection);
 
     // follow an installation through it
     const follow = (id: Identifier<"installation">) => new InstallationFollow(id, spaceId, stacks);
@@ -66,7 +64,10 @@ test("follow an installation until served, refusing a waiting plan", async () =>
     );
 
     // approve the plan, then follow it until served
-    const planned = await stacks.installation.plan({ scope: spaceId, id: created.id });
+    const planned = present(
+        await stacks.installation.plan({ scope: spaceId, id: created.id }),
+        "the waiting plan",
+    );
     await stacks.installation.approve({ scope: spaceId, id: created.id, plan: planned.digest });
     const served = await world.simulation.wait(
         follow(created.id).served(computer.clock.timeout(INSTALL_MILLISECONDS)),

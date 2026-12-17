@@ -2613,7 +2613,8 @@ export class TestSpace implements AsyncDisposable, TestScope {
         const stacks = this.as(this.owner.subject).client(installationPackage);
         const waiting = await stacks.installation.get({ scope: this.id, id });
         if (installation.progress(waiting) === "approval") {
-            const { digest } = await stacks.installation.plan({ scope: this.id, id });
+            const planned = await stacks.installation.plan({ scope: this.id, id });
+            const { digest } = present(planned, `the plan of installation ${id}`);
             await stacks.installation.approve({ scope: this.id, id, plan: digest });
             await this.settle();
         }
