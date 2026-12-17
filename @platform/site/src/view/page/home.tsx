@@ -2,7 +2,6 @@ import { PlainDate, TimeZone } from "@destack/schema";
 import { createSignal, onSettled, untrack, useEnvironment } from "@destack/view";
 import { Metadata } from "@destack/view/document";
 
-import { Engine } from "../home/engine/engine";
 import { Stack } from "../home/stack/stack";
 import { Story, StoryContext } from "../home/stack/story";
 import { Interval } from "../layout/sheet";
@@ -27,8 +26,6 @@ export function Home(properties: { readonly today: PlainDate; readonly zone: str
         <StoryContext value={story}>
             <Metadata alternates={{ canonical: "/" }} />
             <Stack />
-            <Interval />
-            <Engine />
             <Interval />
         </StoryContext>
     );

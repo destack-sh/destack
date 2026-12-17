@@ -7,12 +7,11 @@ import { color } from "@destack/theme/tokens.stylex";
 import { useEnvironment } from "@destack/view";
 import { viewInteraction } from "@destack/view/scenario";
 import { AgentChat } from "./command/chat";
-import { XRay } from "./engine/xray";
 import { scene } from "./stack/scene";
 import { apps, SpaceBrowser } from "./stack/space";
 import { Story, StoryContext } from "./stack/story";
 
-/** Draw every app, the x-ray and the chat side by side in one theme and scheme. */
+/** Draw every app and the chat side by side in one theme and scheme. */
 function Gallery(properties: { theme: string; scheme: ColorScheme }) {
     // tell the story from the scenario's clock
     const { clock, timeZone } = useEnvironment();
@@ -37,10 +36,7 @@ function Gallery(properties: { theme: string; scheme: ColorScheme }) {
                     </div>
                 ))}
                 <div {...style.attrs(styles.cell)}>
-                    <XRay lit={undefined} onLight={() => undefined} />
-                </div>
-                <div {...style.attrs(styles.cell)}>
-                    <AgentChat title="Cancel what I moved off" moment={scene.at(undefined)} />
+                    <AgentChat title="Cancel my legacy SaaS" moment={scene.at(undefined)} />
                 </div>
             </div>
         </StoryContext>
