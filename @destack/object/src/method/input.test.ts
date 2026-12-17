@@ -11,7 +11,8 @@ import { RequestId } from "@destack/sync";
 import { testCallKey } from "@destack/object/test";
 import { startTelemetry } from "@destack/telemetry/bun";
 import { OtlpExporter, OtlpMetricExporter } from "@destack/telemetry/otlp";
-import { expect, onTestFinished, refusal, test } from "@destack/test";
+import { expect, expectTypeOf, onTestFinished, refusal, test } from "@destack/test";
+import { InputSchema, type InputOf } from "./input.ts";
 import { openSpace, space, spacePrincipal } from "../test/space.ts";
 import { userContext, users } from "../../tests/fixture/user.ts";
 import objectPackage from "../package.ts";
@@ -212,4 +213,18 @@ test("hide sensitive input everywhere", async () => {
         ],
         isTokenTraced: true,
     });
+});
+
+test("type an optional field's input without null, as its schema refuses null", () => {
+    const fields = {
+        note: field
+            .string()
+            .optional()
+            .labeled(t`note`),
+    };
+    const input = InputSchema.of(fields);
+
+    // refuse null at runtime, and in the type
+    expect(input.safeParse({ note: null }).success).toBe(false);
+    expectTypeOf<schema.Infer<InputOf<typeof fields>>>().toEqualTypeOf<{ note?: string }>();
 });

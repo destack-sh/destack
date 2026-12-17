@@ -1,5 +1,5 @@
 import { type JsonValue, schema } from "@destack/schema";
-import type { Field } from "../field/field.ts";
+import type { Field, MemberValue } from "../field/field.ts";
 
 /** An input's object of fields, each parsing to a JSON value. */
 export type InputObject = schema.Object<{ readonly [Name in string]: schema.Schema<JsonValue> }>;
@@ -19,8 +19,8 @@ export type InputOf<Input> = Input extends InputSchema
 type FieldSchema<Member> =
     Member extends Field<infer Configuration>
         ? Configuration["required"] extends true
-            ? schema.Schema<Exclude<Configuration["input"], undefined>>
-            : schema.ExactOptional<schema.Schema<Exclude<Configuration["input"], undefined>>>
+            ? schema.Schema<Exclude<MemberValue<Member, "insert">, undefined>>
+            : schema.ExactOptional<schema.Schema<NonNullable<MemberValue<Member, "insert">>>>
         : never;
 
 /** What every method input answers. */

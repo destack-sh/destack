@@ -552,7 +552,7 @@ type VariantParts<Kinds> = {
 >;
 
 /** A member's value: a struct's, variant's or reference's whole value, else its column's. */
-type MemberValue<Member, Mode extends "select" | "insert"> =
+export type MemberValue<Member, Mode extends "select" | "insert"> =
     Member extends Field<infer Configuration>
         ? Configuration["record"] extends JsonObject
             ? Mode extends "select"
