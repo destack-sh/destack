@@ -1333,7 +1333,9 @@ export class Replica {
 
                     // report a loss once it lasts, as its source has not come back
                     if (!wasLasting && losses.isLasting) {
-                        const lasting = end.kind === "lost" ? end.failure : Failure.of(message);
+                        const lasting = Failure.error(
+                            end.kind === "lost" ? end.failure : Failure.of(message),
+                        );
                         this.#scope(database).captureException(lasting, {
                             level: "error",
                             tags: { replica: this.name },
