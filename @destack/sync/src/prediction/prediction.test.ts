@@ -110,7 +110,7 @@ async function pushed(
     );
     await client.transaction(async (transaction) => {
         await prediction.reject(transaction, IDS[1], FORBIDDEN);
-        await prediction.rebase(transaction, async () => {});
+        await prediction.rebase(transaction, async () => {}, { reason: "rejected" });
     });
 }
 
@@ -433,7 +433,7 @@ test("compose into queued mutations", async () => {
 
     // predict the composed calls again the same way
     await client.transaction(async (transaction) => {
-        await prediction.rebase(transaction, async () => {});
+        await prediction.rebase(transaction, async () => {}, { reason: "checkout" });
     });
     expect(await titles()).toEqual([["a", "two"]]);
 

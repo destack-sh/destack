@@ -784,7 +784,10 @@ export class Outbox {
                     }
                     // rebase the remaining predictions
                     if (unfollowed.length > 0 || failures.length > 0) {
-                        const rebaseOptions = unfollowed.length === 0 ? {} : { drop: unfollowed };
+                        const rebaseOptions =
+                            unfollowed.length === 0
+                                ? { reason: "rejected" as const }
+                                : { reason: "unfollowed" as const, drop: unfollowed };
                         await this.prediction.rebase(transaction, async () => {}, rebaseOptions);
                     }
 
@@ -852,7 +855,7 @@ export class Outbox {
 
             // drop what they left, and rebase remaining predictions
             await this.#options.rejected?.(transaction, ids);
-            await this.prediction.rebase(transaction, async () => {});
+            await this.prediction.rebase(transaction, async () => {}, { reason: "rejected" });
         });
 
         // publish the rejections no waiter here takes to the parties that queued them
