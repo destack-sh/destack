@@ -231,7 +231,12 @@ async function attach(
     signal.addEventListener("abort", () => void opened.close(), { once: true });
 
     // run its actions in its own registry, attached before it renders
-    const actions = page.actions.adopt(host.element, { keys: view.keys, environment }, signal);
+    const { consent } = opened.mount;
+    const actions = page.actions.adopt(
+        host.element,
+        { keys: view.keys, environment, consent },
+        signal,
+    );
     const attaching = opened.follow(actions, signal);
 
     // render the view in the context's language, its catalogs fetched beside its code
@@ -389,7 +394,8 @@ export async function mount(
                 new IconSpriteDocument(document),
                 localization(),
             );
-            const actions = new ActionRegistry({ keys: view.keys, environment });
+            const { consent } = opened.mount;
+            const actions = new ActionRegistry({ keys: view.keys, environment, consent });
             const attaching = opened.follow(actions, stopping.signal);
 
             // localize the page again each time its person changes their language or time zone

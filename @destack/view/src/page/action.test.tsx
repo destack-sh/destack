@@ -1,5 +1,6 @@
 import { Localization, t, argument, plural } from "@destack/locale";
 import { expect, expectTypeOf, onTestFinished, test, vi } from "@destack/test";
+import type { Failure } from "@destack/error";
 import {
     createEffect,
     createMemo,
@@ -724,6 +725,45 @@ test("report failed actions", async () => {
             { kind: "failed", key: `action-${bold.package.id}/bold`, reason: undefined },
         ],
         reported: [broken, refused],
+    });
+});
+
+test("ask the person to lift a refusal they can lift", async () => {
+    // refuse a run twice under a missing grant, as the page leaves once and stays once
+    const told: Omit<ActionResult, "message">[] = [];
+    const asked: string[] = [];
+    const leaves = [true, false];
+    const consent = (refusal: Failure) => {
+        asked.push(refusal.reason);
+
+        return leaves.shift() ?? false;
+    };
+    const actions = new ActionRegistry({ consent });
+    const permission = { packageId: bold.package.id, type: "note", name: "write" };
+    const grant = "grant-00000000-0000-7000-8000-000000000001";
+    const denied = ObjectError.of("GRANT_DENIED", "'write' on note is forbidden: outside grant", {
+        data: { permission, scope: "space-1", objectId: null, grant },
+    });
+    actions.handle(bold, {
+        run: () => {
+            throw denied;
+        },
+    });
+    actions.report(({ message: _message, ...result }) => void told.push(result));
+    actions.start(bold, null);
+    actions.start(bold, null);
+    await Promise.resolve();
+
+    // tell the failure only where the page stays
+    expect({ asked, told }).toEqual({
+        asked: ["GRANT_DENIED", "GRANT_DENIED"],
+        told: [
+            {
+                kind: "failed",
+                key: `action-${bold.package.id}/bold`,
+                reason: "'write' on note is forbidden: outside grant",
+            },
+        ],
     });
 });
 

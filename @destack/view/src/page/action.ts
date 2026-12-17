@@ -257,6 +257,8 @@ export interface ActionRegistryOptions {
     readonly keys?: Readonly<Record<DeclarationKey, readonly Keybinding[]>>;
     /** The page's environment, whose display paints each run's result, absent off a page. */
     readonly environment?: BrowserEnvironment;
+    /** Ask the page's person to lift a refusal, answering whether the page left for it. */
+    readonly consent?: (refusal: Failure) => boolean;
 }
 
 /** When a run asks the person for inputs: for missing ones, again after an answer, or never. */
@@ -310,6 +312,8 @@ export class ActionRegistry {
     readonly #keys: Readonly<Record<DeclarationKey, readonly Keybinding[]>>;
     /** The page's environment, which spans each run, absent off a page. */
     readonly #environment: BrowserEnvironment | undefined;
+    /** Ask the page's person to lift a refusal, absent off a page. */
+    readonly #consent: ((refusal: Failure) => boolean) | undefined;
     /** The strokes a person types of shortcuts pressed after one another. */
     readonly sequence = new ShortcutSequence();
     /** Another page's keybindings, which this page runs there after its own. */
@@ -334,6 +338,7 @@ export class ActionRegistry {
         this.#shortcuts = options.shortcuts ?? (() => ({}));
         this.#keys = options.keys ?? {};
         this.#environment = options.environment;
+        this.#consent = options.consent;
         this.#attachment = new AbortController();
         const [revision, setRevision] = createSignal(0, { ownedWrite: true });
         this.#revision = revision;
@@ -1608,7 +1613,7 @@ export class ActionRegistry {
     /** Create the registry of a view mounted in an element until aborted. */
     adopt(
         element: HTMLElement,
-        options: Pick<ActionRegistryOptions, "keys" | "environment">,
+        options: Pick<ActionRegistryOptions, "keys" | "environment" | "consent">,
         signal: AbortSignal,
     ): ActionRegistry {
         // give the view's registry the person's keys
@@ -2058,6 +2063,11 @@ export class ActionRegistry {
             );
         }
 
+        // ask the person to lift a refusal they can lift
+        if (this.#request(error)) {
+            return;
+        }
+
         // report it through the latest part
         const report = this.#reports.at(-1);
         report?.({ ...change, kind: "failed", reason });
@@ -2070,8 +2080,12 @@ export class ActionRegistry {
 
     /** Tell the person of a predicted change its home refused, listed by its replica. */
     refuse(change: ActionChange, error: unknown): void {
-        // tell a refusal through the latest part
-        if (Failure.isRefusal(error)) {
+        // ask the person to lift a refusal they can lift
+        if (this.#request(error)) {
+            return;
+        }
+        // tell any other refusal through the latest part
+        else if (Failure.isRefusal(error)) {
             const reason = error instanceof FamilyError ? error.message : undefined;
             this.#reports.at(-1)?.({ ...change, kind: "failed", reason });
         }
@@ -2079,6 +2093,11 @@ export class ActionRegistry {
         else {
             this.fail(change, error);
         }
+    }
+
+    /** Request what lifts a refusal, answering whether the page left for it. */
+    #request(error: unknown): boolean {
+        return this.#consent?.(Failure.of(error)) ?? false;
     }
 
     /** Read an action as the change it makes over some values, by title for one titled object. */
