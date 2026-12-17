@@ -444,6 +444,88 @@ test("offer and find the choices and keys a handler accepts", async () => {
     });
 });
 
+test("describe actions as menu entries at an element", () => {
+    // run, turn on, pick a direction, and enter a day, each handled in the calendar
+    const step = defineAction({
+        name: "step",
+        title: t`Move`,
+        icon: "circle",
+        input: { direction: field.enum({ up: { title: t`Up` }, down: { title: t`Down` } }) },
+        keybinding: "mod+m",
+    });
+    const due = defineAction({
+        name: "due",
+        title: t`Set due date`,
+        icon: "circle",
+        input: { day: field.date() },
+    });
+    const pin = defineAction({ name: "pin", title: t`Pin`, icon: "circle" });
+    const remove = defineAction({
+        name: "remove",
+        title: t`Remove`,
+        icon: "circle",
+        isDestructive: true,
+    });
+    const { calendar, day, note } = layOut();
+    const actions = new ActionRegistry();
+    for (const action of [step, due, remove]) {
+        actions.handle(action, { run: () => undefined }, calendar);
+    }
+    actions.handle(pin, { run: () => undefined, isOn: () => true }, calendar);
+
+    // describe each in the day, and none outside the calendar
+    const localization = Localization.of("en", [], { timeZone: "UTC" });
+    const entries = [step, due, pin, remove].map((action) =>
+        actions.entry(action, day, localization),
+    );
+    const outside = actions.entry(pin, note, localization);
+
+    // expect a pick, an enter, a check and a destructive run, each with its input described
+    const [direction] = actions.asked(step, day);
+    const [date] = actions.asked(due, day);
+    expect({ entries, outside }).toEqual({
+        entries: [
+            {
+                action: step.reference,
+                title: "Move",
+                icon: "circle",
+                shortcut: actions.shortcut(step) ?? null,
+                isDestructive: false,
+                state: {
+                    kind: "pick",
+                    input: present(direction, "the direction").describe(),
+                    isRepeated: false,
+                },
+            },
+            {
+                action: due.reference,
+                title: "Set due date",
+                icon: "circle",
+                shortcut: null,
+                isDestructive: false,
+                state: { kind: "enter", input: present(date, "the day").describe() },
+            },
+            {
+                action: pin.reference,
+                title: "Pin",
+                icon: "circle",
+                shortcut: null,
+                isDestructive: false,
+                state: { kind: "check", isOn: true },
+            },
+            {
+                action: remove.reference,
+                title: "Remove",
+                icon: "circle",
+                shortcut: null,
+                isDestructive: true,
+                state: { kind: "run" },
+            },
+        ],
+        outside: undefined,
+    });
+});
+
 test("run keys on the hovered item", async () => {
     // handle an action and a destructive one in the calendar
     const { calendar, day } = layOut();
