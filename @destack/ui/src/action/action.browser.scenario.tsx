@@ -1,7 +1,7 @@
 import { Place, template } from "@destack/object";
 import { defineScenario } from "@destack/scenario";
 import { For, type JSX, placeAt, Show, useClient, useQuery } from "@destack/view";
-import { viewInteraction } from "@destack/view/scenario";
+import { layoutInteraction } from "@destack/view/scenario";
 import { note, WIKI_CALLS, wiki } from "../../tests/fixture/wiki.ts";
 import { Cluster } from "../cluster/index.ts";
 import { Stack } from "../stack/index.ts";
@@ -12,7 +12,7 @@ import { ActionDialog } from "./action-dialog.tsx";
 /** Two notes, each to duplicate or save as a template, and a new note. */
 export const actionNotes = defineScenario({
     of: wiki,
-    interaction: viewInteraction,
+    interaction: layoutInteraction,
     name: "noteActions",
     parameters: {},
     render: () => (
@@ -27,7 +27,7 @@ export const actionNotes = defineScenario({
 /** Duplicate a note beside it. */
 export const actionDuplicate = defineScenario({
     of: wiki,
-    interaction: viewInteraction,
+    interaction: layoutInteraction,
     name: "duplicate",
     from: actionNotes,
     parameters: {},
@@ -38,7 +38,7 @@ export const actionDuplicate = defineScenario({
 /** Open a new note under the screen's top, its title first and its template as a chip. */
 export const actionCreateOpen = defineScenario({
     of: wiki,
-    interaction: viewInteraction,
+    interaction: layoutInteraction,
     name: "createOpen",
     from: actionNotes,
     parameters: {},
@@ -61,7 +61,7 @@ export const actionCreateOpen = defineScenario({
 /** Save a note as a template, then make it the default. */
 export const actionCreateFromDefaultTemplate = defineScenario({
     of: wiki,
-    interaction: viewInteraction,
+    interaction: layoutInteraction,
     name: "createFromDefaultTemplate",
     from: actionNotes,
     parameters: {},
@@ -87,7 +87,7 @@ export const actionCreateFromDefaultTemplate = defineScenario({
 /** Create a note from the default template, which the form starts at. */
 export const actionCreateFromTemplate = defineScenario({
     of: wiki,
-    interaction: viewInteraction,
+    interaction: layoutInteraction,
     name: "createFromTemplate",
     from: actionCreateFromDefaultTemplate,
     parameters: {},

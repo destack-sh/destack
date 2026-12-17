@@ -1,12 +1,12 @@
 import { defineScenario } from "@destack/scenario";
-import { viewInteraction } from "@destack/view/scenario";
+import { layoutInteraction } from "@destack/view/scenario";
 import { Icon } from "../icon/index.ts";
 import { Command, CommandInput, CommandItem, CommandList } from "./command.tsx";
 
 /** The search and the options of a command, their icons and words on one edge each. */
 export const commandAligned = defineScenario({
     of: Command,
-    interaction: viewInteraction,
+    interaction: layoutInteraction,
     name: "aligned",
     layout: "padded",
     render: (properties) => (

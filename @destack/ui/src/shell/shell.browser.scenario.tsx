@@ -1,12 +1,12 @@
 import { defineScenario } from "@destack/scenario";
-import { viewInteraction } from "@destack/view/scenario";
+import { layoutInteraction } from "@destack/view/scenario";
 import { SpaceFrame } from "./shell.scenario.tsx";
 import { Shell } from "./shell.tsx";
 
 /** A space's frame on a phone, its side panels laid over the shown app. */
 export const shellNarrow = defineScenario({
     of: Shell,
-    interaction: viewInteraction,
+    interaction: layoutInteraction,
     name: "narrow",
     layout: "fullscreen",
     globals: { width: 390 },
@@ -37,7 +37,7 @@ export const shellNarrow = defineScenario({
 /** A space's frame, the rail's places as tiles 48px apart. */
 export const shellRows = defineScenario({
     of: Shell,
-    interaction: viewInteraction,
+    interaction: layoutInteraction,
     name: "rows",
     layout: "fullscreen",
     render: () => <SpaceFrame />,
@@ -52,7 +52,7 @@ export const shellRows = defineScenario({
 /** A space's frame, the start header's icon on the line of its rows' icons. */
 export const shellHeaderRows = defineScenario({
     of: Shell,
-    interaction: viewInteraction,
+    interaction: layoutInteraction,
     name: "headerRows",
     layout: "fullscreen",
     render: () => <SpaceFrame />,

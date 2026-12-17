@@ -1,12 +1,12 @@
 import { defineScenario } from "@destack/scenario";
-import { viewInteraction } from "@destack/view/scenario";
+import { layoutInteraction } from "@destack/view/scenario";
 import { PanelMenuButton } from "./panel.tsx";
 import { panelNotebooks } from "./panel.scenario.tsx";
 
 /** A nested entry's icon under its parent's title. */
 export const panelMenuButtonNested = defineScenario({
     of: PanelMenuButton,
-    interaction: viewInteraction,
+    interaction: layoutInteraction,
     name: "nested",
     from: panelNotebooks,
     parameters: {},

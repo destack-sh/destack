@@ -1,12 +1,12 @@
 import { defineScenario } from "@destack/scenario";
 import { StatusBar } from "./status-bar.tsx";
-import { viewInteraction } from "@destack/view/scenario";
+import { layoutInteraction } from "@destack/view/scenario";
 import { MORE, statusBarNarrow, statusBarSpace } from "./status-bar.scenario.tsx";
 
 /** Send the lowest priorities to the menu in a narrow window, and list them there. */
 export const statusBarOverflow = defineScenario({
     of: StatusBar,
-    interaction: viewInteraction,
+    interaction: layoutInteraction,
     name: "overflow",
     from: statusBarNarrow,
     parameters: {},
@@ -26,7 +26,7 @@ export const statusBarOverflow = defineScenario({
 /** End the last group where the bar's content ends. */
 export const statusBarEnds = defineScenario({
     of: StatusBar,
-    interaction: viewInteraction,
+    interaction: layoutInteraction,
     name: "ends",
     from: statusBarSpace,
     parameters: {},

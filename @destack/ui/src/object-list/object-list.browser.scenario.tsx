@@ -1,5 +1,5 @@
 import { defineScenario } from "@destack/scenario";
-import { viewInteraction } from "@destack/view/scenario";
+import { layoutInteraction } from "@destack/view/scenario";
 import { ObjectList, ObjectListItemMeta } from "./object-list.tsx";
 import { objectListMany, objectListNotes } from "./object-list.scenario.tsx";
 
@@ -13,7 +13,7 @@ const POST_FOLD = "[data-slot=object-list-item-fold] svg";
 /** Line up the controls of group headings and rows in one column. */
 export const objectListAlignControls = defineScenario({
     of: ObjectList,
-    interaction: viewInteraction,
+    interaction: layoutInteraction,
     name: "alignControls",
     from: objectListNotes,
     parameters: {},
@@ -35,7 +35,7 @@ export const objectListAlignControls = defineScenario({
 /** Open, move, rename, fold and scroll through ten thousand notes. */
 export const objectListWorkMany = defineScenario({
     of: ObjectList,
-    interaction: viewInteraction,
+    interaction: layoutInteraction,
     name: "workMany",
     from: objectListMany,
     parameters: {},
@@ -64,7 +64,7 @@ export const objectListWorkMany = defineScenario({
 /** The fold of the post's quotes, centered on the post's icon. */
 export const objectListFoldCentered = defineScenario({
     of: ObjectList,
-    interaction: viewInteraction,
+    interaction: layoutInteraction,
     name: "foldCentered",
     from: objectListNotes,
     parameters: {},
@@ -82,7 +82,7 @@ export const objectListFoldCentered = defineScenario({
 /** Values of a column of keys, each with room for the widest, the words after them on one edge. */
 export const objectListItemMetaWidest = defineScenario({
     of: ObjectListItemMeta,
-    interaction: viewInteraction,
+    interaction: layoutInteraction,
     name: "widest",
     layout: "padded",
     render: () => (
