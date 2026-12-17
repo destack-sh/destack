@@ -284,6 +284,7 @@ export function ObjectDisplayGrouping(): JSX.Element {
             <Select
                 size="sm"
                 xstyle={styles.choice}
+                disabled={display.view.children === "tree"}
                 value={display.view.groupBy?.[0] ?? ""}
                 onValueChange={(by) => {
                     // group by the field first, keeping a sub-grouping by another
@@ -538,7 +539,13 @@ export function ObjectDisplayChildren(): JSX.Element {
                     <SelectContent>
                         <For each={ObjectChildren.options}>
                             {(children) => (
-                                <SelectItem value={children}>
+                                <SelectItem
+                                    value={children}
+                                    disabled={
+                                        children === "tree" &&
+                                        (display.view.groupBy ?? []).length > 0
+                                    }
+                                >
                                     {locale().render(CHILDREN_TITLES[children])}
                                 </SelectItem>
                             )}
