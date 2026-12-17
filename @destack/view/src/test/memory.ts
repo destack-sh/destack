@@ -495,8 +495,7 @@ export class ScenarioServer {
         const asset = build.assets.find(pathname);
         const redirected = build.site?.redirect(pathname);
         const path = pathname.slice(1);
-        const catalog = Catalog.at(path);
-        const isOwnCatalog = catalog !== undefined && catalog.dependency === undefined;
+        const isCatalog = Catalog.at(path) !== undefined;
 
         // answer the document
         if (pathname === OriginPath.scenario) {
@@ -541,8 +540,8 @@ export class ScenarioServer {
 
             return new Response(null, { status, headers: { location } });
         }
-        // answer the build's own catalog at its path
-        else if (isOwnCatalog && (await build.reader.has(path))) {
+        // answer a catalog the build carries at its path, as the page's context lists them all
+        else if (isCatalog && (await build.reader.has(path))) {
             return await serve(build.reader, path);
         }
         // answer a page of the static site, its modules at the server's addresses, or where it moved
