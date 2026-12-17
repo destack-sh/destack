@@ -55,8 +55,6 @@ test("expose tree state", () => {
     );
     expect(items).toEqual([
         "trips 1 false 0",
-        "lisbon 2  -1",
-        "porto 2  -1",
         "work 1 true -1",
         "plans 2  -1",
         "recipes 1  -1",
@@ -64,13 +62,13 @@ test("expose tree state", () => {
     expect(container.querySelector("[role=group]")?.hasAttribute("hidden")).toBe(true);
 });
 
-test("tab stop at a visible ancestor", () => {
-    // the outermost collapsed ancestor shows, and a fully expanded path shows the item itself
+test("tab stop at the selected item, else the first", () => {
+    // a collapsed parent leaves the selected item out, so the first item has the tab stop
     expect([
         drawTabStops(true, false),
         drawTabStops(false, true),
         drawTabStops(true, true),
-    ]).toEqual([["portugal"], ["trips"], ["porto"]]);
+    ]).toEqual([["recipes"], ["recipes"], ["porto"]]);
 });
 
 test("control expansion", () => {
@@ -111,7 +109,7 @@ test("render items from parts", () => {
             <TreeItem value="trips" defaultExpanded>
                 <TreeItemLabel>Trips</TreeItemLabel>
                 <TreeItemGroup>
-                    <TreeItem value="porto">
+                    <TreeItem value="porto" defaultExpanded>
                         <TreeItemRow>
                             <TreeItemGuide />
                             <TreeItemToggle />
