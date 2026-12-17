@@ -345,22 +345,28 @@ async function write(
         return earlier;
     }
 
-    // remove the earlier grant, merging its permissions into the new one when asked
-    if (earlier !== undefined) {
+    // merge into the live earlier grant, keeping its id
+    if (isMerging) {
+        const permissions = GrantPermission.merge(
+            GrantPermission.live(earlier.permissions, context.now),
+            input.permissions,
+        );
+        const grant = { ...earlier, permissions, expiresAt, sessionId };
         await authorization.transaction.write({
             table: accessGrant,
             before: earlier,
-            after: null,
+            after: grant,
         });
-    }
-    const permissions = isMerging
-        ? GrantPermission.merge(
-              GrantPermission.live(earlier.permissions, context.now),
-              input.permissions,
-          )
-        : [...input.permissions];
 
-    // write the grant
+        return grant;
+    }
+
+    // remove any earlier grant
+    if (earlier !== undefined) {
+        await authorization.transaction.write({ table: accessGrant, before: earlier, after: null });
+    }
+
+    // write the new grant
     const grant = Table.complete(accessGrant, {
         id,
         createdAt: context.now,
@@ -368,16 +374,12 @@ async function write(
         delegator: Subject.object(delegator),
         delegate: Subject.object(delegate),
         delegateSpaceId: Grant.spaceId(delegate),
-        permissions,
+        permissions: [...input.permissions],
         expiresAt,
         sessionId,
         delegation,
     });
-    await authorization.transaction.write({
-        table: accessGrant,
-        before: null,
-        after: grant,
-    });
+    await authorization.transaction.write({ table: accessGrant, before: null, after: grant });
 
     return grant;
 }
