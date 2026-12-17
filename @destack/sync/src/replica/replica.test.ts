@@ -266,9 +266,7 @@ test("replicate each other's tables", async () => {
         (await other.select().from(note)).map((row) => row.id),
         (await home.select().from(project)).map((row) => row.id),
     ];
-    await simulation.waitUntil(
-        async () => canonicalize(await rows()) === canonicalize([["a"], ["p"]]),
-    );
+    await simulation.until(async () => canonicalize(await rows()) === canonicalize([["a"], ["p"]]));
     expect(await rows()).toEqual([["a"], ["p"]]);
 
     // write once more on each side, receiving each write as one page and every other page bare
@@ -285,7 +283,7 @@ test("replicate each other's tables", async () => {
         ["a", "b"],
         ["p", "q"],
     ];
-    await simulation.waitUntil(async () => canonicalize(await rows()) === canonicalize(written));
+    await simulation.until(async () => canonicalize(await rows()) === canonicalize(written));
     expect(await rows()).toEqual(written);
     controller.abort();
     await simulation.wait(following);
@@ -1390,7 +1388,7 @@ test("back off lapsed credentials", async () => {
         controller.signal,
         { network: simulation.network.of("replica"), synced: () => {} },
     );
-    await simulation.waitUntil(() => controller.signal.aborted);
+    await simulation.until(() => controller.signal.aborted);
     await simulation.wait(following);
 
     // request again a second later, at the policy's first interval
@@ -1425,7 +1423,7 @@ test("wait out refused followers", async () => {
         controller.signal,
         { network: simulation.network.of("replica"), synced: () => {} },
     );
-    await simulation.waitUntil(() => controller.signal.aborted);
+    await simulation.until(() => controller.signal.aborted);
     await simulation.wait(following);
 
     // request again after one second, then after two, logging the first refusal and the restore
@@ -1480,7 +1478,7 @@ test("retry a lost or unavailable source", async () => {
         controller.signal,
         { network: simulation.network.of("replica"), synced: () => {} },
     );
-    await simulation.waitUntil(() => controller.signal.aborted);
+    await simulation.until(() => controller.signal.aborted);
     await simulation.wait(following);
 
     // log the first loss and the restore
@@ -1542,7 +1540,7 @@ test("fail after five lapses", async () => {
             isSettled = true;
         });
     const refused = refusal(following);
-    await simulation.waitUntil(() => isSettled);
+    await simulation.until(() => isSettled);
 
     // try five times, doubling the wait from a second, then refuse the follow
     expect([requests, await refused]).toEqual([
@@ -2207,7 +2205,7 @@ test("end silent streams", async () => {
     const isLive = () => new ReplicaSet(local).isLive("notes", "inbox", LAG);
 
     // receive the snapshot, stay live through a beat inside the lag, then go silent past the lag
-    await simulation.waitUntil(() => isLive());
+    await simulation.until(() => isLive());
     const live = isLive();
     await simulation.jump(clock.now() + 20_000);
     beat.resolve();
@@ -2348,7 +2346,7 @@ async function waitsLeftAfter(end: "stop" | "failure") {
             () => "stopped",
             (error: unknown) => String(error),
         );
-    await simulation.waitUntil(() => new ReplicaSet(local).marked("notes", "inbox") !== undefined);
+    await simulation.until(() => new ReplicaSet(local).marked("notes", "inbox") !== undefined);
     if (end === "stop") {
         controller.abort();
     }
@@ -2397,7 +2395,7 @@ test("keep live across follows", async () => {
             controller.signal,
             { network: simulation.network.of("replica"), synced: () => {}, lag: 30_000 },
         );
-        await simulation.waitUntil(() => {
+        await simulation.until(() => {
             const marked = new ReplicaSet(local).marked("notes", "inbox");
 
             return (
