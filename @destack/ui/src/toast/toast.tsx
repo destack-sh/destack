@@ -401,13 +401,12 @@ export const Toaster = defineComponent({
             { readonly key: string; readonly run: ActionRun } | undefined
         >(undefined, { ownedWrite: true });
         const reporting = actions.report((result) => {
-            // tell a failure with the reason its error declares
+            // tell a failure with the text its reason declares
             if (result.kind === "failed") {
-                const { reason } = result;
                 const description =
-                    reason === undefined
+                    result.description === null
                         ? null
-                        : `${reason.charAt(0).toUpperCase()}${reason.slice(1)}`;
+                        : locale().render(result.description, result.arguments);
                 const title = locale().render(result.message("failure"));
                 show({ id: result.key, type: "error", title, description, button: null });
             }

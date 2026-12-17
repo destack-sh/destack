@@ -1,6 +1,7 @@
 import { argument, plural, t } from "@destack/locale";
 import { defineAction, field, ObjectError, ActionInput } from "@destack/object";
 import { defineScenario } from "@destack/scenario";
+import { viewInteraction } from "@destack/view/scenario";
 import { schema, type JsonObject } from "@destack/schema";
 import { createSignal, For, type JSX, onCleanup, useActions } from "@destack/view";
 import * as style from "@destack/style";
@@ -175,7 +176,10 @@ function TaskActions(): JSX.Element {
     onCleanup(
         actions.handle(publish, {
             run: () => {
-                throw ObjectError.of("CALL_BLOCKED", "cannot publish the task: its launch is over");
+                throw ObjectError.of(
+                    "OBJECT_BLOCKED",
+                    "cannot publish the task: its launch is over",
+                );
             },
         }),
     );
@@ -223,6 +227,20 @@ export const actionButtonTask = defineScenario({
             <TaskActions />
         </Toaster>
     ),
+});
+
+/** A refused publish. */
+export const actionButtonRefused = defineScenario({
+    of: ActionButton,
+    interaction: viewInteraction,
+    name: "refused",
+    from: actionButtonTask,
+    parameters: {},
+    when: [{ click: { role: "button", name: "Publish" } }],
+    then: [
+        { texts: { css: "[data-slot=toast-title]" }, is: ["“Publish” did not work"] },
+        { texts: { css: "[data-slot=toast-description]" }, is: ["This can't change now."] },
+    ],
 });
 
 /** The styles of the property panel. */
