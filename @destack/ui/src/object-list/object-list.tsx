@@ -95,24 +95,13 @@ const styles = style.create({
         flexShrink: 0,
         marginInlineStart: `calc(${String(depth)} * ${LEVEL})`,
     }),
-    // hide the icon of an object with others under it while its row is pointed at
-    itemGlyph: {
-        gridArea: "1 / 1",
-        display: "inline-flex",
-        opacity: {
-            default: 1,
-            [style.when.ancestor(":hover", cellMarker)]: 0,
-            [style.when.ancestor(":focus-within", cellMarker)]: 0,
-        },
-    },
-    // show the fold centered in the icon's place while its row is pointed at
+    // keep an icon's place before the icon, empty on objects without others under them
     itemFold: {
-        gridArea: "1 / 1",
-        opacity: {
-            default: 0,
-            [style.when.ancestor(":hover", cellMarker)]: 1,
-            [style.when.ancestor(":focus-within", cellMarker)]: 1,
-        },
+        display: "inline-flex",
+        alignItems: "center",
+        justifyContent: "center",
+        flexShrink: 0,
+        inlineSize: icon.base,
     },
     itemTitle: {
         flexGrow: 1,
@@ -661,6 +650,8 @@ export interface ObjectListItemProperties<
     readonly depth: number;
     /** Whether other objects nest under it. */
     readonly isParent: boolean;
+    /** Whether any object of the list nests under another. */
+    readonly isNested: boolean;
     /** Whether the objects under it are hidden. */
     readonly isFolded: boolean;
     /** Hide the objects under it, or show them. */
@@ -719,6 +710,9 @@ export function ObjectListRows<Row extends ObjectRow>(
                     get isParent() {
                         return state().isParent(cell.item.id);
                     },
+                    get isNested() {
+                        return state().isNested;
+                    },
                     get isFolded() {
                         return state().isCollapsed(cell.item.id);
                     },
@@ -776,25 +770,31 @@ export function ObjectListItem(properties: ObjectListItemCellProperties): JSX.El
     );
 }
 
-/** Render an object's icon in its row, indented, with a fold in its place over nested objects. */
+/** Render an object's icon in its row, indented under the object it is under. */
 export function ObjectListItemIcon(
     properties: ElementProperties & JSX.HTMLAttributes<HTMLSpanElement>,
 ): JSX.Element {
     const item = present(useContext(ItemContext), "a list's row around the icon");
-    const children = (
-        <Show when={item.isParent} fallback={properties.children}>
-            {/* Icon, hidden under the fold while pointed at */}
-            <span {...style.attrs(styles.itemGlyph)}>{properties.children}</span>
 
-            {/* Fold of the objects under it */}
+    return renderElement("span", "object-list-item-icon", properties, () =>
+        styles.itemIcon(item.depth),
+    );
+}
+
+/** Render the fold of the objects under an object in its row, its place kept where none are. */
+export function ObjectListItemFold(
+    properties: ElementProperties & JSX.HTMLAttributes<HTMLSpanElement>,
+): JSX.Element {
+    const item = present(useContext(ItemContext), "a list's row around the fold");
+    const children = (
+        <Show when={item.isParent}>
             <Button
                 isIconOnly
                 size="sm"
                 variant="ghost"
+                tabindex={-1}
                 aria-label={item.label}
                 aria-expanded={item.isFolded ? "false" : "true"}
-                data-slot="object-list-item-fold"
-                xstyle={styles.itemFold}
                 onClick={(event) => {
                     // fold without opening the row
                     event.stopPropagation();
@@ -806,11 +806,15 @@ export function ObjectListItemIcon(
         </Show>
     );
 
-    return renderElement(
-        "span",
-        "object-list-item-icon",
-        merge(omit(properties, "children"), { children }),
-        () => styles.itemIcon(item.depth),
+    return (
+        <Show when={item.isNested}>
+            {renderElement(
+                "span",
+                "object-list-item-fold",
+                merge(omit(properties, "children"), { children }),
+                styles.itemFold,
+            )}
+        </Show>
     );
 }
 

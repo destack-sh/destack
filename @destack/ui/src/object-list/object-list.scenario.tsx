@@ -23,6 +23,7 @@ import {
     ObjectListGroupHeader,
     ObjectListItem,
     ObjectListItemCheck,
+    ObjectListItemFold,
     ObjectListItemIcon,
     ObjectListItemTitle,
     ObjectListRows,
@@ -280,6 +281,7 @@ function Notes(properties: { readonly notes: readonly Note[] }): JSX.Element {
                         {(cell) => (
                             <ObjectListItem {...omit(cell, "item", "depth", "onPick")}>
                                 <ObjectListItemCheck />
+                                <ObjectListItemFold />
                                 <ObjectListItemIcon>
                                     <Icon icon="file" />
                                 </ObjectListItemIcon>
