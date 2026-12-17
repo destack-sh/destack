@@ -5,8 +5,9 @@ import { argument, type Localization, SOURCE_LOCALIZATION, t } from "@destack/lo
 import {
     Chunk,
     type MethodCallOf,
-    type ObjectType,
     ObjectAppearance,
+    ObjectError,
+    type ObjectType,
     type ResultOf,
     revision,
     textChunk,
@@ -86,12 +87,15 @@ async function notify(
         return {};
     }
 
-    // read its type
+    // read its type, which a starting store may not serve yet
     const source = { ...session.parent, scope: call.scope };
-    const type = present(
-        call.objects.find((object) => object.policy.is(source)),
-        `the type of '${source.type}'`,
-    );
+    const type = call.objects.find((object) => object.policy.is(source));
+    if (type === undefined) {
+        throw ObjectError.of(
+            "SERVER_UNAVAILABLE",
+            `server '${source.packageId}' is unavailable: the store does not serve its ${source.type} yet`,
+        );
+    }
     if (!type.attaches(notice)) {
         throw new TypeError(
             `object ${type.name} is invalid: it has revisions but does not take notices`,
