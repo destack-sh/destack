@@ -14,6 +14,7 @@
         "./inspect": "./src/inspect/index.ts",
         "./client": "./src/client/index.ts",
         "./client/browser": "./src/client/browser.ts",
+        "./client/election": "./src/client/election.ts",
         "./device": "./src/device/index.ts",
         "./device/browser": "./src/device/browser.ts",
         "./markdown": "./src/markdown/index.ts",

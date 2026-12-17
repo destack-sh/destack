@@ -4,7 +4,7 @@ import { broadcastChannel, connectWasmSqlite, WasmClient } from "@destack/db/bro
 import type { SimulatedBrowserEnvironment } from "@destack/environment/browser/simulation";
 import type { Subject } from "@destack/sync";
 import type { OtlpSend } from "@destack/telemetry/otlp";
-import { type BrowserTabWorker } from "../../src/client/browser.ts";
+import { type BrowserTabWorker } from "../../src/client/election.ts";
 import { BrowserDevice } from "../../src/device/browser.ts";
 import { type ObjectRemote } from "../../src/client/index.ts";
 import { DeviceReplica } from "../../src/device/index.ts";
