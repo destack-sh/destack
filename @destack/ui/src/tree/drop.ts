@@ -103,13 +103,9 @@ export class TreeDroppable {
                     return { ...gap, index, depth };
                 },
                 enter: (from) => from,
-                describe: (target) => {
+                describe: (target, operation) => {
                     // describe a gap by the row it lands under and the row after it
-                    const operation = this.manager.operation();
                     const gap = gapOf(target);
-                    if (operation === undefined) {
-                        throw new TypeError("tree gap described outside a drag");
-                    }
                     const move = projection.place(operation.item, gap.index, gap.depth);
                     const parent = move.parent === null ? undefined : options.label(move.parent);
                     const next = move.next === null ? undefined : options.label(move.next);

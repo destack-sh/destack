@@ -831,9 +831,9 @@ test("nest by drag travel", () => {
 
     // the drop line shows the depth while dragging, and each drop nests Review last under Launch
     expect({ english, hebrew, moves }).toEqual({
-        // no line while the row would stay where it stands
-        english: [null, null, "1", null],
-        hebrew: [null, null, "1", null],
+        // nest a level from half an indent of travel, as the travel rounds to levels
+        english: [null, "1", "1", null],
+        hebrew: [null, "1", "1", null],
         moves: [
             { key: "review", parent: "launch", previous: "build", next: null },
             { key: "review", parent: "launch", previous: "build", next: null },
