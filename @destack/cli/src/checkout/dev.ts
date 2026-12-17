@@ -300,15 +300,15 @@ async function build(
     };
 }
 
-/** Show each state of a space's build until it finishes, leaving it running on an interrupt. */
+/** Show each state of a space's build until it finishes. */
 async function follow(
     context: CommandContext,
     space: Identifier<"space">,
     id: Identifier<"build">,
     json: boolean,
 ): Promise<stackObject.Build> {
-    // stream the space's build until an interrupt
-    const stack = await context.connection(installationPackage, await context.place(space));
+    // follow the space's build until an interrupt
+    const stack = await context.replica(space, { build: stackObject.build });
     using interrupt = new Interrupt(context.environment.process);
 
     // show each phase until the build finishes

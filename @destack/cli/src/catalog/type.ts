@@ -1,5 +1,5 @@
 import type { Message } from "@destack/locale";
-import { Condition, Predicate, TABLE } from "@destack/db";
+import { Condition, Predicate, Table, TABLE } from "@destack/db";
 import { type ObjectConnection } from "@destack/object/client";
 import {
     ObjectCalendarLayout,
@@ -30,14 +30,7 @@ import {
     type PackageImplementationDescription,
 } from "@destack/object";
 import { TERMINAL_SOURCE } from "../terminal/terminal.ts";
-import {
-    type Action,
-    type ActionCall,
-    type ActionContext,
-    LIST_METHOD,
-    ListPage,
-    Method,
-} from "@destack/object";
+import { type Action, type ActionCall, type ActionContext, Method } from "@destack/object";
 import { Frame } from "../terminal/frame.ts";
 import { FeedPage } from "../terminal/layout/feed.ts";
 import { Pager } from "../terminal/pager.ts";
@@ -52,8 +45,6 @@ const DEFAULT_ROWS = 24;
 /** The most objects a title lookup reads, enough to name the matches of an ambiguous title. */
 const TITLE_MATCHES = 10;
 
-/** A list page of rows. */
-const PAGE = ListPage.schema(schema.jsonObject());
 /** The word that calls a noun's create method beside the method's own name. */
 const NEW = "new";
 
@@ -346,7 +337,6 @@ function listCommand(noun: DiscoveryType): CommandBody {
                     let previous = new Set<string>();
                     for await (const rows of watch(
                         noun,
-                        remote,
                         shaped.query,
                         interrupted.signal,
                         context,
@@ -374,7 +364,6 @@ function listCommand(noun: DiscoveryType): CommandBody {
                 } else {
                     for await (const rows of watch(
                         noun,
-                        remote,
                         shaped.query,
                         interrupted.signal,
                         context,
@@ -421,7 +410,7 @@ async function page(paging: {
     const { type } = noun;
     const keys = terminal.keys();
     let shaped = paging.shaped;
-    let followed = watch(noun, remote, shaped.query, signal, context);
+    let followed = watch(noun, shaped.query, signal, context);
     let rows: readonly JsonObject[] = [];
     const acting = await noun.context(context, remote);
     let frame = await Frame.of(context, noun, rows, acting);
@@ -467,7 +456,7 @@ async function page(paging: {
                 } else if (step.kind === "view") {
                     await followed.return(undefined);
                     shaped = shape(step.view);
-                    followed = watch(noun, remote, shaped.query, signal, context);
+                    followed = watch(noun, shaped.query, signal, context);
                     nextRows = followed.next();
                 } else if (step.kind === "run") {
                     pager = pager.told(
@@ -834,7 +823,7 @@ function getCommand(noun: DiscoveryType, id: string): Command {
                 const live = context.terminal.live(json);
                 const query = { where: { id: await noun.identify(id, context) } };
                 using interrupted = new Interrupt(context.environment.process);
-                for await (const rows of watch(noun, remote, query, interrupted.signal, context)) {
+                for await (const rows of watch(noun, query, interrupted.signal, context)) {
                     const [row] = rows;
                     await live.show(row === undefined ? `No ${noun.name} ${id}.` : await show(row));
                 }
@@ -1233,10 +1222,9 @@ async function renderResult(
     return frame.event(word, noun.name, noun.type, row.data, addressed);
 }
 
-/** Stream a query's rows directly from the store until the signal aborts. */
+/** Follow a query's rows on a replica until the signal aborts. */
 async function* watch(
     noun: DiscoveryType,
-    remote: ObjectConnection,
     query: Pick<ObjectQueryInput, "where" | "orderBy" | "limit">,
     signal: AbortSignal,
     context: CommandContext,
@@ -1250,21 +1238,9 @@ async function* watch(
         );
     }
 
-    // stream each page's rows over the store's watch procedure
-    let isNoted = false;
-    for await (const value of remote.watch(
-        noun.type,
-        LIST_METHOD,
-        JsonValue.object(query),
-        signal,
-    )) {
-        // note once that a page shows the first rows alone
-        const watched = PAGE.parse(value);
-        if (watched.cursor !== null && !isNoted) {
-            isNoted = true;
-            const text = `showing the first ${watched.items.length} ${noun.plural}: pass --limit for more`;
-            await context.terminal.printDiagnostic(context.terminal.hint("note", text));
-        }
-        yield watched.items;
+    // follow the rows as JSON
+    const objects = await noun.entry.replica(context, { type: noun.type });
+    for await (const rows of objects.type.findMany(query).watch(signal)) {
+        yield rows.map((row) => Table.json(noun.type.table, row));
     }
 }

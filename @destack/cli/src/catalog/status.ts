@@ -200,7 +200,7 @@ export class InstallationWatch {
     async *statuses(signal?: AbortSignal): AsyncGenerator<InstallationStatus> {
         // watch the installation's row live
         const { id, space, context } = this;
-        const stack = await context.connection(installationPackage, await context.place(space));
+        const stack = await context.replica(space, { installation });
         const watching = new AbortController();
         const stop =
             signal === undefined ? watching.signal : AbortSignal.any([watching.signal, signal]);
@@ -234,7 +234,7 @@ export class InstallationWatch {
     async removed(json: boolean): Promise<void> {
         // watch the installation's row live
         const { id, space, context } = this;
-        const stack = await context.connection(installationPackage, await context.place(space));
+        const stack = await context.replica(space, { installation });
         const watching = new AbortController();
         const live = context.terminal.live(json);
         const rows = stack.installation

@@ -607,7 +607,7 @@ test("watch objects", async () => {
     const { code, output, error } = await watching.printed;
     const stored = await terminal.object(card, "work", id);
 
-    // print no cards, then the created one, each as a JSON line, and exit as interrupted
+    // print the created card as a JSON line
     expect({ code, lines: jsonLines(output), error }).toEqual({
         code: 130,
         lines: [[], [stored]],
@@ -615,7 +615,7 @@ test("watch objects", async () => {
     });
 });
 
-test("note a partial watch", async () => {
+test("watch every row past a list page", async () => {
     // create one card more than a list page holds by default
     const terminal = await open(boardHome);
     const count = DEFAULT_PAGE_LIMIT + 1;
@@ -627,21 +627,21 @@ test("note a partial watch", async () => {
         await create(terminal, title);
     }
 
-    // list them once, then watch them until the first answer, as Ctrl-C stops it
+    // watch the cards until interrupted
     const listed = await line(terminal, ["cards", "--json"]);
     const watching = terminal.start(["--space", "home", "cards", "--watch", "--json"]);
     await watching.waitLines(1);
     watching.interrupt();
     const watched = await watching.printed;
 
-    // list every card, and watch the first page with a note on standard error
+    // list and watch every card
     expect({
         listed: counted(JSON.parse(listed.output)),
         watched: jsonLines(watched.output).map(counted),
         error: watched.error,
     }).toEqual({
         listed: count,
-        watched: [count - 1],
-        error: `note  showing the first ${count - 1} cards: pass --limit for more\n`,
+        watched: [count],
+        error: "",
     });
 });

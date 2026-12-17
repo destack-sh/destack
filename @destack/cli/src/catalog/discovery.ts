@@ -21,7 +21,9 @@ import registryPackage from "@destack/registry/package";
 import { DiscoveryStore, ObjectStoreDescription, ObjectConnection } from "@destack/object/client";
 import { type Environment, FileSystemError, TaskGroup } from "@destack/environment";
 import { Digest, nth, present, schema, Uuid } from "@destack/schema";
-import { type ObjectTypeReference, Scope } from "@destack/sync";
+import { type ObjectTypeReference, Scope, type Subject } from "@destack/sync";
+import { principal } from "@destack/access";
+import type { DeviceClient } from "@destack/object/device";
 import installationPackage from "@destack/installation/package";
 import { Setting, SETTING_KIND } from "@destack/setting";
 
@@ -178,9 +180,40 @@ export class DiscoveryEntry {
         );
     }
 
+    /** Replicate objects of the type's store until the command ends. */
+    async replica<const Objects extends Readonly<Record<string, ObjectType>>>(
+        context: CommandContext,
+        objects: Objects,
+    ): Promise<DeviceClient<Objects>> {
+        // connect to the type's store
+        const remote = await this.client(context);
+        const device = await context.device();
+
+        // read the device's caller
+        let caller: Subject;
+        if (this.store === "device") {
+            caller = principal.device.reference(Scope.universe.id, device.id);
+        }
+        // read the machine's caller
+        else if (this.store === "machine") {
+            const { machine } = await device.loopback.read();
+            caller = principal.machine.reference(Scope.universe.id, machine);
+        }
+        // read the person's caller
+        else {
+            caller = (await context.session()).credential.subject;
+        }
+
+        // follow the objects until the command ends
+        const stack = new AsyncDisposableStack();
+        context.defer(() => stack.disposeAsync());
+
+        return await device.replica(objects, remote, caller, stack);
+    }
+
     /** Locate the scope the type's objects live in for the person: the store's for several. */
     async #locate(context: CommandContext): Promise<string> {
-        // read the store's own level the type lives in, else its one level, any for a type of any scope
+        // read the level the type lives in
         const { levels } = this.entry;
         const own = OWN_LEVELS[this.store];
         const owned = own.find((candidate) => levels.includes(candidate));
