@@ -414,7 +414,7 @@ export class Follower implements Audience {
         if (listing === "query") {
             return new Set(rows.keys());
         }
-        // show no rows of a table no type here lists
+        // show no rows of a type without a listing
         else if (listing === "none") {
             return new Set();
         }
@@ -981,9 +981,13 @@ export class Follower implements Audience {
             return "query";
         }
 
-        // answer no rows of a table no served type lists, as a source has none to decide
+        // refuse a table no served type stores
         const object = this.#objects.get(table);
-        if (object?.listing === undefined) {
+        if (object === undefined) {
+            throw new TypeError(`object type of table '${table[TABLE].name}' not found`);
+        }
+        // answer no rows of a type without a listing
+        else if (object.listing === undefined) {
             return "none";
         }
 
