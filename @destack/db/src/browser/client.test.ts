@@ -281,6 +281,17 @@ onSqlite("create a session log's triggers at a table's first committed write", a
     ).rejects.toEqual(new Error("roll back"));
     const afterRollback = await triggers();
 
+    // roll back a savepoint's first write inside a kept transaction
+    await database.transaction(async (transaction) => {
+        await expect(
+            transaction.transaction(async (savepoint) => {
+                await savepoint.insert(note).values(noteRow("note-undone")).execute();
+                throw new Error("roll back the savepoint");
+            }),
+        ).rejects.toEqual(new Error("roll back the savepoint"));
+    });
+    const afterSavepoint = await triggers();
+
     // write again, creating the triggers for good
     await database.transaction((transaction) =>
         transaction.insert(note).values(noteRow("note-kept")).execute(),
@@ -289,9 +300,10 @@ onSqlite("create a session log's triggers at a table's first committed write", a
     expect({
         opened,
         afterRollback,
+        afterSavepoint,
         kept: await triggers(),
         sequence: position.sequence,
-    }).toEqual({ opened: 0, afterRollback: 0, kept: 3, sequence: 3 });
+    }).toEqual({ opened: 0, afterRollback: 0, afterSavepoint: 0, kept: 3, sequence: 3 });
 });
 
 onSqlite(

@@ -1097,6 +1097,8 @@ export class DatabaseConnectionState {
     logging: Logging = "unknown";
     /** The change descriptions of session-logged tables without committed TEMP triggers. */
     readonly #deferred = new Map<string, ChangeDescription>();
+    /** The deferred tables whose triggers a write created since the last commit read them back. */
+    readonly #created = new Set<string>();
     /** The end of the latest serialized work, which the next one waits for. */
     #serialized: Promise<unknown> = Promise.resolve();
     /** The operations to finish before close. */
@@ -1315,17 +1317,26 @@ export class DatabaseConnectionState {
             const log = this.#deferred.get(table);
             if (log !== undefined) {
                 statements.push(...createSessionTriggers(table, log, this.namespace));
+                this.#created.add(table);
             }
         }
 
         return statements;
     }
 
-    /** Forget the deferred triggers of tables a commit created them for. */
-    installed(tables: Iterable<string>): void {
-        for (const table of tables) {
-            this.#deferred.delete(table);
+    /** Report whether a write created deferred triggers that no commit read back yet. */
+    get isCreating(): boolean {
+        return this.#created.size > 0;
+    }
+
+    /** Forget the deferred triggers that exist after a commit, by the tables SQLite lists. */
+    installed(listed: ReadonlySet<string>): void {
+        for (const table of this.#created) {
+            if (listed.has(relation(table, this.namespace))) {
+                this.#deferred.delete(table);
+            }
         }
+        this.#created.clear();
     }
 
     /** List the written tables with change triggers, in written order. */

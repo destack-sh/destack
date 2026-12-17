@@ -6,6 +6,7 @@ import type { DriverStatement } from "../sql/index.ts";
 import { SqliteSession, type Session } from "./session.ts";
 import { SpanPath, STATEMENT_SHAPES_ATTRIBUTE, StatementShape } from "@destack/environment";
 import { Failure } from "@destack/error";
+import { schema } from "@destack/schema";
 import { type Context, createContextKey } from "@destack/telemetry";
 import { LOG_TABLES } from "../log/schema.ts";
 
@@ -23,6 +24,15 @@ const DURATION = "db.client.operation.duration";
 
 /** The span total of a transaction's time between its statements, its idle time. */
 const IDLE = "destack.transaction.idle_time";
+
+/** The read of the tables with TEMP triggers, which a session log's change triggers sit on. */
+const TEMPORARY_TRIGGERS: DriverStatement = {
+    text: "SELECT DISTINCT tbl_name FROM sqlite_temp_schema WHERE type = 'trigger'",
+    parameters: [],
+    tables: [],
+    isRead: true,
+    operation: "SELECT",
+};
 
 /**
  * The seconds past which a statement gets a span of its own, as a slow query log's threshold.
@@ -314,9 +324,12 @@ export class DatabaseDriver {
             return result;
         }
 
-        // commit, keeping the triggers it created
+        // commit, then keep the triggers that exist, as a rolled back savepoint drops its own
         const result = await this.run(run, statement);
-        this.state.installed([...tables, ...scripted]);
+        if (this.state.isCreating) {
+            const rows = await this.values(TEMPORARY_TRIGGERS);
+            this.state.installed(new Set(rows.map(([table]) => schema.string().parse(table))));
+        }
 
         // announce a commit that changed rows or wrote the log
         const logged = await sequence();
