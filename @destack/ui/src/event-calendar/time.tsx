@@ -585,8 +585,13 @@ export function EventCalendarDayHeader(
                                 </div>
                             </Show>
                         </div>
-                        <For each={calendar.columns()}>
-                            {(column, index) => {
+                        <For
+                            each={calendar.columns()}
+                            keyed={(column) => `${column.day} ${String(column.resource)}`}
+                        >
+                            {(entry, index) => {
+                                // read the column once, as its key is its day and resource
+                                const column = untrack(entry);
                                 const day = {
                                     day: column.day,
                                     index,
@@ -759,15 +764,20 @@ export function EventCalendarAllDay(properties: EventCalendarPartProperties): JS
                     return (
                         <>
                             {/* Whole days shaded behind the events */}
-                            <For each={shades()}>
+                            <For
+                                each={shades()}
+                                keyed={(shade) =>
+                                    `${calendar.segmentKey(shade.segment)} ${String(shade.resource)}`
+                                }
+                            >
                                 {(shade) => {
-                                    const columns = () => Segment.columns(shade.segment, days());
+                                    const columns = () => Segment.columns(shade().segment, days());
 
                                     return (
                                         <EventCalendarBackground
-                                            event={calendar.eventOf(shade.segment.key)}
+                                            event={calendar.eventOf(shade().segment.key)}
                                             xstyle={places.shade(
-                                                shade.offset + columns().start + 2,
+                                                shade().offset + columns().start + 2,
                                                 columns().span,
                                                 levels(),
                                             )}
@@ -904,17 +914,17 @@ export function EventCalendarTimeAxis(properties: EventCalendarPartProperties): 
                             data-zone={zone.zone}
                             {...style.attrs(styles.hours)}
                         >
-                            <For each={ticks()}>
+                            <For each={ticks()} keyed={(tick) => tick.at}>
                                 {(tick) => (
                                     <span
                                         {...style.attrs(
                                             text.xs,
                                             styles.hour,
-                                            isCovered(tick.at) && styles.covered,
-                                            places.at(shareOfTick(tick.at)),
+                                            isCovered(tick().at) && styles.covered,
+                                            places.at(shareOfTick(tick().at)),
                                         )}
                                     >
-                                        {format(tick.at, zone.zone, false)}
+                                        {format(tick().at, zone.zone, false)}
                                     </span>
                                 )}
                             </For>
@@ -982,8 +992,13 @@ export function EventCalendarDayColumnList(properties: EventCalendarDaysProperti
     const calendar = useEventCalendar();
 
     return (
-        <For each={calendar.columns()}>
-            {(column, index) => {
+        <For
+            each={calendar.columns()}
+            keyed={(column) => `${column.day} ${String(column.resource)}`}
+        >
+            {(entry, index) => {
+                // read the column once, as its key is its day and resource
+                const column = untrack(entry);
                 const day = {
                     day: column.day,
                     index,
@@ -1235,17 +1250,17 @@ export function EventCalendarColumnContent(): JSX.Element {
     return (
         <>
             {/* Events shown as shading, cut to the day */}
-            <For each={shades()}>
+            <For each={shades()} keyed={(span) => span.start}>
                 {(span) => {
                     const box = () =>
                         column.box({
-                            start: Math.max(span.start, scale().start),
-                            end: Math.min(span.end, scale().end),
+                            start: Math.max(span().start, scale().start),
+                            end: Math.min(span().end, scale().end),
                         });
 
                     return (
                         <EventCalendarBackground
-                            event={calendar.eventOf(span.key)}
+                            event={calendar.eventOf(span().key)}
                             xstyle={[styles.shade, places.box(box().top, box().height, 0, 1)]}
                         />
                     );
