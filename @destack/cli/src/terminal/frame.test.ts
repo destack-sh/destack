@@ -138,16 +138,18 @@ test("report an object by the identifier people use", () => {
 });
 
 test("show one object", () => {
-    const [launch] = cards;
+    const [launch, intel] = cards;
     expect({
         person: new Frame(TestCli.terminal(TerminalSize.VT100), CONTEXT, new Map()).record(
             launch ?? {},
             card,
         ),
         program: new Frame(TestCli.terminal(), CONTEXT, new Map()).record(launch ?? {}, card),
+        colored: new Frame(TestCli.terminal(), CONTEXT, new Map()).record(intel ?? {}, card),
     }).toEqual({
         person: ["  Launch  card-1", "", "  Author  ada", "  Body    Write the post"].join("\n"),
         program: "id\tcard-1\nheadline\tLaunch\nauthor\tada\nbody\tWrite the post\ncolor\t-",
+        colored: "id\tcard-2\nheadline\tIntel start\nauthor\tgrace\nbody\tFix it\ncolor\tred",
     });
 });
 
