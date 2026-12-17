@@ -158,7 +158,7 @@ export function PanelMenuTree(properties: {
         const row = rowOf(target.key);
 
         // move the row under its parent, after its sibling
-        actions.apply(action, element ?? null, {
+        actions.start(action, element ?? null, {
             ...action.on([type.reference(row.scope, row.id)]),
             parent: target.parent === null ? null : type.reference(row.scope, target.parent),
             after: target.previous,
