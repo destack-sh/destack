@@ -124,6 +124,9 @@ export class MemoryMachine {
 
     /** Read the device's network: the page's, whose link comes back as the machine rejoins it. */
     network(network: Network): Network {
+        // read the link at each call
+        const isOffline = () => this.#isOffline;
+
         return {
             origin: network.origin,
             fetch: (request, options) => network.fetch(request, options),
@@ -132,6 +135,9 @@ export class MemoryMachine {
             forward: (upgrade, url) => network.forward(upgrade, url),
             resolve: (hostname) => network.resolve(hostname),
             online: (signal) => this.online(signal),
+            get isOnline() {
+                return !isOffline();
+            },
         };
     }
 
