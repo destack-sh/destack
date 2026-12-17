@@ -5,7 +5,7 @@ import { schema } from "@destack/schema";
 import { TestCli } from "../test/cli.ts";
 import { Plan } from "@destack/resource";
 import { DEPLOY_CONDITION, installationRevision } from "@destack/installation/object";
-import { PROVISION_CONDITION, SYNCED } from "@destack/object";
+import { SYNCED } from "@destack/object";
 import { InstallationStatus } from "./status.ts";
 
 /** The approval a waiting plan's change request asks. */
@@ -82,78 +82,6 @@ function judged(observedGeneration: number, reason: string | null, message = "")
     } as const;
 }
 
-test("render resource readiness", async () => {
-    const { crypto } = testSimulation().environment("cli");
-
-    const installed = {
-        id: schema
-            .identifier("installation")
-            .parse("installation-01996ab0-0000-7000-8000-000000000003"),
-        name: "notes",
-        scope: spaceId,
-        generation: 1,
-        revisionId: schema
-            .identifier("installation-revision")
-            .parse("installation-revision-01996ab0-0000-7000-8000-000000000002"),
-        desired: null,
-        current: null,
-        conditions: { [DEPLOY_CONDITION]: judged(1, "WaitingForResources") },
-    };
-    const resources: InstallationStatus["resources"] = [
-        { type: "database", id: "database-main", name: "main", cause: null },
-        {
-            type: "vault",
-            id: "vault-credentials",
-            name: "credentials",
-            cause: { name: PROVISION_CONDITION, progress: "waiting", condition: null },
-        },
-        {
-            type: "database",
-            id: "database-notes",
-            name: "notes",
-            cause: {
-                name: PROVISION_CONDITION,
-                progress: "approval",
-                condition: judged(1, "AwaitingApproval", "waiting for approval of 2 steps"),
-            },
-        },
-    ];
-    const waiting: Plan = {
-        steps: [
-            {
-                action: "delete",
-                target: "resource/notes/table/notes__draft",
-                risk: "destructive",
-                detail: "drop table",
-            },
-        ],
-    };
-
-    const digest = await Plan.digest(waiting, crypto);
-    expect(
-        new InstallationStatus({
-            installation: installed,
-            version: "2026.10.0 · pinned",
-            resources,
-            plan: { plan: waiting, digest, approval: APPROVAL },
-        }).render(TestCli.terminal(TerminalSize.VT100)),
-    ).toBe(
-        [
-            "   Pending  installation 'notes' WaitingForResources",
-            "  version   2026.10.0 · pinned",
-            "  revision  -",
-            "",
-            "  ● main",
-            "  ◐ credentials",
-            "  ◐ notes        waiting for approval of 2 steps  AwaitingApproval",
-            "",
-            "  - resource/notes/table/notes__draft  destructive           drop table",
-            `  1 to delete, destructive, plan ${digest}`,
-            `      next  destack approve notes --plan ${digest}`,
-        ].join("\n"),
-    );
-});
-
 test("render a pending grant", async () => {
     const { crypto } = testSimulation().environment("cli");
     const revisionId = schema
@@ -189,7 +117,6 @@ test("render a pending grant", async () => {
             },
         },
         version: "latest · updates automatically",
-        resources: [],
         plan: { plan: waiting, digest, approval: APPROVAL },
     });
 

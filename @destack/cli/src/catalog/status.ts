@@ -1,9 +1,9 @@
 import { Installation, installation } from "@destack/installation/object";
-import { CallError, type Progress } from "@destack/object";
+import type { Progress } from "@destack/object";
 import { Plan, type Risk, type StepKind } from "@destack/resource";
 import type { Identifier } from "@destack/schema";
 import objectPackage from "@destack/object/package";
-import type { EventState, ListState, Terminal, Tone } from "../terminal/index.ts";
+import type { EventState, Terminal, Tone } from "../terminal/index.ts";
 import type { CommandContext } from "../command/context.ts";
 import installationPackage from "@destack/installation/package";
 import { InstallationFollow, type InstallationFollowState } from "@destack/installation/client";
@@ -18,14 +18,6 @@ const PROGRESS_EVENTS: Readonly<Record<Progress, readonly [string, EventState]>>
     waiting: ["Pending", "running"],
     approval: ["Pending", "running"],
     failed: ["Failed", "failed"],
-};
-
-/** How a resource stands for each progress of its record. */
-const RESOURCE_STATUSES: Readonly<Record<Progress, ListState>> = {
-    current: "ready",
-    waiting: "busy",
-    approval: "busy",
-    failed: "failed",
 };
 
 /** The sign, colour and totals phrase of each step action, coloured as a diff's lines. */
@@ -43,7 +35,7 @@ const ACTIONS = {
     { readonly sign: string; readonly tone: Tone; readonly phrase: string }
 >;
 
-/** Where an installation stands: its progress, revisions, resources and the plan it waits on. */
+/** An installation's progress, revision and waiting plan. */
 export class InstallationStatus {
     /** The installation. */
     readonly installation: Pick<
@@ -52,8 +44,6 @@ export class InstallationStatus {
     >;
     /** The version the installation runs, in words. */
     readonly version: string;
-    /** The resources the installation manages, owns or binds, with what keeps each from current. */
-    readonly resources: InstallationFollowState["resources"];
     /** The plan awaiting approval with its open approval, null unless one is open. */
     readonly plan:
         | (NonNullable<InstallationFollowState["plan"]> & {
@@ -61,17 +51,15 @@ export class InstallationStatus {
           })
         | null;
 
-    /** Take an installation, its resources and the plan awaiting approval. */
+    /** Take an installation and its waiting plan. */
     constructor(fields: {
         readonly installation: InstallationStatus["installation"];
         readonly version: string;
-        readonly resources: InstallationStatus["resources"];
         readonly plan: InstallationStatus["plan"];
     }) {
-        // set the installation, its version, the resources and the plan
+        // set the installation, its version and the plan
         this.installation = fields.installation;
         this.version = fields.version;
-        this.resources = fields.resources;
         this.plan = fields.plan;
     }
 
@@ -80,10 +68,10 @@ export class InstallationStatus {
         return installation.progress(this.installation);
     }
 
-    /** Render the installation's progress, its resources' readiness and the plan it waits on. */
+    /** Render the installation's progress and waiting plan. */
     render(terminal: Terminal): string {
         // say where the installation stands, its version, and its failure or wait
-        const { resources, plan, installation: installed, progress } = this;
+        const { plan, installation: installed, progress } = this;
         const cause = installation.cause(installed)?.condition ?? null;
         const [word, state] = PROGRESS_EVENTS[progress];
         const named = `installation '${installed.name ?? installed.scope}'`;
@@ -94,27 +82,8 @@ export class InstallationStatus {
             `  ${terminal.style("dim", "revision")}  ${Installation.revision(this.installation)?.id ?? "-"}`,
         ];
 
-        // list each resource with its dot, what it reports, and the reason's code dim for searching
-        if (resources.length > 0) {
-            const width = Math.max(...resources.map((resource) => resource.name.length));
-            lines.push("");
-            for (const resource of resources) {
-                const status = RESOURCE_STATUSES[resource.cause?.progress ?? "current"];
-                const condition = resource.cause?.condition ?? null;
-                const facts =
-                    condition === null
-                        ? []
-                        : [
-                              ...(condition.message === "" ? [] : [condition.message]),
-                              terminal.style("dim", condition.reason),
-                          ];
-                const name = facts.length === 0 ? resource.name : resource.name.padEnd(width);
-                lines.push(`  ${terminal.dot(status)} ${[name, ...facts].join("  ")}`);
-            }
-        }
-
         // show the plan waiting for approval and how to approve it
-        if (plan !== null && plan.plan.steps.length > 0) {
+        if (plan !== null) {
             lines.push(
                 "",
                 ...InstallationStatus.renderPlan(plan.plan, plan.digest, terminal),
@@ -208,21 +177,17 @@ export class InstallationWatch {
         this.context = context;
     }
 
-    /** Read the installation's current status, resources and pending plan. */
+    /** Read the installation's current status and pending plan. */
     async read(): Promise<InstallationStatus> {
-        // read the installation, its resources, and its pending plan when awaiting approval
+        // read the installation and its pending plan
         const { id, space, context } = this;
         const stack = await context.package(installationPackage, await context.place(space));
         const installed = await stack.installation.get({ scope: space, id });
-        const resources = await stack.installation.resources({ scope: space, id });
-        const isAwaiting =
-            installation.progress(installed) === "approval" ||
-            resources.some((resource) => resource.cause?.progress === "approval");
+        const isAwaiting = installation.progress(installed) === "approval";
         const plan = isAwaiting ? await stack.installation.plan({ scope: space, id }) : null;
 
         return new InstallationStatus({
             installation: installed,
-            resources,
             version: describeVersion(installed),
             plan:
                 plan === null || plan.approval === null
@@ -231,11 +196,11 @@ export class InstallationWatch {
         });
     }
 
-    /** Follow the installation's status with its resources, and the plan it waits on. */
+    /** Follow the installation's status and waiting plan. */
     async *statuses(signal?: AbortSignal): AsyncGenerator<InstallationStatus> {
-        // stream the installation's state from the space until the follow ends
+        // watch the installation's row live
         const { id, space, context } = this;
-        const stack = await context.package(installationPackage, await context.place(space));
+        const stack = await context.connection(installationPackage, await context.place(space));
         const watching = new AbortController();
         const stop =
             signal === undefined ? watching.signal : AbortSignal.any([watching.signal, signal]);
@@ -267,19 +232,21 @@ export class InstallationWatch {
 
     /** Wait until the installation's controller removed it. */
     async removed(json: boolean): Promise<void> {
-        // stream the installation until the space removes it
+        // watch the installation's row live
         const { id, space, context } = this;
-        const stack = await context.package(installationPackage, await context.place(space));
+        const stack = await context.connection(installationPackage, await context.place(space));
         const watching = new AbortController();
         const live = context.terminal.live(json);
-        const stream = await CallError.found(
-            stack.installation.watch({ scope: space, id }, { signal: watching.signal }),
-        );
-        if (stream === undefined) {
-            return;
-        }
+        const rows = stack.installation
+            .findMany({ scope: space, where: { id } })
+            .watch(watching.signal);
         try {
-            for await (const { installation: installed } of stream) {
+            for await (const [installed] of rows) {
+                // end once removed
+                if (installed === undefined) {
+                    return;
+                }
+
                 // show the installation and the wait it reports
                 const cause = installation.cause(installed)?.condition ?? null;
                 if (!json && cause !== null) {

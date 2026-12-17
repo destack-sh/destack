@@ -326,7 +326,7 @@ function decideCommand(decision: "approve" | "reject"): CommandBody {
                 id: present(name, "the installation argument"),
             });
             const waiting = await stack.installation.plan({ scope: space, id });
-            if (waiting.digest !== plan || waiting.approval === null) {
+            if (waiting === null || waiting.digest !== plan || waiting.approval === null) {
                 throw CliError.of(
                     "PLAN_BLOCKED",
                     `cannot apply plan '${plan}': missing change request for '${name}'`,
