@@ -75,7 +75,7 @@ export const moveItemsTo = defineAction({
     title: t.context("action")`Move to…`,
     icon: "folder-input",
     category: t.context("title")`Edit`,
-    input: { items, section: schema.string() },
+    input: { items, section: field.string().labeled(t.context("label")`section`) },
 });
 
 /** The directions items move in: a step up or down their list, or a section left or right. */

@@ -97,11 +97,15 @@ test("edit text and numbers", () => {
 test("edit a struct's members and a variant's kind", () => {
     // give a point's x, then turn a box into a group, which drops the box's members
     const numbers = ["x", "y"].map((name) =>
-        ActionInput.ofSchema(name, { type: "number" }, "required"),
+        ActionInput.ofSchema(name, { type: "number", title: name }, "required"),
     );
     const struct = drawKind({ kind: "struct", members: numbers });
     struct.type("3");
-    const geo = ActionInput.ofSchema("geo", { enum: ["rectangle", "ellipse"] }, "required");
+    const geo = ActionInput.ofSchema(
+        "geo",
+        { enum: ["rectangle", "ellipse"], title: "geo" },
+        "required",
+    );
     const variant = drawKind(
         {
             kind: "variant",
@@ -124,7 +128,7 @@ test("edit a struct's members and a variant's kind", () => {
 
 test("leave hidden members out of a struct's inputs", () => {
     // show the width alone, and keep the points it never shows in the value
-    const width = ActionInput.ofSchema("width", { type: "number" }, "required");
+    const width = ActionInput.ofSchema("width", { type: "number", title: "width" }, "required");
     const points = new ActionInput({
         name: "points",
         label: "Points",
@@ -139,7 +143,7 @@ test("leave hidden members out of a struct's inputs", () => {
     ].map((each) => each.getAttribute("aria-label") ?? each.labels?.[0]?.textContent);
 
     expect({ inputs, given: struct.given }).toEqual({
-        inputs: ["width"],
+        inputs: ["Width"],
         given: [{ points: [0, 0], width: 3 }],
     });
 });
