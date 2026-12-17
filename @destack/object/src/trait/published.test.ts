@@ -307,6 +307,31 @@ test("list a published object whose owner scope lives outside the reader's chain
     expect({ titles, held }).toEqual({ titles: ["Home"], held: [{ title: "Home" }] });
 });
 
+test("follow published objects at the universe as a non-member", async () => {
+    // publish a public listing and an unlisted one
+    const { world, owner, universe } = await openPublishing();
+    const context = userContext(users.frank, spaceId, { environment: world });
+    const publisher = { scope: Scope.universe.id, id: spaceId };
+    for (const [title, visibility] of [
+        ["Home", "public"],
+        ["Draft", "unlisted"],
+    ] as const) {
+        await owner.mutate(context.access(), {
+            id: RequestId.create(world),
+            calls: [listing.call("create", { spaceId, publisher, title, visibility })],
+        });
+    }
+    await settleControl(owner);
+
+    // follow the listings of every scope at the universe as grace
+    const titles = await relayedTitles(universe, world, users.grace, {
+        listings: listing.query({ scope: EVERY_SCOPE }),
+    });
+
+    // expect the public listing
+    expect(titles).toEqual(["Home"]);
+});
+
 test("withdraw a deleted object", async () => {
     // publish a shared note, then delete it
     const { world, owner, universe } = await openPublishing();
