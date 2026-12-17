@@ -628,7 +628,7 @@ function resolveWriters(
             }
         }
     }
-    if (context.isPredicted) {
+    if (context.isPredicted && context.caller.subject === undefined) {
         return writers;
     }
 
