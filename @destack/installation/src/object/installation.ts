@@ -295,7 +295,10 @@ export const installation = defineObject(
             /** The space-local address. */
             name: field.string(InstallationName),
             /** Whether the installation should serve requests. */
-            status: field.enum(["enabled", "suspended"]).default("enabled"),
+            status: field
+                .enum(["enabled", "suspended"])
+                .default("enabled")
+                .labeled(t.context("label")`status`),
             /** Workload compute settings checked against package and machine policy. */
             compute: field.json(schema.record(DeclarationName, ComputeDefinition)).default({}),
             /** The digest of the joined plan the installation asks to roll out. */
@@ -306,7 +309,10 @@ export const installation = defineObject(
                 .default([])
                 .guard({ read: "write" }),
             /** How it came: installed by someone, or automatically for another that requires it. */
-            kind: field.enum(["manual", "automatic"]).default("manual"),
+            kind: field
+                .enum(["manual", "automatic"])
+                .default("manual")
+                .labeled(t.context("label")`updates`),
             /** Whether the space lets its views run in Home's page, else in their own frame. */
             trust: field
                 .enum({
