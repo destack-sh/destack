@@ -191,6 +191,8 @@ export class TestUniverse implements AsyncDisposable {
     readonly #authenticators: Map<string, string>;
     /** The browser each person approves sign-ins in, by person. */
     readonly #browsers = new Map<string, TestBrowser>();
+    /** The latest approval each person works on, which their next one waits for, by person. */
+    readonly #approvals = new Map<string, Promise<string>>();
     /** The last authenticator time step each person used, by person. */
     readonly #steps: Map<string, number>;
     /** The universe keyring's secret. */
@@ -611,7 +613,18 @@ export class TestUniverse implements AsyncDisposable {
     }
 
     /** Approve a sign-in at the issuer as a person stepped up, answering where it sends back. */
-    async approve(url: string, person: TestPerson): Promise<string> {
+    approve(url: string, person: TestPerson): Promise<string> {
+        // approve after the person's earlier approval, as a person types one code at a time
+        const earlier = this.#approvals.get(person.id);
+        const approve = () => this.#approve(url, person);
+        const approval = earlier === undefined ? approve() : earlier.then(approve, approve);
+        this.#approvals.set(person.id, approval);
+
+        return approval;
+    }
+
+    /** Approve one sign-in at the issuer as a person stepped up. */
+    async #approve(url: string, person: TestPerson): Promise<string> {
         // enroll an authenticator the first time, then use the person's own browser, which keeps its sign-in
         const enrolled =
             this.#authenticators.get(person.id) ?? (await this.#enroll(person, this.#browser()));
