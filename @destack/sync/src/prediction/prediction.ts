@@ -868,63 +868,77 @@ export class Prediction {
         readonly origins: ReadonlyMap<string, readonly string[]>;
         readonly dropped: readonly string[];
     }> {
-        // locate any page mutations and snapshot current applied diffs before reverting
-        const origins =
-            options.mutations !== undefined && options.home !== undefined
-                ? await this.#locate(transaction, options.mutations, options.home)
-                : new Map<string, readonly string[]>();
-        const active = await this.#active(transaction);
-        const priorChanges = new Map(
-            active.map((row) => [row.key, this.#decode(row.changes)] as const),
+        return Prediction.#scope(transaction).span(
+            "destack.prediction.rebase",
+            { "destack.prediction.reason": options.reason },
+            async () => {
+                // locate any page mutations and snapshot current applied diffs before reverting
+                const origins =
+                    options.mutations !== undefined && options.home !== undefined
+                        ? await this.#locate(transaction, options.mutations, options.home)
+                        : new Map<string, readonly string[]>();
+                const active = await this.#active(transaction);
+                const priorChanges = new Map(
+                    active.map((row) => [row.key, this.#decode(row.changes)] as const),
+                );
+
+                // log each rebase, routine ones at debug
+                if (priorChanges.size > 0) {
+                    const level = ROUTINE_REBASES.has(options.reason) ? "debug" : "info";
+                    Prediction.#scope(transaction).log[level]("destack.prediction.rebased", {
+                        "destack.mutation.ids": [...priorChanges.keys()],
+                        "destack.prediction.reason": options.reason,
+                    });
+                }
+
+                // revert every active diff, then run the caller's update and drop unfollowed mutations
+                await transaction.log.asReplica(() => this.#revertAll(transaction, active));
+                const result = await apply();
+                const dropped: string[] = [];
+                if (options.drop !== undefined && options.drop.length > 0) {
+                    for (const id of options.drop) {
+                        this.#sent.delete(id);
+                        dropped.push(id);
+                    }
+                    await transaction
+                        .delete(mutation)
+                        .where(inArray(mutation.id, [...options.drop]));
+                    Prediction.#scope(transaction).log.info("destack.prediction.settled", {
+                        "destack.mutation.ids": [...options.drop],
+                    });
+                }
+
+                // drop executed mutations whose written tables are reflected, keeping unreflected cross-replica changes
+                const reflections = await new ReplicaSet(transaction).reflections();
+                const { carried, dropped: reflected } = await this.#drop(
+                    transaction,
+                    reflections,
+                    priorChanges,
+                );
+                dropped.push(...reflected);
+
+                // show the main line once the checked-out branch closes
+                let branch = await this.checkedOut(transaction);
+                if (
+                    branch !== undefined &&
+                    !((await this.#branches?.isOpen(transaction, branch)) ?? true)
+                ) {
+                    await transaction.delete(checkout);
+                    branch = undefined;
+                }
+
+                // predict remaining layers in order, re-applying carried changes for partially reflected ones
+                await this.#apply(
+                    transaction,
+                    await this.#stack(transaction, branch),
+                    undefined,
+                    carried,
+                );
+
+                return { result, origins, dropped };
+            },
+            { duration: false },
         );
-
-        // log each rebase, routine ones at debug
-        if (priorChanges.size > 0) {
-            const level = ROUTINE_REBASES.has(options.reason) ? "debug" : "info";
-            Prediction.#scope(transaction).log[level]("destack.prediction.rebased", {
-                "destack.mutation.ids": [...priorChanges.keys()],
-                "destack.prediction.reason": options.reason,
-            });
-        }
-
-        // revert every active diff, then run the caller's update and drop unfollowed mutations
-        await transaction.log.asReplica(() => this.#revertAll(transaction, active));
-        const result = await apply();
-        const dropped: string[] = [];
-        if (options.drop !== undefined && options.drop.length > 0) {
-            for (const id of options.drop) {
-                this.#sent.delete(id);
-                dropped.push(id);
-            }
-            await transaction.delete(mutation).where(inArray(mutation.id, [...options.drop]));
-            Prediction.#scope(transaction).log.info("destack.prediction.settled", {
-                "destack.mutation.ids": [...options.drop],
-            });
-        }
-
-        // drop executed mutations whose written tables are reflected, keeping unreflected cross-replica changes
-        const reflections = await new ReplicaSet(transaction).reflections();
-        const { carried, dropped: reflected } = await this.#drop(
-            transaction,
-            reflections,
-            priorChanges,
-        );
-        dropped.push(...reflected);
-
-        // show the main line once the checked-out branch closes
-        let branch = await this.checkedOut(transaction);
-        if (
-            branch !== undefined &&
-            !((await this.#branches?.isOpen(transaction, branch)) ?? true)
-        ) {
-            await transaction.delete(checkout);
-            branch = undefined;
-        }
-
-        // predict remaining layers in order, re-applying carried changes for partially reflected ones
-        await this.#apply(transaction, await this.#stack(transaction, branch), undefined, carried);
-
-        return { result, origins, dropped };
     }
 
     /** List the layers in apply order: the main line, then the branch's rows and edits. */
