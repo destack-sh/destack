@@ -7,6 +7,7 @@ import {
     type MethodCallOf,
     ObjectAppearance,
     ObjectError,
+    STARTING_RETRY_MILLISECONDS,
     type ObjectType,
     type ResultOf,
     revision,
@@ -87,13 +88,14 @@ async function notify(
         return {};
     }
 
-    // read its type, which a starting store may not serve yet
+    // read its type, asking to wait while a starting store does not serve it yet
     const source = { ...session.parent, scope: call.scope };
     const type = call.objects.find((object) => object.policy.is(source));
     if (type === undefined) {
         throw ObjectError.of(
             "SERVER_UNAVAILABLE",
             `server '${source.packageId}' is unavailable: the store does not serve its ${source.type} yet`,
+            { retryAfter: STARTING_RETRY_MILLISECONDS },
         );
     }
     if (!type.attaches(notice)) {
