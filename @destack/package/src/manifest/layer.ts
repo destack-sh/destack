@@ -37,7 +37,7 @@ const MACHINE_RUNTIMES: Readonly<Record<BuildLayerMachine, readonly Runtime[]>> 
 };
 
 /** The cache key of a layer's layout: a raise makes every written layer stale. */
-export const LAYER_CACHE_KEY = 19;
+export const LAYER_CACHE_KEY = 20;
 
 /** The bytes of a file table's header: the row count, a little-endian u32. */
 const FILES_HEADER = 4;
@@ -57,18 +57,21 @@ const MAXIMUM_FILE_BYTES = 0xff_ff_ff_ff;
 /** The directory of a layer's files and manifests, each named by its digest. */
 export const LAYER_BLOBS = "blobs";
 
-/** A shipped bundle with the link that finds it: its runtime, its images and its dependencies. */
+/** How a bundle links the engine: into its own chunks, or from its host's bundle by specifier. */
+export const BUNDLE_LINKAGES = ["static", "dynamic"] as const;
+
+/** A shipped bundle with the link that finds it: its runtime, its linkage and its images. */
 export const BuildLayerBundle = schema.object({
     /** The digest of the bundle's manifest. */
     digest: Digest,
     /** The runtime of its code. */
     runtime: Runtime,
+    /** How it links the engine. */
+    linkage: schema.enum(BUNDLE_LINKAGES),
     /** The images it links. */
     images: schema.array(Digest),
-    /** The digests of the bundles its imports resolve to. */
-    dependencies: schema.array(Digest),
 });
-/** A shipped bundle with the link that finds it: its runtime, its images and its dependencies. */
+/** A shipped bundle with the link that finds it: its runtime, its linkage and its images. */
 export type BuildLayerBundle = schema.Infer<typeof BuildLayerBundle>;
 
 /** The index of a layer directory, written once with it, so opening it reads one file. */
