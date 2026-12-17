@@ -9,7 +9,6 @@ export const ENTITLEMENT_RESOURCES = [
     "network",
     "tenancy",
     "domain",
-    "retention",
 ] as const;
 
 /** A platform resource a feature allows. */
