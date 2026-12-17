@@ -1,5 +1,5 @@
 import { join, resolve } from "node:path";
-import { CompilerPool, Linker, Workspace } from "@destack/build";
+import { CompilerPool, BuildLinker, Workspace } from "@destack/build";
 import { Toolchain } from "@destack/package/toolchain";
 import type { Environment, HostCapability } from "@destack/environment";
 import { StaticExport } from "@destack/machine";
@@ -67,14 +67,15 @@ async function writeSite(environment: Environment<HostCapability>): Promise<stri
     const { store } = platform;
     const image = await siteImage(platform);
 
-    // link the site's pages over the platform's browser bundle, as its publisher links a release
+    // link the site's pages, bound to the platform's browser bundle, as a machine serves a release
     const platformBundle = present(
         platform.bundles.find(
-            (bundle) => bundle.runtime === "browser" && bundle.dependencies.length === 0,
+            (bundle) => bundle.runtime === "browser" && bundle.linkage === "static",
         ),
         "the platform's browser bundle",
     );
-    const bundle = await new Linker(store, "release").link("browser", [image], [platformBundle]);
+    const linked = await new BuildLinker(store, "release").link("browser", [image], "dynamic");
+    const bundle = linked.bind(platformBundle);
 
     // export the site's view into a fresh directory, as a machine's origin serves a release
     const directory = resolve(ROOT, ".wrangler", "site");
