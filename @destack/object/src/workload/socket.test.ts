@@ -171,7 +171,60 @@ test("report refused closes", async () => {
             {
                 scope: "@destack/object",
                 name: "FamilyError",
-                message: `could not close socket 'socket-1' on instance '${INSTANCE}': status 503`,
+                message: `instance '${INSTANCE}' refused DELETE of socket 'socket-1': status 503`,
+            },
+        ],
+    ]);
+});
+
+test("close refused openings", async () => {
+    // refuse every event
+    const simulation = testSimulation({ seed: 1, start: Date.UTC(2026, 9, 16) });
+    using telemetry = TestTelemetry.of(simulation.telemetry);
+    const refused = new CallError("SERVICE_UNAVAILABLE", {
+        reason: "SERVER_UNAVAILABLE",
+        domain: "@destack/object",
+        message: "server is unavailable: starting",
+    });
+    const host = new HibernationHost(
+        async () => Response.json(refused.toJSON(), { status: refused.status }),
+        simulation.environment("host").telemetry,
+    );
+
+    // hibernate a socket the instance accepts under one identifier
+    const accepted = new Response(null, {
+        headers: {
+            [SOCKET_HEADER]: JSON.stringify({ id: "socket-1", attachment: null }),
+            [SOCKET_INSTANCE_HEADER]: INSTANCE,
+        },
+    });
+    simulation.network.server("host").http({
+        hostname: "host.test",
+        port: 80,
+        fetch: () => host.accept(accepted),
+        websocket: host.websocket,
+    });
+
+    // open a socket
+    const socket = simulation.network.of("client").websocket("ws://host.test/");
+    const closed = new Promise<{ code: number; reason: string }>((resolve) => {
+        socket.addEventListener("close", ({ code, reason }) => resolve({ code, reason }));
+    });
+    await simulation.until(() => telemetry.exceptions().length === 2);
+
+    // expect its close and both refusals
+    expect([await closed, telemetry.take()]).toEqual([
+        { code: WebSocketClosure.internalError, reason: "event refused: SERVER_UNAVAILABLE" },
+        [
+            {
+                scope: "@destack/object",
+                name: "FamilyError",
+                message: `instance '${INSTANCE}' refused PUT of socket 'socket-1': status 503, refused with 'server is unavailable: starting'`,
+            },
+            {
+                scope: "@destack/object",
+                name: "FamilyError",
+                message: `instance '${INSTANCE}' refused DELETE of socket 'socket-1': status 503, refused with 'server is unavailable: starting'`,
             },
         ],
     ]);
