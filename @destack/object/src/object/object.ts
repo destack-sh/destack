@@ -100,7 +100,7 @@ import {
     type VariableInput,
 } from "../declare/variable.ts";
 import { ModuleMetadata, type PackageId, type PackageVersion } from "@destack/package";
-import { type Delivery, EventKind, type EventRetention, EventTable } from "@destack/event";
+import { type Delivery, EventKind, EventTable } from "@destack/event";
 import {
     Field,
     type FieldFill,
@@ -731,18 +731,6 @@ export interface ObjectDefinition<
     readonly predefined?: readonly Row[];
 }
 
-/** A package's setting of days a scope places, as data the type's description stores. */
-export interface RetentionSetting {
-    /** The setting's package-local name. */
-    readonly name: string;
-    /** The scope type that places its values. */
-    readonly scope: "user" | "space" | "device";
-    /** The schema of its days. */
-    readonly schema: schema.Schema<number>;
-    /** The days where no placed value applies. */
-    readonly default: number;
-}
-
 /** Where objects live: durable, ephemeral, external, local, or the event log. */
 export type ObjectStorage = "durable" | "ephemeral" | "external" | "local" | "events";
 
@@ -752,8 +740,8 @@ export interface EventStorage {
     readonly kind: "events";
     /** When a scope's hot events flush into a segment: at an age of the oldest, or at a count. */
     readonly flush: { readonly maxAge: Duration; readonly maxRows: number };
-    /** How long segments stay: a duration, or the package's setting of days each scope reads. */
-    readonly retention: Duration | { readonly setting: RetentionSetting };
+    /** How long segments stay. */
+    readonly retention: Duration;
     /** Whether each event is recorded exactly once, or at most once outside the caller's work. */
     readonly delivery: Delivery;
     /** Where events wait before they flush: a table by default, or the log. */
@@ -5276,7 +5264,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
                     maxAge: Duration.milliseconds(written.flush.maxAge),
                     maxRows: written.flush.maxRows,
                 },
-                retention: ObjectType.#retention(written.retention),
+                retention: Duration.milliseconds(written.retention),
             },
             ...(written.isLocked === undefined ? {} : { isLocked: written.isLocked }),
             ...(written.subject === undefined
@@ -5284,11 +5272,6 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
                 : { subject: ObjectType.#subjectKeys(name, fields, written.subject) }),
             ...(written.distribution === undefined ? {} : { distribution: written.distribution }),
         });
-    }
-
-    /** Write a declared retention as an event kind's: milliseconds, or the setting it reads. */
-    static #retention(retention: EventStorage["retention"]): EventRetention {
-        return "setting" in retention ? retention : Duration.milliseconds(retention);
     }
 
     /** List the key columns of an event's person: a reference's columns, else a text field. */

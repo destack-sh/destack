@@ -12,7 +12,6 @@ export {
 export {
     defineObject,
     ObjectKey,
-    type RetentionSetting,
     ObjectType,
     type ObjectCall,
     type ObjectOf,
