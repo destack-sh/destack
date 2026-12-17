@@ -1,14 +1,7 @@
 import * as style from "@destack/style";
 import { Icon } from "../icon/index.ts";
 import { argument, plural, t } from "@destack/locale";
-import {
-    creating,
-    defineAction,
-    defineObject,
-    field,
-    nested,
-    type ObjectView,
-} from "@destack/object";
+import { creating, defineAction, defineObject, field, nested, type Layout } from "@destack/object";
 import { defineScenario } from "@destack/scenario";
 import { present, schema } from "@destack/schema";
 import { ObjectReference, Scope } from "@destack/sync";
@@ -162,13 +155,13 @@ const MANY: readonly Note[] = Array.from({ length: 10_000 }, (_, index) => ({
 }));
 
 /** The notes by stage, as a list. */
-const VIEW: ObjectView = {
+const VIEW: Layout = {
     name: "stages",
     title: t.context("title")`Notes by stage`,
     groupBy: ["stage"],
     hasEmptyGroups: true,
     children: "tree",
-    layout: { kind: "list" },
+    display: { kind: "list" },
 };
 
 /** Create a note, taking the values of the group it starts in. */
@@ -203,11 +196,11 @@ function OpenedNotes(properties: { readonly notes: readonly Note[] }): JSX.Eleme
 
 /** Render a launch's notes by stage, which the person folds, opens and adds to. */
 function Notes(properties: { readonly notes: readonly Note[] }): JSX.Element {
-    // keep the notes and the view
+    // keep the notes and the layout
     const [notes, setNotes] = createSignal<readonly Note[]>(properties.notes);
-    const [view, setView] = createSignal(VIEW);
+    const [layout, setView] = createSignal(VIEW);
     const actions = useActions();
-    const groups = () => note.groups(view(), notes(), [STAGES], {});
+    const groups = () => note.groups(layout(), notes(), [STAGES], {});
 
     // add an untitled note in the stage of the group it starts in
     onCleanup(
@@ -255,12 +248,12 @@ function Notes(properties: { readonly notes: readonly Note[] }): JSX.Element {
         }),
     );
 
-    // list the notes by the view
+    // list the notes by the layout
     const list = new ObjectListState({
         object: note,
-        view,
+        layout,
         groups,
-        onViewChange: setView,
+        onLayoutChange: setView,
     });
 
     return (
@@ -275,7 +268,7 @@ function Notes(properties: { readonly notes: readonly Note[] }): JSX.Element {
                                 <ObjectListGroupFold />
                                 <ObjectGroupIcon
                                     object={note}
-                                    view={view()}
+                                    layout={layout()}
                                     group={section.group}
                                 />
                                 <ObjectListGroupTitle />

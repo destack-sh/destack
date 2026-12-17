@@ -34,7 +34,7 @@ test("render a shell around its regions and content", () => {
     );
 });
 
-test("fold and unfold a region from the status bar, saving each layout", () => {
+test("fold and unfold a region from its toggle, saving each layout", () => {
     // store the layout the shell saves
     const [layout, setLayout] = createSignal(ShellLayout.of());
     const saved: ShellLayout[] = [];

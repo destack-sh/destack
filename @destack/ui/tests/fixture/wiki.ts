@@ -3,7 +3,7 @@ import { argument, plural, t } from "@destack/locale";
 import {
     defineObject,
     field,
-    objectView,
+    layout,
     presentable,
     property,
     revision,
@@ -49,7 +49,7 @@ export const note = defineObject(
 export const wiki = defineView({
     name: "wiki",
     title: t.context("title")`Wiki`,
-    objects: [note, term, template, objectView, property, revision],
+    objects: [note, term, template, layout, property, revision],
     component: () => import("./root.tsx"),
     screens: [defineScreen("/terms", { collection: term, component: () => import("./terms.tsx") })],
 });

@@ -1,5 +1,5 @@
 import { t } from "@destack/locale";
-import type { ObjectView } from "@destack/object";
+import type { Layout } from "@destack/object";
 import { For, type JSX, Show, useLocale } from "@destack/view";
 import { Icon } from "../icon/index.ts";
 import {
@@ -11,18 +11,18 @@ import {
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../select/index.ts";
 import { Tabs, TabsList, TabsTrigger } from "../tabs/index.ts";
 
-/** The properties of a choice between a type's views. */
-export interface ObjectViewChoiceProperties {
-    /** The views, in order. */
-    readonly views: readonly ObjectView[];
-    /** The name of the view shown. */
+/** The properties of a choice between a type's layouts. */
+export interface LayoutChoiceProperties {
+    /** The layouts, in order. */
+    readonly layouts: readonly Layout[];
+    /** The name of the layout shown. */
     readonly value: string;
-    /** Show another view, by its name. */
+    /** Show another layout, by its name. */
     readonly onValueChange: (name: string) => void;
 }
 
-/** Render a type's views as tabs, for a screen's bar. */
-export function ObjectViewTabs(properties: ObjectViewChoiceProperties): JSX.Element {
+/** Render a type's layouts as tabs, for a route's bar. */
+export function LayoutTabs(properties: LayoutChoiceProperties): JSX.Element {
     const locale = useLocale();
 
     return (
@@ -30,10 +30,13 @@ export function ObjectViewTabs(properties: ObjectViewChoiceProperties): JSX.Elem
             value={properties.value}
             onValueChange={(name: string) => properties.onValueChange(name)}
         >
-            {/* Views, those that do not fit in a menu after them */}
+            {/* Layouts, those that do not fit in a menu after them */}
             <Overflow>
-                <TabsList variant="subtle" aria-label={locale().render(t.context("label")`Views`)}>
-                    <For each={properties.views} keyed={(each) => each.name}>
+                <TabsList
+                    variant="subtle"
+                    aria-label={locale().render(t.context("label")`Layouts`)}
+                >
+                    <For each={properties.layouts} keyed={(each) => each.name}>
                         {(each) => (
                             <TabsTrigger value={each().name}>
                                 <Show when={each().icon}>{(icon) => <Icon icon={icon()} />}</Show>
@@ -43,7 +46,7 @@ export function ObjectViewTabs(properties: ObjectViewChoiceProperties): JSX.Elem
                     </For>
                 </TabsList>
                 <OverflowMenu>
-                    <OverflowMenuTrigger aria-label={locale().render(t.context("label")`Views`)}>
+                    <OverflowMenuTrigger aria-label={locale().render(t.context("label")`Layouts`)}>
                         <Icon icon="chevron-down" />
                     </OverflowMenuTrigger>
                     <OverflowMenuContent />
@@ -53,15 +56,15 @@ export function ObjectViewTabs(properties: ObjectViewChoiceProperties): JSX.Elem
     );
 }
 
-/** Render a type's views as a picker, for a section's heading. */
-export function ObjectViewPicker(properties: ObjectViewChoiceProperties): JSX.Element {
+/** Render a type's layouts as a picker, for a section's heading. */
+export function LayoutPicker(properties: LayoutChoiceProperties): JSX.Element {
     const locale = useLocale();
 
     return (
         <Select
             size="sm"
             variant="ghost"
-            aria-label={locale().render(t.context("label")`Views`)}
+            aria-label={locale().render(t.context("label")`Layouts`)}
             value={properties.value}
             onValueChange={(name: string) => properties.onValueChange(name)}
         >
@@ -69,7 +72,7 @@ export function ObjectViewPicker(properties: ObjectViewChoiceProperties): JSX.El
                 <SelectValue />
             </SelectTrigger>
             <SelectContent>
-                <For each={properties.views} keyed={(each) => each.name}>
+                <For each={properties.layouts} keyed={(each) => each.name}>
                     {(each) => (
                         <SelectItem value={each().name}>{locale().render(each().title)}</SelectItem>
                     )}

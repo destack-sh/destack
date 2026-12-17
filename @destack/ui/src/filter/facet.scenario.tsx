@@ -1,6 +1,6 @@
 import { argument, plural, t } from "@destack/locale";
 import type { JsonCondition } from "@destack/db";
-import { defineObject, field, ObjectFacet, type ObjectView } from "@destack/object";
+import { defineObject, field, ObjectFacet, type Layout } from "@destack/object";
 import { defineScenario } from "@destack/scenario";
 import { viewInteraction } from "@destack/view/scenario";
 import { createSignal } from "@destack/view";
@@ -27,14 +27,14 @@ const note = defineObject({
 });
 
 /** Every note. */
-const VIEW: ObjectView = {
+const LAYOUT: Layout = {
     name: "all",
     title: t.context("title")`All notes`,
-    layout: { kind: "list" },
+    display: { kind: "list" },
 };
 
 /** Seven notes counted by stage, as a grouped count measures them, in no order. */
-const FACET = new ObjectFacet(note, VIEW, "stage", [
+const FACET = new ObjectFacet(note, LAYOUT, "stage", [
     { group: { stage: "done" }, values: { count: 3 } },
     { group: { stage: "idea" }, values: { count: 2 } },
     { group: { stage: null }, values: { count: 1 } },

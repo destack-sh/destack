@@ -1,5 +1,5 @@
 import { argument, plural, t } from "@destack/locale";
-import { defineObject, field, ObjectGroup, type ObjectView } from "@destack/object";
+import { defineObject, field, ObjectGroup, type Layout } from "@destack/object";
 import { defineScenario } from "@destack/scenario";
 import { For } from "@destack/view";
 import { ObjectGroupIcon } from "./object-group.tsx";
@@ -28,12 +28,12 @@ const note = defineObject({
 });
 
 /** The notes by stage. */
-const VIEW: ObjectView = {
+const VIEW: Layout = {
     name: "stages",
     title: t.context("title")`Notes by stage`,
     groupBy: ["stage"],
     hasEmptyGroups: true,
-    layout: { kind: "list" },
+    display: { kind: "list" },
 };
 
 /** The icon of each stage a list of notes groups by. */
@@ -46,7 +46,7 @@ export const objectGroupStages = defineScenario({
             {(stage) => (
                 <ObjectGroupIcon
                     object={note}
-                    view={VIEW}
+                    layout={VIEW}
                     group={
                         new ObjectGroup({
                             by: "stage",

@@ -1,4 +1,4 @@
-import { Choice, type ObjectGroup, type ObjectType, type ObjectView } from "@destack/object";
+import { Choice, type ObjectGroup, type ObjectType, type Layout } from "@destack/object";
 import { schema } from "@destack/schema";
 import { type JSX, Show, useActionContext, useLocale } from "@destack/view";
 import { ChoiceIcon } from "../choice-icon/index.ts";
@@ -8,8 +8,8 @@ import { ObjectAvatar } from "../avatar/index.ts";
 export interface ObjectGroupIconProperties {
     /** The type of the objects. */
     readonly object: ObjectType;
-    /** The view. */
-    readonly view: ObjectView;
+    /** The layout. */
+    readonly layout: Layout;
     /** The group. */
     readonly group: ObjectGroup;
 }
@@ -20,13 +20,13 @@ export function ObjectGroupIcon(properties: ObjectGroupIconProperties): JSX.Elem
     const locale = useLocale();
     const context = useActionContext();
     const choice = () =>
-        Choice.group(properties.object, properties.view, properties.group, context(), locale());
+        Choice.group(properties.object, properties.layout, properties.group, context(), locale());
     const referenced = () => {
         const { object: row, by } = properties.group;
         const target =
             by === null
                 ? undefined
-                : properties.object.grouping(properties.view, by).field.target?.();
+                : properties.object.grouping(properties.layout, by).field.target?.();
 
         return row === undefined || target === undefined
             ? null

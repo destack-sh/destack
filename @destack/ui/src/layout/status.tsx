@@ -5,7 +5,7 @@ import {
     type JSX,
     Loading,
     Match,
-    type ObjectViewQuery,
+    type LayoutQuery,
     onCleanup,
     place,
     Show,
@@ -28,29 +28,29 @@ import { Icon } from "../icon/index.ts";
 import { Loader } from "../loader/index.ts";
 import { ViewErrored } from "../view-state/index.ts";
 
-/** The properties of a view's content. */
-export interface ObjectViewContentProperties<Row extends ObjectRow> {
+/** The properties of a layout's content. */
+export interface LayoutContentProperties<Row extends ObjectRow> {
     /** The query whose objects the children show. */
-    readonly query: ObjectViewQuery<Row>;
+    readonly query: LayoutQuery<Row>;
     /** What shows the objects, such as a list or a board. */
     readonly children: JSX.Element;
 }
 
 /** Render a query's objects, else why there are none: loading, failed, offline or empty. */
-export function ObjectViewContent<Row extends ObjectRow>(
-    properties: ObjectViewContentProperties<Row>,
+export function LayoutContent<Row extends ObjectRow>(
+    properties: LayoutContentProperties<Row>,
 ): JSX.Element {
-    // show what the view shows once there is any, else what the query's status says
+    // show what the layout shows once there is any, else what the query's status says
     const query = () => properties.query;
 
-    // offer creating the view's objects with the values it shows
+    // offer creating the layout's objects with the values it shows
     const actions = useActions();
     const context = useActionContext();
     onCleanup(
         actions.place(() => {
             const type = query().catalog.type;
 
-            return new Place().with(creating(type), type.defaults(query().view(), context()));
+            return new Place().with(creating(type), type.defaults(query().layout(), context()));
         }),
     );
 
@@ -58,7 +58,7 @@ export function ObjectViewContent<Row extends ObjectRow>(
         <Boundary fallback={ViewErrored}>
             <Loading fallback={<Loader />}>
                 <Switch>
-                    {/* Rows, or the empty groups the view keeps */}
+                    {/* Rows, or the empty groups the layout keeps */}
                     <Match when={!query().isEmpty()}>{properties.children}</Match>
 
                     {/* Waiting for the server, which may still send rows */}
@@ -68,12 +68,12 @@ export function ObjectViewContent<Row extends ObjectRow>(
 
                     {/* Offline before the server answered */}
                     <Match when={query().groups.status() === "offline"}>
-                        <ObjectViewOffline />
+                        <LayoutOffline />
                     </Match>
 
                     {/* None */}
                     <Match when={true}>
-                        <ObjectViewEmpty query={query()} />
+                        <LayoutEmpty query={query()} />
                     </Match>
                 </Switch>
             </Loading>
@@ -82,7 +82,7 @@ export function ObjectViewContent<Row extends ObjectRow>(
 }
 
 /** Render a query offline before its server answered. */
-export function ObjectViewOffline(): JSX.Element {
+export function LayoutOffline(): JSX.Element {
     const locale = useLocale();
 
     return (
@@ -100,12 +100,12 @@ export function ObjectViewOffline(): JSX.Element {
     );
 }
 
-/** Render why a query shows nothing: no objects, none matching the filter, or a narrow view. */
-export function ObjectViewEmpty<Row extends ObjectRow>(properties: {
+/** Render why a query shows nothing: no objects, none matching the filter, or a narrow layout. */
+export function LayoutEmpty<Row extends ObjectRow>(properties: {
     /** The query. */
-    readonly query: ObjectViewQuery<Row>;
+    readonly query: LayoutQuery<Row>;
 }): JSX.Element {
-    // read the type, the person's filter, and another view that hides less
+    // read the type, the person's filter, and another layout that hides less
     const locale = useLocale();
     const context = useActionContext();
     const query = () => properties.query;
@@ -113,13 +113,13 @@ export function ObjectViewEmpty<Row extends ObjectRow>(properties: {
     const isFiltered = () => Object.keys(query().filter()).length > 0;
     const all = () =>
         query()
-            .catalog.views()
-            .find((view) => view.where === undefined && view.name !== query().name());
+            .catalog.layouts()
+            .find((layout) => layout.where === undefined && layout.name !== query().name());
 
     return (
         <Empty role="status">
             <Switch>
-                {/* None at all: the type, what it is, and its creation with the view's values */}
+                {/* None at all: the type, what it is, and its creation with the layout's values */}
                 <Match when={query().isNone()}>
                     <EmptyHeader>
                         <EmptyMedia variant="icon">
@@ -144,7 +144,7 @@ export function ObjectViewEmpty<Row extends ObjectRow>(properties: {
                                 ref={place(() =>
                                     new Place().with(
                                         creating(type()),
-                                        type().defaults(query().view(), context()),
+                                        type().defaults(query().layout(), context()),
                                     ),
                                 )}
                             >
@@ -172,23 +172,26 @@ export function ObjectViewEmpty<Row extends ObjectRow>(properties: {
                     </EmptyContent>
                 </Match>
 
-                {/* None the view shows, and a view that hides less */}
+                {/* None the layout shows, and a layout that hides less */}
                 <Match when={true}>
                     <EmptyHeader>
                         <EmptyMedia variant="icon">
                             <Icon icon="list-filter" />
                         </EmptyMedia>
                         <EmptyTitle>
-                            {locale().render(t.context("title")`Nothing in ${argument("view")}`, {
-                                view: locale().render(query().view().title),
+                            {locale().render(t.context("title")`Nothing in ${argument("layout")}`, {
+                                layout: locale().render(query().layout().title),
                             })}
                         </EmptyTitle>
                     </EmptyHeader>
                     <Show when={all()}>
-                        {(view) => (
+                        {(layout) => (
                             <EmptyContent>
-                                <Button variant="outline" onClick={() => query().pick(view().name)}>
-                                    {locale().render(view().title)}
+                                <Button
+                                    variant="outline"
+                                    onClick={() => query().pick(layout().name)}
+                                >
+                                    {locale().render(layout().title)}
                                 </Button>
                             </EmptyContent>
                         )}

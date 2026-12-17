@@ -3,10 +3,10 @@ import { type Message, t } from "@destack/locale";
 import {
     ObjectCompleted,
     ObjectChildren,
-    ObjectLayout,
+    ObjectDisplay,
     type ObjectType,
-    ObjectView,
-    type ObjectViewArrangement,
+    Layout,
+    type LayoutArrangement,
 } from "@destack/object";
 import { present, schema } from "@destack/schema";
 import * as style from "@destack/style";
@@ -24,7 +24,7 @@ import { Switch } from "../switch/index.ts";
 import { ToggleGroup, ToggleGroupItem } from "../toggle-group/index.ts";
 
 /** The icon beside each layout in the options. */
-const ICONS: Readonly<Record<ObjectLayout["kind"], IconName>> = {
+const ICONS: Readonly<Record<ObjectDisplay["kind"], IconName>> = {
     table: "table",
     list: "rows-3",
     tree: "network",
@@ -44,7 +44,7 @@ const COMPLETED_TITLES: Readonly<Record<ObjectCompleted, Message>> = {
     none: t.context("option")`None`,
 };
 
-/** The titles of how a view shows the children of objects. */
+/** The titles of how a layout shows the children of objects. */
 const CHILDREN_TITLES: Readonly<Record<ObjectChildren, Message>> = {
     none: t.context("option")`None`,
     flat: t.context("option")`All`,
@@ -54,7 +54,7 @@ const CHILDREN_TITLES: Readonly<Record<ObjectChildren, Message>> = {
 /** The value HTML gives a select's option of none, here no sub-grouping or no slicing. */
 const NONE = "";
 
-/** The styles of a view's display options. */
+/** The styles of a layout's display options. */
 const styles = style.create({
     content: {
         padding: 0,
@@ -66,7 +66,7 @@ const styles = style.create({
         paddingBlock: space[2],
         paddingInline: space[4],
     },
-    layouts: {
+    displays: {
         display: "grid",
         gridTemplateColumns: "repeat(auto-fit, minmax(0, 1fr))",
         gap: space[1],
@@ -145,64 +145,64 @@ const styles = style.create({
     },
 });
 
-/** The view a display arranges, which the parts inside it read. */
-interface ObjectDisplayValue {
-    /** The type whose objects the view shows. */
+/** The layout the options arrange, which the parts inside them read. */
+interface LayoutOptionsValue {
+    /** The type whose objects the layout shows. */
     readonly object: ObjectType;
-    /** The view. */
-    readonly view: ObjectView;
-    /** Change the view's arrangement, clearing each option given as undefined. */
+    /** The layout. */
+    readonly layout: Layout;
+    /** Change the layout's arrangement, clearing each option given as undefined. */
     readonly arrange: (change: {
-        readonly [Key in keyof ObjectViewArrangement]?: ObjectViewArrangement[Key] | undefined;
+        readonly [Key in keyof LayoutArrangement]?: LayoutArrangement[Key] | undefined;
     }) => void;
 }
 
 /** The display around a part, null outside one. */
-const DisplayContext = createContext<ObjectDisplayValue | null>(null);
+const LayoutOptionsContext = createContext<LayoutOptionsValue | null>(null);
 
-/** The properties of a view's display options. */
-export interface ObjectDisplayProperties {
-    /** The type whose objects the view shows. */
+/** The properties of a layout's display options. */
+export interface LayoutOptionsProperties {
+    /** The type whose objects the layout shows. */
     readonly object: ObjectType;
-    /** The view. */
-    readonly view: ObjectView;
-    /** Take the view as the person arranges it. */
-    readonly onViewChange: (view: ObjectView) => void;
+    /** The layout. */
+    readonly layout: Layout;
+    /** Take the layout as the person arranges it. */
+    readonly onLayoutChange: (layout: Layout) => void;
     /** The options, such as a popover of the layout, grouping and fields. */
     readonly children: JSX.Element;
 }
 
-/** Share a view with the options inside that arrange it. */
-export function ObjectDisplay(properties: ObjectDisplayProperties): JSX.Element {
+/** Share a layout with the options inside that arrange it. */
+export function LayoutOptions(properties: LayoutOptionsProperties): JSX.Element {
     return (
-        <DisplayContext
+        <LayoutOptionsContext
             value={{
                 get object() {
                     return properties.object;
                 },
-                get view() {
-                    return properties.view;
+                get layout() {
+                    return properties.layout;
                 },
                 arrange: (change) =>
-                    properties.onViewChange(
-                        ObjectView.parse(schema.defined({ ...properties.view, ...change })),
+                    properties.onLayoutChange(
+                        Layout.parse(schema.defined({ ...properties.layout, ...change })),
                     ),
             }}
         >
             {properties.children}
-        </DisplayContext>
+        </LayoutOptionsContext>
     );
 }
 
 /** The properties of a part of the display options, its native element's attributes included. */
-export type ObjectDisplayElementProperties<Element extends HTMLElement = HTMLElement> = Omit<
+export type LayoutOptionsElementProperties<Element extends HTMLElement = HTMLElement> = Omit<
     JSX.HTMLAttributes<Element>,
     "class"
 > &
     ElementProperties;
 
 /** Render the button that opens the display options in a popover. */
-export function ObjectDisplayTrigger(): JSX.Element {
+export function LayoutOptionsTrigger(): JSX.Element {
     const locale = useLocale();
 
     return (
@@ -215,7 +215,7 @@ export function ObjectDisplayTrigger(): JSX.Element {
 }
 
 /** Render the popover of the display options, its sections flush with its edges. */
-export function ObjectDisplayContent(properties: { readonly children: JSX.Element }): JSX.Element {
+export function LayoutOptionsContent(properties: { readonly children: JSX.Element }): JSX.Element {
     return (
         <PopoverContent align="end" xstyle={styles.content}>
             {properties.children}
@@ -224,7 +224,7 @@ export function ObjectDisplayContent(properties: { readonly children: JSX.Elemen
 }
 
 /** Render a section of the options, such as the grouping and the ordering. */
-export function ObjectDisplayGroup(properties: { readonly children: JSX.Element }): JSX.Element {
+export function LayoutOptionsGroup(properties: { readonly children: JSX.Element }): JSX.Element {
     return (
         <FieldSet size="sm" xstyle={styles.section}>
             {properties.children}
@@ -232,38 +232,38 @@ export function ObjectDisplayGroup(properties: { readonly children: JSX.Element 
     );
 }
 
-/** Render the choice of layout, of those the caller draws that the type offers. */
-export function ObjectDisplayLayout(properties: {
-    /** The layouts the caller draws. */
-    readonly layouts: readonly ObjectLayout["kind"][];
+/** Render the choice of display, of those the caller draws that the type offers. */
+export function LayoutOptionsDisplay(properties: {
+    /** The displays the caller draws. */
+    readonly displays: readonly ObjectDisplay["kind"][];
 }): JSX.Element {
-    // offer the type's layouts the caller draws
+    // offer the type's displays the caller draws
     const locale = useLocale();
-    const display = useDisplay();
-    const layouts = () =>
-        display.object.layouts.filter((layout) => properties.layouts.includes(layout.kind));
+    const options = useOptions();
+    const displays = () =>
+        options.object.displays.filter((display) => properties.displays.includes(display.kind));
 
     return (
         <ToggleGroup
             size="sm"
             aria-label={locale().render(t.context("label")`Layout`)}
-            value={display.view.layout.kind}
+            value={options.layout.display.kind}
             disallowEmptySelection
             onValueChange={(kind) =>
-                display.arrange({
-                    layout: present(
-                        layouts().find((layout) => layout.kind === kind),
-                        `the layout '${kind}'`,
+                options.arrange({
+                    display: present(
+                        displays().find((display) => display.kind === kind),
+                        `the display '${kind}'`,
                     ),
                 })
             }
-            xstyle={styles.layouts}
+            xstyle={styles.displays}
         >
-            <For each={layouts()}>
-                {(layout) => (
-                    <ToggleGroupItem value={layout.kind} xstyle={styles.pill}>
-                        <Icon icon={ICONS[layout.kind]} />
-                        {locale().render(ObjectLayout.titles[layout.kind])}
+            <For each={displays()}>
+                {(display) => (
+                    <ToggleGroupItem value={display.kind} xstyle={styles.pill}>
+                        <Icon icon={ICONS[display.kind]} />
+                        {locale().render(ObjectDisplay.titles[display.kind])}
                     </ToggleGroupItem>
                 )}
             </For>
@@ -272,9 +272,9 @@ export function ObjectDisplayLayout(properties: {
 }
 
 /** Render the choice of the field the objects group by. */
-export function ObjectDisplayGrouping(): JSX.Element {
+export function LayoutOptionsGrouping(): JSX.Element {
     const locale = useLocale();
-    const display = useDisplay();
+    const options = useOptions();
 
     return (
         <Field orientation="horizontal" xstyle={styles.row}>
@@ -284,20 +284,20 @@ export function ObjectDisplayGrouping(): JSX.Element {
             <Select
                 size="sm"
                 xstyle={styles.choice}
-                value={display.view.groupBy?.[0] ?? ""}
+                value={options.layout.groupBy?.[0] ?? ""}
                 onValueChange={(by) => {
                     // group by the field first, keeping a sub-grouping by another
-                    const inner = (display.view.groupBy ?? [])
+                    const inner = (options.layout.groupBy ?? [])
                         .slice(1)
                         .filter((each) => each !== by);
-                    display.arrange({ groupBy: [by, ...inner], collapsed: [] });
+                    options.arrange({ groupBy: [by, ...inner], collapsed: [] });
                 }}
             >
                 <SelectTrigger>
                     <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                    <For each={display.object.groupings()}>
+                    <For each={options.object.groupings()}>
                         {(grouping) => (
                             <SelectItem value={grouping.name}>
                                 {grouping.title(locale())}
@@ -311,13 +311,13 @@ export function ObjectDisplayGrouping(): JSX.Element {
 }
 
 /** Render the choice of the field the groups' objects group by inside them, or none. */
-export function ObjectDisplaySubgrouping(): JSX.Element {
+export function LayoutOptionsSubgrouping(): JSX.Element {
     // offer every grouping but the outer one
     const locale = useLocale();
-    const display = useDisplay();
-    const outer = () => display.view.groupBy?.[0];
+    const options = useOptions();
+    const outer = () => options.layout.groupBy?.[0];
     const groupings = () =>
-        display.object.groupings().filter((grouping) => grouping.name !== outer());
+        options.object.groupings().filter((grouping) => grouping.name !== outer());
 
     return (
         <Show when={outer()}>
@@ -329,9 +329,9 @@ export function ObjectDisplaySubgrouping(): JSX.Element {
                     <Select
                         size="sm"
                         xstyle={styles.choice}
-                        value={display.view.groupBy?.[1] ?? NONE}
+                        value={options.layout.groupBy?.[1] ?? NONE}
                         onValueChange={(inner) =>
-                            display.arrange({
+                            options.arrange({
                                 groupBy: inner === NONE ? [by()] : [by(), inner],
                                 collapsed: [],
                             })
@@ -359,10 +359,10 @@ export function ObjectDisplaySubgrouping(): JSX.Element {
     );
 }
 
-/** Render the choice of the field whose values count the objects beside the view, or none. */
-export function ObjectDisplayFacet(): JSX.Element {
+/** Render the choice of the field whose values count the objects beside the layout, or none. */
+export function LayoutOptionsFacet(): JSX.Element {
     const locale = useLocale();
-    const display = useDisplay();
+    const options = useOptions();
 
     return (
         <Field orientation="horizontal" xstyle={styles.row}>
@@ -372,9 +372,9 @@ export function ObjectDisplayFacet(): JSX.Element {
             <Select
                 size="sm"
                 xstyle={styles.choice}
-                value={display.view.facets?.[0] ?? NONE}
+                value={options.layout.facets?.[0] ?? NONE}
                 onValueChange={(facet) =>
-                    display.arrange(facet === NONE ? { facets: undefined } : { facets: [facet] })
+                    options.arrange(facet === NONE ? { facets: undefined } : { facets: [facet] })
                 }
             >
                 <SelectTrigger>
@@ -384,7 +384,7 @@ export function ObjectDisplayFacet(): JSX.Element {
                     <SelectItem value={NONE}>
                         {locale().render(t.context("option")`No facet`)}
                     </SelectItem>
-                    <For each={display.object.groupings()}>
+                    <For each={options.object.groupings()}>
                         {(grouping) => (
                             <SelectItem value={grouping.name}>
                                 {grouping.title(locale())}
@@ -398,14 +398,14 @@ export function ObjectDisplayFacet(): JSX.Element {
 }
 
 /** Render the choice of the field the objects are ordered by, and its direction. */
-export function ObjectDisplayOrdering(): JSX.Element {
+export function LayoutOptionsOrdering(): JSX.Element {
     // read the order as one field and its direction
     const locale = useLocale();
-    const display = useDisplay();
-    const ordering = () => Object.entries(display.view.orderBy ?? {}).at(0);
+    const options = useOptions();
+    const ordering = () => Object.entries(options.layout.orderBy ?? {}).at(0);
     const direction = () => ordering()?.[1] ?? "asc";
     const order = (name: string, next: "asc" | "desc") =>
-        display.arrange({ orderBy: { [name]: next } });
+        options.arrange({ orderBy: { [name]: next } });
 
     return (
         <Field orientation="horizontal" xstyle={styles.row}>
@@ -423,7 +423,7 @@ export function ObjectDisplayOrdering(): JSX.Element {
                             : t.context("option")`Descending`,
                     )}
                     onClick={() => {
-                        const [name] = present(ordering(), "the view's order");
+                        const [name] = present(ordering(), "the layout's order");
                         order(name, direction() === "asc" ? "desc" : "asc");
                     }}
                 >
@@ -446,7 +446,7 @@ export function ObjectDisplayOrdering(): JSX.Element {
                     <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                    <For each={display.object.sorts()}>
+                    <For each={options.object.sorts()}>
                         {(sort) => (
                             <SelectItem value={sort.name}>{sort.title(locale())}</SelectItem>
                         )}
@@ -458,9 +458,9 @@ export function ObjectDisplayOrdering(): JSX.Element {
 }
 
 /** Render the switch that shows groups without objects. */
-export function ObjectDisplayEmptyGroups(): JSX.Element {
+export function LayoutOptionsEmptyGroups(): JSX.Element {
     const locale = useLocale();
-    const display = useDisplay();
+    const options = useOptions();
 
     return (
         <Field orientation="horizontal" xstyle={styles.row}>
@@ -469,20 +469,20 @@ export function ObjectDisplayEmptyGroups(): JSX.Element {
             </FieldLabel>
             <Switch
                 size="sm"
-                checked={display.view.hasEmptyGroups === true}
-                onCheckedChange={(hasEmptyGroups) => display.arrange({ hasEmptyGroups })}
+                checked={options.layout.hasEmptyGroups === true}
+                onCheckedChange={(hasEmptyGroups) => options.arrange({ hasEmptyGroups })}
             />
         </Field>
     );
 }
 
 /** Render the choice of which objects in a final state show, nothing for a type without states. */
-export function ObjectDisplayCompleted(): JSX.Element {
+export function LayoutOptionsCompleted(): JSX.Element {
     const locale = useLocale();
-    const display = useDisplay();
+    const options = useOptions();
 
     return (
-        <Show when={display.object.isFinishable}>
+        <Show when={options.object.isFinishable}>
             <Field orientation="horizontal" xstyle={styles.row}>
                 <FieldLabel xstyle={styles.label}>
                     {locale().render(t.context("label")`Completed`)}
@@ -490,9 +490,9 @@ export function ObjectDisplayCompleted(): JSX.Element {
                 <Select
                     size="sm"
                     xstyle={styles.choice}
-                    value={display.view.completed ?? "all"}
+                    value={options.layout.completed ?? "all"}
                     onValueChange={(completed) =>
-                        display.arrange({ completed: ObjectCompleted.parse(completed) })
+                        options.arrange({ completed: ObjectCompleted.parse(completed) })
                     }
                 >
                     <SelectTrigger>
@@ -514,12 +514,12 @@ export function ObjectDisplayCompleted(): JSX.Element {
 }
 
 /** Render the choice of how the children of objects show, nothing for a type without a tree. */
-export function ObjectDisplayChildren(): JSX.Element {
+export function LayoutOptionsChildren(): JSX.Element {
     const locale = useLocale();
-    const display = useDisplay();
+    const options = useOptions();
 
     return (
-        <Show when={display.object.tree !== undefined}>
+        <Show when={options.object.tree !== undefined}>
             <Field orientation="horizontal" xstyle={styles.row}>
                 <FieldLabel xstyle={styles.label}>
                     {locale().render(t.context("label")`Children`)}
@@ -527,9 +527,9 @@ export function ObjectDisplayChildren(): JSX.Element {
                 <Select
                     size="sm"
                     xstyle={styles.choice}
-                    value={display.view.children ?? "none"}
+                    value={options.layout.children ?? "none"}
                     onValueChange={(children) =>
-                        display.arrange({ children: ObjectChildren.parse(children) })
+                        options.arrange({ children: ObjectChildren.parse(children) })
                     }
                 >
                     <SelectTrigger>
@@ -551,7 +551,7 @@ export function ObjectDisplayChildren(): JSX.Element {
 }
 
 /** Render the choice of fields a row or a card shows beside the title. */
-export function ObjectDisplayFields(properties: {
+export function LayoutOptionsFields(properties: {
     /** The fields a row or a card can show. */
     readonly fields: readonly string[];
     /** The fields of the active properties people add to the type, by name. */
@@ -559,10 +559,10 @@ export function ObjectDisplayFields(properties: {
 }): JSX.Element {
     // offer the fields, then the type's active properties, each by its label
     const locale = useLocale();
-    const display = useDisplay();
+    const options = useOptions();
     const offered = () => [...properties.fields, ...Object.keys(properties.properties)];
     const label = (name: string) =>
-        properties.properties[name]?.label ?? display.object.label(name);
+        properties.properties[name]?.label ?? options.object.label(name);
 
     return (
         <>
@@ -573,9 +573,9 @@ export function ObjectDisplayFields(properties: {
                 multiple
                 size="sm"
                 aria-label={locale().render(t.context("label")`Properties`)}
-                value={[...(display.view.fields ?? [])]}
+                value={[...(options.layout.fields ?? [])]}
                 onValueChange={(values) =>
-                    display.arrange({
+                    options.arrange({
                         fields: offered().filter((name) => values.includes(name)),
                     })
                 }
@@ -596,55 +596,55 @@ export function ObjectDisplayFields(properties: {
 }
 
 /** Render the row at the end of the options, such as what to do with the person's arrangement. */
-export function ObjectDisplayFooter(
-    properties: ObjectDisplayElementProperties<HTMLDivElement>,
+export function LayoutOptionsFooter(
+    properties: LayoutOptionsElementProperties<HTMLDivElement>,
 ): JSX.Element {
-    return renderElement("div", "object-display-footer", properties, styles.footer);
+    return renderElement("div", "layout-options-footer", properties, styles.footer);
 }
 
 /** Render a short note in the options, such as "Changed by you". */
-export function ObjectDisplayNote(
-    properties: ObjectDisplayElementProperties<HTMLSpanElement>,
+export function LayoutOptionsNote(
+    properties: LayoutOptionsElementProperties<HTMLSpanElement>,
 ): JSX.Element {
-    return renderElement("span", "object-display-note", properties, [styles.label, styles.note]);
+    return renderElement("span", "layout-options-note", properties, [styles.label, styles.note]);
 }
 
-/** The properties of the note and buttons for a view the person changed. */
-export interface ObjectDisplayChangesProperties {
-    /** Whether the person arranged the view their own way. */
+/** The properties of the note and buttons for a layout the person changed. */
+export interface LayoutOptionsChangesProperties {
+    /** Whether the person arranged the layout their own way. */
     readonly isChanged: boolean;
-    /** Drop the person's arrangement, showing the view as the space keeps it. */
+    /** Drop the person's arrangement, showing the layout as the space keeps it. */
     readonly onReset: () => void;
     /** Keep the person's arrangement for everyone in the space. */
     readonly onShare: () => void;
 }
 
-/** Render, for a view the person changed, a note and the buttons to reset or share it. */
-export function ObjectDisplayChanges(properties: ObjectDisplayChangesProperties): JSX.Element {
+/** Render, for a layout the person changed, a note and the buttons to reset or share it. */
+export function LayoutOptionsChanges(properties: LayoutOptionsChangesProperties): JSX.Element {
     const locale = useLocale();
 
     return (
         <Show when={properties.isChanged}>
             <Separator />
-            <ObjectDisplayFooter>
-                <ObjectDisplayNote>{locale().render(t`Changed by you`)}</ObjectDisplayNote>
+            <LayoutOptionsFooter>
+                <LayoutOptionsNote>{locale().render(t`Changed by you`)}</LayoutOptionsNote>
                 <Button variant="ghost" size="sm" onClick={() => properties.onReset()}>
                     {locale().render(t.context("action")`Reset`)}
                 </Button>
                 <Button variant="outline" size="sm" onClick={() => properties.onShare()}>
                     {locale().render(t.context("action")`Use for everyone`)}
                 </Button>
-            </ObjectDisplayFooter>
+            </LayoutOptionsFooter>
         </Show>
     );
 }
 
-/** Read the display around a part. */
-function useDisplay(): ObjectDisplayValue {
-    const display = useContext(DisplayContext);
-    if (display === null) {
-        throw new TypeError("a display part needs an object display around it");
+/** Read the layout options around a part. */
+function useOptions(): LayoutOptionsValue {
+    const options = useContext(LayoutOptionsContext);
+    if (options === null) {
+        throw new TypeError("layout options part is invalid: it stands outside layout options");
     }
 
-    return display;
+    return options;
 }

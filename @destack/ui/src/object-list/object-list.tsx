@@ -7,9 +7,9 @@ import {
     ObjectGroup,
     type ObjectTotals,
     type ObjectRow,
-    ObjectTreeLayout,
+    ObjectTreeDisplay,
     type ObjectType,
-    type ObjectView,
+    type Layout,
     Place,
 } from "@destack/object";
 import { present } from "@destack/schema";
@@ -244,16 +244,16 @@ const styles = style.create({
     },
 });
 
-/** What a list of objects lists: a view's objects in their groups, and what people do with them. */
+/** What a list of objects lists: a layout's objects in their groups, and what people do. */
 export interface ObjectListOptions<Row extends ObjectRow> {
     /** The type of the objects. */
     readonly object: ObjectType;
-    /** The view it draws them by. */
-    readonly view: Accessor<ObjectView>;
-    /** The objects in the view's groups. */
+    /** The layout it draws them by. */
+    readonly layout: Accessor<Layout>;
+    /** The objects in the layout's groups. */
     readonly groups: Accessor<readonly ObjectGroup<Row>[]>;
-    /** Change the view, such as folding a group. */
-    readonly onViewChange: (view: ObjectView) => void;
+    /** Change the layout, such as folding a group. */
+    readonly onLayoutChange: (layout: Layout) => void;
     /** Handle another object taking the focus. */
     readonly onActiveChange?: (row: Row) => void;
 }
@@ -293,10 +293,10 @@ export class ObjectListState<Row extends ObjectRow> {
         const groups = createMemo(() => options.groups().flatMap((each) => each.walk()));
         this.#groups = groups;
 
-        // nest each innermost group's objects under those they are under, where the view shows a tree
+        // nest each innermost group's objects under those they are under, where the layout shows a tree
         const tree = () =>
-            options.view().children === "tree"
-                ? options.object.layouts.find((layout) => layout.kind === "tree")
+            options.layout().children === "tree"
+                ? options.object.displays.find((display) => display.kind === "tree")
                 : undefined;
         const nested = createMemo(
             () =>
@@ -309,7 +309,7 @@ export class ObjectListState<Row extends ObjectRow> {
                         const rows =
                             layout === undefined
                                 ? group.rows.map((row) => ({ row, isLast: [] }))
-                                : ObjectTreeLayout.nest(layout, group.rows);
+                                : ObjectTreeDisplay.nest(layout, group.rows);
 
                         return [[group.key, rows] as const];
                     }),
@@ -374,7 +374,7 @@ export class ObjectListState<Row extends ObjectRow> {
                       // give the group's values, the moved objects, and the object they go after
                       actions.start(action, this.grid.element ?? null, {
                           ...options.object.defaults(
-                              options.view(),
+                              options.layout(),
                               context(),
                               this.group(section),
                           ),
@@ -393,7 +393,7 @@ export class ObjectListState<Row extends ObjectRow> {
                   };
 
         // list each shown group's objects, none for a folded group or one with groups inside,
-        //  heading each group only where the view groups
+        //  heading each group only where the layout groups
         const isHidden = (group: ObjectGroup<Row>): boolean =>
             group.outer !== undefined &&
             (this.isCollapsed(group.outer.key) || isHidden(group.outer));
@@ -403,12 +403,12 @@ export class ObjectListState<Row extends ObjectRow> {
                     .filter((group) => !isHidden(group))
                     .map((group) => ({
                         key: group.key,
-                        ...((options.view().groupBy ?? []).length === 0
+                        ...((options.layout().groupBy ?? []).length === 0
                             ? {}
                             : {
                                   label: Choice.group(
                                       options.object,
-                                      options.view(),
+                                      options.layout(),
                                       group,
                                       context(),
                                       locale(),
@@ -431,10 +431,12 @@ export class ObjectListState<Row extends ObjectRow> {
             hasStickyHeadings: true,
             shouldFocusOnHover: true,
             get order() {
-                return Object.keys(options.view().orderBy ?? {}).length === 0 ? "manual" : "sorted";
+                return Object.keys(options.layout().orderBy ?? {}).length === 0
+                    ? "manual"
+                    : "sorted";
             },
             reference: (id) => this.reference(id),
-            // show the objects as a tree's rows, where the view shows a tree
+            // show the objects as a tree's rows, where the layout shows a tree
             tree: {
                 rows: () => (tree() === undefined ? undefined : this.#treeRows(nested())),
                 indent: LEVEL,
@@ -449,14 +451,14 @@ export class ObjectListState<Row extends ObjectRow> {
             isAllowed: (id, section) =>
                 options.object.allows(
                     this.row(id),
-                    options.object.defaults(options.view(), context(), this.group(section)),
+                    options.object.defaults(options.layout(), context(), this.group(section)),
                 ),
         });
     }
 
-    /** The view it draws the objects by. */
-    get view(): ObjectView {
-        return this.#options.view();
+    /** The layout it draws the objects by. */
+    get layout(): Layout {
+        return this.#options.layout();
     }
 
     /** Find a group by its key. */
@@ -486,7 +488,12 @@ export class ObjectListState<Row extends ObjectRow> {
 
     /** Report whether the objects in a group or under an object are hidden, by its key. */
     isCollapsed(key: string): boolean {
-        return (this.view.collapsed ?? []).includes(key);
+        return (this.layout.collapsed ?? []).includes(key);
+    }
+
+    /** Whether any object nests under another. */
+    get isNested(): boolean {
+        return this.#parents().size > 0;
     }
 
     /** Report whether other objects nest under an object. */
@@ -544,11 +551,11 @@ export class ObjectListState<Row extends ObjectRow> {
             });
     }
 
-    /** Hide the objects in a group or under an object, or show them, as a change of the view. */
+    /** Hide the objects in a group or under an object, or show them, as a change of the layout. */
     toggle(key: string): void {
-        const collapsed = this.view.collapsed ?? [];
-        this.#options.onViewChange({
-            ...this.view,
+        const collapsed = this.layout.collapsed ?? [];
+        this.#options.onLayoutChange({
+            ...this.layout,
             collapsed: this.isCollapsed(key)
                 ? collapsed.filter((each) => each !== key)
                 : [...collapsed, key],
@@ -609,12 +616,12 @@ export function ObjectList<Row extends ObjectRow>(
     onCleanup(actions.handle(nextItem, { isEnabled: hasRows, run: () => grid.enter(1) }));
     onCleanup(actions.handle(previousItem, { isEnabled: hasRows, run: () => grid.enter(-1) }));
 
-    // create the list's objects with the values its view shows, from the list
+    // create the list's objects with the values its layout shows, from the list
     const context = useActionContext();
     const starting = () => {
-        const { object, view } = properties.state;
+        const { object, layout } = properties.state;
 
-        return new Place().with(creating(object), object.defaults(view, context()));
+        return new Place().with(creating(object), object.defaults(layout, context()));
     };
 
     return (
@@ -684,7 +691,7 @@ export interface ObjectListRowsProperties<Row extends ObjectRow> {
 export function ObjectListRows<Row extends ObjectRow>(
     properties: ObjectListRowsProperties<Row>,
 ): JSX.Element {
-    // label the rows by the objects' titles, and the grid by the view's
+    // label the rows by the objects' titles, and the grid by the layout's
     const locale = useLocale();
     const appearance = useAppearance(properties.state.object);
     const state = () => properties.state;
@@ -692,7 +699,7 @@ export function ObjectListRows<Row extends ObjectRow>(
     return (
         <GridList
             state={state().grid}
-            aria-label={locale().render(state().view.title)}
+            aria-label={locale().render(state().layout.title)}
             label={(row) => appearance(row).title}
             groupHeader={(heading) =>
                 properties.heading(
@@ -896,7 +903,7 @@ interface ObjectListGroupHeaderValue {
     /** The list, as its heading reads it. */
     readonly state: Pick<
         ObjectListState<ObjectRow>,
-        "object" | "view" | "isCollapsed" | "toggle" | "picked" | "pickGroup"
+        "object" | "layout" | "isCollapsed" | "toggle" | "picked" | "pickGroup"
     >;
     /** The group. */
     readonly group: ObjectGroup;
@@ -1012,9 +1019,9 @@ export function ObjectListGroupCount(): JSX.Element {
     return <span {...style.attrs(styles.count)}>{heading.group.rows.length}</span>;
 }
 
-/** Render a total of a group's objects by its name in the view's totals, none without a value. */
+/** Render a total of a group's objects by its name in the layout's totals, none without a value. */
 export function ObjectListGroupTotal(properties: {
-    /** The view's totals. */
+    /** The layout's totals. */
     readonly totals: ObjectTotals;
     /** The total's name. */
     readonly name: string;
@@ -1043,7 +1050,7 @@ export function ObjectListGroupCreate(properties: {
     const context = useActionContext();
     const heading = useHeading();
     const defaults = () =>
-        heading.state.object.defaults(heading.state.view, context(), heading.group);
+        heading.state.object.defaults(heading.state.layout, context(), heading.group);
 
     return (
         <span

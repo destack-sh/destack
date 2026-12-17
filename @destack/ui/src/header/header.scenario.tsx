@@ -1,5 +1,5 @@
 import { t } from "@destack/locale";
-import type { ObjectView } from "@destack/object";
+import type { Layout } from "@destack/object";
 import { type JSX, omit } from "@destack/view";
 import { defineScenario } from "@destack/scenario";
 import * as style from "@destack/style";
@@ -11,7 +11,7 @@ import {
     DropdownMenuTrigger,
 } from "../dropdown-menu/index.ts";
 import { Icon } from "../icon/index.ts";
-import { ObjectViewTabs } from "../object-view/index.ts";
+import { LayoutTabs } from "../layout/index.ts";
 import {
     Header,
     HeaderActions,
@@ -20,21 +20,26 @@ import {
     HeaderTitle,
 } from "./header.tsx";
 
-/** The views of tasks: the active ones, those not started, and all of them. */
-const VIEWS: readonly ObjectView[] = [
+/** The layouts of tasks: the active ones, those not started, and all of them. */
+const LAYOUTS: readonly Layout[] = [
     {
         name: "active",
         title: t.context("title")`Active`,
         icon: "contrast",
-        layout: { kind: "list" },
+        display: { kind: "list" },
     },
     {
         name: "backlog",
         title: t.context("title")`Backlog`,
         icon: "circle-dashed",
-        layout: { kind: "list" },
+        display: { kind: "list" },
     },
-    { name: "all", title: t.context("title")`All tasks`, icon: "layers", layout: { kind: "list" } },
+    {
+        name: "all",
+        title: t.context("title")`All tasks`,
+        icon: "layers",
+        display: { kind: "list" },
+    },
 ];
 
 /** The widths of the panes headers stand in. */
@@ -95,15 +100,15 @@ export const headerLongTitle = defineScenario({
     ),
 });
 
-/** A list pane's header with more views and actions than its width fits. */
+/** A list pane's header with more layouts and actions than its width fits. */
 export const headerViews = defineScenario({
     of: Header,
-    name: "views",
+    name: "layouts",
     layout: "padded",
     render: (properties) => <ViewsHeader {...properties} width="pane" />,
 });
 
-/** A list pane's header in a column, too narrow for its views and actions. */
+/** A list pane's header in a column, too narrow for its layouts and actions. */
 export const headerColumn = defineScenario({
     of: Header,
     name: "column",
@@ -111,7 +116,7 @@ export const headerColumn = defineScenario({
     render: (properties) => <ViewsHeader {...properties} width="column" />,
 });
 
-/** Render a list pane's header with its views and actions at a width. */
+/** Render a list pane's header with its layouts and actions at a width. */
 function ViewsHeader(
     properties: HeaderElementProperties & {
         /** The width of the pane it stands in. */
@@ -125,7 +130,7 @@ function ViewsHeader(
                     <Icon icon="panel-left" />
                 </Button>
                 <HeaderTitle>Release tasks for the spring launch</HeaderTitle>
-                <ObjectViewTabs views={VIEWS} value="all" onValueChange={() => undefined} />
+                <LayoutTabs layouts={LAYOUTS} value="all" onValueChange={() => undefined} />
                 <HeaderActions>
                     <Button variant="ghost" size="sm">
                         <Icon icon="list-filter" />

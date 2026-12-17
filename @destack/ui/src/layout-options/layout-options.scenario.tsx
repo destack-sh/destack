@@ -1,6 +1,6 @@
 import { none } from "@destack/access";
 import { argument, plural, t } from "@destack/locale";
-import { defineObject, field, type ObjectView } from "@destack/object";
+import { defineObject, field, type Layout } from "@destack/object";
 import { defineScenario } from "@destack/scenario";
 import { schema } from "@destack/schema";
 import { Scope } from "@destack/sync";
@@ -9,19 +9,19 @@ import { Button } from "../button/index.ts";
 import { Popover } from "../popover/index.ts";
 import { Separator } from "../separator/index.ts";
 import {
-    ObjectDisplay,
-    ObjectDisplayContent,
-    ObjectDisplayEmptyGroups,
-    ObjectDisplayFields,
-    ObjectDisplayFooter,
-    ObjectDisplayGrouping,
-    ObjectDisplayLayout,
-    ObjectDisplayChildren,
-    ObjectDisplayNote,
-    ObjectDisplayOrdering,
-    ObjectDisplayGroup,
-    ObjectDisplayTrigger,
-} from "./object-display.tsx";
+    LayoutOptions,
+    LayoutOptionsContent,
+    LayoutOptionsEmptyGroups,
+    LayoutOptionsFields,
+    LayoutOptionsFooter,
+    LayoutOptionsGrouping,
+    LayoutOptionsDisplay,
+    LayoutOptionsChildren,
+    LayoutOptionsNote,
+    LayoutOptionsOrdering,
+    LayoutOptionsGroup,
+    LayoutOptionsTrigger,
+} from "./layout-options.tsx";
 
 /** A note, with how much it matters and when it is due. */
 const note = defineObject(
@@ -54,63 +54,63 @@ const note = defineObject(
 );
 
 /** The notes by priority, as a list, showing when each is due. */
-const VIEW: ObjectView = {
+const VIEW: Layout = {
     name: "priorities",
     title: t.context("title")`Notes by priority`,
     groupBy: ["priority"],
-    layout: { kind: "list" },
+    display: { kind: "list" },
     fields: ["dueOn"],
 };
 
-/** A view of notes the person arranged, its options open. */
-export const objectDisplayNotes = defineScenario({
-    of: ObjectDisplay,
+/** A layout of notes the person arranged, its options open. */
+export const layoutOptionsNotes = defineScenario({
+    of: LayoutOptions,
     name: "notes",
     render: () => {
-        // keep the view as the person arranges it
-        const [view, setView] = createSignal(VIEW);
+        // keep the layout as the person arranges it
+        const [layout, setView] = createSignal(VIEW);
         const [isOpen, setOpen] = createSignal(true);
         const locale = useLocale();
 
         return (
-            <ObjectDisplay object={note} view={view()} onViewChange={setView}>
+            <LayoutOptions object={note} layout={layout()} onLayoutChange={setView}>
                 <Popover open={isOpen()} onOpenChange={setOpen}>
-                    <ObjectDisplayTrigger />
-                    <ObjectDisplayContent>
-                        <ObjectDisplayGroup>
-                            <ObjectDisplayLayout layouts={["list", "board"]} />
-                        </ObjectDisplayGroup>
+                    <LayoutOptionsTrigger />
+                    <LayoutOptionsContent>
+                        <LayoutOptionsGroup>
+                            <LayoutOptionsDisplay displays={["list", "board"]} />
+                        </LayoutOptionsGroup>
                         <Separator />
-                        <ObjectDisplayGroup>
-                            <ObjectDisplayGrouping />
-                            <ObjectDisplayOrdering />
-                        </ObjectDisplayGroup>
+                        <LayoutOptionsGroup>
+                            <LayoutOptionsGrouping />
+                            <LayoutOptionsOrdering />
+                        </LayoutOptionsGroup>
                         <Separator />
-                        <ObjectDisplayGroup>
-                            <ObjectDisplayEmptyGroups />
-                            <ObjectDisplayChildren />
-                        </ObjectDisplayGroup>
+                        <LayoutOptionsGroup>
+                            <LayoutOptionsEmptyGroups />
+                            <LayoutOptionsChildren />
+                        </LayoutOptionsGroup>
                         <Separator />
-                        <ObjectDisplayGroup>
-                            <ObjectDisplayFields fields={["priority", "dueOn"]} properties={{}} />
-                        </ObjectDisplayGroup>
-                        <Show when={view() !== VIEW}>
+                        <LayoutOptionsGroup>
+                            <LayoutOptionsFields fields={["priority", "dueOn"]} properties={{}} />
+                        </LayoutOptionsGroup>
+                        <Show when={layout() !== VIEW}>
                             <Separator />
-                            <ObjectDisplayFooter>
-                                <ObjectDisplayNote>
+                            <LayoutOptionsFooter>
+                                <LayoutOptionsNote>
                                     {locale().render(t`Changed by you`)}
-                                </ObjectDisplayNote>
+                                </LayoutOptionsNote>
                                 <Button variant="ghost" size="sm" onClick={() => setView(VIEW)}>
                                     {locale().render(t.context("action")`Reset`)}
                                 </Button>
                                 <Button variant="outline" size="sm" onClick={() => setView(VIEW)}>
                                     {locale().render(t.context("action")`Use for everyone`)}
                                 </Button>
-                            </ObjectDisplayFooter>
+                            </LayoutOptionsFooter>
                         </Show>
-                    </ObjectDisplayContent>
+                    </LayoutOptionsContent>
                 </Popover>
-            </ObjectDisplay>
+            </LayoutOptions>
         );
     },
 });
