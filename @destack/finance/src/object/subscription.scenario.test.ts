@@ -20,7 +20,7 @@ test("authorize subscription calls", async () => {
     expect([created.status, await read("bob"), await read("eve")]).toEqual([
         "incomplete",
         "done",
-        ["NOT_FOUND", "NOT_FOUND", `subscription '${created.id}' not found`],
+        ["NOT_FOUND", "OBJECT_NOT_FOUND", `subscription '${created.id}' not found`],
     ]);
 
     // let the owner cancel at the period's end, and refuse the viewer
