@@ -662,7 +662,7 @@ export class DeviceReplica<
         // declare those the store's clients lack, as the scope's home describes them
         const base = this.#base ?? this;
         const pool = base.#pool;
-        const described = await this.#remote.types(lacking, this.#closing.signal);
+        const described = await this.#remote.types(this.$scope, lacking, this.#closing.signal);
         pool.declare(described.filter((each) => !pool.objects.has(ObjectDescription.key(each))));
         const declared = lacking.map((reference) => {
             const key = sync.ObjectTypeReference.key(reference);

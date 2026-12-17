@@ -384,8 +384,14 @@ export class ObjectConnection implements ObjectRemote {
         await this.#call((store) => store.broadcast({ scope, object, event }));
     }
 
-    /** Describe the store serving the scope: its packages with their builds. */
-    async describe(signal?: AbortSignal): Promise<StoreDescription> {
+    /** Describe the store serving a scope, at the scope's home when elsewhere. */
+    async describe(scope: string, signal?: AbortSignal): Promise<StoreDescription> {
+        // describe another scope at its home
+        if (this.scope !== undefined && scope !== this.scope) {
+            return await this.home(scope).describe(scope, signal);
+        }
+
+        // describe the store this connection serves
         const described = await this.#call((store) =>
             store.describe({}, signal === undefined ? {} : { signal }),
         );
@@ -396,12 +402,19 @@ export class ObjectConnection implements ObjectRemote {
         return described.description;
     }
 
-    /** Read a build's declarations of a kind at the store serving the scope. */
+    /** Read a build's declarations of a kind at the store serving a scope. */
     async declarations(
+        scope: string,
         build: Digest,
         kind: Kind["identity"],
         signal?: AbortSignal,
     ): Promise<graph.Declaration[]> {
+        // read another scope's declarations at its home
+        if (this.scope !== undefined && scope !== this.scope) {
+            return await this.home(scope).declarations(scope, build, kind, signal);
+        }
+
+        // read them at the store this connection serves
         const { declarations } = await this.#call((store) =>
             store.declarations({ build, ...kind }, signal === undefined ? {} : { signal }),
         );
@@ -411,12 +424,18 @@ export class ObjectConnection implements ObjectRemote {
 
     /** Describe object types the store knows, every served one when given none. */
     async types(
+        scope: string,
         types?: readonly sync.ObjectTypeReference[],
         signal?: AbortSignal,
     ): Promise<ObjectDescription[]> {
         // ask nothing for an empty list
         if (types?.length === 0) {
             return [];
+        }
+
+        // describe another scope's types at its home
+        if (this.scope !== undefined && scope !== this.scope) {
+            return await this.home(scope).types(scope, types, signal);
         }
 
         // describe them at the store serving the scope

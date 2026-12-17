@@ -226,16 +226,18 @@ export interface ObjectRemote extends sync.Publisher {
 
     /** Open the sockets anew at their next calls, as the caller's session is now. */
     readonly reconnect: () => Promise<void>;
-    /** Describe the store: the packages it serves, with their builds. */
-    readonly describe: (signal?: AbortSignal) => Promise<StoreDescription>;
-    /** Read a build's declarations of a kind. */
+    /** Describe the store serving a scope: the packages it serves, with their builds. */
+    readonly describe: (scope: string, signal?: AbortSignal) => Promise<StoreDescription>;
+    /** Read a build's declarations of a kind at the store serving a scope. */
     readonly declarations: (
+        scope: string,
         build: Digest,
         kind: Kind["identity"],
         signal?: AbortSignal,
     ) => Promise<graph.Declaration[]>;
-    /** Describe some object types the store serves, every one when given none. */
+    /** Describe some object types the store serving a scope serves, every one when given none. */
     readonly types: (
+        scope: string,
         types?: readonly sync.ObjectTypeReference[],
         signal?: AbortSignal,
     ) => Promise<ObjectDescription[]>;

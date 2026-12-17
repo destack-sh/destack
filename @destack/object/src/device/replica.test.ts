@@ -668,7 +668,7 @@ test("declare described types through the device", async () => {
     await tab.$ready;
 
     // declare the notes package's described types
-    const description = await tab.$describe();
+    const description = await tab.$describe(tab.$scope);
     const types = await description.types(notesPackage.id);
     const type = present(types["note"], "the described note");
 

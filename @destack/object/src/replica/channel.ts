@@ -81,15 +81,17 @@ const Send = schema.discriminatedUnion("verb", [
         types: schema.array(sync.ObjectTypeReference),
     }),
     schema.object({ verb: schema.literal("reconnect") }),
-    schema.object({ verb: schema.literal("describe") }),
+    schema.object({ verb: schema.literal("describe"), scope: schema.string() }),
     schema.object({
         verb: schema.literal("declarations"),
+        scope: schema.string(),
         build: Digest,
         kind: DeclarationName,
         kindPackageId: PackageId,
     }),
     schema.object({
         verb: schema.literal("types"),
+        scope: schema.string(),
         types: schema.array(sync.ObjectTypeReference).exactOptional(),
     }),
     schema.object({ verb: schema.literal("search"), request: SearchRequest }),
@@ -563,9 +565,9 @@ export class ObjectChannel implements ObjectRemote {
     }
 
     /** Describe the store the node reaches: its packages with their builds. */
-    async describe(signal?: AbortSignal): Promise<StoreDescription> {
+    async describe(scope: string, signal?: AbortSignal): Promise<StoreDescription> {
         const answer = await this.#send(
-            { verb: "describe" },
+            { verb: "describe", scope },
             signal === undefined ? {} : { signal },
         );
 
@@ -574,12 +576,13 @@ export class ObjectChannel implements ObjectRemote {
 
     /** Read a build's declarations of a kind at the store the node reaches. */
     async declarations(
+        scope: string,
         build: Digest,
         kind: Kind["identity"],
         signal?: AbortSignal,
     ): Promise<graph.Declaration[]> {
         const answer = await this.#send(
-            { verb: "declarations", build, ...kind },
+            { verb: "declarations", scope, build, ...kind },
             signal === undefined ? {} : { signal },
         );
 
@@ -588,11 +591,12 @@ export class ObjectChannel implements ObjectRemote {
 
     /** Describe object types the store the node reaches serves, every one when given none. */
     async types(
+        scope: string,
         types?: readonly sync.ObjectTypeReference[],
         signal?: AbortSignal,
     ): Promise<ObjectDescription[]> {
         const answer = await this.#send(
-            { verb: "types", ...(types === undefined ? {} : { types: [...types] }) },
+            { verb: "types", scope, ...(types === undefined ? {} : { types: [...types] }) },
             signal === undefined ? {} : { signal },
         );
 
@@ -1902,13 +1906,13 @@ export class ObjectChannel implements ObjectRemote {
         }
         // describe the store
         else if (send.verb === "describe") {
-            return schema.json().parse(await remote.describe());
+            return schema.json().parse(await remote.describe(send.scope));
         }
         // read a build's declarations
         else if (send.verb === "declarations") {
-            const { build, verb: _verb, ...kind } = send;
+            const { scope, build, verb: _verb, ...kind } = send;
 
-            return schema.json().parse(await remote.declarations(build, kind));
+            return schema.json().parse(await remote.declarations(scope, build, kind));
         }
         // search on the server
         else if (send.verb === "search") {
@@ -1916,7 +1920,7 @@ export class ObjectChannel implements ObjectRemote {
         }
         // describe object types
         else if (send.verb === "types") {
-            return schema.json().parse(await remote.types(send.types));
+            return schema.json().parse(await remote.types(send.scope, send.types));
         }
         // send an event
         else {

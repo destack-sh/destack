@@ -231,9 +231,9 @@ export class ChannelReplica<
         return this.#remote.check(this.$scope, object, id, permission);
     }
 
-    /** Describe what the machine serves. */
-    async $describe(): Promise<ObjectStoreDescription> {
-        return await ObjectStoreDescription.read(this.#remote, this.$objects.value);
+    /** Describe what the store serving a scope serves. */
+    async $describe(scope: string): Promise<ObjectStoreDescription> {
+        return await ObjectStoreDescription.read(this.#remote, scope, this.$objects.value);
     }
 
     /** Find one of the replica's types by its reference, refusing one it lacks. */

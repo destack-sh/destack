@@ -1026,10 +1026,11 @@ test("follow a moved scope separately", async () => {
         environment,
     });
     onTestFinished(() => connection.close("the test finished"));
-    const other = connection.at(Identifier.create("space", world));
+    const otherScope = Identifier.create("space", world);
+    const other = connection.at(otherScope);
 
     // describe through the other scope, then push the moved space's note, then describe again
-    await other.describe();
+    await other.describe(otherScope);
     const storage = await TestDatabase.create(DeviceReplica.tables({ notebook, note }), {
         environment,
         dialect: "sqlite",
@@ -1050,7 +1051,7 @@ test("follow a moved scope separately", async () => {
         await tasks.close();
     });
     await client.note.create({ title: "Ideas" });
-    await other.describe();
+    await other.describe(otherScope);
 
     // expect one socket at each machine: the other scope stays on the origin's
     expect([opened, await titles(target.database)]).toEqual([[SOURCE_URL, TARGET_URL], ["Ideas"]]);
@@ -2702,9 +2703,10 @@ test("back off after dropped connections", async () => {
         search: (request, signal) => alice.search(request, signal),
         broadcast: (scope, object, event, signer) => alice.broadcast(scope, object, event, signer),
         reconnect: () => alice.reconnect(),
-        describe: (signal) => alice.describe(signal),
-        declarations: (build, kind, signal) => alice.declarations(build, kind, signal),
-        types: (types, signal) => alice.types(types, signal),
+        describe: (scope, signal) => alice.describe(scope, signal),
+        declarations: (scope, build, kind, signal) =>
+            alice.declarations(scope, build, kind, signal),
+        types: (scope, types, signal) => alice.types(scope, types, signal),
     };
 
     // push with retries after 20 ms and 40 ms
@@ -2803,9 +2805,10 @@ test.for([
         search: (request, signal) => alice.search(request, signal),
         broadcast: (scope, object, event, signer) => alice.broadcast(scope, object, event, signer),
         reconnect: () => alice.reconnect(),
-        describe: (signal) => alice.describe(signal),
-        declarations: (build, kind, signal) => alice.declarations(build, kind, signal),
-        types: (types, signal) => alice.types(types, signal),
+        describe: (scope, signal) => alice.describe(scope, signal),
+        declarations: (scope, build, kind, signal) =>
+            alice.declarations(scope, build, kind, signal),
+        types: (scope, types, signal) => alice.types(scope, types, signal),
     };
 
     // open a client pushing through it

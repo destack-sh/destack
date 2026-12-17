@@ -1945,10 +1945,11 @@ export class ObjectStore {
                     }
                 }),
             reconnect: async () => {},
+            // NOTE #Suspicious: answers any scope as this store's own, refusing none it does not serve
             describe: () => trace(["describe"], () => this.describe()),
-            declarations: (build, kind) =>
+            declarations: (_scope, build, kind) =>
                 trace(["declarations"], () => this.declarations(build, kind)),
-            types: (types) => trace(["types"], async () => this.types(types)),
+            types: (_scope, types) => trace(["types"], async () => this.types(types)),
         };
     }
 

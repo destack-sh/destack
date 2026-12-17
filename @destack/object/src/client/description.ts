@@ -8,6 +8,21 @@ import type { ObjectType } from "../object/object.ts";
 import type { ObjectRemote } from "../replica/remote.ts";
 import type { PackageImplementationDescription, StoreDescription } from "../replica/replica.ts";
 
+/** The store a description reads its unknown types and builds from. */
+export interface ObjectStoreReader {
+    /** Read a build's declarations of a kind. */
+    readonly declarations: (
+        build: Digest,
+        kind: Kind["identity"],
+        signal?: AbortSignal,
+    ) => Promise<graph.Declaration[]>;
+    /** Describe some object types the store serves, every one when given none. */
+    readonly types: (
+        types?: readonly ObjectTypeReference[],
+        signal?: AbortSignal,
+    ) => Promise<ObjectDescription[]>;
+}
+
 /** What a store serves, as it describes itself: its packages, types and declarations. */
 export class ObjectStoreDescription {
     /** The digest of the packages, which changes when they change. */
@@ -17,32 +32,34 @@ export class ObjectStoreDescription {
     /** The object types declared so far: the ones its reader knew and the ones used since. */
     readonly pool: ObjectTypePool;
 
-    /** The remote describing unknown types and builds. */
-    readonly #remote: Pick<ObjectRemote, "declarations" | "types"> | undefined;
+    /** The store reading unknown types and builds. */
+    readonly #reader: ObjectStoreReader | undefined;
     /** The declarations of each build read so far, by its digest and their kind. */
     readonly #builds = new Map<string, Promise<readonly graph.Declaration[]>>();
 
-    /** Set a store's description, the known types and the remote describing the rest. */
-    constructor(
-        description: StoreDescription,
-        pool: ObjectTypePool,
-        remote?: Pick<ObjectRemote, "declarations" | "types">,
-    ) {
+    /** Set a store's description, the known types and the reader of the rest. */
+    constructor(description: StoreDescription, pool: ObjectTypePool, reader?: ObjectStoreReader) {
         // set the description, the types and where the others come from
         this.digest = description.digest;
         this.packages = description.packages;
         this.pool = pool;
-        this.#remote = remote;
+        this.#reader = reader;
     }
 
     /** Describe what a remote's store serves. */
     static async read(
         remote: Pick<ObjectRemote, "describe" | "declarations" | "types">,
+        scope: string,
         known: readonly ObjectType[] = [],
     ): Promise<ObjectStoreDescription> {
-        const described = await remote.describe();
+        // describe the scope's store, then read its types and builds there too
+        const described = await remote.describe(scope);
+        const reader: ObjectStoreReader = {
+            declarations: (build, kind, signal) => remote.declarations(scope, build, kind, signal),
+            types: (types, signal) => remote.types(scope, types, signal),
+        };
 
-        return new ObjectStoreDescription(described, ObjectTypePool.of(known), remote);
+        return new ObjectStoreDescription(described, ObjectTypePool.of(known), reader);
     }
 
     /** Declare a listed type on its first use: a known one, else as the store describes it. */
@@ -56,8 +73,8 @@ export class ObjectStoreDescription {
         }
 
         // describe it with the types it refers to, and declare the ones the reader lacks
-        const remote = present(this.#remote, `the remote describing ${type}`);
-        const described = await remote.types([{ packageId, type }]);
+        const reader = present(this.#reader, `the reader of type ${type}`);
+        const described = await reader.types([{ packageId, type }]);
         const unknown = described.filter(
             (each) => !this.pool.objects.has(ObjectDescription.key(each)),
         );
@@ -92,8 +109,8 @@ export class ObjectStoreDescription {
         const key = `${build} ${Kind.key(identity.kindPackageId, identity.kind)}`;
         let read = this.#builds.get(key);
         if (read === undefined) {
-            const remote = present(this.#remote, `the remote describing build ${build}`);
-            read = remote.declarations(build, identity);
+            const reader = present(this.#reader, `the reader of build ${build}`);
+            read = reader.declarations(build, identity);
             this.#builds.set(key, read);
         }
 

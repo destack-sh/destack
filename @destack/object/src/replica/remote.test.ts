@@ -189,7 +189,7 @@ test("describe and declare remotely", async () => {
     const { client } = await connectNotes(await serveNotes());
 
     // describe every served type through the store, then declare each from the descriptions
-    const declared = ObjectTypePool.of([]).declare(await client.types());
+    const declared = ObjectTypePool.of([]).declare(await client.types(spaceId));
     const unknown = { packageId: note.package.id, type: "page" };
 
     expect(declared.map((each) => [each.name, each.table[TABLE].sqlName])).toEqual([
@@ -198,7 +198,7 @@ test("describe and declare remotely", async () => {
         ["notebook", notebook.table[TABLE].sqlName],
         ["space", space.table[TABLE].sqlName],
     ]);
-    expect(await refusal(client.types([unknown]))).toEqual([
+    expect(await refusal(client.types(spaceId, [unknown]))).toEqual([
         "NOT_FOUND",
         "TYPE_NOT_FOUND",
         `object type page of '${note.package.id}' not found`,
@@ -323,7 +323,7 @@ test("read within the bound space", async () => {
     );
 
     // describe the bookmark with every type it refers to, the label the store serves none of among them
-    const described = await client.types([bookmark.typeReference]);
+    const described = await client.types(spaceId, [bookmark.typeReference]);
 
     expect([
         schema.looseObject({ url: schema.string() }).parse(read).url,

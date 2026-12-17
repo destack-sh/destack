@@ -93,9 +93,10 @@ export class BrowserDevice<
             {
                 ...client.$store.asRemote(Caller.of(options.caller)),
                 reconnect: () => remote.reconnect(),
-                describe: (signal) => remote.describe(signal),
-                declarations: (build, kind, signal) => remote.declarations(build, kind, signal),
-                types: (types, signal) => remote.types(types, signal),
+                describe: (scope, signal) => remote.describe(scope, signal),
+                declarations: (scope, build, kind, signal) =>
+                    remote.declarations(scope, build, kind, signal),
+                types: (scope, types, signal) => remote.types(scope, types, signal),
             },
             options.environment,
             scoped,
