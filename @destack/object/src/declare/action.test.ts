@@ -413,6 +413,33 @@ test("read a method's action inputs", () => {
     ]);
 });
 
+test("tell an action that runs without a selection", () => {
+    // declare actions on the selected notes, on the current note, on a picked note, and on nothing
+    const mark = note.action("mark");
+    const open = defineAction(
+        {
+            name: "note.open",
+            title: t`Open`,
+            icon: "arrow-up-right",
+            input: { note: current(note) },
+        },
+        { package: notes },
+    );
+    const move = defineAction(
+        { name: "note.move", title: t`Move`, icon: "move", input: { note: picked(note) } },
+        { package: notes },
+    );
+    const pin = defineAction({ name: "pin", title: t`Pin`, icon: "pin" }, { package: notes });
+
+    // run standalone only where no selected or current object is required
+    expect([mark, open, move, pin].map((action) => action.isStandalone())).toEqual([
+        false,
+        false,
+        true,
+        true,
+    ]);
+});
+
 test("give an action its targets", () => {
     // declare actions on the selected notes, on the current note, and on nothing
     const mark = note.action("mark");

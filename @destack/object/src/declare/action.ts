@@ -130,6 +130,15 @@ export class Action<Inputs extends ActionInputs = ActionInputs> {
         }
     }
 
+    /** Whether it runs without a selected or current object, as its app's menu offers it. */
+    isStandalone(): boolean {
+        return !this.inputs.some(
+            (input) =>
+                input.presence === "required" &&
+                (input.objects?.source === "selected" || input.objects?.source === "current"),
+        );
+    }
+
     /** Refuse a binding whose keys editors reserve or whose input values name no input. */
     #check(keybinding: Keybinding): void {
         // refuse keys editors reserve
