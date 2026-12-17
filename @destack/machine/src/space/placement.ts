@@ -18,7 +18,6 @@ import {
     type SpaceResource,
 } from "@destack/account/object";
 import { Entitlement } from "@destack/finance/object";
-import { enforceSpace } from "./entitlement.ts";
 import {
     and,
     Condition,
@@ -104,7 +103,9 @@ function limit(options: Parameters<typeof implementSpace>[0]): ObjectController<
             await mirrorSuspension(row, { database, store, now });
 
             // decide the entitlements and schedule the space
-            const allowed = isEnforcingEntitlements ? await enforceSpace(row, database, now) : {};
+            const accountId = accountObject.account.identifier(row.scope);
+            const plan = Entitlement.of(database, accountId, Scope.universe.id);
+            const allowed = isEnforcingEntitlements ? await plan.enforce(row, now) : {};
             const placed = await Scheduler.schedule(row, store);
             const report = observe(placed, allowed);
 

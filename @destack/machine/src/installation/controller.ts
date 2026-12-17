@@ -22,7 +22,6 @@ import { InstallationTarget } from "./target.ts";
 import { Account, account, claim, placement, space } from "@destack/account/object";
 import { channel } from "@destack/registry/object";
 import { STATE_ATTRIBUTE } from "@destack/environment";
-import { planOf } from "../space/entitlement.ts";
 import {
     EVERY_SCOPE,
     claimTable,
@@ -1184,7 +1183,11 @@ export class InstallationController {
             await snapshot.read(space.table).findFirst({ where: { id: served.id } }),
             `the space ${served.id}`,
         );
-        const plan = planOf(served.database, account.identifier(placed.scope));
+        const plan = Entitlement.of(
+            served.database,
+            account.identifier(placed.scope),
+            Scope.universe.id,
+        );
         const now = served.machine.clock.now();
         for (const feature of features) {
             const decision = await plan.decide({ kind: "feature", feature }, now);
@@ -1989,12 +1992,13 @@ export class InstallationController {
                 .findFirst({ where: { id: space.identifier(call.target.scope) } }),
             `the space ${call.target.scope}`,
         );
-        const accountId = account.identifier(placed.scope);
+        const plan = Entitlement.of(
+            this.#options.database,
+            account.identifier(placed.scope),
+            Scope.universe.id,
+        );
         for (const { name, feature } of needed) {
-            const condition = await planOf(this.#options.database, accountId).decide(
-                { kind: "feature", feature },
-                call.now,
-            );
+            const condition = await plan.decide({ kind: "feature", feature }, call.now);
             if (condition.status !== "true") {
                 return InstallationError.of(
                     "CAPABILITY_BLOCKED",
