@@ -13,17 +13,13 @@ import {
 import type { Session, SessionHost, UserIdentity } from "@destack/account/client";
 import accountPackage from "@destack/account/package";
 import { Claim, type InstallationBindings, type MethodInput } from "@destack/object";
-import {
-    ObjectCollection,
-    Subscription,
-    type ObjectClient,
-    type ObjectsOf,
-} from "@destack/object/client";
+import { Subscription, type ObjectClient, type ObjectsOf } from "@destack/object/client";
 import type { ComputerDevice, LoopbackCredential } from "@destack/machine/device";
 import connectionPackage from "@destack/connection/package";
 import { connectionVault } from "@destack/connection/stack";
 import financePackage from "@destack/finance/package";
 import vaultPackage from "@destack/vault/package";
+import { vault } from "@destack/vault/object";
 import settingPackage from "@destack/setting/package";
 import installationPackage from "@destack/installation/package";
 import { type route } from "@destack/installation/object";
@@ -274,7 +270,7 @@ export class Deployment {
             name: "connection",
             bindings: {},
         });
-        const stripeKeys = await Deployment.#stripe(session, host, home);
+        const stripeKeys = await Deployment.#stripe(device, session, host, home);
         await Deployment.#install(stack, home, {
             packageId: financePackage.id,
             name: REGION_MERCHANT,
@@ -358,13 +354,14 @@ export class Deployment {
 
     /** Find or create the Stripe connection and its webhook secret, for the operator to rotate. */
     static async #stripe(
+        device: ComputerDevice<LoopbackCredential>,
         session: Session<UserIdentity>,
         host: SessionHost,
         space: Identifier<"space">,
     ) {
         // wait for the connections' vault
         const vaults = session.client(vaultPackage, host);
-        const parent = await Deployment.#connectionVault(session, host, space);
+        const parent = await Deployment.#connectionVault(device, session, host, space);
 
         // keep the connection of finance's declaration, else create it sending its key as a bearer token
         const connections = session.client(connectionPackage, host);
@@ -401,29 +398,27 @@ export class Deployment {
 
     /** Wait for the vault of the connections' keys after their installation applies. */
     static async #connectionVault(
+        device: ComputerDevice<LoopbackCredential>,
         session: Session<UserIdentity>,
         host: SessionHost,
         space: Identifier<"space">,
     ): Promise<Identifier<"vault">> {
-        // watch the space's vaults over a store connection until the connections' one appears
-        const connection = session.connection(vaultPackage, space, async () => host);
-        try {
-            const vaults = ObjectCollection.connection(vaultPackage, connection);
-            const where = {
-                definitionPackageId: connectionPackage.id,
-                definitionName: connectionVault.name,
-            };
-            const watched = Subscription.latest(
-                { kept: vaults.vault.findFirst({ scope: space, where }) },
-                AbortSignal.timeout(INSTALL_MILLISECONDS),
-            );
-            for await (const { kept } of watched) {
-                if (kept !== undefined) {
-                    return kept.id;
-                }
+        // follow the vaults until the connections' vault appears
+        await using stack = new AsyncDisposableStack();
+        const remote = session.connection(vaultPackage, space, async () => host);
+        const vaults = await device.replica({ vault }, remote, session.credential.subject, stack);
+        const where = {
+            definitionPackageId: connectionPackage.id,
+            definitionName: connectionVault.name,
+        };
+        const watched = Subscription.latest(
+            { kept: vaults.vault.findFirst({ scope: space, where }) },
+            AbortSignal.timeout(INSTALL_MILLISECONDS),
+        );
+        for await (const { kept } of watched) {
+            if (kept !== undefined) {
+                return kept.id;
             }
-        } finally {
-            connection.close("the connections' vault appeared");
         }
         throw new Error("the connections' vault did not appear: its installation did not apply");
     }
