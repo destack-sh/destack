@@ -69,7 +69,8 @@ export const LocaleTag = schema
     .string()
     .regex(
         /^[a-z]{2,3}(?:-[A-Z][a-z]{3})?(?:-(?:[A-Z]{2}|\d{3}))?(?:-(?:[a-z\d]{5,8}|\d[a-z\d]{3}))*$/u,
-    );
+    )
+    .meta({ id: "locale.tag", title: "Language" });
 
 /** A BCP 47 language tag. */
 export type LocaleTag = schema.Infer<typeof LocaleTag>;
