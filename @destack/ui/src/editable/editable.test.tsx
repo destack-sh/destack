@@ -113,6 +113,25 @@ test("focus finalFocus on Enter and the text on Escape", () => {
     });
 });
 
+test("take the focus from a button for an edit it mounts with, and leave a typed field", () => {
+    // focus a button, then a field a person types in
+    const button = document.createElement("button");
+    const field = document.createElement("input");
+    document.body.append(button, field);
+    button.focus();
+    render(() => <Editable defaultEdit defaultValue="" />);
+    flush();
+    const isButtonTaken = document.activeElement?.getAttribute("data-slot") === "editable-input";
+    field.focus();
+    render(() => <Editable defaultEdit defaultValue="" />);
+    flush();
+    const isFieldKept = document.activeElement === field;
+    button.remove();
+    field.remove();
+
+    expect({ isButtonTaken, isFieldKept }).toEqual({ isButtonTaken: true, isFieldKept: true });
+});
+
 test("restore an empty required text", () => {
     const title = text({ required: true });
     title.press("preview", "Enter");

@@ -1,3 +1,4 @@
+import { isFocusFree } from "@destack/view/primitives/focus";
 import { Input } from "../input/index.ts";
 import { field } from "@destack/object";
 import { present } from "@destack/schema";
@@ -196,6 +197,8 @@ export class EditableState {
     readonly #setDraft: (draft: EditableDraft | undefined) => void;
     /** The text before the change. */
     #before = "";
+    /** Whether the next text shown starts the change it mounted with. */
+    #isMounting: boolean;
 
     /** Follow a text. */
     constructor(
@@ -232,6 +235,7 @@ export class EditableState {
         this.#draft = draft;
         this.#setDraft = setDraft;
         this.#setEdited = setEdited;
+        this.#isMounting = untrack(isEdited);
     }
 
     /** Report whether it refuses the person, by its own value or its field's. */
@@ -322,6 +326,19 @@ export class EditableState {
         if (untrack(this.#draft) === submitted) {
             this.#setDraft(undefined);
         }
+    }
+
+    /** Focus the text being changed, where the change it mounts with leaves a typed field alone. */
+    focusText(text: HTMLElement): boolean {
+        // leave a person's focus to a change they did not begin
+        const isMounting = this.#isMounting;
+        this.#isMounting = false;
+        if (isMounting && !isFocusFree(text)) {
+            return false;
+        }
+        text.focus();
+
+        return true;
     }
 
     /** Focus the text as it is read. */
@@ -526,8 +543,8 @@ function EditableText(properties: EditableInputProperties): JSX.Element {
     };
     onSettled(() => {
         const element = present(text, "the editable's text");
-        element.focus();
-        if (editable.properties.selectOnFocus !== false) {
+        const isFocused = editable.focusText(element);
+        if (isFocused && editable.properties.selectOnFocus !== false) {
             element.select();
         }
     });
