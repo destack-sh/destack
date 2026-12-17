@@ -368,7 +368,10 @@ tester.run("deterministic-handler", rules["deterministic-handler"], {
             errors: [
                 {
                     messageId: "call",
-                    data: { name: "crypto.randomUUID()", replacement: "call.generateId(type)" },
+                    data: {
+                        name: "crypto.randomUUID()",
+                        replacement: "call.deriveId(type.identity)",
+                    },
                 },
                 { messageId: "call", data: { name: "new Date()", replacement: "call.now" } },
             ],

@@ -97,7 +97,7 @@ function replacementOf(called: string): string {
     if (called === "Math.random" || called === "crypto.getRandomValues") {
         return "call.random()";
     } else if (called === "crypto.randomUUID") {
-        return "call.generateId(type)";
+        return "call.deriveId(type.identity)";
     } else if (called === "fetch") {
         return "a prepare phase";
     } else {
