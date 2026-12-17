@@ -550,13 +550,21 @@ export class UndoStack {
             mutationId,
             this.client.$party,
             async (database) => {
-                // predict each inverse call
+                // predict each inverse call under the mutation's request, positions following on
                 const steps: StoredStep[] = [];
+                let position = 0;
                 for (const call of calls) {
                     const { object, name } = this.client.$method(call);
-                    steps.push(
-                        (await this.client.$step(database, object, name, call.input, true)).step,
+                    const stepped = await this.client.$step(
+                        database,
+                        object,
+                        name,
+                        call.input,
+                        { id: mutationId, position },
+                        true,
                     );
+                    position = stepped.position;
+                    steps.push(stepped.step);
                 }
 
                 // close the group

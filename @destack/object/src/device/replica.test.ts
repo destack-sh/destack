@@ -1378,15 +1378,22 @@ test("write and read a text field through a tab", async () => {
     watching.abort();
     await watched;
 
+    // read the reasons the device's predictions rebased
+    const rebased = simulation.telemetry.logs
+        .filter((record) => record.eventName === "destack.prediction.rebased")
+        .map((record) => record.attributes?.["destack.prediction.reason"]);
+
     // expect the tab to hold the declared types, and the body to keep its text throughout
     expect({
         held: tab.$objects.value.map((each) => each.name),
         text: body.rope.read().text(),
         texts: [...new Set(texts)],
+        diverged: rebased.filter((reason) => reason === "diverged").length,
     }).toEqual({
         held: ["sheet", "text-chunk", "text-node", "shelf"],
         text: "Ship it",
         texts: ["Ship it"],
+        diverged: 0,
     });
 });
 

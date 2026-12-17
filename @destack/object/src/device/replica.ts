@@ -140,6 +140,14 @@ const MILLISECONDS = 1000;
 /** The results of a pushed mutation's calls, in call order. */
 const CALL_RESULTS = schema.array(schema.unknown());
 
+/** A mutation's request: its identifier and the position of its next derived identifier. */
+export interface MutationRequest {
+    /** The mutation's request identifier. */
+    readonly id: string;
+    /** The position of the request's next derived identifier. */
+    readonly position: number;
+}
+
 /** How a client replicates one scope's objects in its local database. */
 export interface ObjectClientOptions<Objects extends Readonly<Record<string, ObjectType>>> {
     /** The local database. */
@@ -964,6 +972,9 @@ export class DeviceReplica<
                 const checkedOut = isMainLine
                     ? undefined
                     : await this.$prediction.checkedOut(database);
+
+                // predict each call under the mutation's request, as its home runs them in order
+                let position = 0;
                 const invoke = async (object: ObjectType, name: string, input: JsonObject) => {
                     // reject ephemeral and local objects, and branch calls on a branch
                     if (object.storage === "ephemeral" || object.storage === "local") {
@@ -991,9 +1002,11 @@ export class DeviceReplica<
                         object,
                         name,
                         entry.input,
+                        { id, position },
                         false,
                         target,
                     );
+                    position = stepped.position;
                     steps.push(stepped.step);
                     changes.push(...stepped.changes);
 
@@ -1027,9 +1040,9 @@ export class DeviceReplica<
                         changes,
                     };
                 }
-                const replaced = latest.calls.map((call, position) => ({
+                const replaced = latest.calls.map((call, index) => ({
                     ...call,
-                    input: nth(composed, position).input,
+                    input: nth(composed, index).input,
                 }));
 
                 return {
@@ -2703,18 +2716,20 @@ export class DeviceReplica<
         }
     }
 
-    /** Predict one call as a step with its before and after rows and written changes. */
+    /** Predict one call of a mutation as a step with its rows, changes and next position. */
     async $step(
         database: DatabaseConnection,
         object: ObjectType,
         name: string,
         input: sync.Call["input"],
+        request: MutationRequest,
         isInverse = false,
         target?: Row,
     ): Promise<{
         readonly step: StoredStep;
         readonly result: unknown;
         readonly changes: readonly RowChange[];
+        readonly position: number;
     }> {
         // prepare the method metadata and target identifier
         const method = object.method(name);
@@ -2723,6 +2738,7 @@ export class DeviceReplica<
         let before: Row | undefined;
         let result: unknown;
         let changes: readonly RowChange[] = [];
+        let { position } = request;
 
         // predict a conflict creation once and read its prior row from its changes or the log
         if (method.onConflict !== undefined) {
@@ -2730,7 +2746,13 @@ export class DeviceReplica<
             const start = isLogged
                 ? (await database.log.readTransaction({ tables: [object.table] })).after
                 : undefined;
-            ({ result, changes } = await this.#predictCall(database, object, name, input));
+            ({ result, changes, position } = await this.#predictCall(
+                database,
+                object,
+                name,
+                input,
+                request,
+            ));
             const created = Method.resultId(result) ?? given;
             if (created !== undefined) {
                 if (isLogged) {
@@ -2764,11 +2786,12 @@ export class DeviceReplica<
                     : (target ?? (await this.$row(database, object, given)));
             const hasTarget = !Method.loads(method) || before !== undefined;
             if (!isInverse || hasTarget) {
-                ({ result, changes } = await this.#predictCall(
+                ({ result, changes, position } = await this.#predictCall(
                     database,
                     object,
                     name,
                     input,
+                    request,
                     before,
                 ));
             }
@@ -2811,7 +2834,7 @@ export class DeviceReplica<
             ...(after === undefined ? {} : { after }),
         };
 
-        return { step, result: answered, changes };
+        return { step, result: answered, changes, position };
     }
 
     /** Read an object's row as the client has it, absent when it has none. */
@@ -2852,32 +2875,42 @@ export class DeviceReplica<
     #write(object: ObjectType, name: string, call: sync.Call): Promise<unknown> {
         return this.$database.transaction(
             async (transaction) =>
-                (await this.#predictCall(transaction, object, name, call.input)).result,
+                (
+                    await this.#predictCall(transaction, object, name, call.input, {
+                        id: RequestId.create(this.$environment),
+                        position: 0,
+                    })
+                ).result,
         );
     }
 
-    /** Predict one call in the node's store, returning its result and written changes. */
+    /** Predict one call of a request in the node's store, with its changes and next position. */
     async #predictCall(
         database: DatabaseConnection,
         object: ObjectType,
         name: string,
         input: JsonObject,
+        request: MutationRequest,
         target?: Row,
-    ): Promise<{ readonly result: unknown; readonly changes: readonly RowChange[] }> {
+    ): Promise<{
+        readonly result: unknown;
+        readonly changes: readonly RowChange[];
+        readonly position: number;
+    }> {
         // predict the call over the replica
         const call = object.call(name, input);
         const targets =
             target !== undefined && typeof target["id"] === "string"
                 ? new Map([[target["id"], target]])
                 : undefined;
-        const { results, changes } = await this.$store.predict(
+        const { results, changes, position } = await this.$store.predict(
             database,
-            { id: RequestId.create(this.$environment), calls: [call] },
+            { id: request.id, calls: [call] },
             await this.$store.callerContext(this.#readScope(object), database),
-            targets === undefined ? {} : { targets },
+            { position: request.position, ...(targets === undefined ? {} : { targets }) },
         );
 
-        return { result: results[0], changes };
+        return { result: results[0], changes, position };
     }
 
     /** Read an object type's scope here: the client's scope, or a local type's partition. */
