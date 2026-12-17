@@ -332,7 +332,7 @@ test("refuse a stranger controlling another's run", async () => {
     const target = { id: String(started?.["id"]) };
     expect(await refusal(fixture.objects(bob).run(idle.run, "pause", target))).toEqual([
         "NOT_FOUND",
-        "NOT_FOUND",
+        "OBJECT_NOT_FOUND",
         `idle-run '${String(started?.["id"])}' not found`,
     ]);
 });
