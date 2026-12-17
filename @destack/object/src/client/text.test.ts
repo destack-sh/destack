@@ -794,7 +794,7 @@ test("edit blocks by offsets", async () => {
         }),
     );
     await text.edit((transaction) => transaction.mark(6, 10, TextType.bold, true));
-    const embedded = { object: document.reference(spaceId, id), view: null };
+    const embedded = { object: document.reference(spaceId, id), layout: null };
     await text.edit((transaction) =>
         transaction.change({
             from: 13,
