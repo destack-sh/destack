@@ -210,9 +210,9 @@ test("report conflicts to permitted callers", async () => {
         refusals.push(await refusal(create(users.bob, input)));
     }
     expect(refusals).toEqual([
-        ["NOT_FOUND", "NOT_FOUND", "handle not found"],
-        ["NOT_FOUND", "NOT_FOUND", "handle not found"],
-        ["NOT_FOUND", "NOT_FOUND", "handle not found"],
+        ["NOT_FOUND", "OBJECT_NOT_FOUND", "handle not found"],
+        ["NOT_FOUND", "OBJECT_NOT_FOUND", "handle not found"],
+        ["NOT_FOUND", "OBJECT_NOT_FOUND", "handle not found"],
     ]);
 
     // challenge bob before a conflict, and find nothing for alice's handle
@@ -309,7 +309,7 @@ test("refuse creations openly to their readers", async () => {
             "PERMISSION_DENIED",
             `permission 'memo.create' is forbidden: user 'universe/${users.bob}' cannot create a new memo in '${spaceId}'`,
         ],
-        ["NOT_FOUND", "NOT_FOUND", "memo not found"],
+        ["NOT_FOUND", "OBJECT_NOT_FOUND", "memo not found"],
     ]);
 });
 
@@ -396,7 +396,7 @@ test("answer the conflicting object", async () => {
     }).toEqual({
         same: [true, true],
         names: ["notes"],
-        bob: ["NOT_FOUND", "NOT_FOUND", "handle not found"],
+        bob: ["NOT_FOUND", "OBJECT_NOT_FOUND", "handle not found"],
     });
 });
 
@@ -1176,7 +1176,7 @@ test("recreate past retired flags", async () => {
     }).toEqual({
         isNew: true,
         isChanged: true,
-        refused: ["NOT_FOUND", "NOT_FOUND", "flag not found"],
+        refused: ["NOT_FOUND", "OBJECT_NOT_FOUND", "flag not found"],
         colors: ["blue", "red"],
     });
 });

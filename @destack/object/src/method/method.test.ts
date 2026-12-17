@@ -310,7 +310,7 @@ test("hide and update objects", async () => {
     expect((await execute("list", {})).items).toEqual([]);
     expect(await refusal(execute("get", { id: created.id }))).toEqual([
         "NOT_FOUND",
-        "NOT_FOUND",
+        "OBJECT_NOT_FOUND",
         `task '${created.id}' not found`,
     ]);
     expect(
@@ -322,7 +322,7 @@ test("hide and update objects", async () => {
                 title: "Taken",
             }),
         ),
-    ).toEqual(["NOT_FOUND", "NOT_FOUND", `task '${created.id}' not found`]);
+    ).toEqual(["NOT_FOUND", "OBJECT_NOT_FOUND", `task '${created.id}' not found`]);
     act(users.frank);
 
     // update at the observed revision and reject a stale one
@@ -427,7 +427,7 @@ test("share and narrow agents", async () => {
     act(users.grace);
     expect(await refusal(execute("get", { id: created.id }))).toEqual([
         "NOT_FOUND",
-        "NOT_FOUND",
+        "OBJECT_NOT_FOUND",
         `task '${created.id}' not found`,
     ]);
     act(users.frank);
@@ -442,7 +442,7 @@ test("share and narrow agents", async () => {
     });
     expect(await refusal(execute("get", { id: created.id }))).toEqual([
         "NOT_FOUND",
-        "NOT_FOUND",
+        "OBJECT_NOT_FOUND",
         `task '${created.id}' not found`,
     ]);
     expect(
@@ -493,7 +493,7 @@ test("share and narrow agents", async () => {
     const gone = Identifier.create("task", environment);
     expect(await refusal(execute("get", { id: gone }))).toEqual([
         "NOT_FOUND",
-        "NOT_FOUND",
+        "OBJECT_NOT_FOUND",
         `task '${gone}' not found`,
     ]);
     const planned = Identifier.create("task", environment);
@@ -816,7 +816,7 @@ test("protect managed objects", async () => {
     await execute("purge", { id: created.id, requestId: RequestId.create(store.environment) });
     expect(await refusal(execute("get", { id: created.id }))).toEqual([
         "NOT_FOUND",
-        "NOT_FOUND",
+        "OBJECT_NOT_FOUND",
         `task '${created.id}' not found`,
     ]);
 
@@ -1047,7 +1047,7 @@ test("prepare and settle external work", async () => {
     context = userContext(users.grace, spaceId, { environment: world });
     expect(
         await refusal(execute("export", { requestId: RequestId.create(world), id: created.id })),
-    ).toEqual(["NOT_FOUND", "NOT_FOUND", `task '${created.id}' not found`]);
+    ).toEqual(["NOT_FOUND", "OBJECT_NOT_FOUND", `task '${created.id}' not found`]);
     expect(external).toEqual([]);
 
     // release the prepared work and leave the task unchanged when the transaction fails
@@ -1262,7 +1262,7 @@ test("deny a creation before its handler", async () => {
 
     // deny grace before the handler, and let the handler refuse frank
     expect([await create(users.grace), await create(users.frank)]).toEqual([
-        ["NOT_FOUND", "NOT_FOUND", `task '${created.id}' not found`],
+        ["NOT_FOUND", "OBJECT_NOT_FOUND", `task '${created.id}' not found`],
         ["PRECONDITION_FAILED", "OBJECT_BLOCKED", "cannot create task: the handler refused"],
     ]);
 });
@@ -1335,7 +1335,7 @@ test("settle after failed confirmation", async () => {
                 })
                 .then(([written]) => written),
         ),
-    ).toEqual(["NOT_FOUND", "NOT_FOUND", `task '${created.id}' not found`]);
+    ).toEqual(["NOT_FOUND", "OBJECT_NOT_FOUND", `task '${created.id}' not found`]);
     expect(external).toEqual([]);
 
     // commit and retain the settlement despite a failed confirmation

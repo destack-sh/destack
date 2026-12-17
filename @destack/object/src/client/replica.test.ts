@@ -2264,7 +2264,7 @@ test("show relationships to readers only", async () => {
     ]);
     expect(await refusal(dave.notebook.relationships({ spaceId, id: research.id }))).toEqual([
         "NOT_FOUND",
-        "NOT_FOUND",
+        "OBJECT_NOT_FOUND",
         `notebook '${research.id}' not found`,
     ]);
 });

@@ -53,7 +53,7 @@ test("rename and remove by slug", async () => {
     expect({ title: renamed.title, left: left.length, missing }).toEqual({
         title: "Lobby",
         left: 0,
-        missing: ["NOT_FOUND", "NOT_FOUND", "channel not found"],
+        missing: ["NOT_FOUND", "OBJECT_NOT_FOUND", "channel 'general' not found"],
     });
 });
 

@@ -631,7 +631,7 @@ test("control one's own row", async () => {
 
     expect({ observed: observed?.conditions["reconcile"]?.observedGeneration, refused }).toEqual({
         observed: 1,
-        refused: ["NOT_FOUND", "NOT_FOUND", `contact '${first}' not found`],
+        refused: ["NOT_FOUND", "OBJECT_NOT_FOUND", `contact '${first}' not found`],
     });
 });
 

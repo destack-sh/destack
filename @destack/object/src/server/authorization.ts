@@ -460,9 +460,7 @@ export class Authorization extends access.Authorization {
 
         // hide a missing row and a row the caller may not read
         if (row === undefined || !isAllowed) {
-            throw CallError.http("NOT_FOUND", {
-                message: `${object.name} '${id}' not found`,
-            });
+            throw CallError.missing(object.name, id);
         }
 
         return object.table[TABLE].record(row);
@@ -481,7 +479,7 @@ export class Authorization extends access.Authorization {
         const governing = await this.in(governingScope).catch((error: unknown) => {
             // refuse a missing scope object as not found
             if (governingScope === id && SyncError.is(error, "SCOPE_NOT_FOUND")) {
-                throw CallError.http("NOT_FOUND", { message: `${object.name} '${id}' not found` });
+                throw CallError.missing(object.name, id);
             }
             throw error;
         });
@@ -512,7 +510,7 @@ export class Authorization extends access.Authorization {
             { data: access.PermissionReference.denial(permission, target) },
         );
         if (!isReadable) {
-            throw CallError.conceal(denial, `${object.name} '${id}' not found`);
+            throw CallError.conceal(denial, object.name, id);
         }
 
         // refuse a reader waiting for approvals, else deny it

@@ -132,7 +132,7 @@ test("remove an expired object from reads and live queries", async () => {
     }).toEqual({
         before: ["WELCOME"],
         after: [],
-        get: ["NOT_FOUND", "NOT_FOUND", `voucher '${sent.id}' not found`],
+        get: ["NOT_FOUND", "OBJECT_NOT_FOUND", `voucher '${sent.id}' not found`],
     });
     await expect.poll(codes).toEqual([]);
 });

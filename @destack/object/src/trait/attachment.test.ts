@@ -306,11 +306,11 @@ test("attach and count remarks", async () => {
     ]);
     expect(
         await refusal(call(remark, "create", { ...host(article, missing), text: "Nope" })),
-    ).toEqual(["NOT_FOUND", "NOT_FOUND", `article '${missing}' not found`]);
+    ).toEqual(["NOT_FOUND", "OBJECT_NOT_FOUND", `article '${missing}' not found`]);
     as(users.bob);
     expect(
         await refusal(call(remark, "create", { ...host(article, draft.id), text: "Nope" })),
-    ).toEqual(["NOT_FOUND", "NOT_FOUND", `article '${draft.id}' not found`]);
+    ).toEqual(["NOT_FOUND", "OBJECT_NOT_FOUND", `article '${draft.id}' not found`]);
     as(users.alice);
 
     // include each article's remarks, and only those, sharing identifiers with no photo
@@ -419,7 +419,7 @@ test("attach across packages", async () => {
     const tagged = await tagAs(own);
     expect([tagged.text, await refusal(tagAs(other))]).toEqual([
         "Featured",
-        ["NOT_FOUND", "NOT_FOUND", `poster '${drawn.id}' not found`],
+        ["NOT_FOUND", "OBJECT_NOT_FOUND", `poster '${drawn.id}' not found`],
     ]);
 });
 
@@ -450,7 +450,7 @@ test("keep favorites private", async () => {
     as(users.carol);
     expect(await refusal(call(favorite, "create", host(board, plans.id)))).toEqual([
         "NOT_FOUND",
-        "NOT_FOUND",
+        "OBJECT_NOT_FOUND",
         `board '${plans.id}' not found`,
     ]);
 

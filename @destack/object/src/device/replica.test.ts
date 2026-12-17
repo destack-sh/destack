@@ -1026,7 +1026,7 @@ test("serve local objects to signed-in people", async () => {
         bobLists: await list(callers.bob),
     }).toEqual({
         adaWrites: "done",
-        bobWrites: ["NOT_FOUND", "NOT_FOUND", "sticky not found"],
+        bobWrites: ["NOT_FOUND", "OBJECT_NOT_FOUND", "sticky not found"],
         adaLists: ["Water the plants"],
         bobLists: ["NOT_FOUND", "SCOPE_NOT_FOUND", `scope '${laptop.id}' not found`],
     });
@@ -1088,7 +1088,7 @@ test("scope local objects to a device", async () => {
         deskLists: await list(callers.desk),
     }).toEqual({
         laptopWrites: "done",
-        deskWrites: ["NOT_FOUND", "NOT_FOUND", "sticky not found"],
+        deskWrites: ["NOT_FOUND", "OBJECT_NOT_FOUND", "sticky not found"],
         laptopLists: ["Update the drivers"],
         deskLists: ["NOT_FOUND", "SCOPE_NOT_FOUND", `scope '${laptop.id}' not found`],
     });
@@ -1941,7 +1941,7 @@ test("update many at revisions", async () => {
         updated: { count: 2 },
         refusals: [
             ["CONFLICT", "REVISION_CONFLICT", "cannot update label: its revision changed"],
-            ["NOT_FOUND", "NOT_FOUND", "label not found"],
+            ["NOT_FOUND", "OBJECT_NOT_FOUND", `label '${nth(alarms, 0)}' not found`],
         ],
         labels: ["grace alarm red live", "frank later green live", "frank urgent green live"],
         revisions: [

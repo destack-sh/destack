@@ -202,6 +202,6 @@ test("refuse a child of a missing parent", async () => {
     const refused = await refusal(create(missing));
     expect([shelved.parent.id, refused]).toEqual([
         kept.id,
-        ["NOT_FOUND", "NOT_FOUND", `shelf '${missing}' not found`],
+        ["NOT_FOUND", "OBJECT_NOT_FOUND", `shelf '${missing}' not found`],
     ]);
 });

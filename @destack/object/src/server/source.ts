@@ -1256,9 +1256,7 @@ export class ObjectSource {
             caller,
         );
         if (!(await this.#lists(authorization, reference))) {
-            throw CallError.http("NOT_FOUND", {
-                message: `${target.type} '${target.id}' not found`,
-            });
+            throw CallError.missing(target.type, target.id);
         }
 
         // send it to the scope's streams

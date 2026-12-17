@@ -266,7 +266,7 @@ test("list get and fold events", async () => {
         visited: "about",
         other: [
             "NOT_FOUND",
-            "NOT_FOUND",
+            "OBJECT_NOT_FOUND",
             "visit 'visit-01996ab0-0000-7000-8000-000000000003' not found",
         ],
         folded: {
@@ -396,7 +396,7 @@ test("append visits publicly", async () => {
     const counted = await store.query(alice, page.call("visits", { spaceId, title: "home" }));
 
     expect({ refused, counted }).toEqual({
-        refused: ["NOT_FOUND", "NOT_FOUND", "visit not found"],
+        refused: ["NOT_FOUND", "OBJECT_NOT_FOUND", "visit not found"],
         counted: { count: 1 },
     });
 });

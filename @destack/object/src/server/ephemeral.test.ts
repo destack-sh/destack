@@ -211,7 +211,7 @@ test("share presence across instances", async () => {
         expect([
             await refusal(carol.client.presence.create({ parent, activity: "viewing" })),
             await stranger.read(),
-        ]).toEqual([["NOT_FOUND", "NOT_FOUND", `board '${plans.id}' not found`], []]);
+        ]).toEqual([["NOT_FOUND", "OBJECT_NOT_FOUND", `board '${plans.id}' not found`], []]);
 
         // remove the owner's presence after its linger, which another caller's stream under her writer never extends
         west.stream(users.bob, alice.client.$writerId);

@@ -91,7 +91,7 @@ test("plan a project", async () => {
     ]);
     expect(await refusal(bob.project.get({ scope: spaceId, id: launch.id }))).toEqual([
         "NOT_FOUND",
-        "NOT_FOUND",
+        "OBJECT_NOT_FOUND",
         `project '${launch.id}' not found`,
     ]);
 
@@ -181,7 +181,7 @@ test("plan a project", async () => {
     expect(await dave.project.findMany({ scope: spaceId })).toEqual([]);
     expect(await refusal(dave.task.get({ scope: spaceId, id: announce.id }))).toEqual([
         "NOT_FOUND",
-        "NOT_FOUND",
+        "OBJECT_NOT_FOUND",
         `task '${announce.id}' not found`,
     ]);
 });

@@ -5240,10 +5240,7 @@ export class ObjectStore {
         const missing = CallError.of(error);
 
         return isKeyed && missing?.code === "NOT_FOUND"
-            ? CallError.http("NOT_FOUND", {
-                  message: `${object.name} '${addressed}' not found`,
-                  cause: missing.cause,
-              })
+            ? CallError.missing(object.name, addressed, { cause: missing.cause })
             : error;
     }
 
@@ -5290,7 +5287,10 @@ export class ObjectStore {
         const where = covered === undefined ? equal : { AND: [equal, covered] };
         const row = await view.read(object.table).findFirst({ where });
         if (row === undefined) {
-            throw CallError.http("NOT_FOUND", { message: `${object.name} not found` });
+            const addressed = Object.values(values).map((value) =>
+                typeof value === "string" ? value : JSON.stringify(value),
+            );
+            throw CallError.missing(object.name, addressed.join(", "));
         }
 
         return schema.string().parse(row["id"]);
@@ -5306,7 +5306,7 @@ export class ObjectStore {
         // read the identifier, the key's holder or its former holder, refusing a key nobody held
         const id = await object.holder(view, scope, value);
         if (id === undefined) {
-            throw CallError.http("NOT_FOUND", { message: `${object.name} '${value}' not found` });
+            throw CallError.missing(object.name, value);
         }
 
         return id;
@@ -5328,9 +5328,7 @@ export class ObjectStore {
         if (context.isPredicted) {
             const row = await context.load(targetId, context.transaction, dataflow.EVERYONE);
             if (row === undefined) {
-                throw CallError.http("NOT_FOUND", {
-                    message: `${object.name} '${targetId}' not found`,
-                });
+                throw CallError.missing(object.name, targetId);
             }
 
             return object.table[TABLE].record(row);

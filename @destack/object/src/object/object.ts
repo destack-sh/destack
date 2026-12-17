@@ -17,6 +17,7 @@ import {
 import { AuditTarget } from "../audit/execution.ts";
 import { ObjectError, refuseInput } from "../error/error.ts";
 import { Issues } from "../error/detail.ts";
+import { CallError } from "../error/call.ts";
 import {
     Policy,
     none,
@@ -1490,7 +1491,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         // refuse an expired object as gone
         if (phase === "expired" && !isOwn) {
             const id = schema.string().parse(target["id"]);
-            throw ObjectError.of("OBJECT_NOT_FOUND", `${kind} '${id}' not found`);
+            throw CallError.missing(kind, id);
         }
         // refuse a method the phase does not allow
         else if (!isOwn && !this.lifecycle.allows(method, phase)) {

@@ -556,9 +556,7 @@ export const Shareable = {
                 access,
             );
             if (!reading.isAllowed) {
-                throw CallError.http("NOT_FOUND", {
-                    message: `${object.name} '${target.id}' not found`,
-                });
+                throw CallError.missing(object.name, target.id);
             }
 
             return authorizer.explain(snapshot, explained(), target, access);

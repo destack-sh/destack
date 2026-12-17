@@ -1486,9 +1486,7 @@ export class MethodCall<
                     : declared.object;
             const reading = host?.reading;
             if (reading === undefined || !(await implied.check(reading, parent)).isAllowed) {
-                throw CallError.http("NOT_FOUND", {
-                    message: `${parent.type} '${parent.id}' not found`,
-                });
+                throw CallError.missing(parent.type, parent.id);
             }
             await implied.require(add, parent);
         }
@@ -1715,9 +1713,7 @@ export class MethodCall<
             // refuse a missing or unpermitted object
             const target = targets.get(id);
             if (target === undefined) {
-                throw CallError.http("NOT_FOUND", {
-                    message: `${this.object.name} not found`,
-                });
+                throw CallError.missing(this.object.name, id);
             }
             // refuse a stale revision
             else if (RowRevision.parse(target).revision !== revision) {
@@ -2514,8 +2510,12 @@ export class MethodCall<
             PermissionReference.forbidden(permission, target, caller),
             { data: PermissionReference.denial(permission, target) },
         );
+
+        // hide it from a caller who cannot read it
+        const addressed: JsonObject = this.input;
+        const isAddressed = "id" in target && addressed["id"] === target.id;
         if (!isReadable) {
-            throw CallError.conceal(denial, `${this.object.name} not found`);
+            throw CallError.conceal(denial, this.object.name, isAddressed ? target.id : null);
         }
 
         // refuse a caller waiting for approvals, else deny it
@@ -2620,7 +2620,7 @@ export class MethodCall<
         const lifecycle = declared.object.lifecycle;
         const phase = parent === undefined ? undefined : lifecycle.phase(parent, this.now);
         if (phase === undefined || phase === "expired") {
-            throw CallError.http("NOT_FOUND", { message: `${name} '${parentId}' not found` });
+            throw CallError.missing(name, parentId);
         } else if (!lifecycle.allowsChild(phase)) {
             const detail = PHASE_REASONS[phase];
             throw ObjectError.of(

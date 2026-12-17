@@ -31,7 +31,7 @@ const authorize: NonNullable<
         permission.type === "notes" &&
         permission.name === "read";
     if (state.caller === "carol") {
-        throw CallError.conceal(denial, "no notes");
+        throw CallError.conceal(denial, "notes", "node-1");
     } else if (state.caller !== "alice" || access.authentication !== "identity" || !isNotesRead) {
         throw denial;
     }
@@ -185,9 +185,9 @@ test("enforce access over HTTP", async () => {
             defined: true,
             code: "NOT_FOUND",
             status: 404,
-            message: "no notes",
-            reason: "NOT_FOUND",
-            domain: "http",
+            message: "notes 'node-1' not found",
+            reason: "OBJECT_NOT_FOUND",
+            domain: "@destack/object",
         },
     ]);
     expect(records.at(-1)).toEqual({ caller: "carol", outcome: "denied" });
