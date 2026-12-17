@@ -693,7 +693,12 @@ test("order within a field and the nesting's parent", () => {
     expect(shape.ordering).toEqual({ within: ["board", "parentId"] });
 });
 
-test("refuse conflicting moves", () => {
+test("refuse a move on the ordering of nested objects", () => {
+    const conflict = new TypeError(
+        "object 'leaf' nests, so its nesting declares move, not its ordering",
+    );
+
+    // refuse a move on both the nesting and the ordering
     expect(() =>
         defineObject({
             name: "leaf",
@@ -706,9 +711,22 @@ test("refuse conflicting moves", () => {
                 orderable({ move: "write" }),
             ],
         }),
-    ).toThrow(
-        new TypeError("object 'leaf' moves by its nesting, so its ordering cannot declare move"),
-    );
+    ).toThrow(conflict);
+
+    // refuse a move on the ordering alone
+    expect(() =>
+        defineObject({
+            name: "leaf",
+            plural: "leaves",
+            title: t`${plural(argument("count"), { one: "leaf", other: "leaves" })}`,
+            scope: space,
+            access: { permissions: ["write"] },
+            traits: [
+                nested({ in: "self", optional: true, add: "write" }),
+                orderable({ move: "write" }),
+            ],
+        }),
+    ).toThrow(conflict);
 });
 
 test("append by field value", async () => {

@@ -590,7 +590,7 @@ test("refuse a description this engine's types reject", async () => {
     expect(await refusal(() => ObjectTypePool.of([space]).declare([stale]))).toEqual([
         "BAD_REQUEST",
         "DECLARATION_INVALID",
-        `object type '${key}' is invalid: object 'branch' moves by its nesting, so its ordering cannot declare move`,
+        `object type '${key}' is invalid: object 'branch' nests, so its nesting declares move, not its ordering`,
     ]);
 });
 

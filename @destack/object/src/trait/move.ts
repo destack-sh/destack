@@ -96,9 +96,9 @@ export const Move = {
         // take the permission from the nesting or from the ordering
         const { nested, orderable } = definition;
         const ordered = orderable === undefined || orderable === true ? undefined : orderable.move;
-        if (nested?.move !== undefined && ordered !== undefined) {
+        if (nested !== undefined && ordered !== undefined) {
             throw new TypeError(
-                `object '${definition.name}' moves by its nesting, so its ordering cannot declare move`,
+                `object '${definition.name}' nests, so its nesting declares move, not its ordering`,
             );
         }
         const permission = nested?.move ?? ordered;
