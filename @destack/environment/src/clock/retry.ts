@@ -15,6 +15,12 @@ export interface RetryPolicy {
     readonly jitter?: "full";
 }
 
+/** How long an operation may fail before its failures are reported: a minute. */
+export const LASTING_FAILURE_MILLISECONDS = 60_000;
+
+/** The failures an operation reaches before a report, its retries 1, 2 and 4 s apart. */
+export const LASTING_FAILURE_ATTEMPTS = 4;
+
 /** The bits of a draw's hash, which a double holds exactly. */
 const DRAW_BITS = 53;
 
@@ -86,6 +92,9 @@ export class Backoff {
     /** The failures since the last success. */
     #failures = 0;
 
+    /** When the failures since the last success began, null without one. */
+    #since: number | null = null;
+
     /** Start without failures. */
     constructor(
         policy: RetryPolicy,
@@ -105,9 +114,17 @@ export class Backoff {
         return this.#failures;
     }
 
+    /** Report whether the failures since the last success lasted a minute over several attempts. */
+    get isLasting(): boolean {
+        const lasted = this.#since === null ? 0 : this.#clock.now() - this.#since;
+
+        return lasted >= LASTING_FAILURE_MILLISECONDS && this.#failures >= LASTING_FAILURE_ATTEMPTS;
+    }
+
     /** Count a failure, returning whether to retry. */
     fail(): boolean {
         this.#failures += 1;
+        this.#since ??= this.#clock.now();
 
         return RetryPolicy.isRetried(this.#policy, this.#failures);
     }
@@ -136,5 +153,6 @@ export class Backoff {
     /** Forget the failures after a success. */
     reset(): void {
         this.#failures = 0;
+        this.#since = null;
     }
 }

@@ -48,6 +48,25 @@ test("back off until the policy stops", async () => {
     });
 });
 
+test("last only past a minute over four failures", () => {
+    // read whether failures last at each step: four within a minute, past it, then after a success
+    const clock = new SimulatedClock(0);
+    const backoff = new Backoff(RetryPolicy.of({}), clock, AWAY, () => 0.5);
+    const lasting = [];
+    for (const at of [0, 1000, 3000, 7000]) {
+        clock.advance(at - clock.now());
+        backoff.fail();
+        lasting.push(backoff.isLasting);
+    }
+    clock.advance(60_000);
+    lasting.push(backoff.isLasting);
+    backoff.reset();
+    lasting.push(backoff.isLasting);
+
+    // expect lasting only once both the minute and the attempts passed, and none after a success
+    expect(lasting).toEqual([false, false, false, false, true, false]);
+});
+
 test("end a wait once the network comes back", async () => {
     // wait out a failure while offline, the network coming back before the interval ends
     const clock = new SimulatedClock(0);
