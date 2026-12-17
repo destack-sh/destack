@@ -254,7 +254,6 @@ test.concurrent("declare examples with their properties", async ({ expect }) => 
                 kind: "scenario",
                 name: "noteCard.complete",
                 description: {
-                    layout: "centered",
                     globals: { width: 320 },
                     parameters: {},
                     when: [{ mark: {} }, { set: { tone: "quiet" } }],
@@ -271,7 +270,6 @@ test.concurrent("declare examples with their properties", async ({ expect }) => 
                         module: "src/card.interaction.ts",
                         name: "cardInteraction",
                     }),
-                    layout: "centered",
                     globals: { width: 320 },
                     parameters: {},
                     when: [{ set: { title: "Groceries", tone: "loud", lines: -2 } }],
