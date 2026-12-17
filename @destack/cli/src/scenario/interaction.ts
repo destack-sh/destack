@@ -31,4 +31,5 @@ export const terminalInteraction = defineInteraction<
     step: TerminalStep,
     observation: TerminalObservation,
     globals: schema.object({}),
+    runtime: "any",
 });
