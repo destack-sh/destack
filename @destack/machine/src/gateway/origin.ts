@@ -5,7 +5,7 @@ import { OriginPath, PackageId, PackageModule, Sandbox } from "@destack/package"
 import { Digest, schema, type Identifier, present, Uuid } from "@destack/schema";
 import { InstallationOrigin, SpaceAddress, SpaceOrigin } from "@destack/account/address";
 import { bearer, type Credential, Issuer, Session, UserIdentity } from "@destack/account/client";
-import { ConsentRequest, type GrantDetail, OAuthError } from "@destack/account/authentication";
+import { ConsentRequest, type GrantDetail } from "@destack/account/authentication";
 import { type ExchangeSubject, PersonCredential, Pkce, TokenCache } from "@destack/access/token";
 import {
     InstallationMount,
@@ -2125,9 +2125,7 @@ export class Origin {
                     partition === undefined
                         ? {}
                         : { scope: schema.identifier("space").parse(partition) };
-                const token = await this.#gateway
-                    .exchange(actor, person, { audience, ...scope })
-                    .catch(refuseSession);
+                const token = await this.#gateway.exchange(actor, person, { audience, ...scope });
 
                 return bearer(request, token);
             },
@@ -2158,9 +2156,10 @@ export class Origin {
         // act as a person through the installation
         const { visitor } = page;
         if (visitor.kind === "person") {
-            return await this.#gateway
-                .act(this.#actor(page), visitor, { audience, scope: this.#space.id })
-                .catch(refuseSession);
+            return await this.#gateway.act(this.#actor(page), visitor, {
+                audience,
+                scope: this.#space.id,
+            });
         }
 
         // tell anonymous visitors apart by their address
@@ -2329,17 +2328,6 @@ const AuthorizationRequest = schema.looseObject({
     /** The app's ask to answer without showing its person a page (OpenID Connect Core 3.1.2.1). */
     prompt: schema.literal("none").exactOptional(),
 });
-
-/** Refuse a person whose grant ended as unauthenticated. */
-function refuseSession(error: unknown): never {
-    throw OAuthError.is(error, "GRANT_INVALID")
-        ? MachineError.of(
-              "SESSION_UNAUTHENTICATED",
-              "authentication required: the person's grant or sign-in ended",
-              { cause: error },
-          )
-        : error;
-}
 
 /** Tell whether a mount sits below a route, whose visitors are anonymous. */
 function isRoute(mount: ViewMount): boolean {
