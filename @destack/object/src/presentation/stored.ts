@@ -37,18 +37,18 @@ export const objectView = defineObject(
     }),
 ).implement({
     methods: {
-        // refuse a board without groups or a grouped tree
+        // refuse a board grouping by no field, which the stored field cannot express
         create: { handle: (call, next) => next(grouped(call.input, call)) },
         update: { handle: (call, next) => next(grouped({ ...call.target, ...call.input }, call)) },
     },
 });
 
-/** Refuse a saved view whose board or tree groups wrongly, returning the call unchanged. */
+/** Refuse a saved view whose board groups by no field, returning the call unchanged. */
 function grouped<Call>(
     saved: { readonly name?: unknown; readonly view?: unknown },
     call: Call,
 ): Call {
-    ObjectView.require(String(saved.name), ObjectView.stored.parse(saved.view));
+    ObjectView.requireGrouped(String(saved.name), ObjectView.stored.parse(saved.view));
 
     return call;
 }
