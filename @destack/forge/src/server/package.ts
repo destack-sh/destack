@@ -50,7 +50,6 @@ export function implementPackageObject(
                 prepare: (context) => prepare(context, store, distribution),
                 handle: publish,
             },
-            next,
         },
     });
 }
@@ -392,13 +391,4 @@ async function publish(
             image: published.release.image,
         })),
     };
-}
-/** Read the version the package's next release takes. */
-async function next(
-    context: MethodCallOf<typeof packageObject, "next">,
-): Promise<ResultOf<typeof packageObject, "next">> {
-    // read the package's newest release, yanked or not
-    const newest = await Forge.newest(context.target.id, context);
-
-    return { version: Version.parse(Version.after(newest, context.now)) };
 }

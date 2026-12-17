@@ -22,7 +22,7 @@ test("read the next version", async () => {
     const published = await forge.publish((await fixtureBuild("answer")).reader);
     const client = forge.client(forge.owner);
     const next = async () =>
-        (await client.package.next({ spaceId: forge.space, id: published.packageId })).version;
+        await Release.next(client, forge.space, published.packageId, forge.environment.clock.now());
     const month = new Date(forge.environment.clock.now()).toISOString().slice(0, 7);
 
     // start the clock's month at its first release
