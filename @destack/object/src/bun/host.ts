@@ -21,7 +21,6 @@ import { ModuleRunner, Program } from "@destack/package/bun";
 import { Egress } from "../declare/egress.ts";
 import { ObjectError } from "../error/error.ts";
 import { WORKLOAD_EXPORT } from "../workload/index.ts";
-import { LineExporter } from "@destack/environment/line";
 import { ObjectConnection } from "../client/index.ts";
 import { BunEnvironment } from "@destack/environment/bun";
 import { TelemetryScope } from "@destack/telemetry";
@@ -53,13 +52,10 @@ export class BunWorkload {
             workload: this.workload,
             resources: this.resources,
             environment,
-            // reach the machine over one connection per URL and secret
+            // connect to the machine once per URL and secret
             remote: ObjectConnection.pool(environment),
-            // print the workload's records to the process's standard error, as its variables ask
-            log: new LineExporter(
-                (line) => BunEnvironment.system.process.stderr.writeSync(line),
-                LineExporter.options(BunEnvironment.system.process.variables),
-            ),
+            // leave the records to their export
+            log: undefined,
             connectors: { [bunSqliteConnector.code]: bunSqliteConnector },
             ephemeral,
         };

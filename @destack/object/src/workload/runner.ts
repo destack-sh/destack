@@ -54,8 +54,8 @@ export interface WorkloadRunnerOptions {
     readonly connectors?: Readonly<Record<string, Connector>>;
     /** The environment: the clock, the network and the randomness. */
     readonly environment: Environment;
-    /** The host's own log, which the workload prints its records to. */
-    readonly log: LineExporter;
+    /** The host's own log of the workload's records, absent where the host reads their export. */
+    readonly log: LineExporter | undefined;
 }
 
 /** The telemetry a runner exports through, flushed after its work and shut down at its end. */
