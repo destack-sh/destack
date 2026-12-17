@@ -493,10 +493,10 @@ test("move rows across sections", () => {
     }
 
     expect(moves).toEqual([
-        { ids: ["a"], section: "first", previous: "b", next: "c" },
-        { ids: ["c"], section: "none", previous: undefined, next: undefined },
-        { ids: ["c"], section: "first", previous: "a", next: "b" },
-        { ids: ["d"], section: "none", previous: undefined, next: undefined },
+        { ids: ["a"], section: "first", previous: "b", next: "c", parent: null },
+        { ids: ["c"], section: "none", previous: undefined, next: undefined, parent: null },
+        { ids: ["c"], section: "first", previous: "a", next: "b", parent: null },
+        { ids: ["d"], section: "none", previous: undefined, next: undefined, parent: null },
     ]);
 });
 
@@ -507,7 +507,9 @@ test("move selected rows", () => {
     pressKey("ArrowDown", { shiftKey: true });
     pressKey("ArrowDown", { altKey: true, shiftKey: true });
 
-    expect(moves).toEqual([{ ids: ["a", "b"], section: "first", previous: "c", next: undefined }]);
+    expect(moves).toEqual([
+        { ids: ["a", "b"], section: "first", previous: "c", next: undefined, parent: null },
+    ]);
 });
 
 test("move sorted rows between sections alone", () => {
@@ -515,7 +517,9 @@ test("move sorted rows between sections alone", () => {
     focus("a");
     pressKey("ArrowDown", { altKey: true, shiftKey: true });
 
-    expect(moves).toEqual([{ ids: ["a"], section: "none", previous: undefined, next: undefined }]);
+    expect(moves).toEqual([
+        { ids: ["a"], section: "none", previous: undefined, next: undefined, parent: null },
+    ]);
 });
 
 test("yield Space to actions", () => {

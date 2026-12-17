@@ -1,6 +1,5 @@
 import { type Message, t } from "@destack/locale";
 import { type Accessor, createMemo, type useLocale } from "@destack/view";
-import { INDENT } from "../disclosure/index.ts";
 import { type DragManager, type DragTarget, Droppable } from "../drag/index.ts";
 import type { TreeMove, TreeProjection } from "./projection.ts";
 
@@ -14,6 +13,8 @@ export interface TreeDroppableOptions {
     readonly projection: TreeProjection;
     /** The scrolling element around the rows. */
     readonly element: Accessor<HTMLElement | undefined>;
+    /** The width a level indents by, as a CSS length. */
+    readonly indent: string;
     /** Read the gap nearest an offset from the top of the rows. */
     readonly gapAt: (offset: number) => number;
     /** Read the name of a row, which announcements call it by. */
@@ -61,7 +62,7 @@ export class TreeDroppable {
                 measure: () => {
                     const element = options.element();
                     bounds = element?.getBoundingClientRect();
-                    indent = element === undefined ? undefined : indentOf(element);
+                    indent = element === undefined ? undefined : indentOf(element, options.indent);
                 },
                 targetAt: (_x, y, operation) => {
                     // read the gap nearest the pointer, none inside the moved row's children
@@ -194,10 +195,10 @@ function gapOf(target: DragTarget): DragTarget & { readonly kind: "list"; readon
 }
 
 /** Measure the pixels a level of depth indents by, as the theme scales it. */
-function indentOf(element: HTMLElement): number {
+function indentOf(element: HTMLElement, indent: string): number {
     // lay out a probe as wide as the indent, then take it away
     const probe = document.createElement("div");
-    probe.style.width = INDENT;
+    probe.style.width = indent;
     element.append(probe);
     const width = probe.getBoundingClientRect().width;
     probe.remove();

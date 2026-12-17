@@ -180,6 +180,7 @@ export function PanelMenuTree(properties: {
                       type: id,
                       projection,
                       element: () => element,
+                      indent: INDENT,
                       gapAt: (offset) => gapAt(rows(), elements, element, offset),
                       label: (each) => appearance(rowOf(each)).title,
                       onMove: place,
