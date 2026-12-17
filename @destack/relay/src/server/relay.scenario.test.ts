@@ -550,13 +550,20 @@ test("route through the us relay", async () => {
     );
     const lapsed = await computer.request(eu, name, "/status");
     await computer.until(() => computer.tunnels().length === 2);
-    expect([forwarded, lapsed, computer.received, computer.tunnels()]).toEqual([
+    const tunnels = computer.tunnels();
+    const captured = computer.telemetry.take().map((each) => each.message);
+
+    // report the peer's stream lost for the lapse
+    expect([forwarded, lapsed, computer.received, tunnels, captured]).toEqual([
         "hello GET /status",
         await disconnected(computer),
         [`GET ${name}/status`],
         [
             event(computer, "destack.tunnel.opened"),
             event(computer, "destack.tunnel.closed", "lapsed"),
+        ],
+        [
+            "connection is unavailable: the socket to 'wss://eu.machine.test/spaces/space-01a0f4c2-c400-7352-8582-e35a9262e913/package-01a0d462-1b26-7401-be27-6258e0a32141/store/connect' closed with '1006'",
         ],
     ]);
 });
@@ -767,12 +774,19 @@ test("end lapsed sockets", async () => {
     await computer.until(
         async () => (await computer.request(relay, computer.notes, "/")) === "hello GET /",
     );
-    expect([before, computer.tunnels()]).toEqual([
+    const tunnels = computer.tunnels();
+    const captured = computer.telemetry.take().map((each) => each.message);
+
+    // report the peer's stream lost for the lapse
+    expect([before, tunnels, captured]).toEqual([
         "hello GET /",
         [
             event(computer, "destack.tunnel.opened"),
             event(computer, "destack.tunnel.closed", "lapsed"),
             event(computer, "destack.tunnel.opened"),
+        ],
+        [
+            "connection is unavailable: the socket to 'wss://eu.machine.test/spaces/space-01a0f4c2-c400-7352-8582-e35a9262e913/package-01a0d462-1b26-7401-be27-6258e0a32141/store/connect' closed with '1006'",
         ],
     ]);
 });
