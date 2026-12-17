@@ -1,6 +1,7 @@
 import { type ExportResult, ExportResultCode } from "@opentelemetry/core";
 import { testSimulation } from "@destack/test/world";
 import { SPAN_ELAPSED_ATTRIBUTE } from "@destack/environment";
+import { SimulatedClock } from "@destack/environment/simulation";
 import { TelemetryScope } from "../scope/index.ts";
 import { expect, test } from "@destack/test";
 import { Failure } from "@destack/error";
@@ -38,6 +39,17 @@ const LogsRequest = schema.looseObject({
         }),
     ]),
 });
+
+/** A simulated clock that records each wait and returns at once. */
+class WaitingClock extends SimulatedClock {
+    /** The waits asked for, in milliseconds. */
+    readonly waits: number[] = [];
+
+    /** Record a wait and return at once. */
+    override async sleep(milliseconds: number): Promise<void> {
+        this.waits.push(milliseconds);
+    }
+}
 
 test("export logs within spans", async () => {
     // deliver every request as parsed JSON
@@ -300,13 +312,8 @@ test("retry an unavailable receiver", async () => {
     // answer with these statuses or failures, on a clock that records waits
     await using simulation = testSimulation();
     const environment = simulation.environment("test");
-    const waits: number[] = [];
-    const clock = {
-        ...environment.clock,
-        sleep: async (milliseconds: number) => {
-            waits.push(milliseconds);
-        },
-    };
+    const clock = new WaitingClock(0);
+    const { waits } = clock;
     const statuses = (answers: (number | Error)[]) => {
         const posted: (number | string)[] = [];
         const target = {
