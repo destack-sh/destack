@@ -7,11 +7,12 @@ import { Format, schema } from "@destack/schema";
 import { ViewPath } from "@destack/package/manifest";
 import { LocationState } from "../location/location.ts";
 import { ActionAnswer } from "../page/action.ts";
+import { MenuChoice, MenuEntry } from "../page/menu.ts";
 import { StatusEntry } from "../status/status.ts";
 import { ActionEntry } from "../palette/entry.ts";
 
 /** The format of the protocol both sides of a frame speak. */
-export const FRAME_FORMAT = new Format("@destack/view", "frame", { current: 7, oldest: 7 });
+export const FRAME_FORMAT = new Format("@destack/view", "frame", { current: 8, oldest: 8 });
 
 /** A side of a frame: the framed app, or the shell around it. */
 export type FrameSide = "frame" | "shell";
@@ -171,6 +172,32 @@ export const FrameAction = schema.object({
 /** An action a framed app runs where the person is. */
 export type FrameAction = schema.Infer<typeof FrameAction>;
 
+/** A box in a frame's own viewport, in CSS pixels, a point being a box without size. */
+export const FrameRect = schema.object({
+    /** The left edge. */
+    x: schema.number(),
+    /** The top edge. */
+    y: schema.number(),
+    /** The width. */
+    width: schema.number().min(0),
+    /** The height. */
+    height: schema.number().min(0),
+});
+/** A box in a frame's own viewport. */
+export type FrameRect = schema.Infer<typeof FrameRect>;
+
+/** A surface a framed app asks its shell to draw over the window, anchored in the app. */
+export const FrameOverlay = schema.union([
+    schema.object({
+        /** A menu of the app's actions on what the person points at. */
+        kind: schema.literal("menu"),
+        /** The menu's entries. */
+        entries: schema.array(MenuEntry),
+    }),
+]);
+/** A surface a framed app asks its shell to draw. */
+export type FrameOverlay = schema.Infer<typeof FrameOverlay>;
+
 /** How present a framed app is: shown and focused, shown, or hidden, as the Page Lifecycle API. */
 export const FRAME_LIFECYCLES = ["active", "passive", "hidden"] as const;
 
@@ -245,6 +272,22 @@ export const FRAME_METHODS = {
     "lifecycle.set": FrameMethod.define({
         from: "shell",
         parameters: schema.object({ state: schema.enum(FRAME_LIFECYCLES) }),
+    }),
+    /** Follow the input of an entry of the app's open menu by a text, or stop at null. */
+    "menu.follow": FrameMethod.define({
+        from: "shell",
+        parameters: schema.object({
+            action: DeclarationReference,
+            text: schema.string().nullable(),
+        }),
+    }),
+    /** Run an entry of the app's open menu, with its input's value where it asks for one. */
+    "menu.run": FrameMethod.define({
+        from: "shell",
+        parameters: schema.object({
+            action: DeclarationReference,
+            value: schema.json().exactOptional(),
+        }),
     }),
     /** Remove a refused change of the app once its person dismisses it. */
     "sync.dismiss": FrameMethod.define({
@@ -347,6 +390,26 @@ export const FRAME_METHODS = {
     }),
     /** Close the app. */
     "frame.close": FrameMethod.define({ from: "frame", parameters: schema.object({}) }),
+    /** Draw an overlay over the window at a box in the app, answering once the person closes it. */
+    "overlay.show": FrameMethod.define({
+        from: "frame",
+        parameters: schema.object({ anchor: FrameRect, overlay: FrameOverlay }),
+        result: schema.null(),
+    }),
+    /** Set what the open overlay shows. */
+    "overlay.set": FrameMethod.define({
+        from: "frame",
+        parameters: schema.object({ overlay: FrameOverlay }),
+    }),
+    /** Set the choices and values of a followed input of the open menu. */
+    "menu.input": FrameMethod.define({
+        from: "frame",
+        parameters: schema.object({
+            action: DeclarationReference,
+            choices: schema.array(MenuChoice),
+            values: schema.array(schema.json()),
+        }),
+    }),
 };
 
 /** The name of a method of the frame protocol. */

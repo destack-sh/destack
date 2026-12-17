@@ -154,6 +154,9 @@ async function frameShell(path: string) {
             "action.start": ignore,
             "frame.close": ignore,
             "action.prompt": () => null,
+            "overlay.show": () => null,
+            "overlay.set": ignore,
+            "menu.input": ignore,
         },
         closing.signal,
     );

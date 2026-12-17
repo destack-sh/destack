@@ -5,7 +5,7 @@ import type { ViewPanel, ViewPath } from "@destack/package/manifest";
 import type { ObjectReference } from "@destack/sync";
 import { canonicalize, type JsonObject, type JsonValue, present } from "@destack/schema";
 import { createContext, useContext } from "../solid/context.ts";
-import { type Accessor, createEffect, createSignal } from "../solid/reactive.ts";
+import { type Accessor, createEffect, createSignal, untrack } from "../solid/reactive.ts";
 import type { ActionAnswer, ActionRegistry } from "../page/action.ts";
 import { StatusRegistry, type StatusEntry } from "../status/status.ts";
 import type { SettingPreview } from "../setting/preview.ts";
@@ -13,6 +13,7 @@ import { type Keybinding, ObjectSync } from "@destack/object";
 import type { LocationState } from "../location/location.ts";
 import type { Log } from "@destack/telemetry";
 import { FrameChannel, type FrameHandlers } from "./channel.ts";
+import { FrameMenu } from "./menu.ts";
 import { ViewState } from "../declare/state.ts";
 import type {
     FrameAction,
@@ -26,6 +27,7 @@ import type {
     FrameSync,
     FramePlacement,
     FrameQuestion,
+    FrameRect,
     FrameToast,
 } from "./method.ts";
 
@@ -84,6 +86,8 @@ export class Frame {
     readonly failure: Accessor<Failure | null>;
     /** Whether the app painted its first content since it last opened a channel. */
     readonly isShown: Accessor<boolean>;
+    /** The menu the app opened over the window, null while none is open. */
+    readonly menu: Accessor<FrameMenu | null>;
     /** What the shell does for the app. */
     readonly #shell: FrameShell;
     /** Set what the app says of itself. */
@@ -94,6 +98,7 @@ export class Frame {
         readonly size: (height: number | null) => void;
         readonly failure: (failure: Failure | null) => void;
         readonly isShown: (isShown: boolean) => void;
+        readonly menu: (menu: FrameMenu | null) => void;
     };
     /** The app as the person's space presents it, sent to each new channel once set. */
     #app: FrameApp | null = null;
@@ -130,12 +135,14 @@ export class Frame {
         const [size, setSize] = createSignal<number | null>(null, frameSignal("size"));
         const [failure, setFailure] = createSignal<Failure | null>(null, frameSignal("failure"));
         const [isShown, setShown] = createSignal(false, frameSignal("isShown"));
+        const [menu, setMenu] = createSignal<FrameMenu | null>(null, frameSignal("menu"));
         this.document = document;
         this.actions = actions;
         this.sync = sync;
         this.size = size;
         this.failure = failure;
         this.isShown = isShown;
+        this.menu = menu;
         this.#set = {
             document: (next) => void setDocument(next),
             actions: (next) => void setActions(next),
@@ -143,6 +150,7 @@ export class Frame {
             size: (next) => void setSize(next),
             failure: (next) => void setFailure(next),
             isShown: (next) => void setShown(next),
+            menu: (next) => void setMenu(next),
         };
     }
 
@@ -218,6 +226,45 @@ export class Frame {
             "action.start": ({ action }: { readonly action: DeclarationReference }) =>
                 this.#shell.start(action),
             "frame.close": () => this.#shell.close(),
+            "overlay.show": async ({ anchor, overlay }) => {
+                // close the menu before, as an app has one menu at a time
+                const channel = await this.#channel.promise;
+                untrack(this.menu)?.close();
+
+                // draw the menu at the box in the window until the person closes it
+                const closed = Promise.withResolvers<null>();
+                const menu = new FrameMenu(this.#window(anchor), overlay.entries, channel, () => {
+                    // return focus to the app while no later menu replaced it
+                    if (untrack(this.menu) === menu) {
+                        this.#set.menu(null);
+                        this.#element?.focus();
+                    }
+                    closed.resolve(null);
+                });
+                this.#set.menu(menu);
+
+                return await closed.promise;
+            },
+            // ignore what the app sends a menu that closed meanwhile
+            "overlay.set": ({ overlay }) => untrack(this.menu)?.set(overlay.entries),
+            "menu.input": ({ action, choices, values }) =>
+                untrack(this.menu)?.input(action, { choices, values }),
+        };
+    }
+
+    /** Move a box from the app's viewport to the window's, a mounted app sharing the window. */
+    #window(anchor: FrameRect): FrameRect {
+        // offset a framed document by its element's content box
+        const element = present(this.#element, "the element of an app opening a menu");
+        if (!(element instanceof HTMLIFrameElement)) {
+            return anchor;
+        }
+        const box = element.getBoundingClientRect();
+
+        return {
+            ...anchor,
+            x: anchor.x + box.left + element.clientLeft,
+            y: anchor.y + box.top + element.clientTop,
         };
     }
 
@@ -264,6 +311,7 @@ export class Frame {
         this.#set.isShown(false);
         this.statuses.clear();
         this.#set.actions([]);
+        this.#set.menu(null);
         channel.notify("keybindings.forward", { keybindings: [...this.#keybindings] });
         channel.notify("setting.preview", { values: this.#preview });
         channel.notify("lifecycle.set", { state: this.#lifecycle });

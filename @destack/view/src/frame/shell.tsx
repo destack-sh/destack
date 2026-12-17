@@ -1,7 +1,7 @@
 import { t } from "@destack/locale";
 import { defineAction } from "@destack/object";
 import { type DeclarationKey, DeclarationReference } from "@destack/package/declare";
-import { type JsonObject, present } from "@destack/schema";
+import { type JsonObject, type JsonValue, present } from "@destack/schema";
 import type { ObjectReference } from "@destack/sync";
 import { type ActionRegistry, palette, useActions } from "../page/action.ts";
 import type { BrowserEnvironment } from "@destack/environment/browser";
@@ -15,11 +15,17 @@ import { createContext, useContext } from "../solid/context.ts";
 import {
     type Accessor,
     createEffect,
+    createRoot,
     createSignal,
+    getOwner,
     onCleanup,
     onSettled,
+    type Owner,
+    runWithOwner,
+    type Setter,
     untrack,
 } from "../solid/reactive.ts";
+import { MenuChoice, type MenuEntry, type MenuSource } from "../page/menu.ts";
 import { type StatusEntry, useStatuses } from "../status/status.ts";
 import { Keybinding } from "@destack/object";
 import { FrameChannel, type FrameHandlers } from "./channel.ts";
@@ -34,6 +40,7 @@ import type {
     FrameDocument,
     FrameLifecycle,
     FramePlacement,
+    FrameRect,
     FrameToast,
 } from "./method.ts";
 
@@ -76,6 +83,8 @@ export class Shell {
     #navigate = Promise.withResolvers<(object: ObjectReference) => void>();
     /** Remove a refused change the shell dismisses, which the app's sync gives. */
     readonly #dismiss = Promise.withResolvers<(id: string) => Promise<void>>();
+    /** The menu the shell shows for the app, null while none is open. */
+    #menu: ShellMenu | null = null;
 
     /** Open the channel to the shell until the signal aborts, the shell keeping the entries. */
     constructor(
@@ -125,6 +134,9 @@ export class Shell {
                 return null;
             },
             "focus.enter": ({ edge }) => this.#enter(edge),
+            // ignore what the shell sends a menu that closed meanwhile
+            "menu.follow": ({ action, text }) => this.#menu?.follow(action, text),
+            "menu.run": ({ action, value }) => this.#menu?.run(action, value),
             "lifecycle.set": ({ state }) => void setLifecycle(state),
             "setting.preview": ({ values }) => preview.replace(values),
             "sync.dismiss": async ({ id }) => {
@@ -243,6 +255,32 @@ export class Shell {
         this.#channel.notify("action.start", { action });
     }
 
+    /** Show a menu over the shell at a box in the app, serving it until the person closes it. */
+    async menu(anchor: FrameRect, source: MenuSource): Promise<void> {
+        // close the menu before, as an app has one menu at a time
+        this.#menu?.close();
+
+        // ask the shell to draw the menu, then follow its entries under the caller's owner
+        const entries = untrack(source.entries);
+        const shown = this.#channel.request("overlay.show", {
+            anchor,
+            overlay: { kind: "menu", entries: [...entries] },
+        });
+        const menu = new ShellMenu(source, entries, getOwner(), this.#channel);
+        this.#menu = menu;
+
+        // serve it until the shell answers that it closed
+        try {
+            await shown;
+        } finally {
+            // forget it while no later menu replaced it
+            menu.close();
+            if (this.#menu === menu) {
+                this.#menu = null;
+            }
+        }
+    }
+
     /** Ask the shell to close the app. */
     close(): void {
         this.#channel.notify("frame.close", {});
@@ -304,6 +342,122 @@ export class Shell {
         } else {
             element.focus();
         }
+    }
+}
+
+/** A menu of the app as the shell shows it: its entries, and each input the shell follows. */
+class ShellMenu {
+    /** The menu's actions. */
+    readonly #source: MenuSource;
+    /** The owner whose contexts the menu's inputs read. */
+    readonly #owner: Owner | null;
+    /** The channel to the shell. */
+    readonly #channel: FrameChannel<"frame">;
+    /** Each followed input's text and its stop, by its action's key. */
+    readonly #follows = new Map<
+        string,
+        { readonly setText: Setter<string>; readonly dispose: () => void }
+    >();
+    /** Stop telling the shell the menu's entries. */
+    readonly #dispose: () => void;
+
+    /** Serve a menu's entries to the shell as they change from those it shows. */
+    constructor(
+        source: MenuSource,
+        shown: readonly MenuEntry[],
+        owner: Owner | null,
+        channel: FrameChannel<"frame">,
+    ) {
+        // tell the shell the entries under the caller's owner, for its contexts
+        this.#source = source;
+        this.#owner = owner;
+        this.#channel = channel;
+        this.#dispose = runWithOwner(owner, () =>
+            createRoot((dispose) => {
+                // tell each change of the entries
+                createEffect(source.entries, (entries) => {
+                    if (entries !== shown) {
+                        channel.notify("overlay.set", {
+                            overlay: { kind: "menu", entries: [...entries] },
+                        });
+                    }
+                });
+
+                return dispose;
+            }),
+        );
+    }
+
+    /** Follow an entry's input by a text, or stop at null. */
+    follow(action: DeclarationReference, text: string | null): void {
+        // stop following
+        const key = DeclarationReference.key(action);
+        const followed = this.#follows.get(key);
+        if (text === null) {
+            followed?.dispose();
+            this.#follows.delete(key);
+        }
+        // search by the new text
+        else if (followed !== undefined) {
+            followed.setText(text);
+        }
+        // follow the input in a root of its own, while the app still lists it
+        else {
+            const entry = this.#entry(action);
+            if (entry === undefined) {
+                return;
+            }
+            runWithOwner(this.#owner, () =>
+                createRoot((dispose) => {
+                    // follow the text, telling the shell each change of choices and values
+                    const [current, setText] = createSignal<string>(text, { ownedWrite: true });
+                    const input = this.#source.follow(entry, current);
+                    createEffect(
+                        () => ({
+                            choices: input
+                                .choices()
+                                .map((choice) =>
+                                    MenuChoice.of(choice, input.shortcut(choice.value)),
+                                ),
+                            values: input.values(),
+                        }),
+                        ({ choices, values }) =>
+                            this.#channel.notify("menu.input", {
+                                action,
+                                choices,
+                                values: [...values],
+                            }),
+                    );
+                    this.#follows.set(key, { setText, dispose });
+                }),
+            );
+        }
+    }
+
+    /** Run an entry, with its input's value where it asks for one, while the app still lists it. */
+    run(action: DeclarationReference, value: JsonValue | undefined): void {
+        const entry = this.#entry(action);
+        if (entry !== undefined) {
+            this.#source.run(entry, value);
+        }
+    }
+
+    /** Stop serving the menu and every input it follows; closing it again does nothing more. */
+    close(): void {
+        for (const { dispose } of this.#follows.values()) {
+            dispose();
+        }
+        this.#follows.clear();
+        this.#dispose();
+    }
+
+    /** Read the entry of an action, undefined once the app no longer lists it. */
+    #entry(action: DeclarationReference): MenuEntry | undefined {
+        const key = DeclarationReference.key(action);
+
+        return untrack(this.#source.entries).find(
+            (entry) => DeclarationReference.key(entry.action) === key,
+        );
     }
 }
 

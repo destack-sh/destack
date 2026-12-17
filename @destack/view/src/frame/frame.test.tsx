@@ -171,6 +171,8 @@ function connect(
             },
             "action.run": () => null,
             "focus.enter": ({ edge }) => void called.entered.push(edge),
+            "menu.follow": () => undefined,
+            "menu.run": () => undefined,
             "lifecycle.set": ({ state }) => void called.lifecycles.push(state),
             "app.set": (shown) => void called.apps.push(shown),
             "sync.dismiss": ({ id }) => {
