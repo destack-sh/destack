@@ -1030,16 +1030,6 @@ export class ObjectTypeIndex {
         return this.#objects.get(table);
     }
 
-    /** Read a table's listed object type and listing permission. */
-    listed(table: Table): { readonly object: ObjectType; readonly permission: Permission } {
-        const object = this.#objects.get(table);
-        if (object?.listing === undefined) {
-            throw new TypeError(`listed object in table '${table[TABLE].name}' not found`);
-        }
-
-        return { object, permission: object.listing };
-    }
-
     /** List an object type's guarded fields. */
     concealable(table: Table): readonly string[] {
         return this.#objects.get(table)?.guarded ?? [];
