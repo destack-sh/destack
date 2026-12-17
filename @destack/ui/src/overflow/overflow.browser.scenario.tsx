@@ -21,7 +21,7 @@ export const overflowChooseOverflow = defineScenario({
         {
             wait: 200,
             then: [
-                { names: { role: "tab" }, is: ["Overview", "Roadmap", "Billing"] },
+                { names: { role: "tab" }, is: ["Overview", "Roadmap", "Issues", "Billing"] },
                 { name: { role: "tab", selected: true }, is: "Billing" },
             ],
         },

@@ -14,7 +14,7 @@ export const headerFitViews = defineScenario({
         {
             focus: { role: "tab", name: "All tasks" },
             then: [
-                { visible: { role: "button", name: "Views" }, is: true },
+                { visible: { role: "button", name: "Layouts" }, is: true },
                 { visible: { role: "button", name: "More" }, is: true },
                 { visible: { role: "button", name: "New task" }, is: true },
             ],
@@ -37,7 +37,7 @@ export const headerFitActions = defineScenario({
         {
             focus: { role: "tab", name: "All tasks" },
             then: [
-                { visible: { role: "button", name: "Views" }, is: true },
+                { visible: { role: "button", name: "Layouts" }, is: true },
                 { visible: { role: "button", name: "More" }, is: true },
                 { visible: { role: "button", name: "New task" }, is: false },
             ],

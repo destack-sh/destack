@@ -86,7 +86,12 @@ const RENDERED = SCENARIOS.flatMap(([directory, scenarios]) =>
 
 /** The warnings of every render, among them Solid's one warning of a server write per process. */
 const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
-afterAll(() => warn.mockRestore());
+/** The errors of every render, among them Solid's contained SSR boundary diagnostic. */
+const error = vi.spyOn(console, "error").mockImplementation(() => {});
+afterAll(() => {
+    warn.mockRestore();
+    error.mockRestore();
+});
 
 test("render long code to strings", async () => {
     // render more lines than come near a screen, far past what is parsed at once
@@ -221,6 +226,7 @@ test.each(RENDERED)("render %s to a string", async (_exported, scenario) => {
         new AbortController().signal,
     );
     const warned = warn.mock.calls.length;
+    const errored = error.mock.calls.length;
     const html = renderToString(() => (
         <PageRoot
             environment={server}
@@ -232,11 +238,19 @@ test.each(RENDERED)("render %s to a string", async (_exported, scenario) => {
         </PageRoot>
     ));
 
-    // render something without a write, which Solid warns of
+    // render something without a write or uncontained error, which Solid warns or errors of
     const warnings = warn.mock.calls
         .slice(warned)
         .map(([message]) => String(message).split("\n", 1)[0]);
-    expect({ isEmpty: html === "", warnings }).toEqual({ isEmpty: false, warnings: [] });
+    const errors = error.mock.calls
+        .slice(errored)
+        .map(([message]) => String(message).split("\n", 1)[0])
+        .filter((line) => line?.startsWith("[SSR_RENDER_ERROR_CONTAINED]") !== true);
+    expect({ isEmpty: html === "", warnings, errors }).toEqual({
+        isEmpty: false,
+        warnings: [],
+        errors: [],
+    });
 });
 
 test("render a scenario of every component to strings", () => {
