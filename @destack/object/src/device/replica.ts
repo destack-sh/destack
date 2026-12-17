@@ -96,7 +96,7 @@ import { ObjectKey, ObjectType, type PermissionOf } from "../object/object.ts";
 import type { FindResult } from "../query/item.ts";
 import { RelationGraph } from "../query/query.ts";
 import { TextPresenter } from "../client/presenter.ts";
-import { ObjectQuery, Subscription } from "../client/query.ts";
+import { ObjectQuery, type QuerySnapshot, Subscription } from "../client/query.ts";
 
 import { TextDocument } from "../client/text.ts";
 import { QueryCache } from "../client/cache.ts";
@@ -1136,11 +1136,12 @@ export class DeviceReplica<
             async *watch(signal) {
                 // read again only once the rows changed, at the rows' position
                 let last: { readonly rows: readonly Item[]; readonly value: Value } | undefined;
-                for await (const { value: changed, position } of rows.watch(signal)) {
+                for await (const snapshot of rows.watch(signal)) {
+                    const changed = snapshot.value;
                     const value =
                         last !== undefined && changed === last.rows ? last.value : await read();
                     last = { rows: changed, value };
-                    yield { value, position };
+                    yield { ...snapshot, value };
                 }
             },
             close: () => rows.close(),
@@ -1400,7 +1401,12 @@ export class DeviceReplica<
             latest: () => undefined,
             watch: (signal) =>
                 this.#refusal.watch(
-                    (stop) => this.#watch(named, compiled, stop),
+                    (stop) =>
+                        this.#completing(
+                            followed.ready,
+                            (halt) => this.#watch(named, compiled, halt),
+                            stop,
+                        ),
                     signal,
                     this.#closing.signal,
                 ),
@@ -1441,7 +1447,12 @@ export class DeviceReplica<
             latest: () => undefined,
             watch: (signal) =>
                 this.#refusal.watch(
-                    (stop) => this.#watchResults(named, compiled, stop),
+                    (stop) =>
+                        this.#completing(
+                            followed.ready,
+                            (halt) => this.#watchResults(named, compiled, halt),
+                            stop,
+                        ),
                     signal,
                     this.#closing.signal,
                 ),
@@ -1721,8 +1732,8 @@ export class DeviceReplica<
         const localTables = [...new Set(localEntries.map((entry) => entry.object.table))];
         const localTableNames = localTables.map((table) => table[TABLE].sqlName);
         const closing = new AbortController();
-        let latest: { readonly value: PresentResult; readonly position: LogPosition } | undefined;
-        const watch = async function* (
+        let latest: QuerySnapshot<PresentResult> | undefined;
+        const watchPresent = async function* (
             this: DeviceReplica<Objects>,
             signal: AbortSignal,
         ): AsyncGenerator<{ readonly value: PresentResult; readonly position: LogPosition }> {
@@ -1801,6 +1812,16 @@ export class DeviceReplica<
                 stopped.throwIfAborted();
             } finally {
                 await tasks.close();
+            }
+        }.bind(this);
+        const watch = async function* (
+            this: DeviceReplica<Objects>,
+            signal: AbortSignal,
+        ): AsyncGenerator<QuerySnapshot<PresentResult>> {
+            // keep each value as the latest
+            for await (const snapshot of this.#completing(this.$ready, watchPresent, signal)) {
+                latest = snapshot;
+                yield snapshot;
             }
         }.bind(this);
         const read = async (): Promise<PresentResult> => {
@@ -2266,8 +2287,9 @@ export class DeviceReplica<
                             present(first, "a member's position"),
                             ...rest,
                         );
+                        const isComplete = watched.every((each) => each.isComplete);
 
-                        return { value, position };
+                        return { value, position, isComplete };
                     },
                 );
             },
@@ -2280,8 +2302,8 @@ export class DeviceReplica<
     /** Yield an empty list once, at a database's latest commit's position. */
     static async *#nothing(
         database: DatabaseConnection,
-    ): AsyncGenerator<{ readonly value: readonly never[]; readonly position: LogPosition }> {
-        yield { value: [], position: await database.log.position() };
+    ): AsyncGenerator<QuerySnapshot<readonly never[]>> {
+        yield { value: [], position: await database.log.position(), isComplete: true };
     }
 
     /** Watch a query's items through the local feed until aborted. */
@@ -2302,6 +2324,46 @@ export class DeviceReplica<
                     : this.#presenter.present(items, query, this.$objects.value);
             last = { items, value };
             yield { value, position };
+        }
+    }
+
+    /** Mark a watch's values complete once a query is ready, and read again then. */
+    async *#completing<Value>(
+        ready: Promise<void>,
+        watch: (
+            signal: AbortSignal,
+        ) => AsyncGenerator<{ readonly value: Value; readonly position: LogPosition }>,
+        signal: AbortSignal,
+    ): AsyncGenerator<QuerySnapshot<Value>> {
+        // watch until the query is ready
+        const readying = new AbortController();
+        const isReady = ready.then(
+            () => true,
+            () => false,
+        );
+        isReady
+            .then(() => readying.abort())
+            .catch((error: unknown) => globalThis.reportError(error));
+        try {
+            for await (const snapshot of watch(AbortSignal.any([signal, readying.signal]))) {
+                yield { ...snapshot, isComplete: false };
+            }
+        } catch (error) {
+            // leave the first watch once ready
+            if (!readying.signal.aborted || signal.aborted) {
+                throw error;
+            }
+        }
+
+        // fail with the query's refusal
+        signal.throwIfAborted();
+        if (!(await isReady)) {
+            await ready;
+        }
+
+        // watch again from a read that has the query
+        for await (const snapshot of watch(signal)) {
+            yield { ...snapshot, isComplete: true };
         }
     }
 

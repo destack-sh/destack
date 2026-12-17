@@ -21,7 +21,7 @@ import { undoEntry } from "../client/undo.ts";
 import { Method } from "../method/method.ts";
 import type { ObjectReplica } from "../client/replica.ts";
 import type { DeviceReplica } from "../device/replica.ts";
-import { Subscription } from "../client/query.ts";
+import { type QuerySnapshot, Subscription } from "../client/query.ts";
 import type { ObjectSource } from "../client/collection.ts";
 import { ObjectType } from "../object/object.ts";
 import type { FindResult } from "../query/item.ts";
@@ -992,7 +992,7 @@ export class ObjectChannel implements ObjectRemote {
         // take each position the node sends with its changed value, the first making the query ready
         const closing = new AbortController();
         const first = Promise.withResolvers<void>();
-        let latest: { readonly value: Value; readonly position: LogPosition } | undefined;
+        let latest: QuerySnapshot<Value> | undefined;
         let advanced = Promise.withResolvers<void>();
         const sent = this.#send(send, {
             signal: closing.signal,
@@ -1002,7 +1002,7 @@ export class ObjectChannel implements ObjectRemote {
                     "value" in advance
                         ? parse(advance.value)
                         : present(latest, "the query's value").value;
-                latest = { value, position: advance.position };
+                latest = { value, position: advance.position, isComplete: true };
                 this.#positions.set(closing, advance.position);
                 this.#settle();
                 first.resolve();
@@ -1616,10 +1616,14 @@ export class ObjectChannel implements ObjectRemote {
             await live.ready;
             party.add(beat);
             let last: { readonly value: Value } | undefined;
-            for await (const { value, position } of live.watch(signal)) {
-                // decide again at the party's latest position when the read stands before it
+            for await (const { value, position, isComplete } of live.watch(signal)) {
+                // skip an incomplete value
                 const latest = positions.get(to);
-                if (latest !== undefined && LogPosition.isAfter(latest, position)) {
+                if (!isComplete) {
+                    continue;
+                }
+                // decide again at the party's latest position when the read stands before it
+                else if (latest !== undefined && LogPosition.isAfter(latest, position)) {
                     await replica.$beat(latest, signal);
                 }
                 // send each position, with what changed since the last value sent

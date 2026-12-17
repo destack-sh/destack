@@ -195,6 +195,16 @@ interface ObjectQueryShape<Value, Read> {
     of(read: Read): Value;
 }
 
+/** A query's value at a position of the replica, complete once the replica has the query. */
+export interface QuerySnapshot<Value> {
+    /** The query's value. */
+    readonly value: Value;
+    /** The replica's position the value reflects. */
+    readonly position: db.LogPosition;
+    /** Whether the replica had the query whole at the position. */
+    readonly isComplete: boolean;
+}
+
 /** A query a client follows on its replica until closed, predictions included. */
 export interface Subscription<Value> {
     /** Settles once the replica has the query, or once the query closes. */
@@ -202,12 +212,9 @@ export interface Subscription<Value> {
     /** Read the query's value: its items with their includes, or its groups when aggregating. */
     readonly read: () => Promise<Value>;
     /** Read the value the client has now, with its position, absent before its first value. */
-    readonly latest: () => { readonly value: Value; readonly position: db.LogPosition } | undefined;
-    /** Yield the query's value at each decision, with the position it reflects, until aborted. */
-    readonly watch: (signal: AbortSignal) => AsyncGenerator<{
-        readonly value: Value;
-        readonly position: db.LogPosition;
-    }>;
+    readonly latest: () => QuerySnapshot<Value> | undefined;
+    /** Yield the query's value at each decision until aborted. */
+    readonly watch: (signal: AbortSignal) => AsyncGenerator<QuerySnapshot<Value>>;
     /** Stop following the query. */
     readonly close: () => Promise<void>;
 }
@@ -374,7 +381,7 @@ export const Subscription = {
 
                 return latest === undefined
                     ? undefined
-                    : { value: shaped(latest.value), position: latest.position };
+                    : { ...latest, value: shaped(latest.value) };
             },
             watch: (signal) => Subscription.watched(live, shaped, signal),
             close: () => live.close(),
@@ -423,6 +430,7 @@ export const Subscription = {
                     : {
                           value: shaped(read.value, other.value),
                           position: db.LogPosition.earliest(read.position, other.position),
+                          isComplete: read.isComplete && other.isComplete,
                       };
             },
             watch: (signal) => Subscription.joinWatch(left, right, shaped, signal),
@@ -438,7 +446,7 @@ export const Subscription = {
         right: Subscription<Right>,
         shape: (left: Left, right: Right) => Value,
         signal: AbortSignal,
-    ): AsyncGenerator<{ readonly value: Value; readonly position: db.LogPosition }> {
+    ): AsyncGenerator<QuerySnapshot<Value>> {
         // shape again only once either read changed, at the earlier of both positions
         let last: { readonly left: Left; readonly right: Right; readonly value: Value } | undefined;
         for await (const latest of Subscription.latest({ left, right }, signal)) {
@@ -450,7 +458,8 @@ export const Subscription = {
                     : shape(latest.left.value, latest.right.value);
             last = { left: latest.left.value, right: latest.right.value, value };
             const position = db.LogPosition.earliest(latest.left.position, latest.right.position);
-            yield { value, position };
+            const isComplete = latest.left.isComplete && latest.right.isComplete;
+            yield { value, position, isComplete };
         }
     },
 
@@ -459,12 +468,13 @@ export const Subscription = {
         live: Subscription<Read>,
         shape: (read: Read) => Value,
         signal: AbortSignal,
-    ): AsyncGenerator<{ readonly value: Value; readonly position: db.LogPosition }> {
+    ): AsyncGenerator<QuerySnapshot<Value>> {
         let last: { readonly read: Read; readonly value: Value } | undefined;
-        for await (const { value: read, position } of live.watch(signal)) {
+        for await (const snapshot of live.watch(signal)) {
+            const read = snapshot.value;
             const value = last !== undefined && read === last.read ? last.value : shape(read);
             last = { read, value };
-            yield { value, position };
+            yield { ...snapshot, value };
         }
     },
 };
@@ -475,17 +485,13 @@ async function* watchEither<Value>(
     isNothing: (value: Value) => boolean,
     open: () => Promise<Subscription<Value> | undefined>,
     signal: AbortSignal,
-): AsyncGenerator<{ readonly value: Value; readonly position: db.LogPosition }> {
+): AsyncGenerator<QuerySnapshot<Value>> {
     // read each stream on only once the reader does, the other until the first changes
     const stream = live.watch(signal);
     let first = stream.next();
     let stopping = new AbortController();
-    let other:
-        | AsyncGenerator<{ readonly value: Value; readonly position: db.LogPosition }>
-        | undefined;
-    let second:
-        | Promise<IteratorResult<{ readonly value: Value; readonly position: db.LogPosition }>>
-        | undefined;
+    let other: AsyncGenerator<QuerySnapshot<Value>> | undefined;
+    let second: Promise<IteratorResult<QuerySnapshot<Value>>> | undefined;
     let lastSecond: Value | undefined;
     try {
         while (!signal.aborted) {
@@ -539,7 +545,7 @@ async function* watchEither<Value>(
 async function* opened<Value>(
     open: () => Promise<Subscription<Value> | undefined>,
     signal: AbortSignal,
-): AsyncGenerator<{ readonly value: Value; readonly position: db.LogPosition }> {
+): AsyncGenerator<QuerySnapshot<Value>> {
     try {
         const live = await open();
         if (live !== undefined && !signal.aborted) {

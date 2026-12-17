@@ -306,7 +306,7 @@ test("stop a reader between values", async () => {
         read: () => Promise.resolve(1),
         latest: () => undefined,
         async *watch(signal) {
-            yield { value: 1, position };
+            yield { value: 1, position, isComplete: true };
             signal.throwIfAborted();
         },
         close: () => Promise.resolve(),
@@ -319,7 +319,10 @@ test("stop a reader between values", async () => {
         () => Promise.resolve(undefined),
     );
     const values = either.watch(stopping.signal);
-    expect(await values.next()).toEqual({ done: false, value: { value: 1, position } });
+    expect(await values.next()).toEqual({
+        done: false,
+        value: { value: 1, position, isComplete: true },
+    });
     stopping.abort(reason);
 
     // expect the reason

@@ -1,9 +1,8 @@
 import { abortable, type Clock } from "@destack/environment";
-import type { LogPosition } from "@destack/db";
 import { canonicalize, Duration } from "@destack/schema";
 import type { ObjectType } from "../object/object.ts";
 import type { ObjectQueryInput } from "../replica/replica.ts";
-import type { Subscription } from "./query.ts";
+import type { QuerySnapshot, Subscription } from "./query.ts";
 
 /** The most closed queries a replica keeps live: about 1 MB per 1,000 rows, 64 MB at most. */
 const IDLE_QUERIES = 64;
@@ -117,7 +116,7 @@ class QueryEntry<Value> {
     /** Stops the watch of the live query. */
     readonly #stopping = new AbortController();
     /** The value watched last, with the position it reflects. */
-    #latest: { readonly value: Value; readonly position: LogPosition } | undefined;
+    #latest: QuerySnapshot<Value> | undefined;
     /** How the watch ended: with the live query, or with its failure. */
     #end: "ended" | { readonly error: unknown } | undefined;
     /** Settles at the next value or end. */
@@ -153,14 +152,12 @@ class QueryEntry<Value> {
     }
 
     /** Yield the value watched last, then each later one, until aborted or the query ends. */
-    async *#watch(
-        signal: AbortSignal,
-    ): AsyncGenerator<{ readonly value: Value; readonly position: LogPosition }> {
+    async *#watch(signal: AbortSignal): AsyncGenerator<QuerySnapshot<Value>> {
         // start watching the live query with the first reader
         this.#watching ??= this.#follow();
 
         // yield each value once, failing or ending as the watch did
-        let seen: { readonly value: Value; readonly position: LogPosition } | undefined;
+        let seen: QuerySnapshot<Value> | undefined;
         while (!signal.aborted) {
             const latest = this.#latest;
             if (latest !== undefined && latest !== seen) {
