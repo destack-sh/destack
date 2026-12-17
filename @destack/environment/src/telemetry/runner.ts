@@ -134,9 +134,10 @@ export const SpanRunner = {
             work: (span: Span) => Result | Promise<Result>,
             how: SpanOptions = {},
         ): Promise<Result> => {
-            // start the span below the active one, entered in the span path
+            // start the span below the active one, skipping span path work when nothing records
             const parent = context.active();
             const kind = how.kind === undefined ? SpanKind.INTERNAL : SPAN_KINDS[how.kind];
+            const isOutermost = SpanPath.of(parent) === undefined;
             const startTime = stamp(clock);
             const leveled =
                 how.level === undefined
@@ -149,11 +150,18 @@ export const SpanRunner = {
                     : { attributes: leveled, kind, startTime, links: [...how.links] },
                 parent,
             );
-            const entered = SpanPath.enter(
-                trace.setSpan(parent, span),
-                SpanPath.label(name, attributes),
-            );
-            const isOutermost = SpanPath.of(parent) === undefined;
+            const isRecording = span.isRecording();
+
+            // skip span path and timing entirely when neither this span nor any parent records and no duration is wanted
+            if (!isRecording && isOutermost && how.duration === false) {
+                return await work(span);
+            }
+
+            // enter the span path only when this span or an enclosing span records
+            const entered =
+                isRecording || !isOutermost
+                    ? SpanPath.enter(trace.setSpan(parent, span), SpanPath.label(name, attributes))
+                    : parent;
             const started = monotonic.now();
             let isEnded = false;
 
@@ -163,7 +171,6 @@ export const SpanRunner = {
                     return;
                 }
                 isEnded = true;
-                const isRecording = span.isRecording();
                 let errorCode: string | undefined;
                 if (failure !== undefined) {
                     // fail a span by its own faults: a refusal is its caller's unless a server refused this client,
@@ -206,10 +213,10 @@ export const SpanRunner = {
                     if (clock !== Clock.system) {
                         span.setAttribute(SPAN_ELAPSED_ATTRIBUTE, seconds);
                     }
-                } else {
+                    span.end(stamp(clock));
+                } else if (!isOutermost) {
                     SpanPath.end(entered);
                 }
-                span.end(stamp(clock));
                 if (how.duration !== false) {
                     const bounded = how.duration?.attributes;
                     const recorded =
