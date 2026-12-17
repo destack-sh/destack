@@ -1,4 +1,3 @@
-import { DEFAULT_DISPLAY } from "@destack/theme";
 import { destackTheme } from "@destack/theme/declare";
 import { ViewMount } from "./context.ts";
 import { testIdentity } from "@destack/object/test";
@@ -9,11 +8,11 @@ import type { BrowserEnvironment } from "@destack/environment/browser";
 import { argument, type LocaleTag, Localization, plural, SOURCE_LOCALE, t } from "@destack/locale";
 import { principal } from "@destack/access";
 import { Scope } from "@destack/sync";
-import { expect, onTestFinished, test } from "@destack/test";
+import { expect, test } from "@destack/test";
 import { ViewContext } from "../declare/context.ts";
 import { useNow } from "./now.ts";
 import { mountPackages, usePackage } from "./view.ts";
-import { CallError, definePackage } from "@destack/object";
+import { definePackage } from "@destack/object";
 import { defineObject, method } from "@destack/object";
 import { none } from "@destack/access";
 import { PackageVersion } from "@destack/package";
@@ -30,7 +29,6 @@ import type { JSX } from "../solid/component.ts";
 import { renderView, ViewContent } from "./mount.ts";
 import { ActionRegistry } from "../page/action.ts";
 import { IconSpriteDocument } from "../page/sprite.ts";
-import { TestErrored, TestLoading } from "../test/declared.tsx";
 
 /** Open no other space, as a test page's view opens only its context's scopes. */
 function noSpace(scope: string): never {
@@ -86,8 +84,6 @@ function readText(locale: LocaleTag, environment: BrowserEnvironment): string {
         actions: new ActionRegistry(),
         theme: destackTheme,
         sprite: new IconSprite(new IconLibrary([]), new IconSpriteDocument(document)),
-        loading: TestLoading,
-        error: TestErrored,
         mount: ViewMount.detached({
             context: CONTEXT,
             clients: () => new Map(),
@@ -111,49 +107,6 @@ test("localize a mounted view", async () => {
         `en: Saved ${OPEN}3${CLOSE} notes`,
         `de-AT: ${OPEN}3${CLOSE} Notizen gespeichert`,
     ]);
-});
-
-/** Fail as a page part does once the person's session ends. */
-function Ended(): never {
-    throw CallError.http("UNAUTHORIZED", {
-        message: "authentication required: the person's session ended",
-    });
-}
-
-test("show an ended session in place of the page, in the package's theme", async () => {
-    // start from a root without a theme, restoring its style after
-    const before = document.documentElement.getAttribute("style");
-    document.documentElement.removeAttribute("style");
-    onTestFinished(() => {
-        // put back the style the root had, else none
-        if (before === null) {
-            document.documentElement.removeAttribute("style");
-        } else {
-            document.documentElement.setAttribute("style", before);
-        }
-    });
-    await using simulation = testSimulation();
-    const environment = new BrowserSimulation(simulation).environment("view");
-    const element = document.createElement("div");
-    const dispose = renderView(Ended, element, {
-        package: import.meta.destack.package,
-        actions: new ActionRegistry(),
-        theme: destackTheme,
-        sprite: new IconSprite(new IconLibrary([]), new IconSpriteDocument(document)),
-        loading: TestLoading,
-        error: TestErrored,
-        localization: () => Localization.of(SOURCE_LOCALE, [], { timeZone: "UTC" }),
-        environment,
-    });
-    const shown = () => element.querySelector("[role=alert]")?.textContent;
-
-    // expect the error component
-    await expect.poll(shown).toBe("UNAUTHORIZED");
-
-    // expect the package's theme on the root, which the failed page never styled
-    const root = rootStyle();
-    dispose();
-    expect(root).toEqual(destackTheme.variables(DEFAULT_DISPLAY));
 });
 
 /** The package answering how many notes a person keeps, which declares the tallies. */
@@ -236,8 +189,6 @@ test("call declared packages only", async () => {
         actions: new ActionRegistry(),
         theme: destackTheme,
         sprite: new IconSprite(new IconLibrary([]), new IconSpriteDocument(document)),
-        loading: TestLoading,
-        error: TestErrored,
         mount: ViewMount.detached({
             context: CONTEXT,
             clients: () => new Map(),
@@ -272,8 +223,6 @@ test("call declared packages only", async () => {
             actions: new ActionRegistry(),
             theme: destackTheme,
             sprite: new IconSprite(new IconLibrary([]), new IconSpriteDocument(document)),
-            loading: TestLoading,
-            error: TestErrored,
             mount: ViewMount.detached({
                 context: CONTEXT,
                 clients: () => new Map(),
@@ -308,8 +257,6 @@ test("tick the view's clock", async () => {
         actions: new ActionRegistry(),
         theme: destackTheme,
         sprite: new IconSprite(new IconLibrary([]), new IconSpriteDocument(document)),
-        loading: TestLoading,
-        error: TestErrored,
         mount: ViewMount.detached({
             context: CONTEXT,
             clients: () => new Map(),
@@ -329,14 +276,6 @@ test("tick the view's clock", async () => {
     await simulation.jump(clock.now() + 2000);
     expect([first, moved, clock.next]).toEqual([String(start), String(start + 1000), undefined]);
 });
-
-/** Read the root's custom properties and scheme. */
-function rootStyle(): Readonly<Record<string, string>> {
-    const { style } = document.documentElement;
-    const names = Array.from({ length: style.length }, (_, index) => style.item(index));
-
-    return Object.fromEntries(names.map((name) => [name, style.getPropertyValue(name)]));
-}
 
 /** Fail as a missing page does. */
 function Missing(): JSX.Element {

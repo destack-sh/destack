@@ -1,4 +1,3 @@
-import { captureLoggedErrors } from "../test/server.ts";
 import { expect, onTestFinished, refusal, test, vi } from "@destack/test";
 import { RENDER_DEADLINE } from "../declare/render.ts";
 import type { JSX } from "@solidjs/web";
@@ -264,19 +263,10 @@ test("redirect once a read settles", async () => {
 });
 
 test("refuse a mount read on a page without one", async () => {
-    // serve a page reading cards, which a site has no mount for
-    const reported = captureReports();
-    const contained = captureLoggedErrors();
-    const response = await renderSite(Cards, testHost());
-
-    // end the page at once, with the read's error contained
-    await response.text();
-    expect([reported.map(String), contained]).toEqual([
-        [],
-        [
-            "[SSR_RENDER_ERROR_CONTAINED] Render error caught by <Errored>: FamilyError: view is invalid: reads a mount on a page without one",
-        ],
-    ]);
+    // fail the page reading cards, which a site has no mount for
+    await expect(renderSite(Cards, testHost())).rejects.toThrow(
+        "view is invalid: reads a mount on a page without one",
+    );
 });
 
 /** Collect what the code under test reports instead of failing the run with it. */

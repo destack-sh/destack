@@ -11,10 +11,12 @@ import { ModuleTransformer } from "@destack/package/transform";
 import { Resolver } from "@destack/package/resolver";
 import { present } from "@destack/schema";
 import { createServer, type ViteDevServer } from "vite";
-import { TestErrored, TestLoading } from "./declared.tsx";
 
 /** The module of the page's root, loaded alone to skip compiling the package's index. */
 const ROOT_MODULE = resolve(import.meta.dirname, "../page/root.ts");
+
+/** The module of the test parts every test page draws. */
+const DECLARED_MODULE = resolve(import.meta.dirname, "declared.tsx");
 
 /** The worker's server, started by the first file that renders. */
 let workerServer: Promise<{ readonly server: ViteDevServer; readonly root: string }> | undefined;
@@ -30,9 +32,18 @@ export async function renderOnServer(
         const runtime = await server.ssrLoadModule("@solidjs/web");
         const view = await server.ssrLoadModule(ROOT_MODULE);
         const pageRoot: unknown = Reflect.get(view, "PageRoot");
+        const states: unknown = Reflect.get(
+            await server.ssrLoadModule(DECLARED_MODULE),
+            "TestStates",
+        );
         const render: unknown = Reflect.get(runtime, "renderToString");
         const create: unknown = Reflect.get(runtime, "createComponent");
-        if (!isRenderer(render) || !isCreator(create) || !isFunction(pageRoot)) {
+        if (
+            !isRenderer(render) ||
+            !isCreator(create) ||
+            !isFunction(pageRoot) ||
+            !isFunction(states)
+        ) {
             throw new TypeError(
                 "the server runtime has no renderToString, createComponent or page root",
             );
@@ -57,10 +68,12 @@ export async function renderOnServer(
                     ),
                     actions: new ActionRegistry(),
                     sprite: new IconSprite(new IconLibrary([]), new IconSpriteMarkup()),
-                    loading: TestLoading,
-                    error: TestErrored,
                     get children() {
-                        return create(component, {});
+                        return create(states, {
+                            get children() {
+                                return create(component, {});
+                            },
+                        });
                     },
                 }),
             );

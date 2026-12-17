@@ -7,7 +7,7 @@ import { Loading } from "../solid/loading.ts";
 import type { Localization } from "@destack/locale";
 import { DEFAULT_DISPLAY, type Display, Theme } from "@destack/theme";
 import { destackTheme } from "@destack/theme/declare";
-import { type Accessor, createEffect, createMemo, useContext } from "solid-js";
+import { type Accessor, createMemo, useContext } from "solid-js";
 import { keybindings, sources } from "../palette/setting.ts";
 import { useSetting } from "../scope/scope.ts";
 import {
@@ -27,7 +27,7 @@ import type { IconSprite } from "@destack/icon";
 import { type ActionRegistry, useActions } from "./action.ts";
 import { LocaleContext } from "./locale.ts";
 import { ViewState } from "../declare/state.ts";
-import type { View, ViewErroredProperties } from "../declare/view.ts";
+import type { View } from "../declare/view.ts";
 import { Errored } from "../solid/flow.ts";
 import { PageRoot } from "./root.ts";
 import { FrameContext, FrameRegistry } from "../frame/frame.ts";
@@ -56,10 +56,6 @@ export interface ViewRootProperties {
     readonly theme: Theme;
     /** The page's icons: the package's and its dependencies' declared ones, and the named ones. */
     readonly sprite: IconSprite;
-    /** The component drawn while a view waits. */
-    readonly loading: Component;
-    /** The component drawn when a view fails. */
-    readonly error: Component<ViewErroredProperties>;
     /** The mounted view, absent on a static page. */
     readonly mount?: ViewMount;
     /** The view's components. */
@@ -103,34 +99,7 @@ export function ViewRoot(properties: ViewRootProperties): JSX.Element {
         createComponent(LocaleContext, {
             value: properties.localization,
             get children() {
-                // show a page failure in the package's theme
-                const isMounted = properties.mount?.host?.kind === "mount";
-                return createComponent(Errored, {
-                    fallback: (thrown: () => unknown, reset: () => void) => {
-                        // style the document in the package's theme when the page owns it
-                        createEffect(
-                            () => properties.theme,
-                            (shown) => {
-                                if (!isMounted) {
-                                    shown.apply(document.documentElement.style, DEFAULT_DISPLAY);
-                                }
-                            },
-                        );
-
-                        return createComponent(ThemeContext, {
-                            value: () => properties.theme,
-                            get children() {
-                                return createComponent(properties.error, {
-                                    failure: ViewState.report(thrown()),
-                                    retry: reset,
-                                });
-                            },
-                        });
-                    },
-                    get children() {
-                        return style();
-                    },
-                });
+                return style();
             },
         });
 
@@ -139,8 +108,6 @@ export function ViewRoot(properties: ViewRootProperties): JSX.Element {
         telemetry,
         actions: properties.actions,
         sprite: properties.sprite,
-        loading: properties.loading,
-        error: properties.error,
         get children() {
             return mount === undefined
                 ? localized()
@@ -208,28 +175,36 @@ export function ViewContent(properties: {
     });
 }
 
-/** Draw children, or the view's wait or failure component while they wait or fail. */
+/** Draw children, or the kit's wait or failure part while they wait or fail. */
 export function ViewBoundary(properties: {
     /** The view. */
     readonly view: View;
     /** The children. */
     readonly children: JSX.Element;
 }): JSX.Element {
+    // wait in the kit's wait part, none outside the kit
     const loading = useContext(ViewLoadingContext);
     const failed = useContext(ViewErroredContext);
+    const waiting = () =>
+        createComponent(Loading, {
+            get fallback() {
+                return loading === null ? null : createComponent(loading, {});
+            },
+            get children() {
+                return properties.children;
+            },
+        });
+
+    // pass a failure up without the kit's failure part
+    if (failed === null) {
+        return waiting();
+    }
 
     return createComponent(Errored, {
         fallback: (thrown: () => unknown, reset: () => void) =>
             createComponent(failed, { failure: ViewState.report(thrown()), retry: reset }),
         get children() {
-            return createComponent(Loading, {
-                get fallback() {
-                    return createComponent(loading, {});
-                },
-                get children() {
-                    return properties.children;
-                },
-            });
+            return waiting();
         },
     });
 }

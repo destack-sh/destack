@@ -1,4 +1,5 @@
 import type { ViewErroredProperties } from "../declare/view.ts";
+import { ViewErroredContext, ViewLoadingContext } from "../page/context.ts";
 import type { PageDeclarations } from "../page/view.ts";
 import type { JSX } from "../solid/component.ts";
 
@@ -16,10 +17,14 @@ export function TestErrored(properties: ViewErroredProperties): JSX.Element {
     );
 }
 
+/** Draw the test parts for every view below, as the kit draws its own. */
+export function TestStates(properties: { readonly children: JSX.Element }): JSX.Element {
+    return (
+        <ViewLoadingContext value={TestLoading}>
+            <ViewErroredContext value={TestErrored}>{properties.children}</ViewErroredContext>
+        </ViewLoadingContext>
+    );
+}
+
 /** The declarations of a test page. */
-export const TEST_DECLARED: PageDeclarations = {
-    actions: [],
-    icons: [],
-    loading: TestLoading,
-    error: TestErrored,
-};
+export const TEST_DECLARED: PageDeclarations = { actions: [], icons: [] };

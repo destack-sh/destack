@@ -71,14 +71,7 @@ import {
     untrack,
 } from "../../solid/reactive.ts";
 import { type Accessor, useContext } from "solid-js";
-import {
-    requireBrowser,
-    useEnvironment,
-    ViewErroredContext,
-    ViewHost,
-    ViewLoadingContext,
-    ViewMount,
-} from "../../page/context.ts";
+import { requireBrowser, useEnvironment, ViewHost, ViewMount } from "../../page/context.ts";
 import { useDisplay, useTheme } from "../../page/theme.ts";
 import { Language } from "../../page/locale.ts";
 import { ViewPerson } from "../../scope/person.ts";
@@ -168,8 +161,6 @@ export function MemoryView(properties: MemoryViewProperties): JSX.Element {
     const actions = useActions();
     const theme = useTheme();
     const sprite = useContext(IconSpriteContext);
-    const loading = useContext(ViewLoadingContext);
-    const error = useContext(ViewErroredContext);
     const closing = new AbortController();
     onCleanup(() => closing.abort());
     const started = createMemo(() =>
@@ -201,8 +192,6 @@ export function MemoryView(properties: MemoryViewProperties): JSX.Element {
                 localization,
                 theme: theme(),
                 sprite,
-                loading,
-                error,
                 mount,
                 get children() {
                     return [

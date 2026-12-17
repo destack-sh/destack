@@ -22,7 +22,7 @@ import { present } from "@destack/schema";
 import { renderScenario } from "../scenario/page/frame.ts";
 import { testBrowser, testWorld } from "./browser.ts";
 import { IconSpriteDocument } from "../page/sprite.ts";
-import { TEST_DECLARED, TestErrored, TestLoading } from "./declared.tsx";
+import { TEST_DECLARED, TestErrored, TestLoading, TestStates } from "./declared.tsx";
 
 /** The class attributes StyleX writes, whose names hash the styles. */
 const CLASS_ATTRIBUTE = / class="[^"]*"/gu;
@@ -122,10 +122,12 @@ export function render<Of, Step, Observation, Scope>(
                       ),
                       actions,
                       sprite: new IconSprite(new IconLibrary([]), new IconSpriteDocument(document)),
-                      loading: TestLoading,
-                      error: TestErrored,
                       get children() {
-                          return ui();
+                          return createComponent(TestStates, {
+                              get children() {
+                                  return ui();
+                              },
+                          });
                       },
                   });
 

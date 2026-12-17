@@ -11,6 +11,8 @@ import { PaletteContext, Palette } from "../../palette/palette.ts";
 import { type Catalog, Localization, LocaleTag, SOURCE_LOCALE } from "@destack/locale";
 import { ActionHost, ActionRegistry } from "../../page/action.ts";
 import { ViewRoot } from "../../page/mount.ts";
+import { ViewState } from "../../declare/state.ts";
+import { Errored } from "../../solid/flow.ts";
 import { type PropertiesOf, Scenario } from "@destack/scenario";
 import { CallStep } from "@destack/object";
 import type { Globals } from "../interaction.ts";
@@ -301,10 +303,18 @@ export function renderScenario<Of, Step, Observation, Scope, Instance>(
                             new IconLibrary(frame.declared.icons),
                             new IconSpriteDocument(document),
                         ),
-                        loading: frame.declared.loading,
-                        error: frame.declared.error,
                         get children() {
-                            return renderFrame(frame, opened, restyle, localize);
+                            // report a failure as a shell does, which fails a play
+                            return createComponent(Errored, {
+                                fallback: (thrown: () => unknown) => {
+                                    ViewState.report(thrown());
+
+                                    return null;
+                                },
+                                get children() {
+                                    return renderFrame(frame, opened, restyle, localize);
+                                },
+                            });
                         },
                     });
                 },

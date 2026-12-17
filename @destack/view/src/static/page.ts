@@ -7,9 +7,9 @@ import type { Theme } from "@destack/theme";
 import { IconLibrary, IconSprite, type IconSpriteTarget } from "@destack/icon";
 import type { PageDeclarations } from "../page/view.ts";
 import { themeOf } from "@destack/theme/declare";
-import { type Component, createComponent, createEffect, lazy, NoHydration } from "solid-js";
+import { createComponent, createEffect, lazy, NoHydration } from "solid-js";
 import type { JSX } from "@solidjs/web";
-import type { LazyComponent, View, ViewErroredProperties } from "../declare/view.ts";
+import type { LazyComponent, View } from "../declare/view.ts";
 import type { ViewMount } from "../page/context.ts";
 import { LOG_PARAMETER } from "../declare/context.ts";
 import { ActionRegistry } from "../page/action.ts";
@@ -28,10 +28,6 @@ export class ViewPage {
     readonly theme: Theme;
     /** The icons the package and its dependencies declare. */
     readonly icons: IconLibrary;
-    /** The component drawn while the view waits. */
-    readonly loading: Component;
-    /** The component drawn when the view fails. */
-    readonly error: Component<ViewErroredProperties>;
 
     /** Create a view's page. */
     constructor(view: View, declared: PageDeclarations) {
@@ -45,8 +41,6 @@ export class ViewPage {
         );
         this.theme = themeOf(declared.theme);
         this.icons = new IconLibrary(declared.icons);
-        this.loading = declared.loading;
-        this.error = declared.error;
     }
 
     /** Make a development page's console log at its address's level, none for a release. */
@@ -133,8 +127,6 @@ export class ViewPage {
             environment,
             theme: this.theme,
             sprite: new IconSprite(this.icons, target),
-            loading: this.loading,
-            error: this.error,
         };
     }
 }
@@ -142,5 +134,5 @@ export class ViewPage {
 /** What a page renders with. */
 export type ViewPageRoot = Pick<
     ViewRootProperties,
-    "actions" | "localization" | "environment" | "theme" | "sprite" | "loading" | "error"
+    "actions" | "localization" | "environment" | "theme" | "sprite"
 >;

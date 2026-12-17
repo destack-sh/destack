@@ -192,11 +192,11 @@ export function unmounted(): never {
     throw ViewError.of("VIEW_INVALID", "view is invalid: reads a mount on a page without one");
 }
 
-/** The component a page draws while a view waits. */
-export const ViewLoadingContext = createContext<Component>();
+/** The part the kit draws while a view waits, none outside the kit. */
+export const ViewLoadingContext = createContext<Component | null>(null);
 
-/** The component a page draws when a view fails. */
-export const ViewErroredContext = createContext<Component<ViewErroredProperties>>();
+/** The part the kit draws when a view fails, none outside the kit. */
+export const ViewErroredContext = createContext<Component<ViewErroredProperties> | null>(null);
 
 /** The mounted view. */
 export const ViewMountContext = createContext<Accessor<ViewMount>>(unmounted);

@@ -7,6 +7,8 @@ export {
     useMount,
     useTelemetry,
     useView,
+    ViewErroredContext,
+    ViewLoadingContext,
     ViewMount,
     ViewMountContext,
 } from "./context.ts";

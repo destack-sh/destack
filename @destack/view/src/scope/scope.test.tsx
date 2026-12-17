@@ -33,7 +33,6 @@ import { changed, frame } from "../test/dom.ts";
 import { type Environment, waitAborted, yieldToEventLoop } from "@destack/environment";
 import { ActionRegistry, type ActionResult } from "../page/action.ts";
 import { IconSpriteDocument } from "../page/sprite.ts";
-import { TestErrored, TestLoading } from "../test/declared.tsx";
 
 /** Open no other space, as a test page's view opens only its context's scopes. */
 function noSpace(scope: string): never {
@@ -203,8 +202,6 @@ test("show and rerender rows", async () => {
                 actions: new ActionRegistry(),
                 theme: destackTheme,
                 sprite: new IconSprite(new IconLibrary([]), new IconSpriteDocument(document)),
-                loading: TestLoading,
-                error: TestErrored,
                 mount: ViewMount.detached({
                     context: CONTEXT,
                     clients: () =>
@@ -281,8 +278,6 @@ test("wait for a query whole from an effect", async () => {
                 actions: new ActionRegistry(),
                 theme: destackTheme,
                 sprite: new IconSprite(new IconLibrary([]), new IconSpriteDocument(document)),
-                loading: TestLoading,
-                error: TestErrored,
                 mount: ViewMount.detached({
                     context: CONTEXT,
                     clients: () =>
@@ -339,8 +334,6 @@ test("tell of a refused change", async () => {
             actions,
             theme: destackTheme,
             sprite: new IconSprite(new IconLibrary([]), new IconSpriteDocument(document)),
-            loading: TestLoading,
-            error: TestErrored,
             mount: ViewMount.detached({
                 context: CONTEXT,
                 clients: () =>
@@ -404,8 +397,6 @@ test("show the connection and waiting changes", async () => {
                 actions: new ActionRegistry(),
                 theme: destackTheme,
                 sprite: new IconSprite(new IconLibrary([]), new IconSpriteDocument(document)),
-                loading: TestLoading,
-                error: TestErrored,
                 mount: ViewMount.detached({
                     context: CONTEXT,
                     clients: () =>
@@ -466,8 +457,6 @@ test("follow a changing filter", async () => {
                 actions: new ActionRegistry(),
                 theme: destackTheme,
                 sprite: new IconSprite(new IconLibrary([]), new IconSpriteDocument(document)),
-                loading: TestLoading,
-                error: TestErrored,
                 mount: ViewMount.detached({
                     context: CONTEXT,
                     clients: () =>
@@ -601,8 +590,6 @@ test("end a query quietly once its scope stops opening", async () => {
             actions: new ActionRegistry(),
             theme: destackTheme,
             sprite: new IconSprite(new IconLibrary([]), new IconSpriteDocument(document)),
-            loading: TestLoading,
-            error: TestErrored,
             mount: ViewMount.detached({
                 context: CONTEXT,
                 clients: () => new Map([[CONTEXT.user.id, settings]]),
@@ -651,8 +638,6 @@ test("follow objects by reference", async () => {
                 actions: new ActionRegistry(),
                 theme: destackTheme,
                 sprite: new IconSprite(new IconLibrary([]), new IconSpriteDocument(document)),
-                loading: TestLoading,
-                error: TestErrored,
                 mount: ViewMount.detached({
                     context: CONTEXT,
                     clients: () =>
@@ -744,8 +729,6 @@ test("follow an object of a type the replica opens without", async () => {
                 actions: new ActionRegistry(),
                 theme: destackTheme,
                 sprite: new IconSprite(new IconLibrary([]), new IconSpriteDocument(document)),
-                loading: TestLoading,
-                error: TestErrored,
                 mount: ViewMount.detached({
                     context: CONTEXT,
                     clients: () =>
@@ -789,8 +772,6 @@ test("show an object its only reader waits for", async () => {
                 actions: new ActionRegistry(),
                 theme: destackTheme,
                 sprite: new IconSprite(new IconLibrary([]), new IconSpriteDocument(document)),
-                loading: TestLoading,
-                error: TestErrored,
                 mount: ViewMount.detached({
                     context: CONTEXT,
                     clients: () =>
@@ -863,8 +844,6 @@ test("switch to an object whose reader holds another of its group", async () => 
                 actions: new ActionRegistry(),
                 theme: destackTheme,
                 sprite: new IconSprite(new IconLibrary([]), new IconSpriteDocument(document)),
-                loading: TestLoading,
-                error: TestErrored,
                 mount: ViewMount.detached({
                     context: CONTEXT,
                     clients: () =>
@@ -957,8 +936,6 @@ test("open and close a space", async () => {
             actions: new ActionRegistry(),
             theme: destackTheme,
             sprite: new IconSprite(new IconLibrary([]), new IconSpriteDocument(document)),
-            loading: TestLoading,
-            error: TestErrored,
             mount: ViewMount.detached({
                 context: CONTEXT,
                 clients: () => new Map([[CONTEXT.user.id, settings]]),
@@ -1019,8 +996,6 @@ test("keep an opened space as the page's tabs arrive", async () => {
                 actions: new ActionRegistry(),
                 theme: destackTheme,
                 sprite: new IconSprite(new IconLibrary([]), new IconSpriteDocument(document)),
-                loading: TestLoading,
-                error: TestErrored,
                 mount: ViewMount.detached({
                     context: CONTEXT,
                     clients,
@@ -1082,8 +1057,6 @@ test("fail types the home does not describe", async () => {
                 actions: new ActionRegistry(),
                 theme: destackTheme,
                 sprite: new IconSprite(new IconLibrary([]), new IconSpriteDocument(document)),
-                loading: TestLoading,
-                error: TestErrored,
                 mount: ViewMount.detached({
                     context: CONTEXT,
                     clients: () =>
@@ -1133,8 +1106,6 @@ test("fail a query its home refuses for good", async () => {
                 actions: new ActionRegistry(),
                 theme: destackTheme,
                 sprite: new IconSprite(new IconLibrary([]), new IconSpriteDocument(document)),
-                loading: TestLoading,
-                error: TestErrored,
                 mount: ViewMount.detached({
                     context: CONTEXT,
                     clients: () =>
@@ -1211,8 +1182,6 @@ test("show a setting's value and move it", async () => {
             actions: new ActionRegistry(),
             theme: destackTheme,
             sprite: new IconSprite(new IconLibrary([]), new IconSpriteDocument(document)),
-            loading: TestLoading,
-            error: TestErrored,
             mount: ViewMount.detached({
                 context: ViewContext.parse({
                     ...CONTEXT,
@@ -1280,8 +1249,6 @@ test("refuse a device setting on a page without a device", async () => {
                 actions: new ActionRegistry(),
                 theme: destackTheme,
                 sprite: new IconSprite(new IconLibrary([]), new IconSpriteDocument(document)),
-                loading: TestLoading,
-                error: TestErrored,
                 mount: ViewMount.detached({
                     context: CONTEXT,
                     clients: () =>
@@ -1336,8 +1303,6 @@ test("show and set a device's own setting", async () => {
             actions: new ActionRegistry(),
             theme: destackTheme,
             sprite: new IconSprite(new IconLibrary([]), new IconSpriteDocument(document)),
-            loading: TestLoading,
-            error: TestErrored,
             mount: ViewMount.detached({
                 context: { ...CONTEXT, device: DEVICE_ID },
                 clients: () => new Map([[CONTEXT.user.id, client]]),

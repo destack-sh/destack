@@ -7,7 +7,7 @@ import { useLocale } from "../page/locale.ts";
 import { useActions } from "../page/action.ts";
 import { ViewRoot } from "../page/mount.ts";
 import { IconSpriteContext } from "../declare/icon.ts";
-import { useEnvironment, ViewErroredContext, ViewLoadingContext } from "../page/context.ts";
+import { useEnvironment } from "../page/context.ts";
 import { useTheme } from "../page/theme.ts";
 
 /** A page whose islands alone hydrate: its package and the ids it gave its islands so far. */
@@ -51,8 +51,6 @@ export function island<Properties extends IslandProperties<Properties>>(
         const page = useContext(IslandContext);
         const theme = useTheme();
         const sprite = useContext(IconSpriteContext);
-        const loading = useContext(ViewLoadingContext);
-        const error = useContext(ViewErroredContext);
         if (page === undefined || !isServer) {
             return <Island {...properties} />;
         }
@@ -85,8 +83,6 @@ export function island<Properties extends IslandProperties<Properties>>(
                         localization={useLocale()}
                         theme={theme()}
                         sprite={sprite}
-                        loading={loading}
-                        error={error}
                     >
                         <Island {...properties} {...slotted} />
                     </ViewRoot>
