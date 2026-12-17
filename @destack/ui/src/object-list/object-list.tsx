@@ -201,9 +201,11 @@ const styles = style.create({
         justifyContent: "center",
         width: icon.base,
         opacity: 0,
+        pointerEvents: "none",
     },
     shown: {
         opacity: 1,
+        pointerEvents: "auto",
     },
     // set a group inside another in from its outer group's band, on the page
     inner: {
@@ -220,6 +222,10 @@ const styles = style.create({
         opacity: {
             default: 1,
             [style.when.ancestor(`:has(${GROUP_CHECK}[data-picked])`, bandMarker)]: 0,
+        },
+        pointerEvents: {
+            default: "auto",
+            [style.when.ancestor(`:has(${GROUP_CHECK}[data-picked])`, bandMarker)]: "none",
         },
     },
     caret: {
