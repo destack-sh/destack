@@ -1,7 +1,9 @@
 import * as style from "@destack/style";
 import { type JSX, Show } from "@destack/view";
+import { ViewState } from "@destack/view/declare";
 import { FrameElement, type FrameElementProperties } from "@destack/view/frame";
 import { Loader } from "../loader/index.ts";
+import { ViewErrored } from "../view-state/index.ts";
 import { FrameActionMenu } from "./menu.tsx";
 
 /** The styles of a frame's pane: the frame and its loading indicator in one cell. */
@@ -15,10 +17,21 @@ const styles = style.create({
     },
 });
 
-/** Render an app's frame, its loading indicator until its first render shows, and its menu. */
+/** Render an app's frame, its loading indicator, its failure and its menu. */
 export function FramePane(properties: FrameElementProperties): JSX.Element {
     // show the indicator until the frame shows or fails
     const isLoading = () => !properties.frame.isShown() && properties.frame.failure() === null;
+
+    // show a failure, but leave a panel's missing grant to its screens
+    const failure = () => {
+        const failed = properties.frame.failure();
+        const isPanelGrant =
+            failed !== null &&
+            properties.panel !== undefined &&
+            ViewState.of(failed) === "ungranted";
+
+        return isPanelGrant ? null : failed;
+    };
 
     return (
         <div {...style.attrs(styles.pane, properties.xstyle)}>
@@ -28,6 +41,15 @@ export function FramePane(properties: FrameElementProperties): JSX.Element {
             {/* Loading indicator */}
             <Show when={isLoading()}>
                 <Loader xstyle={styles.layer} />
+            </Show>
+
+            {/* Failure */}
+            <Show when={failure()} keyed>
+                {(failed) => (
+                    <div {...style.attrs(styles.layer)}>
+                        <ViewErrored failure={failed} retry={() => properties.frame.retry()} />
+                    </div>
+                )}
             </Show>
 
             {/* Menu the app opened over the window */}
