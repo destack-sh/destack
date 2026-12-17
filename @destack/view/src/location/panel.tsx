@@ -1,8 +1,11 @@
 import type { JSX } from "@solidjs/web";
+import { Place } from "@destack/object";
 import { present } from "@destack/schema";
-import { createComponent } from "solid-js";
+import { createComponent, onCleanup } from "solid-js";
 import type { View } from "../declare/view.ts";
 import { ViewBoundary } from "../page/mount.ts";
+import { useActions } from "../page/action.ts";
+import { useLocation } from "./location.ts";
 
 /** The properties of a panel outlet. */
 export interface PanelOutletProperties {
@@ -19,6 +22,11 @@ export function PanelOutlet(properties: PanelOutletProperties): JSX.Element {
         properties.view.panels.find(({ name }) => name === properties.name),
         `the panel '${properties.name}' of view '${properties.view.name}'`,
     );
+
+    // place the objects the screen keeps in the entry as current
+    const [location] = useLocation(properties.view);
+    const actions = useActions();
+    onCleanup(actions.place(() => Place.current(...Object.values(location().objects))));
 
     return createComponent(ViewBoundary, {
         view: properties.view,
