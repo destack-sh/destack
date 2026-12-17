@@ -20,7 +20,7 @@ import {
     useLocation,
 } from "@destack/view";
 import { ActionButton } from "../action/action-button.tsx";
-import { moveItems } from "../action/action.ts";
+import { indentItems, moveItems, outdentItems } from "../action/action.ts";
 import { ChoiceIcon } from "../choice-icon/index.ts";
 import { INDENT } from "../disclosure/index.ts";
 import { DragAnnouncer, Draggable, useDragManager } from "../drag/index.ts";
@@ -215,6 +215,27 @@ export function PanelMenuTree(properties: {
             },
         }),
     );
+
+    // nest the focused row a level deeper or shallower by tab and shift+tab
+    for (const [action, direction] of [
+        [indentItems, 1],
+        [outdentItems, -1],
+    ] as const) {
+        const nested = (target: Element | null) => {
+            const each = keyAt(target);
+
+            return move === undefined || each === undefined
+                ? undefined
+                : projection.nest(each, direction);
+        };
+        onCleanup(
+            actions.handle(action, {
+                isEnabled: (target) => nested(target) !== undefined,
+                run: ({ element: target }) =>
+                    place(present(nested(target), "the place it nests to")),
+            }),
+        );
+    }
 
     // place the line a drag lands on at its gap's top, past the last row at the end
     const line = createMemo(() => {

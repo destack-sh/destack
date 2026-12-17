@@ -150,10 +150,15 @@ export class TreeProjection {
         return this.nest(key, arrow === inward ? 1 : -1);
     }
 
-    /** Read where a row lands a level deeper or shallower in its own place, none at a bound. */
+    /** Read where a row lands a level deeper or shallower, none at a bound or for a hidden row. */
     nest(key: string, direction: 1 | -1): TreeMove | undefined {
+        // leave a row the folds hide, or one already gone
+        const index = this.rows().findIndex((row) => row.key === key);
+        if (index === -1) {
+            return undefined;
+        }
+
         // stay in the row's own gap, within the depths it allows
-        const index = this.#indexOf(key);
         const depth = this.depthIn(key, index, this.#item(index).depth + direction);
 
         return this.isMove(key, index, depth) ? this.place(key, index, depth) : undefined;

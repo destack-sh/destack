@@ -37,9 +37,11 @@ import { Hover, type InteractionEvent, Press } from "../interaction/index.ts";
 import { placeItems } from "../action/place.ts";
 import {
     clearSelection,
+    indentItems,
     moveItems,
     nextItem,
     openItem,
+    outdentItems,
     previousItem,
     selectAll,
     toggleSelection,
@@ -641,7 +643,29 @@ export class GridListState<Item> {
                     }
                 },
             }),
+
+            // nest the item a level deeper or shallower, in a tree alone
+            handle(indentItems, this.#leveling(1)),
+            handle(outdentItems, this.#leveling(-1)),
         ];
+    }
+
+    /** Handle nesting an item a level deeper or shallower, where the list nests. */
+    #leveling(direction: 1 | -1) {
+        // nest the item at the element, by the tree's projection
+        const nested = (element: Element | null) => {
+            const key = this.keyAt(element);
+
+            return key === undefined || this.projection === undefined || !this.isNesting()
+                ? undefined
+                : this.projection.nest(key, direction);
+        };
+
+        return {
+            isEnabled: (element: Element | null) => nested(element) !== undefined,
+            run: ({ element }: { readonly element: Element | null }) =>
+                this.#nest(present(nested(element), "the place it nests to")),
+        };
     }
 
     /** Read the key of the item around an element, undefined outside one. */

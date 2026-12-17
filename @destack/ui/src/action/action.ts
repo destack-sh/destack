@@ -104,6 +104,26 @@ export const moveItems = defineAction({
     input: { items, direction: DIRECTIONS },
 });
 
+/** Nest the items a level deeper, under the item above them. */
+export const indentItems = defineAction({
+    name: "item.indent",
+    title: t.context("action")`Indent`,
+    icon: "list-indent-increase",
+    category: t.context("title")`Edit`,
+    keybinding: "tab",
+    input: { items },
+});
+
+/** Lift the items a level out of the item they nest under. */
+export const outdentItems = defineAction({
+    name: "item.outdent",
+    title: t.context("action")`Outdent`,
+    icon: "list-indent-decrease",
+    category: t.context("title")`Edit`,
+    keybinding: "shift+tab",
+    input: { items },
+});
+
 /** Save the item as a file. */
 export const downloadItem = defineAction({
     name: "item.download",
