@@ -3,6 +3,7 @@ import type { Direction } from "@destack/locale";
 import { Duration, nth, type TimeScale } from "@destack/schema";
 import { type Accessor, createMemo, createSignal, untrack } from "@destack/view";
 import { Collection } from "../collection/index.ts";
+import { TreeProjection } from "../tree/projection.ts";
 import type { KeyboardDelegate } from "../focus/index.ts";
 import type { TimelineOptions } from "./state.ts";
 import { isDated } from "./scale.ts";
@@ -91,26 +92,6 @@ export interface TimelineNode {
     readonly hasChildren: boolean;
 }
 
-/** A row a person moved: where it lands, after Sortable's moves. */
-export interface TimelineRowMove {
-    /** The moved item's key. */
-    readonly key: string;
-    /** The key of the item it lands under, absent at the top. */
-    readonly parent?: string;
-    /** The key of the item before it among its siblings, absent at the start. */
-    readonly previous?: string;
-    /** The key of the item after it among its siblings, absent at the end. */
-    readonly next?: string;
-}
-
-/** The depths a moved row may take in a gap. */
-export interface TimelineDepths {
-    /** The shallowest, the row after the gap's. */
-    readonly min: number;
-    /** The deepest, one below the row before the gap where that row is open. */
-    readonly max: number;
-}
-
 /** The arrow keys that point into and out of a row along a text direction. */
 interface TimelineArrows {
     /** The key that steps into a row's children and unfolds it. */
@@ -135,6 +116,8 @@ export class TimelineTree {
     readonly origin: Accessor<number>;
     /** The rows shown, in order, which a selection's range runs along. */
     readonly collection: Collection<TimelineNode>;
+    /** The gaps a moved row lands in among the shown rows, and its place at each depth. */
+    readonly projection: TreeProjection;
     /** The items drawn on their rows, by the key of the item they belong under. */
     readonly #children: Accessor<ReadonlyMap<string | undefined, readonly TimelineItem[]>>;
     /** The dated items of each row by its key, packed into lanes where they overlap. */
@@ -171,6 +154,15 @@ export class TimelineTree {
             lanesOf(options.items, (item) => this.drawn(item), options.overlap === "cover"),
         );
         this.#rollups = createMemo(() => rollupsOf(this.#children(), folded()));
+        this.projection = new TreeProjection(
+            createMemo(() =>
+                this.rows().map((node) => ({
+                    key: node.item.key,
+                    depth: node.depth,
+                    isOpen: !node.hasChildren || this.isUnfolded(node),
+                })),
+            ),
+        );
         this.collection = new Collection({
             sections: () => [{ key: "rows", items: this.rows() }],
             key: (node) => node.item.key,
@@ -319,111 +311,6 @@ export class TimelineTree {
             next.delete(sibling.key);
         }
         this.#setFolded(next);
-    }
-
-    /** Read the gap a moved row lands in: none inside its children, its place just below them. */
-    gapOf(key: string, index: number): number | undefined {
-        // find the row and the rows under it, which follow it until a row as shallow
-        const { at, end } = this.#family(key);
-        if (index > at && index < end) {
-            return undefined;
-        }
-
-        return index === end ? at : index;
-    }
-
-    /** Read the depths a moved row may take in a gap, bounded by the rows around it. */
-    depths(key: string, index: number): TimelineDepths {
-        // read the rows around the gap, past the moved row and its children
-        const { before, after } = this.#around(key, index);
-        const isOpen = before !== undefined && (!before.hasChildren || this.isUnfolded(before));
-        const deepest = before === undefined ? 0 : before.depth + (isOpen ? 1 : 0);
-
-        return { min: after?.depth ?? 0, max: deepest };
-    }
-
-    /** Report whether a row landing in a gap at a depth moves from where it stands. */
-    isMove(key: string, index: number, depth: number): boolean {
-        const { at } = this.#family(key);
-
-        return index !== at || depth !== nth(this.rows(), at).depth;
-    }
-
-    /** Read where a row lands in a gap at a depth: under the nearest row a level up. */
-    place(key: string, index: number, depth: number): TimelineRowMove {
-        // take the nearest row a level up as the parent, and the nearest at the depth as the previous
-        const { previous: earlier, after } = this.#around(key, index);
-        const parent = earlier.findLast((row) => row.depth < depth);
-        const previous = earlier.findLast((row) => row.depth <= depth);
-        const isSibling = (row: TimelineNode | undefined): row is TimelineNode =>
-            row !== undefined && row.depth === depth;
-
-        return {
-            key,
-            ...(parent === undefined || depth === 0 ? {} : { parent: parent.item.key }),
-            ...(isSibling(previous) ? { previous: previous.item.key } : {}),
-            ...(isSibling(after) ? { next: after.item.key } : {}),
-        };
-    }
-
-    /** Read the gap after or before a gap that a moved row lands in, none past the ends. */
-    gapBeside(key: string, index: number, direction: 1 | -1): number | undefined {
-        // step past the moved row's children, the gap below them being its own place
-        const { at, end } = this.#family(key);
-        const forward = index === at ? end + 1 : index + 1;
-        const backward = index - 1 === end ? at : index - 1;
-        const next = direction > 0 ? forward : backward;
-
-        return next < 0 || next > this.rows().length ? undefined : next;
-    }
-
-    /** Read where a row lands a place up or down, at the shallowest depth the gap allows. */
-    step(key: string, direction: 1 | -1): TimelineRowMove | undefined {
-        // land in the next gap, nesting only where the gap asks for it
-        const index = this.gapBeside(key, this.#indexOf(key), direction);
-
-        return index === undefined
-            ? undefined
-            : this.place(key, index, this.depths(key, index).min);
-    }
-
-    /** Read a shown row's index and the index of the first row after its children. */
-    #family(key: string): { readonly at: number; readonly end: number } {
-        // end at the first row as shallow as the row
-        const rows = this.rows();
-        const at = this.#indexOf(key);
-        const depth = nth(rows, at).depth;
-        const after = rows.slice(at + 1).findIndex((row) => row.depth <= depth);
-
-        return { at, end: after === -1 ? rows.length : at + 1 + after };
-    }
-
-    /** Read the rows before a gap and the row after it, past a moved row and its children. */
-    #around(
-        key: string,
-        index: number,
-    ): {
-        readonly previous: readonly TimelineNode[];
-        readonly before: TimelineNode | undefined;
-        readonly after: TimelineNode | undefined;
-    } {
-        // leave the moved row and its children out of both sides
-        const rows = this.rows();
-        const { at, end } = this.#family(key);
-        const previous = rows.slice(0, index).filter((_, each) => each < at || each >= end);
-        const after = rows.slice(index).find((_, each) => index + each < at || index + each >= end);
-
-        return { previous, before: previous.at(-1), after };
-    }
-
-    /** Read the index of a shown row, refusing a row the folds hide. */
-    #indexOf(key: string): number {
-        const index = this.rows().findIndex((row) => row.item.key === key);
-        if (index === -1) {
-            throw new RangeError(`timeline row '${key}' moved while not shown`);
-        }
-
-        return index;
     }
 }
 

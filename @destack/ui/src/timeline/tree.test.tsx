@@ -38,62 +38,6 @@ test("nest and fold items", () => {
     });
 });
 
-test("place a moved row", () => {
-    // move the review into the launch's children, the build to the top, and nest the review under build
-    const tree = treeOf(PLAN);
-
-    expect({
-        underLaunch: tree.place("review", 1, 1),
-        afterDesign: tree.place("review", 2, 1),
-        top: tree.place("build", 0, 0),
-        underBuild: tree.place("review", 3, 2),
-        launchGaps: [0, 1, 2, 3, 4].map((index) => tree.gapOf("launch", index)),
-        reviewGaps: [0, 1, 2, 3, 4].map((index) => tree.gapOf("review", index)),
-        depths: [tree.depths("review", 2), tree.depths("review", 3), tree.depths("build", 0)],
-        moves: [tree.isMove("review", 3, 0), tree.isMove("review", 3, 2)],
-    }).toEqual({
-        underLaunch: { key: "review", parent: "launch", next: "design" },
-        afterDesign: { key: "review", parent: "launch", previous: "design", next: "build" },
-        top: { key: "build", next: "launch" },
-        underBuild: { key: "review", parent: "build" },
-        // the gaps inside the launch's children are none, the gap below them is its own place
-        launchGaps: [0, undefined, undefined, 0, 4],
-        reviewGaps: [0, 1, 2, 3, 3],
-        // between design and build one level or two, below build any level, above launch the top
-        depths: [
-            { min: 1, max: 2 },
-            { min: 0, max: 2 },
-            { min: 0, max: 0 },
-        ],
-        moves: [false, true],
-    });
-});
-
-test("step a row past children", () => {
-    // step the review up between design and build, the launch down past its children, and up from the top
-    const tree = treeOf(PLAN);
-
-    expect([tree.step("review", -1), tree.step("launch", 1), tree.step("launch", -1)]).toEqual([
-        { key: "review", parent: "launch", previous: "design", next: "build" },
-        { key: "launch", previous: "review" },
-        undefined,
-    ]);
-});
-
-test("step into and out of siblings", () => {
-    // a task above a phase with one open child, stepped down, then the child stepped up past the phase
-    const tree = treeOf([
-        { key: "task", label: "Task" },
-        { key: "phase", label: "Phase" },
-        { key: "child", label: "Child", parent: "phase" },
-    ]);
-
-    expect([tree.step("task", 1), tree.step("child", -1)]).toEqual([
-        { key: "task", parent: "phase", next: "child" },
-        { key: "child", previous: "task", next: "phase" },
-    ]);
-});
-
 /** Read what reading a tree's rows throws, past the reactive system's wrapping. */
 function refusalOf(items: readonly TimelineItem[]): unknown {
     try {

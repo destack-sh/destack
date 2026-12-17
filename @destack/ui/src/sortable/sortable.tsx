@@ -54,9 +54,6 @@ import {
     type RenderProperties,
 } from "@destack/view/declare";
 
-/** The distance in pixels a pointer moves past an item's start to nest under it in a tree. */
-const NEST_DISTANCE = 32;
-
 /** The room items make while nothing is dragged. */
 const STILL: ReadonlyMap<string, number> = new Map();
 
@@ -155,7 +152,7 @@ export interface SortableMove {
     readonly id: string;
     /** The type of the moved item, another view's type for an item dropped in from there. */
     readonly type: string;
-    /** The id of the container it lands in, an item's id when it nests under that item. */
+    /** The id of the container it lands in. */
     readonly container: string;
     /** The id of the item before it, undefined at the start. */
     readonly previous: string | undefined;
@@ -241,8 +238,6 @@ interface SortableBounds {
 interface SortableList {
     /** The container's id, an item's id for its children. */
     readonly id: string;
-    /** The id of the item it nests in. */
-    readonly parent: string | undefined;
     /** The element around the items. */
     readonly element: () => HTMLElement | undefined;
     /** The direction its items lay out along. */
@@ -267,7 +262,7 @@ interface SortableList {
 export class SortableState {
     /** The drags of the sortable. */
     readonly manager: DragManager;
-    /** The root's properties, read for nesting. */
+    /** The root's properties: where drops go and how a drag shows them. */
     readonly properties: SortableProperties;
     /** The items by id. */
     readonly #items = new Map<string, SortableEntry>();
@@ -511,7 +506,7 @@ export class SortableState {
             return undefined;
         }
 
-        // mark the item the target nests in while it has no items
+        // mark the container while it has no items
         const next = this.idAt(target.droppable, target.index);
         const previous = this.idAt(target.droppable, target.index - 1);
         if (this.countOf(target.droppable) === 0) {
@@ -610,16 +605,6 @@ export class SortableState {
         });
         const index = found === -1 || list.isEndOnly() ? items.length : found;
 
-        // nest under the item before when the pointer moves past its start in a tree
-        const previous = items[index - 1];
-        if (
-            this.properties.nesting === true &&
-            previous !== undefined &&
-            x > previous.bounds.left + NEST_DISTANCE
-        ) {
-            return { kind: "list", droppable: previous.id, index: this.countOf(previous.id) };
-        }
-
         return { kind: "list", droppable: list.id, index: this.#placeOf(list, items, index) };
     }
 
@@ -676,7 +661,7 @@ export class SortableState {
         return last.position + 1;
     }
 
-    /** Step a target along the container, or in and out of nesting across it in a tree. */
+    /** Step a target along the container. */
     #step(list: SortableList, target: DragTarget, step: DragStep): DragTarget | undefined {
         // stay at the end of a list that takes items only there
         if (list.isEndOnly()) {
@@ -697,26 +682,6 @@ export class SortableState {
         // step back along the axis
         else if (step === backward) {
             return index > 0 ? { kind: "list", droppable: list.id, index: index - 1 } : undefined;
-        }
-        // nest under the item before
-        else if (this.properties.nesting === true && step === "inline-end") {
-            const previous = this.idAt(list.id, index - 1);
-
-            return previous === undefined
-                ? undefined
-                : { kind: "list", droppable: previous, index: this.countOf(previous) };
-        }
-        // move out after the item it nests in
-        else if (this.properties.nesting === true && step === "inline-start") {
-            const outer = list.parent === undefined ? undefined : this.#items.get(list.parent);
-
-            return outer === undefined
-                ? undefined
-                : {
-                      kind: "list",
-                      droppable: outer.container,
-                      index: this.idsOf(outer.container).indexOf(outer.id) + 1,
-                  };
         }
 
         return undefined;
@@ -772,7 +737,7 @@ const SortableContainerContext = createContext<{
 /** The nearest item, null outside one. */
 const SortableItemContext = createContext<SortableItemState | null>(null);
 
-/** The id and state of an item, which its handle and nested containers read. */
+/** The id and state of an item, which its handle reads. */
 interface SortableItemState {
     /** The item's id. */
     readonly id: string;
@@ -784,8 +749,6 @@ interface SortableItemState {
     readonly sensors: readonly SortableSensor[];
     /** Set the element of the item's handle. */
     readonly setHandle: (element: HTMLElement) => void;
-    /** Set the element around the item's children in a tree. */
-    readonly setChildren: (element: HTMLElement) => void;
 }
 
 /** The properties of an element of a sortable, the native element's attributes included. */
@@ -801,8 +764,6 @@ export interface SortableProperties extends SortableElementProperties<
 > {
     /** Handle a person dropping an item at another place, its promise settled once rendered. */
     readonly onMove?: (move: SortableMove) => unknown;
-    /** Whether items nest under one another as a tree. */
-    readonly nesting?: boolean;
     /** How a drag shows where it lands: a line, or the others making room, a line by default. */
     readonly indicator?: SortableIndicator;
 }
@@ -882,7 +843,7 @@ export function Sortable(properties: SortableProperties): JSX.Element {
     const drags = useDragManager();
     const sortable = new SortableState(properties, drags.manager);
     const manager = sortable.manager;
-    const rest = omit(properties, "onMove", "nesting", "indicator", "children");
+    const rest = omit(properties, "onMove", "indicator", "children");
 
     return (
         <SortableContext value={sortable}>
@@ -920,10 +881,9 @@ export const SortableContainer = defineComponent({
             typeof SORTABLE_CONTAINER_PROPERTIES
         >,
     ): JSX.Element {
-        // join the sortable under the item the container nests in, if any
+        // join the sortable
         const sortable = useSortable();
         const locale = useLocale();
-        const parent = useContext(SortableItemContext);
         const rest = omit(
             properties,
             "id",
@@ -938,12 +898,8 @@ export const SortableContainer = defineComponent({
         );
         let element: HTMLElement | undefined;
 
-        // read the container's id and the sortable's nesting once
+        // read the container's id once
         const id = untrack(() => properties.id);
-        const isNesting = untrack(() => sortable.properties.nesting === true);
-
-        // leave an item's children to its own droppable, or add the container's own
-        const isChildren = isNesting && parent?.id === id;
 
         // take the window of the one virtual list inside
         const outer = useContext(VirtualHostContext);
@@ -954,12 +910,8 @@ export const SortableContainer = defineComponent({
         });
         const host: VirtualHost = {
             add: (each) => {
-                // take the window, refusing one in an item's children, which reads no window
-                if (isChildren) {
-                    throw new TypeError(`sortable children of '${id}' are invalid: a virtual list`);
-                }
                 // refuse a second window
-                else if (untrack(window) !== undefined) {
+                if (untrack(window) !== undefined) {
                     throw new TypeError(`sortable container '${id}' has several virtual lists`);
                 }
                 windows.add(each);
@@ -978,28 +930,25 @@ export const SortableContainer = defineComponent({
             },
         };
 
-        // add the container's droppable, leaving an item's children to the item's
-        if (!isChildren) {
-            sortable.addList({
-                id,
-                parent: parent?.id,
-                element: () =>
-                    element !== undefined && properties.target !== undefined
-                        ? properties.target(element)
-                        : element,
-                orientation: () => properties.orientation,
-                label: () => properties.label ?? locale().render(t.context("title")`the list`),
-                accepts: () => properties.accepts ?? [DEFAULT_TYPE],
-                height: () => properties.height ?? 0,
-                allows: (item) => properties.allows?.(item) !== false,
-                group: () => properties.group ?? (properties.accepts ?? [DEFAULT_TYPE]).join(" "),
-                isEndOnly: () => properties.isEndOnly === true,
-                window,
-            });
-        }
+        // add the container's droppable
+        sortable.addList({
+            id,
+            element: () =>
+                element !== undefined && properties.target !== undefined
+                    ? properties.target(element)
+                    : element,
+            orientation: () => properties.orientation,
+            label: () => properties.label ?? locale().render(t.context("title")`the list`),
+            accepts: () => properties.accepts ?? [DEFAULT_TYPE],
+            height: () => properties.height ?? 0,
+            allows: (item) => properties.allows?.(item) !== false,
+            group: () => properties.group ?? (properties.accepts ?? [DEFAULT_TYPE]).join(" "),
+            isEndOnly: () => properties.isEndOnly === true,
+            window,
+        });
 
         // mark the empty container a drag lands in, its line at its start, as items mark theirs
-        const isEmptyTarget = () => !isChildren && sortable.dropOf(id) === "inside";
+        const isEmptyTarget = () => sortable.dropOf(id) === "inside";
 
         // mark the container a drag aims at, and one refusing the dragged item
         const stateOf = (): "over" | "refused" | "idle" => {
@@ -1051,12 +1000,7 @@ export const SortableContainer = defineComponent({
                                     setFocused(undefined);
                                 }
                             },
-                            ref: (created: HTMLElement) => {
-                                element = created;
-                                if (isChildren) {
-                                    parent.setChildren(created);
-                                }
-                            },
+                            ref: (created: HTMLElement) => (element = created),
                         },
                     )}
                 </VirtualHostContext>
@@ -1072,7 +1016,6 @@ export type SortableContainerProperties = ComponentProperties<typeof SortableCon
 export function SortableItem(properties: SortableItemProperties): JSX.Element {
     // join the container, refusing an item outside one
     const sortable = useSortable();
-    const locale = useLocale();
     const container = useContext(SortableContainerContext);
     if (container === null) {
         throw new TypeError("a sortable item needs a sortable container around it");
@@ -1080,7 +1023,6 @@ export function SortableItem(properties: SortableItemProperties): JSX.Element {
     const rest = omit(properties, "id", "label", "disabled", "type", "activator", "sensors");
     let element: HTMLElement | undefined;
     let handle: HTMLElement | undefined;
-    let children: HTMLElement | undefined;
 
     // read the item's fixed properties once
     const id = untrack(() => properties.id);
@@ -1088,7 +1030,6 @@ export function SortableItem(properties: SortableItemProperties): JSX.Element {
     const activator = untrack(() => properties.activator ?? "handle");
     const sensors = untrack(() => properties.sensors ?? SENSORS);
     const isLiftedWhole = activator === "item";
-    const isNesting = untrack(() => sortable.properties.nesting === true);
 
     // add the item and the handle that takes the focus back
     sortable.addItem({ id, container: container.id, element: () => element });
@@ -1104,26 +1045,6 @@ export function SortableItem(properties: SortableItemProperties): JSX.Element {
         },
         sortable.manager,
     );
-
-    // take children in a tree, in their container or else inside the item
-    if (isNesting) {
-        sortable.addList({
-            id,
-            parent: id,
-            element: () => children ?? element,
-            orientation: () => "vertical",
-            label: () =>
-                properties.label ??
-                element?.textContent?.trim() ??
-                locale().render(t.context("title")`the item`),
-            accepts: () => [type],
-            height: () => 0,
-            allows: () => true,
-            group: () => id,
-            isEndOnly: () => false,
-            window: () => undefined,
-        });
-    }
 
     // lift the whole item by its sensors, leaving a handle's item to its handle
     const lifting = isLiftedWhole
@@ -1142,7 +1063,6 @@ export function SortableItem(properties: SortableItemProperties): JSX.Element {
                 isDisabled: () => properties.disabled === true,
                 sensors,
                 setHandle: (created) => (handle = created),
-                setChildren: (created) => (children = created),
             }}
         >
             <VirtualHostContext value={null}>

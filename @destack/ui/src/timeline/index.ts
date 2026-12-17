@@ -17,11 +17,9 @@ export {
 } from "./state.ts";
 export {
     type TimelineBarVariant,
-    type TimelineDepths,
     TimelineItem,
     type TimelineMilestone,
     type TimelineNode,
-    type TimelineRowMove,
     TimelineTree,
 } from "./tree.ts";
 export { TIMELINE_ZOOM_LEVELS, TimelineWindow, type TimelineZoomLevel } from "./window.ts";

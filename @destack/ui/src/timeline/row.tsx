@@ -117,7 +117,7 @@ export function TimelineRowList(properties: TimelineRowListProperties): JSX.Elem
     return (
         <>
             {/* The gap a dragged row lands in */}
-            <Show when={timeline.drag.rowGap()}>
+            <Show when={timeline.drag.rows.gap()}>
                 {(gap) => (
                     <div
                         data-slot="timeline-row-drop"
@@ -290,12 +290,7 @@ export function TimelineRowGrip(properties: TimelineElementProperties): JSX.Elem
             kind: "move",
             label: () => node().item.label,
             element: () => element?.closest<HTMLElement>(LABEL_SLOT) ?? undefined,
-            home: () => ({
-                kind: "list",
-                droppable: ROWS,
-                index: timeline.tree.rows().findIndex((row) => row.item.key === key),
-                depth: node().depth,
-            }),
+            home: () => timeline.drag.rows.home(key),
         },
         timeline.drag.manager,
     ).attributes([" "]);

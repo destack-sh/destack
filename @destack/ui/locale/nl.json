@@ -834,7 +834,7 @@
         },
         "1fkf4a0q757rg": {
             "source": "At the end",
-            "locations": ["src/timeline/drag.ts"],
+            "locations": ["src/tree/drop.ts"],
             "translation": "Aan het einde"
         },
         "1fp63b4dyntlt": {
@@ -2052,7 +2052,7 @@
         },
         "20pf25ibni325": {
             "source": "Under {$p0}, before {$p1}",
-            "locations": ["src/timeline/drag.ts"],
+            "locations": ["src/tree/drop.ts"],
             "translation": "Onder {$p0}, vóór {$p1}"
         },
         "20s8m10t2fmy1": {
@@ -3308,7 +3308,7 @@
         },
         "2kdqoxsivhznq": {
             "source": "Before {$p0}",
-            "locations": ["src/timeline/drag.ts"],
+            "locations": ["src/tree/drop.ts"],
             "translation": "Vóór {$p0}"
         },
         "2kdsyq619kn38": {
@@ -3839,7 +3839,7 @@
         },
         "2sq54j4prgwr3": {
             "source": "Last under {$p0}",
-            "locations": ["src/timeline/drag.ts"],
+            "locations": ["src/tree/drop.ts"],
             "translation": "Als laatste onder {$p0}"
         },
         "2t1xd2v35jfmt": {
@@ -7211,12 +7211,6 @@
             "context": "option",
             "locations": ["src/motion-field/animation.tsx"],
             "translation": "Tijd"
-        },
-        "mh53wshdagbl": {
-            "source": "the item",
-            "context": "title",
-            "locations": ["src/sortable/sortable.tsx"],
-            "translation": "Item"
         },
         "mjfku5u4k0jg": {
             "source": "Copy the path",
