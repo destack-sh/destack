@@ -451,6 +451,7 @@ test("read grid moves", () => {
         ["End", {}],
         ["Home", { ctrlKey: true }],
         ["End", { metaKey: true }],
+        ["ArrowUp", { metaKey: true, shiftKey: true }],
         ["Enter", {}],
     ];
     const moves = (direction: Direction) =>
@@ -469,6 +470,7 @@ test("read grid moves", () => {
             "gridStart",
             "gridEnd",
             undefined,
+            undefined,
         ],
         rtl: [
             "previous",
@@ -481,6 +483,7 @@ test("read grid moves", () => {
             "rowEnd",
             "gridStart",
             "gridEnd",
+            undefined,
             undefined,
         ],
     });

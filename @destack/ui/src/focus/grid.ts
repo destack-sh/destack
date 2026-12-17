@@ -215,11 +215,17 @@ function columnBeside(line: GridLine, from: GridLine | undefined, column: number
 
 /** Read the move a key asks for in a grid. */
 export function gridMoveOf(event: KeyboardEvent, direction: Direction): GridMove | undefined {
-    // step along a row in the reading direction, or across the rows
+    // read the reading direction's arrows, and Control
     const forward = direction === "rtl" ? "ArrowLeft" : "ArrowRight";
     const backward = direction === "rtl" ? "ArrowRight" : "ArrowLeft";
     const isControl = event.ctrlKey || event.metaKey;
-    if (event.key === forward) {
+
+    // leave arrows with Control to the actions, which move items
+    if (isControl && event.key.startsWith("Arrow")) {
+        return undefined;
+    }
+    // step along a row in the reading direction, or across the rows
+    else if (event.key === forward) {
         return "next";
     } else if (event.key === backward) {
         return "previous";
