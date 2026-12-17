@@ -6,7 +6,7 @@
     </picture>
   </a>
 </p>
-<p align="center">Build first-class custom software, integrate every app and agent, control your whole stack.</p>
+<p align="center">Rewrite your software stack into one fully integrated software system. Programmable apps, custom software, standardised everything, happy agents.</p>
 <p align="center">
   <a href="https://discord.gg/xUFQ45TWYd"><img alt="Discord" src="https://img.shields.io/badge/discord-join-5865f2?style=flat-square&logo=discord&logoColor=white" /></a>
   <a href="https://github.com/destack-sh/destack/actions/workflows/check.yml"><img alt="Check" src="https://img.shields.io/github/actions/workflow/status/destack-sh/destack/check.yml?style=flat-square&branch=main&label=check" /></a>
@@ -20,24 +20,18 @@
 
 ---
 
-Destack is an **open-source software engine** for building and deploying general purpose applications, much like what Unreal Engine is for games.
-Think **GitHub + NPM + Convex + Vercel + Sentry in one**, with all the boring decisions already made: auth, migrations, services, multiplayer, workflows, telemetry, testing, and hosting.
+Destack is an **open-source software engine** for building and deploying general purpose sofware in one unified system, much like what Unreal Engine is for games.
+Rewrite all your software into **your personal software stack** that you can own.
 
-Basically, Destack is everything you need for **your personal, portable Claude Artifacts** style suite of horizontal and vertical software, premade and custom.
-To unify software, Destack **standardises software production and deployment**:
- 1. **Build first-class custom software** with your AI in a standardised pipeline.
- 2. **Integrate every app and agent**: one account, one database, no walls.
- 3. **Control your whole stack**: your data, context and code, on any machine you choose.
-
-_Your_ entire Destack - your own superapp, your personal context, your standardised apps, your custom tools - runs on a _single_ machine wherever you want: on your laptop, or on your server, or on our cloud.
-Destack integrates software along the matrix of durability and customisation:
-1. **"Category 1"**: Durable, pre-made, maybe lightly customised (e.g., docs and tasks like Notion and Linear)
+_Your_ entire Destack - your own superapp, your personal context, your standardised apps, your custom tools - can run on a _single_ machine wherever you want: on your laptop, or on your server, or on our cloud.
+Destack integrates software along the spectrum of durability and customisation:
+1. **"Category 1"**: Durable, pre-made, maybe lightly customised (e.g., projects, docs, tasks, chat)
 2. **"Category 2"**: Durable, custom made (e.g., internal tools, a dashboard for your shop)
 3. **"Category 3"**: Ephemeral, pre-made (e.g., a poll, a booking page, a sign-up sheet)
 4. **"Category 4"**: Ephemeral, custom made (e.g., a one-off visualisation, an artifact your agent makes)
 
-The Destack comprises both the platform core for building malleable software _and_ standard apps for common use cases (like Notion or Linear).
-All apps built on Destack get the advantages of standardisation and integration out of the box and are thus fully hackable and programmable by your agents.
+The Destack comprises both the platform core for building malleable software (like GitHub, NPM, Convex, Vercel, Sentry) _and_ standard apps for common use cases (like Notion, Linear, Slack).
+All Destack apps are fully standardised and integrated out of the box, and are thus fully hackable and programmable by your agents.
 
 ## Install
 
