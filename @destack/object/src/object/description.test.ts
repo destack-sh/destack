@@ -303,7 +303,7 @@ test("roundtrip write modes", () => {
             scope: space,
             fields: {
                 code: field.reference(note).immutable(),
-                title: field.string(),
+                title: field.string().labeled(t`title`),
                 seen: field.time().optional().readOnly(),
             },
             access: { permissions: ["read", "create", "write"] },
