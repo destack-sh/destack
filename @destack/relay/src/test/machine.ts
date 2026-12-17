@@ -178,8 +178,7 @@ export class TestTunnelMachine implements AsyncDisposable {
 
     /** Run the simulation until a condition holds, within a relay token's lifetime of its time. */
     async waitUntil(condition: () => Promise<boolean> | boolean): Promise<void> {
-        const deadline = this.simulation.clock.now() + TUNNEL_TOKEN_LIFETIME_MILLISECONDS;
-        await this.simulation.waitUntil(condition, deadline);
+        await this.simulation.waitUntil(condition, TUNNEL_TOKEN_LIFETIME_MILLISECONDS);
     }
 
     /** Open a region's managed machine once, which hosts its relays and serves its spaces. */
