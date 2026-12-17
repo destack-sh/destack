@@ -51,6 +51,11 @@
             "locations": ["src/object/object.ts"],
             "translation": ".input {$count :number} .match $count one {{{$type}}} * {{{$count} {$type}}}"
         },
+        "15m9ywq74tvag": {
+            "source": "You don't have access to do this.",
+            "locations": ["src/error/error.ts"],
+            "translation": "Dafür hast du keinen Zugriff."
+        },
         "166vj1833ibqt": {
             "source": "Push",
             "context": "action",
@@ -66,6 +71,11 @@
             "source": "Restore {$objects}?",
             "locations": ["src/method/message.ts"],
             "translation": "{$objects} wiederherstellen?"
+        },
+        "19w13mfdxkp2p": {
+            "source": "This space is out of storage.",
+            "locations": ["src/error/error.ts"],
+            "translation": "Dieser Bereich hat keinen Speicher mehr."
         },
         "1a04y0ydjjhis": {
             "source": "revoked access to {$objects}",
@@ -181,6 +191,11 @@
             "source": "Could not archive {$objects}",
             "locations": ["src/method/message.ts"],
             "translation": "{$objects} konnte nicht archiviert werden"
+        },
+        "1gcvt0hduqn07": {
+            "source": "This needs approval first.",
+            "locations": ["src/error/error.ts"],
+            "translation": "Das muss erst genehmigt werden."
         },
         "1h7eyl9grahpc": {
             "source": "Revert {$objects}?",
@@ -395,6 +410,11 @@
             "context": "label",
             "locations": ["src/trait/verifiable.ts"],
             "translation": "bis"
+        },
+        "1v10peikmnl3p": {
+            "source": "This doesn't apply here.",
+            "locations": ["src/error/error.ts"],
+            "translation": "Das passt hier nicht."
         },
         "1v4i4s3u8ib7t": {
             "source": "Could not move {$objects} to trash",
@@ -621,6 +641,11 @@
             "context": "action",
             "locations": ["src/trait/bindable.ts"],
             "translation": "Verbraucher binden"
+        },
+        "2fq8vuuml7rix": {
+            "source": "This was deleted, or you can no longer see it.",
+            "locations": ["src/error/error.ts"],
+            "translation": "Das wurde gelöscht, oder du siehst es nicht mehr."
         },
         "2gvq0kzul4ocr": {
             "source": "tomorrow",
@@ -908,6 +933,11 @@
             "locations": ["src/object/object.ts"],
             "translation": "aktualisiert"
         },
+        "33vj9uwwxq7aq": {
+            "source": "This isn't in the trash.",
+            "locations": ["src/error/error.ts"],
+            "translation": "Das liegt nicht im Papierkorb."
+        },
         "351oodunj5m4m": {
             "source": "icon",
             "context": "label",
@@ -1051,6 +1081,11 @@
             "locations": ["src/branch/object.ts"],
             "translation": "Verwerfen"
         },
+        "3jthlu4x1jpif": {
+            "source": "{$title} can't move from {$from} to {$to}.",
+            "locations": ["src/error/error.ts"],
+            "translation": "{$title} kann nicht von {$from} zu {$to} wechseln."
+        },
         "3jx4ur4pri1lg": {
             "source": "changed the state of {$objects}",
             "locations": ["src/method/message.ts"],
@@ -1119,6 +1154,11 @@
             "locations": ["src/filter/comparison.ts"],
             "translation": "enthält nicht"
         },
+        "3sar4p8mo8uoi": {
+            "source": "That name is taken. Choose another one.",
+            "locations": ["src/error/error.ts"],
+            "translation": "Dieser Name ist vergeben. Wähle einen anderen."
+        },
         "3sny7y855hi14": {
             "source": "deleted {$objects} for good",
             "locations": ["src/method/message.ts"],
@@ -1129,6 +1169,11 @@
             "context": "action",
             "locations": ["src/trait/move.ts"],
             "translation": "Verschieben"
+        },
+        "3u7p40gpq6vv4": {
+            "source": "Someone else changed this at the same time. Try again.",
+            "locations": ["src/error/error.ts"],
+            "translation": "Jemand anderes hat dies gleichzeitig geändert. Versuche es noch einmal."
         },
         "3w5alc5ei3jwt": {
             "source": "the next 30 days",
@@ -1162,6 +1207,11 @@
             "source": "{$objects} unarchived",
             "locations": ["src/method/message.ts"],
             "translation": "{$objects} aus dem Archiv geholt"
+        },
+        "6ho1m9bwgfot": {
+            "source": "Too many changes at once. Wait a moment, then try again.",
+            "locations": ["src/error/error.ts"],
+            "translation": "Zu viele Änderungen auf einmal. Warte kurz und versuche es dann noch einmal."
         },
         "6j7z9j8k45ty": {
             "source": "{$objects} deleted",
@@ -1288,6 +1338,11 @@
             "locations": ["src/method/message.ts"],
             "translation": "{$objects} bearbeiten?"
         },
+        "gxrwxv7c6ng1": {
+            "source": "This was deleted for good.",
+            "locations": ["src/error/error.ts"],
+            "translation": "Das wurde endgültig gelöscht."
+        },
         "hgtt5x2x269e": {
             "source": "Archive {$objects}?",
             "locations": ["src/method/message.ts"],
@@ -1320,6 +1375,11 @@
             "context": "action",
             "locations": ["src/trait/controlled.ts"],
             "translation": "Plan genehmigen"
+        },
+        "jvw89z8f3skf": {
+            "source": "This was deleted too long ago to restore.",
+            "locations": ["src/error/error.ts"],
+            "translation": "Das wurde vor zu langer Zeit gelöscht, um es wiederherzustellen."
         },
         "kroqwh3400wa": {
             "source": "Release consumer",
@@ -1417,6 +1477,11 @@
             "locations": ["src/filter/comparison.ts"],
             "translation": "heute"
         },
+        "up97eau9j4ap": {
+            "source": "This already exists.",
+            "locations": ["src/error/error.ts"],
+            "translation": "Das gibt es schon."
+        },
         "v294wi41ozgq": {
             "source": [".input {$count :number}", ".match $count", "one {{term}}", "* {{terms}}"],
             "locations": ["src/dictionary/term.ts"],
@@ -1426,6 +1491,11 @@
                 "one {{Begriff}}",
                 "* {{Begriffe}}"
             ]
+        },
+        "v6dbp1t1n2k": {
+            "source": "This can't change now.",
+            "locations": ["src/error/error.ts"],
+            "translation": "Das lässt sich gerade nicht ändern."
         },
         "xhrgswlvu3yu": {
             "source": "Could not change the state of {$objects}",

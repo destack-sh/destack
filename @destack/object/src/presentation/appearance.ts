@@ -9,6 +9,9 @@ import type { Choice } from "./choice.ts";
 import { ChoiceValue } from "../field/choice.ts";
 import { ValueType } from "./value.ts";
 
+/** What an object without a title of its own reads as. */
+export const UNTITLED = t.context("title")`Untitled`;
+
 /** How an object looks wherever it shows: its title, icon, color and card. */
 export interface ObjectAppearance {
     /** The object's title, else its key, number or identifier, else untitled. */
@@ -165,7 +168,7 @@ export const ObjectAppearance = {
 
     /** Read what an object without a title of its own reads as. */
     untitled(localization: Localization): string {
-        return localization.render(t.context("title")`Untitled`);
+        return localization.render(UNTITLED);
     },
 
     /** Read an object's own title, key, type and number or identifier, none without one. */

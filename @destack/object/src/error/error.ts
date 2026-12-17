@@ -1,7 +1,14 @@
-import { t } from "@destack/locale";
+import { argument, t } from "@destack/locale";
 import { defineErrorFamily, type FamilyError, type ReasonOf } from "@destack/error";
 import { ValidationError, type SchemaIssue } from "@orpc/contract";
-import { ApprovalDenial, GrantDenial, Issues, PartitionRoute, ScopeMove } from "./detail.ts";
+import {
+    ApprovalDenial,
+    GrantDenial,
+    Issues,
+    PartitionRoute,
+    ScopeMove,
+    TransitionBlock,
+} from "./detail.ts";
 import { schema } from "@destack/schema";
 import { Denial } from "@destack/access";
 
@@ -173,7 +180,10 @@ export const ObjectError = defineErrorFamily({
         REPLICA_BLOCKED: {},
         REQUEST_BLOCKED: {},
         SECRET_BLOCKED: {},
-        TRANSITION_BLOCKED: {},
+        TRANSITION_BLOCKED: {
+            data: TransitionBlock,
+            description: t`${argument("title")} can't move from ${argument("from")} to ${argument("to")}.`,
+        },
         VERSION_BLOCKED: {},
 
         // exhausted
