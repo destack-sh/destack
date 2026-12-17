@@ -1,4 +1,3 @@
-import { Failure } from "@destack/error";
 import { argument, t } from "@destack/locale";
 import { creating, type ObjectRow, Place } from "@destack/object";
 import {
@@ -13,7 +12,6 @@ import {
     useLocale,
     useActionContext,
 } from "@destack/view";
-import { type ViewErroredProperties, ViewState } from "@destack/view/declare";
 import { ActionButton } from "../action/index.ts";
 import { Button } from "../button/index.ts";
 import {
@@ -26,6 +24,7 @@ import {
 } from "../empty/index.ts";
 import { Icon } from "../icon/index.ts";
 import { Loader } from "../loader/index.ts";
+import { ViewErrored } from "../view-state/index.ts";
 
 /** The properties of a query's status. */
 export interface ObjectViewStatusProperties<Row extends ObjectRow> {
@@ -43,7 +42,7 @@ export function ObjectViewStatus<Row extends ObjectRow>(
     const query = () => properties.query;
 
     return (
-        <Boundary fallback={ObjectViewErrored}>
+        <Boundary fallback={ViewErrored}>
             <Loading fallback={<Loader />}>
                 <Switch>
                     {/* Rows, or the empty groups the view keeps */}
@@ -66,32 +65,6 @@ export function ObjectViewStatus<Row extends ObjectRow>(
                 </Switch>
             </Loading>
         </Boundary>
-    );
-}
-
-/** Render the state a failure left a query in, and a retry where it may pass. */
-export function ObjectViewErrored(properties: ViewErroredProperties): JSX.Element {
-    // read how the state the failure left reads
-    const locale = useLocale();
-    const described = () => ViewState.describe(ViewState.of(properties.failure));
-
-    return (
-        <Empty role="alert">
-            <EmptyHeader>
-                <EmptyMedia variant="icon">
-                    <Icon icon="triangle-exclamation-point" />
-                </EmptyMedia>
-                <EmptyTitle>{locale().render(described().title)}</EmptyTitle>
-                <EmptyDescription>{locale().render(described().description)}</EmptyDescription>
-            </EmptyHeader>
-            <Show when={Failure.isTransient(properties.failure)}>
-                <EmptyContent>
-                    <Button variant="outline" onClick={() => properties.retry()}>
-                        {locale().render(t.context("action")`Try again`)}
-                    </Button>
-                </EmptyContent>
-            </Show>
-        </Empty>
     );
 }
 
