@@ -32,6 +32,9 @@ const WorkerAnswer = schema.discriminatedUnion("kind", [
     schema.object({ kind: schema.literal("failed"), message: schema.string() }),
 ]);
 
+/** A page's revision in its device's election: the build it runs, and when it started. */
+const ElectionRevision = schema.object({ build: schema.string(), start: schema.number() });
+
 /** The browser effects a tab takes: the origin's locks, broadcast channels and storage. */
 export type BrowserTabEnvironment = Environment<"locks" | "broadcast" | "storage">;
 
@@ -391,17 +394,46 @@ export class DeviceElection {
         this.failed = failed;
     }
 
-    /** Stand to lead a device, starting its worker once the page leads. */
+    /** Stand to lead a device with a page's build, starting its worker once the page leads. */
     static start(
         name: string,
+        build: string,
         worker: BrowserTabWorker,
-        environment: Environment<"locks">,
+        environment: Environment<"locks" | "broadcast">,
     ): DeviceElection {
-        // run the worker while holding the device's lock, failing the election on its failure unless closing
+        // stop the election once it closes or fails
         const stopping = new AbortController();
         const { signal } = stopping;
         const failed = Promise.withResolvers<never>();
         failed.promise.catch(() => undefined);
+
+        // leave for a page of another build that started later, the greater build breaking a tie
+        const revision = { build, start: environment.clock.now() };
+        const port = environment.broadcast.open(`destack:${name}:election`);
+        const subscription = port.on((message) => {
+            const other = ElectionRevision.parse(message);
+            const isLater =
+                other.start > revision.start ||
+                (other.start === revision.start && other.build > revision.build);
+
+            // fail the page's tabs until it reloads
+            if (other.build !== revision.build && isLater) {
+                failed.reject(
+                    ObjectError.of(
+                        "BUILD_CONFLICT",
+                        `cannot lead device '${name}': a later page runs build '${other.build}'`,
+                    ),
+                );
+                stopping.abort();
+            }
+        });
+        port.send(revision);
+        signal.addEventListener("abort", () => {
+            subscription[Symbol.dispose]();
+            port.close();
+        });
+
+        // run the worker while holding the device's lock, failing the election on its failure unless closing
         const lead = async () => {
             if (!signal.aborted) {
                 const stop = await worker();

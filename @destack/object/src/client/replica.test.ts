@@ -1852,6 +1852,71 @@ test("fail a tab's reads and writes once its device cannot open", async () => {
     await tab.$close();
 });
 
+test("leave a device for a later page of another build", async () => {
+    const simulation = testSimulation();
+    const environment = new BrowserSimulation(simulation).environment("browser");
+
+    // stand a page whose worker serves until it stops, noting both
+    const served: string[] = [];
+    const worker =
+        (page: string): BrowserTabWorker =>
+        async () => {
+            served.push(`${page} started`);
+
+            return async () => void served.push(`${page} stopped`);
+        };
+    const earlier = DeviceElection.start("notes", "build-1", worker("earlier"), environment);
+    onTestFinished(() => earlier.close());
+    await simulation.sleep(1);
+
+    // open a later page of another build, which the earlier one leaves for
+    const later = DeviceElection.start("notes", "build-2", worker("later"), environment);
+    onTestFinished(() => later.close());
+    await simulation.idle();
+
+    // fail the earlier page's tabs until it reloads, and lead with the later page
+    await expect(earlier.failed).rejects.toEqual(
+        ObjectError.of(
+            "BUILD_CONFLICT",
+            "cannot lead device 'notes': a later page runs build 'build-2'",
+        ),
+    );
+    expect(served).toEqual(["earlier started", "earlier stopped", "later started"]);
+});
+
+test("leave a device for the greater build of pages that start at once", async () => {
+    const simulation = testSimulation();
+    const environment = new BrowserSimulation(simulation).environment("browser");
+
+    // stand two pages of different builds at one time, noting whether the greater fails
+    const lesser = DeviceElection.start(
+        "notes",
+        "build-1",
+        async () => async () => {},
+        environment,
+    );
+    onTestFinished(() => lesser.close());
+    const greater = DeviceElection.start(
+        "notes",
+        "build-2",
+        async () => async () => {},
+        environment,
+    );
+    onTestFinished(() => greater.close());
+    let isGreaterFailed = false;
+    greater.failed.catch(() => void (isGreaterFailed = true));
+    await simulation.idle();
+
+    // fail the lesser build's page alone
+    await expect(lesser.failed).rejects.toEqual(
+        ObjectError.of(
+            "BUILD_CONFLICT",
+            "cannot lead device 'notes': a later page runs build 'build-2'",
+        ),
+    );
+    expect(isGreaterFailed).toBe(false);
+});
+
 test("end an aborted undo watch", async () => {
     const simulation = testSimulation();
     const { connection } = await serveNotes({ simulation, node: "browser" });
@@ -2649,8 +2714,11 @@ test("refuse archived changes on the device", async () => {
 });
 
 /** Stand for the notes device's election with a worker for the rest of the test. */
-function openElection(worker: BrowserTabWorker, environment: Environment<"locks">): DeviceElection {
-    const election = DeviceElection.start("notes", worker, environment);
+function openElection(
+    worker: BrowserTabWorker,
+    environment: Environment<"locks" | "broadcast">,
+): DeviceElection {
+    const election = DeviceElection.start("notes", "build", worker, environment);
     onTestFinished(() => election.close());
 
     return election;

@@ -39,6 +39,7 @@ export const ObjectError = defineErrorFamily({
 
         // conflict
         APPROVALS_CONFLICT: {},
+        BUILD_CONFLICT: {},
         GENERATION_CONFLICT: {},
         REVISION_CONFLICT: {},
 
