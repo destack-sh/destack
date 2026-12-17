@@ -7188,12 +7188,6 @@
             "locations": ["src/motion-field/animation.tsx"],
             "translation": "Tiempo"
         },
-        "mh53wshdagbl": {
-            "source": "the item",
-            "context": "title",
-            "locations": ["src/sortable/sortable.tsx"],
-            "translation": "Elemento"
-        },
         "mjfku5u4k0jg": {
             "source": "Copy the path",
             "locations": ["src/diff/diff.tsx"],
