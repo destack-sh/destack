@@ -48,7 +48,7 @@ const TEXTS = "span, p, div, label, td, th, li, a";
 const JSON_START = /^\s*[[{]\s*"/u;
 
 /** The layers drawn above the page, which escape the boxes around them. */
-const LAYERS = "[popover], dialog";
+const LAYERS = "[popover], dialog, select:open";
 
 /** The elements whose text is meant as source, such as code and editable text. */
 const SOURCE = 'pre, code, [contenteditable="true"], textarea, [data-slot="code-block"]';
@@ -645,7 +645,8 @@ function clipsText(element: HTMLElement): boolean {
     // read the clip and the ellipsis or fade that marks it
     const style = getComputedStyle(element);
     const isClipping = style.overflowX === "hidden" || style.overflowX === "clip";
-    const isMarked = style.textOverflow === "ellipsis" || style.maskImage !== "none";
+    const isMasked = style.maskImage !== "none" && style.maskImage !== "";
+    const isMarked = style.textOverflow === "ellipsis" || isMasked;
 
     // skip visually hidden text
     const isVisuallyHidden = element.clientWidth <= 1;

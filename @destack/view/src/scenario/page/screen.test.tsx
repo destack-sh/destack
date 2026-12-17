@@ -66,23 +66,24 @@ test("report a control under another box", () => {
 });
 
 test("report text past its box without an ellipsis", () => {
-    // draw a title, and one that ends in an ellipsis
+    // draw a title, one that ends in an ellipsis, and one that fades out
     const container = document.createElement("div");
     container.innerHTML = `
         <span style="overflow-x: hidden">Quarterly planning notes</span>
         <span style="overflow-x: hidden; text-overflow: ellipsis">Quarterly planning notes</span>
+        <span style="overflow-x: hidden; mask-image: linear-gradient(to right, black 80%, transparent)">Quarterly planning notes</span>
     `;
     document.body.append(container);
     using screen = new Screen(container, async () => {}, { sleep: async () => {} });
 
-    // lay both titles past their boxes
+    // lay the titles past their boxes
     vi.spyOn(HTMLElement.prototype, "scrollWidth", "get").mockReturnValue(200);
     vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(80);
     onTestFinished(() => {
         vi.restoreAllMocks();
     });
 
-    // report the title without an ellipsis
+    // report the title without an ellipsis or a fade
     const faults = screen.faults();
     container.remove();
 
