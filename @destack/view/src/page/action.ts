@@ -57,6 +57,7 @@ import {
 import { type JsonCondition, Moment, Search } from "@destack/db";
 import { ActionRegistryContext, unmounted } from "./context.ts";
 import { ShortcutSequence } from "./sequence.ts";
+import type { MenuEntry, MenuEntryState } from "./menu.ts";
 
 /** The roles of widgets whose keys type text, after ARIA. */
 const FIELD_ROLES: ReadonlySet<string> = new Set(["textbox", "searchbox", "combobox"]);
@@ -66,6 +67,9 @@ const PRESSED = "button, a[href], summary";
 
 /** The most objects an input's choices list. */
 const CHOICES = 200;
+
+/** The kinds of input a menu takes in place, as a day or in a field. */
+const ENTER_KINDS: ReadonlySet<ActionType["kind"]> = new Set(["date", "text", "number"]);
 
 /** The elements that run actions where the person was before they reached them. */
 const RUNNERS = "[data-action], [role=menu], [role=dialog]";
@@ -590,6 +594,57 @@ export class ActionRegistry {
         given: Partial<ValuesOf<Inputs>> = {},
     ): readonly ActionInput[] {
         return this.#resolve(action, element, JsonValue.object(given)).asked;
+    }
+
+    /** Describe an action as a menu lists it at an element, undefined where it does not run. */
+    entry<Inputs extends ActionInputs>(
+        action: Action<Inputs>,
+        element: Element | null,
+        localization: Localization,
+        given: Partial<ValuesOf<Inputs>> = {},
+    ): MenuEntry | undefined {
+        // list nothing for an action that does not run
+        if (!this.has(action, element)) {
+            return undefined;
+        }
+
+        return {
+            action: action.reference,
+            title: this.sentence(action, element, localization, given),
+            icon: action.icon ?? null,
+            shortcut: this.shortcut(action, given) ?? null,
+            isDestructive: action.isDestructive,
+            state: this.#state(action, element, given),
+        };
+    }
+
+    /** Read what a menu does with an action: pick or enter its one input, turn it on, or run it. */
+    #state<Inputs extends ActionInputs>(
+        action: Action<Inputs>,
+        element: Element | null,
+        given: Partial<ValuesOf<Inputs>>,
+    ): MenuEntryState {
+        // read the one input left, and whether what it turns on is on
+        const [input, ...others] = this.asked(action, element, given);
+        const single = others.length === 0 ? input : undefined;
+        const isOn = this.isOn(action, element);
+
+        // pick a listed input from its choices
+        if (single !== undefined && this.isListed(action, single, element)) {
+            return { kind: "pick", input: single.describe(), isRepeated: action.isRepeated };
+        }
+        // enter a day or field in place
+        else if (single !== undefined && ENTER_KINDS.has(single.type.kind)) {
+            return { kind: "enter", input: single.describe() };
+        }
+        // turn on or off
+        else if (isOn !== undefined) {
+            return { kind: "check", isOn };
+        }
+        // run as it is
+        else {
+            return { kind: "run" };
+        }
     }
 
     /** Write what an action does at an element: its sentence, its title while an input is asked. */

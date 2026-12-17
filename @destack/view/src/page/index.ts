@@ -12,6 +12,14 @@ export {
 } from "./context.ts";
 export { PageRoot, type PageRootProperties } from "./root.ts";
 export { ViewBoundary, ViewContent } from "./mount.ts";
+export {
+    MenuChoice,
+    type MenuInput,
+    MenuEntry,
+    MenuEntryState,
+    type MenuSource,
+    PageMenu,
+} from "./menu.ts";
 export { type ActionPlace, type ActionState, useAction } from "./state.ts";
 export { useNow } from "./now.ts";
 export { Boundary, type BoundaryProperties } from "./boundary.ts";
