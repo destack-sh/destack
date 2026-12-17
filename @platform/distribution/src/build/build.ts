@@ -363,10 +363,20 @@ export class PlatformBuild implements AsyncDisposable {
                     // push those images once below the handle
                     const images = unreleased.map((name) => found(this.images, name));
                     const builds = `${url}${registryPackage.mounts.builds.path}/${handle}/`;
-                    await new RemoteBuildStore(builds, fetch).push(this.store, images);
+                    const remote = new RemoteBuildStore(builds, fetch);
+                    await remote.push(this.store, images);
                     PlatformBuild.#log(environment, "platform.images.pushed", handle, {
                         "platform.image.count": images.length,
                     });
+
+                    // push the bundles of those images for machines to pull
+                    const pushed = new Set(images);
+                    const bundles = this.bundles.filter((bundle) =>
+                        pushed.has(present(bundle.images[0], "an image")),
+                    );
+                    for (const bundle of bundles) {
+                        await bundle.push(remote, this.store);
+                    }
 
                     // publish them in one call, which publishes each after what it requires
                     if (unreleased.length > 0) {
