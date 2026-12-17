@@ -52,7 +52,7 @@ export const socialDestinations: readonly Destination[] = [
     discord,
 ];
 
-/** The legal pages, which the footer links. */
+/** The legal pages, which the menu links. */
 export const legalDestinations: readonly Pick<Destination, "href" | "label">[] = [
     { href: "/legal/privacy/", label: "privacy" },
     { href: "/legal/terms/", label: "terms" },

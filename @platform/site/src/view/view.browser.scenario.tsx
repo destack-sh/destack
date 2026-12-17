@@ -15,18 +15,14 @@ export const siteHome = defineScenario({
     ],
 });
 
-/** Show the site's footer: its links on the night, then the sky at its foot. */
-export const siteFooter = defineScenario({
+/** Open the site's menu: the community and the legal pages. */
+export const siteMenu = defineScenario({
     of: site,
     interaction: viewInteraction,
-    name: "footer",
+    name: "menu",
     parameters: {},
-    when: [
-        {
-            focus: { role: "link", name: "terms" },
-        },
-        { press: "End" },
-    ],
+    when: [{ click: { role: "button", name: "Menu" } }],
+    then: [{ count: { role: "link", name: "terms" }, is: 1 }],
 });
 
 /** Open the palette by either key, list places and copy from it, then go to pricing by its keys. */

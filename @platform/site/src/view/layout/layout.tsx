@@ -8,8 +8,6 @@ import { origin, tagline } from "../content/site";
 import Actions from "../islands/actions";
 import TopBarIsland from "../islands/topbar";
 import { site } from "../view";
-import { Footer } from "./footer";
-import { Interval } from "./sheet";
 import { measure } from "./measure.stylex";
 import { Backdrop } from "@destack/ui/backdrop";
 import { Sky } from "@destack/ui/sky";
@@ -46,12 +44,10 @@ export function Layout(properties: { readonly children: JSX.Element }) {
                 <Backdrop painter={sky().plate} xstyle={[Sky.ground, styles.sky]} />
                 <Actions />
                 <TopBarIsland path={location().path} />
-                {/* lay the page's sections on the sky, then the footer's */}
+                {/* lay the page's sections on the sky */}
                 <main {...style.attrs(styles.main)}>
                     <Loading>{properties.children}</Loading>
                 </main>
-                <Interval />
-                <Footer />
             </div>
         </Metadata>
     );
@@ -63,7 +59,7 @@ const styles = style.create({
         color: color.foreground,
         display: "grid",
         fontFamily: font.text,
-        gridTemplateRows: "auto minmax(0, 1fr) auto",
+        gridTemplateRows: "auto minmax(0, 1fr)",
         isolation: "isolate",
         minHeight: "100svh",
         overflow: "clip",
@@ -79,7 +75,7 @@ const styles = style.create({
     main: {
         display: "flex",
         flexDirection: "column",
-        // start the footer near the end of the first screen on short pages
+        // fill the screen below the bar on short pages
         minHeight: `calc(100svh - 2 * ${measure.bar})`,
         minWidth: 0,
     },

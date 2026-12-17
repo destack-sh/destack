@@ -84,8 +84,9 @@ export function TopBar(properties: { readonly path: string }) {
                                 ))}
                             </nav>
 
-                            {/* keep search, the repository, the theme, the product and the install at the row's end */}
+                            {/* keep the theme, search, the community, the product and the install at the row's end */}
                             <div {...style.attrs(styles.tools)}>
+                                <LookMenu />
                                 <SitePalette />
                                 <SocialLink destination={github} />
                                 <SocialLink destination={discord} />
@@ -167,12 +168,14 @@ export function TopBar(properties: { readonly path: string }) {
                             }
                         }}
                     >
+                        {/* the pages here on phones, where the bar has no room for them */}
                         {menu.map((destination) => (
                             <a
                                 href={destination.href}
                                 {...style.attrs(
                                     typography.title,
                                     styles.menuLink,
+                                    styles.phone,
                                     active()?.href === destination.href && styles.menuActive,
                                 )}
                             >
@@ -181,7 +184,7 @@ export function TopBar(properties: { readonly path: string }) {
                             </a>
                         ))}
 
-                        {/* the repository and community here on phones, where the bar has no room for them */}
+                        {/* the repository and the community */}
                         {socialDestinations.map((destination) => (
                             <a
                                 href={destination.href}
@@ -195,10 +198,23 @@ export function TopBar(properties: { readonly path: string }) {
                         ))}
 
                         {/* open the product here on phones, where the bar gives its cell to the menu */}
-                        <a href={product} {...style.attrs(typography.title, styles.menuLink)}>
+                        <a
+                            href={product}
+                            {...style.attrs(typography.title, styles.menuLink, styles.phone)}
+                        >
                             open
                             <Icon icon="arrow-up-right" />
                         </a>
+
+                        {/* the legal pages */}
+                        {legalDestinations.map((destination) => (
+                            <a
+                                href={destination.href}
+                                {...style.attrs(typography.control, styles.menuLink, styles.legal)}
+                            >
+                                {destination.label}
+                            </a>
+                        ))}
                     </nav>
                 </SheetContent>
             </Sheet>
@@ -346,13 +362,21 @@ const styles = style.create({
     product: {
         display: { default: "inline-flex", [media.maxLg]: "none" },
     },
+    // show a link only on phones, where the bar has no room for it
+    phone: {
+        display: { default: "none", [media.maxLg]: null },
+    },
+    // quiet the legal links below the others
+    legal: {
+        color: color.mutedForeground,
+    },
     menuButton: {
         alignItems: "center",
         backgroundColor: "transparent",
         borderWidth: 0,
         color: color.foreground,
         cursor: "pointer",
-        display: { default: "none", [media.maxLg]: "inline-flex" },
+        display: "inline-flex",
         height: "2.75rem",
         justifyContent: "center",
         marginInlineEnd: "-0.75rem",
