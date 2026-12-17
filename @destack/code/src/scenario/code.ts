@@ -45,4 +45,5 @@ export const codeInteraction = defineInteraction<CodeStep, CodeObservation, Reco
     step: CodeStep,
     observation: CodeObservation,
     globals: schema.object({}),
+    runtime: "any",
 });
