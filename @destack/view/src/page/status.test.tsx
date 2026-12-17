@@ -1,4 +1,5 @@
 import { Failure } from "@destack/error";
+import { ObjectError } from "@destack/object";
 import { t } from "@destack/locale";
 import { expect, test } from "@destack/test";
 import { defineScreen, defineView } from "../declare/view.ts";
@@ -25,6 +26,14 @@ function SignedOut(): JSX.Element {
     throw Failure.error(Failure.http("UNAUTHORIZED", "authentication required: the session ended"));
 }
 
+/** Fail with a newer build's conflict. */
+function Outdated(): JSX.Element {
+    throw ObjectError.of(
+        "BUILD_CONFLICT",
+        "cannot lead device 'notes': a later page runs build 'build-2'",
+    );
+}
+
 /** Show the failure's code, as a view's own error part may. */
 function Code(properties: ViewErroredProperties): JSX.Element {
     return <p>{properties.failure.code}</p>;
@@ -48,22 +57,30 @@ test("draw failed views", async () => {
         title: t`Ended`,
         component: async () => ({ default: SignedOut }),
     });
+    const outdated = defineView({
+        name: "outdated",
+        title: t`Outdated`,
+        component: async () => ({ default: Outdated }),
+    });
 
-    // draw all three
+    // draw all four
     await own.preload();
     await plain.preload();
     await ended.preload();
+    await outdated.preload();
     const drawn = [
         render(() => <ViewContent view={own} />),
         render(() => <ViewContent view={plain} />),
         render(() => <ViewContent view={ended} />),
+        render(() => <ViewContent view={outdated} />),
     ];
 
-    // show the own part, the default without a way out, and the default offering to sign in
+    // show each state's action
     expect(drawn.map(({ container }) => container.textContent)).toEqual([
         "NOT_FOUND",
         "Nothing hereThere is no page at this address, or it moved.",
         "Sign in to continueYour session ended, so sign in again.Sign in",
+        "A newer version is openReload to continue with it.Reload",
     ]);
 });
 

@@ -229,6 +229,12 @@
             "locations": ["src/palette/setting.ts"],
             "translation": "Tastenkürzel der Befehlspalette"
         },
+        "2kv6i6enqh00n": {
+            "source": "A newer version is open",
+            "context": "title",
+            "locations": ["src/declare/state.ts"],
+            "translation": "Eine neuere Version ist geöffnet"
+        },
         "2l9jvapyl1pia": {
             "source": "How much moves on the screen.",
             "locations": ["src/setting/display.ts"],
@@ -360,6 +366,11 @@
             "locations": ["src/setting/group.ts"],
             "translation": "Layout"
         },
+        "3r2a60z80k80t": {
+            "source": "Reload to continue with it.",
+            "locations": ["src/declare/state.ts"],
+            "translation": "Lade neu, um damit weiterzumachen."
+        },
         "3rd3yhlnmhy0j": {
             "source": "Spacious",
             "context": "option",
@@ -454,6 +465,12 @@
             "source": "What a new window opens.",
             "locations": ["src/setting/window.ts"],
             "translation": "Was ein neues Fenster öffnet."
+        },
+        "h7bkqtw0nf4k": {
+            "source": "Reload",
+            "context": "action",
+            "locations": ["src/page/status.tsx"],
+            "translation": "Neu laden"
         },
         "kadp7j6451in": {
             "source": "Atkinson Hyperlegible",
