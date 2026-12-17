@@ -2931,10 +2931,13 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         attachment: ObjectType,
         name: string,
     ): { readonly inputs: ActionInput[]; readonly template: Template } {
-        // pick one of the attachments under the selected objects
+        // pick one of the attachments under the selected objects, by the type that titles it
+        const { titledBy } = attachment;
+        const target = titledBy === undefined ? undefined : attachment.fields[titledBy]?.target?.();
+        const titling = target ?? attachment;
         const picked = new ActionInput({
             name: attachment.name,
-            label: attachment.title,
+            label: titling.title,
             presence: "required",
             type: {
                 kind: "object",
