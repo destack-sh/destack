@@ -124,6 +124,10 @@ export const Cell = {
         else if (type.kind === "object" || type.kind === "person") {
             return Cell.plain(ObjectReference.parse(value).id);
         }
+        // name a language and a time zone in the reader's locale
+        else if (type.kind === "language" || type.kind === "zone") {
+            return Cell.plain(ValueType.text(type, value, surface.localization));
+        }
         // write text as it reads, a list of texts as a list, and other structure as JSON, dim
         else if (type.kind === "text" || type.kind === "message") {
             return Cell.plain(textOf(type, value, surface.localization));
