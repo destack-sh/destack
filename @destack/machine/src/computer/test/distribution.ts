@@ -5,7 +5,13 @@ import type { Environment } from "@destack/environment";
 import { fileURLToPath } from "node:url";
 import { HOME_INSTALLATION, type Installations } from "@destack/account/object";
 import type { ReleaseRegistry } from "@destack/universe";
-import { BUNDLE_RUNTIMES, CompilerPool, Linker, LocalBuildStore, Workspace } from "@destack/build";
+import {
+    BUNDLE_RUNTIMES,
+    CompilerPool,
+    BuildLinker,
+    LocalBuildStore,
+    Workspace,
+} from "@destack/build";
 import { Toolchain } from "@destack/package/toolchain";
 import { TestRun } from "@destack/db/test";
 import { join } from "node:path";
@@ -698,7 +704,7 @@ export class TestDistribution implements ReleaseRegistry, AsyncDisposable {
         const url = `${origin}${PackageMount.path(registryPackage.id)}`;
 
         // link the app's bundles
-        await new Linker(this.#store, "release").app(image, machine.builds);
+        await new BuildLinker(this.#store, "release").app(image, machine.builds);
 
         // push and publish it
         const builds = `${url}${registryPackage.mounts.builds.path}/${parsed.handle}/`;
@@ -769,7 +775,7 @@ export class TestDistribution implements ReleaseRegistry, AsyncDisposable {
 
         // bundle the platform, then each app, for every runtime as a release
         const bundles = await step("link", async () =>
-            (await new Linker(store, "release").layer(releases, BUNDLE_RUNTIMES)).map(
+            (await new BuildLinker(store, "release").layer(releases, BUNDLE_RUNTIMES)).map(
                 (bundle) => bundle.digest,
             ),
         );

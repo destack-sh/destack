@@ -119,7 +119,7 @@ import { TestRuntime } from "./runtime.ts";
 import type { Runtime } from "../runtime/index.ts";
 import { insertBuildScope, insertRelease } from "./install.ts";
 import { BunGraphStorage } from "../bun/graph.ts";
-import { Linker } from "@destack/build";
+import { BuildLinker } from "@destack/build";
 import { BuildObject, RemoteBuildStore, BuildStore } from "@destack/build/store";
 import { fixtureGraph, TestBuildStore, testStore } from "@destack/build/test";
 import { TestDistribution } from "../computer/test/distribution.ts";
@@ -1785,7 +1785,7 @@ export class TestSpace implements AsyncDisposable, TestScope {
         const image = await store.putImage(hoisted);
 
         // link an app's bundles
-        await new Linker(store, "release").app(image, machine.builds);
+        await new BuildLinker(store, "release").app(image, machine.builds);
 
         // leave a release the forge published already from this image
         const registry = TestSpace.#client(home, registryPackage);
@@ -2309,7 +2309,7 @@ export class TestSpace implements AsyncDisposable, TestScope {
         await packages.attachGraph(root, modules ?? (await fixtureGraph(reader)));
 
         // link its bundles
-        await new Linker(packages, "release").app(image, this.machine.builds);
+        await new BuildLinker(packages, "release").app(image, this.machine.builds);
 
         // record it succeeded now, like the build of a commit
         const id = Identifier.create("build", this.machine.environment);

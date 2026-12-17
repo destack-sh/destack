@@ -1,5 +1,5 @@
 import { join } from "node:path";
-import { Linker } from "@destack/build";
+import { BuildLinker } from "@destack/build";
 import { BuildBundle } from "@destack/build/bundle";
 import { TestBuildStore } from "@destack/build/test";
 import { PackageVersion, Sandbox } from "@destack/package";
@@ -84,7 +84,7 @@ test("export a static view", async () => {
     // export it below a fresh directory
     const directory = await host.files.makeTemporaryDirectory("destack-export-");
     try {
-        const bundle = await new Linker(store, "release").link("browser", [image], []);
+        const bundle = await new BuildLinker(store, "release").link("browser", [image], "static");
         await new StaticExport(directory, store, host).write(image, "site", bundle);
         const paths = (await host.files.readDirectory(directory, { recursive: true }))
             .filter((entry) => entry.kind === "file")
@@ -180,7 +180,11 @@ test("refuse unexportable pages", async () => {
         const image = await store.putImage(BuildImage.of(await store.put(site)));
         const directory = await host.files.makeTemporaryDirectory("destack-export-");
         try {
-            const bundle = await new Linker(store, "release").link("browser", [image], []);
+            const bundle = await new BuildLinker(store, "release").link(
+                "browser",
+                [image],
+                "static",
+            );
             await new StaticExport(directory, store, host).write(image, "site", bundle);
 
             return "exported";
