@@ -8,6 +8,11 @@
             "locations": ["src/dictionary/term.ts"],
             "translation": "Vorgeschlagen"
         },
+        "10kuzsucjannj": {
+            "source": "{$objects} removed",
+            "locations": ["src/method/message.ts"],
+            "translation": "{$objects} entfernt"
+        },
         "10micdeon0xuf": {
             "source": "Change {$type}",
             "context": "action",
@@ -157,6 +162,11 @@
             "context": "title",
             "locations": ["src/presentation/appearance.ts"],
             "translation": "Ohne Titel"
+        },
+        "1dgls4tadfdcd": {
+            "source": "Could not remove {$objects}",
+            "locations": ["src/method/message.ts"],
+            "translation": "{$objects} konnte nicht entfernt werden"
         },
         "1dvnsqh9hlv05": {
             "source": "contains",
@@ -454,12 +464,6 @@
             "locations": ["src/layout/layout.ts"],
             "translation": "Zeitleiste"
         },
-        "1y2r0x4infzol": {
-            "source": "Remove term",
-            "context": "action",
-            "locations": ["src/dictionary/term.ts"],
-            "translation": "Begriff entfernen"
-        },
         "1z7f3e2f1h5un": {
             "source": "{$objects} created",
             "locations": ["src/method/message.ts"],
@@ -525,6 +529,11 @@
             "context": "action",
             "locations": ["src/trait/verifiable.ts"],
             "translation": "Verifizieren"
+        },
+        "25bryllehzbe3": {
+            "source": "removed {$objects}",
+            "locations": ["src/method/message.ts"],
+            "translation": "hat {$objects} entfernt"
         },
         "25mgze2v0163f": {
             "source": "granted access to {$objects}",
@@ -844,6 +853,12 @@
             "context": "label",
             "locations": ["src/link/link.ts"],
             "translation": "Art"
+        },
+        "2x5puzs8bwkf8": {
+            "source": "Delete term",
+            "context": "action",
+            "locations": ["src/dictionary/term.ts"],
+            "translation": "Begriff löschen"
         },
         "2xnst6zffxit": {
             "source": "Remove tag",
@@ -1197,6 +1212,11 @@
             "context": "action",
             "locations": ["src/object/object.ts", "src/trait/provisioned.ts"],
             "translation": "Wiederherstellen"
+        },
+        "5ijwns8n0md2": {
+            "source": "Remove {$objects}?",
+            "locations": ["src/method/message.ts"],
+            "translation": "{$objects} entfernen?"
         },
         "5xzxl6wei2zj": {
             "source": "Move {$objects}?",
