@@ -16,10 +16,20 @@ function install(multikey: MultikeyIndexDescription, dialect: Dialect): string[]
     if (dialect === "sqlite") {
         const add = `${insert(multikey, dialect, "NEW")};`;
         const name = (suffix: string) => quote(`${multikey.entryTable}_write_${suffix}`);
+        const watched = [
+            ...new Set([
+                multikey.id,
+                multikey.from,
+                ...multikey.fields.flatMap((field) => ("source" in field ? [field.source] : [])),
+            ]),
+        ]
+            .map((column) => quote(column))
+            .join(", ");
+        const dropMoved = `DELETE FROM ${quote(multikey.entryTable)} WHERE ${quote("row")} = NEW.${quote(multikey.id)} AND NEW.${quote(multikey.id)} IS NOT OLD.${quote(multikey.id)};`;
 
         return [
             `CREATE TRIGGER ${name("insert")} AFTER INSERT ON ${source} BEGIN ${drop("NEW")} ${add} END`,
-            `CREATE TRIGGER ${name("update")} AFTER UPDATE ON ${source} BEGIN ${drop("OLD")} ${drop("NEW")} ${add} END`,
+            `CREATE TRIGGER ${name("update")} AFTER UPDATE OF ${watched} ON ${source} BEGIN ${drop("OLD")} ${dropMoved} ${add} END`,
             `CREATE TRIGGER ${name("delete")} AFTER DELETE ON ${source} BEGIN ${drop("OLD")} END`,
         ];
     }
