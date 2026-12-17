@@ -10,16 +10,28 @@ const REUSE_SHARE = 0.8;
 
 /** The tokens exchanged for callers. */
 export class TokenCache {
+    /** The exchanges in flight by their key. */
+    readonly #pending = new Map<string, Promise<string>>();
     /** The exchanged tokens by their exchange's key. */
     readonly #tokens = new Map<string, CachedToken>();
 
     /** Reuse a key's token for 80% of its life while it answers the step-up, else exchange anew. */
-    token(
+    async token(
         key: string,
         now: number,
         exchange: () => Promise<string>,
         stepUp?: StepUp,
     ): Promise<string> {
+        // share an exchange in flight, or wait for it before a step-up its claims may answer
+        const pending = this.#pending.get(key);
+        if (pending !== undefined && stepUp === undefined) {
+            return await pending;
+        } else if (pending !== undefined) {
+            await Promise.allSettled([pending]);
+
+            return await this.token(key, now, exchange, stepUp);
+        }
+
         // reuse a token within its window, whose actual assurance answers the step-up
         const cached = this.#tokens.get(key);
         const isAnswering =
@@ -29,7 +41,7 @@ export class TokenCache {
                 (stepUp.maxAge === undefined ||
                     now - cached.assurance.authenticatedAt <= stepUp.maxAge));
         if (cached !== undefined && now < cached.until && isAnswering) {
-            return cached.exchanged;
+            return cached.token;
         }
 
         // drop the tokens past their window
@@ -39,31 +51,39 @@ export class TokenCache {
             }
         }
 
-        // exchange a new one, reading its expiry and actual assurance from the signed claims
+        // exchange a new one, keeping it once it lands unless the cache was cleared meanwhile
         const exchanged = exchange();
-        const entry: CachedToken = { exchanged, until: Infinity, assurance: undefined };
-        this.#tokens.set(key, entry);
-        exchanged.then(
-            (token) => {
-                // record the token's reuse window and actual assurance from its claims
-                const claims = Jwt.claims(token);
-                const expiresAt = present(claims.exp, "the token's expiry") * SECOND_MILLISECONDS;
-                entry.until = now + (expiresAt - now) * REUSE_SHARE;
-                entry.assurance = readAssurance(claims);
-            },
-            () => {
-                if (this.#tokens.get(key) === entry) {
-                    this.#tokens.delete(key);
-                }
-            },
-        );
+        this.#pending.set(key, exchanged);
+        try {
+            const token = await exchanged;
+            if (this.#pending.get(key) === exchanged) {
+                this.#tokens.set(key, TokenCache.#cached(token, now));
+            }
 
-        return exchanged;
+            return token;
+        } finally {
+            if (this.#pending.get(key) === exchanged) {
+                this.#pending.delete(key);
+            }
+        }
     }
 
-    /** Forget every token, such as once the key that exchanged them changed. */
+    /** Forget every token and exchange in flight, such as once the exchanging key changed. */
     clear(): void {
+        this.#pending.clear();
         this.#tokens.clear();
+    }
+
+    /** Read a token's reuse window and actual assurance from its claims. */
+    static #cached(token: string, now: number): CachedToken {
+        const claims = Jwt.claims(token);
+        const expiresAt = present(claims.exp, "the token's expiry") * SECOND_MILLISECONDS;
+
+        return {
+            token,
+            until: now + (expiresAt - now) * REUSE_SHARE,
+            assurance: readAssurance(claims),
+        };
     }
 }
 
@@ -88,9 +108,9 @@ function readAssurance(claims: JwtClaims): AuthenticationAssurance | undefined {
 /** A token the cache stores, with when it stops being reused and the assurance it carries. */
 interface CachedToken {
     /** The exchanged access token. */
-    readonly exchanged: Promise<string>;
-    /** When the token stops being reused, in UTC epoch milliseconds, never while it exchanges. */
-    until: number;
-    /** The actual assurance carried by the issued token, absent until settled or unassured. */
-    assurance: AuthenticationAssurance | undefined;
+    readonly token: string;
+    /** When the token stops being reused, in UTC epoch milliseconds. */
+    readonly until: number;
+    /** The actual assurance carried by the issued token, absent if unassured. */
+    readonly assurance: AuthenticationAssurance | undefined;
 }
