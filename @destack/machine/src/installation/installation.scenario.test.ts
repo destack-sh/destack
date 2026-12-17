@@ -247,7 +247,7 @@ test("refuse to open an installation waiting for a release", async () => {
 
     // expect a refusal at once with its cause, as waiting does not end it
     await expect(opened).rejects.toMatchObject({
-        reason: "INSTALLATION_UNAVAILABLE",
+        reason: "RELEASE_UNAVAILABLE",
         message: "installation 'notes' is unavailable: waiting for a release on channel 'beta'",
         retryAfter: undefined,
     });
