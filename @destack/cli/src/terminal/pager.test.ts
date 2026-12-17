@@ -24,7 +24,7 @@ const ticket = defineObject(
         scope: space,
         fields: {
             /** The ticket's title. */
-            title: field.string(),
+            title: field.string().labeled(t`title`),
             /** Where the ticket stands. */
             state: field.state({
                 initial: "todo",
@@ -59,16 +59,23 @@ const shape = defineObject(
         scope: space,
         fields: {
             /** The shape's name. */
-            title: field.string(),
+            title: field.string().labeled(t`title`),
             /** Where the shape sits. */
-            at: field.struct({ x: field.number(), y: field.number() }).optional(),
+            at: field
+                .struct({ x: field.number().labeled(t`x`), y: field.number().labeled(t`y`) })
+                .optional()
+                .labeled(t`at`),
             /** The shape's form, a box of a geometry or a group. */
             form: field
                 .variant({
-                    box: { title: t`Box`, members: { geo: field.enum(["rectangle", "ellipse"]) } },
+                    box: {
+                        title: t`Box`,
+                        members: { geo: field.enum(["rectangle", "ellipse"]).labeled(t`geo`) },
+                    },
                     group: { title: t`Group`, members: {} },
                 })
-                .optional(),
+                .optional()
+                .labeled(t`form`),
         },
         access: {
             permissions: { read: through("scope", "read"), write: through("scope", "read") },
