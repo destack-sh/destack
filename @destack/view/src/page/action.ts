@@ -1784,6 +1784,7 @@ export class ActionRegistry {
      * Run an action where a person is, asking for what neither places nor the given values supply.
      *
      * A caller that gives values has decided, so it is asked only for required values it lacks.
+     * A creation is asked only for required values too, as its object is complete without the rest.
      *
      * Return the result of each call, none for a handled action, absent once the person cancels.
      */
@@ -1833,8 +1834,8 @@ export class ActionRegistry {
         const initial = isStarting ? await this.#initial(action, element, asked) : {};
         const values = { ...initial, ...first.values };
 
-        // ask a bare run for every value, a decided run for required ones
-        const isBare = Object.keys(given).length === 0;
+        // ask a bare run for every value, a decided run or a creation for required ones
+        const isBare = Object.keys(given).length === 0 && call?.isCreation !== true;
         const isLacking = isBare
             ? asked.length > 0
             : asked.some((input) => input.presence === "required");
