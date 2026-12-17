@@ -499,9 +499,10 @@ test("push review requests", async () => {
     const topic = request.notification.id.slice("notification-".length).replaceAll("-", "");
     expect([
         inbox.unread(),
+        inbox.unread({ levels: ["timeSensitive", "critical"] }),
         fixture.pushes.requests.map((pushed) => [pushed.urgency, pushed.topic]),
         await sent(),
-    ]).toEqual([2, [["high", topic]], []]);
+    ]).toEqual([2, 1, [["high", topic]], []]);
 
     // approve on the notice in the document's space
     const refused = await refusal(

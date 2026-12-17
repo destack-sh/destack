@@ -1,6 +1,6 @@
 import type { MethodCall } from "@destack/object";
 import { ObjectReference, type Subject } from "@destack/sync";
-import { Notice, notice } from "../object/notice.ts";
+import { type InterruptionLevel, Notice, notice } from "../object/notice.ts";
 import type { Notification } from "../object/notification.ts";
 import { type Receipt, receipt } from "../object/receipt.ts";
 
@@ -123,13 +123,20 @@ export class Inbox {
         return this.entries.filter((entry) => !entry.isArchived && !entry.isSnoozed);
     }
 
-    /** Count the unread entries, of one space or app where given. */
-    unread(filter: { readonly space?: string; readonly packageId?: string } = {}): number {
+    /** Count the unread entries, of one space, app or set of interruption levels where given. */
+    unread(
+        filter: {
+            readonly space?: string;
+            readonly packageId?: string;
+            readonly levels?: readonly InterruptionLevel[];
+        } = {},
+    ): number {
         return this.active().filter(
             (entry) =>
                 entry.isUnread &&
                 (filter.space === undefined || entry.notice.scope === filter.space) &&
-                (filter.packageId === undefined || entry.notice.packageId === filter.packageId),
+                (filter.packageId === undefined || entry.notice.packageId === filter.packageId) &&
+                (filter.levels === undefined || filter.levels.includes(entry.notice.interruption)),
         ).length;
     }
 }
