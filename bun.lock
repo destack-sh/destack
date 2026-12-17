@@ -1165,6 +1165,7 @@
         "@destack/environment": "workspace:*",
         "@destack/test": "workspace:*",
         "@destack/theme": "workspace:*",
+        "@destack/ui": "workspace:*",
         "@types/bun": "1.4.4",
       },
       "peerDependencies": {
