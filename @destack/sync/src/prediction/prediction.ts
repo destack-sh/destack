@@ -80,6 +80,24 @@ type Layer =
           readonly branch: string;
       };
 
+/** The rebase reasons every client meets by design. */
+const ROUTINE_REBASES: ReadonlySet<RebaseReason> = new Set(["snapshot", "stage", "checkout"]);
+
+/** Why a page fails to confirm predictions in place: it diverged, or they read its tables. */
+export type ConfirmReason = "divergence" | "read";
+
+/** Why predictions rebase. */
+export type RebaseReason =
+    | ConfirmReason
+    | "snapshot"
+    | "stage"
+    | "results"
+    | "overlap"
+    | "checkout"
+    | "reflection"
+    | "rejection"
+    | "unfollow";
+
 /** The outcome of confirming a server page against active prediction layers. */
 export type Confirmation =
     | {
@@ -94,7 +112,7 @@ export type Confirmation =
           /** The page could not confirm in place; the caller must rebase over it. */
           readonly kind: "rebase";
           /** Why in-place confirmation did not apply. */
-          readonly reason: "diverged" | "read";
+          readonly reason: ConfirmReason;
           /** The located mutation identifiers grouped by origin, for relays to forward. */
           readonly origins: ReadonlyMap<string, readonly string[]>;
       };
@@ -317,12 +335,16 @@ export class Prediction {
         await database.transaction(
             async (transaction) => {
                 // rebase over the switched branch
-                await this.rebase(transaction, async () => {
-                    await transaction.delete(checkout);
-                    if (branch !== undefined) {
-                        await transaction.insert(checkout).values({ id: 1, branch });
-                    }
-                });
+                await this.rebase(
+                    transaction,
+                    async () => {
+                        await transaction.delete(checkout);
+                        if (branch !== undefined) {
+                            await transaction.insert(checkout).values({ id: 1, branch });
+                        }
+                    },
+                    { reason: "checkout" },
+                );
             },
             { constraints: "deferred" },
         );
@@ -547,21 +569,21 @@ export class Prediction {
 
         // require the page to match the prefix
         if (incoming.size !== expected.size) {
-            return { kind: "rebase", reason: "diverged", origins };
+            return { kind: "rebase", reason: "divergence", origins };
         }
         let isExact = true;
         for (const [key, change] of expected) {
             const arrived = incoming.get(key);
             if (arrived === undefined) {
-                return { kind: "rebase", reason: "diverged", origins };
+                return { kind: "rebase", reason: "divergence", origins };
             }
             if (change.after === null) {
                 if (arrived.operation !== "delete") {
-                    return { kind: "rebase", reason: "diverged", origins };
+                    return { kind: "rebase", reason: "divergence", origins };
                 }
             } else {
                 if (arrived.operation === "delete") {
-                    return { kind: "rebase", reason: "diverged", origins };
+                    return { kind: "rebase", reason: "divergence", origins };
                 }
                 if (!JsonValue.equals(change.table[TABLE].encode(change.after), arrived.encoded)) {
                     isExact = false;
@@ -582,7 +604,7 @@ export class Prediction {
                     continue;
                 }
                 if (!isExact) {
-                    return { kind: "rebase", reason: "diverged", origins };
+                    return { kind: "rebase", reason: "divergence", origins };
                 }
                 if (Prediction.#touchesIncoming(entry.changes, tableByName, incomingKeys)) {
                     return { kind: "rebase", reason: "read", origins };
@@ -703,13 +725,15 @@ export class Prediction {
         transaction: DatabaseConnection,
         apply: () => Promise<Result>,
         options: {
+            /** Why the predictions rebase. */
+            readonly reason: RebaseReason;
             /** Mutation identifiers carried on the page, located before dropping. */
             readonly mutations?: readonly string[];
             /** The home position the mutations executed at. */
             readonly home?: LogPosition;
             /** Mutation identifiers to drop directly when no replica follows their tables. */
             readonly drop?: readonly string[];
-        } = {},
+        },
     ): Promise<{
         readonly result: Result;
         readonly origins: ReadonlyMap<string, readonly string[]>;
@@ -726,6 +750,15 @@ export class Prediction {
         const priorChanges = new Map(
             priorRows.map((row) => [row.key, this.#decode(row.changes)] as const),
         );
+
+        // log each rebase, routine ones at debug
+        if (priorChanges.size > 0) {
+            const level = ROUTINE_REBASES.has(options.reason) ? "debug" : "info";
+            Prediction.#scope(transaction).log[level]("destack.prediction.rebased", {
+                "destack.mutation.ids": [...priorChanges.keys()],
+                "destack.prediction.reason": options.reason,
+            });
+        }
 
         // revert every active layer, then run the caller's update and drop unfollowed mutations
         await transaction.log.asReplica(() => this.#revertFrom(transaction, 1));
@@ -1312,11 +1345,12 @@ export class Prediction {
         });
         if (isReflected) {
             if (database.driver.transaction !== undefined) {
-                await this.rebase(database, async () => {});
+                await this.rebase(database, async () => {}, { reason: "reflection" });
             } else {
-                await database.transaction((tx) => this.rebase(tx, async () => {}), {
-                    constraints: "deferred",
-                });
+                await database.transaction(
+                    (tx) => this.rebase(tx, async () => {}, { reason: "reflection" }),
+                    { constraints: "deferred" },
+                );
             }
         }
 

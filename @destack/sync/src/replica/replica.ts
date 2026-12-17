@@ -48,7 +48,7 @@ import {
 import { Subject } from "../call/subject.ts";
 import type { AggregateGroup } from "../query/aggregate.ts";
 import { Node } from "../query/node.ts";
-import type { Confirmation, Prediction } from "../prediction/prediction.ts";
+import type { Confirmation, Prediction, RebaseReason } from "../prediction/prediction.ts";
 import { EVERYONE } from "../feed/audience.ts";
 import { Dataflow } from "../dataflow/dataflow.ts";
 import { Filter } from "../dataflow/filter.ts";
@@ -1434,17 +1434,22 @@ export class Replica {
                         prediction !== undefined && isSingle
                             ? await prediction.confirm(transaction, page, this.tables, home)
                             : undefined;
-                    const isRebased =
-                        prediction !== undefined &&
-                        (confirmed !== undefined
-                            ? confirmed.kind === "rebase"
-                            : await Replica.#isRebased(transaction, page, run, prediction));
+                    const reason =
+                        prediction === undefined
+                            ? undefined
+                            : await Replica.#rebaseReason(
+                                  transaction,
+                                  page,
+                                  run,
+                                  prediction,
+                                  confirmed,
+                              );
 
                     // write a run's rows and position, inside a rebase when predictions must be re-applied
                     const retired = this.#retired(transaction, record);
                     const isRegistered = this.#isRegistered(record, layouts, page, options);
                     const isWritten =
-                        isRebased ||
+                        reason !== undefined ||
                         run.isSnapshot ||
                         run.pages.length > 0 ||
                         run.spilled > 0 ||
@@ -1481,11 +1486,11 @@ export class Replica {
                     let position: ReplicaPosition;
                     let origins: ReadonlyMap<string, readonly string[]> =
                         confirmed?.origins ?? new Map();
-                    if (isRebased && prediction !== undefined) {
+                    if (reason !== undefined && prediction !== undefined) {
                         const rebaseOptions =
                             confirmed === undefined && page.mutations !== undefined
-                                ? { mutations: page.mutations, home }
-                                : {};
+                                ? { reason, mutations: page.mutations, home }
+                                : { reason };
                         const rebased = await prediction.rebase(transaction, write, rebaseOptions);
                         position = rebased.result;
                         if (rebased.origins.size > 0) {
@@ -2494,32 +2499,34 @@ export class Replica {
         }
     }
 
-    /** Report whether a multi-page, snapshot or aggregate run must rebase active predictions. */
-    static async #isRebased(
+    /** Read why a page rebases the predictions, none if it does not. */
+    static async #rebaseReason(
         transaction: DatabaseConnection,
         page: Page,
         run: Stage,
         prediction: Prediction,
-    ): Promise<boolean> {
-        // rebase onto a snapshot, a staged run or groups when layers or mutations exist
-        if (
-            run.isSnapshot ||
-            run.pages.length > 0 ||
-            run.spilled > 0 ||
-            (page.results ?? []).length > 0
-        ) {
-            return true;
+        confirmed: Confirmation | undefined,
+    ): Promise<RebaseReason | undefined> {
+        // take a single page's confirmation
+        if (confirmed !== undefined) {
+            return confirmed.kind === "rebase" ? confirmed.reason : undefined;
+        } else if (run.isSnapshot) {
+            return "snapshot";
+        } else if (run.pages.length > 0 || run.spilled > 0) {
+            return "stage";
+        } else if ((page.results ?? []).length > 0) {
+            return "results";
         }
 
         // rebase onto a page changing a layer's tables or including its mutation
         const layers = await prediction.layers(transaction);
         const tables = new Set(page.changes.map((change) => change.table));
-
-        return (
+        const isOverlap =
             layers.length > 0 &&
             (layers.some((read) => read.some((table) => tables.has(table))) ||
-                (await prediction.includes(transaction, page.origin ?? page.position)))
-        );
+                (await prediction.includes(transaction, page.origin ?? page.position)));
+
+        return isOverlap ? "overlap" : undefined;
     }
 
     /** Read the stored rows of a table by the keys of some rows. */
