@@ -168,7 +168,7 @@ export class Frame {
             this.#handlers(log),
             signal,
             (channel) => this.#open(channel, log),
-            (failure) => this.fail(failure, log),
+            (error) => this.fail(ViewState.report(error), log),
         );
     }
 
@@ -287,9 +287,8 @@ export class Frame {
         this.#set.failure(null);
     }
 
-    /** Show and log why the frame shows no app, reporting an unexpected failure. */
-    fail(error: unknown, log: Log): void {
-        const failure = ViewState.report(error);
+    /** Show and log why the frame shows no app, its failure reported where it happened. */
+    fail(failure: Failure, log: Log): void {
         this.#set.failure(failure);
         log.info("destack.frame.failed", { ...this.#attributes(), ...Failure.attributes(failure) });
     }

@@ -10,6 +10,7 @@ import { OriginPath, type ViewCategory } from "@destack/package";
 import type { JSX } from "../solid/component.ts";
 import { ViewAddress } from "../declare/address.ts";
 import { PageHead } from "../declare/render.ts";
+import { ViewState } from "../declare/state.ts";
 import {
     BUILD_PARAMETER,
     CATEGORY_PARAMETER,
@@ -149,7 +150,7 @@ export function FrameElement(properties: FrameElementProperties): JSX.Element {
             const signal = AbortSignal.any([closing.signal, attaching.signal]);
             attach(shown, into, signal).catch((error: unknown) => {
                 if (!signal.aborted) {
-                    frame.fail(error, log);
+                    frame.fail(ViewState.report(error), log);
                 }
             });
 
@@ -259,7 +260,7 @@ function useView(
                 // fail the frame on a refused view, which its shell reads too
                 if (!loadSignal.aborted) {
                     setShown(undefined);
-                    frame.fail(error, log);
+                    frame.fail(ViewState.report(error), log);
                 }
             },
         );
