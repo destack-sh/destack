@@ -1,7 +1,8 @@
 import { Failure } from "@destack/error";
 import { type DigestCrypto, Uuid } from "@destack/schema";
 import type { PackageId } from "@destack/package";
-import { type Health, STARTING_RETRY_MILLISECONDS } from "./health.ts";
+import type { Health } from "./health.ts";
+import { STARTING_RETRY_MILLISECONDS } from "../health/index.ts";
 import { ObjectError } from "../error/error.ts";
 import { RequestHandler, type HandlerOptions, type Router } from "./handler.ts";
 import { isProcedure } from "@orpc/server";

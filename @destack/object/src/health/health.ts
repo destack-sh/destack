@@ -2,6 +2,9 @@ import { schema } from "@destack/schema";
 import { PackageVersion } from "@destack/package";
 import { Procedure, eventIterator } from "../procedure/index.ts";
 
+/** The milliseconds a starting server asks its callers to wait before they retry. */
+export const STARTING_RETRY_MILLISECONDS = 1000;
+
 /** The readiness of a package's server. */
 export const HealthStatus = schema.enum(["starting", "up", "down", "draining", "stopped"]);
 /** The readiness of a package's server. */

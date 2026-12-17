@@ -24,7 +24,7 @@ import { STORE_FORMAT, CONNECTION_PING, CONNECTION_PONG } from "./connection.ts"
 import { describeProcedures } from "../inspect/procedure.ts";
 import { CallError } from "../error/call.ts";
 import { ObjectError } from "../error/error.ts";
-import { STARTING_RETRY_MILLISECONDS } from "../server/health.ts";
+import { STARTING_RETRY_MILLISECONDS } from "../health/index.ts";
 import { HibernationHost } from "../workload/socket.ts";
 import { TEST_CONNECTION_URL } from "../test/caller.ts";
 import { notebook } from "../test/note.ts";

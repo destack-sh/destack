@@ -8,16 +8,18 @@ import {
 import { Failure } from "@destack/error";
 import { TelemetryScope } from "@destack/telemetry";
 import { implement } from "./handler.ts";
-import { health, HealthDescription, HealthStatus } from "../health/index.ts";
+import {
+    health,
+    HealthDescription,
+    HealthStatus,
+    STARTING_RETRY_MILLISECONDS,
+} from "../health/index.ts";
 import type { schema } from "@destack/schema";
 import { Observable } from "../client/observable.ts";
 import { ObjectError } from "../error/index.ts";
 
 /** The state of a server that does not listen yet, which a probe reads as starting. */
 const NOT_LISTENING = { status: "starting", reason: "the server does not listen yet" } as const;
-
-/** The milliseconds a starting server asks its callers to wait before they retry. */
-export const STARTING_RETRY_MILLISECONDS = 1000;
 
 /** A health status with the reason it holds. */
 export interface HealthState {

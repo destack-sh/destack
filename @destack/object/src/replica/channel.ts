@@ -14,6 +14,7 @@ import { DeclarationName, graph, type Kind, PackageId } from "@destack/package";
 import * as sync from "@destack/sync";
 import { type Attributes, TelemetryScope } from "@destack/telemetry";
 import { ObjectError } from "../error/error.ts";
+import { STARTING_RETRY_MILLISECONDS } from "../health/index.ts";
 import { traceCalls } from "../procedure/telemetry.ts";
 import { type MutationContext, Submission, type Writer } from "../client/submission.ts";
 import { type SearchOptions, SearchRequest, SearchResult } from "../client/search.ts";
@@ -1922,9 +1923,11 @@ export class ObjectChannel implements ObjectRemote {
         }
     }
 
-    /** Build the failure of a send the node could not answer, which the party retries. */
+    /** Build the failure of a send the node could not answer, retried once the next node starts. */
     static #unavailable(message: string): Error {
-        return ObjectError.of("SERVER_UNAVAILABLE", message);
+        return ObjectError.of("SERVER_UNAVAILABLE", message, {
+            retryAfter: STARTING_RETRY_MILLISECONDS,
+        });
     }
 }
 
