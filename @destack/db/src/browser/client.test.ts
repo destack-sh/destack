@@ -253,6 +253,59 @@ onSqlite("open a file-backed browser database with coalesced WAL storage", async
     }).toEqual({ title: "File", isWritten: true, isSized: true });
 });
 
+onSqlite("create a session log's triggers at a table's first committed write", async () => {
+    // open a session-logged database
+    const world = testSimulation().environment("test");
+    const database = connectWasmSqlite(await WasmClient.file("deferred.db", world), changeTables, {
+        name: "deferred",
+        log: "session",
+        environment: world,
+    });
+    onTestFinished(() => database.close());
+    await database.migrate(changeTables, { scope: TEST_SCOPE });
+    const triggers = async () => {
+        const [row] = await database.values(
+            sql`SELECT count(*) FROM sqlite_temp_schema WHERE type = 'trigger'`,
+        );
+
+        return Number(row?.[0]);
+    };
+    const opened = await triggers();
+
+    // roll back a first write
+    await expect(
+        database.transaction(async (transaction) => {
+            await transaction.insert(note).values(noteRow("note-lost")).execute();
+            throw new Error("roll back");
+        }),
+    ).rejects.toEqual(new Error("roll back"));
+    const afterRollback = await triggers();
+
+    // roll back a savepoint's first write inside a kept transaction
+    await database.transaction(async (transaction) => {
+        await expect(
+            transaction.transaction(async (savepoint) => {
+                await savepoint.insert(note).values(noteRow("note-undone")).execute();
+                throw new Error("roll back the savepoint");
+            }),
+        ).rejects.toEqual(new Error("roll back the savepoint"));
+    });
+    const afterSavepoint = await triggers();
+
+    // write again
+    await database.transaction((transaction) =>
+        transaction.insert(note).values(noteRow("note-kept")).execute(),
+    );
+    const position = await database.log.position();
+    expect({
+        opened,
+        afterRollback,
+        afterSavepoint,
+        kept: await triggers(),
+        sequence: position.sequence,
+    }).toEqual({ opened: 0, afterRollback: 0, afterSavepoint: 0, kept: 3, sequence: 3 });
+});
+
 onSqlite(
     "keep session change logs in memory with fewer WAL bytes and preserve identity across reopen",
     async () => {
@@ -343,3 +396,17 @@ onSqlite(
         });
     },
 );
+
+/** Build a note row with an identifier. */
+function noteRow(id: string) {
+    return {
+        id,
+        title: id,
+        scope: "inbox",
+        subtitle: null,
+        views: 0n,
+        labels: [],
+        editedAt: 1790244000123,
+        attachment: new Uint8Array(),
+    };
+}

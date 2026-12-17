@@ -63,7 +63,7 @@ import {
     type LogDurability,
 } from "../log/schema.ts";
 import type { ChangeDescription } from "../log/description.ts";
-import { createSessionLog } from "../sqlite/log.ts";
+import { SessionLog } from "../sqlite/log.ts";
 import { Commit, typedChannel, type Channel } from "../channel/channel.ts";
 import { Tracker, TRACKER_CHANNEL } from "../tracker/tracker.ts";
 import type { Dialect } from "../dialect/dialect.ts";
@@ -440,11 +440,14 @@ export class DatabaseConnection<
                 ({ outcome } = migrated);
                 const { plan } = migrated;
 
-                // install session-scoped log tables and triggers in SQLite's TEMP schema
+                // create the session log's TEMP tables
                 if (this.state.log === "session" && this.dialect === "sqlite") {
-                    const entries = sessionLogEntries(tables, options, this.state.namespace);
-                    const script = createSessionLog(entries, this.state.namespace);
-                    await this.driver.session.exec(script.join(";\n"));
+                    const sessionLog = new SessionLog(
+                        sessionLogs(tables, options),
+                        this.state.namespace,
+                    );
+                    await this.driver.session.exec(sessionLog.tables.join(";\n"));
+                    this.state.sessionLog = sessionLog;
                     this.state.logging = "logged";
                 }
                 span.setAttributes({
@@ -1095,6 +1098,8 @@ export class DatabaseConnectionState {
     cipher: ColumnCipher | undefined = undefined;
     /** Whether the database has a log, unknown until a write first looks. */
     logging: Logging = "unknown";
+    /** The SQLite session log, absent for any other log. */
+    sessionLog: SessionLog | undefined = undefined;
     /** The end of the latest serialized work, which the next one waits for. */
     #serialized: Promise<unknown> = Promise.resolve();
     /** The operations to finish before close. */
@@ -1519,32 +1524,29 @@ export function requireDistinct(tables: readonly Table[], dialect: Dialect): voi
     }
 }
 
-/** List the logged tables and their change descriptions for SQLite session triggers. */
-function sessionLogEntries(
+/** List each logged table's change description, by SQL name. */
+function sessionLogs(
     tables: readonly Table[],
     options: MigrateOptions,
-    namespace: string | undefined,
-): { readonly table: string; readonly log: ChangeDescription }[] {
-    // collect logged tables from declarations, local tables and stored states once per relation
-    const entries = new Map<string, { readonly table: string; readonly log: ChangeDescription }>();
+): Map<string, ChangeDescription> {
+    // collect declared, local and stored tables
+    const logs = new Map<string, ChangeDescription>();
     for (const table of [...tables, ...(options.local ?? [])]) {
         if (table[TABLE].storage !== "table") {
             continue;
         }
         const log = describeLog(table);
         if (log !== undefined) {
-            const name = relation(table[TABLE].sqlName, namespace);
-            entries.set(name, { table: name, log });
+            logs.set(table[TABLE].sqlName, log);
         }
     }
     for (const state of (options.states ?? []).flat()) {
         if (state.log !== undefined) {
-            const name = relation(state.table.name, namespace);
-            entries.set(name, { table: name, log: state.log });
+            logs.set(state.table.name, state.log);
         }
     }
 
-    return [...entries.values()];
+    return logs;
 }
 
 /** Plan nothing in a dialect, as a stamped or copied migration does. */

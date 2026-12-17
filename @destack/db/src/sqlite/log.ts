@@ -29,17 +29,65 @@ export const sqliteLog: LogDialect = {
         ),
 };
 
-/** Create the SQLite session log tables and TEMP change triggers for one connection. */
-export function createSessionLog(
-    entries: readonly { readonly table: string; readonly log: ChangeDescription }[],
-    namespace?: string,
-): readonly string[] {
-    const name = (table: string) => quote(relation(table, namespace));
+/** A connection's SQLite session log, which creates each table's triggers at its first write. */
+export class SessionLog {
+    /** The schema of the logged tables, absent for the main one. */
+    readonly #namespace: string | undefined;
 
-    return [
-        ...createSQLiteLog(namespace, true),
-        ...entries.flatMap((entry) => sqliteLogTriggers(entry.table, entry.log, name, true)),
-    ];
+    /** The tables without triggers yet, by SQL name. */
+    readonly #lazy: Map<string, ChangeDescription>;
+
+    /** Whether some triggers wait for a commit to keep them. */
+    #isUnchecked = false;
+
+    /** Start with every table's triggers missing. */
+    constructor(logs: ReadonlyMap<string, ChangeDescription>, namespace: string | undefined) {
+        this.#lazy = new Map(logs);
+        this.#namespace = namespace;
+    }
+
+    /** The statements that create the log's TEMP tables. */
+    get tables(): readonly string[] {
+        return createSQLiteLog(this.#namespace, true);
+    }
+
+    /** Whether every table has its triggers. */
+    get isComplete(): boolean {
+        return this.#lazy.size === 0;
+    }
+
+    /** Whether some triggers wait for a commit to keep them. */
+    get isUnchecked(): boolean {
+        return this.#isUnchecked;
+    }
+
+    /** Create the missing triggers of some tables, as statements to run before a write. */
+    create(tables: Iterable<string>): readonly string[] {
+        // write each missing table's triggers
+        const name = (table: string) => quote(relation(table, this.#namespace));
+        const statements = [...tables].flatMap((table) => {
+            const log = this.#lazy.get(table);
+
+            return log === undefined
+                ? []
+                : sqliteLogTriggers(relation(table, this.#namespace), log, name, true);
+        });
+
+        // check them at the next commit
+        this.#isUnchecked ||= statements.length > 0;
+
+        return statements;
+    }
+
+    /** Forget the tables with triggers, by the tables SQLite lists after a commit. */
+    check(listed: ReadonlySet<string>): void {
+        for (const table of this.#lazy.keys()) {
+            if (listed.has(relation(table, this.#namespace))) {
+                this.#lazy.delete(table);
+            }
+        }
+        this.#isUnchecked = false;
+    }
 }
 
 /** Drop durable SQLite log tables when a database switches to session-scoped logging. */

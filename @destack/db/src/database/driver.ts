@@ -6,6 +6,7 @@ import type { DriverStatement } from "../sql/index.ts";
 import { SqliteSession, type Session } from "./session.ts";
 import { SpanPath, STATEMENT_SHAPES_ATTRIBUTE, StatementShape } from "@destack/environment";
 import { Failure } from "@destack/error";
+import { schema } from "@destack/schema";
 import { type Context, createContextKey } from "@destack/telemetry";
 import { LOG_TABLES } from "../log/schema.ts";
 
@@ -23,6 +24,15 @@ const DURATION = "db.client.operation.duration";
 
 /** The span total of a transaction's time between its statements, its idle time. */
 const IDLE = "destack.transaction.idle_time";
+
+/** The statement that lists the tables with TEMP triggers. */
+const TEMPORARY_TRIGGERS: DriverStatement = {
+    text: "SELECT DISTINCT tbl_name FROM sqlite_temp_schema WHERE type = 'trigger'",
+    parameters: [],
+    tables: [],
+    isRead: true,
+    operation: "SELECT",
+};
 
 /**
  * The seconds past which a statement gets a span of its own, as a slow query log's threshold.
@@ -285,6 +295,21 @@ export class DatabaseDriver {
         sequence: () => Promise<number | undefined> = async () => undefined,
         changed: (value: Value) => number = () => 1,
     ): Promise<Value> {
+        // create the session log's missing triggers first
+        const { sessionLog } = this.state;
+        const triggers =
+            sessionLog === undefined || sessionLog.isComplete
+                ? []
+                : sessionLog.create(this.state.cascade([...tables, ...scripted], "DELETE"));
+        const run =
+            triggers.length === 0
+                ? operation
+                : async (session: Session) => {
+                      await session.exec(triggers.join(";\n"));
+
+                      return await operation(session);
+                  };
+
         // record the tables in the enclosing transaction
         const transaction = this.transaction;
         if (transaction !== undefined) {
@@ -292,7 +317,7 @@ export class DatabaseDriver {
             if (mark !== undefined && this.#isDerived([...tables, ...scripted], statement)) {
                 await mark.mark();
             }
-            const result = await this.run(operation, statement);
+            const result = await this.run(run, statement);
             for (const table of changed(result) > 0 ? tables : []) {
                 transaction.written.add(table);
             }
@@ -304,7 +329,13 @@ export class DatabaseDriver {
         }
 
         // commit
-        const result = await this.run(operation, statement);
+        const result = await this.run(run, statement);
+
+        // keep the triggers that exist
+        if (sessionLog?.isUnchecked === true) {
+            const rows = await this.values(TEMPORARY_TRIGGERS);
+            sessionLog.check(new Set(rows.map(([table]) => schema.string().parse(table))));
+        }
 
         // announce a commit that changed rows or wrote the log
         const logged = await sequence();
