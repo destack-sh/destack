@@ -2650,8 +2650,11 @@ test("refuse archived changes on the device", async () => {
 });
 
 /** Stand for the notes device's election with a worker for the rest of the test. */
-function openElection(worker: BrowserTabWorker, environment: Environment<"locks">): DeviceElection {
-    const election = DeviceElection.start("notes", worker, environment);
+function openElection(
+    worker: BrowserTabWorker,
+    environment: Environment<"locks" | "broadcast">,
+): DeviceElection {
+    const election = DeviceElection.start("notes", "build", worker, environment);
     onTestFinished(() => election.close());
 
     return election;

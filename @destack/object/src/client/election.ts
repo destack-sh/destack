@@ -9,6 +9,9 @@ const WorkerAnswer = schema.discriminatedUnion("kind", [
     schema.object({ kind: schema.literal("failed"), message: schema.string() }),
 ]);
 
+/** A page standing in its device's election: the build it runs, and when it started. */
+const Candidate = schema.object({ build: schema.string(), start: schema.number() });
+
 /** The browser effects a tab takes: the origin's locks, broadcast channels and storage. */
 export type BrowserTabEnvironment = Environment<"locks" | "broadcast" | "storage">;
 
@@ -31,17 +34,45 @@ export class DeviceElection {
         this.failed = failed;
     }
 
-    /** Stand to lead a device, starting its worker once the page leads. */
+    /** Stand to lead a device with a page's build, starting its worker once the page leads. */
     static start(
         name: string,
+        build: string,
         worker: BrowserTabWorker,
-        environment: Environment<"locks">,
+        environment: Environment<"locks" | "broadcast">,
     ): DeviceElection {
         // stop the election once it closes or fails
         const stopping = new AbortController();
         const { signal } = stopping;
         const failed = Promise.withResolvers<never>();
         failed.promise.catch(() => undefined);
+
+        // announce the page to the device's other pages
+        const candidate = { build, start: environment.clock.now() };
+        const port = environment.broadcast.open(`destack:${name}:election`);
+        const subscription = port.on((message) => {
+            // order the pages by start, then by build
+            const other = Candidate.parse(message);
+            const isLater =
+                other.start > candidate.start ||
+                (other.start === candidate.start && other.build > candidate.build);
+
+            // yield to a later page of another build
+            if (other.build !== candidate.build && isLater) {
+                failed.reject(
+                    ObjectError.of(
+                        "BUILD_CONFLICT",
+                        `cannot lead device '${name}': a later page runs build '${other.build}'`,
+                    ),
+                );
+                stopping.abort();
+            }
+        });
+        port.send(candidate);
+        signal.addEventListener("abort", () => {
+            subscription[Symbol.dispose]();
+            port.close();
+        });
 
         // lead while holding the device's lock
         const lead = async () => {
