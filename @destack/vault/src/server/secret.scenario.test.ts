@@ -694,7 +694,7 @@ test("read a bound secret", async () => {
     );
     expect({ read, refused: await refusal(stray.read()) }).toEqual({
         read: { version: 1, value: SecretVersion.requireReadable(stored, fixture.clock.now()) },
-        refused: ["NOT_FOUND", "NOT_FOUND", `secret '${strayId}' not found`],
+        refused: ["NOT_FOUND", "OBJECT_NOT_FOUND", `secret '${strayId}' not found`],
     });
 });
 
