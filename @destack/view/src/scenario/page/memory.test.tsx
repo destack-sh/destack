@@ -1,7 +1,8 @@
 import { testBrowser } from "../../test/browser.ts";
 import { principal, relation, through } from "@destack/access";
-import { space, user } from "@destack/account/object";
+import { account, space, user } from "@destack/account/object";
 import {
+    EVERY_SCOPE,
     archivable,
     defineObject,
     field,
@@ -185,7 +186,7 @@ test("mount a view under its package's telemetry", async () => {
 /** Count the cards the universe holds. */
 function UniverseCards() {
     const objects = useClient({ card }, { scope: () => Scope.universe.id });
-    const found = useQuery(() => objects.card.findMany({ scopes: "every" }));
+    const found = useQuery(() => objects.card.findMany({ scope: EVERY_SCOPE }));
 
     return <p>{`${found().length} cards`}</p>;
 }
@@ -266,6 +267,66 @@ test("home the person at their personal account's home", async () => {
 
     // home them at the page's home, their personal account's
     await changed(element, () => element.textContent === "at home", RENDER_MILLISECONDS);
+});
+
+/** Show the names of the spaces the person reads once they and their accounts complete. */
+function Spaces() {
+    const universe = useClient({ space, account }, { scope: () => Scope.universe.id });
+    const listed = useQuery(() =>
+        universe.space.findMany({
+            scope: EVERY_SCOPE,
+            permission: "read",
+            orderBy: { name: "asc" },
+        }),
+    );
+    const owners = useQuery(() => universe.account.findMany({ scope: EVERY_SCOPE }));
+    const isComplete = () => listed.status() === "complete" && owners.status() === "complete";
+
+    return (
+        <p>
+            {isComplete()
+                ? `${listed()
+                      .map((each) => each.name)
+                      .join(" ")} of ${owners().length}`
+                : ""}
+        </p>
+    );
+}
+
+/** The person's spaces. */
+const spaces = defineView({
+    name: "spaces",
+    title: t`Spaces`,
+    objects: [space, account, user],
+    component: async () => ({ default: Spaces }),
+});
+
+/** The person's spaces in a fresh universe. */
+export const spacesFresh = defineScenario({
+    of: spaces,
+    interaction: viewInteraction,
+    name: "fresh",
+    when: [],
+});
+
+test("list the person's spaces in every scope", async () => {
+    // render a view reading the universe's spaces
+    const element = document.createElement("main");
+    const rendered = renderScenario(
+        element,
+        {
+            declared: TEST_DECLARED,
+            scenario: spacesFresh,
+            objects: [space, account, user],
+            dependencies: async () => [],
+        },
+        testBrowser(),
+    );
+    onTestFinished(() => rendered[Symbol.dispose]());
+
+    // list the example, home and work spaces
+    await changed(element, () => element.textContent !== "", RENDER_MILLISECONDS);
+    expect(element.textContent).toBe("example home work of 1");
 });
 
 /** A numbered time box in a space, titled by its number. */
@@ -479,7 +540,7 @@ function Zone() {
     const move = async () => {
         const id = schema.identifier("user").parse(view().user.id);
         const person = present(
-            await people.user.findFirst({ scopes: "every", where: { id } }),
+            await people.user.findFirst({ scope: EVERY_SCOPE, where: { id } }),
             "the person's profile",
         );
         await people.user.update({ id, revision: person.revision, timeZone: "Asia/Tokyo" });

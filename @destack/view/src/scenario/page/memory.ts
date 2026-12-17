@@ -8,14 +8,14 @@ import {
     MemoryStorageArea,
 } from "@destack/environment/browser";
 import { BuildReader } from "@destack/package/manifest";
-import { AccessContext, Authorization, Caller, type Creation, principal } from "@destack/access";
+import { AccessContext, Caller, principal } from "@destack/access";
 import {
     Account,
     account,
     claim,
     Region,
-    region,
     type RegionDefinition,
+    Space,
     space,
     user,
 } from "@destack/account/object";
@@ -32,13 +32,24 @@ import {
     type PackageServer,
     RemoteStore,
 } from "@destack/object/server";
+import { type Entitlement, implementAccount, implementSpace } from "@destack/account/server";
 import { PackageVersion } from "@destack/package";
+import accountPackage from "@destack/account/package";
 import settingPackage from "@destack/setting/package";
 import { WasmClient } from "@destack/db/browser";
 import { BlobStore } from "@destack/db/database";
 import { MemoryBlobStorage } from "@destack/resource";
 import { SqliteDatabase } from "@destack/db/sqlite";
-import { call, CallKey, CallStep, grant, ObjectType, Package, Published } from "@destack/object";
+import {
+    EVERY_SCOPE,
+    call,
+    CallKey,
+    CallStep,
+    grant,
+    ObjectType,
+    Package,
+    Published,
+} from "@destack/object";
 import {
     ObjectConnection,
     ObjectRemote,
@@ -212,11 +223,11 @@ export class MemorySpace {
     static readonly space = schema
         .identifier("space")
         .parse("space-01996ab0-0000-7000-8000-00000000e001");
-    /** Another space of the space's account, which the person can open too. */
+    /** Another space of the person's account. */
     static readonly #work = schema
         .identifier("space")
         .parse("space-01996ab0-0000-7000-8000-00000000e007");
-    /** The universe's origin, the platform's own. */
+    /** The universe's origin. */
     static readonly #universe = "https://destack.app";
     /** The image of the scenario page's build: the SHA-256 digest of no bytes. */
     static readonly #build = Digest.parse(
@@ -226,11 +237,19 @@ export class MemorySpace {
     static readonly user = schema
         .identifier("user")
         .parse("user-01996ab0-0000-7000-8000-00000000e004");
-    /** The space's account, the person's personal account. */
+    /** The person's personal account. */
     static readonly #account = Account.personal(MemorySpace.user);
-    /** The person's home, their personal account's. */
+    /** The person's home space. */
     static readonly #userHome = Account.home(MemorySpace.#account);
-    /** The person's handle, which their personal account takes. */
+    /** The plan of the scenario's accounts, without placements. */
+    static readonly #unentitled: Entitlement = {
+        decide: async () => ({
+            status: "false",
+            reason: "Unentitled",
+            message: "no plan of a scenario's account grants a placement",
+        }),
+    };
+    /** The person's handle. */
     static readonly #handle = "example";
     /** The region the person signs up in. */
     static readonly #region: RegionDefinition = {
@@ -350,10 +369,10 @@ export class MemorySpace {
         // close what the space opens once the signal aborts
         const lifetime = MemoryLifetime.on(signal);
 
-        // open within the lifetime, which closes only once the opening ends
+        // open within the lifetime
         return await lifetime.open(async () => {
-            // serve the settings, the claims and the people, then the view's other types in the universe
-            const always = [claim, user, account, region, grant];
+            // serve the settings, the account package and the view's universe types
+            const always = [...Object.values(accountPackage.objects), grant];
             const served = MemorySpace.#universal(objects).filter(
                 (object) =>
                     object.package.id !== settingPackage.id &&
@@ -376,7 +395,7 @@ export class MemorySpace {
                 environment,
             });
 
-            // create the person's scope as a person is born, opening it as a browser does on its device
+            // sign the person up and follow their scope
             const created = new MemorySpace(
                 person,
                 objects,
@@ -386,7 +405,7 @@ export class MemorySpace {
                 environment,
                 lifetime,
             );
-            await MemorySpace.#signUp(universe);
+            await MemorySpace.#signUp(universe, person);
             await created.#follow();
 
             return created;
@@ -401,7 +420,7 @@ export class MemorySpace {
         environment: BrowserEnvironment,
         signal: AbortSignal,
     ): Promise<MemorySpace> {
-        // open the person's scope, as a second page of the same device
+        // open the person's scope as a second page
         const lifetime = MemoryLifetime.on(signal);
 
         return await lifetime.open(async () => {
@@ -546,11 +565,11 @@ export class MemorySpace {
         readonly mount: ViewMount;
         readonly localization: Accessor<Localization>;
     }> {
-        // localize in the person's profile, as a page's host does, again on each change of it
+        // localize in the person's profile
         const own = present(this.clients.get(this.person.id), "the person's own scope");
         const id = schema.identifier("user").parse(this.person.id);
         const profile = present(
-            await own.$collection(user).findFirst({ scopes: "every", where: { id } }),
+            await own.$collection(user).findFirst({ scope: EVERY_SCOPE, where: { id } }),
             "the person's profile",
         );
         const [localization, setLocalization] = createSignal(properties.localize(profile));
@@ -924,9 +943,9 @@ export class MemorySpace {
             });
         }
 
-        // open within the lifetime, which closes only once the opening ends
+        // open within the lifetime
         return await lifetime.open(async () => {
-            // keep the replica's database in memory, closed once the replica closes
+            // store the replica's database in memory
             const environment = this.#environment;
             const named = ObjectType.keyed(objects);
             const replicated = await WasmClient.memory(environment);
@@ -986,7 +1005,7 @@ export class MemorySpace {
         }
     }
 
-    /** Open the home of a scope born owned by the person, following the universe's home. */
+    /** Open a scope's home below its parent. */
     async #home(
         universe: ObjectStore,
         scope: string,
@@ -994,17 +1013,16 @@ export class MemorySpace {
         objects: readonly ObjectType[],
         lifetime: MemoryLifetime,
     ): Promise<ObjectStore> {
-        // open within the lifetime, which closes only once the opening ends
+        // open within the lifetime
         return await lifetime.open(async () => {
-            // create the scope at the universe's home, owned by the person, unless their sign-up created it
+            // read the scope's parent and its reference below it
             const { environment } = universe;
-            const reference = lives.reference(Scope.universe.id, scope);
-            if (scope !== MemorySpace.#account) {
-                await MemorySpace.#create(universe, reference, { owner: this.person });
-            }
+            const parent = lives.same(space)
+                ? (await Space.read(universe.database.snapshot(), scope)).scope
+                : Scope.universe.id;
+            const reference = lives.reference(parent, scope);
 
-            // receive the scope with its settings at its home, through its chain from the universe's home,
-            //  serving no local objects, which live on devices alone
+            // serve the scope's shared types and its settings
             const served = objects.filter(
                 (object) => object.package.id !== settingPackage.id && object.storage !== "local",
             );
@@ -1015,11 +1033,12 @@ export class MemorySpace {
                 environment,
                 lifetime,
             );
-            const principalOf = Subject.parse(reference);
+            // act as the scope's subject, which lives at the universe
+            const principalOf = Subject.parse(lives.reference(Scope.universe.id, scope));
             const home = await ObjectStore.memory(reference, {
                 ...memory,
                 policies: [account, space],
-                chain: async () => ({ kind: "home", parent: Scope.universe.id }),
+                chain: async () => ({ kind: "home", parent }),
                 publisher: () => universe.source.publisher(principalOf),
                 directory: {
                     claim,
@@ -1032,7 +1051,7 @@ export class MemorySpace {
             const signal = lifetime.run((running) => home.run(running));
             this.machine.serve(home, [scope]);
 
-            // wait until the universe's rows arrive, the person's ownership among them
+            // wait for the universe's rows
             const head = await universe.database.log.position();
             await new ReplicaSet(home.database).wait(Scope.universe.id, head, signal);
 
@@ -1040,34 +1059,11 @@ export class MemorySpace {
         });
     }
 
-    /** Create a scope at the universe's home as the universe's principal, with its first access. */
-    static async #create(
-        universe: ObjectStore,
-        reference: ObjectReference,
-        creation: Creation,
-    ): Promise<void> {
-        // NOTE #Architecture: this seeds access rows as the universe directly, as no caller exists yet to call for them
-        await universe.database.commit(async (transaction) => {
-            const authorization = new Authorization(
-                universe.authorizer,
-                transaction,
-                () =>
-                    AccessContext.of(
-                        Caller.of(universe.principal),
-                        universe.environment.clock.now(),
-                    ),
-                universe.environment,
-                { within: async () => [] },
-            );
-            await authorization.create(reference, creation);
-        });
-    }
-
-    /** Sign the person up at the universe's home in its region, as a machine's sign-up does. */
-    static async #signUp(universe: ObjectStore): Promise<void> {
-        // open the region, then sign the person up with their personal account
+    /** Sign the person up with their account's spaces. */
+    static async #signUp(universe: ObjectStore, person: ViewContext["user"]): Promise<void> {
+        // sign the person up in the region
         await Region.apply(universe, [MemorySpace.#region]);
-        const person = {
+        const signed = {
             id: MemorySpace.user,
             name: MemorySpace.#name,
             email: MemorySpace.#email,
@@ -1078,11 +1074,34 @@ export class MemorySpace {
         const now = universe.environment.clock.now();
         await universe.database.commit(
             async (transaction) =>
-                await Account.signUp(universe, transaction, person, personal, now),
+                await Account.signUp(universe, transaction, signed, personal, now),
         );
+
+        // create the account's other spaces as the person
+        const caller = AccessContext.of(Caller.of(person), now);
+        await universe.mutate(caller, {
+            id: RequestId.create(universe.environment),
+            calls: [
+                space.call("create", {
+                    ...space.target({ scope: MemorySpace.#account, id: MemorySpace.space }),
+                    name: MemorySpace.#handle,
+                    title: MemorySpace.#name,
+                }),
+                space.call("create", {
+                    ...space.target({ scope: MemorySpace.#account, id: MemorySpace.#work }),
+                    name: "work",
+                    title: "Work",
+                }),
+            ],
+        });
     }
 
-    /** Pick the types the universe holds: its own, any-scope ones, and those published to it. */
+    /** Implement accounts and spaces as the platform does. */
+    static #accounts(): ObjectType[] {
+        return [implementAccount(), implementSpace([], () => MemorySpace.#unentitled)];
+    }
+
+    /** Pick the types the universe serves. */
     static #universal(objects: readonly ObjectType[]): ObjectType[] {
         return objects.filter(
             (object) =>
@@ -1092,29 +1111,7 @@ export class MemorySpace {
         );
     }
 
-    /** Implement the person's user, listing the space the view opens and another of its account. */
-    static #user(): ObjectType {
-        return user.implement({
-            methods: {
-                spaces: async () => ({
-                    items: [
-                        {
-                            address: SCENARIO_ADDRESS,
-                            account: account.identifier(MemorySpace.#account),
-                            id: space.identifier(MemorySpace.space),
-                        },
-                        {
-                            address: `${SCENARIO_ADDRESS}/work`,
-                            account: account.identifier(MemorySpace.#account),
-                            id: space.identifier(MemorySpace.#work),
-                        },
-                    ],
-                }),
-            },
-        });
-    }
-
-    /** Group object types into a handle per package declaring them, which a home serves. */
+    /** Group object types by their package. */
     static #packages(objects: readonly ObjectType[]): ObjectPackage[] {
         const byPackage = Map.groupBy(objects, (object) => object.package.id);
 
@@ -1136,14 +1133,15 @@ export class MemorySpace {
         readonly callKey: CallKey;
         readonly ephemeral?: EphemeralStorage;
     }> {
-        // serve each package's types build with the builds of the page's image
+        // serve each package with its build
         const servers = await Promise.all(
             packages.map(async (each): Promise<PackageServer> => ({
                 kind: "builtin",
-                implementation: implementPackage(
-                    each,
-                    each.id === user.package.id ? { objects: [MemorySpace.#user()] } : {},
-                ),
+                implementation: implementPackage(each, {
+                    objects: MemorySpace.#accounts().filter((implemented) =>
+                        Object.values(each.objects).some((type) => type.same(implemented)),
+                    ),
+                }),
                 build: await ObjectPackage.build(each, environment.crypto),
                 dependencies,
             })),
@@ -1158,7 +1156,7 @@ export class MemorySpace {
         await database.migrate(declared.tables, { scope });
         lifetime.resources.defer(async () => stored.close());
 
-        // log its calls and events in memory once per kind, sealing personal values under a new keyring
+        // log calls and events in memory
         const storage = new MemoryBlobStorage(environment.crypto);
         const blobs = new BlobStore({ storage, database, environment });
         const keyring = await LocalKeyring.read(LocalKeyring.generate(environment), environment);
