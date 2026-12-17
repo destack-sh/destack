@@ -301,7 +301,7 @@ export class BuildCache {
             "destack.machine.pull",
             { "destack.package.id": packageId },
             async () => {
-                // open the remote store lazily only if objects are missing
+                // open the remote store once, on its first use
                 let opened: Promise<RemoteBuildStore> | undefined;
                 const open = () => (opened ??= this.#remote(packageId, root));
                 const source = {
@@ -663,14 +663,41 @@ export class BuildCache {
         return declared.filter((type) => type.package.id === root);
     }
 
-    /** Read an image's bundle for a runtime, pulling missing dependency images. */
+    /** Read an image's bundle for a runtime, pulling the dependency bundles it lacks. */
     async bundle(image: Digest, runtime: BuildBundleRuntime): Promise<BuildBundle> {
+        // pull each lacking dependency's image, then its bundle's files
+        // NOTE #Incomplete: a dependency's own dependency bundles are not pulled, as apps link over the platform alone
         const bundle = await this.store.bundle(image, runtime);
         for (const missing of await bundle.missing(this.store)) {
-            await this.pull(missing.packageId, { kind: "image", digest: missing.image });
+            const root = { kind: "image", digest: missing.image } as const;
+            await this.pull(missing.packageId, root);
+            await this.#pullBundle(missing.packageId, root, missing.bundle);
         }
 
         return bundle;
+    }
+
+    /** Pull a dependency bundle's files from its package's forge once, joining a pull in flight. */
+    #pullBundle(
+        packageId: PackageId,
+        root: Pick<BuildObject, "kind" | "digest">,
+        bundle: BuildBundle,
+    ): Promise<void> {
+        // reuse an in-flight pull of the same bundle
+        const key = `bundle ${bundle.digest}`;
+        const active = this.#pulling.get(key);
+        if (active !== undefined) {
+            return active;
+        }
+
+        // pull once and forget when settled
+        const pulling = this.#remote(packageId, root).then((source) =>
+            bundle.pull(source, this.store),
+        );
+        this.#pulling.set(key, pulling);
+        void pulling.finally(() => this.#pulling.delete(key)).catch(() => undefined);
+
+        return pulling;
     }
 
     /** Resolve the release a source names: its registry row or the distribution's image. */
