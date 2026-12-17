@@ -259,12 +259,10 @@ export interface SpacePartitionStart {
     readonly controllers: readonly ((store: ObjectStore, binder: Binder) => Controller)[];
     /** The start's own cursors, such as a rated primary's readings. */
     readonly cursors: readonly ((store: ObjectStore) => Cursor)[];
-    /** The installations a primary serves at the start, from the machine's builds. */
-    readonly installed: readonly InstallationBuild[];
+    /** The installations a primary serves, from the machine's builds. */
+    installed: readonly InstallationBuild[];
     /** The builds of the distribution's releases of the bootstrap packages, by package. */
     readonly bootstrap: ReadonlyMap<PackageId, BuildReader>;
-    /** The mounts the served installations declare. */
-    mounts: readonly Mount[];
     /** The space's store, once it serves. */
     readonly store: PromiseWithResolvers<ObjectStore>;
     /** The gateway routing the installations' calls, once the store serves. */
@@ -510,7 +508,6 @@ export class SpacePartition {
                         : [],
                     installed,
                     bootstrap: await SpacePartition.#bootstrap(machine),
-                    mounts: SpacePartition.#mounts(installed),
                     store: Promise.withResolvers(),
                     gateway: Promise.withResolvers(),
                     connections,
@@ -1815,8 +1812,8 @@ export class SpacePartition {
             }
         }
 
-        // read the mounts the set declares
-        start.mounts = SpacePartition.#mounts(installed);
+        // record the set the start serves
+        start.installed = installed;
 
         return recorded;
     }
@@ -2721,7 +2718,7 @@ export class SpacePartition {
 
                     // stop the store's controllers, then the instances they ran, telemetry receivers last
                     const { scope } = this.machine;
-                    const receivers = (this.#start?.mounts ?? []).filter(
+                    const receivers = SpacePartition.#mounts(this.#start?.installed ?? []).filter(
                         (each) => each.name === OTLP_MOUNT,
                     );
                     await scope.span("destack.space.close.controllers", {}, async () =>
@@ -3104,7 +3101,9 @@ export class SpacePartition {
 
     /** List the mounts an installation the space serves declares. */
     mounts(installationId: Identifier<"installation">): readonly Mount[] {
-        return this.#current().mounts.filter((each) => each.installationId === installationId);
+        return SpacePartition.#mounts(this.#current().installed).filter(
+            (each) => each.installationId === installationId,
+        );
     }
 
     /** Publish each of an account's packages in a stored image for a caller, moving a channel. */
@@ -3229,7 +3228,9 @@ export class SpacePartition {
     async observe(signal: OtlpSignal, body: unknown): Promise<void> {
         // read the installations taking exports
         const self = principal.space.reference(Scope.universe.id, this.id);
-        const receivers = this.#current().mounts.filter((each) => each.name === OTLP_MOUNT);
+        const receivers = SpacePartition.#mounts(this.#current().installed).filter(
+            (each) => each.name === OTLP_MOUNT,
+        );
         for (const receiver of receivers) {
             // post the export below the receiver's mount, refusing a failed answer
             const url = new URL(`${receiver.path}/${signal}`, this.machine.origin);
