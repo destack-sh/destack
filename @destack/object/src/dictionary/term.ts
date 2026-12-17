@@ -96,7 +96,7 @@ export const term = defineObject(
     (method) => ({
         define: method.create({ title: t.context("action")`Make a term` }),
         update: method.update(),
-        remove: method.delete({ title: t.context("action")`Remove term` }),
+        remove: method.delete({ title: t.context("action")`Delete term` }),
     }),
 );
 
