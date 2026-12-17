@@ -10,7 +10,11 @@ import {
     type SQLWrapper,
 } from "../sql/index.ts";
 import type { Clock, Environment } from "@destack/environment";
-import { STATEMENT_EXECUTION_METRIC, STATEMENT_PREPARE_METRIC } from "@destack/environment";
+import {
+    DURATION_BUCKETS,
+    STATEMENT_EXECUTION_METRIC,
+    STATEMENT_PREPARE_METRIC,
+} from "@destack/environment";
 import { PreparedQueryCache } from "../query/prepared.ts";
 import { Digest, schema, Version } from "@destack/schema";
 import { type Attributes, TelemetryScope } from "@destack/telemetry";
@@ -1044,6 +1048,8 @@ export class DatabaseConnectionState {
     readonly retries: ReturnType<TelemetryScope["meter"]["createCounter"]>;
     /** The rows statements returned or changed, counted by operation and table. */
     readonly rows: ReturnType<TelemetryScope["meter"]["createCounter"]>;
+    /** The host seconds statements and transactions ran, by operation and table. */
+    readonly durations: ReturnType<TelemetryScope["meter"]["createHistogram"]>;
     /** The host seconds statements executed in the engine, by operation and table. */
     readonly executions: ReturnType<TelemetryScope["meter"]["createHistogram"]>;
     /** The host seconds of each statement prepare, by operation and table. */
@@ -1128,6 +1134,10 @@ export class DatabaseConnectionState {
         this.scope = TelemetryScope.of(import.meta.destack.package, options.environment.telemetry);
         this.transactionSpans = new TransactionSpans(this.scope);
         this.rows = this.scope.meter.createCounter("destack.db.rows", { unit: "{row}" });
+        this.durations = this.scope.meter.createHistogram("db.client.operation.duration", {
+            unit: "s",
+            advice: { explicitBucketBoundaries: DURATION_BUCKETS },
+        });
         this.executions = this.scope.meter.createHistogram(STATEMENT_EXECUTION_METRIC, {
             unit: "s",
         });
