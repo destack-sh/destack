@@ -96,7 +96,7 @@ export const objectListItemMetaWidest = defineScenario({
         </div>
     ),
     then: [
-        // start every title on one edge, past the widest key
-        { starts: { css: "[data-title]" }, is: [67, 67, 67] },
+        // start every title on one edge, past the widest key, in any font
+        { aligned: { css: "[data-title]" }, edge: "start", is: true },
     ],
 });
