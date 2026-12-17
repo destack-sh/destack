@@ -538,11 +538,8 @@ export class TestDistribution implements ReleaseRegistry, AsyncDisposable {
         );
         const released = await TestDistribution.#putIndexed(store, reader);
 
-        // make an image of it in the root's place with the root's links
-        const { [previous.root]: links, ...builds } = previous.builds;
-        const linked = present(links, `the links of build ${previous.root}`);
-
-        return await store.putImage(BuildImage.of(released, { ...builds, [released]: linked }));
+        // make an image of it in the root's place
+        return await store.putImage(BuildImage.reroot(previous, released));
     }
 
     /** Open a fixture package's build in the run's store for a lifetime, the test's by default. */
