@@ -20,9 +20,12 @@ export const review = defineObject(
             /** The object reviewed, of any type and in any space. */
             object: field.reference().inverse("reviews"),
             /** The rating, from one to five stars. */
-            rating: field.integer(schema.int().min(1).max(5)),
+            rating: field.integer(schema.int().min(1).max(5)).labeled(t.context("label")`rating`),
             /** What the reviewer writes. */
-            text: field.string(schema.string().max(TEXT_LENGTH)).default(""),
+            text: field
+                .string(schema.string().max(TEXT_LENGTH))
+                .default("")
+                .labeled(t.context("label")`text`),
         },
         constraints: {
             owner: { kind: "unique", on: ["owner", "object"] },
