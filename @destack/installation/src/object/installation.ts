@@ -57,6 +57,7 @@ import {
     Sandbox,
 } from "@destack/package";
 import { type BuildReader, ViewDescription, ViewPanel, ViewPath } from "@destack/package/manifest";
+import { DeclarationReference } from "@destack/package/declare";
 import { Plan } from "@destack/resource";
 import { Failure, type FamilyError } from "@destack/error";
 import { canonicalize, Digest, type Identifier, present, schema } from "@destack/schema";
@@ -335,6 +336,8 @@ export const installation = defineObject(
             view: field.string(DeclarationName).optional(),
             /** The panels of the main view, drawn by a shell beside the package's tabs. */
             panels: field.json(schema.array(ViewPanel)).default([]),
+            /** The main view's actions that run without a selection, offered in its app's menu. */
+            actions: field.json(schema.array(DeclarationReference)).default([]),
         },
         attachments: [grantRequest.attach({ by: "control" })],
         constraints: {
@@ -550,6 +553,8 @@ export interface InstallationPresentation {
     readonly view: string | null;
     /** The panels of the main view, drawn by a shell beside its tabs. */
     readonly panels: readonly ViewPanel[];
+    /** The actions of the main view that run without a selection. */
+    readonly actions: readonly DeclarationReference[];
 }
 
 /** How an installation's package presents itself. */
@@ -557,14 +562,20 @@ export const InstallationPresentation = {
     /** Present a package by its description and its views, by name. */
     from(
         description: Pick<PackageDescription, "title" | "icon">,
-        views: Readonly<Record<string, Pick<ViewDescription, "categories" | "panels">>>,
+        views: Readonly<Record<string, Pick<ViewDescription, "categories" | "panels" | "actions">>>,
     ): InstallationPresentation {
-        // take its main view and that view's panels, none for a service
+        // take its main view, and that view's panels and actions, none for a service
         const { title, icon } = description;
         const view = ViewDescription.main(views) ?? null;
-        const panels = view === null ? [] : present(views[view], `the view '${view}'`).panels;
+        const main = view === null ? undefined : present(views[view], `the view '${view}'`);
 
-        return { title, icon: { icon }, view, panels };
+        return {
+            title,
+            icon: { icon },
+            view,
+            panels: main?.panels ?? [],
+            actions: main?.actions ?? [],
+        };
     },
 
     /** Read how a build's package presents itself, none for a build declaring no package. */
