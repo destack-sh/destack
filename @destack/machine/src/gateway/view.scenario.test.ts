@@ -293,7 +293,7 @@ test("open a view of Home's space in a frame for its person", async () => {
     const login = await computer.device.session(opened.login);
     const home = await TestHome.signIn(opened, await computer.world.universe.signIn(OWNER_EMAIL));
 
-    // refuse the board's frame before consent
+    // sign the board's frame in silently at Home, as its own types need no consent
     const tasksOrigin = await originOf(opened, "tasks");
     const framing = `${tasksOrigin}/board?host=${encodeURIComponent(home.origin)}`;
     const asked = await listener.fetch(new Request(framing, { headers: FRAME }));
@@ -302,11 +302,11 @@ test("open a view of Home's space in a frame for its person", async () => {
         new Request(authorizing.href, { headers: { cookie: home.cookie, ...FRAME } }),
     );
     const callback = new URL(header(silent, "location"));
-    const refused = await listener.fetch(
+    const signed = await listener.fetch(
         new Request(callback.href, { headers: { cookie: firstCookie(asked), ...FRAME } }),
     );
 
-    // consent, then frame the board again
+    // launch the board, then frame it again
     const address = ViewAddress.of({
         space: opened.address,
         installation: "tasks",
@@ -338,7 +338,7 @@ test("open a view of Home's space in a frame for its person", async () => {
         asked: [asked.status, authorizing.origin, authorizing.pathname],
         authorizing: [...authorizing.searchParams.keys()].toSorted(),
         silent: [silent.status, callback.pathname, callback.searchParams.get("error")],
-        refused: [refused.status, refused.headers.get("content-security-policy")],
+        signed: [signed.status, signed.headers.get("content-security-policy")],
         document: [frame.document.status, frame.document.headers.get("content-security-policy")],
         granted: granted?.permissions,
         same,
@@ -356,9 +356,9 @@ test("open a view of Home's space in a frame for its person", async () => {
             "response_type",
             "state",
         ],
-        // refuse the board before its person consents, posting the failure to Home
-        silent: [303, OriginPath.callback, "consent_required"],
-        refused: [403, `frame-ancestors 'self' ${home.origin}`],
+        // return a code to the board at once, and sign its frame in
+        silent: [303, OriginPath.callback, null],
+        signed: [303, null],
         // framed by Home as host
         document: [200, `frame-ancestors 'self' ${home.origin}`],
         // grant the board's space reach
