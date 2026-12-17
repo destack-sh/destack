@@ -54,7 +54,7 @@ async function send(world: ReturnType<typeof simulate>, port: number, mail: Mail
     void settled.finally(() => {
         isSettled = true;
     });
-    await world.simulation.waitUntil(() => isSettled);
+    await world.simulation.until(() => isSettled);
 
     // read a mail failure by its reason, data and message
     const error = await settled;

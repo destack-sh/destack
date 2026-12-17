@@ -849,7 +849,7 @@ function createClient(
                     isSettled = true;
                 },
             );
-            await world.simulation.waitUntil(() => isSettled);
+            await world.simulation.until(() => isSettled);
 
             return submitting;
         },
