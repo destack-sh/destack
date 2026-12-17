@@ -1,5 +1,6 @@
 import type { FrameQuestion } from "../frame/method.ts";
-import { principal } from "@destack/access";
+import { AccessError, principal } from "@destack/access";
+import { OAuthError } from "@destack/account/authentication";
 import { TaskGroup } from "@destack/environment";
 import type { BrowserEnvironment } from "@destack/environment/browser";
 import { TelemetryScope } from "@destack/telemetry";
@@ -17,7 +18,7 @@ import {
     type Signal,
     useContext,
 } from "solid-js";
-import { ObjectReference, ObjectTypeReference } from "@destack/sync";
+import { ObjectReference, ObjectTypeReference, SyncError } from "@destack/sync";
 import { Keyboard, KeyPress, type Localization, Message, type Shortcut, t } from "@destack/locale";
 import {
     type Action,
@@ -34,7 +35,9 @@ import {
     defineAction,
     type MethodMessage,
     ObjectConnectionState,
+    ObjectError,
     type ObjectType,
+    type PackageErrors,
     Place,
     relationship,
     selected,
@@ -66,6 +69,9 @@ const CHOICES = 200;
 
 /** The elements that run actions where the person was before they reached them. */
 const RUNNERS = "[data-action], [role=menu], [role=dialog]";
+
+/** The error families of the layers every page calls: objects, access, sync and OAuth. */
+const BUILTIN_ERRORS: readonly PackageErrors[] = [ObjectError, AccessError, SyncError, OAuthError];
 
 /** Undo the person's newest change across the page's scopes. */
 export const undo = defineAction({
@@ -236,7 +242,13 @@ export interface ActionChange {
 /** How a change a person made ended: failed for a declared reason, or succeeded. */
 export type ActionResult = ActionChange &
     (
-        | { readonly kind: "failed"; readonly reason: string | undefined }
+        | {
+              readonly kind: "failed";
+              /** The text people read for the failure's reason, null when it declares none. */
+              readonly description: Message | null;
+              /** The failure's data, which the description renders with. */
+              readonly arguments: Readonly<Record<string, JsonValue>>;
+          }
         | {
               readonly kind: "succeeded";
               /** The run that made it, which undo takes back while it is the newest. */
@@ -259,6 +271,8 @@ export interface ActionRegistryOptions {
     readonly environment?: BrowserEnvironment;
     /** Ask the page's person to lift a refusal, answering whether the page left for it. */
     readonly consent?: (refusal: Failure) => boolean;
+    /** The error families of the packages the view calls, beside the builtin ones. */
+    readonly errors?: readonly PackageErrors[];
 }
 
 /** When a run asks the person for inputs: for missing ones, again after an answer, or never. */
@@ -331,6 +345,8 @@ export class ActionRegistry {
     readonly #revision: Accessor<number>;
     /** Replace the count of changes. */
     readonly #setRevision: Setter<number>;
+    /** The error families whose descriptions the person reads. */
+    readonly #errors: readonly PackageErrors[];
 
     /** Create a page's registry without handlers, the person's keys over the view's. */
     constructor(options: ActionRegistryOptions = {}) {
@@ -339,6 +355,7 @@ export class ActionRegistry {
         this.#keys = options.keys ?? {};
         this.#environment = options.environment;
         this.#consent = options.consent;
+        this.#errors = [...BUILTIN_ERRORS, ...(options.errors ?? [])];
         this.#attachment = new AbortController();
         const [revision, setRevision] = createSignal(0, { ownedWrite: true });
         this.#revision = revision;
@@ -1613,7 +1630,7 @@ export class ActionRegistry {
     /** Create the registry of a view mounted in an element until aborted. */
     adopt(
         element: HTMLElement,
-        options: Pick<ActionRegistryOptions, "keys" | "environment" | "consent">,
+        options: Pick<ActionRegistryOptions, "keys" | "environment" | "consent" | "errors">,
         signal: AbortSignal,
     ): ActionRegistry {
         // give the view's registry the person's keys
@@ -2070,7 +2087,8 @@ export class ActionRegistry {
 
         // report it through the latest part
         const report = this.#reports.at(-1);
-        report?.({ ...change, kind: "failed", reason });
+        const described = this.describe(Failure.of(error), []);
+        report?.({ ...change, kind: "failed", ...described });
 
         // report what no declared error explains, or nobody was told
         if (report === undefined || reason === undefined) {
@@ -2086,13 +2104,38 @@ export class ActionRegistry {
         }
         // tell any other refusal through the latest part
         else if (Failure.isRefusal(error)) {
-            const reason = error instanceof FamilyError ? error.message : undefined;
-            this.#reports.at(-1)?.({ ...change, kind: "failed", reason });
+            const described = this.describe(Failure.of(error), []);
+            this.#reports.at(-1)?.({ ...change, kind: "failed", ...described });
         }
         // fail anything else
         else {
             this.fail(change, error);
         }
+    }
+
+    /** Read a failure's description and the arguments it renders with. */
+    describe(
+        failure: Failure,
+        families: readonly PackageErrors[],
+    ): {
+        readonly description: Message | null;
+        readonly arguments: Readonly<Record<string, JsonValue>>;
+    } {
+        // read the description its family declares
+        const declared = [...this.#errors, ...families]
+            .map((family) => family.description(failure))
+            .find((description) => description !== undefined);
+
+        // render it with the failure's data
+        const { data } = failure;
+
+        return {
+            description: declared === undefined ? null : Message.parse(declared),
+            arguments:
+                data !== undefined && JsonValue.isObject(data)
+                    ? Object.fromEntries(JsonValue.entries(data))
+                    : {},
+        };
     }
 
     /** Request what lifts a refusal, answering whether the page left for it. */

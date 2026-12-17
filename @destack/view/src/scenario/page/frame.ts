@@ -242,8 +242,10 @@ export function renderScenario<Of, Step, Observation, Scope, Instance>(
 
     // run the keys of the actions the declaration handles until it unmounts, binding a view's own keys
     const closing = new AbortController();
-    const keys = frame.scenario.of instanceof View ? { keys: frame.scenario.of.keys } : {};
-    const actions = new ActionRegistry(keys);
+    const { of } = frame.scenario;
+    const actions = new ActionRegistry(
+        of instanceof View ? { keys: of.keys, errors: of.errors } : {},
+    );
     actions.listen(closing.signal);
 
     // run a part's actions for the memory space's person in it, as a memory view does

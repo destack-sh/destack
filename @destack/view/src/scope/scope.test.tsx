@@ -331,7 +331,14 @@ test("tell of a refused change", async () => {
 
     // tell of the update by its method, leaving the refusal to its replica's list
     expect([told, reported.map(failureMessage)]).toEqual([
-        [{ kind: "failed", key: `call-${card.package.id}/card.update`, reason: undefined }],
+        [
+            {
+                kind: "failed",
+                key: `call-${card.package.id}/card.update`,
+                description: ObjectError.reasons.OBJECT_NOT_FOUND.description,
+                arguments: {},
+            },
+        ],
         [],
     ]);
 });

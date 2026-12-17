@@ -119,7 +119,10 @@ export class ViewPage {
         localization: Localization,
     ): ViewPageRoot {
         return {
-            actions: new ActionRegistry({ keys: this.view.keys }),
+            actions: new ActionRegistry({
+                keys: this.view.keys,
+                errors: this.view.errors,
+            }),
             localization: () => localization,
             environment,
             theme: this.theme,
