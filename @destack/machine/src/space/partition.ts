@@ -1692,9 +1692,12 @@ export class SpacePartition {
             if (!isServedMoved) {
                 break;
             }
+            // serve it again on the next pass while an installation failed to start
             const own = this.#own;
-            await this.#applyServed(reconciliation.signal);
-            this.#servedState = { start, key: await this.#serveStateKey() };
+            const failedStart = await this.#applyServed(reconciliation.signal);
+            transientError ??= failedStart;
+            this.#servedState =
+                failedStart === undefined ? { start, key: await this.#serveStateKey() } : undefined;
 
             // provision any resources declared during deploy, then continue only if the binder stayed
             await store.provision(this.id, reconciliation);
@@ -2768,11 +2771,12 @@ export class SpacePartition {
         await this.machine.cache.retain(this.id, [...images, ...unavailable]);
     }
 
-    /** Apply a primary's installed set, report the space up, and report serving once none waits. */
-    async #applyServed(signal: AbortSignal): Promise<void> {
+    /** Apply a primary's installed set and report it, answering the failure of any start. */
+    async #applyServed(signal: AbortSignal): Promise<Error | undefined> {
         // read the start's role
         const serving = present(this.#start, `the serving of ${this.id}`);
         let unavailable: readonly Digest[] = [];
+        let failed: readonly string[] = [];
         let isServing = false;
 
         // report a leaving space up
@@ -2794,7 +2798,7 @@ export class SpacePartition {
                 this.#root(installed.installed, installed.unavailable),
             );
             const rows = await this.#serveInstalled(installed, signal);
-            const failed = rows.filter((row) => this.#failed.has(row.id)).map((row) => row.name);
+            failed = rows.filter((row) => this.#failed.has(row.id)).map((row) => row.name);
             this.health.set(
                 "up",
                 failed.length === 0
@@ -2819,6 +2823,17 @@ export class SpacePartition {
                 `space '${this.id}' is unavailable: waits for builds '${unavailable.join(", ")}'`,
             );
         }
+        // start a failed installation again after the loop's backoff, as a failed instance restarts
+        if (failed.length > 0) {
+            const names = failed.join(", ");
+
+            return InstallationError.of(
+                "SERVING_UNAVAILABLE",
+                `space '${this.id}' is unavailable: installations '${names}' did not start`,
+            );
+        }
+
+        return undefined;
     }
 
     /** Read a primary's installed set from the machine's builds or forges, without absent ones. */

@@ -4,6 +4,7 @@ import {
     installationRevision,
     SERVE_CONDITION,
 } from "@destack/installation/object";
+import { LASTING_FAILURE_ATTEMPTS, LASTING_FAILURE_MILLISECONDS } from "@destack/environment";
 import { Plan } from "@destack/resource";
 import { RequestId, Scope, Subject } from "@destack/sync";
 import { testBuild, testIdentity } from "@destack/object/test";
@@ -996,6 +997,38 @@ test("serve around failing installations", async () => {
         waited: 0,
         // capture the failed start at the machine, the removed setting refused once before the restart
         captured: ["installation 'regional' serves nothing: its server did not start"],
+    });
+
+    // count the starts of the failed installation and of the space's others
+    const starts = (isFailed: boolean) =>
+        world.simulation.telemetry.spans.filter(
+            (span) =>
+                span.name === "destack.space.serve.start" &&
+                span.attributes["destack.space.id"] === regionalSpace &&
+                (span.attributes["destack.id"] === installed.id) === isFailed,
+        ).length;
+    const [failedBefore, healthyBefore] = [starts(true), starts(false)];
+
+    // start it again inside the lasting window, with nothing changed
+    await world.simulation.jump(world.simulation.clock.now() + LASTING_FAILURE_MILLISECONDS / 2);
+    await world.simulation.idle();
+    const inside = { restarted: starts(true) - failedBefore, captured: world.telemetry.take() };
+
+    // report it once past the lasting minute and attempts, restarting nothing that serves
+    await world.simulation.jump(world.simulation.clock.now() + LASTING_FAILURE_MILLISECONDS);
+    await world.simulation.idle();
+    expect({
+        inside: { restarted: inside.restarted, captured: inside.captured.length },
+        lasting: world.telemetry.take().map((captured) => captured.message),
+        isPastAttempts: starts(true) - failedBefore > LASTING_FAILURE_ATTEMPTS,
+        healthy: starts(false) - healthyBefore,
+    }).toEqual({
+        inside: { restarted: 4, captured: 0 },
+        lasting: [
+            `space '${regionalSpace}' is unavailable: installations 'regional' did not start`,
+        ],
+        isPastAttempts: true,
+        healthy: 0,
     });
 });
 
