@@ -334,8 +334,8 @@ When another commit changed a row the attempt read, `commit` runs the attempt ag
 
 ```ts excerpt src/log/commit.ts
 export class Transaction {
-    /** Start a transaction that only reads, such as a query's, which never commits. */
-    static reading(database: DatabaseConnection): Transaction;
+    /** Start a read-only transaction that derives identifiers from a position. */
+    static reading(database: DatabaseConnection, position = 0): Transaction;
     /** Read a table's whole rows with the transaction's writes, recording each read. */
     read<Definition extends Table>(
         table: Definition,
