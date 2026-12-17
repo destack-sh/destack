@@ -94,9 +94,10 @@ export interface PresentableOptions {
     readonly subtitle?: string;
     /** Each object's icon: chosen, with images within limits, a set's icon, or a choice's. */
     readonly icon?: true | string | ObjectFileLimits | PresentableChoice;
-    /** Each object's color: stored, by conditions, the first met winning, or a choice's. */
+    /** Each object's color: stored, else by its id or none, by conditions, or a choice's. */
     readonly color?:
         | true
+        | PresentableColor
         | readonly { readonly where: OpenCondition; readonly swatch: Hue }[]
         | PresentableChoice;
     /** The limits of each object's cover image, none when absent. */
@@ -108,6 +109,15 @@ export interface PresentableOptions {
     /** The views lists show the objects in, the first one by default. */
     readonly views?: readonly ObjectView[];
 }
+
+/** A stored color, and the color of an object that stores none, which `true` declares as none. */
+export interface PresentableColor {
+    /** The color while none is stored: none, or the hue its id picks. */
+    readonly unset: ColorUnset;
+}
+
+/** The color of an object that stores none: none, or the hue its id picks. */
+export type ColorUnset = "none" | "id";
 
 /** The enum or state field whose current choice gives each object its icon or color. */
 export interface PresentableChoice {
@@ -128,7 +138,7 @@ export type PresentationFieldsOf<Presenting> = Presenting extends PresentableDef
                   readonly icon: ReturnType<typeof Presentable.iconField>;
               }
             : {}) &
-          (Presenting extends true | { readonly color: true }
+          (Presenting extends true | { readonly color: true | PresentableColor }
               ? {
                     /** The object's color. */
                     readonly color: ReturnType<typeof Presentable.colorField>;
@@ -162,7 +172,7 @@ const PresentationSchema = schema.object({
     /** Each object's color: its field, or conditions, the first met winning. */
     color: schema
         .union([
-            schema.object({ field: schema.string().min(1) }),
+            schema.object({ field: schema.string().min(1), unset: schema.enum(["none", "id"]) }),
             schema.object({ choice: schema.string().min(1) }),
             schema.object({
                 conditions: schema.array(schema.object({ where: Condition.schema, swatch: Hue })),
@@ -271,7 +281,9 @@ export const Presentable = {
                   : undefined;
         const added: Record<string, Field> = {
             ...(stored === undefined ? {} : { icon: stored }),
-            ...(options.color === true ? { color: Presentable.colorField() } : {}),
+            ...(Presentable.isStoredColor(options.color)
+                ? { color: Presentable.colorField() }
+                : {}),
             ...(options.cover === undefined
                 ? {}
                 : { cover: Presentable.coverField(options.cover) }),
@@ -376,11 +388,20 @@ export const Presentable = {
         }
     },
 
+    /** Tell whether a declared color is stored per object. */
+    isStoredColor(color: PresentableOptions["color"]): boolean {
+        return color === true || (color !== undefined && "unset" in color);
+    },
+
     /** Resolve a declared color to the field it is read from, or to its conditions. */
     color(color: NonNullable<PresentableOptions["color"]>): Presentation["color"] {
-        // store a color chosen per object
+        // store a color chosen per object, none while unset
         if (color === true) {
-            return { field: PresentableField.color };
+            return { field: PresentableField.color, unset: "none" };
+        }
+        // store a color chosen per object, else the hue its id picks
+        else if ("unset" in color) {
+            return { field: PresentableField.color, unset: color.unset };
         }
         // show the color of a field's choice
         else if ("choice" in color) {

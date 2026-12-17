@@ -148,17 +148,32 @@ test("read appearance and card", () => {
     });
 });
 
-test("color an object without a stored color by its id", () => {
-    // read the hue of tasks without a color, the same task twice as a client and a server read it
-    const colors = ["task-1", "task-2", "task-1"].map(
-        (id) => ObjectAppearance.of(task, { ...TASK, id, color: null }, CONTEXT, SOURCE).color,
-    );
-
-    // expect one hue per id, every time, and a stored color over it
-    expect({ colors, stored: ObjectAppearance.of(task, TASK, CONTEXT, SOURCE).color }).toEqual({
-        colors: ["blue", "purple", "blue"],
-        stored: "cyan",
+test("color an object without a stored color by its id when its type asks", () => {
+    // define labels colored by their id while they store no color
+    const label = defineObject({
+        name: "label",
+        plural: "labels",
+        title: t`${plural(argument("count"), { one: "label", other: "labels" })}`,
+        scope: space,
+        fields: { name: field.string() },
+        access: {
+            permissions: { read: through("scope", "read"), write: through("scope", "read") },
+        },
+        presentable: { color: { unset: "id" } },
     });
+    const of = (type: typeof task | typeof label, id: string, color: string | null) =>
+        ObjectAppearance.of(type, { ...TASK, name: "Bug", id, color }, CONTEXT, SOURCE).color;
+
+    // expect one hue per label id every time, a stored color over it, and none for a task
+    expect({
+        labels: [
+            of(label, "label-1", null),
+            of(label, "label-2", null),
+            of(label, "label-1", null),
+        ],
+        stored: of(label, "label-1", "red"),
+        task: of(task, "task-1", null),
+    }).toEqual({ labels: ["blue", "cyan", "blue"], stored: "red", task: undefined });
 });
 
 test("color by first condition", () => {

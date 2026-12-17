@@ -135,7 +135,7 @@ test("present an object", async () => {
             title: "name",
             subtitle: "excerpt",
             icon: { field: "icon" },
-            color: { field: "color" },
+            color: { field: "color", unset: "none" },
             cover: { field: "cover", limits: { accept: ["image/*"] } },
         },
         search: { text: ["name", "excerpt"], filter: ["ownerId"], sort: ["rank"] },

@@ -29,7 +29,7 @@ export const tag = defineObject(
         },
         traits: [
             authored({ by: "write" }),
-            presentable({ icon: true, color: true }),
+            presentable({ icon: true, color: { unset: "id" } }),
             nested({ in: "self", optional: true, add: "write" }),
             searchable({ text: ["name"], sort: ["name"] }),
             archivable({ by: "write" }),

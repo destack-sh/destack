@@ -131,12 +131,17 @@ export const ObjectAppearance = {
         else if ("choice" in color) {
             return ObjectAppearance.chosen(type, color.choice, row, localization)?.color;
         }
-        // show the color stored, else the hue its id picks
+        // show the color stored
+        else if (row[color.field] !== null && row[color.field] !== undefined) {
+            return Hue.parse(row[color.field]);
+        }
+        // else the hue its id picks, when the type asks for it
+        else if (color.unset === "id") {
+            return Hue.of(schema.string().parse(row["id"]));
+        }
+        // else none
         else {
-            const value = row[color.field];
-            const id = schema.string().parse(row["id"]);
-
-            return value === null || value === undefined ? Hue.of(id) : Hue.parse(value);
+            return undefined;
         }
     },
 
