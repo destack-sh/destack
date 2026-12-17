@@ -3,5 +3,5 @@ export * from "./display.ts";
 export * from "./layout.ts";
 export * from "./window.ts";
 export { PaletteUse, recents, shortcut } from "../palette/setting.ts";
-export * from "./view.ts";
+export * from "./arrangement.ts";
 export * from "./preview.ts";

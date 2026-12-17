@@ -13,8 +13,8 @@ import {
     defineObject,
     type Field,
     field,
-    objectView,
-    ObjectView,
+    layout,
+    Layout,
     property,
 } from "@destack/object";
 import { ObjectRemote } from "@destack/object/client";
@@ -23,19 +23,19 @@ import type { ObjectReplica } from "@destack/object/client";
 import { Digest, schema } from "@destack/schema";
 import { deviceSetting, setting } from "@destack/setting/object";
 import { openSettingStore } from "@destack/setting/test";
-import { objectViews } from "../setting/view.ts";
+import { arrangements } from "../setting/arrangement.ts";
 import { Scope } from "@destack/sync";
 import { expect, onTestFinished, test } from "@destack/test";
 import { ActionRegistry } from "../page/action.ts";
 import { renderView } from "../page/mount.ts";
 import { changed } from "../test/dom.ts";
-import { ObjectViewCatalog, useClient, useQuery } from "./index.ts";
+import { LayoutCatalog, useClient, useQuery } from "./index.ts";
 import { IconSpriteDocument } from "../page/sprite.ts";
 
 /** The longest a test waits for a render, far above the few microtasks a local resource takes. */
 const RENDER_MILLISECONDS = 2000;
 
-/** The space the cards and their saved views live in. */
+/** The space the cards and their saved layouts live in. */
 const SPACE_ID = schema.identifier("space").parse("space-01996ab0-0000-7000-8000-000000000011");
 
 /** The person the page is for. */
@@ -45,11 +45,11 @@ const USER = principal.user.reference(
 );
 
 /** The open cards, as their type declares them. */
-const OPEN = ObjectView.of({
+const OPEN = Layout.of({
     name: "open",
     title: t`Open`,
     where: { state: "open" },
-    layout: { kind: "list" },
+    display: { kind: "list" },
 });
 
 /** Cards of a space by state, taking the space's properties. */
@@ -60,7 +60,7 @@ const card = defineObject({
     scope: [principal.space],
     fields: { title: field.string(), state: field.enum(["open", "done"]).default("open") },
     access: { permissions: { read: through("scope", "read") } },
-    traits: [customizable(), presentable({ views: [OPEN] })],
+    traits: [customizable(), presentable({ layouts: [OPEN] })],
 });
 
 /** List fields as name and type. */
@@ -70,26 +70,26 @@ function described(fields: Readonly<Record<string, Field>>): string {
         .join(" ");
 }
 
-/** List a catalog's views, starred where the person arranged them, and its properties. */
-function Views() {
-    const catalog = new ObjectViewCatalog(card);
+/** List a catalog's layouts, starred where the person arranged them, and its properties. */
+function Layouts() {
+    const catalog = new LayoutCatalog(card);
     const describe = () =>
         catalog
-            .views()
-            .map((view) => {
-                const star = catalog.isArranged(view.name) ? "*" : "";
+            .layouts()
+            .map((each) => {
+                const star = catalog.isArranged(each.name) ? "*" : "";
 
-                return `${star}${view.name}:${view.layout.kind}:${view.groupBy?.join(",") ?? ""}`;
+                return `${star}${each.name}:${each.display.kind}:${each.groupBy?.join(",") ?? ""}`;
             })
             .join(" ");
-    const client = useClient({ objectView });
-    const rows = useQuery(() => client.objectView.findMany({ where: { name: "open" } }));
+    const client = useClient({ layout });
+    const rows = useQuery(() => client.layout.findMany({ where: { name: "open" } }));
     const stored = () =>
         rows()
-            .map((row) => `${row.view.layout.kind}:${row.view.groupBy?.join(",") ?? ""}`)
+            .map((row) => `${row.layout.display.kind}:${row.layout.groupBy?.join(",") ?? ""}`)
             .join(" ");
     const arrange = (kind: "list" | "board") =>
-        void catalog.arrange({ ...catalog.view("open"), layout: { kind } });
+        void catalog.arrange({ ...catalog.layout("open"), display: { kind } });
     const properties = () => `${described(catalog.properties())} | ${described(catalog.active())}`;
 
     return (
@@ -113,13 +113,13 @@ function Views() {
     );
 }
 
-test("list declared, saved and arranged views, sharing and resetting them", async () => {
-    // open the space's cards and views offline, and follow the person's settings from their home
+test("list declared, saved and arranged layouts, sharing and resetting them", async () => {
+    // open the space's cards and layouts offline, and follow the person's settings from their home
     const { simulation, tab } = testWorld();
     const environment = simulation.environment("view");
-    const space = await openClient(environment, { card, objectView, property }, SPACE_ID);
+    const space = await openClient(environment, { card, layout, property }, SPACE_ID);
     await using served = await openSettingStore({
-        settings: [objectViews],
+        settings: [arrangements],
         scope: USER,
         simulation,
     });
@@ -128,10 +128,10 @@ test("list declared, saved and arranged views, sharing and resetting them", asyn
         { scope: USER.id, caller: USER },
     );
 
-    // show the declared and derived views
+    // show the declared and derived layouts
     const element = document.createElement("main");
     onTestFinished(
-        renderView(() => <Views />, element, {
+        renderView(() => <Layouts />, element, {
             package: import.meta.destack.package,
             actions: new ActionRegistry(),
             theme: destackTheme,
@@ -172,11 +172,11 @@ test("list declared, saved and arranged views, sharing and resetting them", asyn
     await changed(element, () => (output() ?? "") !== "", RENDER_MILLISECONDS);
     const declared = output();
 
-    // save the open view as a board by state, then show it as a list for the person
-    await space.objectView.create({
+    // save the open layout as a board by state, then show it as a list for the person
+    await space.layout.create({
         of: card.typeReference,
         name: "open",
-        view: { title: t`Open`, layout: { kind: "board" }, groupBy: ["state"] },
+        layout: { title: t`Open`, display: { kind: "board" }, groupBy: ["state"] },
     }).predicted;
     await changed(element, () => output() !== declared, RENDER_MILLISECONDS);
     const saved = output();
@@ -206,11 +206,11 @@ test("list declared, saved and arranged views, sharing and resetting them", asyn
     await changed(element, () => (data() ?? " | ") !== " | ", RENDER_MILLISECONDS);
     const defined = data();
 
-    // archive it: saved views still read it, new offers leave it out
+    // archive it: saved layouts still read it, new offers leave it out
     await space.property.archive({ id: priority.id }).predicted;
     await changed(element, () => data() !== defined, RENDER_MILLISECONDS);
 
-    // list the declared view, the saved board, the person's list, shared, a board again, and reset
+    // list the declared layout, the saved board, the person's list, shared, a board again, and reset
     expect([declared, saved, arranged, shared, boarded, reset]).toEqual([
         "open:list:",
         "open:board:state",
@@ -220,10 +220,10 @@ test("list declared, saved and arranged views, sharing and resetting them", asyn
         "open:list:state",
     ]);
 
-    // keep the shared list as the space's one saved view of its name
+    // keep the shared list as the space's one saved layout of its name
     expect(rows).toEqual("list:state");
 
-    // follow the property live: saved views still read an archived one, new offers leave it out
+    // follow the property live: saved layouts still read an archived one, new offers leave it out
     expect([defined, data()]).toEqual([
         "properties.priority:enum | properties.priority:enum",
         "properties.priority:enum | ",
@@ -232,9 +232,7 @@ test("list declared, saved and arranged views, sharing and resetting them", asyn
 
 /** Open a space's objects offline, predicting every change locally. */
 async function openClient<
-    const Objects extends Readonly<
-        Record<string, typeof card | typeof objectView | typeof property>
-    >,
+    const Objects extends Readonly<Record<string, typeof card | typeof layout | typeof property>>,
 >(
     environment: ReturnType<ReturnType<typeof testWorld>["simulation"]["environment"]>,
     objects: Objects,

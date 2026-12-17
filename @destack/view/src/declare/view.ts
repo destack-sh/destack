@@ -466,7 +466,7 @@ export function defineScreen<
 /** The schema of the state every view's address keeps in its query, beside the view's own. */
 const viewQuery = schema.object({
     /** The name of the view of the list a screen shows, its type's first when absent. */
-    view: schema.string().min(1).exactOptional(),
+    layout: schema.string().min(1).exactOptional(),
 });
 
 /** The state every view's address keeps in its query, beside the view's own. */

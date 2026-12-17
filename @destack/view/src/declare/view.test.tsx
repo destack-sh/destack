@@ -183,24 +183,24 @@ test("refuse two panels of one name", async () => {
 });
 
 test("read and write the state every view keeps in its query", () => {
-    // read the list's view, leaving the query's other keys, and leave out what is absent on writing
-    expect([ViewQuery.read({ view: "board", sort: "title" }), ViewQuery.read({})]).toEqual([
-        { view: "board" },
+    // read the list's layout, leaving the query's other keys, and leave out what is absent on writing
+    expect([ViewQuery.read({ layout: "board", sort: "title" }), ViewQuery.read({})]).toEqual([
+        { layout: "board" },
         {},
     ]);
-    expect([ViewQuery.write({ view: "board" }), ViewQuery.write({})]).toEqual([
-        { view: "board" },
+    expect([ViewQuery.write({ layout: "board" }), ViewQuery.write({})]).toEqual([
+        { layout: "board" },
         {},
     ]);
 });
 
 test("refuse own state under a key every view keeps", async () => {
-    // declare a view whose own state takes the list's view
+    // declare a view whose own state takes the list's layout
     const refused = await refusal(() =>
         defineView({
             name: "notes",
             title: t`Notes`,
-            state: schema.object({ view: schema.string() }),
+            state: schema.object({ layout: schema.string() }),
             component: unloaded,
         }),
     );
@@ -208,7 +208,7 @@ test("refuse own state under a key every view keeps", async () => {
     expect(refused).toEqual([
         "BAD_REQUEST",
         "VIEW_INVALID",
-        "view 'notes' is invalid: declares state 'view', which every view keeps",
+        "view 'notes' is invalid: declares state 'layout', which every view keeps",
     ]);
 });
 

@@ -251,7 +251,7 @@ test("open at the first list, and keep the list's view in the query", () => {
         return (
             <p>
                 {location().screen.path} {location().query.view ?? "first"}{" "}
-                {navigate.href({ query: { view: "board" } })}
+                {navigate.href({ query: { layout: "board" } })}
             </p>
         );
     };
@@ -259,8 +259,8 @@ test("open at the first list, and keep the list's view in the query", () => {
     // read the root as the list, and the list's view from the query
     expect([
         show(main, "/", Location).textContent,
-        show(main, "/tasks?view=board", Location).textContent,
-    ]).toEqual(["/tasks first /tasks?view=board", "/tasks board /tasks?view=board"]);
+        show(main, "/tasks?layout=board", Location).textContent,
+    ]).toEqual(["/tasks first /tasks?layout=board", "/tasks board /tasks?layout=board"]);
 });
 
 test("read the address while its screen's object loads", async () => {

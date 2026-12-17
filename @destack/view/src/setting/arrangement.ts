@@ -1,16 +1,16 @@
-import { ObjectViewArrangement } from "@destack/object";
+import { LayoutArrangement } from "@destack/object";
 import { t } from "@destack/locale";
 import { schema } from "@destack/schema";
 import { defineSetting } from "@destack/setting/declare";
 import { layoutGroup } from "./group.ts";
 
-/** How a person arranges each view they changed, by its type's key and its name. */
-export const objectViews = defineSetting({
-    name: "objectViews",
+/** How a person arranges each layout they changed, by its type's key and its name. */
+export const arrangements = defineSetting({
+    name: "arrangements",
     group: layoutGroup,
     isHidden: true,
-    title: t.context("title")`Views`,
-    schema: schema.record(schema.string(), ObjectViewArrangement),
+    title: t.context("title")`Arrangements`,
+    schema: schema.record(schema.string(), LayoutArrangement),
     default: {},
     merge: "key",
     scope: "user",
