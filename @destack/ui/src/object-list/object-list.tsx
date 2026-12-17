@@ -191,7 +191,7 @@ const styles = style.create({
             [style.when.ancestor(":focus", cellMarker)]: 1,
         },
     },
-    // show a group's checkbox over its fold while its band is pointed at, and once some are selected
+    // show a group's checkbox over its fold once some of it is selected
     groupCheck: {
         position: "absolute",
         insetBlock: 0,
@@ -200,10 +200,7 @@ const styles = style.create({
         alignItems: "center",
         justifyContent: "center",
         width: icon.base,
-        opacity: {
-            default: 0,
-            [style.when.ancestor(":hover", bandMarker)]: 1,
-        },
+        opacity: 0,
     },
     shown: {
         opacity: 1,
@@ -217,12 +214,11 @@ const styles = style.create({
         color: color.mutedForeground,
         fontWeight: weight.regular,
     },
-    // center the fold's button on the control slot, and hide it under a shown group checkbox
+    // center the fold on the control slot, hidden under a shown checkbox
     fold: {
         marginInline: `calc((${icon.base} - ${size[1]}) / 2)`,
         opacity: {
             default: 1,
-            [style.when.ancestor(`:hover:has(${GROUP_CHECK})`, bandMarker)]: 0,
             [style.when.ancestor(`:has(${GROUP_CHECK}[data-picked])`, bandMarker)]: 0,
         },
     },
