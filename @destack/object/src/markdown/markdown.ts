@@ -1,6 +1,7 @@
 import type { TextBlock } from "../sequence/block.ts";
 import { type TextBlockNode, type TextSpan, TextValue } from "../sequence/index.ts";
 import { kindOfColor } from "./dialect.ts";
+import type { MentionForm } from "./mention.ts";
 import { MarkdownParser } from "./parser.ts";
 import { addressOf, Writer } from "./writer.ts";
 import type { Subject } from "@destack/sync";
@@ -60,23 +61,27 @@ export const Markdown = {
         return isAlone ? { type: alone.type, value: alone.value, depth: 0 } : undefined;
     },
 
-    /** Write blocks as Markdown, mentions by a label, what it has no writing for as its text. */
+    /** Write blocks as Markdown, mentions in a form, what it has no writing for as its text. */
     stringify(
         blocks: readonly TextBlock[],
         label: (subject: Subject) => string = (subject) => subject.id,
+        form: MentionForm = "link",
     ): string {
-        return new BlockWriter(label).lines(blocks).join("\n");
+        return new BlockWriter(label, form).lines(blocks).join("\n");
     },
 };
 
-/** Write blocks as Markdown lines, each mention by its label. */
+/** Write blocks as Markdown lines, each mention by its label in a form. */
 class BlockWriter {
     /** The label of a mentioned subject. */
     readonly label: (subject: Subject) => string;
+    /** How a mention is written. */
+    readonly form: MentionForm;
 
-    /** Write mentions by a label. */
-    constructor(label: (subject: Subject) => string) {
+    /** Write mentions by a label in a form. */
+    constructor(label: (subject: Subject) => string, form: MentionForm) {
         this.label = label;
+        this.form = form;
     }
 
     /** Write blocks as lines, with an empty one between but for a list's items. */
@@ -97,7 +102,7 @@ class BlockWriter {
 
     /** Write a block as lines. */
     #block(block: TextBlock, number: number): string[] {
-        const text = Writer.write(block.spans, this.label);
+        const text = Writer.write(block.spans, this.label, this.form);
 
         // write each type as Markdown does, and any other as a paragraph
         switch (block.type) {
@@ -219,7 +224,7 @@ class BlockWriter {
                 ),
             );
             const written = cells.map((cell) =>
-                Writer.write(cell?.spans ?? [], this.label)
+                Writer.write(cell?.spans ?? [], this.label, this.form)
                     .replace(/\|/gu, "\\|")
                     .replace(/\n/gu, "<br>"),
             );

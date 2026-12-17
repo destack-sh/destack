@@ -1,7 +1,7 @@
 import { canonicalize, type JsonValue, schema } from "@destack/schema";
 import type { Subject } from "@destack/sync";
 import type { TextSpan } from "../sequence/index.ts";
-import { Mention } from "./mention.ts";
+import { Mention, type MentionForm } from "./mention.ts";
 
 /** The value of a link. */
 const Link = schema.looseObject({ href: schema.string() });
@@ -43,21 +43,26 @@ export class Writer {
     /** The marks that are open, the innermost last. */
     readonly #open: string[] = [];
 
-    /** Write spans: a mention as its link, a formula as its TeX, other inline nodes as nothing. */
+    /** Write spans: a mention in its form, a formula as its TeX, other inline nodes as nothing. */
     static write(
         spans: readonly TextSpan[],
         label: (subject: Subject) => string = (subject) => subject.id,
+        form: MentionForm = "link",
     ): string {
-        // write each mention as the text of a link to its subject
+        // write each mention as its label, linked to its subject in the link form
         const linked = spans.map((span): TextSpan => {
+            // keep text and other nodes
             const subject = "node" in span ? Mention.of(span.node) : undefined;
+            if (subject === undefined) {
+                return span;
+            }
 
-            return subject === undefined
-                ? span
-                : {
-                      text: `@${label(subject)}`,
-                      marks: { link: { href: Mention.address(subject) } },
-                  };
+            // write the label, linked in the link form
+            const text = `@${label(subject)}`;
+
+            return form === "link"
+                ? { text, marks: { link: { href: Mention.address(subject) } } }
+                : { text };
         });
 
         // close what each stretch does not share, and open what it adds, the longest first,
