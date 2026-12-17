@@ -22,6 +22,7 @@ import { User } from "../object/user.ts";
 import { RefreshToken } from "../object/refresh-token.ts";
 import { PackageResource } from "./resource.ts";
 import { type Span, TelemetryScope } from "@destack/telemetry";
+import { Failure } from "@destack/error";
 
 /** How long an access token to a person's claims alone lives: ten minutes, as RFC 9068 practice. */
 export const PERSON_TOKEN_MILLISECONDS = 10 * 60_000;
@@ -159,7 +160,10 @@ export class TokenEndpoint {
         return this.#scope.span(
             "destack.oauth.grant",
             traced,
-            (span) => this.#grant(grant, { body, headers: request.headers }, span),
+            (span) =>
+                this.#grant(grant, { body, headers: request.headers }, span).catch(
+                    (error: unknown) => this.#refuse(error),
+                ),
             { duration: { attributes } },
         );
     }
@@ -191,6 +195,19 @@ export class TokenEndpoint {
 
             return Response.json(tokens);
         }
+    }
+
+    /** Log a refused grant with its reason, then throw it. */
+    #refuse(error: unknown): never {
+        // log an OAuth refusal
+        if (OAuthError.is(error)) {
+            const { reason, message } = Failure.of(error);
+            this.#scope.log.warn("destack.oauth.refused", {
+                "destack.error.reason": reason,
+                "error.message": message,
+            });
+        }
+        throw error;
     }
 
     /** Record the subject a grant issues tokens to on its span. */
