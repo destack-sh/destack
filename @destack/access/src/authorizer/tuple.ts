@@ -1,7 +1,7 @@
 import { AccessContext } from "../context/context.ts";
 import { type ObjectReference, type ObjectTypeReference, Scope, Subject } from "@destack/sync";
 import { type Match, Predicate, type Row, TABLE, type SelectRecord } from "@destack/db";
-import { ReadSet, type Snapshot } from "@destack/db/database";
+import { type Snapshot } from "@destack/db/database";
 import { found, schema } from "@destack/schema";
 import { AccessError } from "../error/index.ts";
 import { CONTAINED, type AccessExpression } from "../declare/expression.ts";
@@ -987,13 +987,9 @@ export class Reader {
         const column = expression.transitive ? target.id : (field.key ?? target.id);
         const targetPermission = target.policy.permission(expression.permission);
 
-        // deduplicate single direct target lookups within this reader, using the cache when complete
-        const { database } = this.#snapshot;
-        const { commits } = database.state;
+        // deduplicate single direct target lookups within this reader
         const singleId = ids.length === 1 && !expression.transitive ? ids[0] : undefined;
-        const rowKey =
-            singleId === undefined ? undefined : Reader.#rowKey(target, within, column, singleId);
-        if (singleId !== undefined && rowKey !== undefined && trail.arrows.length === 0) {
+        if (singleId !== undefined && trail.arrows.length === 0) {
             const scopeKeys = this.#scopes.map((scopeObject) => Reader.#objectKey(scopeObject));
             const key = `${PermissionReference.key(targetPermission)}\0${within}\0${column}\0${singleId}\0${expression.relation}\0${scopeKeys.join("\0")}\0${trail.path.join("\0")}`;
             const pending = this.#throughTrees.get(key);
@@ -1001,53 +997,7 @@ export class Reader {
                 return pending;
             }
             const resolve = (async (): Promise<Tree> => {
-                // reuse or populate the cross-reader cache when the row was not prefetched
-                if (!this.#loaded.has(rowKey) && commits.isComplete) {
-                    const cache = this.#authorizer.cache(database);
-                    const answer = await cache.getTree(key, this.#snapshot);
-                    if ("tree" in answer) {
-                        return answer.tree;
-                    }
-
-                    // collect the target's tree recording its tables and reads, then cache it when current
-                    const tables = new Set<string>();
-                    const reads = new ReadSet();
-                    const generation = commits.generation;
-                    const recorded = this.#snapshot.tracking(tables).recording(reads);
-                    const reader = new Reader(this.#authorizer, recorded, this.#scopes);
-                    const rows = await reader.#rows(target, within, [singleId], column);
-                    const collected = await Promise.all(
-                        rows.map((related) =>
-                            reader.#permission(targetPermission, target, related, {
-                                ...trail,
-                                path: [
-                                    ...trail.path,
-                                    `through ${expression.relation} to ${target.policy.definition.name} ${schema.string().parse(related[target.id])}`,
-                                ],
-                            }),
-                        ),
-                    );
-                    const tree = Tree.some(collected);
-                    this.#snapshot.reads?.add(reads);
-                    const read = [
-                        ...new Set([
-                            ...tables,
-                            ...reads.tables.map((table) => table[TABLE].sqlName),
-                        ]),
-                    ];
-                    const isPositioned = this.#snapshot.position !== undefined;
-                    const isCacheable =
-                        (isPositioned || generation === commits.generation) &&
-                        read.every((table) => commits.isVersioned(table)) &&
-                        (isPositioned || (await this.#snapshot.touched(reads)) === undefined);
-                    if (isCacheable) {
-                        await cache.putTree(key, tree, read, reads, this.#snapshot);
-                    }
-
-                    return tree;
-                }
-
-                // evaluate the prefetched or uncached target once for every row sharing it
+                // evaluate the target once for every row sharing it
                 const rows = await this.#rows(target, within, [singleId], column);
                 const trees: Tree[] = [];
                 for (const related of rows) {
