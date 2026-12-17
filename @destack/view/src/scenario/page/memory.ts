@@ -93,6 +93,7 @@ import { IconSpriteContext } from "../../declare/icon.ts";
 import { type ActionRegistry, useActions } from "../../page/action.ts";
 import type { ActionDeclaration } from "../../palette/declaration.ts";
 import { PackageId } from "@destack/package";
+import { ViewPath } from "@destack/package/manifest";
 import { ViewContent } from "../../page/mount.ts";
 
 /** The call that installs an app in the space, after which a machine serves the app's package. */
@@ -150,7 +151,10 @@ export function MemoryView(properties: MemoryViewProperties): JSX.Element {
     const query = new URLSearchParams({ ...ViewQuery.write(location.query), ...state }).toString();
 
     // open a static view at its path below the origin, as it reads its location, else below its name
-    const path = view.render.mode === "static" ? location.path : `/${view.name}${location.path}`;
+    const path =
+        view.render.mode === "static"
+            ? location.path
+            : ViewPath.join(`/${view.name}`, location.path);
     const url = new URL(query === "" ? path : `${path}?${query}`, host.navigation.currentEntry.url);
     const navigation = new MemoryNavigation(url.href);
     const storage = {
