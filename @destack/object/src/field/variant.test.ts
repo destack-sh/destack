@@ -42,32 +42,34 @@ const shape = defineObject(
         scope: [principal.space],
         fields: {
             position: point,
-            form: field.variant({
-                box: {
-                    title: t`Box`,
-                    icon: "square",
-                    members: { geo: field.enum(["rectangle", "ellipse"]) },
-                },
-                path: {
-                    title: t`Path`,
-                    icon: "spline",
-                    members: {
-                        points: field.json(schema.array(schema.number())),
-                        end: field.variant({
-                            free: { title: t`Free`, members: { point } },
-                            bound: {
-                                title: t`Bound`,
-                                members: { note: field.reference(() => note), anchor: point },
-                            },
-                        }),
+            form: field
+                .variant({
+                    box: {
+                        title: t`Box`,
+                        icon: "square",
+                        members: { geo: field.enum(["rectangle", "ellipse"]) },
                     },
-                },
-                embed: {
-                    title: t`Embed`,
-                    members: { object: field.reference([note]).inverse("placements") },
-                },
-                group: { title: t`Group`, icon: "group", members: {} },
-            }),
+                    path: {
+                        title: t`Path`,
+                        icon: "spline",
+                        members: {
+                            points: field.json(schema.array(schema.number())),
+                            end: field.variant({
+                                free: { title: t`Free`, members: { point } },
+                                bound: {
+                                    title: t`Bound`,
+                                    members: { note: field.reference(() => note), anchor: point },
+                                },
+                            }),
+                        },
+                    },
+                    embed: {
+                        title: t`Embed`,
+                        members: { object: field.reference([note]).inverse("placements") },
+                    },
+                    group: { title: t`Group`, icon: "group", members: {} },
+                })
+                .labeled(t`form`),
             size: field.struct({ width: field.number(), height: field.number() }).optional(),
         },
         traits: [shareable({})],

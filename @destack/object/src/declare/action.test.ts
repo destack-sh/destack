@@ -655,7 +655,7 @@ test("offer available actions", () => {
             title: t`${plural(argument("count"), { one: "ticket", other: "tickets" })}`,
             scope: device,
             fields: {
-                title: field.string(schema.string()),
+                title: field.string(schema.string()).labeled(t`title`),
                 state: field.state({
                     initial: "todo",
                     final: ["done"],
@@ -1159,8 +1159,11 @@ const team = defineObject(
         title: t`${plural(argument("count"), { one: "team", other: "teams" })}`,
         scope: device,
         fields: {
-            name: field.string(schema.string()),
-            status: field.enum(["open", "closed"]).default("open"),
+            name: field.string(schema.string()).labeled(t`name`),
+            status: field
+                .enum(["open", "closed"])
+                .default("open")
+                .labeled(t`status`),
         },
         access: { permissions: { create: none(), write: none() } },
     },
@@ -1223,7 +1226,7 @@ test("offer icon and cover setters", () => {
             plural: "boards",
             title: t`${plural(argument("count"), { one: "board", other: "boards" })}`,
             scope: device,
-            fields: { name: field.string(schema.string()) },
+            fields: { name: field.string(schema.string()).labeled(t`name`) },
             access: { permissions: { write: none() } },
             traits: [presentable({ icon: { accept: ["image/*"] }, color: true, cover: {} })],
         },
@@ -1407,7 +1410,7 @@ test("offer by object state", () => {
             plural: "pages",
             title: t`${plural(argument("count"), { one: "page", other: "pages" })}`,
             scope: device,
-            fields: { title: field.string() },
+            fields: { title: field.string().labeled(t`title`) },
             access: { permissions: { write: none() } },
             traits: [archivable({ by: "write" }), trashable({ within: { days: 30 }, by: "write" })],
         },
@@ -1440,14 +1443,16 @@ test("leave out what setters cover", () => {
             title: t`${plural(argument("count"), { one: "step", other: "steps" })}`,
             scope: device,
             fields: {
-                title: field.string(schema.string()),
-                state: field.state({
-                    initial: "todo",
-                    final: ["done"],
-                    transitions: {
-                        finish: { from: ["todo"], to: "done", permission: "write" },
-                    },
-                }),
+                title: field.string(schema.string()).labeled(t`title`),
+                state: field
+                    .state({
+                        initial: "todo",
+                        final: ["done"],
+                        transitions: {
+                            finish: { from: ["todo"], to: "done", permission: "write" },
+                        },
+                    })
+                    .labeled(t`state`),
             },
             access: { permissions: { write: none() } },
         },

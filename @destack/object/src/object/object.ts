@@ -2838,13 +2838,16 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
 
             return field !== undefined && setters.has(field);
         }
-        // hide an update whose fields all have setters, labels aside
+        // hide an update whose labeled fields all have setters
         else if (kind === "update") {
             const fields = this.inputs(name).filter(
                 (input) => this.#fieldOf(input.name) !== undefined,
             );
+            const labeled = fields.filter(
+                (input) => this.#fieldOf(input.name)?.label !== undefined,
+            );
 
-            return fields.length > 0 && fields.every((input) => setters.has(input.name));
+            return fields.length > 0 && labeled.every((input) => setters.has(input.name));
         }
 
         return false;
@@ -3110,13 +3113,13 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
             icon !== undefined && "field" in icon ? icon.field : undefined,
         ]);
 
-        // keep each input whose field people set, at the first update taking it
+        // keep each labeled field input at the first update taking it
         const setters = new Map<string, string>();
         for (const method of updates) {
             for (const { name } of this.inputs(method)) {
                 const field = this.#fieldOf(name);
                 const isSet =
-                    field !== undefined &&
+                    field?.label !== undefined &&
                     (SET_TYPES.has(field.type) || field.isNamed || images.has(name));
                 if (isSet && !setters.has(name)) {
                     setters.set(name, method);
@@ -3140,9 +3143,9 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
     /** Build the action setting an input through the update taking it. */
     #setter(this: ObjectType, input: string, method: string): Action {
         // name it by the field, and title it by the field's label in the reader's language
-        const field = this.#fieldOf(input);
-        const name = Action.nameOf(this, `set${Casing.pascal(field?.relation ?? input)}`);
-        const label = field?.label ?? input;
+        const field = present(this.#fieldOf(input), `the field of input '${input}'`);
+        const name = Action.nameOf(this, `set${Casing.pascal(field.relation ?? input)}`);
+        const label = present(field.label, `the label of field '${input}'`);
         const title = t.context("action")`Change ${argument("field")}`;
 
         return new Action(
@@ -3150,7 +3153,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
             {
                 name,
                 title: { ...title, values: { field: label } },
-                icon: field?.icon ?? KIND_ICONS.update,
+                icon: field.icon ?? KIND_ICONS.update,
             },
             ActionCall.field(this, method, input),
         );
