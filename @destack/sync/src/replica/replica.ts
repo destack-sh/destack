@@ -95,6 +95,9 @@ const REFUSAL_RETRY = RetryPolicy.of();
 /** How a follow waits out a lost source: from 1 s, at most 5 s apart, jittered, as sockets do. */
 const LOSS_RETRY = RetryPolicy.of({ maximumInterval: 5000, jitter: "full" });
 
+/** How long a stream lives to restore a follower: the longest loss wait, which brief ends take. */
+const RESTORE_MILLISECONDS = LOSS_RETRY.maximumInterval;
+
 /** A group's values as a retained group's canonical JSON text has them. */
 const GroupValues = schema.record(schema.string(), Scalar);
 
@@ -1180,6 +1183,7 @@ export class Replica {
         try {
             while (!signal.aborted) {
                 let isReceived = false;
+                const openedAt = clock.now();
                 let end:
                     | { readonly kind: "ended" | "refused" | "lapsed" | "stopped" }
                     | { readonly kind: "lost"; readonly failure: Failure } = { kind: "ended" };
@@ -1276,30 +1280,25 @@ export class Replica {
                     }
                     await refusals.wait(signal);
                 }
-                // back off before resuming a source lost before any page, logging the first loss
-                else if (!isReceived && end.kind === "lost") {
-                    losses.fail();
-                    if (losses.failures === 1) {
-                        const attributes = {
+                // resume at once after a stream that stayed open past the longest loss wait, logging a follower restored
+                else if (isReceived && clock.now() - openedAt >= RESTORE_MILLISECONDS) {
+                    if (refusals.failures > 0 || losses.failures > 0) {
+                        this.#scope(database).log.info("destack.replica.restored", {
                             "destack.replica.name": this.name,
                             "destack.replica.scope": this.scope,
-                            "error.message": end.failure.message,
-                        };
-                        const { log } = this.#scope(database);
-
-                        // log a loss with a stated wait
-                        if (end.failure.retryAfter !== undefined) {
-                            log.info("destack.replica.lost", attributes);
-                        }
-                        // warn of any other loss
-                        else {
-                            log.warn("destack.replica.lost", attributes);
-                        }
+                        });
                     }
-                    await losses.wait(signal);
+                    lapses.reset();
+                    refusals.reset();
+                    losses.reset();
                 }
-                // reject a stream that ends without a page, other than one whose credential lapsed
-                else if (!isReceived && end.kind !== "lapsed" && !signal.aborted) {
+                // reject a stream that ends without a page, other than a lost or lapsed one
+                else if (
+                    !isReceived &&
+                    end.kind !== "lost" &&
+                    end.kind !== "lapsed" &&
+                    !signal.aborted
+                ) {
                     throw SyncError.of(
                         "SOURCE_UNREACHABLE",
                         `could not read a page from the source of '${this.scope}' before the stream ended`,
@@ -1318,17 +1317,36 @@ export class Replica {
                     }
                     await lapses.wait(signal);
                 }
-                // resume at once after a stream that delivered pages, logging a follower restored
-                else {
-                    if (refusals.failures > 0 || losses.failures > 0) {
-                        this.#scope(database).log.info("destack.replica.restored", {
+                // back off before resuming any other stream that ended early, logging the first loss
+                else if (!signal.aborted) {
+                    losses.fail();
+                    if (losses.failures === 1) {
+                        const attributes = {
                             "destack.replica.name": this.name,
                             "destack.replica.scope": this.scope,
-                        });
+                        };
+                        const { log } = this.#scope(database);
+
+                        // warn of a loss without a stated wait
+                        if (end.kind === "lost" && end.failure.retryAfter === undefined) {
+                            log.warn("destack.replica.lost", {
+                                ...attributes,
+                                "error.message": end.failure.message,
+                            });
+                        }
+                        // log a loss with a stated wait
+                        else if (end.kind === "lost") {
+                            log.info("destack.replica.lost", {
+                                ...attributes,
+                                "error.message": end.failure.message,
+                            });
+                        }
+                        // log a stream the source ended early
+                        else {
+                            log.info("destack.replica.ended", attributes);
+                        }
                     }
-                    lapses.reset();
-                    refusals.reset();
-                    losses.reset();
+                    await losses.wait(signal);
                 }
             }
         } catch (error) {
