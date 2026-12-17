@@ -443,6 +443,12 @@ export class ObjectListState<Row extends ObjectRow> {
                 : { onAction: (row: Row) => navigation.open(options.object.page(row), "here") }),
             onActiveChange: (row) => options.onActiveChange?.(row),
             onMove: move,
+            // move an object only into a group its state machines reach
+            isAllowed: (id, section) =>
+                options.object.allows(
+                    this.row(id),
+                    options.object.defaults(options.view(), context(), this.group(section)),
+                ),
         });
     }
 
