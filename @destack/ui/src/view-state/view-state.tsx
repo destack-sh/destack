@@ -1,7 +1,7 @@
 import { Failure } from "@destack/error";
 import { t } from "@destack/locale";
 import * as style from "@destack/style";
-import { delay, motion, space } from "@destack/theme/tokens.stylex";
+import { motion, space } from "@destack/theme/tokens.stylex";
 import {
     isServer,
     type JSX,
@@ -24,6 +24,7 @@ import {
     EmptyTitle,
 } from "../empty/index.ts";
 import { Icon } from "../icon/index.ts";
+import { loading } from "../loader/loader.stylex.ts";
 import { Spinner } from "../spinner/index.ts";
 
 /** The fade-in of a starting view. */
@@ -47,7 +48,7 @@ const styles = style.create({
         animationName: appear,
         animationDuration: motion.durationShort,
         animationTimingFunction: motion.easingStandard,
-        animationDelay: delay.loading,
+        animationDelay: loading.delay,
         animationFillMode: "forwards",
     },
 });

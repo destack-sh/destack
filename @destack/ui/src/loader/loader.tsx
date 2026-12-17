@@ -1,7 +1,8 @@
 import * as style from "@destack/style";
-import { delay, motion, space } from "@destack/theme/tokens.stylex";
+import { motion, space } from "@destack/theme/tokens.stylex";
 import type { JSX } from "@destack/view";
 import { Spinner } from "../spinner/index.ts";
+import { loading } from "./loader.stylex.ts";
 
 /** The loading indicator as it appears, from nothing. */
 const appear = style.keyframes({
@@ -19,7 +20,7 @@ const styles = style.create({
         animationName: appear,
         animationDuration: motion.durationShort,
         animationTimingFunction: motion.easingStandard,
-        animationDelay: delay.loading,
+        animationDelay: loading.delay,
         animationFillMode: "forwards",
     },
 });
