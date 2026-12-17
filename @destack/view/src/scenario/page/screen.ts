@@ -640,19 +640,19 @@ function isSticky(element: HTMLElement): boolean {
     return false;
 }
 
-/** Whether an element clips its text without an ellipsis. */
+/** Report whether an element clips its text without an ellipsis or a fade. */
 function clipsText(element: HTMLElement): boolean {
-    // read the clip and its ellipsis
+    // read the clip and the ellipsis or fade that marks it
     const style = getComputedStyle(element);
     const isClipping = style.overflowX === "hidden" || style.overflowX === "clip";
-    const isEllipsis = style.textOverflow === "ellipsis";
+    const isMarked = style.textOverflow === "ellipsis" || style.maskImage !== "none";
 
     // skip visually hidden text
     const isVisuallyHidden = element.clientWidth <= 1;
 
     return (
         isClipping &&
-        !isEllipsis &&
+        !isMarked &&
         !isVisuallyHidden &&
         element.scrollWidth > element.clientWidth &&
         ownText(element).trim() !== ""
