@@ -1,6 +1,5 @@
-import { ObjectConnectionState, type ObjectSync } from "@destack/object";
-import { ObjectTypeReference, type Refusal } from "@destack/sync";
-import { canonicalize, present } from "@destack/schema";
+import { ObjectConnectionState, type ObjectRefusal, type ObjectSync } from "@destack/object";
+import { canonicalize } from "@destack/schema";
 import { Observable } from "@destack/object/client";
 import { useMount } from "../page/context.ts";
 import { useLocale } from "../page/locale.ts";
@@ -36,24 +35,11 @@ export function useSync(): ViewSync {
         );
     });
 
-    // title the view's own refusals by their method's failure, beside each frame's titled ones
-    const title = (refusal: Refusal): FrameRefusal => {
-        // read the change's leading call, as a grouped change makes several
-        const call = present(refusal.calls[0], `the leading call of refusal '${refusal.id}'`);
-
-        // find its type among the replicas' types
-        const key = ObjectTypeReference.key(call.type);
-        const types = [...mount().clients().values()].flatMap((replica) => replica.$objects.value);
-        const type = present(
-            types.find((each) => ObjectTypeReference.key(each.typeReference) === key),
-            `the type ${key}`,
-        );
-
-        return {
-            ...refusal,
-            title: locale().render(type.message(call.method, "failure", type.amount(1))),
-        };
-    };
+    // render each refusal's title in the person's language
+    const title = (refusal: ObjectRefusal): FrameRefusal => ({
+        ...refusal,
+        title: locale().render(refusal.title),
+    });
 
     // combine the replicas' syncs with each frame's, changing only as the sync does
     const sync = createMemo(
