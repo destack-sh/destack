@@ -65,6 +65,30 @@ test("report a control under another box", () => {
     expect(faults).toEqual(["'Archive' sits under toolbar"]);
 });
 
+test("report text past its box without an ellipsis", () => {
+    // draw a title, and one that ends in an ellipsis
+    const container = document.createElement("div");
+    container.innerHTML = `
+        <span style="overflow-x: hidden">Quarterly planning notes</span>
+        <span style="overflow-x: hidden; text-overflow: ellipsis">Quarterly planning notes</span>
+    `;
+    document.body.append(container);
+    using screen = new Screen(container, async () => {}, { sleep: async () => {} });
+
+    // lay both titles past their boxes
+    vi.spyOn(HTMLElement.prototype, "scrollWidth", "get").mockReturnValue(200);
+    vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(80);
+    onTestFinished(() => {
+        vi.restoreAllMocks();
+    });
+
+    // report the title without an ellipsis
+    const faults = screen.faults();
+    container.remove();
+
+    expect(faults).toEqual(["'Quarterly planning notes' is cut off"]);
+});
+
 test("read the value of a select", () => {
     // draw a time zone select with one zone chosen
     const container = document.createElement("div");

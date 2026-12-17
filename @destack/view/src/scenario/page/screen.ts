@@ -307,6 +307,11 @@ export class Screen {
                 : [`'${readName(control) || control.tagName}' sits under ${cover}`];
         });
 
+        // refuse text past its box
+        const clips = texts.flatMap((element) =>
+            clipsText(element) ? [`'${ownText(element).slice(0, TEXT_LENGTH)}' is cut off`] : [],
+        );
+
         // refuse text written as JSON
         const raw = [...texts, ...controls].flatMap((element) => {
             const shown = isField(element) ? readValue(element) : ownText(element);
@@ -325,7 +330,7 @@ export class Screen {
                 `${code} (${message}) in ${source?.slice(0, SOURCE_LENGTH) ?? "an unnamed node"}, via ${writes.join(", ")}, at ${place}${scopes.length === 0 ? "" : `, scopes ${scopes.join("; ")}`}`,
         );
 
-        return [...unreachable, ...covers, ...raw, ...found];
+        return [...unreachable, ...covers, ...clips, ...raw, ...found];
     }
 
     /** Wait until the page's work and loading content settle, refusing loads past the timeout. */
@@ -679,6 +684,25 @@ function isSticky(element: HTMLElement): boolean {
     }
 
     return false;
+}
+
+/** Whether an element clips its text without an ellipsis. */
+function clipsText(element: HTMLElement): boolean {
+    // read the clip and its ellipsis
+    const style = getComputedStyle(element);
+    const isClipping = style.overflowX === "hidden" || style.overflowX === "clip";
+    const isEllipsis = style.textOverflow === "ellipsis";
+
+    // skip visually hidden text
+    const isVisuallyHidden = element.clientWidth <= 1;
+
+    return (
+        isClipping &&
+        !isEllipsis &&
+        !isVisuallyHidden &&
+        element.scrollWidth > element.clientWidth &&
+        ownText(element).trim() !== ""
+    );
 }
 
 /** Read the value of a field as a person reads it. */
