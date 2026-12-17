@@ -63,7 +63,7 @@ export class RelationGraph {
     /** The relations between the listed types. */
     readonly relations: Relations;
     /** The served types queries list. */
-    readonly #listed: readonly ObjectType[];
+    readonly #listable: readonly ObjectType[];
     /** The first listed type of each table, by table, as types sharing a table are the same. */
     readonly #byTable = new Map<string, ObjectType>();
     /** The listed types near each table's type, by table. */
@@ -83,9 +83,9 @@ export class RelationGraph {
         const objects = RelationGraph.withText(served);
         this.objects = objects;
 
-        // index the listed types by table, keeping the first of each as `same` finds it
-        this.#listed = objects.filter((object) => object.listing !== undefined);
-        for (const type of this.#listed) {
+        // index the listable types by table, keeping the first of each as `same` finds it
+        this.#listable = objects.filter((object) => object.listing !== undefined);
+        for (const type of this.#listable) {
             const table = RelationGraph.#table(type);
             if (!this.#byTable.has(table)) {
                 this.#byTable.set(table, type);
@@ -93,7 +93,7 @@ export class RelationGraph {
         }
 
         // note each listed type under its parent's table and under each table it references
-        for (const [position, type] of this.#listed.entries()) {
+        for (const [position, type] of this.#listable.entries()) {
             this.#positions.set(type, position);
             const referenced = Object.values(type.fields).map((field) => field.target?.());
             for (const near of [type.parent?.object, ...referenced]) {
@@ -104,8 +104,8 @@ export class RelationGraph {
         }
 
         // note each host's attachment types and text chunks under its table
-        const tabled = Map.groupBy(this.#listed, (type) => RelationGraph.#table(type));
-        for (const host of this.#listed) {
+        const tabled = Map.groupBy(this.#listable, (type) => RelationGraph.#table(type));
+        for (const host of this.#listable) {
             const attached = host.attachments.map((attachment) => attachment.object);
             const taken = host.text.length > 0 ? [...attached, textChunk] : attached;
             for (const type of taken.flatMap(
@@ -116,7 +116,7 @@ export class RelationGraph {
         }
 
         // index inverse references by target table, those within structs and variants too
-        for (const referrer of this.#listed) {
+        for (const referrer of this.#listable) {
             for (const [property, field] of Object.entries(referrer.leaves)) {
                 // take a reference with an inverse, and its targets
                 const name = field.inverseRelation;
@@ -147,12 +147,12 @@ export class RelationGraph {
 
         // relate each listed type to the listed types it references, nests in or contains
         const tables = new Map<ObjectType["table"], Record<string, Relation>>();
-        for (const object of this.#listed) {
+        for (const object of this.#listable) {
             tables.set(object.table, this.#direct(object));
         }
 
         // relate the two types each junction joins to each other, by the other type's plural
-        const typed = new Map(this.#listed.map((type) => [type.table, type]));
+        const typed = new Map(this.#listable.map((type) => [type.table, type]));
         for (const [table, named] of tables) {
             const joined = Object.values(named)
                 .filter((first) => typed.get(first.table)?.isJunction === true)
@@ -391,7 +391,7 @@ export class RelationGraph {
         }
         // relate a parent of any type through each listed host taking the type, by its own key
         else if (object.parent?.object === "any") {
-            for (const host of this.#listed.filter((each) => each.attaches(object))) {
+            for (const host of this.#listable.filter((each) => each.attaches(object))) {
                 const name = RelationName.of("parent", RelationGraph.#table(host));
                 relate(name, QueryDerivation.one(host, toParent));
                 variants.set("parent", [...(variants.get("parent") ?? []), name]);
@@ -469,7 +469,7 @@ export class RelationGraph {
 
     /** List the listed types some types or principal kinds cover, every one for none. */
     #referred(declared: readonly (ObjectType | Policy)[]): ObjectType[] {
-        return this.#listed.filter(
+        return this.#listable.filter(
             (type) =>
                 declared.length === 0 ||
                 declared.some((each) =>
