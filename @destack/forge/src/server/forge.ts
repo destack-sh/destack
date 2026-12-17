@@ -9,6 +9,7 @@ import { UniverseOrigin } from "@destack/account/address";
 import { Directory } from "@destack/account/client";
 import { account, claim, space } from "@destack/account/object";
 import {
+    EVERY_SCOPE,
     Claim,
     claimTable,
     type MethodCall,
@@ -280,14 +281,14 @@ export class Forge {
     /** Follow a claim's key at the universe on demand. */
     static #acquire(reader: ClaimReader, claimed: ReturnType<typeof Claim.key>): Promise<void> {
         const query = claim.query({
-            scopes: "every",
+            scope: EVERY_SCOPE,
             where: { index: claimed.index, key: claimed.key },
         });
 
         return reader.acquire({ scope: Scope.universe.id, queries: [query] }, CLAIM_TTL);
     }
 
-    /** Find the package of a global name, reporting one the caller may not read as missing. */
+    /** Find the package of a global name. */
     async find(
         name: string,
         context: RequestContext,
