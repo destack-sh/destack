@@ -223,7 +223,7 @@ test("register and revoke clients", async () => {
         await refusal(
             stranger.client(accountPackage).client.get({ scope: owner.id, id: laptop.id }),
         ),
-    ).toEqual(["NOT_FOUND", "NOT_FOUND", `client '${laptop.id}' not found`]);
+    ).toEqual(["NOT_FOUND", "OBJECT_NOT_FOUND", `client '${laptop.id}' not found`]);
 
     // store the browser's push subscription
     const push = {
@@ -340,7 +340,7 @@ test("refuse a stranger's client id", async () => {
     // refuse the stranger the same id without showing the client
     expect(await refusal(register(stranger))).toEqual([
         "NOT_FOUND",
-        "NOT_FOUND",
+        "OBJECT_NOT_FOUND",
         "client not found",
     ]);
 });

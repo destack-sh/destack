@@ -49,7 +49,7 @@ test("decide space membership", async () => {
     // let the stranger read it once the owner makes them a viewer too
     await grant("viewer", stranger.subject);
     // let everyone find the account's home, which is open to guests, and the guest the space too
-    const hidden = ["NOT_FOUND", "NOT_FOUND", `space '${spaceId}' not found`];
+    const hidden = ["NOT_FOUND", "OBJECT_NOT_FOUND", `space '${spaceId}' not found`];
     const home = Account.home(accountId);
     expect({ ...decided, later: await reads(stranger) }).toEqual({
         read: ["done", "done", hidden, hidden],
@@ -374,7 +374,7 @@ test("locate a space for its members, refusing a stranger", async () => {
     }).toEqual({
         owner: located,
         member: located,
-        stranger: ["NOT_FOUND", "NOT_FOUND", `space '${created.id}' not found`],
+        stranger: ["NOT_FOUND", "OBJECT_NOT_FOUND", `space '${created.id}' not found`],
     });
 });
 

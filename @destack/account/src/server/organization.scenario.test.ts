@@ -110,7 +110,7 @@ test("grant member access", async () => {
     }
 
     // conceal the account from people outside it and from the one who left, and the organization from the latter
-    const hidden = ["NOT_FOUND", "NOT_FOUND", `account '${accountId}' not found`];
+    const hidden = ["NOT_FOUND", "OBJECT_NOT_FOUND", `account '${accountId}' not found`];
     expect(accessed).toEqual([
         ["done", "done", "done"],
         [
@@ -124,7 +124,11 @@ test("grant member access", async () => {
         ],
         ["done", hidden, hidden],
         ["done", hidden, hidden],
-        [["NOT_FOUND", "NOT_FOUND", `organization '${organizationId}' not found`], hidden, hidden],
+        [
+            ["NOT_FOUND", "OBJECT_NOT_FOUND", `organization '${organizationId}' not found`],
+            hidden,
+            hidden,
+        ],
     ]);
 });
 

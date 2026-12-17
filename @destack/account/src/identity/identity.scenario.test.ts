@@ -188,7 +188,7 @@ test("enroll and revoke a machine", async () => {
             }),
         ),
     ]).toEqual([
-        ["NOT_FOUND", "NOT_FOUND", "machine not found"],
+        ["NOT_FOUND", "OBJECT_NOT_FOUND", "machine not found"],
         ["BAD_REQUEST", "PROOF_INVALID", "key proof is for another subject or time"],
     ]);
 
@@ -640,7 +640,7 @@ test("disable and enable a machine", async () => {
         id: identity.machineId,
     });
     expect([refused, await change(owner, "enable")]).toEqual([
-        ["NOT_FOUND", "NOT_FOUND", `machine '${identity.machineId}' not found`],
+        ["NOT_FOUND", "OBJECT_NOT_FOUND", `machine '${identity.machineId}' not found`],
         ["PRECONDITION_FAILED", "OBJECT_BLOCKED", "cannot change machine: in the trash"],
     ]);
 });

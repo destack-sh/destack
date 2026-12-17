@@ -417,7 +417,7 @@ test("issue and revoke a token client", async () => {
                 permissions: [],
             }),
         ),
-    ).toEqual(["NOT_FOUND", "NOT_FOUND", "client not found"]);
+    ).toEqual(["NOT_FOUND", "OBJECT_NOT_FOUND", "client not found"]);
 
     // revoke the token with its grant, refusing both at once
     const revoking = { scope: owner.id, id: issued.id };
