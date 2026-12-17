@@ -159,6 +159,12 @@
             "locations": ["src/setting/layout.ts"],
             "translation": "Les largeurs auxquelles tu as redimensionné les panneaux et panneaux latéraux."
         },
+        "234g2p5d7nvp3": {
+            "source": "Starting",
+            "context": "title",
+            "locations": ["src/declare/state.ts"],
+            "translation": "Démarrage"
+        },
         "23b9clemxj1h5": {
             "source": "Command palette",
             "context": "action",
@@ -310,11 +316,6 @@
             "context": "title",
             "locations": ["src/setting/group.ts"],
             "translation": "Clavier"
-        },
-        "3d0jkpz0pd18h": {
-            "source": "It should be back in a moment.",
-            "locations": ["src/declare/state.ts"],
-            "translation": "Cela devrait revenir dans un instant."
         },
         "3hc4umwzadxcy": {
             "source": "Nothing here",
@@ -471,6 +472,16 @@
             "context": "action",
             "locations": ["src/page/status.tsx"],
             "translation": "Recharger"
+        },
+        "jrdioogzdg1s": {
+            "source": "Try again later.",
+            "locations": ["src/declare/state.ts"],
+            "translation": "Réessaie plus tard."
+        },
+        "jxun7a4fxud8": {
+            "source": "This opens in a moment.",
+            "locations": ["src/declare/state.ts"],
+            "translation": "Cela s'ouvre dans un instant."
         },
         "kadp7j6451in": {
             "source": "Atkinson Hyperlegible",

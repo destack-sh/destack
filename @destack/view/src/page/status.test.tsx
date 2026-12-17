@@ -34,6 +34,18 @@ function Outdated(): JSX.Element {
     );
 }
 
+/** Fail as a page whose server starts does, stating the wait. */
+function Starting(): JSX.Element {
+    throw ObjectError.of("SERVER_UNAVAILABLE", "store 'notes' is unavailable: it starts", {
+        retryAfter: 1000,
+    });
+}
+
+/** Fail as a page whose server is down does, stating no wait. */
+function Down(): JSX.Element {
+    throw ObjectError.of("SERVER_UNAVAILABLE", "store 'notes' is unavailable: it is down");
+}
+
 /** Show the failure's code, as a view's own error part may. */
 function Code(properties: ViewErroredProperties): JSX.Element {
     return <p>{properties.failure.code}</p>;
@@ -62,25 +74,40 @@ test("draw failed views", async () => {
         title: t`Outdated`,
         component: async () => ({ default: Outdated }),
     });
+    const starting = defineView({
+        name: "starting",
+        title: t`Starting`,
+        component: async () => ({ default: Starting }),
+    });
+    const down = defineView({
+        name: "down",
+        title: t`Down`,
+        component: async () => ({ default: Down }),
+    });
+    // draw all six
+    const views = [own, plain, ended, outdated, starting, down];
+    await Promise.all(views.map((view) => view.preload()));
+    const drawn = views.map((view) => render(() => <ViewContent view={view} />));
 
-    // draw all four
-    await own.preload();
-    await plain.preload();
-    await ended.preload();
-    await outdated.preload();
-    const drawn = [
-        render(() => <ViewContent view={own} />),
-        render(() => <ViewContent view={plain} />),
-        render(() => <ViewContent view={ended} />),
-        render(() => <ViewContent view={outdated} />),
-    ];
+    // show the own part, the default without a way out, the defaults to sign in or reload,
+    //  a start and a server down to retry
+    expect(
+        drawn.map(({ container }) => {
+            const place = container.querySelector("[role=alert], [role=status]");
 
-    // show the own part, the default without a way out, and the defaults to sign in or reload
-    expect(drawn.map(({ container }) => container.textContent)).toEqual([
-        "NOT_FOUND",
-        "Nothing hereThere is no page at this address, or it moved.",
-        "Sign in to continueYour session ended, so sign in again.Sign in",
-        "A newer version is openReload to continue with it.Reload",
+            return [
+                container.textContent,
+                place?.getAttribute("role"),
+                place?.getAttribute("aria-busy") ?? null,
+            ];
+        }),
+    ).toEqual([
+        ["NOT_FOUND", undefined, null],
+        ["Nothing hereThere is no page at this address, or it moved.", "alert", null],
+        ["Sign in to continueYour session ended, so sign in again.Sign in", "alert", null],
+        ["A newer version is openReload to continue with it.Reload", "alert", null],
+        ["StartingThis opens in a moment.Try again", "alert", null],
+        ["Not available right nowTry again later.Try again", "alert", null],
     ]);
 });
 
@@ -143,7 +170,7 @@ test("retry transient failures", async () => {
     await changed(container, () => container.textContent === "Ready", RENDER_MILLISECONDS);
 
     expect([failed, container.textContent]).toEqual([
-        "Not available right nowIt should be back in a moment.Try again",
+        "Not available right nowTry again later.Try again",
         "Ready",
     ]);
 });
@@ -247,8 +274,5 @@ test("retry a view once its failure asks", async () => {
     await simulation.jump(tab.clock.now() + 1000);
     await changed(container, () => container.textContent === "Ready", RENDER_MILLISECONDS);
 
-    expect([early, draws]).toEqual([
-        [1, "Not available right nowIt should be back in a moment.Try again"],
-        2,
-    ]);
+    expect([early, draws]).toEqual([[1, "StartingThis opens in a moment.Try again"], 2]);
 });

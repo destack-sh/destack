@@ -159,6 +159,12 @@
             "locations": ["src/setting/layout.ts"],
             "translation": "Le larghezze a cui hai trascinato i pannelli e i pannelli laterali."
         },
+        "234g2p5d7nvp3": {
+            "source": "Starting",
+            "context": "title",
+            "locations": ["src/declare/state.ts"],
+            "translation": "Avvio in corso"
+        },
         "23b9clemxj1h5": {
             "source": "Command palette",
             "context": "action",
@@ -310,11 +316,6 @@
             "context": "title",
             "locations": ["src/setting/group.ts"],
             "translation": "Tastiera"
-        },
-        "3d0jkpz0pd18h": {
-            "source": "It should be back in a moment.",
-            "locations": ["src/declare/state.ts"],
-            "translation": "Dovrebbe tornare tra un momento."
         },
         "3hc4umwzadxcy": {
             "source": "Nothing here",
@@ -471,6 +472,16 @@
             "context": "action",
             "locations": ["src/page/status.tsx"],
             "translation": "Ricarica"
+        },
+        "jrdioogzdg1s": {
+            "source": "Try again later.",
+            "locations": ["src/declare/state.ts"],
+            "translation": "Riprova più tardi."
+        },
+        "jxun7a4fxud8": {
+            "source": "This opens in a moment.",
+            "locations": ["src/declare/state.ts"],
+            "translation": "Si apre tra un momento."
         },
         "kadp7j6451in": {
             "source": "Atkinson Hyperlegible",

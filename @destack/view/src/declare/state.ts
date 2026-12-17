@@ -7,6 +7,7 @@ import { isServer } from "../solid/component.ts";
 
 /** The states a page shows when its view cannot draw. */
 export type ViewState =
+    | "starting"
     | "unavailable"
     | "not-found"
     | "forbidden"
@@ -22,9 +23,13 @@ const ViewGrantDenial = schema.looseObject({ installation: InstallationName });
 const STATES: Readonly<
     Record<ViewState, { readonly title: Message; readonly description: Message }>
 > = {
+    starting: {
+        title: t.context("title")`Starting`,
+        description: t`This opens in a moment.`,
+    },
     unavailable: {
         title: t.context("title")`Not available right now`,
-        description: t`It should be back in a moment.`,
+        description: t`Try again later.`,
     },
     "not-found": {
         title: t.context("title")`Nothing here`,
@@ -107,14 +112,20 @@ export const ViewState = {
     },
 
     /** Read the state a failure leaves a page in. */
-    of(failure: Pick<Failure, "code" | "reason" | "data">): ViewState {
-        // read a grant the person gives first, a newer build next, then the call error code
+    of(failure: Pick<Failure, "code" | "reason" | "data" | "retryAfter">): ViewState {
+        // read a grant the person gives first, a newer build next, then the call error code,
+        //  a precondition reading as unavailable until a person lifts it
         const isRequestable = ViewState.request(failure) !== undefined;
         if (isRequestable && failure.code === "FORBIDDEN") {
             return "ungranted";
         } else if (failure.reason === "BUILD_CONFLICT") {
             return "outdated";
-        } else if (failure.code === "SERVICE_UNAVAILABLE") {
+        } else if (failure.code === "SERVICE_UNAVAILABLE" && failure.retryAfter !== undefined) {
+            return "starting";
+        } else if (
+            failure.code === "SERVICE_UNAVAILABLE" ||
+            failure.code === "PRECONDITION_FAILED"
+        ) {
             return "unavailable";
         } else if (failure.code === "NOT_FOUND") {
             return "not-found";

@@ -159,6 +159,12 @@
             "locations": ["src/setting/layout.ts"],
             "translation": "Los anchos a los que arrastraste los paneles y paneles laterales."
         },
+        "234g2p5d7nvp3": {
+            "source": "Starting",
+            "context": "title",
+            "locations": ["src/declare/state.ts"],
+            "translation": "Iniciando"
+        },
         "23b9clemxj1h5": {
             "source": "Command palette",
             "context": "action",
@@ -310,11 +316,6 @@
             "context": "title",
             "locations": ["src/setting/group.ts"],
             "translation": "Teclado"
-        },
-        "3d0jkpz0pd18h": {
-            "source": "It should be back in a moment.",
-            "locations": ["src/declare/state.ts"],
-            "translation": "Debería volver en un momento."
         },
         "3hc4umwzadxcy": {
             "source": "Nothing here",
@@ -471,6 +472,16 @@
             "context": "action",
             "locations": ["src/page/status.tsx"],
             "translation": "Recargar"
+        },
+        "jrdioogzdg1s": {
+            "source": "Try again later.",
+            "locations": ["src/declare/state.ts"],
+            "translation": "Inténtalo de nuevo más tarde."
+        },
+        "jxun7a4fxud8": {
+            "source": "This opens in a moment.",
+            "locations": ["src/declare/state.ts"],
+            "translation": "Se abrirá en un momento."
         },
         "kadp7j6451in": {
             "source": "Atkinson Hyperlegible",
