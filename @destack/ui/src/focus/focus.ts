@@ -294,10 +294,15 @@ export class Focus<Key> {
 export function tabbablesIn(root: ParentNode): HTMLElement[] {
     return [...root.querySelectorAll<HTMLElement>(TABBABLE)].filter(
         (element) =>
-            element.tabIndex >= 0 &&
+            order(element) >= 0 &&
             element.closest("[inert], [hidden]") === null &&
             element.checkVisibility({ visibilityProperty: true }),
     );
+}
+
+/** Read an element's place in the Tab order, 0 for an editing host whose tabIndex reads -1. */
+function order(element: HTMLElement): number {
+    return element.isContentEditable && !element.hasAttribute("tabindex") ? 0 : element.tabIndex;
 }
 
 /** Find the nearest element around one that takes the focus, inside a root, else the root. */

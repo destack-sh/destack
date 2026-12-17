@@ -3,7 +3,7 @@ import type { Direction } from "@destack/locale";
 import { createEffect, createRoot, createSignal, flush } from "@destack/view";
 import { render } from "@destack/view/test";
 import { Collection, type CollectionSection } from "../collection/index.ts";
-import { Focus, isTypeaheadKey, type KeyboardDelegate } from "./focus.ts";
+import { Focus, isTypeaheadKey, type KeyboardDelegate, tabbablesIn } from "./focus.ts";
 import { GridDelegate, gridMoveOf } from "./grid.ts";
 import { ListDelegate, type Orientation } from "./list.ts";
 
@@ -500,4 +500,19 @@ test("take printable keys for typeahead", () => {
         isTypeaheadKey(key("a", { metaKey: true })),
         isTypeaheadKey(key("a", { altKey: true })),
     ]).toEqual([true, true, true, false, false, false, false, false]);
+});
+
+test("list a text editor among the tab stops", () => {
+    // put a button, an editable text and a dropped editable text in a root
+    const root = document.createElement("div");
+    root.innerHTML = [
+        "<button>Before</button>",
+        '<div contenteditable="true">Text</div>',
+        '<div contenteditable="false">Read</div>',
+    ].join("");
+    document.body.append(root);
+    const stops = tabbablesIn(root).map((element) => element.textContent);
+    root.remove();
+
+    expect(stops).toEqual(["Before", "Text"]);
 });
