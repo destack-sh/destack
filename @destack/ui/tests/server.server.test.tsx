@@ -31,6 +31,7 @@ import { ShellLayout } from "@destack/view/frame/layout";
 import { Toaster } from "@destack/ui/toast";
 import { DIRECTORIES } from "./fixture/components.ts";
 import { isRepeat } from "./fixture/scenarios.ts";
+import { ViewErrored, ViewLoading } from "../src/view-state/index.ts";
 
 /** The class attributes StyleX writes, whose names hash the styles. */
 const CLASS_ATTRIBUTE = / class="[^"]*"/gu;
@@ -106,6 +107,8 @@ test("render long code to strings", async () => {
             telemetry={TelemetryScope.of(import.meta.destack.package, server.telemetry)}
             actions={new ActionRegistry()}
             sprite={new IconSprite(new IconLibrary([]), new IconSpriteMarkup())}
+            loading={ViewLoading}
+            error={ViewErrored}
         >
             <CodeBlockContent code={lines.join("")} grammar={typescript} />
             <Diff
@@ -139,6 +142,8 @@ test("render shell regions and toaster", async () => {
             telemetry={TelemetryScope.of(import.meta.destack.package, server.telemetry)}
             actions={new ActionRegistry()}
             sprite={new IconSprite(new IconLibrary([]), new IconSpriteMarkup())}
+            loading={ViewLoading}
+            error={ViewErrored}
         >
             <Shell layout={ShellLayout.of()} onLayoutChange={() => undefined}>
                 <ShellStart>
@@ -152,11 +157,11 @@ test("render shell regions and toaster", async () => {
 
     // the server renders the shown start region with its handle, the content, and an empty stack
     expect(html.replaceAll(CLASS_ATTRIBUTE, "").replaceAll(ICON_BODY, "$1$2")).toBe(
-        '<div _hk=00000140 data-slot="shell">' +
-            '<aside _hk=0000014140 data-slot="shell-start"><div _hk=000001414140 data-slot="panel-content">Notebooks</div>' +
-            '<div _hk=00000141460 data-slot="shell-handle" role="separator" tabindex="0" aria-orientation="vertical" aria-label="Resize"></div></aside>' +
-            '<main _hk=0000014190 data-slot="shell-content"></main>' +
-            '<section _hk=00000141k1 aria-label="Notifications" aria-live="polite" aria-relevant="additions text" aria-atomic="false" tabindex="-1" data-slot="toaster" data-position="bottom-right">' +
+        '<div _hk=0000000240 data-slot="shell">' +
+            '<aside _hk=000000024140 data-slot="shell-start"><div _hk=00000002414140 data-slot="panel-content">Notebooks</div>' +
+            '<div _hk=0000000241460 data-slot="shell-handle" role="separator" tabindex="0" aria-orientation="vertical" aria-label="Resize"></div></aside>' +
+            '<main _hk=000000024190 data-slot="shell-content"></main>' +
+            '<section _hk=0000000241k1 aria-label="Notifications" aria-live="polite" aria-relevant="additions text" aria-atomic="false" tabindex="-1" data-slot="toaster" data-position="bottom-right">' +
             '<ol popover="manual" data-slot="toaster-stack" style="--x-height:0px"></ol></section></div>',
     );
 });
@@ -182,7 +187,11 @@ test("render named icons from the page's sprite", async () => {
         },
         { package: ICONS_PACKAGE },
     );
-    const server = new ViewServer(view, { actions: [], icons: [] }, testHost());
+    const server = new ViewServer(
+        view,
+        { actions: [], icons: [], loading: ViewLoading, error: ViewErrored },
+        testHost(),
+    );
     const response = await server.respond(
         new Request("https://icons.example/"),
         { script: "/view.js", stylesheets: [], preloads: [] },
@@ -227,6 +236,8 @@ test.each(RENDERED)("render %s to a string", async (_exported, scenario) => {
             telemetry={TelemetryScope.of(import.meta.destack.package, server.telemetry)}
             actions={actions}
             sprite={new IconSprite(new IconLibrary([]), new IconSpriteMarkup())}
+            loading={ViewLoading}
+            error={ViewErrored}
         >
             {scenario.render?.(Scenario.properties(scenario))}
         </PageRoot>
