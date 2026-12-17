@@ -54,8 +54,8 @@ const page = defineObject({
         title: field.string(schema.string()).labeled(t.context("label")`title`),
     },
     traits: [
-        nested({ in: "self", optional: true, delete: "trash", add: "write" }),
-        orderable({ move: "write" }),
+        nested({ in: "self", optional: true, delete: "trash", add: "write", move: "write" }),
+        orderable(),
     ],
 });
 
