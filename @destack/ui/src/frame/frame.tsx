@@ -58,11 +58,14 @@ const REGIONS = ["start", "end"] as const satisfies readonly PanelRegion[];
 /** The styles of a frame's parts. */
 const styles = style.create({
     // fill the shell's region it mounts in, else its own frame's viewport
+    fill: {
+        blockSize: "100cqh",
+    },
+    // draw a panel on the regions' surface
     panel: {
         display: "flex",
         flexDirection: "column",
         flexGrow: 1,
-        blockSize: "100cqh",
         overflow: "hidden",
         backgroundColor: color.sidebar,
         color: color.foreground,
@@ -144,6 +147,7 @@ export function FrameRoot(properties: FrameRootProperties): JSX.Element {
                                 <div
                                     {...style.attrs(
                                         text.sm,
+                                        styles.fill,
                                         styles.panel,
                                         regionOf(panel) !== "start" && styles.card,
                                     )}
@@ -170,7 +174,7 @@ export function FrameRoot(properties: FrameRootProperties): JSX.Element {
 
                             {/* The routes of the shell's tab */}
                             <Match when={host !== null}>
-                                <div {...style.attrs(text.sm, styles.routes)}>
+                                <div {...style.attrs(text.sm, styles.fill, styles.routes)}>
                                     <Outlet view={properties.view} />
                                 </div>
                             </Match>
