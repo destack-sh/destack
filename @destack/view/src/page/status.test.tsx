@@ -93,8 +93,12 @@ test("keep a failed screen inside its outlet", async () => {
     await framed.preload();
     const { container } = render(() => <ViewContent view={framed} />);
 
-    // show the frame, the failure drawn where the screen was
-    expect(container.innerHTML).toBe("<nav>Frame</nav><p>NOT_FOUND</p>");
+    // show the frame, the failure drawn in the outlet's screen
+    const drawn = [...container.children].map((child) => [child.tagName, child.innerHTML]);
+    expect(drawn).toEqual([
+        ["NAV", "Frame"],
+        ["DIV", "<p>NOT_FOUND</p>"],
+    ]);
 });
 
 test("retry transient failures", async () => {

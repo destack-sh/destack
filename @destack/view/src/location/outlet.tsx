@@ -1,6 +1,7 @@
 import type { JSX } from "@solidjs/web";
 import { creating, ObjectInput, ObjectType, Place } from "@destack/object";
 import { canonicalize, present, type schema } from "@destack/schema";
+import * as style from "@destack/style";
 import { ObjectReference } from "@destack/sync";
 import {
     type Accessor,
@@ -25,6 +26,20 @@ import { useLocale } from "../page/locale.ts";
 import { useObject } from "../scope/lookup.ts";
 import { useActionContext } from "../scope/query.ts";
 import { LocationState, type Navigate, useLocation, type ViewLocation } from "./location.ts";
+
+/** The styles of an outlet. */
+const styles = style.create({
+    // fill the frame like its screens
+    screen: {
+        display: "flex",
+        flexDirection: "column",
+        flexGrow: 1,
+        minInlineSize: 0,
+        minBlockSize: 0,
+        // take a lost focus without a ring
+        outline: "none",
+    },
+});
 
 /** The location of the nearest outlet's screen and its navigation, null outside one. */
 const OutletContext = createContext<
@@ -73,15 +88,13 @@ export function Outlet<State extends schema.Object>(
         }),
     );
 
-    // reset focus once each move to another path settles, as the Navigation API's focusReset does
+    // move a lost focus into the screen once each move to another path settles
+    let root: HTMLDivElement | undefined;
     onBrowser(() => {
         const path = createMemo(() => location().path);
-        const focusedAtMove = () => {
-            path();
-
-            return document.activeElement;
-        };
-        createEffect(focusedAtMove, resetFocus, { defer: true });
+        createEffect(path, () => restoreFocus(present(root, "the outlet's screen")), {
+            defer: true,
+        });
     });
 
     // keep the path's looked up objects in its entry for the panels
@@ -116,12 +129,20 @@ export function Outlet<State extends schema.Object>(
                 createComponent(screenComponent(screen().component), { parameters: parameters() }),
             );
 
-            return createComponent(ViewBoundary, {
-                view: properties.view,
-                get children() {
-                    return shown();
-                },
-            });
+            return (
+                <div
+                    ref={(created) => void (root = created)}
+                    tabindex="-1"
+                    {...style.attrs(styles.screen)}
+                >
+                    {createComponent(ViewBoundary, {
+                        view: properties.view,
+                        get children() {
+                            return shown();
+                        },
+                    })}
+                </div>
+            );
         },
     });
 }
@@ -132,19 +153,20 @@ export function NotFound(properties: { readonly object: ObjectReference }): JSX.
     throw ViewError.of("OBJECT_NOT_FOUND", `${type} '${id}' not found`);
 }
 
-/** Focus the first autofocus element, else the page, unless focus moved since the move began. */
-function resetFocus(focused: Element | null): void {
-    // keep a focus the person or the screen moved
-    if (document.activeElement !== focused) {
+/** Focus a screen's first autofocus element, else the screen, where the focus is lost. */
+function restoreFocus(root: HTMLElement): void {
+    // keep a focus the person holds, as on a panel or the frame around
+    const { activeElement, body } = root.ownerDocument;
+    if (activeElement !== null && activeElement !== body) {
         return;
     }
 
-    // focus the first autofocus element, else the page
-    const candidate = document.querySelector("[autofocus]");
+    // focus the first autofocus element, else the screen
+    const candidate = root.querySelector("[autofocus]");
     if (candidate instanceof HTMLElement) {
         candidate.focus();
-    } else if (focused instanceof HTMLElement) {
-        focused.blur();
+    } else {
+        root.focus({ preventScroll: true });
     }
 }
 

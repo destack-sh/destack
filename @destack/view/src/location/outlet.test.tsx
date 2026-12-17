@@ -204,7 +204,8 @@ test("keep the shown screen's parameters while the next one loads", async () => 
     expect({ waiting, named }).toEqual({ waiting: "drafts", named: ["drafts", "drafts"] });
 });
 
-test("reset focus once the next screen settles", async () => {
+/** Render notes at Start, with an archive link around the outlet and one in the screen. */
+async function renderFocus(isAutofocus: boolean) {
     // show a start screen, and an archive whose rows arrive once released
     const rows = Promise.withResolvers<string>();
     let isArchiveRendered = false;
@@ -215,7 +216,12 @@ test("reset focus once the next screen settles", async () => {
                 isArchiveRendered = true;
                 const loaded = createMemo(async () => await rows.promise);
 
-                return <p>{loaded()}</p>;
+                return (
+                    <>
+                        <p>{loaded()}</p>
+                        <input aria-label="Search" autofocus={isAutofocus} />
+                    </>
+                );
             },
         }),
     });
@@ -225,7 +231,17 @@ test("reset focus once the next screen settles", async () => {
         screens: [
             defineScreen("/", {
                 title: t`Start`,
-                component: async () => ({ default: () => <p>Start</p> }),
+                component: async () => ({
+                    default: () => {
+                        const link = useLink(notes);
+
+                        return (
+                            <p>
+                                <a {...link({ screen: archive, parameters: {} })}>Open</a>
+                            </p>
+                        );
+                    },
+                }),
             }),
             archive,
         ],
@@ -252,18 +268,45 @@ test("reset focus once the next screen settles", async () => {
         environment: testBrowser(),
     });
     const shown = () => container.querySelector("p")?.textContent;
-    await expect.poll(shown).toBe("Start");
+    await expect.poll(shown).toBe("Open");
 
-    // click the focused link, keeping its focus while the archive waits
-    const link = present(container.querySelector("a"), "the archive's link");
-    link.focus();
-    link.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, button: 0 }));
-    await expect.poll(() => isArchiveRendered).toBe(true);
-    const waiting = document.activeElement;
+    // click a link by its name, then release the rows once the archive renders
+    const follow = async (name: string) => {
+        const link = present(
+            [...container.querySelectorAll("a")].find((each) => each.textContent === name),
+            `the link '${name}'`,
+        );
+        link.focus();
+        link.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, button: 0 }));
+        await expect.poll(() => isArchiveRendered).toBe(true);
+        rows.resolve("Archived");
+        await expect.poll(shown).toBe("Archived");
 
-    // release the rows, then focus the page once the archive shows
-    rows.resolve("Archived");
-    await expect.poll(shown).toBe("Archived");
-    await expect.poll(() => document.activeElement).toBe(document.body);
-    expect(waiting).toBe(link);
+        return link;
+    };
+
+    return { container, follow };
+}
+
+test("keep the focus of a link around the screen", async () => {
+    const { follow } = await renderFocus(true);
+    const link = await follow("Archive");
+
+    expect(document.activeElement).toBe(link);
+});
+
+test("focus the next screen's autofocus element once it settles", async () => {
+    const { container, follow } = await renderFocus(true);
+    await follow("Open");
+
+    await expect.poll(() => document.activeElement).toBe(container.querySelector("input"));
+});
+
+test("focus the next screen where it has no autofocus element", async () => {
+    // land on the outlet's screen, which holds the archive's rows
+    const { container, follow } = await renderFocus(false);
+    await follow("Open");
+    const screen = container.querySelector("p")?.closest("[tabindex='-1']");
+
+    await expect.poll(() => document.activeElement).toBe(screen);
 });
