@@ -24,6 +24,7 @@ const pageInteraction = defineInteraction<
     step: schema.object({ wait: schema.object({}) }),
     observation: schema.object({ read: schema.literal("title") }),
     globals: PageGlobals,
+    runtime: "any",
 });
 
 /** A page. */

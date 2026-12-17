@@ -36,6 +36,7 @@ const tallyInteraction = defineInteraction<Marking, Marks, Record<string, never>
     step: MarkStep,
     observation: MarksObservation,
     globals: schema.object({}),
+    runtime: "any",
 });
 
 /** A tally of marks. */
