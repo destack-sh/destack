@@ -23,12 +23,19 @@ import type { TestProject } from "@destack/test";
 import { OPEN_VARIABLE } from "@destack/test";
 import { testHost } from "@destack/test/host";
 import { chromium } from "playwright";
-import { SCENARIO_ADDRESS, SCENARIO_VIEW, ViewContext } from "../declare/context.ts";
-import { PageHead } from "../declare/render.ts";
+import {
+    HOST_PARAMETER,
+    SCENARIO_ADDRESS,
+    SCENARIO_VIEW,
+    ViewContext,
+} from "../declare/context.ts";
+import { FrameFailure, PageHead } from "../declare/render.ts";
+import { ViewState } from "../declare/state.ts";
 import { AssetIndex, StaticHost } from "../static/host.ts";
 import { VIEW_PARAMETER } from "../scenario/page/page.ts";
 import { ViewError } from "../error/error.ts";
 import { CallError } from "@destack/object";
+import { Failure } from "@destack/error";
 
 /** The caching of a module with its build in its address: a year, never revalidated. */
 const IMMUTABLE = "public, max-age=31536000, immutable";
@@ -104,9 +111,15 @@ export default async function setup(project: TestProject): Promise<() => Promise
             return new Response(null, { status: 204 });
         }
 
-        // send a frame of a view to its scenario, the package's own and a fixture app's alike
+        // refuse a frame of an installation without a build here, as the gateway refuses one it does not serve
         const [label = ""] = new URL(request.url).hostname.split(".");
         const app = apps.get(label);
+        const isBuilt = app !== undefined || label === ScenarioServer.label(server.installation);
+        if (!isBuilt && ViewState.navigation(request) === "frame") {
+            return refuse(request, label, host.telemetry);
+        }
+
+        // send a frame of a view to its scenario, the package's own and a fixture app's alike
         const framed = (app ?? server).frame(request);
         if (framed !== undefined) {
             return framed;
@@ -621,6 +634,34 @@ async function openFixtures(
         appServers.push(app);
         apps.set(ScenarioServer.label(app.installation), app);
     }
+}
+
+/** Refuse a frame of an installation the scenario has no build for, posting why to its host. */
+function refuse(
+    request: Request,
+    label: string,
+    telemetry: ReturnType<typeof testHost>["telemetry"],
+): Response {
+    // refuse with a missing view, as no build serves the installation's views here
+    const name = InstallationOrigin.parse(label)?.name ?? label;
+    const failure = ViewError.of(
+        "VIEW_NOT_FOUND",
+        `view of installation '${name}' not found: the scenario has no build of it`,
+    );
+    const refusal = CallError.response(failure, telemetry);
+
+    // post the failure to the host framing it, else answer the refusal alone
+    const host = URL.parse(new URL(request.url).searchParams.get(HOST_PARAMETER) ?? "");
+    if (host === null) {
+        return refusal;
+    }
+    const headers = new Headers(refusal.headers);
+    headers.set("content-type", "text/html; charset=utf-8");
+
+    return new Response(FrameFailure.page(Failure.of(failure), host), {
+        status: refusal.status,
+        headers,
+    });
 }
 
 /** Read the seconds from a moment of the test host's clock to another, now by default. */
