@@ -22,6 +22,7 @@ import {
     type ObjectQuery,
     Submission,
     Subscription,
+    type QuerySnapshot,
 } from "@destack/object/client";
 import { type ContextScope, ViewContext } from "../declare/context.ts";
 import { ViewError } from "../error/error.ts";
@@ -102,12 +103,12 @@ export function useQuery<Value>(query: () => ObjectQuery<Value>): QueryAccessor<
         const mount = mounted();
         const signal = stopAtCleanup(plain, mount.signal);
         const live = Subscription.counted(plain.subscribe(), environment.scheduler);
-        const answered = Promise.race([
-            live.ready,
-            plain.connection.until((state) => ObjectConnectionState.isOffline(state), signal),
-        ]);
+        const offline = plain.connection.until(
+            (state) => ObjectConnectionState.isOffline(state),
+            signal,
+        );
 
-        return QueryState.of(live, answered, plain.object, signal);
+        return QueryState.of(live, offline, plain.object, signal);
     });
 
     // read whether the replica has the whole query, or why it failed
@@ -461,7 +462,7 @@ export class QueryState<Value> {
     /** Follow a subscription until aborted, then close it. */
     static of<Value>(
         live: Subscription<Value>,
-        answered: Promise<unknown>,
+        offline: Promise<unknown>,
         object: ObjectType,
         signal: AbortSignal,
     ): QueryState<Value> {
@@ -479,31 +480,38 @@ export class QueryState<Value> {
             }
         };
 
-        // hold an empty value until the replica has the query whole or goes offline
+        // hold an empty value until it is complete or the remote goes offline
         let held: { readonly value: Value } | undefined;
-        let isAnswered = false;
-        const offer = (value: Value) => {
-            held = !isAnswered && isNone(value) ? { value } : undefined;
+        let isOffline = false;
+        const offer = (snapshot: QuerySnapshot<Value>) => {
+            // show the value unless held
+            const { value, isComplete } = snapshot;
+            held = !isComplete && !isOffline && isNone(value) ? { value } : undefined;
             if (held === undefined) {
                 take(value);
             }
+
+            // complete with the first complete value
+            if (isComplete && state.readiness().status === "pending") {
+                state.#setReadiness({ status: "complete" });
+            }
         };
-        const answer = () => {
-            isAnswered = true;
+        const release = () => {
+            isOffline = true;
             if (held !== undefined) {
                 take(held.value);
             }
         };
-        answered.then(answer, answer);
+        offline.then(release, () => undefined);
         const known = live.latest();
         if (known !== undefined) {
-            offer(known.value);
+            offer(known);
         }
 
         // keep each value until stopped, failing a follow whose replica closed
         const follow = async () => {
-            for await (const value of Subscription.values(live, signal)) {
-                offer(value);
+            for await (const snapshot of live.watch(signal)) {
+                offer(snapshot);
             }
             signal.throwIfAborted();
             throw ViewError.of(

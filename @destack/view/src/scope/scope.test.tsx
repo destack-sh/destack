@@ -515,26 +515,29 @@ test("stop a follow between values", async () => {
     expect([first.length, errors]).toEqual([1, []]);
 });
 
-test("hold an empty value until the replica has the query whole", async () => {
-    // follow a query whose replica sees no rows yet, then the rows, then none once answered
-    const { promise: answered, resolve: answer } = Promise.withResolvers<void>();
+test("hold an empty value until it is complete", async () => {
+    // follow a query that sees no rows yet, then the rows, then none once complete
     const values = [[], ["Apples"], []];
     const { promise: shown, resolve: show } = Promise.withResolvers<void>();
-    const steps: (readonly string[] | undefined)[] = [];
+    const { promise: completed, resolve: complete } = Promise.withResolvers<void>();
     const live: Subscription<readonly string[]> = {
-        ready: answered,
+        ready: completed,
         read: async () => [],
         latest: () => undefined,
-        async *watch() {
+        async *watch(signal) {
             for (const [sequence, value] of values.entries()) {
-                yield { value, position: { log: "cards", epoch: "0", sequence } };
-                await shown;
+                const position = { log: "cards", epoch: "0", sequence };
+                yield { value, position, isComplete: sequence === 2 };
+                await (sequence === 0 ? shown : completed);
             }
-            await answered;
+            await waitAborted(signal);
         },
         close: async () => {},
     };
-    const state = QueryState.of(live, answered, card, new AbortController().signal);
+    const offline = new Promise<never>(() => {});
+    const stopping = new AbortController();
+    onTestFinished(() => stopping.abort());
+    const state = QueryState.of(live, offline, card, stopping.signal);
     let latest: readonly string[] | undefined;
     const errors: unknown[] = [];
     state.subscribe({
@@ -542,20 +545,23 @@ test("hold an empty value until the replica has the query whole", async () => {
         error: (error) => void errors.push(error),
     });
 
-    // read the value before the rows, after them and their removal, then once answered
+    // read the value and status before the rows, after them, then once complete
+    const read = () => ({ value: latest, status: state.readiness().status });
     await yieldToEventLoop();
-    steps.push(latest);
+    const before = read();
     show();
     await yieldToEventLoop();
-    steps.push(latest);
-    answer();
+    const rows = read();
+    complete();
     await yieldToEventLoop();
-    steps.push(latest);
+    const whole = read();
 
-    // expect no value before the rows, the rows through their removal, then the closed replica's failure
-    expect({ steps, errors: errors.map(String) }).toEqual({
-        steps: [undefined, ["Apples"], []],
-        errors: ["FamilyError: query of 'card' is unavailable: its replica closed"],
+    // expect no value before the rows, then the rows, then the complete empty value
+    expect({ before, rows, whole, errors }).toEqual({
+        before: { value: undefined, status: "pending" },
+        rows: { value: ["Apples"], status: "pending" },
+        whole: { value: [], status: "complete" },
+        errors: [],
     });
 });
 
