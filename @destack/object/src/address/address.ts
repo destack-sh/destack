@@ -72,9 +72,9 @@ export interface AddressParts {
 
 /** What a person looks at: an object, its view, the path below that, and the view's state. */
 const location = schema.object({
-    /** The object: an account, a space, an installation, a saved view or a task. */
+    /** The object: an account, a space, an installation, a saved layout or a task. */
     object: ObjectReference,
-    /** The view showing it, null for its installation's main view or its strongest screen. */
+    /** The view showing it, null for its installation's main view or its strongest route. */
     view: DeclarationName.nullable(),
     /** The path below an installation's view, the root for any other object. */
     path: schema.string().regex(/^\/[^?#]*$/u),

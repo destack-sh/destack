@@ -368,7 +368,7 @@ export const task = defineObject({
 | `nested`       | nests objects under a parent, or in a tree of their type                    | `nested({ in: notebook, delete: "cascade", add: "write" })`    |
 | `searchable`   | finds objects by text, and filters and sorts them                           | `searchable({ text: ["title"], sort: ["title"] })`             |
 | `orderable`    | orders objects among their siblings                                         | `orderable({ within: "state", move: "write" })`                |
-| `presentable`  | shows objects with an icon, a cover, a color and views                      | `presentable({ subtitle: "summary" })`                         |
+| `presentable`  | shows objects with an icon, a cover, a color and layouts                    | `presentable({ subtitle: "summary" })`                         |
 | `numbered`     | numbers objects, each number issued once                                    | `numbered({ within: "team", identifier: "live" })`             |
 | `trashable`    | deletes objects to a restorable trash                                       | `trashable({ within: { days: 30 }, by: "delete" })`            |
 | `archivable`   | archives objects out of lists until they are unarchived                     | `archivable({ by: "manage" })`                                 |
@@ -1204,16 +1204,16 @@ export interface PackageOptions {
 }
 ```
 
-`type.layouts` lists the layouts of a type, and views show objects through them.
+`type.displays` lists the displays of a type, and layouts show objects through them.
 
-| Layout                 | What it shows                      | Which types support it                             |
-| ---------------------- | ---------------------------------- | -------------------------------------------------- |
-| `ObjectTableLayout`    | a row per object                   | every type                                         |
-| `ObjectTreeLayout`     | objects nested under their parents | a type with its own parent field                   |
-| `ObjectBoardLayout`    | a column of objects per value      | a type with an enum, a state or ordered references |
-| `ObjectCalendarLayout` | objects on their days              | a type with a time field                           |
-| `ObjectTimelineLayout` | objects along a time axis          | a type that declares a timeline                    |
-| `ObjectGalleryLayout`  | a card per object                  | a type with a cover                                |
+| Display                 | What it shows                      | Which types support it                             |
+| ----------------------- | ---------------------------------- | -------------------------------------------------- |
+| `ObjectTableDisplay`    | a row per object                   | every type                                         |
+| `ObjectTreeDisplay`     | objects nested under their parents | a type with its own parent field                   |
+| `ObjectBoardDisplay`    | a column of objects per value      | a type with an enum, a state or ordered references |
+| `ObjectCalendarDisplay` | objects on their days              | a type with a time field                           |
+| `ObjectTimelineDisplay` | objects along a time axis          | a type that declares a timeline                    |
+| `ObjectGalleryDisplay`  | a card per object                  | a type with a cover                                |
 
 #### Workload protocol
 
@@ -1976,7 +1976,7 @@ Every text a package declares follows the copy conventions of [`@destack/locale`
 | action summary      | the action with its inputs               | "Move 2 issues to Launch"                    |
 | action description  | what it does, in one sentence            | "Close the selected notes."                  |
 | action category     | one noun                                 | "Edit"                                       |
-| view title          | a noun phrase                            | "Board by state"                             |
+| layout title        | a noun phrase                            | "Board by state"                             |
 
 ## Comparison
 

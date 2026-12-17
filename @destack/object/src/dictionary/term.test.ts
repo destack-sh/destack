@@ -44,7 +44,7 @@ const DICTIONARY = {
     where: { term: true },
     orderBy: { title: "asc" as const },
     groupBy: ["title"],
-    layout: { kind: "list" as const },
+    display: { kind: "list" as const },
 };
 
 /** Pages beside the platform's own types. */

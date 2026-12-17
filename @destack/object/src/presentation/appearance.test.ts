@@ -5,7 +5,7 @@ import { now } from "@destack/db";
 import { defineObject, field, nested } from "../index.ts";
 import { space } from "../test/space.ts";
 import { ObjectAppearance } from "./appearance.ts";
-import { ObjectView } from "./view.ts";
+import { Layout } from "./layout.ts";
 import { ValueType } from "./value.ts";
 
 /** The source locale, which renders a message title as written. */
@@ -43,11 +43,11 @@ const task = defineObject({
 });
 
 /** The open tasks on a board, as a page declares them. */
-const OPEN = ObjectView.of({
+const OPEN = Layout.of({
     name: "open",
     title: t`Open`,
     where: { state: { ne: "done" } },
-    layout: { kind: "board" },
+    display: { kind: "board" },
     groupBy: ["state"],
 });
 
@@ -61,7 +61,7 @@ const app = defineObject({
     access: { permissions: { read: through("scope", "read"), write: through("scope", "read") } },
 });
 
-/** Where views show: for nobody, at noon of 2026-11-19 in Zurich. */
+/** Where layouts show: for nobody, at noon of 2026-11-19 in Zurich. */
 const CONTEXT = {
     subject: undefined,
     scope: "space-1",
@@ -85,16 +85,16 @@ const TASK = {
     icon: null,
 };
 
-test("derive views and narrow queries by a declared one", () => {
-    // read the task's derived views, and extend a query by a page's view
+test("derive layouts and narrow queries by a declared one", () => {
+    // read the task's derived layouts, and extend a query by a page's layout
     const query = task.narrow(OPEN, { where: { project: { id: "project-1" } } }, CONTEXT);
 
     expect({
-        views: task.views.map((view) => view.name),
-        defaults: [task.view.name, project.view.name],
+        layouts: task.layouts.map((layout) => layout.name),
+        defaults: [task.layout.name, project.layout.name],
         query,
     }).toEqual({
-        views: ["table", "list", "board", "calendar-due-at"],
+        layouts: ["table", "list", "board", "calendar-due-at"],
         defaults: ["table", "table"],
         query: {
             where: { AND: [{ project: { id: "project-1" } }, { state: { ne: "done" } }] },

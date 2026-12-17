@@ -2,7 +2,7 @@ import { now } from "@destack/db";
 import { me } from "../declare/variable.ts";
 import { t } from "@destack/locale";
 import { expect, test } from "@destack/test";
-import { ObjectGroup, ObjectView, ObjectViewArrangement } from "./view.ts";
+import { ObjectGroup, Layout, LayoutArrangement } from "./layout.ts";
 
 test("key groups apart by value", () => {
     // tell a missing value, a text and a number apart, even where they print alike
@@ -42,42 +42,42 @@ test("chain no field for the one group of every object", () => {
     expect(ObjectGroup.all([]).chain).toEqual([]);
 });
 
-test("arrange a view in place of its own arrangement", () => {
-    // read the view's own arrangement, then a person's without grouping or folds
-    const view = ObjectView.parse({
+test("arrange a layout in place of its own arrangement", () => {
+    // read the layout's own arrangement, then a person's without grouping or folds
+    const layout = Layout.parse({
         name: "active",
         title: t`Active`,
         where: { status: "todo" },
         groupBy: ["status"],
         collapsed: ['"done"'],
-        layout: { kind: "list" },
+        display: { kind: "list" },
     });
-    const own = ObjectViewArrangement.of(view);
-    const person = { layout: { kind: "table" } } satisfies ObjectViewArrangement;
+    const own = LayoutArrangement.of(layout);
+    const person = { display: { kind: "table" } } satisfies LayoutArrangement;
 
-    // keep the view as it is under its own, and drop its grouping and folds under the person's
-    expect(own).toEqual({ groupBy: ["status"], collapsed: ['"done"'], layout: { kind: "list" } });
-    expect(ObjectViewArrangement.apply(view, own)).toEqual(view);
-    expect(ObjectViewArrangement.apply(view, person)).toEqual({
+    // keep the layout as it is under its own, and drop its grouping and folds under the person's
+    expect(own).toEqual({ groupBy: ["status"], collapsed: ['"done"'], display: { kind: "list" } });
+    expect(LayoutArrangement.apply(layout, own)).toEqual(layout);
+    expect(LayoutArrangement.apply(layout, person)).toEqual({
         name: "active",
-        title: view.title,
+        title: layout.title,
         where: { status: "todo" },
-        layout: { kind: "table" },
+        display: { kind: "table" },
     });
 });
 
-test("declare a view over its reader and the time it runs", () => {
+test("declare a layout over its reader and the time it runs", () => {
     // declare one's own boards due before today
     const today = now.start("day");
-    const view = ObjectView.of({
+    const layout = Layout.of({
         name: "mine",
         title: t`Mine`,
-        layout: { kind: "table" },
+        display: { kind: "table" },
         where: { owner: { id: me.id }, dueAt: { lt: today } },
     });
 
-    // read the condition with its placeholders, which bind where the view runs
-    expect(view.where).toEqual({
+    // read the condition with its placeholders, which bind where the layout runs
+    expect(layout.where).toEqual({
         owner: { id: { placeholder: "me.id" } },
         dueAt: { lt: { placeholder: today.placeholder } },
     });

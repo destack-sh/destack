@@ -10,7 +10,7 @@ import { searchDocumentTable } from "./search/table.ts";
 import { counter } from "./trait/numbered.ts";
 import { formerKey } from "./object/former.ts";
 import { revision } from "./history/revision.ts";
-import { objectView } from "./presentation/stored.ts";
+import { layout } from "./presentation/stored.ts";
 import { textChunk, textNode } from "./text/object.ts";
 import { link } from "./link/link.ts";
 import { term } from "./dictionary/term.ts";
@@ -38,7 +38,7 @@ export default definePackage({
         approval,
         grantRequest,
         revision,
-        objectView,
+        layout,
         tag,
         tagging,
         template,

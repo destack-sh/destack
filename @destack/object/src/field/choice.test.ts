@@ -4,7 +4,7 @@ import { schema, toJsonSchema } from "@destack/schema";
 import { expect, test } from "@destack/test";
 import { defineObject, ObjectDescription, ObjectTypePool } from "../object/index.ts";
 import { Choice } from "../presentation/choice.ts";
-import { ObjectView } from "../presentation/view.ts";
+import { Layout } from "../presentation/layout.ts";
 import { ValueType } from "../presentation/value.ts";
 import { orderable } from "../trait/index.ts";
 import { space } from "../test/space.ts";
@@ -165,10 +165,10 @@ test("read stale stored values", () => {
 
 test("group by reference order", () => {
     // group two tasks by status, one with a status that is gone
-    const view: ObjectView = {
+    const layout: Layout = {
         name: "board",
         title: t`Board`,
-        layout: { kind: "board" },
+        display: { kind: "board" },
         groupBy: ["status"],
         hasEmptyGroups: true,
     };
@@ -176,11 +176,11 @@ test("group by reference order", () => {
         { title: "a", status: status.reference("space-1", "status-2") },
         { title: "b", status: status.reference("space-1", "status-9") },
     ];
-    const groups = task.groups(view, rows, [["status-1", "status-2"]]);
+    const groups = task.groups(layout, rows, [["status-1", "status-2"]]);
 
     // a reference lists no values of its own, so the caller gives the referenced objects' order
     expect({
-        listed: task.groupValues(view, "status"),
+        listed: task.groupValues(layout, "status"),
         groups: groups.map((group) => [group.value, group.rows.map((row) => row.title)]),
     }).toEqual({
         listed: undefined,

@@ -194,7 +194,7 @@
         "1g892dvr4fuaa": {
             "source": "Calendar",
             "context": "option",
-            "locations": ["src/layout/layout.ts"],
+            "locations": ["src/display/display.ts"],
             "translation": "Calendrier"
         },
         "1gaamxcxbrf7d": {
@@ -215,7 +215,7 @@
         "1hg7uq8odxcvc": {
             "source": "Feed",
             "context": "option",
-            "locations": ["src/layout/layout.ts"],
+            "locations": ["src/display/display.ts"],
             "translation": "Flux"
         },
         "1ho2mbolshu9x": {
@@ -352,7 +352,7 @@
         "1rc7wgzfn0pao": {
             "source": "Table",
             "context": "option",
-            "locations": ["src/layout/layout.ts"],
+            "locations": ["src/display/display.ts"],
             "translation": "Tableau"
         },
         "1ro49ygt15d9d": {
@@ -461,7 +461,7 @@
         "1xkvnsnjbapvz": {
             "source": "Timeline",
             "context": "option",
-            "locations": ["src/layout/layout.ts"],
+            "locations": ["src/display/display.ts"],
             "translation": "Chronologie"
         },
         "1z7f3e2f1h5un": {
@@ -505,7 +505,7 @@
         "22c9eb8cf8ixw": {
             "source": "List",
             "context": "option",
-            "locations": ["src/layout/layout.ts"],
+            "locations": ["src/display/display.ts"],
             "translation": "Liste"
         },
         "22ftweu33kilx": {
@@ -720,7 +720,7 @@
         "2k02cdfmtzk78": {
             "source": "Board",
             "context": "option",
-            "locations": ["src/layout/layout.ts"],
+            "locations": ["src/display/display.ts"],
             "translation": "Tableau Kanban"
         },
         "2kd4tsqpb4fh6": {
@@ -752,7 +752,7 @@
         "2ma7l0ne3ug6a": {
             "source": "Gallery",
             "context": "option",
-            "locations": ["src/layout/layout.ts"],
+            "locations": ["src/display/display.ts"],
             "translation": "Galerie"
         },
         "2mwbgdl41a7mv": {
@@ -1115,7 +1115,7 @@
         "3lahkxjdh6rgs": {
             "source": "Tree",
             "context": "option",
-            "locations": ["src/layout/layout.ts"],
+            "locations": ["src/display/display.ts"],
             "translation": "Arborescence"
         },
         "3lb31w0wwap9v": {
@@ -1243,6 +1243,16 @@
             "context": "action",
             "locations": ["src/trait/text.ts"],
             "translation": "Vérifier l'inclusion"
+        },
+        "6zdsbmnscalu": {
+            "source": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{layout}}",
+                "* {{layouts}}"
+            ],
+            "locations": ["src/presentation/stored.ts"],
+            "translation": ".input {$count :number} .match $count one {{disposition}} * {{dispositions}}"
         },
         "82d1u6e4k0ep": {
             "source": "created",
@@ -1406,11 +1416,6 @@
             "context": "action",
             "locations": ["src/trait/bindable.ts"],
             "translation": "Libérer le consommateur"
-        },
-        "l9y5i18dtc10": {
-            "source": [".input {$count :number}", ".match $count", "one {{view}}", "* {{views}}"],
-            "locations": ["src/presentation/stored.ts"],
-            "translation": ".input {$count :number} .match $count one {{vue}} * {{vues}}"
         },
         "lft0lfjvnzoo": {
             "source": "Rebuild",

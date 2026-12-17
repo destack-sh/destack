@@ -3,22 +3,22 @@ import { argument, plural, t } from "@destack/locale";
 import { field } from "../field/field.ts";
 import { defineObject } from "../object/object.ts";
 import { authored, orderable } from "../trait/index.ts";
-import { ObjectView, ObjectViewName } from "./view.ts";
+import { Layout, LayoutName } from "./layout.ts";
 
-/** A view people saved in a space: one type's objects, replacing the declared view of its name. */
-export const objectView = defineObject(
+/** A layout people saved in a space, replacing the declared layout of its name. */
+export const layout = defineObject(
     {
-        name: "object-view",
-        plural: "objectViews",
-        title: t`${plural(argument("count"), { one: "view", other: "views" })}`,
+        name: "layout",
+        plural: "layouts",
+        title: t`${plural(argument("count"), { one: "layout", other: "layouts" })}`,
         scope: [principal.space],
         fields: {
-            /** The type whose objects the view shows. */
+            /** The type whose objects the layout shows. */
             of: field.type().immutable(),
-            /** The view's name, which a declared view of the same name yields to. */
-            name: field.string(ObjectViewName).immutable(),
-            /** What the view shows and how, as a declared view of the same name writes it. */
-            view: field.json(ObjectView.stored),
+            /** The layout's name, which a declared layout of the same name yields to. */
+            name: field.string(LayoutName).immutable(),
+            /** What the layout shows and how, as a declared layout of the same name writes it. */
+            layout: field.json(Layout.stored),
         },
         constraints: {
             name: { kind: "index", on: ["scope", "of", "name"], unique: true },
@@ -43,12 +43,12 @@ export const objectView = defineObject(
     },
 });
 
-/** Refuse a saved view whose board groups by no field, returning the call unchanged. */
+/** Refuse a saved layout whose board groups by no field, returning the call unchanged. */
 function grouped<Call>(
-    saved: { readonly name?: unknown; readonly view?: unknown },
+    saved: { readonly name?: unknown; readonly layout?: unknown },
     call: Call,
 ): Call {
-    ObjectView.requireGrouped(String(saved.name), ObjectView.stored.parse(saved.view));
+    Layout.requireGrouped(String(saved.name), Layout.stored.parse(saved.layout));
 
     return call;
 }

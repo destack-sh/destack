@@ -9,7 +9,7 @@ import type { ObjectType } from "../object/object.ts";
 import type { FieldChoice } from "../field/choice.ts";
 import type { Field } from "../field/field.ts";
 import type { Icon } from "../trait/presentable.ts";
-import type { ObjectGroup, ObjectView } from "./view.ts";
+import type { ObjectGroup, Layout } from "./layout.ts";
 
 /** One of the values a person picks, groups or filters by, with how it looks. */
 export interface Choice {
@@ -97,10 +97,10 @@ export const Choice = {
         return { value: reference, ...type.appearance(row, context, localization) };
     },
 
-    /** Read a view's group as a choice in a locale: none, its referenced object, or its value. */
+    /** Read a layout's group as a choice in a locale: none, its referenced object, or its value. */
     group(
         type: ObjectType,
-        view: ObjectView,
+        layout: Layout,
         group: ObjectGroup,
         context: ActionContext,
         localization: Localization,
@@ -109,11 +109,11 @@ export const Choice = {
         if (group.by === null) {
             return Choice.none(localization, undefined);
         } else if (group.value === null) {
-            return Choice.none(localization, type.grouping(view, group.by).field);
+            return Choice.none(localization, type.grouping(layout, group.by).field);
         }
 
         // read the field the group groups by, and the type it refers to
-        const { field, kind } = type.grouping(view, group.by);
+        const { field, kind } = type.grouping(layout, group.by);
         const target = field.target?.();
 
         // an initial, as it is

@@ -13,8 +13,8 @@ const viewsPackage = definePackage({
     objects: Object.values(objectPackage.objects),
 });
 
-test("save and read a view", async () => {
-    // serve alice's space with its saved views
+test("save and read a layout", async () => {
+    // serve alice's space with its saved layouts
     const objects = await TestObjectStore.open({
         packages: [viewsPackage],
         owners: [principal.user.reference(Scope.universe.id, users.alice)],
@@ -28,29 +28,29 @@ test("save and read a view", async () => {
     const board = {
         of: { packageId: viewsPackage.id, type: "task" },
         name: "by-status",
-        view: { title: t`By status`, layout: { kind: "board" as const }, groupBy: ["status"] },
+        layout: { title: t`By status`, display: { kind: "board" as const }, groupBy: ["status"] },
     };
-    const saved = await client.objectView.create({ ...request(), ...board });
+    const saved = await client.layout.create({ ...request(), ...board });
     const ungrouped = await refusal(
-        client.objectView.create({
+        client.layout.create({
             ...request(),
             ...board,
             name: "ungrouped",
-            view: { title: t`Ungrouped`, layout: { kind: "board" } },
+            layout: { title: t`Ungrouped`, display: { kind: "board" } },
         }),
     );
 
-    expect({ view: { name: saved.name, ...saved.view }, ungrouped }).toEqual({
-        view: {
+    expect({ layout: { name: saved.name, ...saved.layout }, ungrouped }).toEqual({
+        layout: {
             name: "by-status",
             title: t`By status`,
-            layout: { kind: "board" },
+            display: { kind: "board" },
             groupBy: ["status"],
         },
         ungrouped: [
             "BAD_REQUEST",
-            "VIEW_INVALID",
-            "view 'ungrouped' is invalid: a board view must group its objects by a field",
+            "LAYOUT_INVALID",
+            "layout 'ungrouped' is invalid: a board layout must group its objects by a field",
         ],
     });
 });

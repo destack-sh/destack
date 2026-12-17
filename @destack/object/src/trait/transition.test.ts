@@ -9,7 +9,7 @@ import { ObjectRemote } from "../client/index.ts";
 import { DeviceReplica, type DeviceClient } from "../device/index.ts";
 import { field } from "../field/field.ts";
 import { defineObject } from "../object/index.ts";
-import type { ObjectView } from "../presentation/view.ts";
+import type { Layout } from "../presentation/layout.ts";
 import type { Simulation } from "@destack/environment/simulation";
 import { device } from "../object/device.ts";
 import { testSimulation, testEvents, serversOf } from "../test/index.ts";
@@ -108,15 +108,15 @@ test("show the objects finished within a window", async () => {
     await tasks.task.complete({ id: present(late, "a task").id });
 
     // show the open task and the one finished within the past day, then the open one alone
-    const titles = async (completed: ObjectView["completed"]) => {
-        const view: ObjectView = {
+    const titles = async (completed: Layout["completed"]) => {
+        const layout: Layout = {
             name: "all",
             title: t`All`,
-            layout: { kind: "list" },
+            display: { kind: "list" },
             orderBy: { title: "asc" },
             ...(completed === undefined ? {} : { completed }),
         };
-        const [group] = await tasks.task.groups({ view });
+        const [group] = await tasks.task.groups({ layout });
 
         return present(group, "the one group").rows.map((row) => row.title);
     };

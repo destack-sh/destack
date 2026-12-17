@@ -197,7 +197,7 @@ test("define, set and query properties", async () => {
     const view = {
         name: "priority",
         title: t`By priority`,
-        layout: { kind: "board" as const },
+        display: { kind: "board" as const },
         groupBy: ["properties.priority"],
         hasEmptyGroups: true,
     };

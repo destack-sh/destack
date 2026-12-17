@@ -78,12 +78,12 @@ export const TextValue = {
         /** The background. */
         background: COLOR,
     }),
-    /** An embedded object and its view. */
+    /** An embedded object and its layout. */
     embed: schema.object({
         /** The object. */
         object: ObjectReference,
-        /** The view's title, null for the object's default view. */
-        view: schema.string().min(1).nullable(),
+        /** The layout's title, null for the object's default layout. */
+        layout: schema.string().min(1).nullable(),
     }),
     /** A bookmarked page. */
     bookmark: schema.object({
@@ -199,7 +199,7 @@ export const TextType = {
     // Object, media and link blocks
     // ================================================================================
 
-    /** An embedded object rendered by one of its views, such as a sub-page. */
+    /** An embedded object rendered by one of its layouts, such as a sub-page. */
     embed: TextSchema.block("embed", {
         content: "none",
         children: "none",

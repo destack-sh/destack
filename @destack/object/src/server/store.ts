@@ -14,8 +14,8 @@ import {
     BuildManifest,
     ViewDescription,
     ViewPath,
-    ViewScreen,
-    ViewScreenPriority,
+    ViewRoute,
+    ViewRoutePriority,
 } from "@destack/package/manifest";
 import { type Location, ViewPage } from "../address/address.ts";
 import type { EventStore } from "@destack/event/store";
@@ -1450,7 +1450,7 @@ export class ObjectStore {
         return { object, view: null, path: "/", state };
     }
 
-    /** Find the page that shows a location: an installation's view, else its object's screen. */
+    /** Find the page that shows a location: an installation's view, else its object's route. */
     async page(scope: string, location: Location, context: RequestContext): Promise<ViewPage> {
         // open an installation at the view it names, else its main view
         const { object } = location;
@@ -1470,10 +1470,10 @@ export class ObjectStore {
             return this.#page(name, view, location.path);
         }
 
-        // open the object's strongest screen, in the view the location names if any
+        // open the object's strongest route, in the view the location names if any
         const shown = ObjectStore.#strongest(this.#views(), object, location.view);
         const key = await this.#key(scope, object, context);
-        const path = ViewScreen.write(shown.screen, { [shown.parameter]: key });
+        const path = ViewRoute.write(shown.route, { [shown.parameter]: key });
 
         return this.#page(shown.installation, shown.view, path);
     }
@@ -1656,7 +1656,7 @@ export class ObjectStore {
         return path.split("/").filter((segment) => segment !== "");
     }
 
-    /** Choose the strongest screen of an object among the views, in the view asked for if any. */
+    /** Choose the strongest route of an object among the views, in the view asked for if any. */
     static #strongest(
         views: readonly StoreView[],
         object: ObjectReference,
@@ -1664,25 +1664,25 @@ export class ObjectStore {
     ): {
         readonly installation: string;
         readonly view: string;
-        readonly screen: ViewScreen;
+        readonly route: ViewRoute;
         readonly parameter: string;
     } {
-        // list each parameter of a screen of the asked view taking the object's type
-        const screens = views
+        // list each parameter of a route of the asked view taking the object's type
+        const routes = views
             .filter(({ view }) => asked === null || view === asked)
             .flatMap(({ installation, view, description }) =>
-                description.screens.flatMap((screen) =>
-                    Object.entries(screen.objects)
+                description.routes.flatMap((route) =>
+                    Object.entries(route.objects)
                         .filter(
                             ([, type]) =>
                                 type.packageId === object.packageId && type.type === object.type,
                         )
-                        .map(([parameter]) => ({ installation, view, screen, parameter })),
+                        .map(([parameter]) => ({ installation, view, route, parameter })),
                 ),
             );
 
         // refuse a view name that several installations serve
-        const installations = [...new Set(screens.map((each) => each.installation))].toSorted(
+        const installations = [...new Set(routes.map((each) => each.installation))].toSorted(
             (left, right) => Ordinal.compare(left, right),
         );
         if (asked !== null && installations.length > 1) {
@@ -1695,7 +1695,7 @@ export class ObjectStore {
         // choose the strongest
         const [chosen] = routes.toSorted(
             (left, right) =>
-                ViewScreenPriority.compare(left.screen.priority, right.screen.priority) ||
+                ViewRoutePriority.compare(left.route.priority, right.route.priority) ||
                 Ordinal.compare(left.installation, right.installation) ||
                 Ordinal.compare(left.view, right.view),
         );
@@ -1703,15 +1703,15 @@ export class ObjectStore {
         // refuse an object no view shows
         if (chosen === undefined && asked === null) {
             throw ObjectError.of(
-                "SCREEN_NOT_FOUND",
-                `screen of ${object.type} objects of '${object.scope}' not found`,
+                "ROUTE_NOT_FOUND",
+                `route of ${object.type} objects of '${object.scope}' not found`,
             );
         }
-        // refuse a view showing no screen of the object
+        // refuse a view showing no route of the object
         else if (chosen === undefined) {
             throw ObjectError.of(
-                "SCREEN_NOT_FOUND",
-                `screen of ${object.type} objects in view '${asked}' of '${object.scope}' not found`,
+                "ROUTE_NOT_FOUND",
+                `route of ${object.type} objects in view '${asked}' of '${object.scope}' not found`,
             );
         }
 

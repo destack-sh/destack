@@ -12,7 +12,7 @@ import { device } from "../object/device.ts";
 import { Choice } from "../presentation/choice.ts";
 import { ObjectFacet } from "../presentation/facet.ts";
 import { ObjectTotals } from "../presentation/totals.ts";
-import { ObjectGroup, type ObjectView } from "../presentation/view.ts";
+import { ObjectGroup, type Layout } from "../presentation/layout.ts";
 import { orderable, trashable } from "../trait/index.ts";
 import { testSimulation } from "../test/index.ts";
 
@@ -68,14 +68,14 @@ test("group by enum", async () => {
     await tasks.create({ title: "Plan", status: "done" }).predicted;
 
     // group them by status, ordered by title within each
-    const view: ObjectView = {
+    const layout: Layout = {
         name: "status",
         title: t`By status`,
-        layout: { kind: "list" },
+        display: { kind: "list" },
         groupBy: ["status"],
         orderBy: { title: "asc" },
     };
-    const groups = await client.task.groups({ view });
+    const groups = await client.task.groups({ layout });
 
     expect(titled(groups)).toEqual([
         ["open", ["Ship"]],
@@ -93,15 +93,15 @@ test("group by reference", async () => {
     await client.task.create({ title: "Loose" }).predicted;
 
     // follow the groups by list, empty ones shown, then place a third list
-    const view: ObjectView = {
+    const layout: Layout = {
         name: "lists",
         title: t`By list`,
-        layout: { kind: "board" },
+        display: { kind: "board" },
         groupBy: ["list"],
         hasEmptyGroups: true,
         orderBy: { title: "asc" },
     };
-    const live = client.task.groups({ view }).subscribe();
+    const live = client.task.groups({ layout }).subscribe();
     onTestFinished(() => live.close());
     await live.ready;
     const groups = await live.read();
@@ -116,7 +116,7 @@ test("group by reference", async () => {
     };
     const localization = Localization.of(SOURCE_LOCALE, [], { timeZone: "UTC" });
     const titles = groups.map(
-        (group) => Choice.group(task, view, group, context, localization).title,
+        (group) => Choice.group(task, layout, group, context, localization).title,
     );
     const someday = await client.list.create({ name: "Someday" }).predicted;
     const after = titled(await live.read());
@@ -154,14 +154,14 @@ test("group inside groups", async () => {
     await client.task.create({ title: "Write", status: "done" }).predicted;
 
     // group them by status, then by list inside each status
-    const view: ObjectView = {
+    const layout: Layout = {
         name: "status-list",
         title: t`By status and list`,
-        layout: { kind: "list" },
+        display: { kind: "list" },
         groupBy: ["status", "list"],
         orderBy: { title: "asc" },
     };
-    const groups = await client.task.groups({ view });
+    const groups = await client.task.groups({ layout });
     const nested = groups.map((group) => [
         group.key,
         group.groups.map((inner) => [inner.key, inner.rows.map((row) => row.title)]),
@@ -196,16 +196,16 @@ test("total groups live", async () => {
     await client.task.create({ title: "Plan", points: 2 }).predicted;
     await client.task.create({ title: "Write", status: "done", points: 5 }).predicted;
 
-    // total the points and count the tasks of the view and of each status, then add a task
-    const view: ObjectView = {
+    // total the points and count the tasks of the layout and of each status, then add a task
+    const layout: Layout = {
         name: "status",
         title: t`By status`,
-        layout: { kind: "list" },
+        display: { kind: "list" },
         groupBy: ["status"],
         totals: { points: { function: "sum", column: "points" }, tasks: { function: "count" } },
     };
-    const groups = await client.task.groups({ view });
-    const live = client.task.totals({ view }).subscribe();
+    const groups = await client.task.groups({ layout });
+    const live = client.task.totals({ layout }).subscribe();
     onTestFinished(() => live.close());
     await live.ready;
     const read = (totals: ObjectTotals) => [
@@ -241,9 +241,9 @@ test("count a field's values for a facet", async () => {
     await client.task.create({ title: "Test", status: "done" }).predicted;
 
     // count by status in its order, and by list, its reference stored over several columns
-    const view: ObjectView = { name: "all", title: t`All tasks`, layout: { kind: "list" } };
-    const status = await client.task.facet({ view, name: "status" });
-    const lists = await client.task.facet({ view, name: "list" });
+    const layout: Layout = { name: "all", title: t`All tasks`, display: { kind: "list" } };
+    const status = await client.task.facet({ layout, name: "status" });
+    const lists = await client.task.facet({ layout, name: "list" });
 
     expect([counted(status), status.total, counted(lists), lists.total]).toEqual([
         [

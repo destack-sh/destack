@@ -1,7 +1,7 @@
 import { type JsonValue, schema } from "@destack/schema";
 import type { ObjectAggregateGroup } from "../client/collection.ts";
 import type { ObjectType } from "../object/object.ts";
-import type { ObjectView } from "./view.ts";
+import type { Layout } from "./layout.ts";
 
 /** One value of a facet: what a filter compares, how rows store it, and its count. */
 export interface ObjectFacetValue {
@@ -25,13 +25,13 @@ export class ObjectFacet {
     /** Read a field's values from its measured groups, each counted. */
     constructor(
         object: ObjectType,
-        view: ObjectView,
+        layout: Layout,
         name: string,
         groups: readonly ObjectAggregateGroup[],
     ) {
         // read each group's value as a filter compares it and as rows store it
         const counted = groups.map((each) => ({
-            value: schema.json().parse(object.grouped(view, name, each.group) ?? null),
+            value: schema.json().parse(object.grouped(layout, name, each.group) ?? null),
             stored: each.group[name] ?? null,
             count: schema.number().parse(each.values["count"]),
         }));

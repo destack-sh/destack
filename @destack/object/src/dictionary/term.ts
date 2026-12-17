@@ -3,7 +3,7 @@ import { argument, plural, t } from "@destack/locale";
 import { field } from "../field/field.ts";
 import { TextList } from "../field/list.ts";
 import { defineObject } from "../object/object.ts";
-import { ObjectView } from "../presentation/view.ts";
+import { Layout } from "../presentation/layout.ts";
 import type { FindResult } from "../query/item.ts";
 import { RICH_TEXT } from "../sequence/rich.ts";
 import { nested, presentable, searchable } from "../trait/index.ts";
@@ -69,23 +69,23 @@ export const term = defineObject(
             nested({ in: "any", once: true, add: "write" }),
             presentable({
                 subtitle: "definition",
-                views: [
-                    ObjectView.of({
+                layouts: [
+                    Layout.of({
                         name: "all",
                         title: t.context("title")`All terms`,
                         icon: "book-open",
                         orderBy: { title: "asc" },
                         groupBy: ["title"],
-                        layout: { kind: "list" },
+                        display: { kind: "list" },
                         fields: ["definition", "aliases", "status"],
                     }),
-                    ObjectView.of({
+                    Layout.of({
                         name: "proposed",
                         title: t.context("title")`Proposed`,
                         icon: "circle-dashed",
                         where: { status: { in: ["proposed"] } },
                         orderBy: { title: "asc" },
-                        layout: { kind: "list" },
+                        display: { kind: "list" },
                         fields: ["definition", "aliases"],
                     }),
                 ],

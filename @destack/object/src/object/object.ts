@@ -12,8 +12,8 @@ import {
     ObjectGroup,
     type ObjectGroupListing,
     type ObjectRow,
-    ObjectView,
-} from "../presentation/view.ts";
+    Layout,
+} from "../presentation/layout.ts";
 import { AuditTarget } from "../audit/execution.ts";
 import { ObjectError, refuseInput } from "../error/error.ts";
 import { Issues } from "../error/detail.ts";
@@ -1824,10 +1824,10 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         }));
     }
 
-    /** The view a list shows by default: the first declared, else the most telling derived one. */
-    get view(): ObjectView {
-        // take the first declared view
-        const [first] = this.presentation.views ?? [];
+    /** The layout a list shows by default: the first declared, else the most telling derived. */
+    get layout(): Layout {
+        // take the first declared layout
+        const [first] = this.presentation.layouts ?? [];
         if (first !== undefined) {
             return first;
         }
@@ -1846,29 +1846,29 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         );
     }
 
-    /** Narrow a list query to what a view shows where it runs, in its group order. */
+    /** Narrow a list query to what a layout shows where it runs, in its group order. */
     narrow<Query extends { readonly where?: object; readonly orderBy?: object }>(
-        view: ObjectView,
+        layout: Layout,
         query: Query,
         context: ActionContext,
         window?: TimeScale,
     ): Query {
-        // meet the view's condition, show a tree's top objects or the asked children,
-        //  and hide the finished objects the view hides
+        // meet the layout's condition, show a tree's top objects or the asked children,
+        //  and hide the finished objects the layout hides
         const bound =
-            view.where === undefined ? undefined : ActionContext.bind(view.where, context);
+            layout.where === undefined ? undefined : ActionContext.bind(layout.where, context);
         const { tree } = this;
         const asked = Object.keys(query.where ?? {});
         const isParented =
             tree !== undefined && (asked.includes("parent") || asked.includes(tree.parent));
         const top =
-            tree === undefined || (view.children ?? "none") !== "none" || isParented
+            tree === undefined || (layout.children ?? "none") !== "none" || isParented
                 ? []
                 : [this.table[TABLE].compare(tree.parent, { isNull: true })];
         const unfinished =
-            view.completed === undefined || view.completed === "all"
+            layout.completed === undefined || layout.completed === "all"
                 ? []
-                : this.unfinished(COMPLETED_WINDOWS[view.completed]).map((each) =>
+                : this.unfinished(COMPLETED_WINDOWS[layout.completed]).map((each) =>
                       ActionContext.bind(each, context),
                   );
         const conditions = [query.where, bound, ...top, ...unfinished].filter(
@@ -1877,8 +1877,8 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         const where = conditions.length <= 1 ? conditions[0] : { AND: conditions };
 
         // order by its groups, then by its own order, else by the type's
-        const grouped = Object.fromEntries((view.groupBy ?? []).map((by) => [by, "asc"]));
-        const own = { ...view.orderBy, ...query.orderBy };
+        const grouped = Object.fromEntries((layout.groupBy ?? []).map((by) => [by, "asc"]));
+        const own = { ...layout.orderBy, ...query.orderBy };
         const orderBy = { ...grouped, ...(Object.keys(own).length === 0 ? this.order : own) };
         const ordered = {
             ...query,
@@ -1940,43 +1940,43 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         });
     }
 
-    /** List the values a view's field groups by in order, none for a reference or a subject. */
+    /** List the values a layout's field groups by in order, none for a reference or a subject. */
     groupValues(
-        view: ObjectView,
+        layout: Layout,
         by: string,
         properties: Readonly<Record<string, Field>> = {},
     ): readonly ChoiceValue[] | undefined {
-        return this.grouping(view, by, properties).field.choices?.map((choice) => choice.value);
+        return this.grouping(layout, by, properties).field.choices?.map((choice) => choice.value);
     }
 
-    /** Group rows by a view's fields, outer first, each level ordered by its listing. */
+    /** Group rows by a layout's fields, outer first, each level ordered by its listing. */
     groups<Item extends JsonObject>(
-        view: ObjectView,
+        layout: Layout,
         rows: readonly Item[],
         listings: readonly ObjectGroupListing[],
         properties: Readonly<Record<string, Field>> = {},
     ): ObjectGroup<Item>[] {
-        return this.#groupsAt(view, rows, listings, properties, undefined);
+        return this.#groupsAt(layout, rows, listings, properties, undefined);
     }
 
-    /** Group rows by the view's field after an outer group's, ordered by its listing. */
+    /** Group rows by the layout's field after an outer group's, ordered by its listing. */
     #groupsAt<Item extends JsonObject>(
-        view: ObjectView,
+        layout: Layout,
         rows: readonly Item[],
         listings: readonly ObjectGroupListing[],
         properties: Readonly<Record<string, Field>>,
         outer: ObjectGroup<Item> | undefined,
     ): ObjectGroup<Item>[] {
-        // read the field of the level, none past the view's last one
+        // read the field of the level, none past the layout's last one
         const level = outer?.chain.length ?? 0;
-        const by = view.groupBy?.[level];
+        const by = layout.groupBy?.[level];
         if (by === undefined) {
             return [];
         }
         const values = listings[level];
 
         // bucket the rows by their value in one pass, a reference's by its identifier
-        const grouping = this.grouping(view, by, properties);
+        const grouping = this.grouping(layout, by, properties);
         const { field, name, kind } = grouping;
         const isPlain = !name.includes(".");
         const bucketed = new Map<unknown, Item[]>();
@@ -2018,12 +2018,12 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
             ...ordered.map((value) => ({ value, rows: bucketed.get(value) ?? [] })),
         ];
 
-        // leave out the empty groups the view hides and empty archived ones
+        // leave out the empty groups the layout hides and empty archived ones
         const shown = buckets.filter(
             (each) =>
                 each.rows.length > 0 ||
                 (each.value !== null &&
-                    view.hasEmptyGroups === true &&
+                    layout.hasEmptyGroups === true &&
                     !field.isArchived(each.value)),
         );
 
@@ -2039,21 +2039,21 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
                             bucket.value === null ? undefined : objects.get(String(bucket.value)),
                         outer,
                     },
-                    (group) => this.#groupsAt(view, bucket.rows, listings, properties, group),
+                    (group) => this.#groupsAt(layout, bucket.rows, listings, properties, group),
                 ),
         );
     }
 
-    /** Read the values an object takes to show in a view or group: the filter's and the group's. */
+    /** Read the values an object takes to show in a layout or group: the filter's and group's. */
     defaults(
-        view: ObjectView,
+        layout: Layout,
         context: ActionContext,
         group?: ObjectGroup,
         properties: Readonly<Record<string, Field>> = {},
     ): JsonObject {
-        // take each field the view's filter sets to one value, where it runs
+        // take each field the layout's filter sets to one value, where it runs
         const { fields = {} } = this.declared.source;
-        const where = view.where === undefined ? undefined : Condition.json(view.where);
+        const where = layout.where === undefined ? undefined : Condition.json(layout.where);
         const fixed = Condition.conjuncts(where).flatMap((conjunct) =>
             Object.entries(conjunct).flatMap(([name, entry]): [string, JsonValue][] => {
                 const value = fields[name]?.fixed(ActionContext.bindEntry(entry, context));
@@ -2063,7 +2063,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         );
 
         // then the value of the group's field and of each group around it
-        const grouped = group === undefined ? [] : this.#groupValues(view, group, properties);
+        const grouped = group === undefined ? [] : this.#groupValues(layout, group, properties);
 
         return Object.fromEntries([...fixed, ...grouped]);
     }
@@ -2087,16 +2087,16 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
 
     /** Read the values of a group and its outer groups, as an object of the group stores them. */
     #groupValues(
-        view: ObjectView,
+        layout: Layout,
         group: ObjectGroup,
         properties: Readonly<Record<string, Field>>,
     ): [string, JsonValue][] {
         // leave out groups by initial, which no value of the object sets
         return group.chain.flatMap((each) =>
-            this.grouping(view, present(each.by, "the field the group groups by"), properties)
+            this.grouping(layout, present(each.by, "the field the group groups by"), properties)
                 .kind === "initial"
                 ? []
-                : [this.#groupValue(view, each, properties)],
+                : [this.#groupValue(layout, each, properties)],
         );
     }
 
@@ -2134,15 +2134,15 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         );
     }
 
-    /** Read the value a row groups under by a view's field, an object by its identifier. */
+    /** Read the value a row groups under by a layout's field, an object by its identifier. */
     grouped(
-        view: ObjectView,
+        layout: Layout,
         by: string,
         row: JsonObject,
         properties: Readonly<Record<string, Field>> = {},
     ): unknown {
-        // read the field the view groups by, and the row's value of it
-        const { field, name, kind } = this.grouping(view, by, properties);
+        // read the field the layout groups by, and the row's value of it
+        const { field, name, kind } = this.grouping(layout, by, properties);
 
         return ObjectType.#groupedValue(field, name, kind, !name.includes("."), row);
     }
@@ -2178,13 +2178,13 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
 
     /** Read the value of a group's field as an object of the group holds it. */
     #groupValue(
-        view: ObjectView,
+        layout: Layout,
         group: ObjectGroup,
         properties: Readonly<Record<string, Field>>,
     ): [string, JsonValue] {
         // read the grouping field, an object of the group, and the key a property path names
         const { field, name } = this.grouping(
-            view,
+            layout,
             present(group.by, "the field the group groups by"),
             properties,
         );
@@ -2482,7 +2482,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         return this.storage === "events" ? fields : [...fields, ...RECORD_TIMES];
     }
 
-    /** List the fields people group the objects by, named as views group by them. */
+    /** List the fields people group the objects by, named as layouts group by them. */
     groupings(this: ObjectType, properties: Readonly<Record<string, Field>> = {}): ActionInput[] {
         const { fields = {} } = this.declared.source;
 
@@ -2522,9 +2522,9 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         return { packageId: parent.policy.definition.packageId, type: parent.name, id };
     }
 
-    /** Read a field a view groups by, refusing one that groups nothing. */
+    /** Read a field a layout groups by, refusing one that groups nothing. */
     grouping(
-        view: ObjectView,
+        layout: Layout,
         by: string,
         properties: Readonly<Record<string, Field>> = {},
     ): {
@@ -2546,7 +2546,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         else {
             throw ObjectError.of(
                 "DECLARATION_BROKEN",
-                `view '${view.name}' groups by '${by}', which is not an enum, state, integer with choices, subject, reference to ordered objects, or a string off a board`,
+                `layout '${layout.name}' groups by '${by}', which is not an enum, state, integer with choices, subject, reference to ordered objects, or a string off a board`,
             );
         }
     }

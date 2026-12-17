@@ -17,7 +17,7 @@ import type { CallInput, MethodOutput, MutationName, QueryName } from "../method
 import type { Field } from "../field/field.ts";
 import { type ObjectType } from "../object/object.ts";
 import { EVERY_SCOPE } from "../method/kind.ts";
-import { ObjectGroup, type ObjectGroupListing, type ObjectView } from "../presentation/view.ts";
+import { ObjectGroup, type ObjectGroupListing, type Layout } from "../presentation/layout.ts";
 import { ObjectFacet } from "../presentation/facet.ts";
 import { ObjectTotals } from "../presentation/totals.ts";
 import type {
@@ -46,17 +46,17 @@ export type ObjectAggregateGroup<Options extends sync.Aggregate = sync.Aggregate
     readonly values: AggregateGroup<Options>["values"];
 };
 
-/** What a read takes beside its query: the scope it reads, and the view it shows. */
+/** What a read takes beside its query: the scope it reads, and the layout it shows. */
 export interface ReadOptions {
     /** The scope the read reads, `-` for every scope. */
     readonly scope?: string;
-    /** The view whose filter, order and nesting the read takes on. */
-    readonly view?: ObjectView;
-    /** The window a calendar or timeline view reads. */
+    /** The layout whose filter, order and nesting the read takes on. */
+    readonly layout?: Layout;
+    /** The window a calendar or timeline layout reads. */
     readonly window?: TimeScale;
 }
 
-/** Where a collection's reads and calls go: a replica followed live, a server's view, or HTTP. */
+/** Where a collection's reads and calls go: a replica followed live, a server's layout, or HTTP. */
 export interface ObjectSource {
     /** Whether the remote that makes the source's queries whole answers now. */
     readonly connection: Observable<ObjectConnectionState>;
@@ -153,12 +153,12 @@ class Collection<Object extends ObjectType, Objects extends ObjectType> {
     readonly object: Object;
     /** Where the reads and calls go. */
     readonly #source: ObjectSource;
-    /** Read where views bind their conditions: the person and the time. */
+    /** Read where layouts bind their conditions: the person and the time. */
     readonly #context: () => ActionContext;
 
     /** Read one object type through a source, and call each method a client may call. */
     private constructor(source: ObjectSource, object: Object, context: () => ActionContext) {
-        // read through the source, binding views where they run
+        // read through the source, binding layouts where they run
         this.#source = source;
         this.object = object;
         this.#context = context;
@@ -219,7 +219,7 @@ class Collection<Object extends ObjectType, Objects extends ObjectType> {
     >(
         options?: FindInput<Object, Objects, Options, Computed, ReadOptions> & ReadOptions,
     ): ObjectQuery<readonly FindResult<Object, Objects, Options>[]> {
-        // narrow the read by its view
+        // narrow the read by its layout
         const opened = this.#narrowed(options ?? {});
         // oxlint-disable-next-line typescript/consistent-type-assertions, typescript/no-unsafe-type-assertion -- the source selects each row as the options ask
         const typed = (row: FindResult) => row as FindResult<Object, Objects, Options>;
@@ -347,24 +347,24 @@ class Collection<Object extends ObjectType, Objects extends ObjectType> {
         );
     }
 
-    /** Group the objects a view shows by its field or a property, empty groups too. */
+    /** Group the objects a layout shows by its field or a property, empty groups too. */
     groups<
         const Computed extends Extras = {},
         const Options extends FindOptions<Object, Objects, "many", Computed> & ReadOptions = {},
     >(
         options: FindInput<Object, Objects, Options, Computed, ReadOptions> &
-            ReadOptions & { readonly view: ObjectView },
+            ReadOptions & { readonly layout: Layout },
         properties: Readonly<Record<string, Field>> = {},
     ): ObjectQuery<readonly ObjectGroup<FindResult<Object, Objects, Options>>[]> {
-        // read the view's rows
-        const { view } = options;
+        // read the layout's rows
+        const { layout } = options;
         const object: ObjectType = this.object;
         const rows = this.findMany<Computed, Options>(options);
 
         // list each level's values: its choices, else its referenced objects read live, else none
-        const levels = (view.groupBy ?? []).map((by) => {
-            const listed = object.groupValues(view, by, properties);
-            const target = object.grouping(view, by, properties).field.target?.();
+        const levels = (layout.groupBy ?? []).map((by) => {
+            const listed = object.groupValues(layout, by, properties);
+            const target = object.grouping(layout, by, properties).field.target?.();
 
             return listed === undefined && target !== undefined
                 ? Collection.of(this.#source, target, this.#context).findMany()
@@ -392,27 +392,27 @@ class Collection<Object extends ObjectType, Objects extends ObjectType> {
                 start,
             );
         }).map(({ items, listings }) =>
-            // group them, all in one group for a view grouping none
+            // group them, all in one group for a layout grouping none
             levels.length === 0
                 ? [ObjectGroup.all(items)]
-                : object.groups(view, items, listings, properties),
+                : object.groups(layout, items, listings, properties),
         );
     }
 
-    /** Measure a view's totals for the whole view and each group, one grouped read per depth. */
+    /** Measure a layout's totals for all its objects and each group, one grouped read per depth. */
     totals(
         options: { readonly where?: ConditionOf<Object, Objects> } & ReadOptions & {
-                readonly view: ObjectView;
+                readonly layout: Layout;
             },
     ): ObjectQuery<ObjectTotals> {
-        // measure the view's totals by no field, then by one more of its fields at each depth
-        const { view, where, scope, window } = options;
-        const values = view.totals ?? {};
-        const groupBy = view.groupBy ?? [];
+        // measure the layout's totals by no field, then by one more of its fields at each depth
+        const { layout, where, scope, window } = options;
+        const values = layout.totals ?? {};
+        const groupBy = layout.groupBy ?? [];
         const depths = [0, ...groupBy.map((_by, index) => index + 1)];
         const levels = depths.map((depth) =>
             this.aggregate({
-                view,
+                layout,
                 values,
                 groupBy: groupBy.slice(0, depth),
                 ...(where === undefined ? {} : { where }),
@@ -424,7 +424,7 @@ class Collection<Object extends ObjectType, Objects extends ObjectType> {
         // join each depth's groups live into the totals
         const object: ObjectType = this.object;
         const [first, ...rest] = levels;
-        const whole = present(first, "the measure of the whole view");
+        const whole = present(first, "the measure of the whole layout");
 
         return ObjectQuery.of(this.object, whole.options, this.#source.connection, () => {
             const start = Subscription.map(
@@ -439,20 +439,20 @@ class Collection<Object extends ObjectType, Objects extends ObjectType> {
                     ),
                 start,
             );
-        }).map((read) => new ObjectTotals(object, view, read));
+        }).map((read) => new ObjectTotals(object, layout, read));
     }
 
-    /** Count a view's objects by each value of a field, as a facet beside them shows. */
+    /** Count a layout's objects by each value of a field, as a facet beside them shows. */
     facet(
         options: {
             readonly name: string;
             readonly where?: ConditionOf<Object, Objects>;
-        } & ReadOptions & { readonly view: ObjectView },
+        } & ReadOptions & { readonly layout: Layout },
     ): ObjectQuery<ObjectFacet> {
         // count the objects by the field
-        const { name, view, where, scope, window } = options;
+        const { name, layout, where, scope, window } = options;
         const counted = this.aggregate({
-            view,
+            layout,
             groupBy: [name],
             values: { count: { function: "count" } },
             ...(where === undefined ? {} : { where }),
@@ -463,20 +463,20 @@ class Collection<Object extends ObjectType, Objects extends ObjectType> {
         // read the counts as the facet's values, live
         const object: ObjectType = this.object;
 
-        return counted.map((groups) => new ObjectFacet(object, view, name, groups));
+        return counted.map((groups) => new ObjectFacet(object, layout, name, groups));
     }
 
-    /** Measure the objects per group, narrowed by a view when given. */
+    /** Measure the objects per group, narrowed by a layout when given. */
     aggregate<const Options extends AggregateOptions<Object, Objects>>(
         options: Options & ReadOptions,
     ): ObjectQuery<readonly ObjectAggregateGroup<Options>[]> {
-        // measure the groups the options ask for, within the view's objects
+        // measure the groups the options ask for, within the layout's objects
         const opened: AggregateOptions<ObjectType, ObjectType> & ReadOptions = options;
-        const { scope, view, window, where, ...aggregate } = opened;
+        const { scope, layout, window, where, ...aggregate } = opened;
         const narrowed = this.#narrowed({
             ...(where === undefined ? {} : { where }),
             ...(scope === undefined ? {} : { scope }),
-            ...(view === undefined ? {} : { view }),
+            ...(layout === undefined ? {} : { layout }),
             ...(window === undefined ? {} : { window }),
         });
         const object: ObjectType = this.object;
@@ -511,16 +511,16 @@ class Collection<Object extends ObjectType, Objects extends ObjectType> {
         return this.#source.upload(this.object, body, input);
     }
 
-    /** Narrow a read to what its view shows. */
+    /** Narrow a read to what its layout shows. */
     #narrowed(
         options: Omit<ObjectQueryInput, "object" | "package"> & ReadOptions,
     ): Omit<ObjectQueryInput, "object" | "package"> {
-        // narrow to what the view shows where it runs
-        const { view, window, ...query } = options;
+        // narrow to what the layout shows where it runs
+        const { layout, window, ...query } = options;
 
-        return view === undefined
+        return layout === undefined
             ? query
-            : this.object.narrow(view, query, this.#context(), window);
+            : this.object.narrow(layout, query, this.#context(), window);
     }
 
     /** Define each collection on a client by its key, refusing a key the client already has. */
@@ -558,13 +558,13 @@ class Collection<Object extends ObjectType, Objects extends ObjectType> {
         handle: Handle,
         transport: ObjectTransport,
     ): ObjectClient<ObjectsOf<Handle>> {
-        // refuse views
+        // refuse layouts
         const link = new ObjectLink(transport);
         // oxlint-disable-next-line typescript/consistent-type-assertions, typescript/no-unsafe-type-assertion -- a package's objects are its object types by route key
         const objects = handle.objects as ObjectsOf<Handle>;
 
         return Collection.each(link, objects, () => {
-            throw ObjectError.of("VIEW_INVALID", "view is invalid: a link reads no views");
+            throw ObjectError.of("LAYOUT_INVALID", "layout is invalid: a link reads no layouts");
         });
     }
 }

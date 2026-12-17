@@ -18,7 +18,7 @@ import { GrantDeclaration, type PermissionSet, type Policy } from "@destack/acce
 import { ObjectTypeReference } from "@destack/sync";
 import { ResourceDeclaration } from "@destack/resource";
 import { type CamelCase, Casing } from "../object/name.ts";
-import { objectView } from "../presentation/stored.ts";
+import { layout } from "../presentation/stored.ts";
 import { property } from "../property/property.ts";
 
 /** A package's error family. */
@@ -340,7 +340,7 @@ function capabilitiesOf(
         );
     }
 
-    // grant view users the package's types each view reads, with saved views and properties
+    // grant view users the package's types each view reads, with saved layouts and properties
     const views = options.views ?? [];
     const shown = views.flatMap((view) => {
         const opened = new Set(
@@ -350,7 +350,7 @@ function capabilitiesOf(
             opened.has(ObjectTypeReference.key(object.typeReference)),
         );
 
-        return opened.size === 0 ? [] : [...own, objectView, property];
+        return opened.size === 0 ? [] : [...own, layout, property];
     });
 
     // merge them with the main grants and each view's permissions

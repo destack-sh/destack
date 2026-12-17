@@ -1859,11 +1859,11 @@ const EDITOR_ENTRY = "browser/editor.js";
 /** The module of the editor view's client render. */
 const EDITOR_MODULE = "browser/editor-module.js";
 
-/** Serve an app installed under a name, whose build compiles an editor of memos at a screen. */
+/** Serve an app installed under a name, whose build compiles an editor of memos at a route. */
 async function editorApp(
     name: string,
     installation: string,
-    screen: { readonly path: string; readonly priority: "default" | "option" },
+    route: { readonly path: string; readonly priority: "default" | "option" },
     categories: readonly "main"[],
     environment: Environment,
 ): Promise<Isolate> {
@@ -1877,10 +1877,11 @@ async function editorApp(
         entrypoint: EDITOR_ENTRY,
         stylesheets: [],
         sandbox: {},
-        screens: [{ ...screen, objects: { memo: { packageId: ADDRESSES.id, type: "memo" } } }],
+        routes: [{ ...route, objects: { memo: { packageId: ADDRESSES.id, type: "memo" } } }],
         opens: [],
         categories: [...categories],
         panels: [],
+        actions: [],
         audience: "person" as const,
         packages: [],
         render: { mode: "client" as const, module: EDITOR_MODULE },
@@ -1921,7 +1922,7 @@ async function editorApp(
 }
 
 test("resolve, page and address a space's paths", async () => {
-    // serve the addresses beside two apps editing memos, writer's the stronger screen and main
+    // serve the addresses beside two apps editing memos, writer's the stronger route and main
     const simulation = testSimulation();
     const world = simulation.environment("apps");
     const writerId = "installation-019f5530-8000-7000-8000-00000000f101";
@@ -2000,7 +2001,7 @@ test("resolve, page and address a space's paths", async () => {
         ],
     ]);
 
-    // open the memo at the strongest screen and an app at its main view
+    // open the memo at the strongest route and an app at its main view
     const memoAt = { object: at(packing.id, memo), view: null, path: "/", state: {} };
     const paged = (location: Location) => refusal(store.page(scope, location, context));
     expect(

@@ -180,6 +180,9 @@ test("relate the platform's types and an attaching type", () => {
           "parent:destack__object__branch": "one destack__object__branch {"kind":"key","column":"id","parent":"parentId"} null",
           "parent:example__notes__note": "one example__notes__note {"kind":"key","column":"id","parent":"parentId"} null",
         },
+        "destack__object__layout": {
+          "backlinks": "many destack__object__link {"kind":"key","column":"targetId","parent":"id"} {"AND":[{"target":{"packageId":"package-01a0d462-1b26-7401-be27-6258e0a32141"}},{"target":{"type":"layout"}}]}",
+        },
         "destack__object__link": {
           "backlinks": "many destack__object__link {"kind":"key","column":"targetId","parent":"id"} {"AND":[{"target":{"packageId":"package-01a0d462-1b26-7401-be27-6258e0a32141"}},{"target":{"type":"link"}}]}",
           "target:destack__access__grant": "one destack__access__grant {"kind":"key","column":"id","parent":"targetId"} null",
@@ -193,8 +196,8 @@ test("relate the platform's types and an attaching type", () => {
           "target:destack__object__call": "one destack__object__call {"kind":"key","column":"id","parent":"targetId"} null",
           "target:destack__object__draft": "one destack__object__draft {"kind":"key","column":"id","parent":"targetId"} null",
           "target:destack__object__grant_request": "one destack__object__grant_request {"kind":"key","column":"id","parent":"targetId"} null",
+          "target:destack__object__layout": "one destack__object__layout {"kind":"key","column":"id","parent":"targetId"} {"deletedAt":{"isNull":true}}",
           "target:destack__object__link": "one destack__object__link {"kind":"key","column":"id","parent":"targetId"} null",
-          "target:destack__object__object_view": "one destack__object__object_view {"kind":"key","column":"id","parent":"targetId"} {"deletedAt":{"isNull":true}}",
           "target:destack__object__proof": "one destack__object__proof {"kind":"key","column":"id","parent":"targetId"} null",
           "target:destack__object__property": "one destack__object__property {"kind":"key","column":"id","parent":"targetId"} null",
           "target:destack__object__revision": "one destack__object__revision {"kind":"key","column":"id","parent":"targetId"} null",
@@ -205,9 +208,6 @@ test("relate the platform's types and an attaching type", () => {
           "target:destack__object__text_chunk": "one destack__object__text_chunk {"kind":"key","column":"id","parent":"targetId"} null",
           "target:destack__object__text_node": "one destack__object__text_node {"kind":"key","column":"id","parent":"targetId"} null",
           "target:example__notes__note": "one example__notes__note {"kind":"key","column":"id","parent":"targetId"} null",
-        },
-        "destack__object__object_view": {
-          "backlinks": "many destack__object__link {"kind":"key","column":"targetId","parent":"id"} {"AND":[{"target":{"packageId":"package-01a0d462-1b26-7401-be27-6258e0a32141"}},{"target":{"type":"object-view"}}]}",
         },
         "destack__object__proof": {
           "backlinks": "many destack__object__link {"kind":"key","column":"targetId","parent":"id"} {"AND":[{"target":{"packageId":"package-01a0d462-1b26-7401-be27-6258e0a32141"}},{"target":{"type":"proof"}}]}",
@@ -241,8 +241,8 @@ test("relate the platform's types and an attaching type", () => {
           "root:destack__object__call": "one destack__object__call {"kind":"key","column":"id","parent":"rootId"} null",
           "root:destack__object__draft": "one destack__object__draft {"kind":"key","column":"id","parent":"rootId"} null",
           "root:destack__object__grant_request": "one destack__object__grant_request {"kind":"key","column":"id","parent":"rootId"} null",
+          "root:destack__object__layout": "one destack__object__layout {"kind":"key","column":"id","parent":"rootId"} {"deletedAt":{"isNull":true}}",
           "root:destack__object__link": "one destack__object__link {"kind":"key","column":"id","parent":"rootId"} null",
-          "root:destack__object__object_view": "one destack__object__object_view {"kind":"key","column":"id","parent":"rootId"} {"deletedAt":{"isNull":true}}",
           "root:destack__object__proof": "one destack__object__proof {"kind":"key","column":"id","parent":"rootId"} null",
           "root:destack__object__property": "one destack__object__property {"kind":"key","column":"id","parent":"rootId"} null",
           "root:destack__object__revision": "one destack__object__revision {"kind":"key","column":"id","parent":"rootId"} null",

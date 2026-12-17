@@ -7,7 +7,7 @@ import { Procedure } from "../procedure/index.ts";
 import { defineMount, definePackage, type ObjectDeclaration } from "./package.ts";
 import { defineInstallationBinding } from "./binding.ts";
 import { Capability } from "./description.ts";
-import { objectView } from "../presentation/stored.ts";
+import { layout } from "../presentation/stored.ts";
 import { property } from "../property/property.ts";
 import { t } from "@destack/locale";
 
@@ -197,8 +197,8 @@ test("grant view users the types their views read", () => {
         [{ ...mount, objects: [readable], permissions: {} }],
     ].map((views) => definePackage({ ...testIdentity, objects: [readable], views }));
 
-    // grant only the notes view's users the notes, saved views and properties
-    const presented = [objectView, property].flatMap((type) =>
+    // grant only the notes view's users the notes, saved layouts and properties
+    const presented = [layout, property].flatMap((type) =>
         type.grantable.map((name) => type.policy.permission(name)),
     );
     const main = { reason: testIdentity.description, on: "install" };
