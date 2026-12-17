@@ -693,7 +693,7 @@ test("record and replicate mentions", async () => {
         );
         const { environment } = fixture;
         const signal = environment.clock.timeout(RELAY_TIMEOUT);
-        const pages = (await fixture.space.store()).source.relayed(
+        const pages = (await fixture.space.store()).source.relay(
             { ...feed, revision: FOLLOWER_REVISION },
             subjectContext(person, fixture.scope.spaceId, { signal, environment }),
         );
