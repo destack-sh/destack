@@ -86,7 +86,8 @@ export const objectListItemMetaWidest = defineScenario({
     name: "widest",
     layout: "padded",
     render: () => (
-        <div>
+        // measure in monospace, one width on every system
+        <div style={{ "font-family": "monospace" }}>
             {["N-9", "N-10", "N-100"].map((key) => (
                 <div>
                     <ObjectListItemMeta widest="N-100">{key}</ObjectListItemMeta>
