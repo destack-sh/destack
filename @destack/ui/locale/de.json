@@ -2273,6 +2273,12 @@
             "locations": ["src/cropper/cropper.tsx"],
             "translation": "Nach links drehen"
         },
+        "249n8oj8g2561": {
+            "source": "shelf",
+            "context": "label",
+            "locations": ["src/action/action-menu.scenario.tsx"],
+            "translation": "Regal"
+        },
         "24dc7ojhzeyb0": {
             "source": "Shows a spinner in place of the label while its action runs.",
             "locations": ["src/button/button.tsx"],
@@ -4068,6 +4074,12 @@
             "context": "action",
             "locations": ["src/action/action.ts"],
             "translation": "Zoom"
+        },
+        "2y7ehww0sxdia": {
+            "source": "section",
+            "context": "label",
+            "locations": ["src/action/action.ts"],
+            "translation": "Abschnitt"
         },
         "2yeityv9zgp2v": {
             "source": "Success",
