@@ -3508,10 +3508,12 @@ export class ObjectStore {
             );
         }
 
-        // keep former keys, rewrite identifiers and claim the written names before the commit, and commit the prepared work with it
+        // keep former keys, rewrite identifiers and claim the written names before the commit, and commit prepared settlements when any exist
         progress.running = undefined;
         this.#enlist(transaction, run.observed);
-        transaction.record((committing) => this.#commit(committing, run.prepared));
+        if (run.prepared.some((work) => work?.settlement !== undefined)) {
+            transaction.record((committing) => this.#commit(committing, run.prepared));
+        }
 
         return executed;
     }
@@ -3530,13 +3532,22 @@ export class ObjectStore {
 
     /** Enlist the written objects' keys, identifiers, names and files in a transaction's commit. */
     #enlist(transaction: Transaction, observed: Bookmark | undefined): void {
-        // keep former keys, rewrite identifiers, and claim names
-        FormerKey.enlist(transaction, this);
-        Numbered.enlist(transaction, this);
-        Reservation.enlist(transaction, this, observed ?? new Bookmark());
+        // enlist only the participants whose traits exist on this store's served types
+        if (this.objects.some((type) => type.keyRenamed === "former")) {
+            FormerKey.enlist(transaction, this);
+        }
+        if (this.objects.some((type) => type.numbering?.identifier === "live")) {
+            Numbered.enlist(transaction, this);
+        }
+        if (this.directory !== undefined) {
+            Reservation.enlist(transaction, this, observed ?? new Bookmark());
+        }
 
         // leave the files of a replica's predictions to their home
-        if (this.outbox === undefined) {
+        if (
+            this.outbox === undefined &&
+            this.objects.some((type) => Object.values(type.fields).some((field) => field.hasFile))
+        ) {
             ObjectFile.enlist(transaction, this);
         }
     }
@@ -3735,7 +3746,7 @@ export class ObjectStore {
                     lastWatermark = watermark;
                     outcomes.push({
                         id: mutation.id,
-                        outcome: { value: schema.json().parse(written), watermark },
+                        outcome: { value: JsonValue.of(written), watermark },
                     });
                 }
             } catch (error) {

@@ -1366,6 +1366,14 @@ export class Field<Configuration extends FieldConfiguration = FieldConfiguration
               : undefined;
     }
 
+    /** Whether this field can store a signed object file. */
+    get hasFile(): boolean {
+        return (
+            this.source.builder === "file" ||
+            (this.source.builder === "json" && this.source.arguments[1] !== undefined)
+        );
+    }
+
     /** Find the file in a value of the field, with the limits it keeps to. */
     file(
         value: unknown,
