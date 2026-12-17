@@ -152,7 +152,7 @@ test("fire events conditions", async () => {
             .map(({ title, value, labels, status }) => ({ title, value, labels, status }))
             .toSorted((left, right) => left.title.localeCompare(right.title));
     const statuses = async () => (await alerts()).map((each) => each.status);
-    await fixture.simulation.waitUntil(
+    await fixture.simulation.until(
         async () => (await statuses()).join() === "firing,firing,firing",
     );
     const fired = await alerts();
@@ -160,7 +160,7 @@ test("fire events conditions", async () => {
         ...alertRule.target(created),
         condition: { ...ERROR_COUNT, threshold: 10 },
     });
-    await fixture.simulation.waitUntil(async () => (await statuses()).includes("resolved"));
+    await fixture.simulation.until(async () => (await statuses()).includes("resolved"));
 
     // fire once per rule for the notes installation's group, or the space's, and settle the errors' alert
     const labels = { installationId: fixture.notes };
@@ -224,7 +224,7 @@ test("fire events conditions over a compacted log", async () => {
     const client = fixture.member.client(observabilityPackage);
     const statuses = async () =>
         (await client.alert.findMany({ scope: ids.space })).map((each) => each.status);
-    await fixture.simulation.waitUntil(async () => (await statuses()).join() === "firing");
+    await fixture.simulation.until(async () => (await statuses()).join() === "firing");
     expect(await statuses()).toEqual(["firing"]);
 });
 
@@ -307,7 +307,7 @@ test("call as the rule's author", async () => {
     await owner.alertRule.update(update({ actions: [{ kind: "call", method: "reconcile" }] }));
     const acted = await author();
     await fixture.post("logs", fixture.emitter.logs(errors(now)));
-    await fixture.simulation.waitUntil(async () => (await outcome(fixture)).responses.length === 1);
+    await fixture.simulation.until(async () => (await outcome(fixture)).responses.length === 1);
     const { responses } = await outcome(fixture);
 
     // let the owner change only its title, then the member only its condition
@@ -316,7 +316,7 @@ test("call as the rule's author", async () => {
     const member = fixture.member.client(observabilityPackage);
     await member.alertRule.update(update({ condition: { ...ERROR_COUNT, threshold: 10 } }));
     const conditioned = await author();
-    await fixture.simulation.waitUntil(
+    await fixture.simulation.until(
         async () => (await outcome(fixture)).statuses.join() === "resolved",
     );
 
@@ -324,7 +324,7 @@ test("call as the rule's author", async () => {
     await fixture.space.simulation.jump(now + REPEAT_MILLISECONDS);
     await member.alertRule.update(update({ condition: ERROR_COUNT }));
     await fixture.post("logs", fixture.emitter.logs(errors(fixture.clock.now())));
-    await fixture.simulation.waitUntil(async () => (await outcome(fixture)).responses.length === 2);
+    await fixture.simulation.until(async () => (await outcome(fixture)).responses.length === 2);
     const responders = (await outcome(fixture)).responses.map((response) => response.actor);
 
     // move the author with the actions and the condition, keep it for the title, and respond as it
@@ -361,7 +361,7 @@ test("fire after the pending period", async () => {
 
     // evaluate now, each minute until the pending period ends, and once the threshold rises above the count
     const statuses = async () => (await outcome(fixture)).statuses.join();
-    await fixture.simulation.waitUntil(async () => (await statuses()) === "pending");
+    await fixture.simulation.until(async () => (await statuses()) === "pending");
     const pending = (await outcome(fixture)).statuses;
     await fixture.simulation.run(now + 2 * 60_000);
     const fired = await outcome(fixture);
@@ -369,7 +369,7 @@ test("fire after the pending period", async () => {
         ...alertRule.target(created),
         condition: { ...ERROR_COUNT, threshold: 10 },
     });
-    await fixture.simulation.waitUntil(async () => (await statuses()) === "resolved");
+    await fixture.simulation.until(async () => (await statuses()) === "resolved");
     const resolved = await outcome(fixture);
 
     // expect pending, firing, then resolved, each its own revision
@@ -403,7 +403,7 @@ test("fire issue rules", async () => {
     await rule(fixture, "Opened", { kind: "issue", on: "open" });
     await rule(fixture, "Regressed", { kind: "issue", on: "regress" });
     await fixture.post("logs", fixture.emitter.exceptions([fixture.renameFailure(now, "dana")]));
-    await fixture.simulation.waitUntil(async () => (await fired("Opened")).length === 1);
+    await fixture.simulation.until(async () => (await fired("Opened")).length === 1);
     const opened = [await fired("Opened"), await fired("Regressed")];
 
     // resolve the issue, then fail again, regressing it
@@ -416,7 +416,7 @@ test("fire issue rules", async () => {
         "logs",
         fixture.emitter.exceptions([fixture.renameFailure(now + 10, "dana")]),
     );
-    await fixture.simulation.waitUntil(async () => (await fired("Regressed")).length === 1);
+    await fixture.simulation.until(async () => (await fired("Regressed")).length === 1);
     const regressed = [await fired("Opened"), await fired("Regressed")];
 
     // let the resolved alerts expire, evaluating the rules again after
@@ -449,13 +449,13 @@ test("silence alerts", async () => {
         { kind: "notify" },
         { kind: "call", method: "reconcile" },
     ]);
-    await fixture.simulation.waitUntil(
+    await fixture.simulation.until(
         async () => (await outcome(fixture)).statuses.join() === "firing",
     );
     const silenced = await outcome(fixture);
 
     // release it after the silence ends
-    await fixture.simulation.waitUntil(async () => (await outcome(fixture)).notified.length > 0);
+    await fixture.simulation.until(async () => (await outcome(fixture)).notified.length > 0);
     const lapsed = await outcome(fixture);
 
     expect({
@@ -490,7 +490,7 @@ test("alert on no data", async () => {
         noData: "alerting",
     });
     await rule(fixture, "Quiet", missing);
-    await fixture.simulation.waitUntil(async () =>
+    await fixture.simulation.until(async () =>
         (await outcome(fixture)).alerts.some((each) => each.status === "firing"),
     );
 
