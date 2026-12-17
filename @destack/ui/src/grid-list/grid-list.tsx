@@ -624,13 +624,20 @@ export class GridListState<Item> {
                     return key !== undefined && this.collection.has(key) && canStep();
                 },
                 accepts: ({ direction }, element) => {
+                    // step a flat list's items up and down, nest a tree's row where its section takes it
                     const key = this.keyAt(element);
+                    if (key === undefined || direction === undefined) {
+                        return false;
+                    } else if (this.projection === undefined || !this.isNesting()) {
+                        return (
+                            (direction === "up" || direction === "down") &&
+                            this.#stepped(key, direction === "up" ? -1 : 1) !== undefined
+                        );
+                    } else {
+                        const move = this.projection.move(key, direction, this.#direction());
 
-                    return this.projection === undefined || !this.isNesting()
-                        ? direction !== "left" && direction !== "right"
-                        : key !== undefined &&
-                              direction !== undefined &&
-                              this.projection.move(key, direction, this.#direction()) !== undefined;
+                        return move !== undefined && this.isAllowed([key], this.#sectionOf(move));
+                    }
                 },
                 run: ({ element, values }) => {
                     // nest a tree's row, else step the items
@@ -750,14 +757,11 @@ export class GridListState<Item> {
 
     /** Hand on a row a drag or keys move in a tree: under its new parent, between its siblings. */
     #nest(move: TreeMove): void {
-        // move it into the section of the heading above, else its own in a tree without headings
-        const heading = this.delegate
-            .rows()
-            .find((row) => row.kind === "heading" && this.rowKey(row) === move.heading);
-        const section = present(
-            heading?.key ?? this.#rows().sections.get(move.key),
-            "the section a tree's row lands in",
-        );
+        // move it into its section, where the section takes it
+        const section = this.#sectionOf(move);
+        if (!this.isAllowed([move.key], section)) {
+            return;
+        }
         this.#options.onMove?.({
             ids: [move.key],
             section,
@@ -766,6 +770,18 @@ export class GridListState<Item> {
             parent: move.parent,
         });
         this.refocus(move.key);
+    }
+
+    /** Read the section a tree's row lands in: the heading's above, else its own. */
+    #sectionOf(move: TreeMove): string {
+        const heading = this.delegate
+            .rows()
+            .find((row) => row.kind === "heading" && this.rowKey(row) === move.heading);
+
+        return present(
+            heading?.key ?? this.#rows().sections.get(move.key),
+            "the section a tree's row lands in",
+        );
     }
 
     /** Report whether a row's heading stays in view over the rows of its section. */
@@ -837,6 +853,11 @@ export class GridListState<Item> {
             return;
         }
 
+        // leave items a section refuses where they are
+        if (!this.isAllowed(keys, section)) {
+            return;
+        }
+
         // place them after the nearest item before that stays
         const items = this.#itemsIn(section);
         const at = after === undefined ? -1 : items.indexOf(after);
@@ -847,6 +868,25 @@ export class GridListState<Item> {
 
     /** Move an item and the selection it is in past the next item, or into the next section. */
     step(key: string, step: 1 | -1): void {
+        // place the items where the step takes them, staying at the list's ends
+        const target = this.#stepped(key, step);
+        if (target !== undefined) {
+            this.place(target.keys, target.section, target.after);
+        }
+        this.refocus(key);
+    }
+
+    /** Read where a step takes an item and its selection, none at an end or a refused section. */
+    #stepped(
+        key: string,
+        step: 1 | -1,
+    ):
+        | {
+              readonly keys: readonly string[];
+              readonly section: string;
+              readonly after: string | undefined;
+          }
+        | undefined {
         // read where the items stand
         const { sections, order } = this.#rows();
         const keys = this.selection?.targets(key, this.collection) ?? [key];
@@ -866,14 +906,23 @@ export class GridListState<Item> {
 
         // step past the item beside, where a person orders them
         if (beside !== undefined && this.#options.order !== "sorted") {
-            const before = ahead.at(-2);
-            this.place(keys, section, step === 1 ? beside : before);
+            return { keys, section, after: step === 1 ? beside : ahead.at(-2) };
         }
-        // else step into the next section, at its near end
-        else if (next !== undefined) {
-            this.place(keys, next, step === 1 ? undefined : this.#itemsIn(next).at(-1));
+        // else step into the next section, at its near end, where the items may go
+        else if (next !== undefined && this.isAllowed(keys, next)) {
+            const after = step === 1 ? undefined : this.#itemsIn(next).at(-1);
+
+            return { keys, section: next, after };
         }
-        this.refocus(key);
+        // stay at an end
+        else {
+            return undefined;
+        }
+    }
+
+    /** Report whether items may move into a section, every section by default. */
+    isAllowed(keys: readonly string[], section: string): boolean {
+        return keys.every((key) => this.#options.isAllowed?.(key, section) !== false);
     }
 
     /** Read the keys of the rows in order, which a change moves. */
@@ -1191,6 +1240,8 @@ export interface GridListOptions<Item> extends CollectionOptions<Item> {
     readonly onAction?: ((item: Item) => void) | undefined;
     /** Handle the items a drag or keys move together, absent to leave the items in place. */
     readonly onMove?: ((move: GridListMove) => void) | undefined;
+    /** Report whether an item may move into a section, every section by default. */
+    readonly isAllowed?: ((item: string, section: string) => boolean) | undefined;
     /** The items as a tree's rows, which a drag nests, absent for flat items. */
     readonly tree?: GridListTree | undefined;
     /** How the sections order their items, by hand by default. */
