@@ -368,7 +368,7 @@ export class ObjectListState<Row extends ObjectRow> {
                 ? undefined
                 : ({ ids, section, previous }: GridListMove) => {
                       // give the group's values, the moved objects, and the object they go after
-                      actions.apply(action, this.grid.element ?? null, {
+                      actions.start(action, this.grid.element ?? null, {
                           ...options.object.defaults(
                               options.view(),
                               context(),
