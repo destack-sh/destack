@@ -5,7 +5,7 @@ import { BlobStore } from "@destack/db/database";
 import { MemoryBlobStorage, ResourceHandle } from "@destack/resource";
 import { Directory } from "@destack/account/client";
 import { Identity, region } from "@destack/account/object";
-import { PackageMount, Shape, tablesOf } from "@destack/object";
+import { EVERY_SCOPE, PackageMount, Shape, tablesOf } from "@destack/object";
 import objectPackage from "@destack/object/package";
 import { implementPackage, ObjectStore } from "@destack/object/server";
 import {
@@ -116,12 +116,12 @@ async function servePartition(
     // answer the root's calls to the tunnel
     const answer = (request: Request) => tunnelCall(request, running);
 
-    // follow the identities and the regions into memory, verifying the renewals by them
+    // follow the identities and the regions
     const shapes = [
         Identity.shape(),
         {
             scope: Scope.universe.id,
-            queries: [region.query({ scopes: "every" })],
+            queries: [region.query({ scope: EVERY_SCOPE })],
         },
     ];
     const store = await openReplica(context, host, shapes, answer, refuseNames);
