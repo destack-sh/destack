@@ -2,7 +2,6 @@ import type { ObjectRow } from "@destack/object";
 import { ObjectReference } from "@destack/sync";
 import { present, schema } from "@destack/schema";
 import * as style from "@destack/style";
-import type { Direction } from "@destack/locale";
 import { space, stroke, swatch } from "@destack/theme/tokens.stylex";
 import {
     createEffect,
@@ -136,7 +135,7 @@ export function PanelMenuTree(properties: {
             for (const row of byParent().get(parent) ?? []) {
                 const hasChildren = byParent().has(row.id);
                 const isExpanded = expanded().has(row.id);
-                flat.push({ key: row.id, depth, isOpen: !hasChildren || isExpanded });
+                flat.push({ kind: "item", key: row.id, depth, isOpen: !hasChildren || isExpanded });
                 if (hasChildren && isExpanded) {
                     walk(row.id, depth + 1);
                 }
@@ -199,14 +198,14 @@ export function PanelMenuTree(properties: {
                 return (
                     each !== undefined &&
                     direction !== undefined &&
-                    moved(projection, each, direction, locale().direction) !== undefined
+                    projection.move(each, direction, locale().direction) !== undefined
                 );
             },
             run: ({ element: target, values }) => {
                 const each = present(keyAt(target), "the row it moves");
                 place(
                     present(
-                        moved(projection, each, values.direction, locale().direction),
+                        projection.move(each, values.direction, locale().direction),
                         "the place it moves to",
                     ),
                 );
@@ -347,22 +346,6 @@ function keyAt(element: Element | null): string | undefined {
     const item = element?.closest<HTMLElement>("[data-slot=tree-item]") ?? null;
 
     return item?.dataset["value"];
-}
-
-/** Read where a row moves for an arrow: a place up or down, a level in or out along the text. */
-function moved(
-    projection: TreeProjection,
-    key: string,
-    arrow: "up" | "down" | "left" | "right",
-    text: Direction,
-): TreeMove | undefined {
-    // step along the rows up and down, nest along the text sideways
-    if (arrow === "up" || arrow === "down") {
-        return projection.step(key, arrow === "up" ? -1 : 1);
-    }
-    const inward = text === "rtl" ? "left" : "right";
-
-    return projection.nest(key, arrow === inward ? 1 : -1);
 }
 
 /** Read the gap nearest an offset from the tree's top: before the first row below it. */

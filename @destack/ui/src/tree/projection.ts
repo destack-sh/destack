@@ -1,14 +1,27 @@
 import type { Accessor } from "@destack/view";
+import type { Direction } from "@destack/locale";
 
-/** A row of a tree laid out flat, in the order it shows. */
-export interface TreeRow {
-    /** The row's key. */
-    readonly key: string;
-    /** The depth below the top, zero at the top. */
-    readonly depth: number;
-    /** Whether rows may land under it now: it has no children, or they show. */
-    readonly isOpen: boolean;
-}
+/** A row of a tree laid out flat, in order: an item, or a heading that ends families. */
+export type TreeRow =
+    | {
+          /** An item, which rows land under and between. */
+          readonly kind: "item";
+          /** The item's key. */
+          readonly key: string;
+          /** The depth below the top, zero at the top. */
+          readonly depth: number;
+          /** Whether rows may land under it now: it has no children, or they show. */
+          readonly isOpen: boolean;
+      }
+    | {
+          /** A heading, which no family crosses. */
+          readonly kind: "heading";
+          /** The heading's key. */
+          readonly key: string;
+      };
+
+/** An item row of a tree. */
+type Item = Extract<TreeRow, { readonly kind: "item" }>;
 
 /** Where a moved row lands: its parent and its siblings on each side. */
 export interface TreeMove {
@@ -20,6 +33,8 @@ export interface TreeMove {
     readonly previous: string | null;
     /** The key of the sibling after it, null at the end. */
     readonly next: string | null;
+    /** The key of the heading above it, null in a tree without headings. */
+    readonly heading: string | null;
 }
 
 /** The depths a moved row may take in a gap. */
@@ -66,9 +81,9 @@ export class TreeProjection {
     depths(key: string, index: number): TreeDepths {
         // read the rows around the gap, past the moved row and its children
         const { before, after } = this.#around(key, index);
-        const deepest = before === undefined ? 0 : before.depth + (before.isOpen ? 1 : 0);
+        const deepest = before?.kind === "item" ? before.depth + (before.isOpen ? 1 : 0) : 0;
 
-        return { min: after?.depth ?? 0, max: deepest };
+        return { min: after?.kind === "item" ? after.depth : 0, max: deepest };
     }
 
     /** Fit a depth within the depths a moved row may take in a gap. */
@@ -82,23 +97,28 @@ export class TreeProjection {
     isMove(key: string, index: number, depth: number): boolean {
         const { at } = this.#family(key);
 
-        return index !== at || depth !== this.#row(at).depth;
+        return index !== at || depth !== this.#item(at).depth;
     }
 
     /** Read where a row lands in a gap at a depth: under the nearest row a level up. */
     place(key: string, index: number, depth: number): TreeMove {
-        // take the nearest row a level up as the parent, and the nearest at the depth as the previous
+        // land below the last heading, among the items after it
         const { previous: earlier, after } = this.#around(key, index);
-        const parent = earlier.findLast((row) => row.depth < depth);
-        const previous = earlier.findLast((row) => row.depth <= depth);
+        const start = earlier.findLastIndex((row) => row.kind === "heading");
+        const items = earlier.slice(start + 1).filter((row): row is Item => row.kind === "item");
+
+        // take the nearest item a level up as the parent, and the nearest at the depth as the previous
+        const parent = items.findLast((row) => row.depth < depth);
+        const previous = items.findLast((row) => row.depth <= depth);
         const sibling = (row: TreeRow | undefined): string | null =>
-            row !== undefined && row.depth === depth ? row.key : null;
+            row?.kind === "item" && row.depth === depth ? row.key : null;
 
         return {
             key,
             parent: parent === undefined || depth === 0 ? null : parent.key,
             previous: sibling(previous),
             next: sibling(after),
+            heading: earlier[start]?.key ?? null,
         };
     }
 
@@ -112,22 +132,39 @@ export class TreeProjection {
             : this.place(key, index, this.depths(key, index).min);
     }
 
+    /** Read where a row lands for an arrow: up, down, or a level in or out along the text. */
+    move(
+        key: string,
+        arrow: "up" | "down" | "left" | "right",
+        text: Direction,
+    ): TreeMove | undefined {
+        // step along the rows up and down, nest along the text sideways
+        if (arrow === "up" || arrow === "down") {
+            return this.step(key, arrow === "up" ? -1 : 1);
+        }
+        const inward = text === "rtl" ? "left" : "right";
+
+        return this.nest(key, arrow === inward ? 1 : -1);
+    }
+
     /** Read where a row lands a level deeper or shallower in its own place, none at a bound. */
     nest(key: string, direction: 1 | -1): TreeMove | undefined {
         // stay in the row's own gap, within the depths it allows
         const index = this.#indexOf(key);
-        const depth = this.depthIn(key, index, this.#row(index).depth + direction);
+        const depth = this.depthIn(key, index, this.#item(index).depth + direction);
 
         return this.isMove(key, index, depth) ? this.place(key, index, depth) : undefined;
     }
 
     /** Read a shown row's index and the index of the first row after its children. */
     #family(key: string): { readonly at: number; readonly end: number } {
-        // end at the first row as shallow as the row
+        // end at the first heading, or the first item as shallow as the row
         const rows = this.rows();
         const at = this.#indexOf(key);
-        const depth = this.#row(at).depth;
-        const after = rows.slice(at + 1).findIndex((row) => row.depth <= depth);
+        const { depth } = this.#item(at);
+        const after = rows
+            .slice(at + 1)
+            .findIndex((row) => row.kind === "heading" || row.depth <= depth);
 
         return { at, end: after === -1 ? rows.length : at + 1 + after };
     }
@@ -150,11 +187,13 @@ export class TreeProjection {
         return { previous, before: previous.at(-1), after };
     }
 
-    /** Read the row at an index of the shown rows. */
-    #row(index: number): TreeRow {
+    /** Read the item at an index of the shown rows, refusing a heading, which never moves. */
+    #item(index: number): Item {
         const row = this.rows()[index];
         if (row === undefined) {
             throw new RangeError(`tree row at '${String(index)}' is not shown`);
+        } else if (row.kind === "heading") {
+            throw new TypeError(`tree row '${row.key}' is a heading, which never moves`);
         }
 
         return row;

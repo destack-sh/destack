@@ -132,6 +132,8 @@ export class TreeDroppable {
         const row = rows[index];
         if (row === undefined) {
             throw new RangeError(`tree row '${key}' dragged while not shown`);
+        } else if (row.kind === "heading") {
+            throw new TypeError(`tree row '${key}' is a heading, which never moves`);
         }
 
         return { kind: "list", droppable: this.#options.id, index, depth: row.depth };

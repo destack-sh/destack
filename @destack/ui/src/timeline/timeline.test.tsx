@@ -766,9 +766,9 @@ test("move rows by keys and grips", () => {
 
     // the review lands between design and build, the phase after it, and ship first in the phase
     expect(moves).toEqual([
-        { key: "review", parent: "phase", previous: "design", next: "build" },
-        { key: "phase", parent: null, previous: "review", next: "ship" },
-        { key: "ship", parent: "phase", previous: null, next: "design" },
+        { key: "review", parent: "phase", previous: "design", next: "build", heading: null },
+        { key: "phase", parent: null, previous: "review", next: "ship", heading: null },
+        { key: "ship", parent: "phase", previous: null, next: "design", heading: null },
     ]);
 });
 
@@ -835,9 +835,9 @@ test("nest by drag travel", () => {
         english: [null, "1", "1", null],
         hebrew: [null, "1", "1", null],
         moves: [
-            { key: "review", parent: "launch", previous: "build", next: null },
-            { key: "review", parent: "launch", previous: "build", next: null },
-            { key: "review", parent: "launch", previous: "build", next: null },
+            { key: "review", parent: "launch", previous: "build", next: null, heading: null },
+            { key: "review", parent: "launch", previous: "build", next: null, heading: null },
+            { key: "review", parent: "launch", previous: "build", next: null, heading: null },
         ],
     });
 });
