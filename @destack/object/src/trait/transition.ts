@@ -1,6 +1,9 @@
-import { Table } from "@destack/db";
+import { Table, TABLE } from "@destack/db";
 import { ObjectError } from "../error/error.ts";
-import { present, schema } from "@destack/schema";
+import type { FamilyError } from "@destack/error";
+import { SOURCE_LOCALIZATION } from "@destack/locale";
+import { ObjectAppearance, UNTITLED } from "../presentation/appearance.ts";
+import { type JsonObject, present, schema } from "@destack/schema";
 
 import { Step } from "../method/step.ts";
 import { Casing } from "../object/name.ts";
@@ -110,6 +113,24 @@ export type TransitionProcedures<Object extends ObjectType, Declaration extends 
 
 /** The methods changing state fields through their transitions. */
 export const Transitions = {
+    /** Refuse a state move no transition makes, as people read the object and its states. */
+    blocked(
+        type: ObjectType,
+        row: JsonObject,
+        machine: StateMachine,
+        move: { readonly from: string; readonly to: string },
+        message: string,
+    ): FamilyError<"TRANSITION_BLOCKED"> {
+        // read the object's title as it shows, else what an untitled object reads as
+        const title = ObjectAppearance.titled(type, row, SOURCE_LOCALIZATION) ?? UNTITLED;
+
+        // read each state's title, else its name
+        const state = (name: string) => machine.states?.[name]?.title ?? name;
+        const data = { title, from: state(move.from), to: state(move.to) };
+
+        return ObjectError.of("TRANSITION_BLOCKED", message, { data });
+    },
+
     /** Require a transition moving an object's state field to a state, and its permission. */
     async require(
         context: MethodCall<MethodConfiguration, unknown, string>,
@@ -119,11 +140,15 @@ export const Transitions = {
     ): Promise<void> {
         // find the transition from the state the object is in, refusing a move none makes
         const machine = present(context.object.fields[field]?.machine, `state field '${field}'`);
-        const from = schema.string().parse(present(context.target, "the object")[field]);
+        const target = present(context.target, "the object");
+        const from = schema.string().parse(target[field]);
         const name = StateMachine.between(machine, from, to);
         if (name === undefined) {
-            throw ObjectError.of(
-                "TRANSITION_BLOCKED",
+            throw Transitions.blocked(
+                context.object,
+                context.object.table[TABLE].encode(target),
+                machine,
+                { from, to },
                 `cannot move ${context.object.name} '${field}' from '${from}' to '${to}': missing transition`,
             );
         }
@@ -174,8 +199,11 @@ export const Transitions = {
         return started.map(({ field, machine, to }) => {
             const name = StateMachine.between(machine, machine.initial, to);
             if (name === undefined) {
-                throw ObjectError.of(
-                    "TRANSITION_BLOCKED",
+                throw Transitions.blocked(
+                    context.object,
+                    context.input,
+                    machine,
+                    { from: machine.initial, to },
                     `cannot create ${context.object.name} with '${field}' '${to}': missing transition from '${machine.initial}'`,
                 );
             }
@@ -243,8 +271,11 @@ export const Transitions = {
                 // refuse transitions from any other state
                 const state = schema.string().parse(context.target[field]);
                 if (!transition.from.includes(state)) {
-                    throw ObjectError.of(
-                        "TRANSITION_BLOCKED",
+                    throw Transitions.blocked(
+                        context.object,
+                        context.object.table[TABLE].encode(context.target),
+                        present(context.object.fields[field]?.machine, `state field '${field}'`),
+                        { from: state, to: transition.to },
                         `cannot '${name}' ${context.object.name}: '${field}' is '${state}'`,
                     );
                 }

@@ -1,4 +1,5 @@
 import { Denial } from "@destack/access";
+import { Message } from "@destack/locale";
 import { schema } from "@destack/schema";
 import { ObjectReference } from "@destack/sync";
 
@@ -71,3 +72,15 @@ export const Issues = Object.assign(
 );
 /** The issues a schema finds in an input or output. */
 export type Issues = schema.Infer<typeof Issues>;
+
+/** A state move no transition makes, as people read the object and its states. */
+export const TransitionBlock = schema.object({
+    /** The object's title, or its type's for an untitled one. */
+    title: Message.or(schema.string()),
+    /** The state the object is in. */
+    from: Message.or(schema.string()),
+    /** The state no transition reaches. */
+    to: Message.or(schema.string()),
+});
+/** A state move no transition makes. */
+export type TransitionBlock = schema.Infer<typeof TransitionBlock>;

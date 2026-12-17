@@ -14,6 +14,7 @@ import type { Simulation } from "@destack/environment/simulation";
 import { device } from "../object/device.ts";
 import { testSimulation, testEvents, serversOf } from "../test/index.ts";
 import { defineDatabase } from "@destack/db";
+import { Failure } from "@destack/error";
 import { TestDatabase } from "@destack/db/test";
 import { subjectContext, testCallKey } from "@destack/object/test";
 import { tablesOf } from "../index.ts";
@@ -34,6 +35,7 @@ const task = defineObject(
                 .state({
                     initial: "open",
                     final: ["done", "canceled"],
+                    states: { done: { title: t`Done` } },
                     transitions: {
                         complete: { from: ["open"], to: "done", permission: "write" },
                         cancel: { from: ["open"], to: "canceled", permission: "write" },
@@ -147,11 +149,18 @@ test("refuse unreachable states", async () => {
     const tasks = await openTasks();
     const created = await tasks.task.create({ title: "Write" }).predicted;
     await tasks.task.update({ id: created.id, status: "done" });
-    const canceled = tasks.task.update({ id: created.id, status: "canceled" });
+    const canceled = await tasks.task.update({ id: created.id, status: "canceled" }).then(
+        () => undefined,
+        (error: unknown) => Failure.of(error),
+    );
 
-    await expect(canceled).rejects.toMatchObject({
+    // name the task by its title, and each state by its title, else its name
+    expect(canceled).toEqual({
+        code: "PRECONDITION_FAILED",
         reason: "TRANSITION_BLOCKED",
+        domain: "@destack/object",
         message: "cannot move task 'status' from 'done' to 'canceled': missing transition",
+        data: { title: "Write", from: t`Done`, to: "canceled" },
     });
 });
 
