@@ -29,17 +29,20 @@ export const sqliteLog: LogDialect = {
         ),
 };
 
-/** Create the SQLite session log tables and TEMP change triggers for one connection. */
-export function createSessionLog(
-    entries: readonly { readonly table: string; readonly log: ChangeDescription }[],
+/** Create the SQLite session log tables for one connection. */
+export function createSessionLog(namespace?: string): readonly string[] {
+    return createSQLiteLog(namespace, true);
+}
+
+/** Create a table's TEMP change triggers for one connection's session log. */
+export function createSessionTriggers(
+    table: string,
+    description: ChangeDescription,
     namespace?: string,
 ): readonly string[] {
-    const name = (table: string) => quote(relation(table, namespace));
+    const name = (each: string) => quote(relation(each, namespace));
 
-    return [
-        ...createSQLiteLog(namespace, true),
-        ...entries.flatMap((entry) => sqliteLogTriggers(entry.table, entry.log, name, true)),
-    ];
+    return sqliteLogTriggers(relation(table, namespace), description, name, true);
 }
 
 /** Drop durable SQLite log tables when a database switches to session-scoped logging. */

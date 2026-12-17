@@ -63,7 +63,7 @@ import {
     type LogDurability,
 } from "../log/schema.ts";
 import type { ChangeDescription } from "../log/description.ts";
-import { createSessionLog } from "../sqlite/log.ts";
+import { createSessionLog, createSessionTriggers } from "../sqlite/log.ts";
 import { Commit, typedChannel, type Channel } from "../channel/channel.ts";
 import { Tracker, TRACKER_CHANNEL } from "../tracker/tracker.ts";
 import type { Dialect } from "../dialect/dialect.ts";
@@ -440,11 +440,11 @@ export class DatabaseConnection<
                 ({ outcome } = migrated);
                 const { plan } = migrated;
 
-                // install session-scoped log tables and triggers in SQLite's TEMP schema
+                // create the session log's TEMP tables, leaving each table's triggers to its first write
                 if (this.state.log === "session" && this.dialect === "sqlite") {
-                    const entries = sessionLogEntries(tables, options, this.state.namespace);
-                    const script = createSessionLog(entries, this.state.namespace);
+                    const script = createSessionLog(this.state.namespace);
                     await this.driver.session.exec(script.join(";\n"));
+                    this.state.defer(sessionLogs(tables, options));
                     this.state.logging = "logged";
                 }
                 span.setAttributes({
@@ -1095,6 +1095,8 @@ export class DatabaseConnectionState {
     cipher: ColumnCipher | undefined = undefined;
     /** Whether the database has a log, unknown until a write first looks. */
     logging: Logging = "unknown";
+    /** The change descriptions of session-logged tables without committed TEMP triggers. */
+    readonly #deferred = new Map<string, ChangeDescription>();
     /** The end of the latest serialized work, which the next one waits for. */
     #serialized: Promise<unknown> = Promise.resolve();
     /** The operations to finish before close. */
@@ -1291,6 +1293,39 @@ export class DatabaseConnectionState {
         }
 
         return written;
+    }
+
+    /** Leave the session log's change triggers of some tables to their first write. */
+    defer(logs: ReadonlyMap<string, ChangeDescription>): void {
+        for (const [table, log] of logs) {
+            this.#deferred.set(table, log);
+        }
+    }
+
+    /** List the statements creating the deferred triggers of the tables a write reaches. */
+    triggers(tables: readonly string[]): readonly string[] {
+        // skip the cascade once every trigger is in place
+        if (this.#deferred.size === 0) {
+            return [];
+        }
+
+        // create the triggers of every table the write's cascades reach, as an unknown operation's
+        const statements: string[] = [];
+        for (const table of this.cascade(tables, "DELETE")) {
+            const log = this.#deferred.get(table);
+            if (log !== undefined) {
+                statements.push(...createSessionTriggers(table, log, this.namespace));
+            }
+        }
+
+        return statements;
+    }
+
+    /** Forget the deferred triggers of tables a commit created them for. */
+    installed(tables: Iterable<string>): void {
+        for (const table of tables) {
+            this.#deferred.delete(table);
+        }
     }
 
     /** List the written tables with change triggers, in written order. */
@@ -1519,32 +1554,29 @@ export function requireDistinct(tables: readonly Table[], dialect: Dialect): voi
     }
 }
 
-/** List the logged tables and their change descriptions for SQLite session triggers. */
-function sessionLogEntries(
+/** List the change description of each logged table for SQLite session triggers, by SQL name. */
+function sessionLogs(
     tables: readonly Table[],
     options: MigrateOptions,
-    namespace: string | undefined,
-): { readonly table: string; readonly log: ChangeDescription }[] {
-    // collect logged tables from declarations, local tables and stored states once per relation
-    const entries = new Map<string, { readonly table: string; readonly log: ChangeDescription }>();
+): Map<string, ChangeDescription> {
+    // collect logged tables from declarations, local tables and stored states once per table
+    const logs = new Map<string, ChangeDescription>();
     for (const table of [...tables, ...(options.local ?? [])]) {
         if (table[TABLE].storage !== "table") {
             continue;
         }
         const log = describeLog(table);
         if (log !== undefined) {
-            const name = relation(table[TABLE].sqlName, namespace);
-            entries.set(name, { table: name, log });
+            logs.set(table[TABLE].sqlName, log);
         }
     }
     for (const state of (options.states ?? []).flat()) {
         if (state.log !== undefined) {
-            const name = relation(state.table.name, namespace);
-            entries.set(name, { table: name, log: state.log });
+            logs.set(state.table.name, state.log);
         }
     }
 
-    return [...entries.values()];
+    return logs;
 }
 
 /** Plan nothing in a dialect, as a stamped or copied migration does. */

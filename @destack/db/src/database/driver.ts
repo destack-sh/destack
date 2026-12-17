@@ -285,6 +285,17 @@ export class DatabaseDriver {
         sequence: () => Promise<number | undefined> = async () => undefined,
         changed: (value: Value) => number = () => 1,
     ): Promise<Value> {
+        // create the deferred session triggers of the tables the write reaches, ahead of it
+        const triggers = this.state.triggers([...tables, ...scripted]);
+        const run =
+            triggers.length === 0
+                ? operation
+                : async (session: Session) => {
+                      await session.exec(triggers.join(";\n"));
+
+                      return await operation(session);
+                  };
+
         // record the tables in the enclosing transaction
         const transaction = this.transaction;
         if (transaction !== undefined) {
@@ -292,7 +303,7 @@ export class DatabaseDriver {
             if (mark !== undefined && this.#isDerived([...tables, ...scripted], statement)) {
                 await mark.mark();
             }
-            const result = await this.run(operation, statement);
+            const result = await this.run(run, statement);
             for (const table of changed(result) > 0 ? tables : []) {
                 transaction.written.add(table);
             }
@@ -303,8 +314,9 @@ export class DatabaseDriver {
             return result;
         }
 
-        // commit
-        const result = await this.run(operation, statement);
+        // commit, keeping the triggers it created
+        const result = await this.run(run, statement);
+        this.state.installed([...tables, ...scripted]);
 
         // announce a commit that changed rows or wrote the log
         const logged = await sequence();
