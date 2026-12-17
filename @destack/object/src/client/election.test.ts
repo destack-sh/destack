@@ -35,3 +35,21 @@ test("start the worker before persistence", async () => {
         isPersisted: false,
     });
 });
+
+test("stop the started worker when its request fails", async () => {
+    // define a device worker that notes when it stops
+    await using simulation = testSimulation();
+    let stopped: AbortSignal | undefined;
+    simulation.workers.define(DEVICE, (_scope, _environment, signal) => {
+        stopped = signal;
+    });
+
+    // start it from a tab whose request fails
+    const tab = new BrowserSimulation(simulation, {}).environment("tab");
+    const failure = new Error("the session is unavailable");
+    const starting = DeviceElection.worker(DEVICE, "device", Promise.reject(failure), tab)();
+
+    // expect the request's failure, and the worker stopped
+    await expect(starting).rejects.toBe(failure);
+    expect(stopped?.aborted).toBe(true);
+});
