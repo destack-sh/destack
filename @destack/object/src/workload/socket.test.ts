@@ -1,7 +1,7 @@
 import { WebSocketClosure, WebSocketUpgrade } from "@destack/environment";
 import { schema } from "@destack/schema";
 import { expect, test } from "@destack/test";
-import { TestTelemetry } from "@destack/telemetry/test";
+import { type CapturedRecord, TestTelemetry } from "@destack/telemetry/test";
 import { CallError } from "../error/call.ts";
 import { HibernationHost, SOCKET_HEADER, SOCKET_INSTANCE_HEADER, SocketMessage } from "./socket.ts";
 import { testSimulation } from "@destack/test/world";
@@ -162,16 +162,23 @@ test("report refused closes", async () => {
     const socket = simulation.network.of("client").websocket("ws://host.test/");
     await simulation.until(() => socket.readyState === WebSocket.OPEN);
     socket.close();
-    await simulation.until(() => telemetry.exceptions().length === 1);
+    await simulation.until(() => refusals(telemetry).length === 1);
 
-    // deliver the opening, then the close once, and capture its refusal once
-    expect([delivered, telemetry.take()]).toEqual([
+    // deliver the opening, then the close once, and log its refusal once
+    expect([delivered, refusals(telemetry)]).toEqual([
         ["PUT /.destack/workload/socket/socket-1", "DELETE /.destack/workload/socket/socket-1"],
         [
             {
                 scope: "@destack/object",
-                name: "FamilyError",
-                message: `instance '${INSTANCE}' refused DELETE of socket 'socket-1': status 503`,
+                event: "destack.socket.refused",
+                severity: "WARN",
+                attributes: {
+                    "destack.socket.instance": INSTANCE,
+                    "destack.socket.id": "socket-1",
+                    "http.request.method": "DELETE",
+                    "http.response.status_code": 503,
+                    "error.type": "503",
+                },
             },
         ],
     ]);
@@ -210,21 +217,37 @@ test("close refused openings", async () => {
     const closed = new Promise<{ code: number; reason: string }>((resolve) => {
         socket.addEventListener("close", ({ code, reason }) => resolve({ code, reason }));
     });
-    await simulation.until(() => telemetry.exceptions().length === 2);
+    await simulation.until(() => refusals(telemetry).length === 2);
 
     // expect its close and both refusals
-    expect([await closed, telemetry.take()]).toEqual([
+    expect([await closed, refusals(telemetry)]).toEqual([
         { code: WebSocketClosure.internalError, reason: "event refused: SERVER_UNAVAILABLE" },
         [
             {
                 scope: "@destack/object",
-                name: "FamilyError",
-                message: `instance '${INSTANCE}' refused PUT of socket 'socket-1': status 503, refused with 'server is unavailable: starting'`,
+                event: "destack.socket.refused",
+                severity: "WARN",
+                attributes: {
+                    "destack.socket.instance": INSTANCE,
+                    "destack.socket.id": "socket-1",
+                    "http.request.method": "PUT",
+                    "http.response.status_code": 503,
+                    "error.type": "SERVER_UNAVAILABLE",
+                    "error.message": "server is unavailable: starting",
+                },
             },
             {
                 scope: "@destack/object",
-                name: "FamilyError",
-                message: `instance '${INSTANCE}' refused DELETE of socket 'socket-1': status 503, refused with 'server is unavailable: starting'`,
+                event: "destack.socket.refused",
+                severity: "WARN",
+                attributes: {
+                    "destack.socket.instance": INSTANCE,
+                    "destack.socket.id": "socket-1",
+                    "http.request.method": "DELETE",
+                    "http.response.status_code": 503,
+                    "error.type": "SERVER_UNAVAILABLE",
+                    "error.message": "server is unavailable: starting",
+                },
             },
         ],
     ]);
@@ -414,3 +437,8 @@ test("close without a code for no status, an internal error for a lost connectio
         },
     ]);
 });
+
+/** Read the socket refusals a host logged. */
+function refusals(telemetry: TestTelemetry): CapturedRecord[] {
+    return telemetry.records().filter((record) => record.event === "destack.socket.refused");
+}

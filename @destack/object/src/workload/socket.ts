@@ -856,7 +856,10 @@ export class HibernationHost {
     }
 
     /** Deliver a hibernated socket's event to its instance below the socket's path. */
-    async #event(socket: HostSocket, request: RequestInit): Promise<void> {
+    async #event(
+        socket: HostSocket,
+        request: RequestInit & { readonly method: string },
+    ): Promise<void> {
         if (typeof this.#deliver !== "function") {
             return;
         }
@@ -882,14 +885,14 @@ export class HibernationHost {
 
         // log a refused event
         const { data } = RefusalBody.safeParse(answered);
-        const refused = `instance '${instance}' refused ${request.method} of socket '${acceptance.id}': status ${response.status}`;
-        this.#instruments.captureException(
-            ObjectError.peer(
-                "INSTANCE",
-                response.status,
-                data === undefined ? refused : `${refused}, refused with '${data.message}'`,
-            ),
-        );
+        this.#instruments.log.warn("destack.socket.refused", {
+            "destack.socket.instance": instance,
+            "destack.socket.id": acceptance.id,
+            "http.request.method": request.method,
+            "http.response.status_code": response.status,
+            "error.type": data?.reason ?? String(response.status),
+            ...(data === undefined ? {} : { "error.message": data.message }),
+        });
 
         // close its socket, unless the event was its close
         if (request.method !== "DELETE") {
@@ -927,7 +930,7 @@ export class HibernationHost {
 /** A socket message as a request between a host and an instance: text by its content type. */
 export const SocketMessage = {
     /** Send a text or binary message as a request's body. */
-    request(message: string | Uint8Array<ArrayBuffer>): RequestInit {
+    request(message: string | Uint8Array<ArrayBuffer>): RequestInit & { readonly method: string } {
         return typeof message === "string"
             ? {
                   method: "POST",
@@ -945,7 +948,7 @@ export const SocketMessage = {
     },
 
     /** Close a socket as a request with a sendable code and reason, none for no status. */
-    close(code: number, reason: string): RequestInit {
+    close(code: number, reason: string): RequestInit & { readonly method: string } {
         return code === WebSocketClosure.noStatus
             ? { method: "DELETE" }
             : {
