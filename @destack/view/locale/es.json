@@ -171,12 +171,6 @@
             "locations": ["src/page/action.ts"],
             "translation": "Paleta de comandos"
         },
-        "256e6tx0bbzob": {
-            "source": "Sign in",
-            "context": "action",
-            "locations": ["src/page/status.tsx"],
-            "translation": "Iniciar sesión"
-        },
         "266kj3u9leus6": {
             "source": "Inter",
             "context": "option",
@@ -345,12 +339,6 @@
             "locations": ["src/setting/display.ts"],
             "translation": "IBM Plex Mono"
         },
-        "3oy4kj0m95r5u": {
-            "source": "Try again",
-            "context": "action",
-            "locations": ["src/page/status.tsx"],
-            "translation": "Reintentar"
-        },
         "3pzp5i4dxmohz": {
             "source": "Enter {$p0} or less",
             "locations": ["src/form/form.ts"],
@@ -473,12 +461,6 @@
             "locations": ["src/setting/window.ts"],
             "translation": "Lo que abre una ventana nueva."
         },
-        "h7bkqtw0nf4k": {
-            "source": "Reload",
-            "context": "action",
-            "locations": ["src/page/status.tsx"],
-            "translation": "Recargar"
-        },
         "jrdioogzdg1s": {
             "source": "Try again later.",
             "locations": ["src/declare/state.ts"],
@@ -575,12 +557,6 @@
             "context": "option",
             "locations": ["src/setting/display.ts"],
             "translation": "Grande"
-        },
-        "wc1mo64e2gp8": {
-            "source": "Continue",
-            "context": "action",
-            "locations": ["src/page/status.tsx"],
-            "translation": "Continuar"
         },
         "yzidyxnbu7ec": {
             "source": "Add at least {$p0}",
