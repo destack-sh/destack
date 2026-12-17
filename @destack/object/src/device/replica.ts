@@ -78,7 +78,7 @@ import * as sync from "@destack/sync";
 import * as dataflow from "@destack/sync/dataflow";
 import { Failure } from "@destack/error";
 import { Branch, type BranchChange, type BranchEntry, BranchType } from "../branch/index.ts";
-import { type StoredStep, UndoStack, undoEntry } from "../client/undo.ts";
+import { type StoredStep, UndoStack } from "../client/undo.ts";
 import { Method } from "../method/method.ts";
 import { BatchItem } from "../method/record.ts";
 
@@ -231,8 +231,8 @@ export class DeviceReplica<
     #branchFollows: readonly Subscription<readonly Item[]>[] = [];
     /** The party's undo and redo stacks. */
     readonly $undoStack: UndoStack;
-    /** The mutations whose results are already known. */
-    readonly #settledUndo: Set<string>;
+    /** The undo stacks of this device replica and its scoped views. */
+    readonly #undoStacks: Set<UndoStack>;
     /** The party the client queues its mutations as: its caller, as the outbox keys parties. */
     readonly $party: string;
     /** The node the client follows and writes through, such as its machine or device. */
@@ -305,7 +305,8 @@ export class DeviceReplica<
         });
         this.$party = Outbox.origin(options.caller);
         this.$undoStack = new UndoStack(this);
-        this.#settledUndo = base === undefined ? new Set<string>() : base.#settledUndo;
+        this.#undoStacks = base === undefined ? new Set<UndoStack>() : base.#undoStacks;
+        this.#undoStacks.add(this.$undoStack);
 
         // replicate the scope's objects for the caller, and the principals storing local objects
         this.#relations =
@@ -437,18 +438,15 @@ export class DeviceReplica<
                 ...(options.push === undefined ? {} : { mutations: options.push.mutations }),
                 ...(options.retry === undefined ? {} : { retry: options.retry }),
                 ...(options.closed === undefined ? {} : { closed: options.closed }),
-                executed: async (database, id, value) => {
-                    if (this.#settledUndo.delete(id)) {
-                        return;
+                executed: async (_database, id, value) => {
+                    for (const stack of this.#undoStacks) {
+                        stack.settle(id, value);
                     }
-                    await UndoStack.settle(database, id, value);
                 },
-                rejected: (transaction, ids) => {
-                    for (const id of ids) {
-                        this.#settledUndo.delete(id);
+                rejected: async (_transaction, ids) => {
+                    for (const stack of this.#undoStacks) {
+                        stack.forget(ids);
                     }
-
-                    return UndoStack.forget(transaction, ids);
                 },
             },
             environment: options.environment,
@@ -783,7 +781,6 @@ export class DeviceReplica<
                 ...new RelationGraph(Object.values(objects)).objects.map((object) => object.table),
                 ...sync.replicaTables,
                 ...sync.predictionTables,
-                undoEntry,
                 otlpExport,
             ]),
         ];
@@ -1022,12 +1019,7 @@ export class DeviceReplica<
                 // remember for undo, composing into the latest mutation when every call is predicted
                 const isPredicted = calls.every((call) => this.$method(call).method.isPredicted);
                 const composable = isPredicted ? latest?.id : undefined;
-                const composed = await this.$undoStack.remember(database, id, steps, composable);
-                if (steps.every((step) => step.result !== undefined)) {
-                    this.#settledUndo.add(
-                        composed !== undefined && latest !== undefined ? latest.id : id,
-                    );
-                }
+                const composed = this.$undoStack.remember(id, steps, composable);
 
                 // queue the calls, or replace the latest mutation's with the composed ones
                 if (composed === undefined || latest === undefined) {
