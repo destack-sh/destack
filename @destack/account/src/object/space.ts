@@ -152,7 +152,7 @@ export const space = defineObject(
         list: method.list(),
         // make a new space the owner of itself, since its code acts in it
         create: method.create({
-            fields: ["name", "title", "installations", "role"],
+            fields: ["name", "title", "color", "installations", "role"],
             filled: ["installations"],
             input: schema.object({
                 /** The machine to place it on, by its identifier or its name. */

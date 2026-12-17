@@ -1,3 +1,4 @@
+import { Hue } from "@destack/style";
 import type { MethodCallOf, NextOf, ObjectReconciliation, ResultOf } from "@destack/object";
 import { accessRelationship, principal } from "@destack/access";
 import { type Call, Scope } from "@destack/sync";
@@ -114,9 +115,11 @@ async function create(
             `role '${role}' is invalid: must name the self-hosted machine the space stays on`,
         );
     }
+    // store the hue its id picks when the caller picks no color
+    const color = context.input.color ?? Hue.of(context.id);
     const created = await next(
         context.with({
-            input: { ...context.input, installations },
+            input: { ...context.input, color, installations },
         }),
     );
 
