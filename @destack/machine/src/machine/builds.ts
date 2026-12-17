@@ -1,7 +1,6 @@
 import { Cache } from "@destack/db";
 import { Failure } from "@destack/error";
 import { BuildObject, type BuildStore, RemoteBuildStore } from "@destack/build/store";
-import type { BuildBundle, BuildBundleRuntime } from "@destack/build/bundle";
 import type * as packageRuntime from "@destack/package/runtime";
 import type { BlobUpload } from "@destack/db/database";
 import type { TelemetryScope } from "@destack/telemetry";
@@ -301,7 +300,7 @@ export class BuildCache {
             "destack.machine.pull",
             { "destack.package.id": packageId },
             async () => {
-                // open the remote store lazily only if objects are missing
+                // open the remote store once, on its first use
                 let opened: Promise<RemoteBuildStore> | undefined;
                 const open = () => (opened ??= this.#remote(packageId, root));
                 const source = {
@@ -661,16 +660,6 @@ export class BuildCache {
         });
 
         return declared.filter((type) => type.package.id === root);
-    }
-
-    /** Read an image's bundle for a runtime, pulling missing dependency images. */
-    async bundle(image: Digest, runtime: BuildBundleRuntime): Promise<BuildBundle> {
-        const bundle = await this.store.bundle(image, runtime);
-        for (const missing of await bundle.missing(this.store)) {
-            await this.pull(missing.packageId, { kind: "image", digest: missing.image });
-        }
-
-        return bundle;
     }
 
     /** Resolve the release a source names: its registry row or the distribution's image. */

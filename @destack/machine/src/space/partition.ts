@@ -2029,7 +2029,7 @@ export class SpacePartition {
         else {
             await Promise.all(
                 BuildBundle.runtimes(this.machine.targets).map((runtime) =>
-                    this.machine.cache.bundle(image, runtime),
+                    this.machine.cache.store.bundle(image, runtime),
                 ),
             );
             const caller = this.#callerOnce(row, { resources: {} }, bindings);

@@ -226,7 +226,7 @@ export class WorkerdRuntime implements Runtime {
 
     /** Read an image's worker bundle. */
     async #bundle(image: Digest): Promise<BuildBundle> {
-        return await this.#served().machine.cache.bundle(image, WORKERD_RUNTIME);
+        return await this.#served().machine.cache.store.bundle(image, WORKERD_RUNTIME);
     }
 
     /** Read the specifier of a root's export. */

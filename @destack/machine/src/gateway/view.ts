@@ -72,7 +72,7 @@ export class OriginView {
         return this.#files.read(`${image} ${path}`, async () => {
             // locate the file across the image's browser bundle stack
             const { machine } = this.#space;
-            const bundles = (await machine.cache.bundle(image, "browser")).stack();
+            const bundles = (await machine.cache.store.bundle(image, "browser")).stack();
             const bundle = bundles.find((each) => each.has(path));
             if (bundle === undefined) {
                 return undefined;
@@ -90,9 +90,9 @@ export class OriginView {
     /** Read a page's head below a base from its bundle, once. */
     head(image: Digest, path: string, base: string): Promise<PageHead> {
         return this.#heads.read(`${image} ${base} ${path}`, async () => {
-            // resolve the page's bundle head over its dependencies
+            // resolve the page's bundle head over its host
             const { machine } = this.#space;
-            const bundle = await machine.cache.bundle(image, "browser");
+            const bundle = await machine.cache.store.bundle(image, "browser");
             const root = await this.#space.builds.get((await machine.builds.image(image)).root);
 
             return bundle.head(BuildBundle.path(BuildManifest.package(root).name, path), base);
