@@ -175,7 +175,9 @@ export const alertRule = defineObject(
             /** The principal who last set the condition or actions, whom its calls act as. */
             author: field.subject().caller(),
             /** The rule's title, shown to people. */
-            title: field.string(schema.string().min(1).max(RULE_TITLE_LENGTH)),
+            title: field
+                .string(schema.string().min(1).max(RULE_TITLE_LENGTH))
+                .labeled(t.context("label")`title`),
             /** What fires the rule. */
             condition: field.json(AlertCondition),
             /** What a firing alert does. */
@@ -185,7 +187,10 @@ export const alertRule = defineObject(
             /** How long an events condition stays crossed before its alert fires. */
             pending: field.json(Duration).default(NO_PENDING),
             /** Whether an events condition with an empty window fires, or counts as clear. */
-            noData: field.enum(NO_DATA).default("ok"),
+            noData: field
+                .enum(NO_DATA)
+                .default("ok")
+                .labeled(t.context("label")`without data`),
 
             /** When the evaluation next changes without new input, absent while none is due. */
             evaluateAt: field.time().optional(),

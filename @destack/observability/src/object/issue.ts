@@ -180,7 +180,10 @@ export const issue = defineObject(
             /** The people affected. */
             people: field.integer().default(0),
             /** The person or team working on it, as Sentry's assignee. */
-            assignee: field.subject().optional(),
+            assignee: field
+                .subject()
+                .optional()
+                .labeled(t.context("label")`assignee`),
             /** The comments on the issue. */
             commentCount: field.rollup("count", "comments"),
         },

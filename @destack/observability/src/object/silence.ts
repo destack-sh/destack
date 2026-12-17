@@ -47,9 +47,11 @@ export const silence = defineObject(
             /** When it starts. */
             startsAt: field.time(),
             /** When it ends. */
-            endsAt: field.time(),
+            endsAt: field.time().labeled(t.context("label")`ends`),
             /** Why, such as a maintenance window. */
-            comment: field.string(schema.string().min(1).max(COMMENT_LENGTH)),
+            comment: field
+                .string(schema.string().min(1).max(COMMENT_LENGTH))
+                .labeled(t.context("label")`comment`),
         },
         constraints: {
             window: { kind: "check", condition: { endsAt: { gt: { field: "startsAt" } } } },
