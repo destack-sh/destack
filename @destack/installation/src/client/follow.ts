@@ -1,8 +1,8 @@
 import { type InstanceOf, type ResultOf, type Standing } from "@destack/object";
+import type { ObjectClient } from "@destack/object/client";
 import { type Identifier, present } from "@destack/schema";
 import { InstallationError } from "../error/index.ts";
 import { Installation, installation } from "../object/index.ts";
-import type { StackClient } from "./client.ts";
 
 /** A followed installation and its waiting plan. */
 export interface InstallationFollowState {
@@ -18,11 +18,15 @@ export class InstallationFollow {
     readonly id: Identifier<"installation">;
     /** The space the installation is in. */
     readonly space: Identifier<"space">;
-    /** The stack package's client in the space. */
-    readonly #stack: StackClient;
+    /** The space's installations on a replica. */
+    readonly #stack: ObjectClient<{ readonly installation: typeof installation }>;
 
-    /** Follow an installation of a space through the stack package client. */
-    constructor(id: Identifier<"installation">, spaceId: Identifier<"space">, stack: StackClient) {
+    /** Follow an installation of a space through a replica of its installations. */
+    constructor(
+        id: Identifier<"installation">,
+        spaceId: Identifier<"space">,
+        stack: ObjectClient<{ readonly installation: typeof installation }>,
+    ) {
         // set the fields
         this.id = id;
         this.space = spaceId;
