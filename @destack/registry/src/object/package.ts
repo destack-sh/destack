@@ -11,7 +11,7 @@ import {
     presentable,
     searchable,
 } from "@destack/object";
-import { Digest, schema, Version } from "@destack/schema";
+import { Digest, schema } from "@destack/schema";
 import {
     graph,
     PACKAGE_ROLES,
@@ -165,15 +165,6 @@ export const packageObject = defineObject(
             }),
         }),
         list: method.list(),
-        /** Read the version the package's next release takes. */
-        next: method.query({
-            title: t.context("action")`Next`,
-            permission: "read",
-            output: schema.object({
-                /** The version the next release takes. */
-                version: Version,
-            }),
-        }),
         advance: method.update({
             permission: "publish",
             visibility: "package",

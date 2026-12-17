@@ -151,13 +151,25 @@ export const Release = {
 
     /** Read the version a package's next release takes, this month's first before its first. */
     async next(
-        client: ObjectClient<{ readonly package: typeof packageObject }>,
+        client: ObjectClient<{ readonly release: typeof release }>,
         home: string,
         packageId: PackageId | undefined,
         now: number,
     ): Promise<string> {
-        return packageId === undefined
-            ? Version.first(now)
-            : (await client.package.next({ spaceId: home, id: packageId })).version;
+        // read the package's releases, yanked or not
+        const published =
+            packageId === undefined
+                ? []
+                : await client.release.findMany({
+                      scope: home,
+                      where: { parent: { id: packageId } },
+                  });
+
+        // take the version after the newest
+        const [newest] = published
+            .map((each) => each.version)
+            .toSorted((left, right) => Version.compare(right, left));
+
+        return Version.after(newest, now);
     },
 };
