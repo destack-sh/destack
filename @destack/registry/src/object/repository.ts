@@ -156,9 +156,12 @@ export const repository = defineObject(
             /** The account owning the repository. */
             account: field.reference(account).relate("account"),
             /** The account-local name. */
-            name: field.string(RepositoryName),
+            name: field.string(RepositoryName).labeled(t.context("label")`name`),
             /** Who can read and pull it: anyone, anyone with its name, or its account alone. */
-            visibility: field.enum(VISIBILITIES).default("private"),
+            visibility: field
+                .enum(VISIBILITIES)
+                .default("private")
+                .labeled(t.context("label")`visibility`),
             /** Where the authoritative history lives. */
             hosting: field.enum(HOSTINGS),
             /** The machine that hosts a machine repository and reports its references. */
