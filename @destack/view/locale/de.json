@@ -305,12 +305,6 @@
             "locations": ["src/setting/display.ts"],
             "translation": "Hell"
         },
-        "337z6rhyerth3": {
-            "source": "Views",
-            "context": "title",
-            "locations": ["src/setting/view.ts"],
-            "translation": "Ansichten"
-        },
         "3ch9gihenslde": {
             "source": "Keyboard",
             "context": "title",
@@ -450,6 +444,12 @@
             "locations": ["src/setting/display.ts"],
             "translation": "Dunkel"
         },
+        "eggfge1f4gna": {
+            "source": "Arrangements",
+            "context": "title",
+            "locations": ["src/setting/arrangement.ts"],
+            "translation": "Anordnungen"
+        },
         "etmm2ciamcnk": {
             "source": "Regions",
             "context": "title",
@@ -466,6 +466,12 @@
             "source": "What a new window opens.",
             "locations": ["src/setting/window.ts"],
             "translation": "Was ein neues Fenster öffnet."
+        },
+        "iy4ghwb7w5ky": {
+            "source": "Sidebars",
+            "context": "title",
+            "locations": ["src/setting/sidebar.ts"],
+            "translation": "Seitenleisten"
         },
         "jrdioogzdg1s": {
             "source": "Try again later.",

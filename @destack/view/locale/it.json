@@ -305,12 +305,6 @@
             "locations": ["src/setting/display.ts"],
             "translation": "Chiaro"
         },
-        "337z6rhyerth3": {
-            "source": "Views",
-            "context": "title",
-            "locations": ["src/setting/view.ts"],
-            "translation": "Viste"
-        },
         "3ch9gihenslde": {
             "source": "Keyboard",
             "context": "title",
@@ -450,6 +444,12 @@
             "locations": ["src/setting/display.ts"],
             "translation": "Scuro"
         },
+        "eggfge1f4gna": {
+            "source": "Arrangements",
+            "context": "title",
+            "locations": ["src/setting/arrangement.ts"],
+            "translation": "Disposizioni"
+        },
         "etmm2ciamcnk": {
             "source": "Regions",
             "context": "title",
@@ -466,6 +466,12 @@
             "source": "What a new window opens.",
             "locations": ["src/setting/window.ts"],
             "translation": "Cosa apre una nuova finestra."
+        },
+        "iy4ghwb7w5ky": {
+            "source": "Sidebars",
+            "context": "title",
+            "locations": ["src/setting/sidebar.ts"],
+            "translation": "Barre laterali"
         },
         "jrdioogzdg1s": {
             "source": "Try again later.",

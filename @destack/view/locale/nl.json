@@ -305,12 +305,6 @@
             "locations": ["src/setting/display.ts"],
             "translation": "Licht"
         },
-        "337z6rhyerth3": {
-            "source": "Views",
-            "context": "title",
-            "locations": ["src/setting/view.ts"],
-            "translation": "Weergaven"
-        },
         "3ch9gihenslde": {
             "source": "Keyboard",
             "context": "title",
@@ -450,6 +444,12 @@
             "locations": ["src/setting/display.ts"],
             "translation": "Donker"
         },
+        "eggfge1f4gna": {
+            "source": "Arrangements",
+            "context": "title",
+            "locations": ["src/setting/arrangement.ts"],
+            "translation": "Rangschikkingen"
+        },
         "etmm2ciamcnk": {
             "source": "Regions",
             "context": "title",
@@ -466,6 +466,12 @@
             "source": "What a new window opens.",
             "locations": ["src/setting/window.ts"],
             "translation": "Wat een nieuw venster opent."
+        },
+        "iy4ghwb7w5ky": {
+            "source": "Sidebars",
+            "context": "title",
+            "locations": ["src/setting/sidebar.ts"],
+            "translation": "Zijbalken"
         },
         "jrdioogzdg1s": {
             "source": "Try again later.",
