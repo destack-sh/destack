@@ -6,7 +6,13 @@ import { type JsonValue, present } from "@destack/schema";
 import type { JSX } from "@solidjs/web";
 import { SyntheticScreen } from "../scenario/page/page.ts";
 import { SCENARIO_ADDRESS } from "../declare/context.ts";
-import { type Locator, Observation, Step, viewInteraction } from "../scenario/index.ts";
+import {
+    LAYOUT_OBSERVATIONS,
+    type Locator,
+    Observation,
+    Step,
+    viewInteraction,
+} from "../scenario/index.ts";
 import { testTab } from "./browser.ts";
 import { stubPopovers } from "./dom.ts";
 
@@ -118,6 +124,14 @@ export class ViewDriver implements Driver<Step | SimulationStep, Observation> {
 
     /** Read one observation. */
     observe(observation: Observation): JsonValue {
+        // refuse layout reads
+        const layout = LAYOUT_OBSERVATIONS.find((key) => key in observation);
+        if (layout !== undefined) {
+            throw new TypeError(
+                `observation '${layout}' is invalid: only .browser.scenario.tsx files lay out the page`,
+            );
+        }
+
         return this.#synthetic.screen.observe(Observation.parse(this.#bind(observation)));
     }
 

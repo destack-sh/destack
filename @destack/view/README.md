@@ -636,7 +636,7 @@ With `viewInteraction`, a scenario clicks, types and moves the pointer the way a
 | `fill`        | replaces the value of a field      |
 
 Scenarios run in a test DOM, and in Chromium with `--open`, `--matrix` or screenshots.
-Journeys through app pages in `*.browser.scenario.tsx` always run in Chromium.
+Journeys through app pages, and checks of where elements sit, go in `*.browser.scenario.tsx`, which always runs in Chromium.
 
 ```sh
 destack test ./tasks

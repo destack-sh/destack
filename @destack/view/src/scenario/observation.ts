@@ -93,6 +93,13 @@ export const LOCATED_OBSERVATIONS = [
     "count",
 ] as const satisfies readonly ObservationKey[];
 
+/** The keys of the layout observations, which only a browser reads. */
+export const LAYOUT_OBSERVATIONS = [
+    "starts",
+    "ends",
+    "middles",
+] as const satisfies readonly ObservationKey[];
+
 /** A key of an observation. */
 type ObservationKey = Observation extends infer Each
     ? Each extends unknown

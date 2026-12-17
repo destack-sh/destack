@@ -138,3 +138,13 @@ test("refuse running an action the page lacks", async () => {
         new TypeError("the page runs '0' actions 'lost' there"),
     );
 });
+
+test("refuse reading where elements sit", async () => {
+    await using driver = await Driver.start(panel, ViewDriver);
+
+    expect(() => driver.observe({ starts: { role: "button" } })).toThrow(
+        new TypeError(
+            "observation 'starts' is invalid: only .browser.scenario.tsx files lay out the page",
+        ),
+    );
+});
