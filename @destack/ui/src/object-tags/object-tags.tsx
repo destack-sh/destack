@@ -1,23 +1,27 @@
-import type { FindResult, tag } from "@destack/object";
-import { For, type JSX, Show } from "@destack/view";
+import { type FindResult, tag } from "@destack/object";
+import { For, type JSX, Show, useAppearance } from "@destack/view";
+import { Hue } from "@destack/style";
 import { Badge } from "../badge/index.ts";
 
-/** A tag as its badge draws it: its name, and its color where it has one. */
-export type ObjectTagRow = Pick<FindResult<typeof tag, typeof tag>, "name" | "color">;
+/** A tag as its badge draws it: its name, and its color, stored or by its id. */
+export type ObjectTagRow = Pick<
+    FindResult<typeof tag, typeof tag>,
+    "id" | "scope" | "name" | "color"
+>;
 
-/** Render a tag as a badge in its color. */
+/** Render a tag as a soft badge in its color. */
 export function ObjectTag(properties: {
     /** The tag. */
     readonly tag: ObjectTagRow;
 }): JSX.Element {
+    // read the tag's name and color as it appears
+    const appearance = useAppearance(tag);
+    const shown = () => appearance(properties.tag);
+
     return (
-        <Show when={properties.tag.color} fallback={<Badge>{properties.tag.name}</Badge>}>
-            {(color) => (
-                <Badge variant="soft" color={color()}>
-                    {properties.tag.name}
-                </Badge>
-            )}
-        </Show>
+        <Badge variant="soft" color={Hue.parse(shown().color)}>
+            {shown().title}
+        </Badge>
     );
 }
 
