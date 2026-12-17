@@ -7,6 +7,7 @@ import { space } from "../test/space.ts";
 import { TextSpan } from "../sequence/mark.ts";
 import { PLAIN_TEXT } from "../sequence/schema.ts";
 import { ValueType } from "./value.ts";
+import { textChunk } from "../text/object.ts";
 
 /** The source locale's rendering. */
 const SOURCE = Localization.of(SOURCE_LOCALE, [], { timeZone: "UTC" });
@@ -63,6 +64,11 @@ test("name a language and a time zone in the reader's locale", () => {
         language: [{ kind: "language" }, "French", "Französisch"],
         zone: [{ kind: "zone" }, "Central European Time", "Mitteleuropäische Zeit"],
     });
+});
+
+test("read a relation's values as objects", () => {
+    // read a relation no field declares as objects
+    expect(textChunk.valueType("parent")).toEqual({ kind: "object", types: "any" });
 });
 
 test("read a text's blocks as plain text", () => {
