@@ -327,7 +327,7 @@ test("lock blobs under a locked lease", async () => {
     const kept = await stateOf(database, storage);
     await simulation.jump(longer);
     await settle(simulation, store);
-    await simulation.waitUntil(async () => (await stateOf(database, storage)).stored.length === 0);
+    await simulation.until(async () => (await stateOf(database, storage)).stored.length === 0);
     expect({
         packs: placed.map(({ pack }) => pack),
         locked,
@@ -368,7 +368,7 @@ test("keep a locked pack a move emptied until its lock ends", async () => {
     await store.collect();
     const kept = await stateOf(database, storage);
     await simulation.jump(until);
-    await simulation.waitUntil(async () => (await stateOf(database, storage)).locks.length === 1);
+    await simulation.until(async () => (await stateOf(database, storage)).locks.length === 1);
     expect({ kept, unlocked: await stateOf(database, storage) }).toEqual({
         kept: {
             stored: ["pack-1", "pack-2"],

@@ -102,7 +102,7 @@ onPostgresql("count a party's message in flight until the other parties receive 
     // send a message, and run the world until the listener received it
     sending.notify({ from: "sender", body: "hello" });
     const sent = simulation.scheduler.inFlight;
-    await simulation.waitUntil(() => received.length > 0);
+    await simulation.until(() => received.length > 0);
     await simulation.idle();
 
     // count the message in flight from its send, leaving the clock where it started
@@ -294,7 +294,7 @@ onPostgresql(
                 })
                 .execute(),
         );
-        await simulation.waitUntil(() => isSeen);
+        await simulation.until(() => isSeen);
 
         // leave the clock where it started, as the commit stays in flight until delivered
         expect(simulation.clock.now()).toBe(Date.UTC(2026, 9, 1));

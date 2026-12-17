@@ -224,7 +224,7 @@ function takeFailures(telemetry: TestTelemetry): string[] {
 
 /** Run a world until a read equals the expected value, then assert it whole. */
 async function waitEqual<Value>(simulation: Simulation, read: () => Value, expected: Value) {
-    await simulation.waitUntil(() => canonicalize(read()) === canonicalize(expected));
+    await simulation.until(() => canonicalize(read()) === canonicalize(expected));
     expect(read()).toEqual(expected);
 }
 
@@ -1525,7 +1525,7 @@ test("capture failing follows", async () => {
     );
 
     // capture the refusal for the key
-    await simulation.waitUntil(() => telemetry.exceptions().length > 0);
+    await simulation.until(() => telemetry.exceptions().length > 0);
     expect(takeFailures(telemetry)).toEqual(['{"id":"refused"}: refused']);
 });
 
@@ -1546,7 +1546,7 @@ test("capture failures in their pass's span", async () => {
     running(new ControlLoop(database, [{ projections: [], controllers, cursors: [] }]));
 
     // pair each captured exception's span with the pass of its controller
-    await simulation.waitUntil(() => telemetry.exceptions().length === 2);
+    await simulation.until(() => telemetry.exceptions().length === 2);
     const passes = new Map(
         recorded.spans
             .filter((span) => span.name === "destack.controller.pass")
@@ -1799,7 +1799,7 @@ test("project changed keys across restarts", async () => {
     const initial = projected.splice(0);
     const isPlaced = (await database.log.checkpoint("control")) !== undefined;
     await append("third", "b");
-    await simulation.waitUntil(() => projected.length > 0);
+    await simulation.until(() => projected.length > 0);
     const changed = projected.splice(0);
     await stop();
 
@@ -1869,7 +1869,7 @@ test("project keys listed by several inputs", async () => {
             .values({ id: "third", scope: "b", generation: 1, state: "open" })
             .execute(),
     );
-    await simulation.waitUntil(() => projected.length > 0);
+    await simulation.until(() => projected.length > 0);
     await tasks.close();
 
     // expect both spaces listed at the start, then the order's alone
@@ -1926,7 +1926,7 @@ test("reproject interrupted keys", async () => {
     projected.splice(0);
     isHeld = true;
     await append("second", "b");
-    await simulation.waitUntil(() => projected.length > 0);
+    await simulation.until(() => projected.length > 0);
     const held = projected.splice(0);
     await first.stop();
 
@@ -2033,7 +2033,7 @@ test("replay late projections", async () => {
 
     // activate
     activated.resolve();
-    await simulation.waitUntil(() => projected.length > 0);
+    await simulation.until(() => projected.length > 0);
     await waiting.loop.idle();
     const after = projected.splice(0);
     await waiting.stop();
@@ -2128,7 +2128,7 @@ test("save a set's position while another set's follow syncs", async () => {
 
     // save the projections' position at the log's head while the follow still syncs
     const { sequence } = await database.log.position();
-    await simulation.waitUntil(async () => (await database.log.checkpoint("control")) === sequence);
+    await simulation.until(async () => (await database.log.checkpoint("control")) === sequence);
     await tasks.close();
     expect(started).toEqual(["kept"]);
 });
