@@ -1605,7 +1605,7 @@ function GridListRowView<Item>(view: {
     );
 }
 
-/** Let a drag or the lift keys move a tree's row, its attributes plain for other rows. */
+/** Let a pointer drag move a tree's row, its attributes plain for other rows. */
 function liftedAttributes<Item>(
     grid: GridListState<Item>,
     key: string,
@@ -1631,11 +1631,9 @@ function liftedAttributes<Item>(
         },
         droppable.manager,
     );
-    const lifting = draggable.attributes([" "]);
 
+    // leave the keys to the actions, which move the row by item.move
     return merge(attributes, draggable.pointerAttributes(), {
-        onKeyDown: lifting.onKeyDown,
-        onBlur: lifting.onBlur,
         ref: (mounted: HTMLElement) => {
             element = mounted;
             attributes.ref(mounted);
