@@ -181,10 +181,22 @@ export class DiscoveryType {
 
     /** Refuse a value the type cannot find: no identifier, live number or key of it. */
     requireFindable(key: string): void {
-        if (!this.type.identifies(key) && this.type.identify(key) === "id") {
+        // read whether the value finds one of its objects
+        const { type } = this;
+        const isFound = type.identifies(key) || type.identify(key) !== "id";
+
+        // ask for a number or an identifier where the type numbers its objects
+        if (!isFound && type.numbering?.identifier === "live") {
             throw CliError.of(
                 "USAGE_INVALID",
-                `identifier '${key}' is invalid: missing key, so give an identifier, or list them with '${this.plural}'`,
+                `identifier '${key}' is invalid: pass a number or an identifier, as '${this.plural}' lists them`,
+            );
+        }
+        // ask for an identifier elsewhere
+        else if (!isFound) {
+            throw CliError.of(
+                "USAGE_INVALID",
+                `identifier '${key}' is invalid: pass an identifier, as '${this.plural}' lists them`,
             );
         }
     }

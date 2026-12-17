@@ -69,7 +69,7 @@ test("find an object by its live identifier", async () => {
         [
             "BAD_REQUEST",
             "USAGE_INVALID",
-            "identifier 'list' is invalid: missing key, so give an identifier, or list them with 'tasks'",
+            "identifier 'list' is invalid: pass a number or an identifier, as 'tasks' lists them",
         ],
     ]);
 });

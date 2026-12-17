@@ -240,10 +240,7 @@ test("call cards from the command line", async () => {
                 2,
                 "error  option '--sort' is invalid: takes a value, so write '--sort'=<value> when the value starts with a dash",
             ],
-            [
-                2,
-                "error  identifier 'list' is invalid: missing key, so give an identifier, or list them with 'cards'",
-            ],
+            [2, "error  identifier 'list' is invalid: pass an identifier, as 'cards' lists them"],
         ],
         retitled: await printedOf(action),
         again: {
@@ -557,7 +554,7 @@ test("create a repository", async () => {
         listed: [["site", "platform"]],
         refused: [
             2,
-            "error  identifier 'owner' is invalid: missing key, so give an identifier, or list them with 'accounts'",
+            "error  identifier 'owner' is invalid: pass an identifier, as 'accounts' lists them",
         ],
     });
 });
