@@ -1,3 +1,4 @@
+import { t } from "@destack/locale";
 import { defineErrorFamily, type FamilyError, type ReasonOf } from "@destack/error";
 import { ValidationError, type SchemaIssue } from "@orpc/contract";
 import { ApprovalDenial, GrantDenial, Issues, PartitionRoute, ScopeMove } from "./detail.ts";
@@ -20,7 +21,7 @@ export const ObjectError = defineErrorFamily({
         HOST_NOT_FOUND: {},
         INSTALLATION_NOT_FOUND: {},
         INSTANCE_NOT_FOUND: {},
-        OBJECT_NOT_FOUND: {},
+        OBJECT_NOT_FOUND: { description: t`This was deleted, or you can no longer see it.` },
         PACKAGE_NOT_FOUND: {},
         PUBLICATION_NOT_FOUND: {},
         REFERENCE_NOT_FOUND: {},
@@ -33,15 +34,17 @@ export const ObjectError = defineErrorFamily({
         VIEW_NOT_FOUND: {},
 
         // exists
-        ID_EXISTS: {},
-        NAME_EXISTS: {},
-        OBJECT_EXISTS: {},
+        ID_EXISTS: { description: t`This already exists.` },
+        NAME_EXISTS: { description: t`That name is taken. Choose another one.` },
+        OBJECT_EXISTS: { description: t`This already exists.` },
 
         // conflict
         APPROVALS_CONFLICT: {},
         BUILD_CONFLICT: {},
         GENERATION_CONFLICT: {},
-        REVISION_CONFLICT: {},
+        REVISION_CONFLICT: {
+            description: t`Someone else changed this at the same time. Try again.`,
+        },
 
         // invalid
         ADDRESS_INVALID: {},
@@ -134,24 +137,24 @@ export const ObjectError = defineErrorFamily({
 
         // denied
         MOUNT_REFUSES_CALLER_DENIED: {},
-        APPROVAL_DENIED: { data: ApprovalDenial },
+        APPROVAL_DENIED: { data: ApprovalDenial, description: t`This needs approval first.` },
         CALLER_KIND_DENIED: {},
-        WRITE_DENIED: {},
+        WRITE_DENIED: { description: t`You don't have access to do this.` },
         CHAIN_REPLICAS_DENIED: {},
         CHECK_DENIED: {},
         CREATOR_KIND_DENIED: {},
         DECIDER_DENIED: {},
         EXPLAIN_DENIED: {},
-        FIELD_DENIED: {},
+        FIELD_DENIED: { description: t`You don't have access to do this.` },
         FOLLOWER_DENIED: {},
         FOLLOWER_OUTSIDE_TARGET_DENIED: {},
-        GRANT_DENIED: { data: GrantDenial },
+        GRANT_DENIED: { data: GrantDenial, description: t`You don't have access to do this.` },
         GRANT_REFUSES_METHOD_DENIED: {},
         HOOK_CALLER_DENIED: {},
-        INSERT_DENIED: {},
+        INSERT_DENIED: { description: t`You don't have access to do this.` },
         LOOKUP_DENIED: {},
         MACHINE_PROCEDURE_DENIED: {},
-        PERMISSION_DENIED: { data: Denial },
+        PERMISSION_DENIED: { data: Denial, description: t`You don't have access to do this.` },
         PUBLISHER_OUTSIDE_SCOPE_DENIED: {},
         REVEAL_DENIED: {},
         ROW_OUTSIDE_SCOPE_DENIED: {},
@@ -160,13 +163,13 @@ export const ObjectError = defineErrorFamily({
 
         // blocked
         BRANCH_BLOCKED: {},
-        CALL_BLOCKED: {},
-        DELETION_BLOCKED: {},
+        CALL_BLOCKED: { description: t`This doesn't apply here.` },
+        DELETION_BLOCKED: { description: t`This isn't in the trash.` },
         ENCLOSING_SCOPE_BLOCKED: {},
         MERGE_BLOCKED: {},
-        OBJECT_BLOCKED: {},
-        PURGE_BLOCKED: {},
-        RECOVERY_BLOCKED: {},
+        OBJECT_BLOCKED: { description: t`This can't change now.` },
+        PURGE_BLOCKED: { description: t`This was deleted for good.` },
+        RECOVERY_BLOCKED: { description: t`This was deleted too long ago to restore.` },
         REPLICA_BLOCKED: {},
         REQUEST_BLOCKED: {},
         SECRET_BLOCKED: {},
@@ -174,8 +177,10 @@ export const ObjectError = defineErrorFamily({
         VERSION_BLOCKED: {},
 
         // exhausted
-        RATE_EXHAUSTED: {},
-        STORAGE_EXHAUSTED: {},
+        RATE_EXHAUSTED: {
+            description: t`Too many changes at once. Wait a moment, then try again.`,
+        },
+        STORAGE_EXHAUSTED: { description: t`This space is out of storage.` },
 
         // moved
         PARTITION_MOVED: { data: PartitionRoute },
