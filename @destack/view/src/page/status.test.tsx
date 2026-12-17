@@ -46,6 +46,11 @@ function Down(): JSX.Element {
     throw ObjectError.of("SERVER_UNAVAILABLE", "store 'notes' is unavailable: it is down");
 }
 
+/** Fail as a page whose object is gone does, a failure its family describes. */
+function Gone(): JSX.Element {
+    throw ObjectError.of("OBJECT_NOT_FOUND", "object 'note-1' not found");
+}
+
 /** Show the failure's code, as a view's own error part may. */
 function Code(properties: ViewErroredProperties): JSX.Element {
     return <p>{properties.failure.code}</p>;
@@ -84,13 +89,19 @@ test("draw failed views", async () => {
         title: t`Down`,
         component: async () => ({ default: Down }),
     });
-    // draw all six
-    const views = [own, plain, ended, outdated, starting, down];
+    const gone = defineView({
+        name: "gone",
+        title: t`Gone`,
+        component: async () => ({ default: Gone }),
+    });
+
+    // draw all seven
+    const views = [own, plain, ended, outdated, starting, down, gone];
     await Promise.all(views.map((view) => view.preload()));
     const drawn = views.map((view) => render(() => <ViewContent view={view} />));
 
     // show the own part, the default without a way out, the defaults to sign in or reload,
-    //  a start and a server down to retry
+    //  a start busy and polite without a way out, a server down to retry, and a described failure
     expect(
         drawn.map(({ container }) => {
             const place = container.querySelector("[role=alert], [role=status]");
@@ -106,8 +117,9 @@ test("draw failed views", async () => {
         ["Nothing hereThere is no page at this address, or it moved.", "alert", null],
         ["Sign in to continueYour session ended, so sign in again.Sign in", "alert", null],
         ["A newer version is openReload to continue with it.Reload", "alert", null],
-        ["StartingThis opens in a moment.Try again", "alert", null],
+        ["StartingThis opens in a moment.", "status", "true"],
         ["Not available right nowTry again later.Try again", "alert", null],
+        ["Nothing hereThis was deleted, or you can no longer see it.", "alert", null],
     ]);
 });
 
@@ -264,7 +276,7 @@ test("retry a view once its failure asks", async () => {
     const { container } = render(() => <ViewContent view={offline} />);
     await changed(
         container,
-        () => container.querySelector("[role=alert]") !== null,
+        () => container.querySelector("[role=status]") !== null,
         RENDER_MILLISECONDS,
     );
 
@@ -274,5 +286,5 @@ test("retry a view once its failure asks", async () => {
     await simulation.jump(tab.clock.now() + 1000);
     await changed(container, () => container.textContent === "Ready", RENDER_MILLISECONDS);
 
-    expect([early, draws]).toEqual([[1, "StartingThis opens in a moment.Try again"], 2]);
+    expect([early, draws]).toEqual([[1, "StartingThis opens in a moment."], 2]);
 });
