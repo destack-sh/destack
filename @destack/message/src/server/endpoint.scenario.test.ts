@@ -153,8 +153,8 @@ test("refuse and rotate webhook endpoints", async () => {
             "PERMISSION_DENIED",
             `permission 'endpoint.manage' is forbidden: user '${sender.subject.scope}/${sender.subject.id}' cannot manage endpoint '${fixture.space.id}/${id}'`,
         ],
-        unbound: ["NOT_FOUND", "NOT_FOUND", `secret '${rotated.id}' not found`],
-        old: ["NOT_FOUND", "NOT_FOUND", `secret '${first.id}' not found`],
+        unbound: ["NOT_FOUND", "OBJECT_NOT_FOUND", `secret '${rotated.id}' not found`],
+        old: ["NOT_FOUND", "OBJECT_NOT_FOUND", `secret '${first.id}' not found`],
         current: { version: 1, value: { encoding: "text", value: "whsec_cm90YXRlZA==" } },
     });
 });
