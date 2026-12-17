@@ -79,8 +79,12 @@ test("fail spans by their own faults", async () => {
     });
     await run("starting", {}, failing(starting), { kind: "client" }).catch(() => undefined);
 
+    // fail a pass with an unavailable server that states no wait
+    const unserved = Failure.error(Failure.http("SERVICE_UNAVAILABLE", "the store is starting"));
+    await run("pass", {}, failing(unserved)).catch(() => undefined);
+
     // expect the refusals unfailed with their type, the fault and the client's refused request failed,
-    //  the stopped call unfailed as its owner's, and the waiting call unfailed as a retry's
+    //  the stopped call unfailed as its owner's, and the transient calls unfailed as a retry's
     const spans = simulation.telemetry.spans.map((span) => ({
         name: span.name,
         type: span.attributes["error.type"],
@@ -93,6 +97,7 @@ test("fail spans by their own faults", async () => {
         { name: "request", type: "NOT_FOUND", status: SpanStatusCode.ERROR },
         { name: "stopped", type: "CLIENT_CLOSED_REQUEST", status: SpanStatusCode.UNSET },
         { name: "starting", type: "SERVICE_UNAVAILABLE", status: SpanStatusCode.UNSET },
+        { name: "pass", type: "SERVICE_UNAVAILABLE", status: SpanStatusCode.UNSET },
     ]);
 });
 

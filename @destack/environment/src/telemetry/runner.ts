@@ -166,7 +166,7 @@ export const SpanRunner = {
                 let errorCode: string | undefined;
                 if (failure !== undefined) {
                     // fail a span by its own faults: a refusal is its caller's unless a server refused this client,
-                    //  a cancellation its owner's, and a failure that states a wait is a retry's
+                    //  a cancellation its owner's, and a transient failure a retry's
                     const read = Failure.of(failure);
                     const { code, message } = read;
                     errorCode = code;
@@ -174,8 +174,8 @@ export const SpanRunner = {
                         const isCancelled =
                             Failure.condition(read) === "CANCELLED" || how.signal?.aborted === true;
                         const isRefused = kind !== SpanKind.CLIENT && !CallErrorCode.isFault(code);
-                        const isWaiting = read.retryAfter !== undefined;
-                        const isFault = !isCancelled && !isRefused && !isWaiting;
+                        const isTransient = Failure.isTransient(read);
+                        const isFault = !isCancelled && !isRefused && !isTransient;
                         recordSpanException(span, failure);
                         if (isFault) {
                             span.setStatus({ code: SpanStatusCode.ERROR, message });
