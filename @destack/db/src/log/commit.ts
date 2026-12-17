@@ -861,9 +861,12 @@ export class Transaction {
         }
     }
 
-    /** Start a transaction that only reads, such as a query's, which never commits. */
-    static reading(database: DatabaseConnection): Transaction {
-        return new Transaction(database, null);
+    /** Start a transaction that only reads, such as a query's, deriving from a position on. */
+    static reading(database: DatabaseConnection, position = 0): Transaction {
+        const transaction = new Transaction(database, null);
+        transaction.#derived = position;
+
+        return transaction;
     }
 
     /** Whether the transaction only reads, such as a query's, which never commits. */
@@ -1218,6 +1221,11 @@ export class Transaction {
             this.#records.splice(records);
             this.#batched.splice(batched);
         };
+    }
+
+    /** The position of the transaction's next derived identifier. */
+    get position(): number {
+        return this.#derived;
     }
 
     /** Take the position of the transaction's next derived identifier, alike in every attempt. */
