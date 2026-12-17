@@ -61,6 +61,15 @@ export interface ClientSocket {
     };
 }
 
+/** The browser types that Bun leaves out. */
+declare global {
+    /** The browser's navigator, which Bun's types leave without its link state. */
+    interface Navigator {
+        /** Whether the browser's link is up. */
+        readonly onLine: boolean;
+    }
+}
+
 /** The network an environment reaches other origins through. */
 export interface Network {
     /** The origin a page sends its requests from, absent outside a page. */
@@ -77,6 +86,8 @@ export interface Network {
     readonly resolve: (hostname: string) => Promise<readonly string[]>;
     /** Settle once the link comes back, as the web's `online` event fires, or once aborted. */
     readonly online: (signal: AbortSignal) => Promise<void>;
+    /** Whether the link is up, as the web's `navigator.onLine` reads. */
+    readonly isOnline: boolean;
 }
 
 /** The platform's WebSocket as a client socket. */
@@ -220,6 +231,7 @@ export const Network: {
             );
         },
         online: (signal) => waitAborted(signal),
+        isOnline: true,
     },
 
     /** The web's network in a browser, holding a request's signal until its body ends. */
@@ -282,6 +294,9 @@ export const Network: {
                       });
                       signal.addEventListener("abort", () => resolve(), { once: true });
                   }),
+        get isOnline() {
+            return navigator.onLine;
+        },
     },
 
     /** The web's network on workerd, whose fetch reads a response as stored when asked. */
@@ -305,6 +320,9 @@ export const Network: {
         forward: (upgrade, url) => Network.system.forward(upgrade, url),
         resolve: (hostname) => Network.system.resolve(hostname),
         online: (signal) => Network.system.online(signal),
+        get isOnline() {
+            return Network.system.isOnline;
+        },
     },
 };
 

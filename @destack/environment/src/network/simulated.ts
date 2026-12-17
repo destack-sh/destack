@@ -326,6 +326,9 @@ export class SimulatedNetwork {
 
     /** Read the network a node reaches other origins through, without TLS. */
     of(node: string): Network {
+        // read the node's isolation at each call
+        const isIsolated = () => this.isIsolated(node);
+
         return {
             origin: undefined,
             fetch: async (request, options) => {
@@ -382,6 +385,9 @@ export class SimulatedNetwork {
             // route by name, each name its own address
             resolve: async (hostname) => [hostname],
             online: (signal) => this.#online(node, signal),
+            get isOnline() {
+                return !isIsolated();
+            },
         };
     }
 

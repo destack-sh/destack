@@ -84,6 +84,9 @@ export class BunNetwork implements Network {
         return resolveHostname(hostname);
     }
 
+    /** Whether the link is up, always for a host. */
+    readonly isOnline = true;
+
     /** Wait until aborted, as a host stays online. */
     online(signal: AbortSignal): Promise<void> {
         return waitAborted(signal);

@@ -226,4 +226,9 @@ export class HttpTransport implements Network {
 
     /** Settle once the network below comes back. */
     readonly online = (signal: AbortSignal): Promise<void> => this.source.online(signal);
+
+    /** Whether the link below is up. */
+    get isOnline(): boolean {
+        return this.source.isOnline;
+    }
 }
