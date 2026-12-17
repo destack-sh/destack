@@ -3022,7 +3022,8 @@ export class ObjectStore {
         // write a change of the store's own local objects without a journal, as their device writes them for its tabs
         if (this.#journal === undefined && mutation.calls.every((call) => this.#isLocal(call))) {
             return this.database.transaction(
-                async (transaction) => (await this.predict(transaction, mutation, caller)).results,
+                async (transaction) =>
+                    (await this.predict(transaction, mutation, caller, { position: 0 })).results,
             );
         }
 
@@ -3099,15 +3100,24 @@ export class ObjectStore {
             .map(([result]) => result);
     }
 
-    /** Predict a mutation of rows homed elsewhere, returning its results and written changes. */
+    /** Predict a mutation of rows homed elsewhere, with its results, changes and next position. */
     async predict(
         database: DatabaseConnection,
         mutation: { readonly id: string; readonly calls: readonly sync.Call[] },
         caller: AccessContext,
-        options: { readonly targets?: ReadonlyMap<string, Row> } = {},
-    ): Promise<{ readonly results: unknown[]; readonly changes: readonly RowChange[] }> {
+        options: {
+            /** The rows the calls target, read before the prediction. */
+            readonly targets?: ReadonlyMap<string, Row>;
+            /** The position of the mutation's next derived identifier, past its earlier calls. */
+            readonly position: number;
+        },
+    ): Promise<{
+        readonly results: unknown[];
+        readonly changes: readonly RowChange[];
+        readonly position: number;
+    }> {
         // run each predicted call in one uncommitted transaction over the replica, as the caller
-        const transaction = Transaction.reading(database);
+        const transaction = Transaction.reading(database, options.position);
         const results: unknown[] = [];
         for (const entry of mutation.calls) {
             const { object, name, input } = ObjectType.resolve(
@@ -3140,7 +3150,7 @@ export class ObjectStore {
         // write the predicted changes into the database
         await transaction.changes.apply(database);
 
-        return { results, changes: transaction.changes.changes };
+        return { results, changes: transaction.changes.changes, position: transaction.position };
     }
 
     /** Report whether a call changes a local object this store serves. */

@@ -170,6 +170,7 @@ export class Outbox {
                                 transaction,
                                 mutation,
                                 caller,
+                                { position: 0 },
                             );
 
                             return {
@@ -556,7 +557,9 @@ export class Outbox {
             await transaction.transaction(async (savepoint) => {
                 const home = this.#home(nth(pending.calls, 0));
                 const caller = await this.#store.callerContext(home, savepoint);
-                ({ changes } = await this.#store.predict(savepoint, pending, caller));
+                ({ changes } = await this.#store.predict(savepoint, pending, caller, {
+                    position: 0,
+                }));
             });
 
             return changes;
