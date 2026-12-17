@@ -892,7 +892,7 @@ test("serve a pinned release after a platform update drops its image, pulling it
     }).toEqual({ isLayered: false, isPulled: true, isServed: true });
 });
 
-test("wait to mutate over a stale access replica, then refuse past the lag", async () => {
+test("refuse mutations past a stale access replica lag", async () => {
     // open the owner's home store
     const world = await TestWorld.open(scenarios.home);
     const home = await world.computer(HOME);
@@ -927,15 +927,23 @@ test("wait to mutate over a stale access replica, then refuse past the lag", asy
     const refused = refusal(create("Refused"));
     await waiting();
     await simulation.jump(simulation.clock.now() + lag);
+    const rejected = await simulation.wait(refused);
+    const captured = world.telemetry.take().map((each) => each.message);
+
+    // expect the waited create to succeed, the second to fail past the lag, and the outage to be reported
     expect({
         created: schema.looseObject({ name: schema.string() }).parse(created).name,
-        refused: await simulation.wait(refused),
+        refused: rejected,
+        captured,
     }).toEqual({
         created: "Waited",
         refused: [
             "SERVICE_UNAVAILABLE",
             "REPLICA_UNAVAILABLE",
             `access replica 'chain/${owner.home}' of '${owner.account}' is unavailable: its last page is older than ${lag} ms`,
+        ],
+        captured: [
+            "connection is unavailable: the credential for 'wss://universe.test/package-01a0c80b-614c-76c1-90c6-f83bdcd72b32/store/connect' did not arrive: fetch failed: home cannot reach universe",
         ],
     });
 });
