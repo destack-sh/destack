@@ -172,14 +172,13 @@ export class ErrorFamily<Reasons extends ReasonDeclarations> {
     }
 
     /** Read the text people read for a failure of one of the family's reasons. */
-    description(failure: Failure): DescriptionOf<Reasons> | undefined {
+    description(failure: Failure): unknown {
         // skip another domain's failure and an unknown reason
         if (failure.domain !== this.domain || !Object.hasOwn(this.reasons, failure.reason)) {
             return undefined;
         }
 
-        // oxlint-disable-next-line typescript/consistent-type-assertions, typescript/no-unsafe-type-assertion -- DescriptionOf reads the same declarations
-        return this.reasons[failure.reason]?.description as DescriptionOf<Reasons> | undefined;
+        return this.reasons[failure.reason]?.description;
     }
 
     /** Describe the family's reasons as the manifest lists them. */
@@ -196,16 +195,6 @@ export class ErrorFamily<Reasons extends ReasonDeclarations> {
         return ERROR_CONDITIONS[ErrorCondition.of(reason)];
     }
 }
-
-/** The text people read for the reasons of a family. */
-export type DescriptionOf<Reasons extends ReasonDeclarations> =
-    Reasons[keyof Reasons] extends infer Declared
-        ? Declared extends { readonly description?: infer Description }
-            ? unknown extends Description
-                ? never
-                : Exclude<Description, undefined>
-            : never
-        : never;
 
 /** The reasons a family declares. */
 export type ReasonOf<Family> =
