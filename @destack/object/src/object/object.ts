@@ -2600,11 +2600,6 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         );
     }
 
-    /** Derive a request object's identifier at a position, stable on repeat. */
-    deriveId(requestId: string, position: number): Identifier<string> {
-        return Identifier.derive(this.identity, requestId, position);
-    }
-
     /** Read an identifier of the type's identity. */
     identifier(id: string): Identifier<Configuration["identity"]> {
         return schema.identifier(this.identity).parse(id);

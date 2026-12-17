@@ -6196,7 +6196,10 @@ export class ObjectStore {
             !transaction.isReading;
 
         return isUnnamed
-            ? { ...input, id: object.deriveId(requestId, transaction.takePosition()) }
+            ? {
+                  ...input,
+                  id: Identifier.derive(object.identity, requestId, transaction.takePosition()),
+              }
             : input;
     }
 

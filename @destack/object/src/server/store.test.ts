@@ -711,7 +711,7 @@ test("use hook session capabilities", async () => {
                             const reference = card.reference(call.scope, call.target.id);
                             const decision = await call.check(card.permission("write"), reference);
                             await call.require(card.permission("write"), reference);
-                            const id = await call.generateId(cardNote);
+                            const id = await call.deriveId(cardNote.identity);
                             seen.push({
                                 isAllowed: decision.isAllowed,
                                 isNote: cardNote.idSchema.safeParse(id).success,
