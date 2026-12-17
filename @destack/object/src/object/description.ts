@@ -197,6 +197,13 @@ const DeclaredDescriptions = schema.record(schema.string(), Message);
 /** The kind of the declarations `defineObject` makes, which object defines. */
 export const OBJECT_KIND = defineKind({ name: "object", description: objectDescription });
 
+/** A policy subject as a description encodes it: its policy, relation and wildcard. */
+const POLICY_SUBJECT = schema.object({
+    policy: schema.object({ $policy: ObjectTypeReference }),
+    relation: schema.string().nullable(),
+    isWildcard: schema.boolean(),
+});
+
 /** A scope as a description encodes it, read as the reference of its object type or its policy. */
 const EncodedScope = schema
     .union([
@@ -527,6 +534,8 @@ export class ObjectTypePool {
                 return this.#require(this.objects, value, "object type");
             case "$policy":
                 return this.#require(this.policies, value, "policy");
+            case "$subject":
+                return this.#decodeSubject(value);
             case "$table":
                 return this.#requireTable(value);
             case "$kind":
@@ -546,6 +555,15 @@ export class ObjectTypePool {
             default:
                 throw new TypeError(`a description has an unknown tag '${tag}'`);
         }
+    }
+
+    /** Rebuild a policy's subjects from their policy, relation and wildcard. */
+    #decodeSubject(value: JsonValue | undefined): PolicySubject {
+        // resolve the subject's policy in the pool
+        const { policy, relation, isWildcard } = POLICY_SUBJECT.parse(value);
+        const resolved = this.#require(this.policies, policy.$policy, "policy");
+
+        return new PolicySubject(resolved, relation ?? undefined, isWildcard);
     }
 
     /** Replay a chain of builder calls: one of the given builders, then modifiers of its result. */
@@ -602,6 +620,8 @@ export class ObjectTypePool {
             return [{ reference: ObjectTypeReference.parse(value["$object"]), kind: "objects" }];
         } else if ("$policy" in value) {
             return [{ reference: ObjectTypeReference.parse(value["$policy"]), kind: "policies" }];
+        } else if ("$subject" in value) {
+            return ObjectTypePool.#references(value["$subject"] ?? null, isLazyFollowed);
         }
         // follow a lazy reference only when asked, and every other entry
         else if ("$lazy" in value && !isLazyFollowed) {
@@ -737,7 +757,13 @@ class Position {
         } else if (value instanceof Policy) {
             return { $policy: value.typeReference };
         } else if (value instanceof PolicySubject) {
-            return this.encode(value.type());
+            return {
+                $subject: {
+                    policy: { $policy: value.policy.typeReference },
+                    relation: value.relation ?? null,
+                    isWildcard: value.isWildcard,
+                },
+            };
         } else if (value instanceof Kind) {
             return { $kind: value.toJSON() };
         } else if (value instanceof ResourceDeclaration) {
