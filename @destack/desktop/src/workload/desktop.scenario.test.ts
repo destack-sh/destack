@@ -111,7 +111,7 @@ test("follow sign-in and sign-out", async () => {
         palette: [
             "palette",
             "Commands",
-            `https://${world.owner.handle}.destack.space/home/command/`,
+            `https://${world.owner.handle}.destack.space/home/command`,
         ],
         signedIn: {
             menus: {
