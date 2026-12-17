@@ -1,10 +1,11 @@
 import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { Environment } from "@destack/environment";
-import { run } from "../distribution/command.ts";
+import { read, run } from "../distribution/command.ts";
 import { APPLE_BUNDLE } from "../distribution/platform.ts";
 import type { Signer } from "./signer.ts";
 import { Install } from "@destack/update";
+import { schema } from "@destack/schema";
 
 /** The first bytes of 64-bit and universal Mach-O files (mach-o/loader.h, mach-o/fat.h). */
 const MACH_O_MAGICS: readonly (readonly number[])[] = [
@@ -14,6 +15,14 @@ const MACH_O_MAGICS: readonly (readonly number[])[] = [
 
 /** The length of a Mach-O file's magic number, in bytes. */
 const MACH_O_MAGIC_LENGTH = 4;
+
+/** The verdict `notarytool submit --wait --output-format json` writes. */
+const NotarySubmission = schema.looseObject({
+    /** The submission's identifier, which its log is read by. */
+    id: schema.string(),
+    /** Apple's verdict, in progress past the wait's timeout. */
+    status: schema.enum(["Accepted", "Invalid", "Rejected", "In Progress"]),
+});
 
 /** Apple code signing and notarization selected for a release build. */
 export class MacSigning implements Signer {
@@ -158,25 +167,38 @@ export class MacSigning implements Signer {
         await run("codesign", [...arguments_, path], this.environment);
     }
 
-    /** Wait for Apple's verdict and fail the build on rejection. */
+    /** Wait for Apple's verdict and fail the build on rejection, with Apple's log. */
     async submit(path: string): Promise<void> {
         if (this.profile === undefined) {
             throw new Error("notarization profile is missing");
         }
-        const arguments_ = [
-            "notarytool",
-            "submit",
-            path,
-            "--keychain-profile",
-            this.profile,
-            "--wait",
-            "--timeout",
-            "20m",
-        ];
+
+        // sign in with the keychain profile, in its keychain where one is given
+        const credentials = ["--keychain-profile", this.profile];
         if (this.keychain !== undefined) {
-            arguments_.push("--keychain", this.keychain);
+            credentials.push("--keychain", this.keychain);
         }
-        await run("xcrun", arguments_, this.environment);
+
+        // wait for the verdict, which notarytool exits zero on even when rejected
+        const waited = ["submit", path, ...credentials, "--wait", "--timeout", "20m"];
+        const submitted = await read(
+            "xcrun",
+            ["notarytool", ...waited, "--output-format", "json"],
+            this.environment,
+        );
+        const { id, status } = NotarySubmission.parse(JSON.parse(submitted));
+
+        // refuse a rejection with Apple's log of it
+        if (status !== "Accepted") {
+            const log = await read(
+                "xcrun",
+                ["notarytool", "log", id, ...credentials],
+                this.environment,
+            );
+            throw new Error(
+                `notarization of '${basename(path)}' is refused: '${status}', with log '${log}'`,
+            );
+        }
     }
 
     /** Attach and validate the notarization ticket for offline first launch. */
