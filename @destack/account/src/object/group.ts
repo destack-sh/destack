@@ -15,7 +15,7 @@ export const group = defineObject(
         plural: "groups",
         title: t`${plural(argument("count"), { one: "group", other: "groups" })}`,
         scope: [account, organization],
-        fields: { name: field.string(DisplayName) },
+        fields: { name: field.string(DisplayName).labeled(t.context("label")`name`) },
         constraints: {
             scopeName: { kind: "unique", on: ["scope", "name"] },
             scopeId: { kind: "unique", on: ["scope", "id"] },

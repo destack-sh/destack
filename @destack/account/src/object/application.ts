@@ -37,7 +37,7 @@ export const application = defineObject(
             /** The user registering the client. */
             user: field.reference(principal.user).caller(),
             /** The displayed client name. */
-            name: field.string(DisplayName),
+            name: field.string(DisplayName).labeled(t.context("label")`name`),
             /** The client's homepage URL (RFC 7591 client_uri). */
             clientUri: field.string(schema.httpUrl()).optional(),
             /** The client's logo URL (RFC 7591 logo_uri). */

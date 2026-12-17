@@ -26,11 +26,17 @@ export const organization = defineObject(
         scope: "universe",
         fields: {
             /** The display name. */
-            name: field.string(DisplayName),
+            name: field.string(DisplayName).labeled(t.context("label")`name`),
             /** The logo image URL. */
-            image: field.string(schema.url()).optional(),
+            image: field
+                .string(schema.url())
+                .optional()
+                .labeled(t.context("label")`logo`),
             /** What the organization is: a business, a family, a community or a school. */
-            kind: field.enum(["business", "family", "community", "education"]).default("business"),
+            kind: field
+                .enum(["business", "family", "community", "education"])
+                .default("business")
+                .labeled(t.context("label")`kind`),
             /** The account the charges of the organization's accounts consolidate to. */
             payer: field.string(schema.identifier("account")).guardWrite("bill"),
         },

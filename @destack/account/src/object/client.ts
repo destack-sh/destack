@@ -53,7 +53,7 @@ export const client = defineObject(
         attachments: [key.attach({ by: "rotate" })],
         fields: {
             /** The owner's name for the client. */
-            name: field.string(DisplayName),
+            name: field.string(DisplayName).labeled(t.context("label")`name`),
             /** What the client is. */
             kind: field.enum(CLIENT_KINDS),
             /** The operating system. */

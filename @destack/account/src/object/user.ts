@@ -23,21 +23,27 @@ export const user = defineObject(
         scope: "universe",
         fields: {
             /** The display name. */
-            name: field.string(DisplayName),
+            name: field.string(DisplayName).labeled(t.context("label")`name`),
             /** The primary email address, unique across users. */
-            email: field.string(schema.email()).guard({ read: "act" }),
+            email: field
+                .string(schema.email())
+                .labeled(t.context("label")`email`)
+                .guard({ read: "act" }),
             /** Whether the user proved control of the email address. */
-            emailVerified: field.boolean().default(false).guard({ read: "act" }),
+            emailVerified: field.boolean().default(false).guard({ read: "act" }).hidden(),
             /** The profile image URL. */
-            image: field.string().optional(),
+            image: field.string().optional().hidden(),
             /** The login the sign-in provider knows the user by. */
-            login: field.string().optional().guard({ read: "act" }),
+            login: field.string().optional().guard({ read: "act" }).hidden(),
             /** The time zone the user lives in, public. */
-            timeZone: field.string(TimeZone),
+            timeZone: field.string(TimeZone).labeled(t.context("label")`time zone`),
             /** The language and region the user reads, public. */
-            locale: field.string(LocaleTag),
+            locale: field.string(LocaleTag).labeled(t.context("label")`language`),
             /** The home space of the person's personal account, acting for them. */
-            home: field.reference(principal.space).local(),
+            home: field
+                .reference(principal.space)
+                .local()
+                .labeled(t.context("label")`home`),
         },
         constraints: {
             email: { kind: "unique", on: ["email"] },

@@ -54,9 +54,9 @@ export const account = defineObject(
         scope: [user, organization],
         fields: {
             /** The globally unique handle scoping the account's package names. */
-            handle: field.string(AccountHandle),
+            handle: field.string(AccountHandle).labeled(t.context("label")`handle`),
             /** The display name. */
-            name: field.string(DisplayName),
+            name: field.string(DisplayName).labeled(t.context("label")`name`),
             /** The jurisdiction the account's spaces store data in. */
             region: field.reference(region, { delete: "restrict" }),
             /** Whether the account is its user's personal account or a shared one. */
