@@ -178,10 +178,10 @@ test("put secrets through a vault", async () => {
     }).toEqual({
         bound: [
             { version: 1, value: CREDENTIAL },
-            ["NOT_FOUND", "NOT_FOUND", `vault '${credentials}' not found`],
+            ["NOT_FOUND", "OBJECT_NOT_FOUND", `vault '${credentials}' not found`],
         ],
         live: { version: 2, value: { encoding: "text", value: "second" } },
-        concealed: ["NOT_FOUND", "NOT_FOUND", `secret '${target.secret}' not found`],
+        concealed: ["NOT_FOUND", "OBJECT_NOT_FOUND", `secret '${target.secret}' not found`],
         versions: [
             { number: 1, state: "destroyed" },
             { number: 2, state: "enabled" },
@@ -196,7 +196,7 @@ test("put secrets through a vault", async () => {
             "PERMISSION_DENIED",
             `permission 'secret.write' is forbidden: installation '${ids.space}/${consumer}' cannot write secret '${ids.space}/${target.secret}'`,
         ],
-        removedByConsumer: ["NOT_FOUND", "NOT_FOUND", `secret '${target.secret}' not found`],
+        removedByConsumer: ["NOT_FOUND", "OBJECT_NOT_FOUND", `secret '${target.secret}' not found`],
         unchanged: { version: 2, value: { encoding: "text", value: "second" } },
         removed: [{ deletedAt: time, purgedAt: time }],
     });
@@ -232,7 +232,7 @@ test("refuse puts from bound installations", async () => {
             "planted",
         ),
     );
-    expect(planted).toEqual(["NOT_FOUND", "NOT_FOUND", `vault '${credentials}' not found`]);
+    expect(planted).toEqual(["NOT_FOUND", "OBJECT_NOT_FOUND", `vault '${credentials}' not found`]);
 });
 
 test("refuse deleting bound secrets", async () => {

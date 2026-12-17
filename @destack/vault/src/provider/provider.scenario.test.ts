@@ -56,6 +56,6 @@ test("provide vaults to their applications", async () => {
         // read the secret of its own vault, and find no vault of the other's, which it may not see
         reference: vault.reference(ids.space, await fixture.vault()),
         read: [1, CREDENTIAL],
-        refused: ["NOT_FOUND", "NOT_FOUND", `vault '${strayBinding.target}' not found`],
+        refused: ["NOT_FOUND", "OBJECT_NOT_FOUND", `vault '${strayBinding.target}' not found`],
     });
 });
