@@ -948,6 +948,18 @@ const add = defineAction({
     call: ({ title }) => card.prepare("create", { title }),
 });
 
+/** Add a card to the board, done or open as the person may choose. */
+const addMarked = defineAction({
+    name: "card.addMarked",
+    title: t`New marked card`,
+    icon: "circle",
+    input: {
+        title: field.string(schema.string()).labeled(t`title`),
+        status: field.enum(["open", "done"]).optional(),
+    },
+    call: ({ title, status }) => card.prepare("create", { title, status: status ?? "open" }),
+});
+
 /** Set where cards stand. */
 const markCard = defineAction({
     name: "card.mark",
@@ -1526,6 +1538,31 @@ test("ask for missing values", async () => {
         ],
         cancelled: [["Apples open", "Bread open"], ["Cheese open"]],
         state: [["Bread open", "Bread open", "Dates open", "Eggs open"], ["Cheese open"]],
+    });
+});
+
+test("ask a run with given values only for missing required ones", async () => {
+    // answer each question with a title
+    const { actions, state } = await openPage();
+    const asked: string[][] = [];
+    actions.prompt(async ({ asked: inputs }: ActionQuestion) => {
+        asked.push(inputs.map(({ name }) => name));
+
+        return { values: { title: "Dates" }, again: null };
+    });
+
+    // add a card bare, given its status alone, and given its title alone
+    await actions.run(addMarked, null);
+    await actions.run(addMarked, null, { status: "done" });
+    await actions.run(addMarked, null, { title: "Eggs" });
+
+    // expect the bare run asked for every input, the status run for the title, the titled none
+    expect({ asked, state: await state() }).toEqual({
+        asked: [["title", "status"], ["title"]],
+        state: [
+            ["Apples open", "Bread open", "Dates open", "Dates done", "Eggs open"],
+            ["Cheese open"],
+        ],
     });
 });
 

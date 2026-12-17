@@ -280,7 +280,7 @@ export interface ActionRegistryOptions {
 }
 
 /** When a run asks the person for inputs: for missing ones, again after an answer, or never. */
-type Asking = "missing" | "again" | "never";
+type Asking = "missing" | "again";
 
 /** The actions a running page's components handle, and the objects the person selects in it. */
 export class ActionRegistry {
@@ -1786,20 +1786,11 @@ export class ActionRegistry {
         );
     }
 
-    /** Run an action a gesture gives every value of, such as a drop, asking for none. */
-    apply<Inputs extends ActionInputs>(
-        action: Action<Inputs>,
-        element: Element | null,
-        given: Partial<ValuesOf<Inputs>>,
-    ): void {
-        const values = JsonValue.object(given);
-        void this.#run(action, element, values, "never").catch((error: unknown) =>
-            this.fail(ActionRegistry.change(action, values, null), error),
-        );
-    }
-
     /**
      * Run an action where a person is, asking for what neither places nor the given values supply.
+     *
+     * A caller that gives values has decided, so it is asked only for required values it lacks.
+     * A creation is asked only for required values too, as its object is complete without the rest.
      *
      * Return the result of each call, none for a handled action, absent once the person cancels.
      */
@@ -1848,8 +1839,14 @@ export class ActionRegistry {
         const isStarting = asked.some((input) => input.objects?.initial !== undefined);
         const initial = isStarting ? await this.#initial(action, element, asked) : {};
         const values = { ...initial, ...first.values };
+
+        // ask a bare run for every value, a decided run or a creation for required ones
+        const isBare = Object.keys(given).length === 0 && call?.isCreation !== true;
+        const isLacking = isBare
+            ? asked.length > 0
+            : asked.some((input) => input.presence === "required");
         const isAsked =
-            (asking === "missing" && asked.length > 0) ||
+            (asking === "missing" && isLacking) ||
             asking === "again" ||
             call?.isDestructive === true;
         const isNested = this.#questions > 0;
