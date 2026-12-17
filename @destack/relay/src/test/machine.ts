@@ -177,9 +177,8 @@ export class TestTunnelMachine implements AsyncDisposable {
     }
 
     /** Run the simulation until a condition holds, within a relay token's lifetime of its time. */
-    async waitUntil(condition: () => Promise<boolean> | boolean): Promise<void> {
-        const deadline = this.simulation.clock.now() + TUNNEL_TOKEN_LIFETIME_MILLISECONDS;
-        await this.simulation.waitUntil(condition, deadline);
+    async until(condition: () => Promise<boolean> | boolean): Promise<void> {
+        await this.simulation.until(condition, TUNNEL_TOKEN_LIFETIME_MILLISECONDS);
     }
 
     /** Open a region's managed machine once, which hosts its relays and serves its spaces. */
@@ -211,7 +210,7 @@ export class TestTunnelMachine implements AsyncDisposable {
         this.#started.use(relay);
 
         // wait until its replicas reached the universe
-        await this.waitUntil(() => relay.isCaughtUp());
+        await this.until(() => relay.isCaughtUp());
 
         return relay;
     }
@@ -223,7 +222,7 @@ export class TestTunnelMachine implements AsyncDisposable {
 
     /** Wait until the relays' replicas reached the universe as of now. */
     async waitCaughtUp(...relays: readonly TestRelay[]): Promise<void> {
-        await this.waitUntil(async () => {
+        await this.until(async () => {
             const caughtUp = await Promise.all(relays.map((relay) => relay.isCaughtUp()));
 
             return caughtUp.every(Boolean);
@@ -316,7 +315,7 @@ export class TestTunnelMachine implements AsyncDisposable {
 
         // return once the tunnel opened, the computer handled its first renewal, the relay follows it and published the tunnel
         await Promise.all([client.opened(), first.promise]);
-        await this.waitUntil(async () => {
+        await this.until(async () => {
             const published = await this.endpoint();
 
             return (await relay.isCaughtUp()) && published?.relay === new URL(relay.url).origin;

@@ -457,7 +457,7 @@ test("restore routes on reconnect", async () => {
     // restart the region's relay at the same origin on the same machine, and wait for the machine to dial it again
     await computer.stop(first);
     const second = await computer.relay();
-    await computer.waitUntil(
+    await computer.until(
         async () =>
             (await computer.request(second, computer.notes, "/again")) === "hello GET /again",
     );
@@ -549,7 +549,7 @@ test("route through the us relay", async () => {
         computer.clock.now() + TUNNEL_TOKEN_LIFETIME_MILLISECONDS - computer.simulation.clock.now(),
     );
     const lapsed = await computer.request(eu, name, "/status");
-    await computer.waitUntil(() => computer.tunnels().length === 2);
+    await computer.until(() => computer.tunnels().length === 2);
     expect([forwarded, lapsed, computer.received, computer.tunnels()]).toEqual([
         "hello GET /status",
         await disconnected(computer),
@@ -622,7 +622,7 @@ test("end deleted machines' tunnels", async () => {
         accountId: computer.accountId,
         id: computer.machine.id,
     });
-    await computer.waitUntil(() => computer.tunnels().length === 2);
+    await computer.until(() => computer.tunnels().length === 2);
     await computer.waitCaughtUp(relay);
 
     // refuse its name and its space's name, recording why its tunnel ended
@@ -663,10 +663,10 @@ test("end tunnels of deleted machines", async () => {
     void restarting.then(() => {
         isRestarted = true;
     });
-    await computer.waitUntil(() => isRestarted);
+    await computer.until(() => isRestarted);
 
     // end the tunnel as its partition starts again
-    await computer.waitUntil(() => computer.tunnels().length === 2);
+    await computer.until(() => computer.tunnels().length === 2);
     expect([before, computer.tunnels()]).toEqual([
         "hello GET /",
         [
@@ -696,7 +696,7 @@ test("end tunnels on key revocation", async () => {
     }
 
     // end the tunnel at once, emitting the revoked key as the reason
-    await computer.waitUntil(() => computer.tunnels().length === 2);
+    await computer.until(() => computer.tunnels().length === 2);
     expect([
         before,
         await computer.request(relay, computer.notes, "/"),
@@ -723,11 +723,11 @@ test("end disabled machines' tunnels", async () => {
     await accounts.machine.disable({
         ...target,
     });
-    await computer.waitUntil(() => computer.tunnels().length === 2);
+    await computer.until(() => computer.tunnels().length === 2);
 
     // enable it again, and route to it once it reconnects through its tunnel
     await accounts.machine.enable({ ...target });
-    await computer.waitUntil(
+    await computer.until(
         async () => (await computer.request(relay, computer.notes, "/")) === "hello GET /",
     );
     expect([before, computer.tunnels()]).toEqual([
@@ -760,11 +760,11 @@ test("end lapsed sockets", async () => {
     await computer.simulation.sleep(
         computer.clock.now() + TUNNEL_TOKEN_LIFETIME_MILLISECONDS - computer.simulation.clock.now(),
     );
-    await computer.waitUntil(() => computer.tunnels().length === 2);
+    await computer.until(() => computer.tunnels().length === 2);
 
     // route again once the machine reconnects with a new token
     isRenewable = true;
-    await computer.waitUntil(
+    await computer.until(
         async () => (await computer.request(relay, computer.notes, "/")) === "hello GET /",
     );
     expect([before, computer.tunnels()]).toEqual([
