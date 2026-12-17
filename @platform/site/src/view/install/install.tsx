@@ -7,7 +7,7 @@ import { installCommand } from "../content/site";
 import { press } from "../layout/press";
 import { type Download, type System, systems } from "./catalog";
 import { createDownloads } from "./download";
-import { Glyph } from "../home/figure/glyph";
+import { Icon } from "@destack/ui/icon";
 import { createCopy } from "../layout/copy";
 import { typeScale } from "../layout/type.stylex";
 import { typography } from "../layout/type";
@@ -65,7 +65,7 @@ function DownloadField(properties: { system: System | undefined; download: Downl
                         <span {...style.attrs(styles.meta)}> · {megabytesOf(download().size)}</span>
                     </span>
                     <Key>
-                        <Glyph name="download" size={16} />
+                        <Icon icon="download" size={16} />
                     </Key>
                 </a>
             )}
@@ -103,7 +103,7 @@ function CopyField(properties: { name: string; text: string; children: JSX.Eleme
         >
             {properties.children}
             <Key>
-                <Glyph name={copied.isCopied() ? "check" : "copy"} size={16} />
+                <Icon icon={copied.isCopied() ? "check" : "copy"} size={16} />
             </Key>
         </button>
     );

@@ -4,9 +4,6 @@ import * as style from "@destack/style";
 import { Icon } from "@destack/ui/icon";
 import { type Accessor, createContext, useContext } from "@destack/view";
 
-/** The icon name that stands for your agent, drawn as its avatar instead of a glyph. */
-const AGENT = "agent";
-
 /** The assistants that run as chat apps, in the order the dock shows them. */
 export const chatApps = ["Claude", "ChatGPT", "Gemini", "Grok", "Muse"] as const;
 
@@ -40,11 +37,6 @@ const ICONS: Readonly<Record<Assistant, readonly [icon: IconName, tint: string, 
 
 /** The assistant your agent is in a section, which its chat, dock and apps all show. */
 export const AssistantContext = createContext<Accessor<Assistant>>(() => "Claude");
-
-/** Report whether an icon stands for your agent, which shows as its avatar instead of a glyph. */
-export function isAgent(icon: string): boolean {
-    return icon === AGENT;
-}
 
 /** Report whether an assistant runs in a terminal. */
 export function isTerminal(assistant: Assistant): assistant is Terminal {

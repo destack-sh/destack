@@ -10,7 +10,7 @@ import { For } from "@destack/view";
 import { allowance, currencies, plans } from "../content/generated/pricing";
 import { product } from "../content/site";
 import { FigureLabel } from "../home/heading/heading";
-import { Glyph } from "../home/figure/glyph";
+import { Icon } from "@destack/ui/icon";
 import { lattice } from "../layout/lattice.stylex";
 import { type Feature, features } from "./feature";
 import { FeatureHint, Hint } from "./hint";
@@ -331,7 +331,7 @@ function FeatureRow(properties: { feature: Feature }) {
     return (
         <p {...style.attrs(styles.benefit)}>
             <span aria-hidden="true" {...style.attrs(styles.icon)}>
-                <Glyph name={properties.feature.icon} size={16} weight={1.75} />
+                <Icon icon={properties.feature.icon} size={16} />
             </span>
             <FeatureHint feature={properties.feature} />
         </p>

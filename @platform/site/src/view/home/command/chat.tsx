@@ -17,7 +17,8 @@ import { createReducedMotion } from "@destack/view/motion";
 
 import { browserStyles } from "../figure/browser";
 import { TrafficLights } from "../../layout/window";
-import { Favicon, Glyph } from "../figure/glyph";
+import { Favicon } from "../figure/favicon";
+import { Icon } from "@destack/ui/icon";
 import { ToggleGroup, ToggleGroupItem } from "@destack/ui/toggle-group";
 import { assistant, chat, chatgpt, claude, gemini, grok, muse } from "./chat.stylex";
 import { brand } from "../../brand";
@@ -161,10 +162,10 @@ function ChatWindow(properties: { look: () => ChatApp; title: string; moment: Mo
                     <Layer isShown={isShown("Claude")}>
                         <span {...style.attrs(styles.bar)}>
                             <TrafficLights />
-                            <Glyph name="sidebar" size={15} />
+                            <Icon icon="panel-left" size={15} />
                             <span {...style.attrs(styles.conversation)}>
                                 {properties.title}
-                                <Glyph name="caret" size={11} />
+                                <Icon icon="chevron-down" size={11} />
                             </span>
                             <span {...style.attrs(styles.barEnd)}>
                                 <span {...style.attrs(styles.share)}>Share</span>
@@ -174,32 +175,32 @@ function ChatWindow(properties: { look: () => ChatApp; title: string; moment: Mo
                     <Layer isShown={isShown("ChatGPT")}>
                         <span {...style.attrs(styles.bar)}>
                             <TrafficLights />
-                            <Glyph name="sidebar" size={15} />
-                            <Glyph name="compose" size={15} />
+                            <Icon icon="panel-left" size={15} />
+                            <Icon icon="square-pen" size={15} />
                             <span {...style.attrs(styles.barEnd)}>
                                 <span {...style.attrs(styles.share, styles.chatgptShare)}>
-                                    <Glyph name="share" size={13} />
+                                    <Icon icon="share" size={13} />
                                     Share
                                 </span>
-                                <Glyph name="more" size={15} />
+                                <Icon icon="ellipsis" size={15} />
                             </span>
                         </span>
                     </Layer>
                     <Layer isShown={isShown("Grok")}>
                         <span {...style.attrs(styles.bar)}>
                             <TrafficLights />
-                            <Glyph name="sidebar" size={15} />
+                            <Icon icon="panel-left" size={15} />
                             <span {...style.attrs(styles.conversation)}>{properties.title}</span>
                             <span {...style.attrs(styles.barEnd)}>
-                                <Glyph name="share" size={14} />
-                                <Glyph name="more" size={15} />
+                                <Icon icon="share" size={14} />
+                                <Icon icon="ellipsis" size={15} />
                             </span>
                         </span>
                     </Layer>
                     <Layer isShown={isShown("Muse")}>
                         <span {...style.attrs(styles.bar)}>
                             <TrafficLights />
-                            <Glyph name="sidebar" size={15} />
+                            <Icon icon="panel-left" size={15} />
                             <span {...style.attrs(styles.conversation)}>{properties.title}</span>
                             <span {...style.attrs(styles.barEnd)}>
                                 <span {...style.attrs(styles.share)}>Share</span>
@@ -209,9 +210,9 @@ function ChatWindow(properties: { look: () => ChatApp; title: string; moment: Mo
                     <Layer isShown={isShown("Gemini")}>
                         <span {...style.attrs(styles.bar)}>
                             <TrafficLights />
-                            <Glyph name="hamburger" size={16} />
+                            <Icon icon="menu" size={16} />
                             <span {...style.attrs(styles.barEnd)}>
-                                <Glyph name="grid" size={15} />
+                                <Icon icon="layout-grid" size={15} />
                                 <span {...style.attrs(styles.avatar)}>F</span>
                             </span>
                         </span>
@@ -265,10 +266,10 @@ function ChatWindow(properties: { look: () => ChatApp; title: string; moment: Mo
                                 </span>
                             ) : isReplied() ? (
                                 <span {...style.attrs(styles.actions)}>
-                                    <Glyph name="copy" size={14} />
-                                    <Glyph name="like" size={14} />
-                                    <Glyph name="dislike" size={14} />
-                                    <Glyph name="reload" size={14} />
+                                    <Icon icon="copy" size={14} />
+                                    <Icon icon="thumbs-up" size={14} />
+                                    <Icon icon="thumbs-down" size={14} />
+                                    <Icon icon="rotate-cw" size={14} />
                                 </span>
                             ) : undefined}
                         </Layer>
@@ -283,10 +284,10 @@ function ChatWindow(properties: { look: () => ChatApp; title: string; moment: Mo
                                 </span>
                             ) : isReplied() ? (
                                 <span {...style.attrs(styles.actions)}>
-                                    <Glyph name="like" size={14} />
-                                    <Glyph name="dislike" size={14} />
-                                    <Glyph name="share" size={14} />
-                                    <Glyph name="more" size={14} />
+                                    <Icon icon="thumbs-up" size={14} />
+                                    <Icon icon="thumbs-down" size={14} />
+                                    <Icon icon="share" size={14} />
+                                    <Icon icon="ellipsis" size={14} />
                                 </span>
                             ) : undefined}
                         </Layer>
@@ -301,9 +302,9 @@ function ChatWindow(properties: { look: () => ChatApp; title: string; moment: Mo
                                 </span>
                             ) : isReplied() ? (
                                 <span {...style.attrs(styles.actions)}>
-                                    <Glyph name="copy" size={14} />
-                                    <Glyph name="like" size={14} />
-                                    <Glyph name="dislike" size={14} />
+                                    <Icon icon="copy" size={14} />
+                                    <Icon icon="thumbs-up" size={14} />
+                                    <Icon icon="thumbs-down" size={14} />
                                 </span>
                             ) : undefined}
                         </Layer>
@@ -314,10 +315,10 @@ function ChatWindow(properties: { look: () => ChatApp; title: string; moment: Mo
                                 </span>
                             ) : isReplied() ? (
                                 <span {...style.attrs(styles.actions)}>
-                                    <Glyph name="copy" size={14} />
-                                    <Glyph name="reload" size={14} />
-                                    <Glyph name="like" size={14} />
-                                    <Glyph name="dislike" size={14} />
+                                    <Icon icon="copy" size={14} />
+                                    <Icon icon="rotate-cw" size={14} />
+                                    <Icon icon="thumbs-up" size={14} />
+                                    <Icon icon="thumbs-down" size={14} />
                                 </span>
                             ) : undefined}
                         </Layer>
@@ -331,15 +332,15 @@ function ChatWindow(properties: { look: () => ChatApp; title: string; moment: Mo
                             <Typed text={properties.moment.typing} placeholder="Reply to Claude…" />
                             <span {...style.attrs(styles.composerRow)}>
                                 <span {...style.attrs(styles.claudePlus)}>
-                                    <Glyph name="plus" size={14} />
+                                    <Icon icon="plus" size={14} />
                                 </span>
                                 <span {...style.attrs(styles.claudePlus)}>
-                                    <Glyph name="sliders" size={14} />
+                                    <Icon icon="sliders-horizontal" size={14} />
                                 </span>
                                 <Connectors />
                                 <span {...style.attrs(styles.hint, styles.end)}>
                                     Opus 5.5
-                                    <Glyph name="caret" size={10} />
+                                    <Icon icon="chevron-down" size={10} />
                                 </span>
                                 <ClaudeSend send={send()} />
                             </span>
@@ -349,14 +350,14 @@ function ChatWindow(properties: { look: () => ChatApp; title: string; moment: Mo
                         <span {...style.attrs(styles.composer, styles.chatgptComposer)}>
                             <Typed text={properties.moment.typing} placeholder="Ask anything" />
                             <span {...style.attrs(styles.composerRow)}>
-                                <Glyph name="plus" size={18} />
+                                <Icon icon="plus" size={18} />
                                 <Connectors />
                                 <span {...style.attrs(styles.end)}>
-                                    <Glyph name="microphone" size={16} />
+                                    <Icon icon="mic" size={16} />
                                 </span>
                                 <span {...style.attrs(styles.chatgptSend)}>
                                     {send() === "idle" ? (
-                                        <Glyph name="waveform" size={15} weight={2.25} />
+                                        <Icon icon="audio-lines" size={15} />
                                     ) : (
                                         <SendMark send={send()} />
                                     )}
@@ -368,15 +369,15 @@ function ChatWindow(properties: { look: () => ChatApp; title: string; moment: Mo
                         <span {...style.attrs(styles.composer, styles.geminiComposer)}>
                             <Typed text={properties.moment.typing} placeholder="Ask Gemini" />
                             <span {...style.attrs(styles.composerRow)}>
-                                <Glyph name="plus" size={16} />
+                                <Icon icon="plus" size={16} />
                                 <span {...style.attrs(styles.geminiTools)}>
-                                    <Glyph name="sliders" size={14} />
+                                    <Icon icon="sliders-horizontal" size={14} />
                                     Tools
                                 </span>
                                 <Connectors />
                                 <span {...style.attrs(styles.end)}>
                                     {send() === "idle" ? (
-                                        <Glyph name="microphone" size={18} />
+                                        <Icon icon="mic" size={18} />
                                     ) : (
                                         <span {...style.attrs(styles.geminiSend)}>
                                             <SendMark send={send()} />
@@ -390,7 +391,7 @@ function ChatWindow(properties: { look: () => ChatApp; title: string; moment: Mo
                         <span {...style.attrs(styles.composer, styles.museComposer)}>
                             <Typed text={properties.moment.typing} placeholder="Ask Muse" />
                             <span {...style.attrs(styles.composerRow)}>
-                                <Glyph name="plus" size={16} />
+                                <Icon icon="plus" size={16} />
                                 <Connectors />
                                 <span {...style.attrs(styles.museSend, styles.end)}>
                                     <SendMark send={send()} />
@@ -405,15 +406,15 @@ function ChatWindow(properties: { look: () => ChatApp; title: string; moment: Mo
                                 placeholder="Ask Grok anything"
                             />
                             <span {...style.attrs(styles.composerRow)}>
-                                <Glyph name="plus" size={18} />
+                                <Icon icon="plus" size={18} />
                                 <Connectors />
                                 <span {...style.attrs(styles.hint, styles.end)}>
                                     Fast
-                                    <Glyph name="caret" size={10} />
+                                    <Icon icon="chevron-down" size={10} />
                                 </span>
                                 <span {...style.attrs(styles.grokSend)}>
                                     {send() === "idle" ? (
-                                        <Glyph name="waveform" size={15} weight={2.25} />
+                                        <Icon icon="audio-lines" size={15} />
                                     ) : (
                                         <SendMark send={send()} />
                                     )}
@@ -568,7 +569,7 @@ function SendMark(properties: { send: Send }) {
             {properties.send === "stop" ? (
                 <span {...style.attrs(styles.stop)} />
             ) : (
-                <Glyph name="up" size={14} weight={2.5} />
+                <Icon icon="arrow-up" size={14} />
             )}
         </>
     );
@@ -769,7 +770,7 @@ function ToolCall(properties: {
                                     isSideways() && styles.chevronSideways,
                                 )}
                             >
-                                <Glyph name="caret" size={10} />
+                                <Icon icon="chevron-down" size={10} />
                             </span>
                         </>
                     )}

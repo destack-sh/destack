@@ -1,3 +1,4 @@
+import type { IconName } from "@destack/icon";
 import { media } from "@destack/style/media.stylex";
 import * as style from "@destack/style";
 import { color, font, stroke, weight } from "@destack/theme/tokens.stylex";
@@ -8,7 +9,7 @@ import { createMemo, createSignal, For } from "@destack/view";
 
 import { rates } from "../content/generated/pricing";
 import { TrafficLights } from "../layout/window";
-import { Favicon } from "../home/figure/glyph";
+import { Favicon } from "../home/figure/favicon";
 import { jobWorkloads, type Price, priceOf, usageAt, usageCostOf } from "./price";
 import { Tile } from "../home/figure/tile";
 import { type Category, type Tool, toolOf, tools } from "./tool";
@@ -26,7 +27,7 @@ type Row = {
     /** The job's name in the row. */
     label: string;
     /** The app of your space that does the job, with its icon. */
-    app: { name: string; icon: string };
+    app: { name: string; icon: IconName };
     /** The tools a team rents for the job, to pick from. */
     tools: readonly Tool[];
 };
@@ -34,14 +35,14 @@ type Row = {
 /** The rows of the bill, one per job your space does, in the space's order. */
 const rows: readonly Row[] = (
     [
-        ["documents", "docs", "Pages", "pages"],
-        ["tables", "databases", "Tables", "table"],
-        ["tasks", "tasks", "Tasks", "tasks"],
-        ["calendar", "calendar", "Calendar", "calendar"],
-        ["chat", "chat", "Chat", "chat"],
-        ["mail", "mail", "Mail", "mail"],
-        ["canvas", "whiteboard", "Canvas", "canvas"],
-        ["workflows", "automation", "Workflows", "sync"],
+        ["documents", "docs", "Pages", "app/pages"],
+        ["tables", "databases", "Tables", "app/tables"],
+        ["tasks", "tasks", "Tasks", "app/tasks"],
+        ["calendar", "calendar", "Calendar", "app/calendar"],
+        ["chat", "chat", "Chat", "app/chat"],
+        ["mail", "mail", "Mail", "app/mail"],
+        ["canvas", "whiteboard", "Canvas", "app/canvas"],
+        ["workflows", "automation", "Workflows", "app/automations"],
     ] as const
 ).map(([job, label, name, icon]) => ({
     job,
@@ -185,7 +186,7 @@ export function Tally(properties: { currency: Currency }) {
                                     </td>
                                     <td {...style.attrs(styles.cell, styles.wide)}>
                                         <span {...style.attrs(styles.app)}>
-                                            <Tile icon={line.row.app.icon} size="small" />
+                                            <Tile icon={line.row.app.icon} />
                                             {line.row.app.name}
                                         </span>
                                     </td>

@@ -3,7 +3,7 @@ import { color, stroke, weight, swatch } from "@destack/theme/tokens.stylex";
 import * as style from "@destack/style";
 
 import { FigureLabel } from "../home/heading/heading";
-import { Glyph } from "../home/figure/glyph";
+import { Icon } from "@destack/ui/icon";
 import { measure } from "../layout/measure.stylex";
 import { lattice, paper } from "../layout/lattice.stylex";
 import { typeScale } from "../layout/type.stylex";
@@ -135,11 +135,7 @@ export function Comparison(properties: { audience: Audience; currency: Currency 
                                     <th scope="row" {...style.attrs(styles.name)}>
                                         <span {...style.attrs(styles.feature)}>
                                             <span aria-hidden="true" {...style.attrs(styles.icon)}>
-                                                <Glyph
-                                                    name={row.feature.icon}
-                                                    size={16}
-                                                    weight={1.75}
-                                                />
+                                                <Icon icon={row.feature.icon} size={16} />
                                             </span>
                                             <FeatureHint feature={row.feature} />
                                         </span>
@@ -172,7 +168,7 @@ function CellValue(properties: { cell: Cell }) {
         <>
             {properties.cell === true ? (
                 <span role="img" aria-label="Included" {...style.attrs(styles.check)}>
-                    <Glyph name="check" size={16} weight={2} />
+                    <Icon icon="check" size={16} />
                 </span>
             ) : properties.cell === false ? (
                 <span role="img" aria-label="Not included" {...style.attrs(styles.dash)}>

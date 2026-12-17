@@ -5,7 +5,8 @@ import { color, stroke, weight, swatch } from "@destack/theme/tokens.stylex";
 
 import { machines, units } from "../content/generated/pricing";
 import { FigureLabel } from "../home/heading/heading";
-import { Glyph, type GlyphName } from "../home/figure/glyph";
+import type { IconName } from "@destack/icon";
+import { Icon } from "@destack/ui/icon";
 import { ink, lattice } from "../layout/lattice.stylex";
 import { typeScale, tracking } from "../layout/type.stylex";
 import { FairUseHint } from "./hint";
@@ -15,11 +16,11 @@ import { convert, type Currency, money } from "./money";
 type Unit = (typeof units)[number];
 
 /** The resources the cards list, one a column, each with its icon. */
-const RESOURCES: readonly { name: Unit["resource"]; icon: GlyphName }[] = [
-    { name: "compute", icon: "chip" },
+const RESOURCES: readonly { name: Unit["resource"]; icon: IconName }[] = [
+    { name: "compute", icon: "cpu" },
     { name: "database", icon: "database" },
     { name: "files", icon: "folder" },
-    { name: "network", icon: "transfer" },
+    { name: "network", icon: "arrow-left-right" },
 ];
 
 /** The name each machine size is shown under. */
@@ -57,7 +58,7 @@ export function Rates(properties: { currency: Currency }) {
                     <div {...style.attrs(styles.intro)}>
                         <h3 {...style.attrs(styles.title)}>
                             <span aria-hidden="true" {...style.attrs(styles.icon)}>
-                                <Glyph name="server" size={18} weight={1.75} />
+                                <Icon icon="server" size={18} />
                             </span>
                             dedicated machines
                         </h3>
@@ -129,7 +130,7 @@ function ResourceCard(properties: {
         <section {...style.attrs(lattice.card, styles.card)}>
             <h3 {...style.attrs(styles.title)}>
                 <span aria-hidden="true" {...style.attrs(styles.icon)}>
-                    <Glyph name={properties.resource.icon} size={18} weight={1.75} />
+                    <Icon icon={properties.resource.icon} size={18} />
                 </span>
                 {properties.resource.name}
             </h3>

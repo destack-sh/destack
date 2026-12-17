@@ -1,7 +1,7 @@
-import type { GlyphName } from "../home/figure/glyph";
+import type { IconName } from "@destack/icon";
 
 /** A feature the plans list: its name, what it means, and the icon it is listed with. */
-export type Feature = { name: string; detail: string; icon: GlyphName };
+export type Feature = { name: string; detail: string; icon: IconName };
 
 /** Every feature the plan cards and the plan comparison list, under one name each. */
 export const features = {
@@ -9,7 +9,7 @@ export const features = {
     members: {
         name: "members and guests",
         detail: "Any number of members, each on the plan's price, and guests in your spaces for free.",
-        icon: "people",
+        icon: "users",
     },
     pooled: {
         name: "pooled usage",
@@ -24,7 +24,7 @@ export const features = {
     apps: {
         name: "built-in apps",
         detail: "Every app that ships with Destack, with no seats or licences to pay.",
-        icon: "grid",
+        icon: "layout-grid",
     },
     integrations: {
         name: "integrations",
@@ -34,19 +34,19 @@ export const features = {
     branches: {
         name: "branches and previews",
         detail: "Every app branches, with a preview for each branch.",
-        icon: "remix",
+        icon: "shuffle",
     },
     access: {
         name: "roles and permissions",
         detail: "One set of roles for the people, guests and agents in your spaces.",
-        icon: "key",
+        icon: "key-round",
     },
     secrets: { name: "secrets", detail: "Keys and passwords, encrypted and shared.", icon: "lock" },
     audit: { name: "audit log", detail: "Every change, by whom and when.", icon: "file" },
     observability: {
         name: "logs and traces",
         detail: "Logs, traces and alerts.",
-        icon: "waveform",
+        icon: "audio-lines",
     },
 
     // hosting
@@ -68,7 +68,7 @@ export const features = {
     tunnels: {
         name: "tunnels to your machines",
         detail: "Reach your machines from anywhere.",
-        icon: "open",
+        icon: "external-link",
     },
     domains: {
         name: "custom domains",
@@ -78,7 +78,7 @@ export const features = {
     dedicated: {
         name: "dedicated machines",
         detail: "A machine of your own, billed by the hour up to a monthly cap.",
-        icon: "chip",
+        icon: "cpu",
     },
 
     // ai
@@ -102,7 +102,7 @@ export const features = {
     uncapped: {
         name: "pay as you go",
         detail: "Keep going past the included usage at the unit prices, up to a monthly limit you set, instead of stopping writes.",
-        icon: "up",
+        icon: "arrow-up",
     },
     retention: {
         name: "retention",
@@ -124,7 +124,7 @@ export const features = {
     support: {
         name: "support",
         detail: "Email on every plan, priority on Pro, and guaranteed response times on Enterprise.",
-        icon: "help",
+        icon: "circle-question-mark",
     },
     emailSupport: {
         name: "email support",
@@ -134,12 +134,12 @@ export const features = {
     prioritySupport: {
         name: "priority support",
         detail: "Your questions go to the front of the queue.",
-        icon: "bolt",
+        icon: "zap",
     },
     slaSupport: {
         name: "SLA support",
         detail: "Guaranteed response times from engineers who know your stack.",
-        icon: "help",
+        icon: "circle-question-mark",
     },
     early: {
         name: "early access",
@@ -161,7 +161,7 @@ export const features = {
     engineer: {
         name: "dedicated engineer",
         detail: "An engineer of ours moves your data and tools over and helps build your apps.",
-        icon: "person",
+        icon: "user",
     },
     invoice: {
         name: "invoice billing",
