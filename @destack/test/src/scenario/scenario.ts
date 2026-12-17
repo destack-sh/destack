@@ -64,6 +64,9 @@ const DATA_URL = /^data:[a-z]+\/[a-z0-9.+-]+;base64,(.*)$/su;
 /** The directory of a run's artifacts below the package, such as failed steps' markup. */
 export const ARTIFACT_DIRECTORY = ".destack/test";
 
+/** The files whose scenarios always run in a browser, such as those reading layout. */
+export const BROWSER_SCENARIO_FILE = /\.browser\.scenario\.tsx$/u;
+
 /** The results directory below the workspace root. */
 const BENCH_DIRECTORY = "target/bench";
 
@@ -562,21 +565,28 @@ export function testModule(
     module: string,
 ): void {
     // play a test file's own scenarios, never those of a module it imports
-    const [path] = module.split("?");
+    const path = module.replace(/\?.*$/su, "");
     if (path !== expect.getState().testPath) {
         return;
     }
 
-    // play each scenario through its interaction, else through rendering
-    const played = Object.values(exports)
-        .filter(isScenario)
-        .flatMap((each) =>
-            each.interaction !== undefined
-                ? [each]
-                : each.render === undefined
-                  ? []
-                  : [{ ...each, interaction: renderingType(types).interaction }],
+    // refuse a scenario needing a browser outside a file that always runs in one
+    const scenarios = Object.values(exports).filter(isScenario);
+    const misplaced = scenarios.find((each) => each.interaction?.runtime === "browser");
+    if (misplaced !== undefined && !BROWSER_SCENARIO_FILE.test(path)) {
+        throw new TypeError(
+            `scenario '${misplaced.name}' is invalid: its interaction runs in a browser alone, which only a .browser.scenario.tsx file does`,
         );
+    }
+
+    // play each scenario through its interaction, else through rendering
+    const played = scenarios.flatMap((each) =>
+        each.interaction !== undefined
+            ? [each]
+            : each.render === undefined
+              ? []
+              : [{ ...each, interaction: renderingType(types).interaction }],
+    );
     for (const exported of played) {
         testScenario(exported, types);
     }

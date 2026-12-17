@@ -12,6 +12,7 @@ import {
     format,
     type Playthrough,
     STEP_LIMIT,
+    testModule,
 } from "./scenario.ts";
 import { Recording } from "./recording.ts";
 
@@ -157,6 +158,26 @@ const TallyDriver: DriverType<Marking, Marks, Tally> = {
         return driver;
     },
 };
+
+test("refuse browser scenarios outside browser scenario files", () => {
+    // declare a tally scenario whose interaction needs a browser, in this plain test file
+    const browserInteraction = { ...tallyInteraction, runtime: "browser" as const };
+    const scenario = defineScenario({
+        of: createTally,
+        interaction: browserInteraction,
+        name: "laidOut",
+        parameters: {},
+        then: [{ count: "marks", is: "0" }],
+    });
+    const path = expect.getState().testPath ?? "";
+
+    // a screenshot run plays a plain scenario file in a browser too, so only the file kind decides
+    expect(() => testModule({ scenario }, [], path)).toThrow(
+        new TypeError(
+            "scenario 'createTally.laidOut' is invalid: its interaction runs in a browser alone, which only a .browser.scenario.tsx file does",
+        ),
+    );
+});
 
 test("check observations", async () => {
     // expect other marks after the second step and at the end

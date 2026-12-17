@@ -13,6 +13,7 @@ import {
     scenarioPlugin,
 } from "../config/config.ts";
 import type { TestTier } from "../config/tier.ts";
+import { BROWSER_SCENARIO_FILE } from "../scenario/scenario.ts";
 
 /** The directories a package's tests live in. */
 const TEST_DIRECTORIES = ["src", "tests"] as const;
@@ -95,7 +96,7 @@ const SUFFIXES: readonly TestSuffix[] = [
         isBenched: false,
     },
     {
-        suffix: /\.browser\.scenario\.tsx$/u,
+        suffix: BROWSER_SCENARIO_FILE,
         tier: "scenario",
         kind: "browser",
         isBenched: true,
