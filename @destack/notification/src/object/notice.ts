@@ -14,6 +14,9 @@ export const INTERRUPTION_LEVELS = ["passive", "active", "timeSensitive", "criti
 /** How strongly a notification interrupts. */
 export type InterruptionLevel = (typeof INTERRUPTION_LEVELS)[number];
 
+/** The levels badges count: every level above passive. */
+export const BADGE_LEVELS: readonly InterruptionLevel[] = ["active", "timeSensitive", "critical"];
+
 /** The longest key or thread. */
 const KEY_LENGTH = 200;
 
