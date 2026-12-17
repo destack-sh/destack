@@ -539,13 +539,13 @@ test("exchange installation tokens", async () => {
     ]).toEqual([
         [
             "BAD_REQUEST",
-            "GRANT_INVALID",
-            `the token endpoint refused the request: invalid_grant: ${owner.id} has no grant to ${automation.id}`,
+            "CLIENT_INVALID",
+            `the token endpoint refused the request: unauthorized_client: ${owner.id} has no grant to ${automation.id}`,
         ],
         [
             "BAD_REQUEST",
-            "GRANT_INVALID",
-            "the token endpoint refused the request: invalid_grant: installation is forbidden: belongs to another account",
+            "CLIENT_INVALID",
+            "the token endpoint refused the request: unauthorized_client: installation is forbidden: belongs to another account",
         ],
     ]);
 });

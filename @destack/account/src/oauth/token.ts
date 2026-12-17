@@ -326,7 +326,7 @@ export class TokenEndpoint {
         throw OAuthError.of("GRANT_INVALID", "refresh token is invalid: was used before");
     }
 
-    /** Read a grant check's refusal as an invalid grant, passing on other failures. */
+    /** Read a grant check's refusal as an unauthorized client or an invalid grant. */
     static refusal(error: unknown): unknown {
         // pass on an OAuth error, and any failure that is no refusal
         const refused = CallError.refusal(error);
@@ -334,7 +334,10 @@ export class TokenEndpoint {
             return error;
         }
 
-        return OAuthError.of("GRANT_INVALID", refused.message, { cause: error });
+        // answer denials as unauthorized_client, the rest as invalid_grant (RFC 6749 5.2)
+        const reason = refused.code === "FORBIDDEN" ? "CLIENT_INVALID" : "GRANT_INVALID";
+
+        return OAuthError.of(reason, refused.message, { cause: error });
     }
 
     /** Sign an access token for a caller toward its audiences. */
