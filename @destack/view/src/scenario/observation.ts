@@ -4,7 +4,7 @@ import { Locator } from "./locator.ts";
 /** The ARIA states an observation reads. */
 export const OBSERVED_STATES = ["checked", "disabled", "expanded", "pressed", "selected"] as const;
 
-/** What a UI driver reads after a step, as a JSON value. */
+/** What a UI driver reads after a step on any screen, laid out or not, as a JSON value. */
 export const Observation = schema.union([
     schema.object({
         /** The accessible name of the focused element, none when nothing has the focus. */
@@ -29,18 +29,6 @@ export const Observation = schema.union([
     schema.object({
         /** The value of the field as a person reads it. */
         value: Locator,
-    }),
-    schema.object({
-        /** Where each match's content starts along the line, in pixels from the screen's start. */
-        starts: Locator,
-    }),
-    schema.object({
-        /** Where each match's content ends along the line, in pixels from the screen's start. */
-        ends: Locator,
-    }),
-    schema.object({
-        /** Where each match's middle sits across the line, in pixels from the screen's top. */
-        middles: Locator,
     }),
     schema.object({
         /** An attribute by its name, none when the element lacks it. */
@@ -75,8 +63,28 @@ export const Observation = schema.union([
         screenshot: schema.object({}),
     }),
 ]);
-/** What a UI driver reads after a step. */
+/** What a UI driver reads after a step on any screen. */
 export type Observation = schema.Infer<typeof Observation>;
+
+/** What only a laid-out screen reads: where elements sit, which a browser alone computes. */
+const LayoutObservation = schema.union([
+    schema.object({
+        /** Where each match's content starts along the line, in pixels from the screen's start. */
+        starts: Locator,
+    }),
+    schema.object({
+        /** Where each match's content ends along the line, in pixels from the screen's start. */
+        ends: Locator,
+    }),
+    schema.object({
+        /** Where each match's middle sits across the line, in pixels from the screen's top. */
+        middles: Locator,
+    }),
+]);
+/** What a screen reads after a step: any observation, layout included. */
+export const ScreenObservation = schema.union([Observation, LayoutObservation]);
+/** What a screen reads after a step. */
+export type ScreenObservation = schema.Infer<typeof ScreenObservation>;
 
 /** The keys of the observations that read an element through a locator. */
 export const LOCATED_OBSERVATIONS = [
@@ -94,7 +102,7 @@ export const LOCATED_OBSERVATIONS = [
 ] as const satisfies readonly ObservationKey[];
 
 /** A key of an observation. */
-type ObservationKey = Observation extends infer Each
+type ObservationKey = ScreenObservation extends infer Each
     ? Each extends unknown
         ? keyof Each
         : never

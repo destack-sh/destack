@@ -30,10 +30,10 @@ import { ViewAddress } from "../declare/address.ts";
 import { View } from "../declare/view.ts";
 import {
     type Globals,
-    Observation,
+    ScreenObservation,
     type ScenarioSpace,
     Step,
-    viewInteraction,
+    layoutInteraction,
 } from "../scenario/index.ts";
 import { type BrowserPointer, openPointer } from "./pointer.ts";
 import { BrowserScreen, VIEWPORT } from "./screen.ts";
@@ -89,9 +89,9 @@ declare module "vitest" {
 }
 
 /** A driver that plays view scenarios in Chromium, on a scenario page or in a space. */
-export class BrowserViewDriver implements Driver<Step, Observation> {
+export class BrowserViewDriver implements Driver<Step, ScreenObservation> {
     /** The interaction the driver speaks. */
-    static readonly interaction = viewInteraction;
+    static readonly interaction = layoutInteraction;
     /** The settings of the worlds: none change a view's numbers. */
     static readonly configuration = {};
     /** Reach a scenario's start by replaying its `from`'s steps on the page. */
@@ -173,7 +173,7 @@ export class BrowserViewDriver implements Driver<Step, Observation> {
 
     /** Open a page that plays the running scenario, where the run's setup says. */
     static async start(
-        scenario: Scenario<unknown, Step | SimulationStep, Observation, Globals, JSX.Element>,
+        scenario: Scenario<unknown, Step | SimulationStep, ScreenObservation, Globals, JSX.Element>,
         simulation: Simulation,
         testContext: TestContext | undefined,
     ): Promise<BrowserViewDriver> {
@@ -348,8 +348,8 @@ export class BrowserViewDriver implements Driver<Step, Observation> {
     }
 
     /** Read one observation from the page. */
-    async observe(observation: Observation): Promise<JsonValue> {
-        return await this.#screen.observe(Observation.parse(this.#bind(observation)));
+    async observe(observation: ScreenObservation): Promise<JsonValue> {
+        return await this.#screen.observe(ScreenObservation.parse(this.#bind(observation)));
     }
 
     /** Resolve a value's references to the outputs, a person as their handle. */
@@ -423,7 +423,7 @@ class ScenarioTab {
 
     /** Show a scenario on an idle tab, else on a new one, its time paused at the world's. */
     static async show(
-        scenario: Scenario<unknown, Step | SimulationStep, Observation, Globals, JSX.Element>,
+        scenario: Scenario<unknown, Step | SimulationStep, ScreenObservation, Globals, JSX.Element>,
         simulation: Simulation,
         host: Extract<ScenarioHost, { readonly kind: "memory" }>,
         testContext: TestContext | undefined,
@@ -514,7 +514,7 @@ class ScenarioTab {
 
     /** Open the scenario's view in a new tab signed in to the space, its time real. */
     static async space(
-        scenario: Scenario<unknown, Step | SimulationStep, Observation, Globals, JSX.Element>,
+        scenario: Scenario<unknown, Step | SimulationStep, ScreenObservation, Globals, JSX.Element>,
         host: Extract<ScenarioHost, { readonly kind: "space" }>,
         testContext: TestContext | undefined,
     ): Promise<ScenarioTab> {

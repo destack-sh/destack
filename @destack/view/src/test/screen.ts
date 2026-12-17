@@ -9,7 +9,7 @@ import type { TelemetryScope } from "@destack/telemetry";
 import type { Frame, Page, Response } from "playwright";
 import { FRAME_INTERVAL, TEST_GLOBAL, type TestTarget } from "../scenario/page/screen.ts";
 import type { ScreenTime } from "../scenario/page/page.ts";
-import { LOCATED_OBSERVATIONS, Locator, Observation, type Step } from "../scenario/index.ts";
+import { LOCATED_OBSERVATIONS, Locator, ScreenObservation, type Step } from "../scenario/index.ts";
 import type { PageDebugger } from "./debugger.ts";
 import type { BrowserPointer, ViewportPoint } from "./pointer.ts";
 
@@ -286,7 +286,7 @@ export class BrowserScreen {
     }
 
     /** Read one observation: the served document, a screenshot, or what the screen reads. */
-    async observe(observation: Observation): Promise<JsonValue> {
+    async observe(observation: ScreenObservation): Promise<JsonValue> {
         // read the observation in its own span
         const attributes = { "destack.test.observation": Object.keys(observation).join(", ") };
 
@@ -296,7 +296,7 @@ export class BrowserScreen {
     }
 
     /** Read one observation from the page, its frames or the load. */
-    async #observe(observation: Observation): Promise<JsonValue> {
+    async #observe(observation: ScreenObservation): Promise<JsonValue> {
         // read the markup the server sent for the load
         if ("document" in observation) {
             return await this.#load.text();
@@ -327,7 +327,7 @@ export class BrowserScreen {
             return schema.json().parse(await this.call("screen", "observe", observation));
         }
         const { frame, locator } = await this.#enter(Locator.parse(Reflect.get(observation, key)));
-        const entered = Observation.parse({ ...observation, [key]: locator });
+        const entered = ScreenObservation.parse({ ...observation, [key]: locator });
 
         return schema.json().parse(await this.#call(frame, "screen", "observe", [entered]));
     }

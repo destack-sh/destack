@@ -4,7 +4,7 @@ import { computeAccessibleName, getRole, isDisabled, isInaccessible } from "dom-
 import { OBSERVE } from "solid-js";
 import { ScopeProfiler, SOURCE_LENGTH } from "./profiler.ts";
 import type { Locator } from "../locator.ts";
-import { OBSERVED_STATES, type Observation } from "../observation.ts";
+import { OBSERVED_STATES, type ScreenObservation } from "../observation.ts";
 
 /** The global a page exposes the parts a browser's driver calls on. */
 export const TEST_GLOBAL = "destackTest";
@@ -238,7 +238,7 @@ export class Screen {
     }
 
     /** Read one observation. */
-    observe(observation: Observation): JsonValue {
+    observe(observation: ScreenObservation): JsonValue {
         // read the focus, a name, a text, a field's value, or where elements start, end and sit
         if ("focused" in observation) {
             return focusedName();

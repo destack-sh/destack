@@ -2,7 +2,7 @@ import { defineInteraction, Interaction } from "@destack/scenario";
 import { simulationInteraction } from "@destack/environment/simulation/step";
 import { objectInteraction } from "@destack/object";
 import { schema } from "@destack/schema";
-import { Observation } from "./observation.ts";
+import { Observation, ScreenObservation } from "./observation.ts";
 import { Step } from "./step.ts";
 
 /** How a host shows UI scenarios: their theme, locale, direction, width and pointer. */
@@ -28,11 +28,32 @@ const inputInteraction = defineInteraction<Step, Observation, schema.Infer<typeo
     step: Step,
     observation: Observation,
     globals: DisplayGlobals,
+    runtime: "any",
+});
+
+/** The input interaction on a laid-out page: a person's steps, and where elements sit. */
+const layoutInputInteraction = defineInteraction<
+    Step,
+    ScreenObservation,
+    schema.Infer<typeof DisplayGlobals>
+>({
+    name: "input",
+    step: Step,
+    observation: ScreenObservation,
+    globals: DisplayGlobals,
+    runtime: "browser",
 });
 
 /** The UI interaction: a person's input on a page, object calls and the simulation's steps. */
 export const viewInteraction = Interaction.union("ui", [
     inputInteraction,
+    objectInteraction,
+    simulationInteraction,
+]);
+
+/** The UI interaction on a laid-out page, reading where elements sit, run in a browser alone. */
+export const layoutInteraction = Interaction.union("ui", [
+    layoutInputInteraction,
     objectInteraction,
     simulationInteraction,
 ]);
