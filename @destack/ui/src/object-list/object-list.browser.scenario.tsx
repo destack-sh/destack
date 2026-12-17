@@ -1,6 +1,6 @@
 import { defineScenario } from "@destack/scenario";
 import { viewInteraction } from "@destack/view/scenario";
-import { ObjectList } from "./object-list.tsx";
+import { ObjectList, ObjectListItemMeta } from "./object-list.tsx";
 import { objectListMany, objectListNotes } from "./object-list.scenario.tsx";
 
 /** The icon of the post that quotes nest under. */
@@ -76,5 +76,27 @@ export const objectListFoldCentered = defineScenario({
         // and along it
         { starts: { css: POST_ICON }, is: [393] },
         { starts: { css: POST_FOLD }, is: [393] },
+    ],
+});
+
+/** Values of a column of keys, each with room for the widest, the words after them on one edge. */
+export const objectListItemMetaWidest = defineScenario({
+    of: ObjectListItemMeta,
+    interaction: viewInteraction,
+    name: "widest",
+    layout: "padded",
+    render: () => (
+        <div>
+            {["N-9", "N-10", "N-100"].map((key) => (
+                <div>
+                    <ObjectListItemMeta widest="N-100">{key}</ObjectListItemMeta>
+                    <span data-title>{`Note ${key}`}</span>
+                </div>
+            ))}
+        </div>
+    ),
+    then: [
+        // start every title on one edge, past the widest key
+        { starts: { css: "[data-title]" }, is: [67, 67, 67] },
     ],
 });

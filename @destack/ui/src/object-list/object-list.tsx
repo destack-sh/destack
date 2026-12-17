@@ -124,6 +124,18 @@ const styles = style.create({
         flexShrink: 0,
         color: color.mutedForeground,
     },
+    // stack the value over its column's widest, taking the wider width
+    column: {
+        display: "inline-grid",
+    },
+    columnValue: {
+        gridArea: "1 / 1",
+    },
+    // keep the widest value's room without showing it
+    columnRoom: {
+        gridArea: "1 / 1",
+        visibility: "hidden",
+    },
     list: {
         display: "flex",
         flexDirection: "column",
@@ -745,11 +757,40 @@ export function ObjectListItemTitle(
     return renderElement("span", "object-list-item-title", properties, styles.itemTitle);
 }
 
-/** Render a value of an object at its row's end, such as a date or a count. */
-export function ObjectListItemMeta(
-    properties: ElementProperties & JSX.HTMLAttributes<HTMLSpanElement>,
-): JSX.Element {
-    return renderElement("span", "object-list-item-meta", properties, [text.xs, styles.itemMeta]);
+/** The properties of a value of an object in its row. */
+export type ObjectListItemMetaProperties = ElementProperties &
+    JSX.HTMLAttributes<HTMLSpanElement> & {
+        /** The longest value of its column, which it keeps room for so the rows line up. */
+        readonly widest?: string;
+    };
+
+/** Render a value of an object in its row, such as a key, a date or a count. */
+export function ObjectListItemMeta(properties: ObjectListItemMetaProperties): JSX.Element {
+    return renderElement(
+        "span",
+        "object-list-item-meta",
+        omit(properties, "widest", "children"),
+        () => [text.xs, styles.itemMeta, properties.widest !== undefined && styles.column],
+        {
+            get children() {
+                return (
+                    <Show when={properties.widest} fallback={properties.children}>
+                        {(widest) => (
+                            <>
+                                {/* Value, over room as wide as the column's widest */}
+                                <span {...style.attrs(styles.columnValue)}>
+                                    {properties.children}
+                                </span>
+                                <span aria-hidden="true" {...style.attrs(styles.columnRoom)}>
+                                    {widest()}
+                                </span>
+                            </>
+                        )}
+                    </Show>
+                );
+            },
+        },
+    );
 }
 
 /** The properties of a value at a row's end. */
