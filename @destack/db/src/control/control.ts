@@ -2768,6 +2768,7 @@ export class ControlLoop {
     /** Capture a key's failure as an error. */
     #capture(controller: Job, key: string, error: unknown): void {
         this.#instruments.captureException(error, {
+            level: "error",
             isEscaped: true,
             tags: { controller: controller.name },
             attributes: { "destack.key": key },

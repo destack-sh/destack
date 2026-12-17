@@ -1103,15 +1103,16 @@ test("capture lasting transient failures", async () => {
     );
     running(loop);
 
-    // capture "broken" at once and retry the others, then capture "peer" once its retries fail past the window
-    const reported: [string, number][] = [];
+    // capture "broken" at once and "peer" once it lasts
+    const reported: [string, number, string | undefined][] = [];
     const take = () => {
         const failed = telemetry
             .records()
             .filter((record) => record.event === "exception")
-            .map((record): [string, number] => [
+            .map((record): [string, number, string | undefined] => [
                 String(record.attributes["destack.key"]),
                 clock.now() - started,
+                record.severity,
             ]);
         telemetry.take();
         reported.push(...failed);
@@ -1129,10 +1130,10 @@ test("capture lasting transient failures", async () => {
     await loop.idle();
     take();
     expect({ atOnce, reported }).toEqual({
-        atOnce: [['{"id":"broken"}', 0]],
+        atOnce: [['{"id":"broken"}', 0, "ERROR"]],
         reported: [
-            ['{"id":"broken"}', 0],
-            ['{"id":"peer"}', 40],
+            ['{"id":"broken"}', 0, "ERROR"],
+            ['{"id":"peer"}', 40, "ERROR"],
         ],
     });
 });
