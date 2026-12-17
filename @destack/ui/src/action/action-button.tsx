@@ -56,7 +56,7 @@ export function ActionButton<Inputs extends ActionInputs>(
         "children",
         "isIconOnly",
     );
-    const title = () => locale().render(properties.action.title);
+    const title = () => actions.title(properties.action, locale(), properties.given);
     const keys = () => actions.shortcut(properties.action, properties.given);
     const isAlone = () => properties.isIconOnly === true;
     const [button, setButton] = createSignal<Element | undefined>(undefined, { ownedWrite: true });

@@ -469,7 +469,7 @@ export function PanelMenuActionButton<Inputs extends ActionInputs>(
     });
 
     // read its title and the keys that run it
-    const title = () => locale().render(properties.action.title);
+    const title = () => actions.title(properties.action, locale(), properties.given);
     const keys = () => actions.shortcut(properties.action, properties.given);
 
     return (
