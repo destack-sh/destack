@@ -101,7 +101,7 @@ function showBoard(options: {
                 return await (answers[calls.length - 1] ?? unreached(request.url));
             },
         }),
-        consent: (refusal) => void consented.push(refusal.reason),
+        consent: (refusal) => consented.push(refusal.reason) > 0,
         connect: unreached,
         host: null,
         attach: null,

@@ -49,23 +49,25 @@ export class PageAuthorization {
         return `${root}${OriginPath.request}?${query.toString()}`;
     }
 
-    /** Request what lifts a refusal from the page's person, on the page itself. */
-    request(refusal: Failure): void {
+    /** Request what lifts a refusal on the page itself, answering whether the page left. */
+    request(refusal: Failure): boolean {
         // leave a refusal the person does not lift
         const { navigation } = this.#environment;
         const current = new URL(navigation.currentEntry.url);
         const back = `${current.pathname}${current.search}`;
         const here = PageAuthorization.url(refusal, this.root, back);
         if (here === undefined) {
-            return;
+            return false;
         }
 
         // leave a refusal outside the person's gesture, as leaving the page would surprise them
         if (!navigator.userActivation.isActive) {
-            return;
+            return false;
         }
 
         // request it on the page
         navigation.assign(here);
+
+        return true;
     }
 }

@@ -170,7 +170,7 @@ test("request what the person lifts on continue", async () => {
     const consented: string[] = [];
     const consenting = {
         ...framedMount(null),
-        consent: (refusal: Failure) => void consented.push(refusal.reason),
+        consent: (refusal: Failure) => consented.push(refusal.reason) > 0,
     };
     const { container } = render(() => (
         <ViewMountContext value={() => consenting}>
