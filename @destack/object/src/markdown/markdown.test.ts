@@ -500,15 +500,18 @@ test("roundtrip mentions as links", () => {
     const text = `Ask ${Mention.markdown(ada, "ada")} today`;
     const blocks = Markdown.parse(text);
 
-    // expect the mention node between the words, and the same Markdown written back with its label, in a list too
+    // expect the mention node between the words, the same Markdown written back with its label, in a list too,
+    //  and the label alone in the text form
     expect({
         spans: nth(blocks, 0).spans,
         written: Writer.write(nth(blocks, 0).spans, () => "ada"),
         stringified: Markdown.stringify([...blocks, ...Markdown.parse(`- ${text}`)], () => "ada"),
+        read: Markdown.stringify(blocks, () => "ada", "text"),
     }).toEqual({
         spans: [{ text: "Ask " }, { node: { type: "mention", value: ada } }, { text: " today" }],
         written: text,
         stringified: `${text}\n\n- ${text}`,
+        read: "Ask @ada today",
     });
 });
 
