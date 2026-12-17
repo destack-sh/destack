@@ -1,3 +1,4 @@
+import { Failure } from "@destack/error";
 import { TokenResponse } from "../authentication/index.ts";
 import { Scope } from "@destack/sync";
 import { CONTAINED, principal } from "@destack/access";
@@ -572,6 +573,42 @@ test("grant a space a token", async () => {
             "GRANT_INVALID",
             `the token endpoint refused the request: invalid_grant: grant is invalid: '${personal.spaceId}' acts in 'spaces' alone`,
         ],
+    ]);
+});
+
+test("end a person's session once the issuer refuses their grant", async () => {
+    // sign the owner in, whose home space acts for them
+    await using accounts = await TestAccount.open();
+    const owner = await accounts.signIn(OWNER_EMAIL);
+    const personal = await accounts.personalHome(owner);
+    await accounts.startIdentity(personal.spaceId, personal.machine);
+    const home = accounts.identityOf(
+        principal.space.reference(Scope.universe.id, personal.spaceId),
+    );
+    const gone = Identifier.create("grant", accounts.environment);
+
+    // ask under a grant gone from the issuer, for the owner and for the space itself
+    const person = home.exchange(AUDIENCE, {
+        subject: principal.user.reference(Scope.universe.id, owner.id),
+        partition: personal.spaceId,
+        grants: [gone],
+    });
+    const caught = await person.catch((error: unknown) => error);
+    const cause = caught instanceof Error ? Failure.of(caught.cause).reason : undefined;
+    const space = await refusal(
+        home.exchange(AUDIENCE, { partition: personal.spaceId, grants: [gone] }),
+    );
+
+    // end the owner's session over the issuer's refusal, and keep the space's refusal as it is
+    const invalid = `the token endpoint refused the request: invalid_grant: authentication required: grant '${gone}' is revoked`;
+    expect([await refusal(person), cause, space]).toEqual([
+        [
+            "UNAUTHORIZED",
+            "SESSION_UNAUTHENTICATED",
+            "authentication required: the person's grant or sign-in ended",
+        ],
+        "GRANT_INVALID",
+        ["BAD_REQUEST", "GRANT_INVALID", invalid],
     ]);
 });
 

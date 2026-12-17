@@ -17,7 +17,7 @@ import { bearer, type Credential, IssuerCredential, type Signer } from "../clien
 import { Issuer, type TokenBinding } from "../client/issuer.ts";
 import accountPackage from "../package.ts";
 import type { Subject } from "@destack/sync";
-import { SECOND_MILLISECONDS, REQUEST_OBJECT_TYPE } from "../authentication/token.ts";
+import { OAuthError, SECOND_MILLISECONDS, REQUEST_OBJECT_TYPE } from "../authentication/token.ts";
 import { ACCESS_TOKEN_TYPE } from "../oauth/exchange.ts";
 import type { GrantDetail } from "../authentication/request.ts";
 import type { IdentityKeystore } from "./keystore.ts";
@@ -151,11 +151,18 @@ export class Identity implements Credential, Signer {
             // exchange the subject's account token at the universe's issuer
             const accountToken = await this.granted.token(accountPackage.id, {});
             const issuer = new Issuer(this.issuer, this.send, this.environment, new Bookmark());
-            const exchanged = await issuer.exchange(
-                { token: accountToken, type: ACCESS_TOKEN_TYPE },
-                audience,
-                bound,
-            );
+            const exchanged = await issuer
+                .exchange({ token: accountToken, type: ACCESS_TOKEN_TYPE }, audience, bound)
+                .catch((error: unknown) => {
+                    // end a person's session once their grant ends, as OAuth clients sign out on invalid_grant
+                    throw bound.subject !== undefined && OAuthError.is(error, "GRANT_INVALID")
+                        ? AccountError.of(
+                              "SESSION_UNAUTHENTICATED",
+                              "authentication required: the person's grant or sign-in ended",
+                              { cause: error },
+                          )
+                        : error;
+                });
 
             return exchanged.accessToken;
         });
