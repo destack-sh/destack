@@ -54,9 +54,6 @@ const styles = style.create({
         borderRadius: radius.full,
         userSelect: "none",
     },
-    square: {
-        borderRadius: radius[2],
-    },
     image: {
         aspectRatio: "1",
         width: "100%",
@@ -79,10 +76,12 @@ const styles = style.create({
         color: color.mutedForeground,
         boxShadow: `inset 0 0 0 ${stroke.border} ${color.border}`,
     },
+    // fill the plate with its swatch, which reads without the hairline
     tinted: (background: string, foreground: string) => ({
         backgroundColor: background,
         color: foreground,
         fontWeight: weight.medium,
+        boxShadow: "none",
     }),
     badge: {
         position: "absolute",
@@ -130,6 +129,14 @@ const sizes = style.create({
     sm: { width: size[1], height: size[1] },
     default: { width: size[2], height: size[2] },
     lg: { width: size[3], height: size[3] },
+});
+
+/** The corners of a square avatar at each size, rounder as it grows. */
+const squares = style.create({
+    xs: { borderRadius: radius[1] },
+    sm: { borderRadius: radius[2] },
+    default: { borderRadius: radius[3] },
+    lg: { borderRadius: radius[5] },
 });
 
 /** Whether an avatar sits in a group, overlapping the one before it. */
@@ -219,7 +226,7 @@ export const Avatar = Object.assign(
                         rest,
                         () => [
                             styles.avatar,
-                            avatar.shape === "square" && styles.square,
+                            avatar.shape === "square" && squares[shown()],
                             sizes[shown()],
                             isGrouped && styles.grouped,
                         ],
