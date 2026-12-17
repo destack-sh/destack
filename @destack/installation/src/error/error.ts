@@ -105,7 +105,6 @@ export const InstallationError = defineErrorFamily({
         FOLLOW_UNAVAILABLE: {},
         INSTALLATION_UNAVAILABLE: {},
         INSTANCE_UNAVAILABLE: {},
-        RELEASE_UNAVAILABLE: {},
         RESOURCE_UNAVAILABLE: {},
         SERVING_UNAVAILABLE: {},
     },
