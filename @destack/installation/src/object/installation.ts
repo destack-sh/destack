@@ -42,7 +42,6 @@ import {
     presentable,
     Report,
     shareable,
-    Standing,
     SYNCED,
     type ObjectOf,
     type Resource,
@@ -241,20 +240,6 @@ export const InstallationInputs = schema.object({
 /** What a deploy applies a revision against. */
 export type InstallationInputs = schema.Infer<typeof InstallationInputs>;
 
-/** One resource an installation manages, owns or binds, with what keeps it from current. */
-export const InstallationResource = schema.object({
-    /** The resource's object type, by name. */
-    type: schema.string().min(1),
-    /** The resource's identifier. */
-    id: schema.string().min(1),
-    /** The resource's name. */
-    name: schema.string().min(1),
-    /** The condition keeping it from current, null once current. */
-    cause: Standing.nullable(),
-});
-/** One resource an installation manages, owns or binds. */
-export type InstallationResource = schema.Infer<typeof InstallationResource>;
-
 /** A plan waiting for approval on an installation, with its digest and open approval. */
 export const InstallationPlan = schema.object({
     /** The steps waiting, across the installation, those it manages and resources. */
@@ -445,32 +430,11 @@ export const installation = defineObject(
         }),
         delete: method.delete(),
 
-        /** Read the resources it manages, owns or binds. */
-        resources: method.query({
-            title: t.context("action")`Resources`,
-            permission: "read",
-            output: schema.array(InstallationResource),
-        }),
-
-        /** Read the plan waiting for approval with the digest that approves it. */
+        /** Read the plan awaiting approval and its digest, null when none waits. */
         plan: method.query({
             title: t.context("action")`Plan`,
             permission: "read",
-            output: InstallationPlan,
-        }),
-
-        /** Watch the installation's state, resources and pending plan as they change. */
-        watch: method.stream({
-            title: t.context("action")`Watch`,
-            permission: "read",
-            output: schema.object({
-                /** The installation. */
-                installation: method.row,
-                /** The resources the installation manages, owns or binds. */
-                resources: schema.array(InstallationResource),
-                /** The plan awaiting approval, null unless one awaits it. */
-                plan: InstallationPlan.nullable(),
-            }),
+            output: InstallationPlan.nullable(),
         }),
 
         /** Target the revision of what the installation follows and apply what its plan allows. */

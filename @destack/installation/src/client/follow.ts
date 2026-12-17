@@ -1,20 +1,18 @@
-import { CallError, type InstanceOf, type ResultOf, type Standing } from "@destack/object";
+import { type InstanceOf, type ResultOf, type Standing } from "@destack/object";
 import { type Identifier, present } from "@destack/schema";
 import { InstallationError } from "../error/index.ts";
 import { Installation, installation } from "../object/index.ts";
 import type { StackClient } from "./client.ts";
 
-/** Where a followed installation stands: its row, its resources and the plan awaiting approval. */
+/** A followed installation and its waiting plan. */
 export interface InstallationFollowState {
     /** The installation. */
     readonly installation: InstanceOf<typeof installation>;
-    /** The resources the installation manages, owns or binds. */
-    readonly resources: ResultOf<typeof installation, "resources">;
-    /** The plan awaiting approval, null unless the installation or a resource awaits it. */
+    /** The plan awaiting approval, null when none waits. */
     readonly plan: ResultOf<typeof installation, "plan"> | null;
 }
 
-/** One installation of a space as a person follows it, over its server watch stream. */
+/** An installation a person follows live. */
 export class InstallationFollow {
     /** The installation. */
     readonly id: Identifier<"installation">;
@@ -31,34 +29,40 @@ export class InstallationFollow {
         this.#stack = stack;
     }
 
-    /** Follow the installation's state with its resources and the plan awaiting approval. */
+    /** Follow the installation and its waiting plan until removed or stopped. */
     async *states(signal: AbortSignal): AsyncGenerator<InstallationFollowState> {
-        // stream states from the space until removed or stopped, aborting on early return
-        const { id, space: spaceId } = this;
-        const watching = new AbortController();
-        const stop = AbortSignal.any([signal, watching.signal]);
-        const stream = await CallError.found(
-            this.#stack.installation.watch({ scope: spaceId, id }, { signal: stop }),
-        );
-        if (stream === undefined) {
-            throw InstallationError.of(
-                "INSTALLATION_NOT_FOUND",
-                `installation '${id}' of '${spaceId}' not found`,
-            );
-        }
-        try {
-            for await (const state of stream) {
-                yield state;
+        // watch the installation's row
+        const { id, space: scope } = this;
+        const rows = this.#stack.installation.findMany({ scope, where: { id } }).watch(signal);
+        let isFound = false;
+        for await (const [installed] of rows) {
+            // refuse a missing installation
+            if (installed === undefined && !isFound) {
+                throw InstallationError.of(
+                    "INSTALLATION_NOT_FOUND",
+                    `installation '${id}' of '${scope}' not found`,
+                );
             }
-        } finally {
-            watching.abort();
+            // end once removed
+            else if (installed === undefined) {
+                break;
+            }
+            // yield it with its waiting plan
+            else {
+                isFound = true;
+                const isApproving = installation.progress(installed) === "approval";
+                const plan = isApproving
+                    ? await this.#stack.installation.plan({ scope, id })
+                    : null;
+                yield { installation: installed, plan };
+            }
         }
 
         // refuse an installation removed while followed
-        if (!signal.aborted) {
+        if (isFound && !signal.aborted) {
             throw InstallationError.of(
                 "INSTALLATION_NOT_FOUND",
-                `installation '${id}' of '${spaceId}' not found`,
+                `installation '${id}' of '${scope}' not found`,
             );
         }
     }
@@ -118,25 +122,22 @@ export class InstallationFollow {
         );
     }
 
-    /** Describe the conditions the installation and its resources waited on. */
+    /** Describe the condition the installation waited on. */
     static #standing(state: InstallationFollowState | undefined): string {
         // describe a follow that read nothing yet
         if (state === undefined) {
             return "before it read the installation";
         }
 
-        // describe the installation's wait, then each resource's
-        const { installation: installed, resources } = state;
+        // describe the installation's wait
+        const { installation: installed } = state;
         const cause = installation.cause(installed);
         const waited =
             cause === null
                 ? `'${installed.name}' waited to be served`
                 : InstallationFollow.#wait(installed.name, cause);
-        const listed = resources.map(({ name, cause: standing }) =>
-            standing === null ? `'${name}' current` : InstallationFollow.#wait(name, standing),
-        );
 
-        return `while ${waited}, with ${listed.length === 0 ? "no resources" : listed.join(", ")}`;
+        return `while ${waited}`;
     }
 
     /** Describe the condition one record waits on. */
