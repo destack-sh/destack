@@ -9,6 +9,7 @@ import { Grant, type GrantPermission, principal, relation, universe } from "@des
 import { space } from "@destack/account/object";
 import type { Simulation } from "@destack/environment/simulation";
 import {
+    EVERY_SCOPE,
     approval,
     grantRequest,
     defineObject,
@@ -203,17 +204,17 @@ export async function openServed<Input, Output>(
     const context = await testServerContext(note.package, spaceId, universal.environment);
     const runner = principal.installation.reference(spaceId, context.installation);
 
-    // follow the grants and grant requests of the space, its installation and its agent
+    // follow the space's grants and grant requests
     const grants = {
         scope: Scope.universe.id,
         queries: [scope, runner, agentOf(spaceId)].flatMap((delegate) => [
-            grant.query({ scopes: "every", where: { delegate } }),
-            grantRequest.query({ scopes: "every", where: { delegate } }),
+            grant.query({ scope: EVERY_SCOPE, where: { delegate } }),
+            grantRequest.query({ scope: EVERY_SCOPE, where: { delegate } }),
         ]),
     };
     const publisher = universal.as(scope).connect(objectPackage, { scope: scope.id });
 
-    // serve the space's packages beside its access objects in the space alice owns, running their controllers
+    // serve the space's packages in alice's space
     const implementations = [implementation, ...children];
     const served = await TestObjectStore.open({
         scope,
