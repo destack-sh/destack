@@ -1,6 +1,6 @@
 import { expect, test } from "@destack/test";
 import { BoxSides } from "../box/index.ts";
-import { Layout } from "./index.ts";
+import { AutoLayout } from "./index.ts";
 
 test("lay out as flexbox", () => {
     const layout = {
@@ -12,7 +12,7 @@ test("lay out as flexbox", () => {
         padding: BoxSides.all({ value: 12, unit: "px" }),
     } as const;
 
-    expect(Layout.css(layout)).toEqual({
+    expect(AutoLayout.css(layout)).toEqual({
         display: "flex",
         flexDirection: "column",
         gap: "8px",
