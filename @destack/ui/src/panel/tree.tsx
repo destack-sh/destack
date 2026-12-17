@@ -113,10 +113,11 @@ export function PanelMenuTree(properties: {
     // open the rows above the shown row, so it shows in place
     createEffect(
         () => {
-            // walk up from the shown row to the top
+            // walk up from the shown row, none while the rows lack it, as after its deletion
             const above: string[] = [];
             const id = shown();
-            let parent = id === undefined ? null : parentOf(rowOf(id));
+            const row = id === undefined ? undefined : byId().get(id);
+            let parent = row === undefined ? null : parentOf(row);
             while (parent !== null) {
                 above.push(parent);
                 parent = parentOf(rowOf(parent));
