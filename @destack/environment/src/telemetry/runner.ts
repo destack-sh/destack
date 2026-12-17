@@ -115,13 +115,14 @@ export const SpanRunner = {
         const { context, clock, monotonic } = telemetry;
         const declared = new Map<string, Histogram>();
         const durations = (name: string): Histogram => {
-            const histogram =
-                declared.get(name) ??
-                meter.createHistogram(name, {
+            let histogram = declared.get(name);
+            if (histogram === undefined) {
+                histogram = meter.createHistogram(name, {
                     unit: "s",
                     advice: { explicitBucketBoundaries: DURATION_BUCKETS },
                 });
-            declared.set(name, histogram);
+                declared.set(name, histogram);
+            }
 
             return histogram;
         };

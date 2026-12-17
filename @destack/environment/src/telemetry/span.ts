@@ -19,9 +19,9 @@ class SpanEntry {
     /** The span it runs in, absent for the outermost. */
     readonly parent: SpanEntry | undefined;
     /** What ran inside the span, nested spans included, by attribute name. */
-    readonly totals = new Map<string, number>();
+    totals: Map<string, number> | undefined = undefined;
     /** What ran in the span itself, outside nested spans, by attribute name and key. */
-    readonly counts = new Map<string, Map<string, number>>();
+    counts: Map<string, Map<string, number>> | undefined = undefined;
     /** Whether the span ended, taking no more totals. */
     isEnded = false;
 
@@ -78,18 +78,18 @@ export const SpanPath = {
         return innermost(context)?.path;
     },
 
-    /** Add to totals, such as statements run, of every span running in a context, in one walk. */
+    /** Add to totals, such as statements run, of the innermost running span; folded up on end. */
     add(context: Context, totals: Readonly<Record<string, number>>): void {
-        let entry = innermost(context);
+        // add into the innermost running span, avoiding an ancestor walk per call
+        const entry = innermost(context);
         if (entry === undefined) {
             return;
         }
-        for (; entry !== undefined; entry = entry.parent) {
-            for (const key in totals) {
-                const value = totals[key];
-                if (value !== undefined) {
-                    entry.totals.set(key, (entry.totals.get(key) ?? 0) + value);
-                }
+        const target = entry.totals ?? (entry.totals = new Map<string, number>());
+        for (const key in totals) {
+            const value = totals[key];
+            if (value !== undefined) {
+                target.set(key, (target.get(key) ?? 0) + value);
             }
         }
     },
@@ -99,20 +99,34 @@ export const SpanPath = {
         // count it in the span that ran it, as its outer spans sum their nested ones
         const entry = innermost(context);
         if (entry !== undefined) {
-            const counts = entry.counts.get(name) ?? new Map<string, number>();
+            const all = entry.counts ?? (entry.counts = new Map<string, Map<string, number>>());
+            let counts = all.get(name);
+            if (counts === undefined) {
+                counts = new Map<string, number>();
+                all.set(name, counts);
+            }
             counts.set(key, (counts.get(key) ?? 0) + 1);
-            entry.counts.set(name, counts);
         }
     },
 
     /** Read the totals and counts of the innermost span running in a context, as attributes. */
     totals(context: Context): Attributes {
-        // list each count as its keys, most counted first
+        // skip allocating when nothing ran in the span
         const entry = innermost(context);
-        const attributes: Attributes = Object.fromEntries(entry?.totals ?? []);
-        for (const [name, counts] of entry?.counts ?? []) {
-            const sorted = [...counts].toSorted(([, left], [, right]) => right - left);
-            attributes[name] = sorted.map(([key, count]) => `${String(count)} ${key}`).join(", ");
+        if (entry === undefined || (entry.totals === undefined && entry.counts === undefined)) {
+            return {};
+        }
+
+        // list each count as its keys, most counted first
+        const attributes: Attributes =
+            entry.totals === undefined ? {} : Object.fromEntries(entry.totals);
+        if (entry.counts !== undefined) {
+            for (const [name, counts] of entry.counts) {
+                const sorted = [...counts].toSorted(([, left], [, right]) => right - left);
+                attributes[name] = sorted
+                    .map(([key, count]) => `${String(count)} ${key}`)
+                    .join(", ");
+            }
         }
 
         return attributes;
@@ -136,14 +150,32 @@ export const SpanPath = {
 
     /** Read one total of the innermost span running in a context, zero before any adds. */
     total(context: Context, name: string): number {
-        return innermost(context)?.totals.get(name) ?? 0;
+        return innermost(context)?.totals?.get(name) ?? 0;
     },
 
-    /** End the span a context entered, so work outliving it counts to the spans still running. */
+    /** End the span a context entered, folding its totals into its enclosing running span once. */
     end(context: Context): void {
+        // mark the span ended once
         const entry = context.getValue(PATH_KEY);
-        if (entry instanceof SpanEntry) {
-            entry.isEnded = true;
+        if (!(entry instanceof SpanEntry) || entry.isEnded) {
+            return;
+        }
+        entry.isEnded = true;
+        if (entry.totals === undefined) {
+            return;
+        }
+
+        // merge this span's totals into the nearest enclosing span still running
+        let parent = entry.parent;
+        while (parent?.isEnded === true) {
+            parent = parent.parent;
+        }
+        if (parent === undefined) {
+            return;
+        }
+        const target = parent.totals ?? (parent.totals = new Map<string, number>());
+        for (const [key, value] of entry.totals) {
+            target.set(key, (target.get(key) ?? 0) + value);
         }
     },
 };
