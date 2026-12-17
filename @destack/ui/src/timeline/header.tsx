@@ -93,12 +93,14 @@ const styles = style.create({
         position: "relative",
         height: size[1],
     },
+    // label a period from its start, cut with an ellipsis where it is too short
     period: {
         position: "absolute",
         insetBlock: 0,
-        display: "flex",
-        alignItems: "center",
+        display: "block",
+        alignContent: "center",
         overflow: "hidden",
+        textOverflow: "ellipsis",
         paddingInlineStart: space[2],
         borderInlineStartWidth: stroke.border,
         borderInlineStartStyle: "solid",
