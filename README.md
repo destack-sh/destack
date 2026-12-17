@@ -6,7 +6,10 @@
     </picture>
   </a>
 </p>
-<p align="center">Rewrite your software stack into one fully integrated software system. Programmable apps, custom software, standardised everything, happy agents.</p>
+<p align="center">
+  Rewrite your software stack into one fully integrated software system.
+  Programmable apps, custom software, standardised everything, happy agents.
+</p>
 <p align="center">
   <a href="https://discord.gg/xUFQ45TWYd"><img alt="Discord" src="https://img.shields.io/badge/discord-join-5865f2?style=flat-square&logo=discord&logoColor=white" /></a>
   <a href="https://github.com/destack-sh/destack/actions/workflows/check.yml"><img alt="Check" src="https://img.shields.io/github/actions/workflow/status/destack-sh/destack/check.yml?style=flat-square&branch=main&label=check" /></a>
