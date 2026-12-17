@@ -80,6 +80,12 @@ const LayoutObservation = schema.union([
         /** Where each match's middle sits across the line, in pixels from the screen's top. */
         middles: Locator,
     }),
+    schema.object({
+        /** Whether every match shares one edge, whatever the fonts make its pixels. */
+        aligned: Locator,
+        /** The edge the matches share. */
+        edge: schema.enum(["start", "end", "middle"]),
+    }),
 ]);
 /** What a screen reads after a step: any observation, layout included. */
 export const ScreenObservation = schema.union([Observation, LayoutObservation]);
@@ -96,6 +102,7 @@ export const LOCATED_OBSERVATIONS = [
     "starts",
     "ends",
     "middles",
+    "aligned",
     "of",
     "visible",
     "count",

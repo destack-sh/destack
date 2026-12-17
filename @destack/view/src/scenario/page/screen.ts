@@ -258,6 +258,8 @@ export class Screen {
             return this.locateAll(observation.ends).map((element) => this.#end(element));
         } else if ("middles" in observation) {
             return this.locateAll(observation.middles).map((element) => this.#middle(element));
+        } else if ("aligned" in observation) {
+            return this.#isAligned(this.locateAll(observation.aligned), observation.edge);
         }
         // read an attribute or a state, whether an element shows, or how many match
         else if ("attribute" in observation) {
@@ -406,6 +408,22 @@ export class Screen {
         else {
             return element.textContent;
         }
+    }
+
+    /** Report whether several elements share one edge, which one alone never does. */
+    #isAligned(elements: readonly HTMLElement[], edge: "start" | "end" | "middle"): boolean {
+        // read each element's edge
+        const positions = new Set(
+            elements.map((element) =>
+                edge === "start"
+                    ? this.#start(element)
+                    : edge === "end"
+                      ? this.#end(element)
+                      : this.#middle(element),
+            ),
+        );
+
+        return elements.length > 1 && positions.size === 1;
     }
 
     /** Read where an element's content starts along the line, from the screen's start. */
