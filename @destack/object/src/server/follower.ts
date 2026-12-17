@@ -256,27 +256,34 @@ export class Follower implements Audience {
     /** Match the rows of a table the caller may list, which `visible` decides unless exact. */
     async candidates(table: Table, permission?: string): Promise<SQL> {
         // leave replica records to their queries and unlisted tables empty
-        const listed = this.#listed(table, permission);
-        if (listed === "query") {
+        const listing = this.#listing(table, permission);
+        if (listing === "query") {
             return sql`true`;
-        } else if (listed === "none") {
+        } else if (listing === "none") {
             return sql`false`;
         }
         // match every row at its home in another scope, or published here, each decided apart
-        else if (this.#isElsewhere(listed.object) || this.#authorization.isTarget(listed.object)) {
+        else if (
+            this.#isElsewhere(listing.object) ||
+            this.#authorization.isTarget(listing.object)
+        ) {
             return sql`true`;
         }
 
         // match the candidates of the query's permission
-        return await this.#authorization.candidates(listed.object, listed.listing, listed.required);
+        return await this.#authorization.candidates(
+            listing.object,
+            listing.permission,
+            listing.required,
+        );
     }
 
     /** Refuse a query of a type whose `list` the caller's grant does not give. */
     requireListed(table: Table): void {
         // allow unlisted tables and grantable listings
-        const listed = this.#listed(table);
+        const listing = this.#listing(table);
         const access = this.#authorization.access;
-        if (listed === "query" || listed === "none" || access.isGrantable(listed.listing)) {
+        if (listing === "query" || listing === "none" || access.isGrantable(listing.permission)) {
             return;
         }
 
@@ -285,9 +292,9 @@ export class Follower implements Audience {
         const scope = this.#scope;
         throw ObjectError.of(
             "GRANT_DENIED",
-            `'${listed.listing.name}' on ${listed.object.name} in '${scope}' is forbidden: outside grant '${grant}'`,
+            `'${listing.permission.name}' on ${listing.object.name} in '${scope}' is forbidden: outside grant '${grant}'`,
             {
-                data: { permission: listed.listing, scope, objectId: null, grant },
+                data: { permission: listing.permission, scope, objectId: null, grant },
             },
         );
     }
@@ -295,14 +302,14 @@ export class Follower implements Audience {
     /** Report whether the candidates match exactly. */
     isExact(table: Table, permission?: string, scopes?: "every" | readonly string[]): boolean {
         // leave replica records and unlisted tables to their SQL conditions
-        const listed = this.#listed(table, permission);
-        if (listed === "query" || listed === "none") {
+        const listing = this.#listing(table, permission);
+        if (listing === "query" || listing === "none") {
             return true;
         }
         // decide elsewhere rows, published targets, and reads outside the followed scope in memory
         else if (
-            this.#isElsewhere(listed.object) ||
-            this.#authorization.isTarget(listed.object) ||
+            this.#isElsewhere(listing.object) ||
+            this.#authorization.isTarget(listing.object) ||
             scopes === undefined ||
             scopes === "every" ||
             scopes.length === 0 ||
@@ -313,21 +320,22 @@ export class Follower implements Audience {
 
         // report whether SQL alone decides the listing and required permission
         return (
-            this.#authorization.exact(listed.object, listed.listing, listed.required) !== undefined
+            this.#authorization.exact(listing.object, listing.permission, listing.required) !==
+            undefined
         );
     }
 
     /** Match exactly the rows of a table the caller may list, for reads of related rows. */
     async readable(table: Table, where?: Condition): Promise<SQL> {
         // leave replica records to their queries and unlisted tables empty
-        const listed = this.#listed(table);
-        if (listed === "query") {
+        const listing = this.#listing(table);
+        if (listing === "query") {
             return sql`true`;
-        } else if (listed === "none") {
+        } else if (listing === "none") {
             return sql`false`;
         }
         // refuse related rows at their home in other scopes, which each scope's chain decides apart
-        else if (this.#isElsewhere(listed.object)) {
+        else if (this.#isElsewhere(listing.object)) {
             throw DatabaseError.of(
                 "QUERY_INVALID",
                 `table '${table[TABLE].name}' is invalid: relations cannot read its rows, as their scopes decide them apart`,
@@ -335,7 +343,12 @@ export class Follower implements Audience {
         }
 
         // match the rows the caller holds the query's permission on
-        return this.#authorization.readable(listed.object, listed.listing, listed.required, where);
+        return this.#authorization.readable(
+            listing.object,
+            listing.permission,
+            listing.required,
+            where,
+        );
     }
 
     /** Report whether a type's rows live at their home in other scopes than the followed one. */
@@ -397,20 +410,25 @@ export class Follower implements Audience {
         permission?: string,
     ): Promise<ReadonlySet<number>> {
         // show every row left to its query
-        const listed = this.#listed(table, permission);
-        if (listed === "query") {
+        const listing = this.#listing(table, permission);
+        if (listing === "query") {
             return new Set(rows.keys());
         }
         // show no rows of a table no type here lists
-        else if (listed === "none") {
+        else if (listing === "none") {
             return new Set();
         }
         // filter the listed rows the caller has the query's permission on
-        const filtered = await this.#authorization.filter(listed.object, listed.listing, rows, {
-            scope: this.#scope,
-            reader: this.#reader(position),
-            ...(listed.required === undefined ? {} : { required: listed.required }),
-        });
+        const filtered = await this.#authorization.filter(
+            listing.object,
+            listing.permission,
+            rows,
+            {
+                scope: this.#scope,
+                reader: this.#reader(position),
+                ...(listing.required === undefined ? {} : { required: listing.required }),
+            },
+        );
         this.#until = earliest([this.#until, filtered.until]);
 
         // watch the access of the scopes below that decided rows
@@ -436,11 +454,11 @@ export class Follower implements Audience {
         position: LogPosition,
     ): Promise<readonly (readonly string[])[]> {
         // conceal nothing of the rows left to their query, or of another table's rows a follower has by containment
-        const listed = this.#isContained ? this.#objects.get(table) : this.#listed(table);
-        if (listed === "query" || listed === "none" || listed === undefined) {
+        const listing = this.#isContained ? this.#objects.get(table) : this.#listing(table);
+        if (listing === "query" || listing === "none" || listing === undefined) {
             return rows.map(() => []);
         }
-        const object = "object" in listed ? listed.object : listed;
+        const object = "object" in listing ? listing.object : listing;
 
         // conceal unreadable fields
         const concealed = await this.#authorization.concealed(object, rows, this.#reader(position));
@@ -947,13 +965,13 @@ export class Follower implements Audience {
     }
 
     /** Read the listing permission of a table's rows, and a query's permission on them. */
-    #listed(
+    #listing(
         table: Table,
         permission?: string,
     ):
         | {
               readonly object: ObjectType;
-              readonly listing: Permission;
+              readonly permission: Permission;
               readonly required: Permission | undefined;
           }
         | "query"
@@ -978,7 +996,7 @@ export class Follower implements Audience {
                 ? object.listing
                 : object.permission(object.guard.read);
 
-        return { object, listing, required };
+        return { object, permission: listing, required };
     }
 
     /** Share one grant reader among the scope's followers at a position. */
