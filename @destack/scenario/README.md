@@ -109,6 +109,7 @@ A check reads an observation and compares it with `is`, or counts the telemetry 
 
 `defineInteraction(definition)` declares what one kind of world understands, such as a page or a database.
 A runner picks the driver of a scenario by the name of its interaction.
+Its `runtime` says where its scenarios run: `"any"`, or `"browser"` for those reading layout, which a runner refuses outside a browser scenario file.
 
 ```ts
 import { defineInteraction } from "@destack/scenario";
@@ -122,6 +123,7 @@ export const tallyInteraction = defineInteraction({
     ]),
     observation: schema.object({ count: schema.literal("marks") }),
     globals: schema.object({}),
+    runtime: "any",
 });
 ```
 

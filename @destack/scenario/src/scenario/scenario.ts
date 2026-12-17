@@ -15,6 +15,9 @@ export const ScenarioLayout = schema.enum(["centered", "padded", "fullscreen"]);
 /** Where a host puts a scenario's declaration on its stage. */
 export type ScenarioLayout = schema.Infer<typeof ScenarioLayout>;
 
+/** Where an interaction's scenarios run: anywhere, or only in a browser, which lays pages out. */
+export type InteractionRuntime = "any" | "browser";
+
 /** What a scenario's steps and observations speak, and the globals it plays with. */
 export interface Interaction<Step = unknown, Observation = unknown, Globals = unknown> {
     /** The name a runner picks the driver by, such as `ui`. */
@@ -25,6 +28,8 @@ export interface Interaction<Step = unknown, Observation = unknown, Globals = un
     readonly observation: schema.Schema<Observation>;
     /** The schema of the globals a scenario plays with, such as a theme and locale. */
     readonly globals: schema.Schema<Globals>;
+    /** Where its scenarios run. */
+    readonly runtime: InteractionRuntime;
 }
 
 /** The step an interaction takes. */
@@ -103,8 +108,11 @@ export const Interaction = {
             schema.intersection(first.globals, second.globals),
         );
 
+        // run only in a browser where any of them does
+        const runtime = interactions.some((each) => each.runtime === "browser") ? "browser" : "any";
+
         // declare the composed interaction, checking its verbs
-        const composed = defineInteraction({ name, step, observation, globals });
+        const composed = defineInteraction({ name, step, observation, globals, runtime });
 
         // oxlint-disable-next-line typescript/consistent-type-assertions, typescript/no-unsafe-type-assertion -- a union takes any of its interactions' steps and observations
         return composed as Interaction<

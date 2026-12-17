@@ -23,6 +23,7 @@ const countInteraction = defineInteraction<
     step: CountStep,
     observation: schema.object({ count: schema.literal("marks") }),
     globals: schema.object({}),
+    runtime: "any",
 });
 
 /** Start a counter. */
@@ -270,6 +271,7 @@ test("refuse interactions off the standard", () => {
                 step: schema.object({ signon: schema.object({}) }),
                 observation: schema.object({ count: schema.literal("marks") }),
                 globals: schema.object({}),
+                runtime: "any",
             }),
         ),
         refusal(() => Interaction.union("counts", [countInteraction, countInteraction])),
@@ -281,6 +283,7 @@ test("refuse interactions off the standard", () => {
                     step: schema.object({ click: schema.object({}) }),
                     observation: schema.object({ count: schema.literal("clicks") }),
                     globals: schema.object({}),
+                    runtime: "any",
                 }),
             ]),
         ),
