@@ -13,7 +13,7 @@ import {
     scenarioPlugin,
 } from "../config/config.ts";
 import type { TestTier } from "../config/tier.ts";
-import { BROWSER_SCENARIO_FILE } from "../scenario/scenario.ts";
+import { TestSuffix } from "./suffix.ts";
 
 /** The directories a package's tests live in. */
 const TEST_DIRECTORIES = ["src", "tests"] as const;
@@ -68,57 +68,6 @@ export interface TestTarget {
     /** The global setups, relative to the package. */
     readonly setups: readonly string[];
 }
-
-/** A test file's suffix: its tier and kind, and whether bench plays it too. */
-interface TestSuffix {
-    /** The suffix that marks it. */
-    readonly suffix: RegExp;
-    /** How it costs. */
-    readonly tier: TestTier;
-    /** Where it runs, "view" for the kind a run picks for view scenarios. */
-    readonly kind: TestKind | "view";
-    /** Whether the bench tier measures it too. */
-    readonly isBenched: boolean;
-}
-
-/** The test files' suffixes, most specific first. */
-const SUFFIXES: readonly TestSuffix[] = [
-    {
-        suffix: /\.scenario\.test\.tsx$/u,
-        tier: "scenario",
-        kind: "dom",
-        isBenched: false,
-    },
-    {
-        suffix: /\.scenario\.test\.ts$/u,
-        tier: "scenario",
-        kind: "bun",
-        isBenched: false,
-    },
-    {
-        suffix: BROWSER_SCENARIO_FILE,
-        tier: "scenario",
-        kind: "browser",
-        isBenched: true,
-    },
-    { suffix: /\.scenario\.tsx$/u, tier: "scenario", kind: "view", isBenched: true },
-    { suffix: /\.scenario\.ts$/u, tier: "scenario", kind: "bun", isBenched: true },
-    { suffix: /\.node\.test\.ts$/u, tier: "unit", kind: "node", isBenched: false },
-    {
-        suffix: /\.server\.test\.tsx?$/u,
-        tier: "unit",
-        kind: "server",
-        isBenched: false,
-    },
-    {
-        suffix: /\.hydration\.test\.tsx$/u,
-        tier: "unit",
-        kind: "hydration",
-        isBenched: false,
-    },
-    { suffix: /\.test\.tsx$/u, tier: "unit", kind: "dom", isBenched: false },
-    { suffix: /\.test\.ts$/u, tier: "unit", kind: "bun", isBenched: false },
-];
 
 /** Every target of a package's tests, derived from its files and its definition. */
 export class TestPlan {
@@ -182,7 +131,7 @@ export class TestPlan {
         // sort each file into its tier and environment, a scenario module into bench too
         const sorted = [...listed].toSorted().flatMap((file) => {
             // find the file's kind, leaving files of no kind out
-            const suffix = SUFFIXES.find((each) => each.suffix.test(file));
+            const suffix = TestSuffix.of(file);
             if (suffix === undefined) {
                 return [];
             }
