@@ -78,7 +78,8 @@
         "./styles": "./src/styles/styles.ts",
         "./client": "./src/client.d.ts",
         "./scenario": "./src/scenario/index.ts",
-        "./scenario/page": "./src/scenario/page/index.ts"
+        "./scenario/page": "./src/scenario/page/index.ts",
+        "./loading.stylex": "./src/page/loading.stylex.ts"
     },
     "dependencies": {
         "@capsizecss/core": "4.1.3",

@@ -12,9 +12,7 @@ import { onCleanup } from "../solid/reactive.ts";
 import { useActions } from "./action.ts";
 import { useEnvironment, useMount } from "./context.ts";
 import { useLocale } from "./locale.ts";
-
-/** The wait before a starting view shows it starts: a start within 100 ms reads as instant. */
-const STARTING_DELAY = "100ms";
+import { loading } from "./loading.stylex.ts";
 
 /** A starting view's state as it appears, from nothing. */
 const appear = style.keyframes({
@@ -53,7 +51,7 @@ const styles = style.create({
         animationName: appear,
         animationDuration: motion.durationShort,
         animationTimingFunction: motion.easingStandard,
-        animationDelay: STARTING_DELAY,
+        animationDelay: loading.delay,
         animationFillMode: "forwards",
     },
     // set the ways out side by side
