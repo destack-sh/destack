@@ -3,7 +3,15 @@ import { MessageFormat, parseMessage, validate } from "messageformat";
 import { type Direction, Locale, type LocaleTag } from "../locale/locale.ts";
 import type { Catalog } from "../message/catalog.ts";
 import { Message } from "../message/message.ts";
-import { type JsonValue, type PlainDate, TimeZone, type Week } from "@destack/schema";
+import { type JsonValue, type PlainDate, present, TimeZone, type Week } from "@destack/schema";
+
+/**
+ * An instant under today's time zone rules, 2026-01-01.
+ *
+ * ICU names a zone by its generic name only in a year the zone observes daylight saving.
+ * At 1970, Europe/Zurich reads as Central European Standard Time, since Switzerland began in 1981.
+ */
+const ZONE_RULES = Date.UTC(2026, 0, 1);
 
 /** The smallest relative time unit, with its length in milliseconds. */
 const SECOND: readonly [Intl.RelativeTimeFormatUnit, number] = ["second", 1000];
@@ -105,6 +113,10 @@ export interface Localization {
     readonly duration: (milliseconds: number) => string;
     /** Write text as it stands alone, its first character upper case (CLDR contextTransforms). */
     readonly capitalize: (text: string) => string;
+    /** Write a language as the locale names it, such as Deutsch for de in German. */
+    readonly language: (language: LocaleTag) => string;
+    /** Write a time zone by its generic name, such as Central European Time for Europe/Zurich. */
+    readonly zone: (zone: TimeZone) => string;
 }
 
 /** How a localization reads its messages and runs its text. */
@@ -179,6 +191,11 @@ export const Localization = {
                 new Intl.RelativeTimeFormat(tag, { numeric: "auto", ...options }),
         );
         const graphemes = new Intl.Segmenter(tag, { granularity: "grapheme" });
+        const languages = new Intl.DisplayNames(tag, { type: "language", fallback: "code" });
+        const zones = cached(
+            (options?: { readonly timeZone: TimeZone }) =>
+                new Intl.DateTimeFormat(tag, { ...options, timeZoneName: "longGeneric" }),
+        );
         const formats = new Map<string, MessageFormat>();
         const compile = (locale: LocaleTag, text: string) => {
             // compile each locale's text once
@@ -284,6 +301,14 @@ export const Localization = {
                 relative(time, now, relatives({ style }), precision),
             duration: (milliseconds) => duration(milliseconds, numbers),
             capitalize: (text) => capitalize(text, tag, graphemes),
+            language: (language) => present(languages.of(language), `language '${language}'`),
+            zone: (zone) => {
+                // read the zone's name under its current rules
+                const parts = zones({ timeZone: zone }).formatToParts(ZONE_RULES);
+                const name = parts.find((part) => part.type === "timeZoneName");
+
+                return present(name, `the name of time zone '${zone}'`).value;
+            },
         };
     },
 };
