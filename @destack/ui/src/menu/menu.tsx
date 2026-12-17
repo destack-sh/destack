@@ -479,7 +479,7 @@ export class MenuState<Payload = unknown> {
         this.id = createUniqueId();
         this.state = new OpenState(options, this.id);
         this.#dismissal = new Dismissal();
-        const [point, setPoint] = createSignal<Point | undefined>(options.defaultPoint);
+        const [point, setPoint] = createSignal(untrack(() => options.defaultPoint));
         const [mediaCount, setMediaCount] = createSignal(0, { ownedWrite: true });
         this.parent = parent;
         this.isOpen = this.state.isOpen;
