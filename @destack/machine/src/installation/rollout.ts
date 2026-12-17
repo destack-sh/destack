@@ -65,6 +65,7 @@ export class Rollout {
         view: Pick<Snapshot, "read">,
         resources: readonly ResourceType<typeof space>[],
         target: Installation,
+        crypto: Pick<Crypto, "digest">,
     ): Promise<Rollout> {
         // walk the installation and those it manages and take each resource's plan once
         const waiting: RolloutPlan[] = [];
@@ -78,10 +79,14 @@ export class Rollout {
             }
             walked.add(entry.id);
 
-            // take its own waiting plan
+            // take its own unapproved plan
             const installed = entry;
             const isAwaiting = installed.conditions[DEPLOY_CONDITION]?.reason === AWAITING_APPROVAL;
-            if (installed.plan !== null && isAwaiting) {
+            if (
+                installed.plan !== null &&
+                isAwaiting &&
+                !(await Rollout.#isApproved(installed, crypto))
+            ) {
                 const { plan } = installed;
                 waiting.push({
                     kind: "installation",
@@ -95,7 +100,8 @@ export class Rollout {
             for (const { object, row } of await Installation.resources(view, resources, entry)) {
                 const plan = row.plan;
                 const isWaiting = Provisioned.condition(row)?.reason === AWAITING_APPROVAL;
-                if (isWaiting && plan !== null && !seen.has(row.id)) {
+                const isApproved = await Rollout.#isApproved(row, crypto);
+                if (isWaiting && plan !== null && !isApproved && !seen.has(row.id)) {
                     seen.add(row.id);
                     const address = Address.join(object.name, row.name);
                     waiting.push({ kind: "resource", object, id: row.id, address, plan });
@@ -260,6 +266,18 @@ export class Rollout {
         await context.mutate(context.self, approvals);
 
         return plan;
+    }
+
+    /** Report whether a row's plan is the approved one. */
+    static async #isApproved(
+        row: { readonly plan: Plan | null; readonly approvedPlan: string | null },
+        crypto: Pick<Crypto, "digest">,
+    ): Promise<boolean> {
+        return (
+            row.plan !== null &&
+            row.approvedPlan !== null &&
+            row.approvedPlan === (await Plan.digest(row.plan, crypto))
+        );
     }
 
     /** Require a plan waiting for approval as an approver reviewed it, answering its digest. */

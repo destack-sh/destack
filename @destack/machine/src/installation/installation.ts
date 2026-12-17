@@ -140,7 +140,12 @@ export function implementInstallations(options: InstallationOptions) {
             },
             plan: async (call) => {
                 // join the plans the installation and its managed, owned or bound resources wait on
-                const rollout = await Rollout.read(call, options.resources, call.target);
+                const rollout = await Rollout.read(
+                    call,
+                    options.resources,
+                    call.target,
+                    call.environment.crypto,
+                );
                 const plan = rollout.plan();
                 const digest = await Plan.digest(plan, call.environment.crypto);
 
@@ -263,7 +268,12 @@ export function implementInstallations(options: InstallationOptions) {
                 // ask the space to roll out the waiting plan, and record it
                 if (call.target.deletedAt === null) {
                     const current = await stored(call);
-                    const rollout = await Rollout.read(call, options.resources, current);
+                    const rollout = await Rollout.read(
+                        call,
+                        options.resources,
+                        current,
+                        call.environment.crypto,
+                    );
                     const asked = await rollout.request(call);
                     if (asked !== undefined) {
                         await call.update({ rollout: asked });
@@ -291,7 +301,12 @@ export function implementInstallations(options: InstallationOptions) {
             follow: (call) => call.update({ hostImage: call.input.hostImage }),
             approve: async (call) => {
                 // accept each plan waiting as the approver reviewed them
-                const rollout = await Rollout.read(call, options.resources, call.target);
+                const rollout = await Rollout.read(
+                    call,
+                    options.resources,
+                    call.target,
+                    call.environment.crypto,
+                );
                 await rollout.approve(call.input.plan, call);
 
                 return stored(call);

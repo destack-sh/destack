@@ -574,13 +574,15 @@ async function approvePlan(
         .from(object.installation.table)
         .where(eq(object.installation.table.id, id));
     const resources = [object.database, object.dependency];
+    const { crypto } = database.state.environment;
     const rollout = await Rollout.read(
         database.snapshot(),
         resources,
         Table.record(object.installation.table, present(target, "the installation's rollout")),
+        crypto,
     );
     const plan = rollout.plan();
-    const digest = await Plan.digest(plan, database.state.environment.crypto);
+    const digest = await Plan.digest(plan, crypto);
 
     // approve it as the system, answering the approved plan
     await store.mutate(store.as(object.installation), {
