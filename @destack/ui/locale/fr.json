@@ -94,7 +94,10 @@
         "11sl6gwc06v3c": {
             "source": "Notes",
             "context": "title",
-            "locations": ["src/frame/frame.browser.scenario.tsx"],
+            "locations": [
+                "src/frame/frame.browser.scenario.tsx",
+                "src/panel/sortable.browser.scenario.tsx"
+            ],
             "translation": "Notes"
         },
         "11znuk1qty2ip": {
@@ -191,16 +194,13 @@
         "13njy82qvm3z0": {
             "source": "All tasks",
             "context": "title",
-            "locations": [
-                "src/header/header.scenario.tsx",
-                "src/object-view/object-view.scenario.tsx"
-            ],
+            "locations": ["src/header/header.scenario.tsx", "src/layout/layout.scenario.tsx"],
             "translation": "Toutes les tâches"
         },
         "13nz0i2dxe3t9": {
             "source": "Connecting",
             "context": "label",
-            "locations": ["src/status-bar/sync.tsx"],
+            "locations": ["src/status/sync.tsx"],
             "translation": "Connexion"
         },
         "13ugtxte49ei1": {
@@ -223,7 +223,7 @@
         "146ij7dbmts0f": {
             "source": "Wrap",
             "context": "label",
-            "locations": ["src/value-field/layout.tsx", "src/value-field/text.tsx"],
+            "locations": ["src/value-field/auto-layout.tsx", "src/value-field/text.tsx"],
             "translation": "Retour à la ligne"
         },
         "14ayx280ia6xe": {
@@ -346,7 +346,7 @@
         "16oatipaalyke": {
             "source": "Facet",
             "context": "label",
-            "locations": ["src/object-display/object-display.tsx"],
+            "locations": ["src/layout-options/layout-options.tsx"],
             "translation": "Facette"
         },
         "16pr7ul85y63n": {
@@ -357,7 +357,7 @@
         "16v596zckmvga": {
             "source": "Layout settings",
             "context": "label",
-            "locations": ["src/value-field/layout.tsx"],
+            "locations": ["src/value-field/auto-layout.tsx"],
             "translation": "Réglages de mise en page"
         },
         "16xbvswa9kwhk": {
@@ -493,7 +493,7 @@
         "19sgbkzj5oj1n": {
             "source": "Space between",
             "context": "label",
-            "locations": ["src/value-field/layout.tsx"],
+            "locations": ["src/value-field/auto-layout.tsx"],
             "translation": "Espace entre"
         },
         "1a01v0c6fax8y": {
@@ -524,12 +524,6 @@
             "context": "label",
             "locations": ["src/motion-field/animation.tsx"],
             "translation": "Pistes"
-        },
-        "1ahxdec370k2p": {
-            "source": "Synced",
-            "context": "label",
-            "locations": ["src/status-bar/sync.tsx"],
-            "translation": "Synchronisé"
         },
         "1atqpkxdgk5zx": {
             "source": "Add a description…",
@@ -793,13 +787,19 @@
         "1ekorhmafnowe": {
             "source": "Low",
             "context": "option",
-            "locations": ["src/object-display/object-display.scenario.tsx"],
+            "locations": ["src/layout-options/layout-options.scenario.tsx"],
             "translation": "Basse"
         },
         "1enseifvp6lda": {
             "source": "Leaves the focus where it is, and closes on Escape or a press outside.",
             "locations": ["src/popover/popover.tsx"],
             "translation": "Laisse le focus en place, et se ferme avec Échap ou un clic à l’extérieur."
+        },
+        "1eycrsx4xrry9": {
+            "source": "Search",
+            "context": "action",
+            "locations": ["src/panel/navigation.tsx"],
+            "translation": "Rechercher"
         },
         "1f04clj3j5vhl": {
             "source": "How the label lines up with its value.",
@@ -852,7 +852,7 @@
         "1fy7c1s0ak8ys": {
             "source": "Stretch",
             "context": "label",
-            "locations": ["src/value-field/layout.tsx"],
+            "locations": ["src/value-field/auto-layout.tsx"],
             "translation": "Étirer"
         },
         "1g51n8uwfvxw7": {
@@ -893,6 +893,12 @@
             "context": "option",
             "locations": ["src/object-properties/actions.ts"],
             "translation": "Nombre"
+        },
+        "1gsn56gtdlb75": {
+            "source": "Inbox",
+            "context": "title",
+            "locations": ["src/panel/sortable.browser.scenario.tsx"],
+            "translation": "Boîte de réception"
         },
         "1gx7pgul8n2t": {
             "source": "Binary file",
@@ -1058,7 +1064,7 @@
         "1kyjpkgflez24": {
             "source": "Past week",
             "context": "option",
-            "locations": ["src/object-display/object-display.tsx"],
+            "locations": ["src/layout-options/layout-options.tsx"],
             "translation": "Dernière semaine"
         },
         "1l2x9jlv99wbd": {
@@ -1071,8 +1077,8 @@
             "source": "Reset",
             "context": "action",
             "locations": [
-                "src/object-display/object-display.scenario.tsx",
-                "src/object-display/object-display.tsx",
+                "src/layout-options/layout-options.scenario.tsx",
+                "src/layout-options/layout-options.tsx",
                 "src/value-field/keybindings.tsx"
             ],
             "translation": "Réinitialiser"
@@ -1102,7 +1108,7 @@
         "1li84t3avx9y6": {
             "source": "Descending",
             "context": "option",
-            "locations": ["src/object-display/object-display.tsx", "src/sort/state.ts"],
+            "locations": ["src/layout-options/layout-options.tsx", "src/sort/state.ts"],
             "translation": "Décroissant"
         },
         "1lludxugxoks": {
@@ -1125,7 +1131,7 @@
         "1ltltk35bpihv": {
             "source": "My tasks",
             "context": "title",
-            "locations": ["src/object-view/object-view.scenario.tsx"],
+            "locations": ["src/layout/layout.scenario.tsx"],
             "translation": "Mes tâches"
         },
         "1ltm4f0t6jvyx": {
@@ -1200,7 +1206,7 @@
         },
         "1n4g0x1s24ha2": {
             "source": "Nothing matches the filter.",
-            "locations": ["src/object-view/status.tsx"],
+            "locations": ["src/layout/status.tsx"],
             "translation": "Rien ne correspond au filtre."
         },
         "1n4nkne1t9m9q": {
@@ -1329,7 +1335,7 @@
         "1ossujacxklma": {
             "source": "Offline",
             "context": "title",
-            "locations": ["src/object-view/status.tsx"],
+            "locations": ["src/layout/status.tsx"],
             "translation": "Hors ligne"
         },
         "1ov4d7n9vp40t": {
@@ -1363,12 +1369,6 @@
             ],
             "locations": ["src/reaction/reaction.tsx"],
             "translation": ".input {$p0 :number} .match $p0 one {{{$p0} autre}} * {{{$p0} autres}}"
-        },
-        "1p5im0ce7i89y": {
-            "source": "Nothing in {$view}",
-            "context": "title",
-            "locations": ["src/object-view/status.tsx"],
-            "translation": "Rien dans {$view}"
         },
         "1pkje12jknyma": {
             "source": "Bind to token",
@@ -1513,10 +1513,7 @@
         "1r978wsmbep9h": {
             "source": "Active",
             "context": "title",
-            "locations": [
-                "src/header/header.scenario.tsx",
-                "src/object-view/object-view.scenario.tsx"
-            ],
+            "locations": ["src/header/header.scenario.tsx", "src/layout/layout.scenario.tsx"],
             "translation": "Actives"
         },
         "1rc7wgzfn0pao": {
@@ -1675,7 +1672,7 @@
             "source": [".input {$count :number}", ".match $count", "one {{note}}", "* {{notes}}"],
             "locations": [
                 "src/filter/facet.scenario.tsx",
-                "src/object-display/object-display.scenario.tsx",
+                "src/layout-options/layout-options.scenario.tsx",
                 "src/object-group/object-group.scenario.tsx",
                 "src/object-list/object-list.scenario.tsx",
                 "src/object-properties/object-properties.scenario.tsx",
@@ -2061,12 +2058,6 @@
             "locations": ["src/tabs/tabs.tsx"],
             "translation": "dimensionnement"
         },
-        "20twazgz5hgjn": {
-            "source": "Views",
-            "context": "label",
-            "locations": ["src/object-view/object-view.tsx"],
-            "translation": "Vues"
-        },
         "20yvs55362ard": {
             "source": "As wide as what it holds, such as a few controls.",
             "locations": ["src/popover/popover.tsx"],
@@ -2384,7 +2375,7 @@
         "265qg7ogn74mz": {
             "source": "Sub-grouping",
             "context": "label",
-            "locations": ["src/object-display/object-display.tsx"],
+            "locations": ["src/layout-options/layout-options.tsx"],
             "translation": "Sous-regroupement"
         },
         "2694cocbn0ig1": {
@@ -2573,7 +2564,7 @@
         "289x0xd9wk6z8": {
             "source": "Padding",
             "context": "label",
-            "locations": ["src/value-field/layout.tsx"],
+            "locations": ["src/value-field/auto-layout.tsx"],
             "translation": "Marge intérieure"
         },
         "28ct7fh6gtjvv": {
@@ -2590,13 +2581,13 @@
         "28khof11nkfpr": {
             "source": "priority",
             "context": "label",
-            "locations": ["src/object-display/object-display.scenario.tsx"],
+            "locations": ["src/layout-options/layout-options.scenario.tsx"],
             "translation": "priorité"
         },
         "28pjqjnroo787": {
             "source": "Notes by priority",
             "context": "title",
-            "locations": ["src/object-display/object-display.scenario.tsx"],
+            "locations": ["src/layout-options/layout-options.scenario.tsx"],
             "translation": "Notes par priorité"
         },
         "28r7m6xyzvhit": {
@@ -2690,12 +2681,6 @@
             "locations": ["src/motion-field/track.tsx"],
             "translation": "Décalage"
         },
-        "2aj25xcx5qdew": {
-            "source": "Syncing",
-            "context": "label",
-            "locations": ["src/status-bar/sync.tsx"],
-            "translation": "Synchronisation"
-        },
         "2ajepv72h5l47": {
             "source": "Minute",
             "context": "label",
@@ -2716,7 +2701,7 @@
         "2anitf8h4jddp": {
             "source": "No matches",
             "context": "title",
-            "locations": ["src/object-view/status.tsx"],
+            "locations": ["src/layout/status.tsx"],
             "translation": "Aucun résultat"
         },
         "2ao18ezrv47q9": {
@@ -3129,6 +3114,12 @@
             "locations": ["src/action/action.ts", "src/text-editor/actions.ts"],
             "translation": "Augmenter le retrait"
         },
+        "2h3blkk4ncxsf": {
+            "source": "Nothing in {$layout}",
+            "context": "title",
+            "locations": ["src/layout/status.tsx"],
+            "translation": "Rien dans {$layout}"
+        },
         "2h3i6v7mybq3t": {
             "source": "Width",
             "context": "label",
@@ -3138,7 +3129,7 @@
         "2hatm12fg9veu": {
             "source": "Offline",
             "context": "label",
-            "locations": ["src/status-bar/sync.tsx"],
+            "locations": ["src/status/sync.tsx"],
             "translation": "Hors ligne"
         },
         "2hb8ius8o1s9v": {
@@ -3200,7 +3191,7 @@
                 "src/action/action.scenario.tsx",
                 "src/activity/activity.browser.scenario.tsx",
                 "src/filter/filter.fixture.tsx",
-                "src/object-display/object-display.scenario.tsx",
+                "src/layout-options/layout-options.scenario.tsx",
                 "src/object-list/object-list.scenario.tsx",
                 "src/object-properties/object-properties.scenario.tsx",
                 "src/object-table/object-table.scenario.tsx",
@@ -3329,7 +3320,7 @@
         "2ko6l4lmhea66": {
             "source": "No {$type}",
             "context": "title",
-            "locations": ["src/object-view/status.tsx"],
+            "locations": ["src/layout/status.tsx"],
             "translation": "Aucun élément : {$type}"
         },
         "2krdtpaoron79": {
@@ -3445,7 +3436,7 @@
         "2n158dkk1jau1": {
             "source": "Gap",
             "context": "label",
-            "locations": ["src/value-field/layout.tsx"],
+            "locations": ["src/value-field/auto-layout.tsx"],
             "translation": "Écart"
         },
         "2n1a6x5739z6j": {
@@ -3609,7 +3600,7 @@
             "locations": [
                 "src/action/action.scenario.tsx",
                 "src/activity/activity.browser.scenario.tsx",
-                "src/object-display/object-display.scenario.tsx",
+                "src/layout-options/layout-options.scenario.tsx",
                 "src/object-properties/object-properties.scenario.tsx",
                 "src/object-table/object-table.scenario.tsx"
             ],
@@ -3792,7 +3783,7 @@
         "2rvj06785vmaq": {
             "source": "Grouping",
             "context": "label",
-            "locations": ["src/object-display/object-display.tsx"],
+            "locations": ["src/layout-options/layout-options.tsx"],
             "translation": "Regroupement"
         },
         "2s8ienzyd23i7": {
@@ -3819,7 +3810,7 @@
         "2sm3rikpkcl4w": {
             "source": "Completed",
             "context": "label",
-            "locations": ["src/object-display/object-display.tsx"],
+            "locations": ["src/layout-options/layout-options.tsx"],
             "translation": "Terminés"
         },
         "2sp2mpg6mvchm": {
@@ -4000,7 +3991,7 @@
         "2w7ybpgm460d0": {
             "source": "No facet",
             "context": "option",
-            "locations": ["src/object-display/object-display.tsx"],
+            "locations": ["src/layout-options/layout-options.tsx"],
             "translation": "Aucune facette"
         },
         "2wb0kiw1mjf0w": {
@@ -4036,8 +4027,8 @@
             "context": "option",
             "locations": [
                 "src/canvas/canvas.tsx",
-                "src/motion-field/animation.tsx",
-                "src/object-display/object-display.tsx"
+                "src/layout-options/layout-options.tsx",
+                "src/motion-field/animation.tsx"
             ],
             "translation": "Aucun"
         },
@@ -4360,8 +4351,8 @@
             "source": "Use for everyone",
             "context": "action",
             "locations": [
-                "src/object-display/object-display.scenario.tsx",
-                "src/object-display/object-display.tsx"
+                "src/layout-options/layout-options.scenario.tsx",
+                "src/layout-options/layout-options.tsx"
             ],
             "translation": "Utiliser pour tous"
         },
@@ -4374,13 +4365,13 @@
         "33ocswbljqyh3": {
             "source": "All",
             "context": "option",
-            "locations": ["src/filter/facet.tsx", "src/object-display/object-display.tsx"],
+            "locations": ["src/filter/facet.tsx", "src/layout-options/layout-options.tsx"],
             "translation": "Tous"
         },
         "340ahzvt4m1st": {
             "source": "Display",
             "context": "action",
-            "locations": ["src/object-display/object-display.tsx"],
+            "locations": ["src/layout-options/layout-options.tsx"],
             "translation": "Affichage"
         },
         "345tqe6jad157": {
@@ -4452,7 +4443,7 @@
                 "one {{{$p0} waiting}}",
                 "* {{{$p0} waiting}}"
             ],
-            "locations": ["src/status-bar/sync.tsx"],
+            "locations": ["src/status/sync.tsx"],
             "translation": ".input {$p0 :number} .match $p0 one {{{$p0} en attente}} * {{{$p0} en attente}}"
         },
         "356ueqkap8ohk": {
@@ -4527,7 +4518,7 @@
         "36cs6ja3jkhk7": {
             "source": "Ordering",
             "context": "label",
-            "locations": ["src/object-display/object-display.tsx"],
+            "locations": ["src/layout-options/layout-options.tsx"],
             "translation": "Tri"
         },
         "36dgcln8bfg2b": {
@@ -4603,7 +4594,7 @@
         "36z3s8uzle0fk": {
             "source": "High",
             "context": "option",
-            "locations": ["src/object-display/object-display.scenario.tsx"],
+            "locations": ["src/layout-options/layout-options.scenario.tsx"],
             "translation": "Haute"
         },
         "36z5m91azs9mn": {
@@ -4803,7 +4794,7 @@
         "3a88kp2ax8msw": {
             "source": "No grouping",
             "context": "option",
-            "locations": ["src/object-display/object-display.tsx"],
+            "locations": ["src/layout-options/layout-options.tsx"],
             "translation": "Aucun regroupement"
         },
         "3ab4jhwt9r85y": {
@@ -5004,7 +4995,7 @@
         "3d9wqfzcu66lw": {
             "source": "Empty groups",
             "context": "label",
-            "locations": ["src/object-display/object-display.tsx"],
+            "locations": ["src/layout-options/layout-options.tsx"],
             "translation": "Groupes vides"
         },
         "3diunsxm2tnlw": {
@@ -5485,7 +5476,7 @@
         "3km0cfq79nxwp": {
             "source": "Open {$status}",
             "context": "action",
-            "locations": ["src/status-bar/entry.tsx"],
+            "locations": ["src/status/status.tsx"],
             "translation": "Ouvrir {$status}"
         },
         "3knd4kpq2wdw2": {
@@ -5513,7 +5504,7 @@
         "3lahkxjdh6rgs": {
             "source": "Tree",
             "context": "option",
-            "locations": ["src/object-display/object-display.tsx"],
+            "locations": ["src/layout-options/layout-options.tsx"],
             "translation": "Arbre"
         },
         "3lb31w0wwap9v": {
@@ -5759,7 +5750,8 @@
             "locations": [
                 "src/action/action.ts",
                 "src/diff/actions.ts",
-                "src/frame/frame.browser.scenario.tsx"
+                "src/frame/frame.browser.scenario.tsx",
+                "src/panel/sortable.browser.scenario.tsx"
             ],
             "translation": "Navigation"
         },
@@ -5788,7 +5780,7 @@
         "3ps2pc8f7xils": {
             "source": "Alignment",
             "context": "label",
-            "locations": ["src/value-field/layout.tsx"],
+            "locations": ["src/value-field/auto-layout.tsx"],
             "translation": "Alignement"
         },
         "3pwn2f5w0vz7u": {
@@ -6069,7 +6061,7 @@
         "3uceylanjnzq4": {
             "source": "Sync",
             "context": "title",
-            "locations": ["src/status-bar/sync.tsx"],
+            "locations": ["src/status/sync.tsx"],
             "translation": "Synchronisation"
         },
         "3uit3gk0zp300": {
@@ -6243,7 +6235,7 @@
         "645uo7t08uuw": {
             "source": "Clear filter",
             "context": "action",
-            "locations": ["src/object-view/status.tsx"],
+            "locations": ["src/layout/status.tsx"],
             "translation": "Effacer le filtre"
         },
         "6lklvifzmx1c": {
@@ -6315,7 +6307,7 @@
         "7rcz2p7nq1cr": {
             "source": "Dismiss",
             "context": "action",
-            "locations": ["src/alert/alert.tsx", "src/status-bar/sync.tsx"],
+            "locations": ["src/alert/alert.tsx", "src/status/sync.tsx"],
             "translation": "Fermer"
         },
         "7rth0ridshmh": {
@@ -6398,7 +6390,7 @@
         "8quca2q38us0": {
             "source": "Direction",
             "context": "label",
-            "locations": ["src/motion-field/animation.tsx", "src/value-field/layout.tsx"],
+            "locations": ["src/motion-field/animation.tsx", "src/value-field/auto-layout.tsx"],
             "translation": "Direction"
         },
         "8xlxf8gnq9tw": {
@@ -6416,7 +6408,7 @@
         "92udouqbbyal": {
             "source": "Layout",
             "context": "label",
-            "locations": ["src/object-display/object-display.tsx"],
+            "locations": ["src/layout-options/layout-options.tsx"],
             "translation": "Disposition"
         },
         "96oyu7ywszmt": {
@@ -6720,8 +6712,8 @@
         "e0avsfzks9gp": {
             "source": "Changed by you",
             "locations": [
-                "src/object-display/object-display.scenario.tsx",
-                "src/object-display/object-display.tsx"
+                "src/layout-options/layout-options.scenario.tsx",
+                "src/layout-options/layout-options.tsx"
             ],
             "translation": "Modifié par vous"
         },
@@ -6823,7 +6815,7 @@
         },
         "eyydnmdwm0bp": {
             "source": "This shows once you are back online.",
-            "locations": ["src/object-view/status.tsx"],
+            "locations": ["src/layout/status.tsx"],
             "translation": "Ceci s’affiche dès que vous êtes de nouveau en ligne."
         },
         "f0i9m8a5uy91": {
@@ -6903,7 +6895,7 @@
         "fuwajezfxjby": {
             "source": "Properties",
             "context": "label",
-            "locations": ["src/object-display/object-display.tsx"],
+            "locations": ["src/layout-options/layout-options.tsx"],
             "translation": "Propriétés"
         },
         "g5n23a6s20dg": {
@@ -7032,7 +7024,7 @@
                 "one {{{$p0} failed}}",
                 "* {{{$p0} failed}}"
             ],
-            "locations": ["src/status-bar/sync.tsx"],
+            "locations": ["src/status/sync.tsx"],
             "translation": ".input {$p0 :number} .match $p0 one {{{$p0} échec}} * {{{$p0} échecs}}"
         },
         "im24yjj7q2a": {
@@ -7052,6 +7044,12 @@
             "context": "option",
             "locations": ["src/motion-field/animation.tsx", "src/scroll-area/scroll-area.tsx"],
             "translation": "Les deux"
+        },
+        "jo9k1n2kz7l6": {
+            "source": "Layouts",
+            "context": "label",
+            "locations": ["src/layout/layout.tsx"],
+            "translation": "Dispositions"
         },
         "jrsuz9vvulap": {
             "source": "Volume",
@@ -7468,7 +7466,7 @@
         "q6kphectsqii": {
             "source": "Past day",
             "context": "option",
-            "locations": ["src/object-display/object-display.tsx"],
+            "locations": ["src/layout-options/layout-options.tsx"],
             "translation": "Dernier jour"
         },
         "qbc1fq1jnlfg": {
@@ -7721,7 +7719,7 @@
         "u3m59apdxdcu": {
             "source": "Past month",
             "context": "option",
-            "locations": ["src/object-display/object-display.tsx"],
+            "locations": ["src/layout-options/layout-options.tsx"],
             "translation": "Dernier mois"
         },
         "u3wuxywryzd1": {
@@ -7741,6 +7739,12 @@
             "context": "title",
             "locations": ["src/cropper/cropper.tsx"],
             "translation": "Zone de recadrage"
+        },
+        "ukhgp2uxcgox": {
+            "source": "Show in sidebar",
+            "context": "title",
+            "locations": ["src/panel/sortable.tsx"],
+            "translation": "Afficher dans la barre latérale"
         },
         "us7bzt175sko": {
             "source": "Shows the value, which a person can select but not change.",
@@ -7793,6 +7797,12 @@
             "locations": ["src/board/board.tsx", "src/timeline/bar.tsx"],
             "translation": "Afficher {$p0}"
         },
+        "vf0tiakxy9qd": {
+            "source": "Sidebar",
+            "context": "title",
+            "locations": ["src/panel/sortable.tsx"],
+            "translation": "Barre latérale"
+        },
         "vg89br8252u8": {
             "source": "Toggle list",
             "context": "option",
@@ -7807,7 +7817,7 @@
         "vix3ttdfie5c": {
             "source": "Children",
             "context": "label",
-            "locations": ["src/object-display/object-display.tsx"],
+            "locations": ["src/layout-options/layout-options.tsx"],
             "translation": "Enfants"
         },
         "void8zeb6z6g": {
@@ -8041,7 +8051,7 @@
         "zfxec2oyh366": {
             "source": "Ascending",
             "context": "option",
-            "locations": ["src/object-display/object-display.tsx", "src/sort/state.ts"],
+            "locations": ["src/layout-options/layout-options.tsx", "src/sort/state.ts"],
             "translation": "Croissant"
         },
         "zgc93so2nbxq": {
