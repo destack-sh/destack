@@ -155,6 +155,7 @@ test("refuse a view whose file the build lacks", async () => {
         sandbox: {},
         routes: [],
         panels: [],
+        actions: [],
         opens: [],
         categories: [],
         audience: "person" as const,

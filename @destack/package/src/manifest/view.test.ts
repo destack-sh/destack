@@ -8,6 +8,7 @@ const VIEW: ViewDescription = {
     sandbox: {},
     routes: [],
     panels: [],
+    actions: [],
     opens: [],
     categories: [],
     audience: "person",

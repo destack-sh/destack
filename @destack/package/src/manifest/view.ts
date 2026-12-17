@@ -2,6 +2,7 @@ import { Ordinal, present, schema } from "@destack/schema";
 import { PackageId } from "../definition/package.ts";
 import { PackagePath } from "../file/file.ts";
 import { Message } from "../definition/message.ts";
+import { DeclarationReference } from "../declare/declaration.ts";
 import { Sandbox } from "../definition/sandbox.ts";
 import { PackageError } from "../error/index.ts";
 
@@ -209,6 +210,8 @@ const viewDescription = schema
         routes: schema.array(ViewRoute),
         /** The view's panels, which a shell draws beside its tabs. */
         panels: schema.array(ViewPanel),
+        /** The actions the view runs without a selection, which its app's menu offers. */
+        actions: schema.array(DeclarationReference),
         /** The object types the view opens, which its package's device stores. */
         opens: schema.array(ViewRouteObject),
         /** The roles clients open the view in. */
@@ -229,6 +232,7 @@ export const ViewDescription = Object.assign(viewDescription, {
         .pick({
             routes: true,
             panels: true,
+            actions: true,
             opens: true,
             categories: true,
             audience: true,

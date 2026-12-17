@@ -162,6 +162,7 @@ function browserOutputs(
                       sandbox: {},
                       routes: [],
                       panels: [],
+                      actions: [],
                       opens: [],
                       categories: [],
                       audience: "person" as const,
