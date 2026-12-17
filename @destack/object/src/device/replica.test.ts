@@ -45,7 +45,8 @@ import type { DatabaseConnection } from "@destack/db/database";
 import { BrowserSimulation } from "@destack/environment/browser/simulation";
 import { Identifier, nth, present, schema } from "@destack/schema";
 import { testCallKey } from "@destack/object/test";
-import { ChannelReplica, type BrowserTabWorker, DeviceElection } from "../client/browser.ts";
+import { ChannelReplica } from "../client/browser.ts";
+import { type BrowserTabWorker, DeviceElection } from "../client/election.ts";
 import { type BrowserDevice } from "./browser.ts";
 import { deviceDatabase, deviceWorker, holdRemote } from "../../tests/fixture/browser.ts";
 import { WasmClient, broadcastChannel, connectWasmSqlite } from "@destack/db/browser";
@@ -1146,7 +1147,7 @@ test("report why a database failed", async () => {
         scope: spaceId,
         caller: principal.user.reference("universe", alice),
         election: openElection(
-            ChannelReplica.worker(
+            DeviceElection.worker(
                 DEVICE_WORKER,
                 "notes",
                 Promise.resolve({ name: "notes" }),
