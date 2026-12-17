@@ -53,12 +53,7 @@ test("expose tree state", () => {
             item.getAttribute("tabindex"),
         ].join(" "),
     );
-    expect(items).toEqual([
-        "trips 1 false 0",
-        "work 1 true -1",
-        "plans 2  -1",
-        "recipes 1  -1",
-    ]);
+    expect(items).toEqual(["trips 1 false 0", "work 1 true -1", "plans 2  -1", "recipes 1  -1"]);
     expect(container.querySelector("[role=group]")?.hasAttribute("hidden")).toBe(true);
 });
 
