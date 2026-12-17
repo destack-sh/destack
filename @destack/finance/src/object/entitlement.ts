@@ -1,8 +1,8 @@
 import type { Decision, FeatureReference } from "@destack/object";
 import { EVERY_SCOPE, type ObjectQueryInput, type RowShape, Shape } from "@destack/object";
-import { space, Space, type Tenancy } from "@destack/account/object";
+import { space, Space, type SpaceResource, type Tenancy } from "@destack/account/object";
 import type { DatabaseConnection, Snapshot, Watch } from "@destack/db/database";
-import { type Identifier, schema } from "@destack/schema";
+import { type Identifier, present, schema } from "@destack/schema";
 import { Scope, replica } from "@destack/sync";
 import type { Allowance, EntitlementResource } from "../feature/allowance.ts";
 import { FeatureLimit } from "../feature/feature.ts";
@@ -140,6 +140,34 @@ export class Entitlement {
         else {
             return { status: "true", reason: "Within", message: `${used} within the plan` };
         }
+    }
+
+    /** Decide a space's use of each resource, capping its writes over its database limit. */
+    async enforce(row: Space, now: number): Promise<Readonly<Record<SpaceResource, Decision>>> {
+        // decide each resource's use
+        const decide = (resource: SpaceResource) =>
+            this.decide({ kind: "resource", resource }, now);
+        const decisions = {
+            database: await decide("database"),
+            bucket: await decide("bucket"),
+            compute: await decide("compute"),
+            network: await decide("network"),
+        };
+
+        // cap the space's scope while its database is exceeded
+        const chain = await Scope.chain(this.#database.snapshot(), row.id);
+        const link = present(
+            chain.find((each) => each.object.id === row.id),
+            `the scope of space ${row.id}`,
+        );
+        const isCapped = decisions.database.status === "false";
+        if (link.isCapped !== isCapped) {
+            await this.#database.commit((transaction) =>
+                Scope.cap(transaction, row.id, isCapped ? now : null),
+            );
+        }
+
+        return decisions;
     }
 
     /** Resolve each feature the plan grants now, a metered one at its quota once derived. */
