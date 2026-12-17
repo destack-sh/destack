@@ -143,13 +143,13 @@ function TerminalItem(properties: {
     // read the story the app's rows tell
     const story = useStory();
     const item = properties.item;
-    const words = TERMINALS[properties.terminal];
+    const words = () => TERMINALS[properties.terminal];
 
     // your message
     if (item.kind === "ask") {
         return (
-            <span {...style.attrs(styles.ask, words.isBarred && styles.askBarred)}>
-                {`${words.prompt} ${item.text}`}
+            <span {...style.attrs(styles.ask, words().isBarred && styles.askBarred)}>
+                {`${words().prompt} ${item.text}`}
             </span>
         );
     }
@@ -159,13 +159,13 @@ function TerminalItem(properties: {
             <span {...style.attrs(styles.block)}>
                 <span>
                     <span {...style.attrs(properties.isRunning ? styles.muted : styles.done)}>
-                        {words.step}
+                        {words().step}
                     </span>{" "}
                     <b>destack</b> {properties.isRunning ? item.running : item.title}
                 </span>
                 <Show when={!properties.isRunning}>
                     <span {...style.attrs(styles.result)}>
-                        {words.result} {item.response}
+                        {words().result} {item.response}
                     </span>
                 </Show>
             </span>
@@ -179,11 +179,11 @@ function TerminalItem(properties: {
                 fallback={
                     <span {...style.attrs(styles.block)}>
                         <span>
-                            <span {...style.attrs(styles.done)}>{words.step}</span>{" "}
+                            <span {...style.attrs(styles.done)}>{words().step}</span>{" "}
                             {properties.terminal} {item.text}
                         </span>
                         <span {...style.attrs(styles.result)}>
-                            {words.result} {item.outcome}
+                            {words().result} {item.outcome}
                         </span>
                     </span>
                 }
@@ -192,14 +192,14 @@ function TerminalItem(properties: {
                     <span>
                         {properties.terminal} {item.text}
                     </span>
-                    <span {...style.attrs(styles.muted)}>{words.question}</span>
+                    <span {...style.attrs(styles.muted)}>{words().question}</span>
                     <span {...style.attrs(styles.accent)}>
-                        {`${properties.isPressed ? "❯" : " "} 1. ${words.choices[0]}`}
+                        {`${properties.isPressed ? "❯" : " "} 1. ${words().choices[0]}`}
                     </span>
                     <span>
-                        {`  2. ${item.grant === "chat" ? words.choices[1] : words.choices[2]}`}
+                        {`  2. ${item.grant === "chat" ? words().choices[1] : words().choices[2]}`}
                     </span>
-                    <span>{`  3. ${words.choices[3]}`}</span>
+                    <span>{`  3. ${words().choices[3]}`}</span>
                 </span>
             </Show>
         );
@@ -209,12 +209,12 @@ function TerminalItem(properties: {
         return (
             <span {...style.attrs(styles.block)}>
                 <span>
-                    <span {...style.attrs(styles.done)}>{words.step}</span> <b>{item.title}</b>{" "}
+                    <span {...style.attrs(styles.done)}>{words().step}</span> <b>{item.title}</b>{" "}
                     <span {...style.attrs(styles.live)}>● {item.badge}</span>
                 </span>
                 {item.rows(story()).map(([name, asked, state]) => (
                     <span {...style.attrs(styles.result)}>
-                        {words.result} {name}{" "}
+                        {words().result} {name}{" "}
                         <span {...style.attrs(styles.muted)}>
                             {asked} · {state}
                         </span>
@@ -228,7 +228,7 @@ function TerminalItem(properties: {
         return (
             <span {...style.attrs(styles.block)}>
                 <span>
-                    <span {...style.attrs(styles.reply)}>{words.step}</span>{" "}
+                    <span {...style.attrs(styles.reply)}>{words().step}</span>{" "}
                     <Streamed text={item.text} words={properties.words} />
                 </span>
             </span>

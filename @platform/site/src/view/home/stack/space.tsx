@@ -1,6 +1,7 @@
 import type { IconName } from "@destack/icon";
 import { present } from "@destack/schema";
 import * as style from "@destack/style";
+import { color, radius, space } from "@destack/theme/tokens.stylex";
 import { Button } from "@destack/ui/button";
 import { Icon } from "@destack/ui/icon";
 import {
@@ -16,15 +17,24 @@ import {
 } from "@destack/ui/pane";
 import { Shell, ShellContent } from "@destack/ui/shell";
 import { ShellLayout } from "@destack/view/frame/layout";
-import { StatusBar, StatusBarGroup, StatusBarItem } from "@destack/ui/status-bar";
 import { TabsClose, TabsTitle } from "@destack/ui/tabs";
+import { Cluster } from "@destack/ui/cluster";
+import {
+    Item,
+    ItemContent,
+    ItemDescription,
+    ItemGroup,
+    ItemMedia,
+    ItemTitle,
+} from "@destack/ui/item";
+import { Section, SectionHeader, SectionTitle } from "@destack/ui/section";
 import { createEffect, createSignal, type JSX, untrack } from "@destack/view";
 import { AppRail } from "../figure/app";
 import { browserStyles } from "../figure/browser";
 import { TrafficLights } from "../../layout/window";
 import { Cast } from "../figure/cast";
-import { Glyph } from "../figure/glyph";
-import { Calendar, Chat, Mail, Pages, Piano, Tasks } from "./apps";
+import { Calendar, Chat, Mail, Pages, Piano, Tasks, View } from "./apps";
+import { messages, useStory } from "./story";
 
 /** An app of your space: its name, icon, address and view. */
 export type App = {
@@ -81,10 +91,18 @@ export const apps: readonly App[] = [
     },
 ];
 
-/** Return an app by its name. */
+/** Your space's Home, which the mark on the rail opens. */
+export const home: App = {
+    name: "Home",
+    icon: "app/home",
+    path: "",
+    view: Home,
+};
+
+/** Return an app by its name, Home included. */
 export function appOf(name: string): App {
     return present(
-        apps.find((app) => app.name === name),
+        [home, ...apps].find((app) => app.name === name),
         `app ${name}`,
     );
 }
@@ -102,25 +120,25 @@ export function SpaceBrowser(properties: {
                 <div data-component="Toolbar" {...style.attrs(browserStyles.toolbar)}>
                     <TrafficLights />
                     <span {...style.attrs(browserStyles.tools, browserStyles.desktopOnly)}>
-                        <Glyph name="back" />
-                        <Glyph name="forward" />
-                        <Glyph name="reload" />
+                        <Icon icon="arrow-left" />
+                        <Icon icon="arrow-right" />
+                        <Icon icon="rotate-cw" />
                     </span>
                     <span data-component="AddressBar" {...style.attrs(browserStyles.omnibox)}>
-                        <Glyph name="lock" size={12} />
+                        <Icon icon="lock" size={12} />
                         <span {...style.attrs(browserStyles.url)}>
                             <span {...style.attrs(browserStyles.host)}>destack.app</span>
                             <span {...style.attrs(browserStyles.path)}>
                                 /@florian{properties.shown.path}
                             </span>
                         </span>
-                        <Glyph name="star" />
+                        <Icon icon="star" />
                     </span>
                     <span {...style.attrs(browserStyles.tools)}>
                         <span {...style.attrs(browserStyles.profile, browserStyles.desktopOnly)}>
                             F
                         </span>
-                        <Glyph name="menu" />
+                        <Icon icon="ellipsis-vertical" />
                     </span>
                 </div>
 
@@ -137,7 +155,7 @@ export function SpaceBrowser(properties: {
     );
 }
 
-/** Draw your space as Home frames it: its rail, its apps in tabs, and its status bar. */
+/** Draw your space as Home frames it: its rail and its apps in tabs. */
 export function Space(properties: { shown: App; isChanged: boolean; onShow: (app: App) => void }) {
     // open the shown app as a tab, selecting it when open already
     const [layout, setLayout] = createSignal(
@@ -170,7 +188,12 @@ export function Space(properties: { shown: App; isChanged: boolean; onShow: (app
     return (
         <Shell layout={shell()} onLayoutChange={setShell}>
             {/* Space and its apps */}
-            <AppRail open={properties.shown.name} apps={apps} onOpen={properties.onShow} />
+            <AppRail
+                open={properties.shown.name}
+                home={home}
+                apps={apps}
+                onOpen={properties.onShow}
+            />
 
             {/* Open apps, each in its tab */}
             <ShellContent xstyle={styles.content}>
@@ -178,26 +201,17 @@ export function Space(properties: { shown: App; isChanged: boolean; onShow: (app
                     layout={layout()}
                     onLayoutChange={select}
                     label={(item) => item.value}
+                    icon={(item) => appOf(item.value).icon}
                     content={(item) => {
-                        const View = appOf(item().value).view;
+                        const AppView = appOf(item().value).view;
 
-                        return <View isChanged={properties.isChanged} />;
+                        return <AppView isChanged={properties.isChanged} />;
                     }}
                     xstyle={styles.panes}
                 >
                     {() => <SpacePane />}
                 </PaneGroup>
             </ShellContent>
-
-            {/* The space's status */}
-            <StatusBar>
-                <StatusBarGroup>
-                    <StatusBarItem priority={100}>
-                        <Icon icon="cloud" />
-                        Synced
-                    </StatusBarItem>
-                </StatusBarGroup>
-            </StatusBar>
         </Shell>
     );
 }
@@ -208,7 +222,7 @@ function SpacePane() {
         <Pane>
             {/* Tabs, then a new one */}
             <PaneTabs>
-                <PaneTabsList sizing="fixed">
+                <PaneTabsList>
                     {(item) => (
                         <PaneTab item={item()}>
                             <PaneTabLink item={item()}>
@@ -230,13 +244,109 @@ function SpacePane() {
     );
 }
 
+/** Draw your space's Home: its apps, then what needs you. */
+function Home() {
+    // read what needs you: your open tasks, then your agent's last message
+    const story = useStory();
+    const assigned = () =>
+        story().tasks.filter(([, , state, owner]) => owner === "F" && state !== "done");
+    const mention = present(
+        messages.findLast(([author]) => author === "Claude"),
+        "your agent's last message",
+    );
+
+    return (
+        <View trail={["Home"]}>
+            <div {...style.attrs(styles.home)}>
+                {/* Apps */}
+                <Section>
+                    <SectionHeader>
+                        <SectionTitle>Apps</SectionTitle>
+                    </SectionHeader>
+                    <Cluster space="2" align="start">
+                        {apps.map((app) => (
+                            <span {...style.attrs(styles.app)}>
+                                <span {...style.attrs(styles.tile)}>
+                                    <Icon icon={app.icon} size={22} />
+                                </span>
+                                {app.name}
+                            </span>
+                        ))}
+                    </Cluster>
+                </Section>
+
+                {/* Inbox */}
+                <Section>
+                    <SectionHeader>
+                        <SectionTitle>Inbox</SectionTitle>
+                    </SectionHeader>
+                    <ItemGroup>
+                        {assigned().map(([id, title, state]) => (
+                            <Item size="sm">
+                                <ItemMedia variant="icon">
+                                    <Icon icon="app/tasks" />
+                                </ItemMedia>
+                                <ItemContent>
+                                    <ItemTitle>
+                                        {id} {title}
+                                    </ItemTitle>
+                                    <ItemDescription>
+                                        {state === "review"
+                                            ? "Waiting for your review"
+                                            : "Assigned to you"}
+                                    </ItemDescription>
+                                </ItemContent>
+                            </Item>
+                        ))}
+                        <Item size="sm">
+                            <ItemMedia variant="icon">
+                                <Icon icon="app/chat" />
+                            </ItemMedia>
+                            <ItemContent>
+                                <ItemTitle>{mention[0]} in #move-in</ItemTitle>
+                                <ItemDescription>{mention[2]}</ItemDescription>
+                            </ItemContent>
+                        </Item>
+                    </ItemGroup>
+                </Section>
+            </div>
+        </View>
+    );
+}
+
 /** The space styles. */
 const styles = style.create({
+    // lay Home's sections down the page with room around them
+    home: {
+        display: "flex",
+        flexDirection: "column",
+        gap: space[5],
+        paddingBlock: space[5],
+        paddingInline: space[6],
+    },
+    // stand an app as its tile over its name, as Home's tiles do
+    app: {
+        alignItems: "center",
+        display: "inline-flex",
+        flexDirection: "column",
+        gap: space[2],
+        inlineSize: "4rem",
+    },
+    // ground an app's icon on a rounded tile
+    tile: {
+        alignItems: "center",
+        backgroundColor: color.selected,
+        blockSize: "2.75rem",
+        borderRadius: radius[5],
+        display: "inline-flex",
+        inlineSize: "2.75rem",
+        justifyContent: "center",
+    },
     panes: {
         flexGrow: 1,
         minBlockSize: 0,
     },
-    // fade the app off its pane's bottom edge, over the status bar
+    // fade the app off its pane's bottom edge
     content: {
         maskImage: "linear-gradient(to bottom, black calc(100% - 1rem), transparent)",
         // fade on the app's own layer, so the mask is never redrawn as the app scrolls

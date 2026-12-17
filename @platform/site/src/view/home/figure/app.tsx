@@ -8,46 +8,48 @@ import {
     BreadcrumbSeparator,
 } from "@destack/ui/breadcrumb";
 import { Header, HeaderActions } from "@destack/ui/header";
-import { Rail, RailContent, RailFooter, RailHeader, RailItem } from "@destack/ui/rail";
+import { Rail, RailContent, RailFooter, RailItem, RailList, RailTile } from "@destack/ui/rail";
+import { Mark } from "@destack/ui/mark";
 import * as style from "@destack/style";
 import { Avatar, AvatarFallback } from "@destack/ui/avatar";
-import { color } from "@destack/theme/tokens.stylex";
+import { color, radius } from "@destack/theme/tokens.stylex";
 import { type JSX } from "@destack/view";
 
 /** Draw the rail every app of your space shares, its apps clickable given an open handler. */
 export function AppRail<App extends { name: string; icon: IconName }>(properties: {
     open: string;
+    home: App;
     apps: readonly App[];
     onOpen: (app: App) => void;
 }) {
     return (
-        <Rail aria-label="Apps" data-component="AppRail">
-            {/* space */}
-            <RailHeader>
-                <RailItem aria-label="Your space" data-xray="Identity">
-                    <Avatar shape="square" size="sm" color="cyan">
-                        <AvatarFallback>F</AvatarFallback>
-                    </Avatar>
-                </RailItem>
-            </RailHeader>
-
-            {/* home, each app, then adding an app */}
+        <Rail aria-label="Spaces and apps" data-component="AppRail">
             <RailContent>
-                <RailItem aria-label="Home" count={3}>
-                    <Icon icon="app/home" />
-                </RailItem>
-                {properties.apps.map((app) => (
+                {/* Your space under Destack's mark, its apps below it */}
+                <RailTile>
                     <RailItem
-                        aria-label={app.name}
-                        active={app.name === properties.open}
-                        data-component="AppLink"
-                        onClick={() => properties.onOpen(app)}
+                        aria-label="Your space"
+                        count={3}
+                        active={properties.open === properties.home.name}
+                        onClick={() => properties.onOpen(properties.home)}
                     >
-                        <Icon icon={app.icon} />
+                        <Mark variant="tile" xstyle={styles.mark} />
                     </RailItem>
-                ))}
+                </RailTile>
+                <RailList>
+                    {properties.apps.map((app) => (
+                        <RailItem
+                            aria-label={app.name}
+                            active={app.name === properties.open}
+                            data-component="AppLink"
+                            onClick={() => properties.onOpen(app)}
+                        >
+                            <Icon icon={app.icon} />
+                        </RailItem>
+                    ))}
+                </RailList>
 
-                {/* adding an app */}
+                {/* Adding an app */}
                 <RailItem aria-label="Add an app">
                     <Icon icon="plus" />
                 </RailItem>
@@ -93,6 +95,12 @@ export function AppHeader(properties: { trail: readonly JSX.Element[]; children?
 
 /** The app shell styles. */
 const styles = style.create({
+    // fill the space's tile with the mark, rounded as the rail's tiles
+    mark: {
+        inlineSize: "100%",
+        blockSize: "100%",
+        borderRadius: radius[5],
+    },
     quiet: {
         color: color.mutedForeground,
         flexShrink: 0,
