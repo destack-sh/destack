@@ -1,4 +1,5 @@
 import {
+    EVERY_SCOPE,
     type MethodCall,
     type ObjectType,
     relationship,
@@ -160,7 +161,7 @@ export class NotificationServer {
                               scope: Scope.universe.id,
                               queries: [
                                   relationship.query({
-                                      scopes: "every",
+                                      scope: EVERY_SCOPE,
                                       where: {
                                           subject: {
                                               type: principal.user.name,
@@ -198,7 +199,10 @@ export class NotificationServer {
                         : {
                               scope: Scope.universe.id,
                               queries: [
-                                  space.query({ scopes: "every", where: { scope: related.data } }),
+                                  space.query({
+                                      scope: EVERY_SCOPE,
+                                      where: { scope: related.data },
+                                  }),
                               ],
                               subject: home.person,
                           };

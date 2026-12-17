@@ -8,7 +8,7 @@ import { message, SEND_CONDITION } from "@destack/message/object";
 import { allowed, delivery, off, quietHours, quietUntil } from "../setting/index.ts";
 import { Subject, type Page, Scope } from "@destack/sync";
 import { FOLLOWER_REVISION } from "@destack/sync/test";
-import { QUERIES_PUBLICATION, QueriesParameters, Shape } from "@destack/object";
+import { EVERY_SCOPE, QUERIES_PUBLICATION, QueriesParameters, Shape } from "@destack/object";
 import { auditedCalls } from "@destack/object/test";
 import objectPackage from "@destack/object/package";
 import { Account, account, space } from "@destack/account/object";
@@ -848,13 +848,13 @@ function accountSpaces(accountId: string): unknown[] {
         {
             object: "space",
             package: space.package.id,
-            scopes: "every",
+            scope: EVERY_SCOPE,
             where: { scope: accountId },
         },
     ];
 }
 
-/** Sort follows by their JSON, as the home lists them in no fixed order. */
+/** Sort follows by their JSON. */
 function sorted(follows: readonly unknown[]): unknown[] {
     return follows.toSorted((left, right) =>
         JSON.stringify(left).localeCompare(JSON.stringify(right)),
