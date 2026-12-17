@@ -6,10 +6,10 @@ import type { Environment } from "@destack/environment";
 import type { BrowserCapability, BrowserEnvironment } from "@destack/environment/browser";
 import "../styles/styles.ts";
 import { Catalog, Locale, Localization, SOURCE_LOCALE } from "@destack/locale";
-import { type JsonObject, present, schema, Version } from "@destack/schema";
+import { present, Version } from "@destack/schema";
 import { OriginPath, PackageId } from "@destack/package";
-import { ChannelReplica, DeviceElection } from "@destack/object/client/browser";
-import { BrowserClient } from "@destack/account/browser";
+import { ChannelReplica } from "@destack/object/client/browser";
+import type { DeviceElection } from "@destack/object/client/election";
 import type { Subject } from "@destack/sync";
 import { principal } from "@destack/access";
 import {
@@ -22,7 +22,8 @@ import { LineExporter } from "@destack/environment/line";
 import { startTelemetry } from "@destack/telemetry/browser";
 import { OtlpExporter, type OtlpSend } from "@destack/telemetry/otlp";
 import { TelemetryMeterProvider } from "@destack/telemetry/sdk";
-import { CONTEXT_ELEMENT, CONTEXT_SCOPES, ViewContext } from "../declare/context.ts";
+import { CONTEXT_SCOPES, type ViewContext } from "../declare/context.ts";
+import { PageDevice } from "./device.ts";
 import { ScopePath } from "@destack/object";
 import { account, space, user } from "@destack/account/object";
 import type { View } from "../declare/view.ts";
@@ -32,7 +33,7 @@ import { ViewPage } from "../static/page.ts";
 import { appendFaces } from "../document/font.tsx";
 import { destackFonts } from "../document/typeface.ts";
 import { recordVisits } from "./visit.ts";
-import { DeviceRequest, DeviceRole } from "./request.ts";
+import { DeviceRole } from "./request.ts";
 import { mountPackages } from "../page/view.ts";
 import { PageAuthorization } from "./authorization.ts";
 import { PaletteContext, Palette } from "../palette/palette.ts";
@@ -71,40 +72,21 @@ class BrowserMount {
     /** Open a view's mount until the signal aborts. */
     static open(
         module: ViewModule,
-        context: ViewContext,
+        device: PageDevice,
         authorization: PageAuthorization,
-        device: Promise<Subject | undefined>,
         host: ViewHost | null,
         signal: AbortSignal,
         environment: Environment<"workers" | BrowserCapability>,
     ): BrowserMount {
-        // start the person's device of the installation, its worker loading while the device arrives
+        // take the page's device
         const { view } = module;
-        const name = `${context.installation}.${context.user.id}`;
-        const requested = Promise.withResolvers<JsonObject>();
-        const election = DeviceElection.start(
-            name,
-            ChannelReplica.worker(module.worker, name, requested.promise, environment),
-            environment,
-        );
+        const { context } = device;
 
         // open the tabs
         const { root, session } = authorization;
         const instruments = TelemetryScope.of(import.meta.destack.package, environment.telemetry);
         const tabs = instruments.span("destack.page.tabs", {}, () =>
-            openTabs(
-                context,
-                view,
-                {
-                    device,
-                    root,
-                    session,
-                    name,
-                    election,
-                    request: requested.resolve,
-                },
-                environment,
-            ),
+            openTabs(view, device, environment),
         );
         const [clients, setClients] = createSignal<ReadonlyMap<string, ObjectReplica>>(new Map(), {
             ownedWrite: true,
@@ -157,10 +139,11 @@ class BrowserMount {
             connect,
             signal,
             host,
-            attach: (url, page, attaching) => attach(url, page, device, attaching, environment),
+            attach: (url, page, attaching) =>
+                attach(url, page, device.subject, attaching, environment),
         };
 
-        return new BrowserMount(mounted, tabs, connections, election);
+        return new BrowserMount(mounted, tabs, connections, device.election);
     }
 
     /** Attach a page's actions to the mount's person now, and to its scopes once its tabs open. */
@@ -202,7 +185,7 @@ class BrowserMount {
 async function attach(
     url: string,
     page: Parameters<ViewAttach>[1],
-    device: Promise<Subject | undefined>,
+    subject: Promise<Subject | undefined>,
     signal: AbortSignal,
     environment: Environment<"workers" | BrowserCapability>,
 ): Promise<void> {
@@ -221,9 +204,14 @@ async function attach(
     const { context, root, host } = page;
     const opened = BrowserMount.open(
         module,
-        context,
+        PageDevice.start(
+            module.worker,
+            context,
+            { root, session: page.session },
+            subject,
+            environment,
+        ),
         new PageAuthorization(root, page.session, environment),
-        device,
         host,
         signal,
         environment,
@@ -276,16 +264,13 @@ async function attach(
 /** Mount a view with its package's theme and actions once its scopes' objects are open. */
 export async function mount(
     module: ViewModule,
+    device: PageDevice,
     browser: Environment<"workers" | BrowserCapability>,
 ): Promise<() => Promise<void>> {
-    // read the view's context from the page, and the release its package's build serves
+    // read the page's context and its package's release
     const end = browser.clock.now();
     const { view, declared } = module;
-    const element = document.getElementById(CONTEXT_ELEMENT);
-    if (element === null) {
-        throw ViewError.of("PAGE_CONTEXT_BROKEN", `the page has no '${CONTEXT_ELEMENT}' context`);
-    }
-    const context = ViewContext.parse(JSON.parse(element.textContent));
+    const { context } = device;
     const release = view.package.version;
 
     // export the page's telemetry and uncaught failures once its tabs open: through the person's device,
@@ -325,22 +310,11 @@ export async function mount(
             // open the view's scopes below the page's base, a person's own scope on this browser's device
             const origin = new URL(navigation.currentEntry.url).origin;
             const root = `${origin}${context.base}`;
-            const isPerson = principal.user.is(context.user);
-            const devicing = isPerson
-                ? instruments.span("destack.page.session", {}, () =>
-                      new BrowserClient({
-                          path: `${context.base}${OriginPath.session}`,
-                          origin,
-                          environment,
-                      }).device(),
-                  )
-                : Promise.resolve(undefined);
             const stopping = new AbortController();
             const opened = BrowserMount.open(
                 module,
-                context,
+                device,
                 new PageAuthorization(root, null, environment),
-                devicing,
                 ViewHost.read(new URL(navigation.currentEntry.url)),
                 stopping.signal,
                 environment,
@@ -526,16 +500,8 @@ async function relocalize(
 
 /** Open a tab for each scope a view's context opens over the person's device, and others later. */
 async function openTabs(
-    context: ViewContext,
     view: View,
-    devices: {
-        readonly device: Promise<Subject | undefined>;
-        readonly root: string;
-        readonly session: string | null;
-        readonly name: string;
-        readonly election: DeviceElection;
-        readonly request: (request: JsonObject) => void;
-    },
+    device: PageDevice,
     environment: Environment<"workers" | BrowserCapability>,
 ): Promise<{
     readonly tabs: Map<string, ChannelReplica>;
@@ -546,9 +512,10 @@ async function openTabs(
     readonly close: () => Promise<void>;
 }> {
     // follow a person's own settings and profile, and list the parts each scope plays for the view
-    const device = await devices.device;
+    const { context } = device;
+    const subject = await device.subject;
     const roles = new Map<string, DeviceRole[]>(
-        DeviceRole.played(device).includes("user") ? [[context.user.id, ["user"]]] : [],
+        DeviceRole.played(subject).includes("user") ? [[context.user.id, ["user"]]] : [],
     );
     for (const name of CONTEXT_SCOPES) {
         const scope = context[name];
@@ -558,21 +525,6 @@ async function openTabs(
             roles.set(scope, [...(roles.get(scope) ?? []), role]);
         }
     }
-
-    // ask the leading worker for the person's device of this installation, which its tabs share, as installations below one origin keep apart
-    const { name, election } = devices;
-    devices.request(
-        schema.jsonObject().parse(
-            DeviceRequest.parse({
-                name,
-                caller: context.user,
-                ...(device === undefined ? {} : { device }),
-                root: devices.root,
-                session: devices.session,
-                build: Version.isRelease(view.package.version) ? context.build : null,
-            }),
-        ),
-    );
 
     // ask the browser to keep the device's database under storage pressure, as it holds unsynced changes
     const instruments = TelemetryScope.of(import.meta.destack.package, environment.telemetry);
@@ -599,12 +551,12 @@ async function openTabs(
     // join the device's channel once, through the first context scope's tab or the space's, and open each other scope over it
     const [[first, played] = [context.space, []], ...rest] = [...roles];
     const base = ChannelReplica.open({
-        name,
-        election,
+        name: device.name,
+        election: device.election,
         objects: DeviceRole.objects(view.objects, played),
         scope: first,
         caller: context.user,
-        ...(device === undefined ? {} : { device }),
+        ...(subject === undefined ? {} : { device: subject }),
         environment,
     });
     const openTab = (scope: string, plays: readonly DeviceRole[]) =>

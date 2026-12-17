@@ -58,7 +58,8 @@ export function serveDevice(
                 environment,
                 scope,
             );
-            const traced = { ...environment, telemetry, build: request.build };
+            const build = Version.isRelease(source.version) ? request.build : null;
+            const traced = { ...environment, telemetry, build };
             const instruments = TelemetryScope.of(import.meta.destack.package, telemetry);
 
             // record the worker loading its modules, timed before its telemetry started
