@@ -55,8 +55,8 @@ export class ModuleResolution {
     readonly prefixes: ModulePrefixes;
     /** The root build. */
     readonly root: Digest;
-    /** The bare specifiers lower bundles export, which modules import as they are. */
-    readonly externals: ReadonlySet<string>;
+    /** Report whether a bare specifier is a host's, which modules import as it is. */
+    readonly isExternal: (specifier: string) => boolean;
     /** Each build by its digest. */
     readonly #builds: ReadonlyMap<Digest, ResolvedBuild>;
     /** Each build by its segment, `<digest>.<resolution>`. */
@@ -68,13 +68,13 @@ export class ModuleResolution {
     private constructor(
         prefixes: ModulePrefixes,
         root: Digest,
-        externals: ReadonlySet<string>,
+        isExternal: (specifier: string) => boolean,
         builds: ReadonlyMap<Digest, ResolvedBuild>,
     ) {
         // index the builds
         this.prefixes = prefixes;
         this.root = root;
-        this.externals = externals;
+        this.isExternal = isExternal;
         this.#builds = builds;
         this.#segments = new Map(
             [...builds.values()].map((build) => [
@@ -84,11 +84,11 @@ export class ModuleResolution {
         );
     }
 
-    /** Resolve an image's map into module URLs, over the bare specifiers lower bundles provide. */
+    /** Resolve an image's map into module URLs, over the bare specifiers a host provides. */
     static async of(
         map: ImportMap,
         root: Digest,
-        externals: ReadonlySet<string>,
+        isExternal: (specifier: string) => boolean,
         prefixes: ModulePrefixes,
         read: (build: Digest) => Promise<BuildReader>,
         id: (build: Digest) => Promise<string>,
@@ -179,7 +179,7 @@ export class ModuleResolution {
             });
         }
 
-        return new ModuleResolution(prefixes, root, externals, builds);
+        return new ModuleResolution(prefixes, root, isExternal, builds);
     }
 
     /** Read the module URL of a build's file. */
@@ -224,12 +224,12 @@ export class ModuleResolution {
         const map = { imports: build.imports, scopes: {} };
         const [imports] = await parseImports(code);
 
-        // refuse a bare import neither the image nor a lower bundle provides
+        // refuse a bare import neither the image nor a host provides
         for (const { specifier } of imports) {
             const isMissing =
                 typeof specifier === "string" &&
                 ImportMap.isBare(specifier) &&
-                !this.externals.has(specifier) &&
+                !this.isExternal(specifier) &&
                 ImportMap.resolve(map, specifier, url) === undefined;
             if (isMissing) {
                 throw PackageError.of(

@@ -88,13 +88,16 @@ function readerOf(build: Digest, imports: readonly string[]): Promise<BuildReade
 }
 
 /** Resolve the image, the library importing its dependency and the hoisted package. */
-function resolve(dependency: Digest, externals = new Set<string>()): Promise<ModuleResolution> {
+function resolve(
+    dependency: Digest,
+    externals: ReadonlySet<string> = new Set(),
+): Promise<ModuleResolution> {
     const imported = new Map([[LIBRARY, ["@example/dependency", "hoisted"]]]);
 
     return ModuleResolution.of(
         mapOf(dependency),
         ROOT,
-        externals,
+        (specifier) => externals.has(specifier),
         PREFIXES,
         async (build) => readerOf(build, imported.get(build) ?? []),
         async (build) => build,
