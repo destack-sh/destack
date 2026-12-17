@@ -159,6 +159,12 @@
             "locations": ["src/setting/layout.ts"],
             "translation": "De breedtes waarnaar je panelen en zijpanelen hebt gesleept."
         },
+        "234g2p5d7nvp3": {
+            "source": "Starting",
+            "context": "title",
+            "locations": ["src/declare/state.ts"],
+            "translation": "Wordt gestart"
+        },
         "23b9clemxj1h5": {
             "source": "Command palette",
             "context": "action",
@@ -310,11 +316,6 @@
             "context": "title",
             "locations": ["src/setting/group.ts"],
             "translation": "Toetsenbord"
-        },
-        "3d0jkpz0pd18h": {
-            "source": "It should be back in a moment.",
-            "locations": ["src/declare/state.ts"],
-            "translation": "Het zou zo terug moeten zijn."
         },
         "3hc4umwzadxcy": {
             "source": "Nothing here",
@@ -477,6 +478,16 @@
             "context": "action",
             "locations": ["src/page/status.tsx"],
             "translation": "Opnieuw laden"
+        },
+        "jrdioogzdg1s": {
+            "source": "Try again later.",
+            "locations": ["src/declare/state.ts"],
+            "translation": "Probeer het later opnieuw."
+        },
+        "jxun7a4fxud8": {
+            "source": "This opens in a moment.",
+            "locations": ["src/declare/state.ts"],
+            "translation": "Dit opent zo meteen."
         },
         "kadp7j6451in": {
             "source": "Atkinson Hyperlegible",
