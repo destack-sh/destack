@@ -199,7 +199,7 @@ test("edit layout by keys", () => {
         shortcut(tab(name), key, keys);
         states.push(openIn(layout()));
     };
-    act("a", "ArrowRight", { shiftKey: true, altKey: true });
+    act("a", "ArrowRight", { ctrlKey: true, shiftKey: true });
     act("a", "w", { ctrlKey: true });
     act("b", "T", { ctrlKey: true, shiftKey: true });
     act("a", "\\", { ctrlKey: true });

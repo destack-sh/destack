@@ -10,8 +10,8 @@ export type TreeRow =
           readonly key: string;
           /** The depth below the top, zero at the top. */
           readonly depth: number;
-          /** Whether rows may land under it now: it has no children, or they show. */
-          readonly isOpen: boolean;
+          /** The key of its last child while its children are hidden, null for none or shown. */
+          readonly lastChild: string | null;
       }
     | {
           /** A heading, which no family crosses. */
@@ -41,7 +41,7 @@ export interface TreeMove {
 export interface TreeDepths {
     /** The shallowest, the row after the gap's. */
     readonly min: number;
-    /** The deepest, one below the row before the gap where that row is open. */
+    /** The deepest, one below the item before the gap. */
     readonly max: number;
 }
 
@@ -57,7 +57,7 @@ export class TreeProjection {
 
     /** Read the gap a moved row lands in: none inside its children, its place just below them. */
     gapOf(key: string, index: number): number | undefined {
-        // find the row and the rows under it, which follow it until a row as shallow
+        // find the row and its children
         const { at, end } = this.#family(key);
         if (index > at && index < end) {
             return undefined;
@@ -68,7 +68,7 @@ export class TreeProjection {
 
     /** Read the gap after or before a gap that a moved row lands in, none past the ends. */
     gapBeside(key: string, index: number, direction: 1 | -1): number | undefined {
-        // step past the moved row's children, the gap below them being its own place
+        // step past the moved row's children
         const { at, end } = this.#family(key);
         const forward = index === at ? end + 1 : index + 1;
         const backward = index - 1 === end ? at : index - 1;
@@ -81,9 +81,9 @@ export class TreeProjection {
     depths(key: string, index: number): TreeDepths {
         // read the rows around the gap, past the moved row and its children
         const { before, after } = this.#around(key, index);
-        const deepest = before?.kind === "item" ? before.depth + (before.isOpen ? 1 : 0) : 0;
+        const max = before?.kind === "item" ? before.depth + 1 : 0;
 
-        return { min: after?.kind === "item" ? after.depth : 0, max: deepest };
+        return { min: after?.kind === "item" ? after.depth : 0, max };
     }
 
     /** Fit a depth within the depths a moved row may take in a gap. */
@@ -107,16 +107,19 @@ export class TreeProjection {
         const start = earlier.findLastIndex((row) => row.kind === "heading");
         const items = earlier.slice(start + 1).filter((row): row is Item => row.kind === "item");
 
-        // take the nearest item a level up as the parent, and the nearest at the depth as the previous
+        // take the parent and the previous sibling
         const parent = items.findLast((row) => row.depth < depth);
         const previous = items.findLast((row) => row.depth <= depth);
         const sibling = (row: TreeRow | undefined): string | null =>
             row?.kind === "item" && row.depth === depth ? row.key : null;
 
+        // land after the hidden children of a parent right above, as its last child
+        const last = previous !== undefined && previous === parent ? parent.lastChild : null;
+
         return {
             key,
             parent: parent === undefined || depth === 0 ? null : parent.key,
-            previous: sibling(previous),
+            previous: sibling(previous) ?? last,
             next: sibling(after),
             heading: earlier[start]?.key ?? null,
         };
@@ -138,7 +141,7 @@ export class TreeProjection {
         arrow: "up" | "down" | "left" | "right",
         text: Direction,
     ): TreeMove | undefined {
-        // step along the rows up and down, nest along the text sideways
+        // step up and down, nest sideways
         if (arrow === "up" || arrow === "down") {
             return this.step(key, arrow === "up" ? -1 : 1);
         }
@@ -147,10 +150,15 @@ export class TreeProjection {
         return this.nest(key, arrow === inward ? 1 : -1);
     }
 
-    /** Read where a row lands a level deeper or shallower in its own place, none at a bound. */
+    /** Read where a row lands a level deeper or shallower, none at a bound or for a hidden row. */
     nest(key: string, direction: 1 | -1): TreeMove | undefined {
+        // skip a hidden or removed row
+        const index = this.rows().findIndex((row) => row.key === key);
+        if (index === -1) {
+            return undefined;
+        }
+
         // stay in the row's own gap, within the depths it allows
-        const index = this.#indexOf(key);
         const depth = this.depthIn(key, index, this.#item(index).depth + direction);
 
         return this.isMove(key, index, depth) ? this.place(key, index, depth) : undefined;

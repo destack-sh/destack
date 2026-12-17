@@ -354,7 +354,10 @@ test("select with modifiers", () => {
 });
 
 /** Draw letters in sections whose rows move, and record what happens to them. */
-function drawLetters(order: "manual" | "sorted" = "manual") {
+function drawLetters(
+    order: "manual" | "sorted" = "manual",
+    isAllowed?: (letter: string, section: string) => boolean,
+) {
     const moves: GridListMove[] = [];
     const peeked: string[] = [];
     const [isEmpty, setEmpty] = createSignal(false);
@@ -377,6 +380,7 @@ function drawLetters(order: "manual" | "sorted" = "manual") {
             hasEmptySections: true,
             order,
             onMove: (move) => void moves.push(move),
+            isAllowed,
         });
 
         return (
@@ -480,7 +484,7 @@ test("step by j and k", () => {
 
 test("move rows across sections", () => {
     const { moves, focus } = drawLetters();
-    const keys = { altKey: true, shiftKey: true };
+    const keys = { ctrlKey: true, shiftKey: true };
     for (const [letter, key] of [
         ["a", "ArrowDown"],
         ["c", "ArrowDown"],
@@ -505,17 +509,33 @@ test("move selected rows", () => {
     focus("a");
     pressKey("x");
     pressKey("ArrowDown", { shiftKey: true });
-    pressKey("ArrowDown", { altKey: true, shiftKey: true });
+    pressKey("ArrowDown", { ctrlKey: true, shiftKey: true });
 
     expect(moves).toEqual([
         { ids: ["a", "b"], section: "first", previous: "c", next: undefined, parent: null },
     ]);
 });
 
+test("refuse a step into a section that refuses the rows", () => {
+    // step c into a refusing section, then a within its own
+    const { moves, focus } = drawLetters(
+        "manual",
+        (letter, section) => letter !== "c" || section !== "none",
+    );
+    focus("c");
+    pressKey("ArrowDown", { ctrlKey: true, shiftKey: true });
+    focus("a");
+    pressKey("ArrowDown", { ctrlKey: true, shiftKey: true });
+
+    expect(moves).toEqual([
+        { ids: ["a"], section: "first", previous: "b", next: "c", parent: null },
+    ]);
+});
+
 test("move sorted rows between sections alone", () => {
     const { moves, focus } = drawLetters("sorted");
     focus("a");
-    pressKey("ArrowDown", { altKey: true, shiftKey: true });
+    pressKey("ArrowDown", { ctrlKey: true, shiftKey: true });
 
     expect(moves).toEqual([
         { ids: ["a"], section: "none", previous: undefined, next: undefined, parent: null },

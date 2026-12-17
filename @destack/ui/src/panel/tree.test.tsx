@@ -25,6 +25,7 @@ import { ObjectNavigationContext } from "../object-chip/index.ts";
 import { PanelMenu } from "./panel.tsx";
 import { PanelMenuListing } from "./listing.tsx";
 import { PanelMenuTree } from "./tree.tsx";
+import { ViewErrored, ViewLoading } from "../view-state/view-state.tsx";
 
 /** The scope the pages live in. */
 const SCOPE = "wiki-1";
@@ -159,6 +160,8 @@ function renderTree(): HTMLElement {
             actions,
             theme: destackTheme,
             sprite: new IconSprite(new IconLibrary([]), new IconSpriteDocument(document)),
+            loading: ViewLoading,
+            error: ViewErrored,
             mount: ViewMount.detached({
                 context: ViewContext.parse({
                     installation: "installation-01996ab0-0000-7000-8000-000000000003",
@@ -259,9 +262,9 @@ test("nest and outdent a row by the move keys", () => {
     // nest the questions under the changelog, then take them out again
     const element = renderTree();
     const start = rowsOf(element);
-    press(element, "FAQ", { key: "ArrowRight", shiftKey: true, altKey: true });
+    press(element, "FAQ", { key: "ArrowRight", ctrlKey: true, shiftKey: true });
     const indented = rowsOf(element);
-    press(element, "FAQ", { key: "ArrowLeft", shiftKey: true, altKey: true });
+    press(element, "FAQ", { key: "ArrowLeft", ctrlKey: true, shiftKey: true });
 
     expect({ start, indented, outdented: rowsOf(element) }).toEqual({
         start: ["Guide", "Changelog", "FAQ"],
@@ -274,7 +277,7 @@ test("nest and outdent a row by the move keys", () => {
 test("move a row up past the row before", () => {
     // move the changelog above the guide, which keeps its setup folded inside
     const element = renderTree();
-    press(element, "Changelog", { key: "ArrowUp", shiftKey: true, altKey: true });
+    press(element, "Changelog", { key: "ArrowUp", ctrlKey: true, shiftKey: true });
 
     expect(rowsOf(element)).toEqual(["Changelog", "Guide", "FAQ"]);
 });

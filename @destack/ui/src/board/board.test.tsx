@@ -533,12 +533,12 @@ test("move selected cards together", () => {
     expect(board.moves.map(moveOf)).toEqual(["a,b → -/doing after c before -"]);
 });
 
-test("move the focused card by Shift+Alt", () => {
+test("move the focused card by Mod+Shift", () => {
     // the second card in To do, beside two cards in Doing
     const board = drawTeam({ todo: ["a", "b"], doing: ["c", "d"] });
     find(board.container, "board-item", "b").focus();
-    chord(board.container, "ArrowRight", { shiftKey: true, altKey: true });
-    chord(board.container, "ArrowLeft", { shiftKey: true, altKey: true });
+    chord(board.container, "ArrowRight", { ctrlKey: true, shiftKey: true });
+    chord(board.container, "ArrowLeft", { ctrlKey: true, shiftKey: true });
 
     // b lands at its row in Doing, and To do is the first column, so the left move does nothing
     expect(board.moves.map(moveOf)).toEqual(["b → -/doing after c before d"]);
@@ -561,10 +561,10 @@ test("open a card's context menu", async () => {
     expect({ titles, columns, moves: board.moves.map(moveOf) }).toEqual({
         titles: ["OpenEnter", "Move", "Move to…", "DeleteDelete"],
         columns: [
-            "UpShift+Alt+↑",
-            "DownShift+Alt+↓",
-            "LeftShift+Alt+←",
-            "RightShift+Alt+→",
+            "UpCtrl+Shift+↑",
+            "DownCtrl+Shift+↓",
+            "LeftCtrl+Shift+←",
+            "RightCtrl+Shift+→",
             "todo",
             "done",
         ],
@@ -666,7 +666,7 @@ test("walk focus across lanes", () => {
     for (const card of ["a1", "a2"]) {
         find(board.container, "board-item", card).focus();
         flush();
-        chord(board.container, "ArrowDown", { shiftKey: true, altKey: true });
+        chord(board.container, "ArrowDown", { ctrlKey: true, shiftKey: true });
     }
 
     // a1 steps past a2, and a2 over the end of its lane
@@ -782,7 +782,7 @@ test("collapse a lane", () => {
     find(board.container, "board-item", "g1").focus();
     press(board.container, "ArrowUp");
     const focused = board.container.ownerDocument.activeElement?.textContent;
-    chord(board.container, "ArrowUp", { shiftKey: true, altKey: true });
+    chord(board.container, "ArrowUp", { ctrlKey: true, shiftKey: true });
 
     expect({
         collapsed: [
@@ -1138,10 +1138,10 @@ test("limit the selection menu's moves", async () => {
     expect({ titles, columns, moves: board.moves.map(moveOf) }).toEqual({
         titles: ["Move", "Move to…", "DeleteDelete"],
         columns: [
-            "UpShift+Alt+↑",
-            "DownShift+Alt+↓",
-            "LeftShift+Alt+←",
-            "RightShift+Alt+→",
+            "UpCtrl+Shift+↑",
+            "DownCtrl+Shift+↓",
+            "LeftCtrl+Shift+←",
+            "RightCtrl+Shift+→",
             "doing",
         ],
         moves: ["a,b → -/doing after - before -"],
@@ -1310,13 +1310,13 @@ test("step a lifted card in-lane", () => {
 });
 
 test("extend selection from the focused card", () => {
-    // a in To do selected first, then c in Doing, focused, then Shift+Alt+Right
+    // select a, focus c, then press Mod+Shift+Right
     const board = drawLive({ todo: ["a"], doing: ["c"], done: [] });
     find(board.container, "board-item", "a").focus();
     press(board.container, "x");
     find(board.container, "board-item", "c").focus();
     press(board.container, "x");
-    chord(board.container, "ArrowRight", { shiftKey: true, altKey: true });
+    chord(board.container, "ArrowRight", { ctrlKey: true, shiftKey: true });
 
     expect(board.cards()).toEqual({ todo: [], doing: [], done: ["a", "c"] });
 });

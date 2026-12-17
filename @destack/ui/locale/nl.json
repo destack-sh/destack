@@ -1554,7 +1554,7 @@
         "1s9bhb9gok5zi": {
             "source": "Outdent",
             "context": "action",
-            "locations": ["src/text-editor/actions.ts"],
+            "locations": ["src/action/action.ts", "src/text-editor/actions.ts"],
             "translation": "Inspringing verkleinen"
         },
         "1s9muh4ik4csw": {
@@ -3126,7 +3126,7 @@
         "2h28anq1jsp83": {
             "source": "Indent",
             "context": "action",
-            "locations": ["src/text-editor/actions.ts"],
+            "locations": ["src/action/action.ts", "src/text-editor/actions.ts"],
             "translation": "Inspringing vergroten"
         },
         "2h3i6v7mybq3t": {

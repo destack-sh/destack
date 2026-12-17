@@ -20,7 +20,7 @@ import {
     useLocation,
 } from "@destack/view";
 import { ActionButton } from "../action/action-button.tsx";
-import { moveItems } from "../action/action.ts";
+import { indentItems, moveItems, outdentItems } from "../action/action.ts";
 import { ChoiceIcon } from "../choice-icon/index.ts";
 import { INDENT } from "../disclosure/index.ts";
 import { DragAnnouncer, Draggable, useDragManager } from "../drag/index.ts";
@@ -41,7 +41,7 @@ import {
 } from "../tree/index.ts";
 import { usePanelMenuListing } from "./listing.tsx";
 
-/** The identifiers of the rows open in a tree, as local storage keeps them. */
+/** The identifiers of the rows open in a tree, as local storage stores them. */
 const Expanded = schema.array(schema.string());
 
 /** The styles of a listing's tree. */
@@ -84,7 +84,7 @@ export function PanelMenuTree(properties: {
     const byParent = createMemo(() => Map.groupBy(properties.rows, parentOf));
     const rowOf = (id: string) => present(byId().get(id), `the '${type.name}' '${id}'`);
 
-    // keep the rows a person opens in this view across visits
+    // store the rows a person opens in this view
     const { storage } = useEnvironment();
     const key = `${view.name}.${type.name}.tree.expanded`;
     const stored = storage.local.getItem(key);
@@ -93,7 +93,7 @@ export function PanelMenuTree(properties: {
         ownedWrite: true,
     });
     const expand = (id: string, isExpanded: boolean) => {
-        // add or remove the row, keeping the set when it holds the row already
+        // add or remove the row
         setExpanded((previous) => {
             if (previous.has(id) === isExpanded) {
                 return previous;
@@ -113,7 +113,7 @@ export function PanelMenuTree(properties: {
     // open the rows above the shown row, so it shows in place
     createEffect(
         () => {
-            // walk up from the shown row, none while the rows lack it, as after its deletion
+            // walk up from the shown row
             const above: string[] = [];
             const id = shown();
             const row = id === undefined ? undefined : byId().get(id);
@@ -128,16 +128,17 @@ export function PanelMenuTree(properties: {
         (above) => above.forEach((id) => expand(id, true)),
     );
 
-    // lay the shown rows out flat, each open unless its children are hidden
+    // lay the shown rows out flat
     const rows = createMemo(() => {
-        // walk each open row's children after it, depth first
+        // walk each expanded row's children after it, depth first
         const flat: TreeRow[] = [];
         const walk = (parent: string | null, depth: number): void => {
             for (const row of byParent().get(parent) ?? []) {
-                const hasChildren = byParent().has(row.id);
+                const children = byParent().get(row.id);
                 const isExpanded = expanded().has(row.id);
-                flat.push({ kind: "item", key: row.id, depth, isOpen: !hasChildren || isExpanded });
-                if (hasChildren && isExpanded) {
+                const lastChild = isExpanded ? null : (children?.at(-1)?.id ?? null);
+                flat.push({ kind: "item", key: row.id, depth, lastChild });
+                if (children !== undefined && isExpanded) {
                     walk(row.id, depth + 1);
                 }
             }
@@ -148,7 +149,7 @@ export function PanelMenuTree(properties: {
     });
     const projection = new TreeProjection(rows);
 
-    // move a row by the type's move: under its new parent, after its new previous sibling
+    // move a row by the type's move
     let element: HTMLElement | undefined;
     const elements = new Map<string, HTMLElement>();
     const place = (target: TreeMove): void => {
@@ -157,7 +158,7 @@ export function PanelMenuTree(properties: {
         const row = rowOf(target.key);
 
         // move the row under its parent, after its sibling
-        actions.apply(action, element ?? null, {
+        actions.start(action, element ?? null, {
             ...action.on([type.reference(row.scope, row.id)]),
             parent: target.parent === null ? null : type.reference(row.scope, target.parent),
             after: target.previous,
@@ -190,7 +191,7 @@ export function PanelMenuTree(properties: {
                   locale,
               );
 
-    // move the focused row a place up or down, or a level in or out, by the move keys
+    // move the focused row by the move keys
     onCleanup(
         actions.handle(moveItems, {
             isEnabled: (target) => move !== undefined && keyAt(target) !== undefined,
@@ -215,6 +216,27 @@ export function PanelMenuTree(properties: {
         }),
     );
 
+    // indent and outdent the focused row by tab and shift+tab
+    for (const [action, direction] of [
+        [indentItems, 1],
+        [outdentItems, -1],
+    ] as const) {
+        const nested = (target: Element | null) => {
+            const each = keyAt(target);
+
+            return move === undefined || each === undefined
+                ? undefined
+                : projection.nest(each, direction);
+        };
+        onCleanup(
+            actions.handle(action, {
+                isEnabled: (target) => nested(target) !== undefined,
+                run: ({ element: target }) =>
+                    place(present(nested(target), "the place it nests to")),
+            }),
+        );
+    }
+
     // place the line a drag lands on at its gap's top, past the last row at the end
     const line = createMemo(() => {
         const gap = droppable?.gap();
@@ -229,7 +251,7 @@ export function PanelMenuTree(properties: {
     const Items = (each: { readonly parent: string | null }): JSX.Element => (
         <For each={byParent().get(each.parent) ?? []} keyed={(row) => row.id}>
             {(row) => {
-                // drag the row by its identifier, which it keeps for its life
+                // drag the row by its identifier
                 const identifier = untrack(() => row().id);
                 onCleanup(() => elements.delete(identifier));
                 const draggable =

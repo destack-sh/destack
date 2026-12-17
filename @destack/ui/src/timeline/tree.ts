@@ -160,7 +160,9 @@ export class TimelineTree {
                     kind: "item" as const,
                     key: node.item.key,
                     depth: node.depth,
-                    isOpen: !node.hasChildren || this.isUnfolded(node),
+                    lastChild: this.isUnfolded(node)
+                        ? null
+                        : (this.#children().get(node.item.key)?.at(-1)?.key ?? null),
                 })),
             ),
         );

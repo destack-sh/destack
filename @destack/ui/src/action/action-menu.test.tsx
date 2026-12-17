@@ -138,7 +138,7 @@ test("run a grouped item action", async () => {
     expect({ isTaken, titles, moves, ran }).toEqual({
         isTaken: true,
         titles: ["Open", "Move", "Paint", "Schedule", "Duplicate", "Delete"],
-        moves: ["UpShift+Alt+↑", "DownShift+Alt+↓"],
+        moves: ["UpCtrl+Shift+↑", "DownCtrl+Shift+↓"],
         ran: [
             ["duplicate", { items: ["b"] }],
             ["move", { items: ["b"], direction: "down" }],

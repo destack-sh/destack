@@ -3,10 +3,10 @@ import { type TreeRow, TreeProjection } from "./projection.ts";
 
 /** A plan: a launch with design and build under it, and a review on its own. */
 const PLAN: readonly TreeRow[] = [
-    { kind: "item", key: "launch", depth: 0, isOpen: true },
-    { kind: "item", key: "design", depth: 1, isOpen: true },
-    { kind: "item", key: "build", depth: 1, isOpen: true },
-    { kind: "item", key: "review", depth: 0, isOpen: true },
+    { kind: "item", key: "launch", depth: 0, lastChild: null },
+    { kind: "item", key: "design", depth: 1, lastChild: null },
+    { kind: "item", key: "build", depth: 1, lastChild: null },
+    { kind: "item", key: "review", depth: 0, lastChild: null },
 ];
 
 /** Project moves over fixed rows. */
@@ -71,9 +71,9 @@ test("step a row past children", () => {
 test("step into and out of siblings", () => {
     // a task above a phase with one open child, stepped down, then the child stepped up past the phase
     const tree = projectionOf([
-        { kind: "item", key: "task", depth: 0, isOpen: true },
-        { kind: "item", key: "phase", depth: 0, isOpen: true },
-        { kind: "item", key: "child", depth: 1, isOpen: true },
+        { kind: "item", key: "task", depth: 0, lastChild: null },
+        { kind: "item", key: "phase", depth: 0, lastChild: null },
+        { kind: "item", key: "child", depth: 1, lastChild: null },
     ]);
 
     expect([tree.step("task", 1), tree.step("child", -1)]).toEqual([
@@ -131,10 +131,10 @@ test("keep families inside their headings", () => {
     // two groups, the first with a nested row, and an empty third
     const tree = projectionOf([
         { kind: "heading", key: "first" },
-        { kind: "item", key: "a", depth: 0, isOpen: true },
-        { kind: "item", key: "b", depth: 1, isOpen: true },
+        { kind: "item", key: "a", depth: 0, lastChild: null },
+        { kind: "item", key: "b", depth: 1, lastChild: null },
         { kind: "heading", key: "second" },
-        { kind: "item", key: "c", depth: 0, isOpen: true },
+        { kind: "item", key: "c", depth: 0, lastChild: null },
         { kind: "heading", key: "third" },
     ]);
 
@@ -152,15 +152,15 @@ test("keep families inside their headings", () => {
     });
 });
 
-test("keep a folded row closed", () => {
-    // a folded launch takes no row under it
+test("nest under a folded row as its last child", () => {
+    // a folded launch keeps design and build hidden under it
     const tree = projectionOf([
-        { kind: "item", key: "launch", depth: 0, isOpen: false },
-        { kind: "item", key: "review", depth: 0, isOpen: true },
+        { kind: "item", key: "launch", depth: 0, lastChild: "build" },
+        { kind: "item", key: "review", depth: 0, lastChild: null },
     ]);
 
     expect([tree.depths("review", 1), tree.nest("review", 1)]).toEqual([
-        { min: 0, max: 0 },
-        undefined,
+        { min: 0, max: 1 },
+        { key: "review", parent: "launch", previous: "build", next: null, heading: null },
     ]);
 });

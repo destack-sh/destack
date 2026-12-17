@@ -96,12 +96,32 @@ export const moveItems = defineAction({
     summary: t.context("action")`Move ${argument("direction")}`,
     category: t.context("title")`Edit`,
     keybinding: [
-        { keys: "shift+alt+up", input: { direction: "up" } },
-        { keys: "shift+alt+down", input: { direction: "down" } },
-        { keys: "shift+alt+left", input: { direction: "left" } },
-        { keys: "shift+alt+right", input: { direction: "right" } },
+        { keys: "mod+shift+up", input: { direction: "up" } },
+        { keys: "mod+shift+down", input: { direction: "down" } },
+        { keys: "mod+shift+left", input: { direction: "left" } },
+        { keys: "mod+shift+right", input: { direction: "right" } },
     ],
     input: { items, direction: DIRECTIONS },
+});
+
+/** Nest the items a level deeper, under the item above them. */
+export const indentItems = defineAction({
+    name: "item.indent",
+    title: t.context("action")`Indent`,
+    icon: "list-indent-increase",
+    category: t.context("title")`Edit`,
+    keybinding: "tab",
+    input: { items },
+});
+
+/** Lift the items a level out of the item they nest under. */
+export const outdentItems = defineAction({
+    name: "item.outdent",
+    title: t.context("action")`Outdent`,
+    icon: "list-indent-decrease",
+    category: t.context("title")`Edit`,
+    keybinding: "shift+tab",
+    input: { items },
 });
 
 /** Save the item as a file. */

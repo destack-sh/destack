@@ -225,11 +225,11 @@ function Notes(properties: { readonly notes: readonly Note[] }): JSX.Element {
         }),
     );
 
-    // move notes into a group's stage, under a note where given, after another note or first
+    // move notes into a group's stage
     onCleanup(
         actions.handle(note.action("move"), {
             run: ({ values }) => {
-                // take the group's stage and the parent, then place the notes after the one given
+                // place the notes after the one given
                 const stage = schema.enum(STAGES).parse(values["stage"]);
                 const parent =
                     values["parent"] === undefined
@@ -464,14 +464,14 @@ export const objectListNestByKeys = defineScenario({
         { press: "j" },
         { press: "j", then: [{ focused: {}, is: "Answers for the FAQ" }] },
         {
-            press: "Shift+Alt+ArrowRight",
+            press: "ControlOrMeta+Shift+ArrowRight",
             then: [
                 { count: { role: "button", name: "Pricing page" }, is: 1 },
                 { focused: {}, is: "Answers for the FAQ" },
             ],
         },
         {
-            press: "Shift+Alt+ArrowLeft",
+            press: "ControlOrMeta+Shift+ArrowLeft",
             then: [{ count: { role: "button", name: "Pricing page" }, is: 0 }],
         },
     ],
@@ -484,7 +484,7 @@ export const objectListMoveToGroupByKeys = defineScenario({
     name: "moveToGroupByKeys",
     from: objectListNotes,
     parameters: {},
-    when: [{ press: "j" }, { press: "j" }, { press: "Shift+Alt+ArrowDown" }],
+    when: [{ press: "j" }, { press: "j" }, { press: "ControlOrMeta+Shift+ArrowDown" }],
     then: [
         {
             names: { role: "gridcell" },

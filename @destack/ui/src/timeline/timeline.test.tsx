@@ -740,9 +740,9 @@ test("move rows by keys and grips", () => {
 
     // move Review up past Build, into the phase, then Phase down past Review and Ship
     row("review")?.focus();
-    press(container, "ArrowUp", { shiftKey: true, altKey: true });
+    press(container, "ArrowUp", { ctrlKey: true, shiftKey: true });
     row("phase")?.focus();
-    press(container, "ArrowDown", { shiftKey: true, altKey: true });
+    press(container, "ArrowDown", { ctrlKey: true, shiftKey: true });
 
     // drag Ship's grip from its row up into the gap between Phase and Design
     const grip = row("ship")?.querySelector("[data-slot=timeline-row-grip]");

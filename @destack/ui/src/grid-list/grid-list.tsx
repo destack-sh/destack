@@ -37,9 +37,11 @@ import { Hover, type InteractionEvent, Press } from "../interaction/index.ts";
 import { placeItems } from "../action/place.ts";
 import {
     clearSelection,
+    indentItems,
     moveItems,
     nextItem,
     openItem,
+    outdentItems,
     previousItem,
     selectAll,
     toggleSelection,
@@ -422,14 +424,14 @@ export class GridListState<Item> {
             this.#virtualizer.setScrollPaddingStart(room);
         });
 
-        // nest the items of a tree by drags and keys, where its owner moves them
+        // nest a tree's rows by drags and keys
         const { tree } = options;
         const locale = useLocale();
         const drags =
             tree === undefined || options.onMove === undefined ? undefined : useDragManager();
         this.#direction = () => locale().direction;
         this.#tree = createMemo(() => {
-            // lay the tree's rows out under each heading, a break no family crosses
+            // lay the tree's rows out under each heading
             const items = tree?.rows();
             if (items === undefined) {
                 return undefined;
@@ -437,7 +439,7 @@ export class GridListState<Item> {
             const rows = new Map(items.map((row) => [row.key, row]));
 
             return this.delegate.rows().flatMap((row): TreeRow[] => {
-                // break at a heading, else take the row of the one item a tree's row holds
+                // break at a heading
                 if (row.kind === "heading") {
                     return [{ kind: "heading", key: this.rowKey(row) }];
                 }
@@ -467,7 +469,7 @@ export class GridListState<Item> {
                       locale,
                   );
 
-        // keep one drop line while the pointer moves within a gap
+        // move the drop line only when the gap changes
         this.line = createMemo(() => this.#line(), {
             equals: (one, other) => one?.top === other?.top && one?.inset === other?.inset,
         });
@@ -614,7 +616,7 @@ export class GridListState<Item> {
                 run: () => selection?.clear(),
             }),
 
-            // move the item with the selection it is in, up or down the list, or in and out of a tree
+            // move the item and its selection
             handle(moveItems, {
                 isEnabled: (element) => {
                     const key = this.keyAt(element);
@@ -622,18 +624,25 @@ export class GridListState<Item> {
                     return key !== undefined && this.collection.has(key) && canStep();
                 },
                 accepts: ({ direction }, element) => {
+                    // step a flat list's items
                     const key = this.keyAt(element);
+                    if (key === undefined || direction === undefined) {
+                        return false;
+                    } else if (this.projection === undefined || !this.isTree()) {
+                        return (
+                            (direction === "up" || direction === "down") &&
+                            this.#stepped(key, direction === "up" ? -1 : 1) !== undefined
+                        );
+                    } else {
+                        const move = this.projection.move(key, direction, this.#direction());
 
-                    return this.projection === undefined || !this.isNesting()
-                        ? direction !== "left" && direction !== "right"
-                        : key !== undefined &&
-                              direction !== undefined &&
-                              this.projection.move(key, direction, this.#direction()) !== undefined;
+                        return move !== undefined && this.isAllowed([key], this.#sectionOf(move));
+                    }
                 },
                 run: ({ element, values }) => {
-                    // nest a tree's row, else step the items
+                    // nest a tree's row
                     const key = present(this.keyAt(element), "the item it moves");
-                    if (this.projection !== undefined && this.isNesting()) {
+                    if (this.projection !== undefined && this.isTree()) {
                         const move = this.projection.move(key, values.direction, this.#direction());
                         this.#nest(present(move, "the place it moves to"));
                     } else {
@@ -641,7 +650,29 @@ export class GridListState<Item> {
                     }
                 },
             }),
+
+            // indent and outdent in a tree
+            handle(indentItems, this.#indent(1)),
+            handle(outdentItems, this.#indent(-1)),
         ];
+    }
+
+    /** Handle indenting or outdenting an item in a tree. */
+    #indent(direction: 1 | -1) {
+        // nest the item at the element, by the tree's projection
+        const nested = (element: Element | null) => {
+            const key = this.keyAt(element);
+
+            return key === undefined || this.projection === undefined || !this.isTree()
+                ? undefined
+                : this.projection.nest(key, direction);
+        };
+
+        return {
+            isEnabled: (element: Element | null) => nested(element) !== undefined,
+            run: ({ element }: { readonly element: Element | null }) =>
+                this.#nest(present(nested(element), "the place it nests to")),
+        };
     }
 
     /** Read the key of the item around an element, undefined outside one. */
@@ -661,19 +692,19 @@ export class GridListState<Item> {
         return this.selection?.targets(key, this.collection) ?? [key];
     }
 
-    /** Report whether a drag or a key moves the items. */
-    isMoving(): boolean {
+    /** Report whether drags and keys move the items. */
+    isMovable(): boolean {
         return this.#options.onMove !== undefined;
     }
 
-    /** Report whether the items show as a tree's rows, which a drag nests. */
-    isNesting(): boolean {
+    /** Report whether the items show as a tree. */
+    isTree(): boolean {
         return this.#tree() !== undefined;
     }
 
-    /** Report whether the items move as a flat list, which a sortable list moves them in. */
-    isSorting(): boolean {
-        return this.isMoving() && !this.isNesting();
+    /** Report whether the items move as a flat sortable list. */
+    isSortable(): boolean {
+        return this.isMovable() && !this.isTree();
     }
 
     /** Place the drop line at the gap, undefined outside a drag. */
@@ -724,16 +755,13 @@ export class GridListState<Item> {
         return index === -1 ? rows.length : index;
     }
 
-    /** Hand on a row a drag or keys move in a tree: under its new parent, between its siblings. */
+    /** Move a tree's row under its new parent, between its new siblings. */
     #nest(move: TreeMove): void {
-        // move it into the section of the heading above, else its own in a tree without headings
-        const heading = this.delegate
-            .rows()
-            .find((row) => row.kind === "heading" && this.rowKey(row) === move.heading);
-        const section = present(
-            heading?.key ?? this.#rows().sections.get(move.key),
-            "the section a tree's row lands in",
-        );
+        // move it into its section, where the section takes it
+        const section = this.#sectionOf(move);
+        if (!this.isAllowed([move.key], section)) {
+            return;
+        }
         this.#options.onMove?.({
             ids: [move.key],
             section,
@@ -742,6 +770,18 @@ export class GridListState<Item> {
             parent: move.parent,
         });
         this.refocus(move.key);
+    }
+
+    /** Read the section a tree's row lands in: the heading's above, else its own. */
+    #sectionOf(move: TreeMove): string {
+        const heading = this.delegate
+            .rows()
+            .find((row) => row.kind === "heading" && this.rowKey(row) === move.heading);
+
+        return present(
+            heading?.key ?? this.#rows().sections.get(move.key),
+            "the section a tree's row lands in",
+        );
     }
 
     /** Report whether a row's heading stays in view over the rows of its section. */
@@ -813,6 +853,11 @@ export class GridListState<Item> {
             return;
         }
 
+        // leave items a section refuses where they are
+        if (!this.isAllowed(keys, section)) {
+            return;
+        }
+
         // place them after the nearest item before that stays
         const items = this.#itemsIn(section);
         const at = after === undefined ? -1 : items.indexOf(after);
@@ -823,6 +868,25 @@ export class GridListState<Item> {
 
     /** Move an item and the selection it is in past the next item, or into the next section. */
     step(key: string, step: 1 | -1): void {
+        // place the items where the step takes them, staying at the list's ends
+        const target = this.#stepped(key, step);
+        if (target !== undefined) {
+            this.place(target.keys, target.section, target.after);
+        }
+        this.refocus(key);
+    }
+
+    /** Read where a step takes an item and its selection, none at an end or a refused section. */
+    #stepped(
+        key: string,
+        step: 1 | -1,
+    ):
+        | {
+              readonly keys: readonly string[];
+              readonly section: string;
+              readonly after: string | undefined;
+          }
+        | undefined {
         // read where the items stand
         const { sections, order } = this.#rows();
         const keys = this.selection?.targets(key, this.collection) ?? [key];
@@ -842,14 +906,23 @@ export class GridListState<Item> {
 
         // step past the item beside, where a person orders them
         if (beside !== undefined && this.#options.order !== "sorted") {
-            const before = ahead.at(-2);
-            this.place(keys, section, step === 1 ? beside : before);
+            return { keys, section, after: step === 1 ? beside : ahead.at(-2) };
         }
-        // else step into the next section, at its near end
-        else if (next !== undefined) {
-            this.place(keys, next, step === 1 ? undefined : this.#itemsIn(next).at(-1));
+        // else step into the next section, at its near end, where the items may go
+        else if (next !== undefined && this.isAllowed(keys, next)) {
+            const after = step === 1 ? undefined : this.#itemsIn(next).at(-1);
+
+            return { keys, section: next, after };
         }
-        this.refocus(key);
+        // stay at an end
+        else {
+            return undefined;
+        }
+    }
+
+    /** Report whether items may move into a section, every section by default. */
+    isAllowed(keys: readonly string[], section: string): boolean {
+        return keys.every((key) => this.#options.isAllowed?.(key, section) !== false);
     }
 
     /** Read the keys of the rows in order, which a change moves. */
@@ -1167,6 +1240,8 @@ export interface GridListOptions<Item> extends CollectionOptions<Item> {
     readonly onAction?: ((item: Item) => void) | undefined;
     /** Handle the items a drag or keys move together, absent to leave the items in place. */
     readonly onMove?: ((move: GridListMove) => void) | undefined;
+    /** Report whether an item may move into a section, every section by default. */
+    readonly isAllowed?: ((item: string, section: string) => boolean) | undefined;
     /** The items as a tree's rows, which a drag nests, absent for flat items. */
     readonly tree?: GridListTree | undefined;
     /** How the sections order their items, by hand by default. */
@@ -1306,7 +1381,7 @@ export function GridList<Item>(properties: GridListProperties<Item>): JSX.Elemen
         () => untrack(() => grid.keepFocus()),
     );
 
-    // render the rows as they stand, a tree's rows included
+    // render the rows as they are
     const rows = {
         get children() {
             return (
@@ -1319,9 +1394,9 @@ export function GridList<Item>(properties: GridListProperties<Item>): JSX.Elemen
     const plain = () =>
         renderElement("div", "grid-list", rest, styles.list, merge(attributes, rows));
 
-    // else in a list a drag moves them in, again as a tree shows or hides
+    // else in a sortable list
     return (
-        <Show when={grid.isSorting()} fallback={plain()}>
+        <Show when={grid.isSortable()} fallback={plain()}>
             <GridListContext value={grid}>
                 <Sortable
                     data-slot="grid-list"
@@ -1490,7 +1565,7 @@ function GridListRows<Item>(properties: GridListProperties<Item>): JSX.Element {
     // hand the rows to the list a drag moves them in
     const grid = properties.state;
     const host = useContext(VirtualHostContext);
-    if (host !== null && untrack(() => grid.isSorting())) {
+    if (host !== null && untrack(() => grid.isSortable())) {
         grid.join(host);
     }
 
@@ -1583,7 +1658,7 @@ function GridListRowView<Item>(view: {
 
     return (
         <Show
-            when={grid.isSorting()}
+            when={grid.isSortable()}
             fallback={
                 <GridListRow {...lifted} xstyle={look()}>
                     {cells()}
@@ -1605,19 +1680,19 @@ function GridListRowView<Item>(view: {
     );
 }
 
-/** Let a drag or the lift keys move a tree's row, its attributes plain for other rows. */
+/** Let a pointer drag move a tree's row, its attributes plain for other rows. */
 function liftedAttributes<Item>(
     grid: GridListState<Item>,
     key: string,
     attributes: ReturnType<typeof rowAttributes>,
 ) {
-    // leave a row outside a tree as it is, the grid list remounting as a tree shows or hides
+    // leave a row outside a tree as it is
     const { droppable } = grid;
-    if (droppable === undefined || !untrack(() => grid.isNesting())) {
+    if (droppable === undefined || !untrack(() => grid.isTree())) {
         return attributes;
     }
 
-    // drag the row by its key, the element it mounts as taking the focus back
+    // drag the row by its key
     let element: HTMLElement | undefined;
     const draggable = new Draggable(
         {
@@ -1631,11 +1706,9 @@ function liftedAttributes<Item>(
         },
         droppable.manager,
     );
-    const lifting = draggable.attributes([" "]);
 
+    // leave the keys to the actions, which move the row by item.move
     return merge(attributes, draggable.pointerAttributes(), {
-        onKeyDown: lifting.onKeyDown,
-        onBlur: lifting.onBlur,
         ref: (mounted: HTMLElement) => {
             element = mounted;
             attributes.ref(mounted);
@@ -1682,8 +1755,8 @@ function GridListHeading<Item>(view: {
     const grid = properties.state;
     const shared = rowAttributes(grid, index);
 
-    // join the sortable list once, as the grid list remounts as it starts or stops sorting
-    const sortable = untrack(() => grid.isSorting()) ? useSortable() : undefined;
+    // join the sortable list once
+    const sortable = untrack(() => grid.isSortable()) ? useSortable() : undefined;
     const key = grid.rowKey(untrack(row));
     let element: HTMLElement | undefined;
     sortable?.addItem({
@@ -1792,14 +1865,14 @@ function renderCell<Item>(
     const press = new Press({
         onPressStart: (event) => {
             // let a drag lift the row around the cell
-            if (grid.isMoving()) {
+            if (grid.isMovable()) {
                 event.continuePropagation();
             }
         },
         onPress: (event) => grid.press(key, event),
         keys: ["Enter"],
         isDisabled: () => grid.collection.isDisabled(key),
-        shouldCancelOnMove: grid.isMoving(),
+        shouldCancelOnMove: grid.isMovable(),
     });
     const focused = {
         get tabindex() {

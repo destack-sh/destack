@@ -381,10 +381,15 @@ export class ObjectListState<Row extends ObjectRow> {
                           ...action.on(ids.map((id) => this.reference(id))),
                           after: previous ?? null,
                           // give the object they go under, where a tree shows them
-                          ...(this.grid.isNesting()
+                          ...(this.grid.isTree()
                               ? { parent: parent === null ? null : this.reference(parent) }
                               : {}),
                       });
+
+                      // unfold the new parent, so the moved objects stay in view
+                      if (this.grid.isTree() && parent !== null && this.isCollapsed(parent)) {
+                          this.toggle(parent);
+                      }
                   };
 
         // list each shown group's objects, none for a folded group or one with groups inside,
@@ -440,6 +445,12 @@ export class ObjectListState<Row extends ObjectRow> {
                 : { onAction: (row: Row) => navigation.open(options.object.page(row), "here") }),
             onActiveChange: (row) => options.onActiveChange?.(row),
             onMove: move,
+            // allow a group only where the state machines reach it
+            isAllowed: (id, section) =>
+                options.object.allows(
+                    this.row(id),
+                    options.object.defaults(options.view(), context(), this.group(section)),
+                ),
         });
     }
 
@@ -500,7 +511,7 @@ export class ObjectListState<Row extends ObjectRow> {
         return shown;
     }
 
-    /** Read the innermost groups' shown objects as tree rows, closed while folded. */
+    /** Read the innermost groups' shown objects as tree rows. */
     #treeRows(
         nested: ReadonlyMap<
             string,
@@ -509,14 +520,28 @@ export class ObjectListState<Row extends ObjectRow> {
     ): TreeRow[] {
         return this.#groups()
             .filter((group) => group.groups.length === 0 && !this.isCollapsed(group.key))
-            .flatMap((group) =>
-                this.#unfolded(nested.get(group.key) ?? []).map((row) => ({
+            .flatMap((group) => {
+                // find each object's last child in the group, walking the rows depth first
+                const rows = nested.get(group.key) ?? [];
+                const lastChildren = new Map<string, string>();
+                const above: string[] = [];
+                for (const { row, isLast } of rows) {
+                    above.length = isLast.length;
+                    const parent = above.at(-1);
+                    if (parent !== undefined) {
+                        lastChildren.set(parent, row.id);
+                    }
+                    above.push(row.id);
+                }
+
+                // lay the shown rows out, with the last child of each folded one
+                return this.#unfolded(rows).map((row) => ({
                     kind: "item" as const,
                     key: row.id,
                     depth: this.depth(row.id),
-                    isOpen: !this.#parents().has(row.id) || !this.isCollapsed(row.id),
-                })),
-            );
+                    lastChild: this.isCollapsed(row.id) ? (lastChildren.get(row.id) ?? null) : null,
+                }));
+            });
     }
 
     /** Hide the objects in a group or under an object, or show them, as a change of the view. */
