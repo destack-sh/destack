@@ -1,5 +1,5 @@
-import { type Localization, Message } from "@destack/locale";
-import { type JsonObject, JsonValue, schema, toJsonSchema } from "@destack/schema";
+import { LocaleTag, type Localization, Message } from "@destack/locale";
+import { type JsonObject, JsonValue, schema, TimeZone, toJsonSchema } from "@destack/schema";
 import { ChoiceValue, FieldChoice } from "../field/choice.ts";
 import { StateMachine, type StateStage } from "../field/field.ts";
 import { TimeUnit } from "../field/unit.ts";
@@ -15,6 +15,8 @@ export type ValueType =
     | { readonly kind: "text"; readonly form: "plain" }
     | { readonly kind: "text"; readonly form: "spans"; readonly schema: TextSchema }
     | { readonly kind: "message" }
+    | { readonly kind: "language" }
+    | { readonly kind: "zone" }
     | { readonly kind: "boolean" }
     | { readonly kind: "date" }
     | { readonly kind: "person" }
@@ -77,16 +79,24 @@ export const ValueType = {
         schema: JsonValue.object(toJsonSchema(schema.json())),
     } as const satisfies ValueType,
 
-    /** Read a text or a message as plain text: spans line by line, a message in a locale. */
+    /** Read a value as text: a message in a locale, spans line by line, a language by name. */
     text(
-        type: Extract<ValueType, { readonly kind: "text" | "message" }>,
+        type: Extract<ValueType, { readonly kind: "text" | "message" | "language" | "zone" }>,
         value: JsonValue,
         localization: Localization,
     ): string {
-        // render a message, join a text's lines, and take plain text as it is
+        // render a message
         if (type.kind === "message") {
             return localization.render(Message.parse(value));
-        } else if (type.form === "spans") {
+        }
+        // name a language and a time zone as the reader's locale does
+        else if (type.kind === "language") {
+            return localization.language(LocaleTag.parse(value));
+        } else if (type.kind === "zone") {
+            return localization.zone(TimeZone.parse(value));
+        }
+        // join a text's lines
+        else if (type.form === "spans") {
             const lines = type.schema.split(schema.array(TextSpan).parse(value));
 
             return lines.map((line) => TextSpan.plain(line.spans)).join("\n");

@@ -368,6 +368,8 @@ const COMPARISONS: Readonly<Record<ValueType["kind"], readonly Comparison[]>> = 
     boolean: [comparing("is", (locale) => locale.render(t.context("option")`is`), "eq")],
     choice: [IS, IS_NOT, IS_EMPTY, IS_PRESENT],
     person: [IS, IS_NOT, IS_EMPTY, IS_PRESENT],
+    language: [IS, IS_NOT, IS_EMPTY, IS_PRESENT],
+    zone: [IS, IS_NOT, IS_EMPTY, IS_PRESENT],
     object: [nested("id", IS), nested("id", IS_NOT), IS_EMPTY, IS_PRESENT],
     json: [IS_EMPTY, IS_PRESENT],
     message: [IS_EMPTY, IS_PRESENT],

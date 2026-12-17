@@ -1,6 +1,6 @@
 import { through } from "@destack/access";
-import { argument, Localization, plural, SOURCE_LOCALE, t } from "@destack/locale";
-import { type JsonValue, schema } from "@destack/schema";
+import { argument, LocaleTag, Localization, plural, SOURCE_LOCALE, t } from "@destack/locale";
+import { type JsonValue, schema, TimeZone } from "@destack/schema";
 import { expect, test } from "@destack/test";
 import { defineObject, field } from "../index.ts";
 import { space } from "../test/space.ts";
@@ -26,6 +26,8 @@ const request = defineObject({
     fields: {
         dueAt: field.time(),
         note: field.text(),
+        language: field.string(LocaleTag),
+        zone: field.string(TimeZone),
         data: field.json(schema.object({})),
     },
     access: { permissions: { read: through("scope", "read") } },
@@ -39,6 +41,27 @@ test("read an event's time to the millisecond", () => {
     }).toEqual({
         event: [{ kind: "time", unit: "microsecond", precision: "millisecond" }, 1_796_329_408_033],
         field: [{ kind: "time", unit: "millisecond", precision: "minute" }, 1_796_329_408_033],
+    });
+});
+
+test("name a language and a time zone in the reader's locale", () => {
+    // read each field's kind from its schema, then name its value in English and German
+    const german = Localization.of("de", [], { timeZone: "UTC" });
+    const named = (name: string, value: string) => {
+        const type = request.valueType(name);
+        if (type.kind !== "language" && type.kind !== "zone") {
+            throw new TypeError(`field '${name}' reads as ${type.kind}`);
+        }
+
+        return [type, ValueType.text(type, value, SOURCE), ValueType.text(type, value, german)];
+    };
+
+    expect({
+        language: named("language", "fr"),
+        zone: named("zone", "Europe/Zurich"),
+    }).toEqual({
+        language: [{ kind: "language" }, "French", "Französisch"],
+        zone: [{ kind: "zone" }, "Central European Time", "Mitteleuropäische Zeit"],
     });
 });
 

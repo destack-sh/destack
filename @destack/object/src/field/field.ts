@@ -152,6 +152,12 @@ const IDENTIFIER = /^[a-z][a-zA-Z0-9]*$/u;
 /** The field types whose values are plain text. */
 const PLAIN_TEXT: ReadonlySet<FieldType> = new Set(["string", "bigint", "fractionalIndex"]);
 
+/** The kinds of text people read by name, by the id of the string's schema. */
+const NAMED_TEXT: Readonly<Record<string, "language" | "zone">> = {
+    "locale.tag": "language",
+    "schema.timeZone": "zone",
+};
+
 /** The extra permissions reading or writing one field requires. */
 export interface FieldAccess {
     /** The permission a caller needs to read the value. */
@@ -1082,6 +1088,8 @@ export class Field<Configuration extends FieldConfiguration = FieldConfiguration
         // take objects of a reference's type or types, one of the field's choices, or a number
         const { source } = this;
         const target = this.type === "reference" ? this.target?.() : undefined;
+        const id = source.builder === "string" ? source.arguments[0].meta()?.id : undefined;
+        const named = id === undefined ? undefined : NAMED_TEXT[id];
         if (target !== undefined) {
             return { kind: "object", types: [target.typeReference] };
         } else if (this.types !== undefined) {
@@ -1125,6 +1133,10 @@ export class Field<Configuration extends FieldConfiguration = FieldConfiguration
             };
         } else if (this.type === "date" || this.type === "boolean") {
             return { kind: this.type };
+        }
+        // take a language or a time zone by its schema
+        else if (named !== undefined) {
+            return { kind: named };
         }
         // take a message, a text's spans, or plain text
         else if (this.type === "message") {
