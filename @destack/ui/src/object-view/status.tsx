@@ -7,11 +7,13 @@ import {
     Loading,
     Match,
     type ObjectViewQuery,
+    onCleanup,
     place,
     Show,
     Switch,
-    useLocale,
     useActionContext,
+    useActions,
+    useLocale,
 } from "@destack/view";
 import { type ViewErroredProperties, ViewState } from "@destack/view/declare";
 import { ActionButton } from "../action/index.ts";
@@ -41,6 +43,17 @@ export function ObjectViewStatus<Row extends ObjectRow>(
 ): JSX.Element {
     // show what the view shows once there is any, else what the query's status says
     const query = () => properties.query;
+
+    // create the view's objects with the values it shows, from the page where no part nearer starts any
+    const actions = useActions();
+    const context = useActionContext();
+    onCleanup(
+        actions.place(() => {
+            const type = query().catalog.type;
+
+            return new Place().with(creating(type), type.defaults(query().view(), context()));
+        }),
+    );
 
     return (
         <Boundary fallback={ObjectViewErrored}>

@@ -607,15 +607,13 @@ export function ObjectList<Row extends ObjectRow>(
     onCleanup(actions.handle(nextItem, { isEnabled: hasRows, run: () => grid.enter(1) }));
     onCleanup(actions.handle(previousItem, { isEnabled: hasRows, run: () => grid.enter(-1) }));
 
-    // create the list's objects with the values its view shows, from the list,
-    //  and from the page where no part nearer starts any
+    // create the list's objects with the values its view shows, from the list
     const context = useActionContext();
     const starting = () => {
         const { object, view } = properties.state;
 
         return new Place().with(creating(object), object.defaults(view, context()));
     };
-    onCleanup(actions.place(starting));
 
     return (
         <GridListProvider state={properties.state.grid}>
