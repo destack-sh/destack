@@ -52,14 +52,15 @@ export class ObjectSink {
     #counted: { readonly sequence: number; readonly rows: number } | undefined;
     /** The keys the budget evicted in this process, which a listing must start after. */
     #evictions = 0;
-    /** The evictions a finished listing started after. */
-    #listedEvictions = 0;
-    /** The log position the requests were listed at, absent before this process listed them. */
-    #listed: number | undefined;
-    /** The store's catalog version the requests were listed at. */
-    #listedVersion = "";
-    /** What the last listing read, which a change must touch to list the requests again. */
-    #listedReads = new ReadSet();
+    /** The last listing of the requests: its log position, catalog version, reads and evictions. */
+    #listing:
+        | {
+              readonly sequence: number;
+              readonly version: string;
+              readonly reads: ReadSet;
+              readonly evictions: number;
+          }
+        | undefined;
     /** Replicated tables per scope, valid while the subscription tables' commit versions match. */
     #tablesByScope:
         | { readonly stamp: string; readonly scopes: Map<string, ReadonlySet<Table>> }
@@ -184,7 +185,7 @@ export class ObjectSink {
         // count once the requests are listed past the last eviction and the replicas follow them, so a dropped key's rows left first
         const { database } = this.store;
         const view = database.snapshot();
-        const isListed = this.#listedEvictions === this.#evictions;
+        const isListed = this.#listing?.evictions === this.#evictions;
         if (!isListed || !(await this.#isSettled(view))) {
             return;
         }
@@ -438,13 +439,13 @@ export class ObjectSink {
         const changes = await this.#changes(position.sequence, version);
 
         // list again when a change touches what the last listing read, advancing the checkpoint only then
-        const reads = this.#listedReads;
-        const touched = changes?.filter((change) => reads.touches(change));
-        const isUntouched = touched?.length === 0 && evictions === this.#listedEvictions;
-        if (isUntouched) {
-            this.#listed = position.sequence;
-            this.#listedVersion = version;
-            this.#listedEvictions = evictions;
+        const last = this.#listing;
+        const touched =
+            last === undefined
+                ? undefined
+                : changes?.filter((change) => last.reads.touches(change));
+        if (last !== undefined && touched?.length === 0 && evictions === last.evictions) {
+            this.#listing = { ...last, sequence: position.sequence, version };
 
             return;
         }
@@ -458,16 +459,14 @@ export class ObjectSink {
             sequence: position.sequence,
             expiresAt: this.store.clock.now(),
         };
-        this.#listedReads = await database.state.scope.span(
+        const reads = await database.state.scope.span(
             "destack.replica.request.list",
             attributes,
             () => this.#list(subscriber, changes, checkpoint),
         );
 
-        // record the listed sequence once committed
-        this.#listed = position.sequence;
-        this.#listedVersion = version;
-        this.#listedEvictions = evictions;
+        // record the listing once committed
+        this.#listing = { sequence: position.sequence, version, reads, evictions };
     }
 
     /** Tell why the requests list again: first, for a new catalog, unread or touched changes. */
@@ -476,11 +475,12 @@ export class ObjectSink {
         touched: readonly Change[] | undefined,
     ): "first" | "catalog" | "unread" | "touched" | "evicted" {
         // list at the first listing
-        if (this.#listed === undefined) {
+        const last = this.#listing;
+        if (last === undefined) {
             return "first";
         }
         // list for another catalog
-        else if (version !== this.#listedVersion) {
+        else if (version !== last.version) {
             return "catalog";
         }
         // list once the log lacks the changes, such as an unlogged table's
@@ -584,10 +584,11 @@ export class ObjectSink {
     /** Read the watched changes since the last listing up to a sequence, absent to list afresh. */
     async #changes(through: number, version: string): Promise<readonly Change[] | undefined> {
         // list afresh at the first listing and once the store serves another catalog
-        const after = this.#listed;
-        if (after === undefined || version !== this.#listedVersion) {
+        const last = this.#listing;
+        if (last === undefined || version !== last.version) {
             return undefined;
         }
+        const after = last.sequence;
 
         // read every page up to the sequence from the feed or log, listing afresh once dropped or unlogged
         const tables = this.#replicaWatches();
