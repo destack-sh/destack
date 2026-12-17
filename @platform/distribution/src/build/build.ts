@@ -369,10 +369,10 @@ export class PlatformBuild implements AsyncDisposable {
                         "platform.image.count": images.length,
                     });
 
-                    // push the bundles of those images for machines to pull
-                    const pushed = new Set(images);
+                    // attach the bundles of every image below the handle, as an unchanged image links anew
+                    const handled = new Set(names.map((name) => found(this.images, name)));
                     const bundles = this.bundles.filter((bundle) =>
-                        pushed.has(present(bundle.images[0], "an image")),
+                        handled.has(present(bundle.images[0], "an image")),
                     );
                     for (const bundle of bundles) {
                         await bundle.push(remote, this.store);
