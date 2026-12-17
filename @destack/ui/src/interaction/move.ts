@@ -198,9 +198,13 @@ export class Move {
         // end a press whose release never came, such as outside the browser, as it presses again
         view.addEventListener("pointerdown", (each) => this.#pointerEnd(each, true), options);
 
-        // select no text on the way
+        // select no text and start no native drag of a link or image on the way
         view.document.addEventListener("selectstart", (select) => select.preventDefault(), {
             signal,
+        });
+        view.document.addEventListener("dragstart", (drag) => drag.preventDefault(), {
+            signal,
+            capture: true,
         });
 
         // take a finger's gesture from the page's scrolling wherever it moves the element
