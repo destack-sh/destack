@@ -32,7 +32,9 @@ import { type Frame, useFrames } from "./frame.ts";
 
 /** The styles of a framed view: it fills its box, without the frame's own border. */
 const styles = style.create({
+    // size a mounted view by its box, as an iframe sizes its page by its viewport
     frame: {
+        containerType: "size",
         blockSize: "100%",
         borderWidth: 0,
         display: "block",
