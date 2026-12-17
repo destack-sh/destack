@@ -2703,15 +2703,30 @@ export class ControlLoop {
                 this.#report(work, error);
             }
 
-            // retry when the failure asks, else on backoff, leaving a declared refusal to the key's next change
+            // retry on backoff or the asked wait, leaving a declared refusal to the key's next change
             const { count: failed, failure } = found(failures, key);
             if (!Failure.isRefusal(error)) {
                 // retry a first lost race at once, as the winning commit is in, and back off from the second
                 const isLostRace = failed === 1 && Failure.condition(failure) === "CONFLICT";
                 const drawn = RetryPolicy.draw(`${job.name} ${key} ${failed}`);
-                const interval =
-                    failure.retryAfter ??
-                    (isLostRace ? 0 : RetryPolicy.interval(this.#retry, failed, () => drawn));
+                const backoff = isLostRace
+                    ? 0
+                    : RetryPolicy.interval(this.#retry, failed, () => drawn);
+
+                // wait the backoff when the failure asks no wait
+                const asked = failure.retryAfter;
+                let interval: number;
+                if (asked === undefined) {
+                    interval = backoff;
+                }
+                // wait the asked time after a first failure
+                else if (failed === 1) {
+                    interval = asked;
+                }
+                // wait no less than the backoff after a repeat
+                else {
+                    interval = Math.max(asked, backoff);
+                }
                 this.#enqueue(job, key, this.#clock.now() + interval, "retry");
             }
         }

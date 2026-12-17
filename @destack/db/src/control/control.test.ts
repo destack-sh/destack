@@ -1137,7 +1137,7 @@ test("capture lasting transient failures", async () => {
     });
 });
 
-test("retry after the asked wait", async () => {
+test("retry after the asked wait, then back off", async () => {
     // fail "asked" with a retry after a second and "unasked" without one, each until its third attempt
     const simulation = testSimulation();
     const { database, write } = await openJobs(simulation);
@@ -1168,16 +1168,16 @@ test("retry after the asked wait", async () => {
     );
     running(loop);
 
-    // run until both succeed: "asked" a second apart, "unasked" a backoff apart
+    // run until both succeed: "asked" a second after its first failure and a backoff after its second
     await loop.idle();
-    for (const at of [1000, 2000, 60_000, 120_000]) {
+    for (const at of [1000, 60_000, 61_000, 120_000]) {
         await simulation.jump(started + at);
         await loop.idle();
     }
     expect(attempts.toSorted(([left], [right]) => left.localeCompare(right))).toEqual([
         ["asked", 0],
         ["asked", 1000],
-        ["asked", 2000],
+        ["asked", 61_000],
         ["unasked", 0],
         ["unasked", 60_000],
         ["unasked", 120_000],
