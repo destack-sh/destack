@@ -341,8 +341,8 @@ export class Frame {
                     ? Cell.of(type.valueType(column), value, terminal, this.context.moment.now)
                     : Cell.plain(this.label(referenced));
 
-            // mark the title with the object's color
-            return column === type.presentation.title && color !== undefined
+            // mark the title with the object's color for a person
+            return terminal.isTerminal && column === type.presentation.title && color !== undefined
                 ? {
                       ...cell,
                       text: `${ACCENT_DOT} ${cell.text}`,
