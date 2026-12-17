@@ -1,8 +1,9 @@
 import type { AccessContext } from "@destack/access";
-import { CallError, CallSite, type ObjectType } from "@destack/object";
+import { CallSite, type ObjectType } from "@destack/object";
 import type { ObjectStore } from "@destack/object/server";
 import { type JsonObject, type JsonValue, schema, toJsonSchema } from "@destack/schema";
 import { RequestId } from "@destack/sync";
+import { McpError } from "../error/error.ts";
 import type { McpResourceContent } from "../protocol/protocol.ts";
 
 /** A Destack space accessible to the caller. */
@@ -151,15 +152,17 @@ export const ResourceUri = {
     parse(uri: string): ResourceUri {
         // validate scheme and split into four required path segments
         if (!uri.startsWith("destack://")) {
-            throw CallError.http("BAD_REQUEST", {
-                message: `resource uri '${uri}' is invalid: must start with 'destack://'`,
-            });
+            throw McpError.of(
+                "RESOURCE_URI_INVALID",
+                `resource uri '${uri}' is invalid: must start with 'destack://'`,
+            );
         }
         const segments = uri.slice("destack://".length).split("/").filter(Boolean);
         if (segments.length < 4) {
-            throw CallError.http("BAD_REQUEST", {
-                message: `resource uri '${uri}' is invalid: expected destack://<space>/<package>/<object>/<id>`,
-            });
+            throw McpError.of(
+                "RESOURCE_URI_INVALID",
+                `resource uri '${uri}' is invalid: expected destack://<space>/<package>/<object>/<id>`,
+            );
         }
         const space = segments[0] ?? "";
         const object = segments[segments.length - 2] ?? "";
@@ -332,9 +335,10 @@ export class ObjectStoreBackend implements McpBackend {
         const type = this.#resolve(input.object);
         const declared = this.#resolveVerb(type, input.verb);
         if (declared.mutates) {
-            throw CallError.http("BAD_REQUEST", {
-                message: `verb '${input.verb}' on '${type.name}' mutates state: use 'call' instead`,
-            });
+            throw McpError.of(
+                "VERB_INVALID",
+                `verb '${input.verb}' on '${type.name}' is invalid: mutating verbs require 'call'`,
+            );
         }
         const call = type.call(input.verb, this.#arguments(type, input));
         const result = await this.#store.query(this.#caller, call, CallSite.store);
@@ -349,9 +353,10 @@ export class ObjectStoreBackend implements McpBackend {
         const type = this.#resolve(input.object);
         const declared = this.#resolveVerb(type, input.verb);
         if (!declared.mutates) {
-            throw CallError.http("BAD_REQUEST", {
-                message: `verb '${input.verb}' on '${type.name}' is read-only: use 'query' instead`,
-            });
+            throw McpError.of(
+                "VERB_INVALID",
+                `verb '${input.verb}' on '${type.name}' is invalid: read-only verbs require 'query'`,
+            );
         }
         const call = type.call(input.verb, this.#arguments(type, input));
         const [result] = await this.#store.mutate(
@@ -382,9 +387,10 @@ export class ObjectStoreBackend implements McpBackend {
     /** Refuse a space argument that does not match this backend's space. */
     #requireSpace(space: string | undefined): void {
         if (space !== undefined && space !== this.#spaceId && space !== this.#spaceAddress) {
-            throw CallError.http("BAD_REQUEST", {
-                message: `space '${space}' does not match this server's space '${this.#spaceAddress}'`,
-            });
+            throw McpError.of(
+                "SPACE_INVALID",
+                `space '${space}' is invalid: must match server space '${this.#spaceAddress}'`,
+            );
         }
     }
 
@@ -419,18 +425,20 @@ export class ObjectStoreBackend implements McpBackend {
         // require one unambiguous match, hinting available objects when missing
         if (matches.length === 0) {
             const available = this.#store.objects.map((type) => type.name).join(", ");
-            throw CallError.http("NOT_FOUND", {
-                message: `object '${name}' not found: available objects are '${available}'`,
-            });
+            throw McpError.of(
+                "OBJECT_NOT_FOUND",
+                `object '${name}' not found: available objects are '${available}'`,
+            );
         } else if (matches.length > 1) {
             const options = matches.map((type) => `${type.package.name}:${type.name}`).join(", ");
-            throw CallError.http("BAD_REQUEST", {
-                message: `object '${name}' is ambiguous: choose one of '${options}'`,
-            });
+            throw McpError.of(
+                "OBJECT_INVALID",
+                `object '${name}' is invalid: ambiguous between '${options}'`,
+            );
         }
         const [matched] = matches;
         if (matched === undefined) {
-            throw CallError.http("NOT_FOUND", { message: `object '${name}' not found` });
+            throw McpError.of("OBJECT_NOT_FOUND", `object '${name}' not found`);
         }
 
         return matched;
@@ -440,9 +448,10 @@ export class ObjectStoreBackend implements McpBackend {
     #resolveVerb(type: ObjectType, verb: string) {
         const available = publicVerbs(type);
         if (!available.includes(verb)) {
-            throw CallError.http("NOT_FOUND", {
-                message: `verb '${verb}' not found on '${type.name}': available verbs are '${available.join(", ")}'`,
-            });
+            throw McpError.of(
+                "VERB_NOT_FOUND",
+                `verb '${verb}' not found: available verbs on '${type.name}' are '${available.join(", ")}'`,
+            );
         }
 
         return type.method(verb);
