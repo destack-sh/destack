@@ -4,10 +4,11 @@ import { Account } from "../object/account.ts";
 import { expect, refusal, test } from "@destack/test";
 import { eq } from "@destack/db";
 import accountPackage from "../package.ts";
+import { UserIdentity } from "../client/user.ts";
 import { ANY_STRING } from "../test/fixture.ts";
 import { placement } from "../object/placement.ts";
 import { PackageId } from "@destack/package";
-import { TOKEN_LIFETIME_MILLISECONDS } from "@destack/access/token";
+import { TOKEN_LIFETIME_MILLISECONDS, TokenCache } from "@destack/access/token";
 import {
     ids,
     ISSUER,
@@ -212,13 +213,28 @@ test("refuse a revoked client's exchange", async () => {
         id: owner.clientId,
     });
 
-    // refuse the next exchange
-    expect(
-        await refusal(fixture.issuer.exchange(await owner.token(), accountPackage.id, {})),
-    ).toEqual([
-        "BAD_REQUEST",
-        "GRANT_INVALID",
-        "the token endpoint refused the request: invalid_grant: cannot use client: revoked",
+    // refuse the next exchange and end the person's session
+    const token = await owner.token();
+    const identity = new UserIdentity(
+        owner.id,
+        fixture.issuer,
+        { cache: new TokenCache(), issue: () => Promise.resolve(token.token) },
+        fixture.environment,
+    );
+    expect([
+        await refusal(fixture.issuer.exchange(token, accountPackage.id, {})),
+        await refusal(identity.token(objectPackage.id, { partition: owner.home })),
+    ]).toEqual([
+        [
+            "BAD_REQUEST",
+            "GRANT_INVALID",
+            "the token endpoint refused the request: invalid_grant: cannot use client: revoked",
+        ],
+        [
+            "UNAUTHORIZED",
+            "SESSION_UNAUTHENTICATED",
+            "authentication required: the person's grant or sign-in ended",
+        ],
     ]);
 });
 

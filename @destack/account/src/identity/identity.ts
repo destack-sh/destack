@@ -15,6 +15,7 @@ import {
 } from "@destack/access/token";
 import { bearer, type Credential, IssuerCredential, type Signer } from "../client/credential.ts";
 import { Issuer, type TokenBinding } from "../client/issuer.ts";
+import { UserIdentity } from "../client/user.ts";
 import accountPackage from "../package.ts";
 import type { Subject } from "@destack/sync";
 import { SECOND_MILLISECONDS, REQUEST_OBJECT_TYPE } from "../authentication/token.ts";
@@ -151,11 +152,11 @@ export class Identity implements Credential, Signer {
             // exchange the subject's account token at the universe's issuer
             const accountToken = await this.granted.token(accountPackage.id, {});
             const issuer = new Issuer(this.issuer, this.send, this.environment, new Bookmark());
-            const exchanged = await issuer.exchange(
-                { token: accountToken, type: ACCESS_TOKEN_TYPE },
-                audience,
-                bound,
-            );
+            const exchanged = await issuer
+                .exchange({ token: accountToken, type: ACCESS_TOKEN_TYPE }, audience, bound)
+                .catch((error: unknown) => {
+                    throw bound.subject === undefined ? error : UserIdentity.refusal(error);
+                });
 
             return exchanged.accessToken;
         });
