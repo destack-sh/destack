@@ -1,6 +1,6 @@
 import { InstallationOrigin, SpaceAddress } from "@destack/account/address";
 import { Caller } from "@destack/access";
-import { CompilerPool, Linker, outputsOf, Workspace } from "@destack/build";
+import { CompilerPool, BuildLinker, outputsOf, Workspace } from "@destack/build";
 import { BuildBundle } from "@destack/build/bundle";
 import { testStore } from "@destack/build/test";
 import { Toolchain } from "@destack/package/toolchain";
@@ -377,10 +377,10 @@ export class ScenarioServer {
 
             // link the page's bundle, preloads and stylesheets
             const resolved = clock.now();
-            const bundle = await new Linker(store, "development").link(
+            const bundle = await new BuildLinker(store, "development").link(
                 "browser",
                 [imageDigest],
-                [],
+                "static",
             );
             const head = await this.#head(imageDigest, page, bundle);
             const siteView = ViewDescription.site(reader.manifest.outputs, undefined);

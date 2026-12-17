@@ -1,7 +1,13 @@
 import { expect, refusal, test, afterAll, beforeAll, onTestFinished } from "@destack/test";
 import { present, schema, Version } from "@destack/schema";
 import { fileURLToPath } from "node:url";
-import { BuildEngine, Linker, Workspace, CompilerPool, type LocalBuildStore } from "@destack/build";
+import {
+    BuildEngine,
+    BuildLinker,
+    Workspace,
+    CompilerPool,
+    type LocalBuildStore,
+} from "@destack/build";
 import { testStore, testSimulation } from "@destack/build/test";
 import { ACTION_KIND } from "@destack/object";
 import { VIEW_KIND } from "../declare/view.ts";
@@ -170,8 +176,9 @@ test("bundle an app's image", async () => {
     const builtins = [...images.values()].flatMap((each) =>
         each.image === image ? [] : [each.image],
     );
-    const platform = await new Linker(store, "release").link("browser", builtins, []);
-    const bundle = await new Linker(store, "release").link("browser", [image], [platform]);
+    const platform = await new BuildLinker(store, "release").link("browser", builtins, "static");
+    const linked = await new BuildLinker(store, "release").link("browser", [image], "dynamic");
+    const bundle = linked.bind(platform);
 
     // expect a source map for every chunk except facades, which only import and re-export chunks
     const facade = /^(?:(?:export\{\w+ as \w+\}from|import)"\.\/[0-9a-f]{64}\.js";)+$/u;
@@ -211,15 +218,17 @@ test("bundle an app's image", async () => {
         ],
     });
 
-    // expect the client page to link Destack's theme once among its sheets, as notes declares none
-    const exported = present(bundle.exports.get("@example/notes/view/notebooks"), "the page");
+    // expect the client page to load Destack's theme once among its sheets, as notes declares none
+    const loaded = bundle.loads("@example/notes/view/notebooks");
     const sheets = await Promise.all(
-        exported.stylesheets.map(async (path) => {
-            const files = bundle.stack().map((each) => each.file(path));
-            const bytes = await present(files.find(Boolean), `stylesheet '${path}'`);
+        loaded
+            .filter((path) => path.endsWith(".css"))
+            .map(async (path) => {
+                const files = bundle.stack().map((each) => each.file(path));
+                const bytes = await present(files.find(Boolean), `stylesheet '${path}'`);
 
-            return new TextDecoder().decode(bytes);
-        }),
+                return new TextDecoder().decode(bytes);
+            }),
     );
     expect(sheets.map((sheet) => sheet === destackTheme.stylesheet(DEFAULT_DISPLAY))).toEqual([
         true,
