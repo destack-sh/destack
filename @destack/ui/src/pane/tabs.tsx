@@ -1,11 +1,13 @@
 import * as style from "@destack/style";
 import { media } from "@destack/style/media.stylex";
 import { color } from "@destack/theme/tokens.stylex";
-import { For, type JSX, omit, untrack } from "@destack/view";
+import { For, type JSX, omit, Show, untrack } from "@destack/view";
+import { Icon } from "../icon/index.ts";
 import { contentOr, mergeProperties, type RenderAttributes } from "../render/index.ts";
 import { SortableContainer, SortableItem } from "../sortable/index.ts";
 import {
     TabsClose,
+    TabsIndicator,
     TabsItem,
     type TabsItemProperties,
     TabsList,
@@ -60,8 +62,8 @@ export function PaneTabsList(properties: PaneTabsListProperties): JSX.Element {
             render={(list) => (
                 <TabsList
                     {...list}
-                    variant={properties.variant ?? "subtle"}
-                    sizing={properties.sizing ?? "shrink"}
+                    variant={properties.variant ?? "line"}
+                    sizing={properties.sizing ?? "fit"}
                 />
             )}
         >
@@ -74,6 +76,7 @@ export function PaneTabsList(properties: PaneTabsListProperties): JSX.Element {
                     )
                 }
             </For>
+            <TabsIndicator />
         </SortableContainer>
     );
 }
@@ -117,6 +120,9 @@ export function PaneTab(properties: PaneTabProperties): JSX.Element {
             {contentOr(properties, () => (
                 <>
                     <PaneTabLink item={properties.item}>
+                        <Show when={group.options.icon?.(properties.item)}>
+                            {(icon) => <Icon icon={icon()} />}
+                        </Show>
                         <TabsTitle>
                             {group.options.label?.(properties.item) ?? properties.item.value}
                         </TabsTitle>
@@ -145,7 +151,6 @@ export function PaneTabLink(properties: {
                     return group.options.href?.(properties.item);
                 },
                 type: undefined,
-                draggable: "false" as const,
                 onKeyDown: (event: KeyboardEvent & { readonly currentTarget: HTMLElement }) => {
                     if (event.key === " ") {
                         event.preventDefault();

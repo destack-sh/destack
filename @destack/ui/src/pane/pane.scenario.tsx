@@ -71,6 +71,7 @@ function Editor(): JSX.Element {
             layout={layout()}
             onLayoutChange={(change) => setLayout((all) => PaneLayout.apply(all, change))}
             href={(item) => `?file=${item.value}`}
+            icon={(item) => (item.value.endsWith(".md") ? "file-text" : "file-code")}
             xstyle={styles.window}
             content={(item) => (
                 <textarea
@@ -203,7 +204,7 @@ function Custom(): JSX.Element {
                                 />
                             )}
                         >
-                            <PaneTabsList variant="subtle">
+                            <PaneTabsList>
                                 {(item) => (
                                     <PaneTab item={item()}>
                                         <TabsTrigger>

@@ -1,3 +1,4 @@
+import type { IconDrawing, IconName } from "@destack/icon";
 import type { ObjectReference } from "@destack/sync";
 import type { Localization } from "@destack/locale";
 import { present } from "@destack/schema";
@@ -148,6 +149,8 @@ export interface PaneGroupOptions {
     readonly onLayoutChange?: (change: PaneChange) => unknown;
     /** What an item is called, its value by default. */
     readonly label?: (item: PaneItem) => JSX.Element;
+    /** The icon an item shows before its label, none by default. */
+    readonly icon?: (item: PaneItem) => IconDrawing | IconName;
     /** Read the address an item opens at in a window of its own, none without one. */
     readonly href?: (item: PaneItem) => string;
     /** Handle a move in place of making it, its promise settled once rendered. */
