@@ -5,6 +5,7 @@ import { testBrowser } from "../../test/browser.ts";
 import type { ScenarioFrame } from "./frame.ts";
 import type { MatrixAxes } from "./address.ts";
 import { Matrix } from "./matrix.ts";
+import { TEST_DECLARED } from "../../test/declared.tsx";
 
 /** The properties of a greeting. */
 interface GreetingProperties {
@@ -72,7 +73,10 @@ function cellsOf(element: HTMLElement): (string | boolean | null)[][] {
 }
 
 test("draw each cell look-only", () => {
-    const element = draw("greeting.default", { scenario: greetingDefault });
+    const element = draw("greeting.default", {
+        declared: TEST_DECLARED,
+        scenario: greetingDefault,
+    });
 
     // each cell renders the point in place with its tone, out of the focus and the pointer
     expect(cellsOf(element)).toEqual([

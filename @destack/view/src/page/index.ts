@@ -4,9 +4,11 @@ export {
     EnvironmentContext,
     TelemetryContext,
     useEnvironment,
+    useMount,
     useTelemetry,
     useView,
     ViewMount,
+    ViewMountContext,
 } from "./context.ts";
 export { PageRoot, type PageRootProperties } from "./root.ts";
 export { ViewBoundary, ViewContent } from "./mount.ts";

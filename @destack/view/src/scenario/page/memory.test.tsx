@@ -29,6 +29,7 @@ import { renderScenario } from "./frame.ts";
 import { changed } from "../../test/dom.ts";
 import { argument, plural, t } from "@destack/locale";
 import { Scope } from "@destack/sync";
+import { TEST_DECLARED } from "../../test/declared.tsx";
 
 /** The longest a test waits for a render, far above the few microtasks a local resource takes. */
 const RENDER_MILLISECONDS = 2000;
@@ -87,7 +88,12 @@ export const cardsTwoCards = defineScenario({
 test("render over a scenario's calls", async () => {
     // render the view holding two cards, with its package's types as its page gives them
     const element = document.createElement("main");
-    const frame = { scenario: cardsTwoCards, objects: [card], dependencies: async () => [] };
+    const frame = {
+        declared: TEST_DECLARED,
+        scenario: cardsTwoCards,
+        objects: [card],
+        dependencies: async () => [],
+    };
     const rendered = renderScenario(element, frame, testBrowser());
     onTestFinished(() => rendered[Symbol.dispose]());
     onTestFinished(() => {
@@ -120,7 +126,12 @@ test("fail a page whose scenario call is refused", async () => {
 
     // render the view over the refused call
     const element = document.createElement("main");
-    const frame = { scenario: cardsRefused, objects: [card], dependencies: async () => [] };
+    const frame = {
+        declared: TEST_DECLARED,
+        scenario: cardsRefused,
+        objects: [card],
+        dependencies: async () => [],
+    };
     const rendered = renderScenario(element, frame, testBrowser());
     onTestFinished(() => rendered[Symbol.dispose]());
 
@@ -158,7 +169,12 @@ test("mount a view under its package's telemetry", async () => {
     const element = document.createElement("main");
     const rendered = renderScenario(
         element,
-        { scenario: tracedOpen, objects: [card], dependencies: async () => [] },
+        {
+            declared: TEST_DECLARED,
+            scenario: tracedOpen,
+            objects: [card],
+            dependencies: async () => [],
+        },
         testBrowser(),
     );
     onTestFinished(() => rendered[Symbol.dispose]());
@@ -193,7 +209,12 @@ export const universeCardsEmpty = defineScenario({
 test("read the universe at its home", async () => {
     // render a view reading the universe, which opens outside the view's context
     const element = document.createElement("main");
-    const frame = { scenario: universeCardsEmpty, objects: [card], dependencies: async () => [] };
+    const frame = {
+        declared: TEST_DECLARED,
+        scenario: universeCardsEmpty,
+        objects: [card],
+        dependencies: async () => [],
+    };
     const rendered = renderScenario(element, frame, testBrowser());
     onTestFinished(() => rendered[Symbol.dispose]());
 
@@ -233,7 +254,12 @@ test("home the person at their personal account's home", async () => {
     const element = document.createElement("main");
     const rendered = renderScenario(
         element,
-        { scenario: ownHomeFresh, objects: [user], dependencies: async () => [] },
+        {
+            declared: TEST_DECLARED,
+            scenario: ownHomeFresh,
+            objects: [user],
+            dependencies: async () => [],
+        },
         testBrowser(),
     );
     onTestFinished(() => rendered[Symbol.dispose]());
@@ -428,7 +454,12 @@ test("save a person's setting in their scope", async () => {
     const element = document.createElement("main");
     const rendered = renderScenario(
         element,
-        { scenario: recentsSaved, objects: [], dependencies: async () => [] },
+        {
+            declared: TEST_DECLARED,
+            scenario: recentsSaved,
+            objects: [],
+            dependencies: async () => [],
+        },
         testBrowser(),
     );
     onTestFinished(() => rendered[Symbol.dispose]());
@@ -483,7 +514,12 @@ test("render in the person's time zone after a reload", async () => {
     const element = document.createElement("main");
     const rendered = renderScenario(
         element,
-        { scenario: zoneShown, objects: [user], dependencies: async () => [] },
+        {
+            declared: TEST_DECLARED,
+            scenario: zoneShown,
+            objects: [user],
+            dependencies: async () => [],
+        },
         testBrowser(),
     );
     onTestFinished(() => rendered[Symbol.dispose]());
@@ -558,6 +594,7 @@ test("search stored and ephemeral objects at their home", async () => {
     const rendered = renderScenario(
         element,
         {
+            declared: TEST_DECLARED,
             scenario: roundsAndVisitsOneRound,
             objects: [round, visit],
             dependencies: async () => [],
@@ -575,7 +612,12 @@ test("offer the people who may read an object", async () => {
     const element = document.createElement("main");
     const rendered = renderScenario(
         element,
-        { scenario: assigneesOneJob, objects: [job, relationship], dependencies: async () => [] },
+        {
+            declared: TEST_DECLARED,
+            scenario: assigneesOneJob,
+            objects: [job, relationship],
+            dependencies: async () => [],
+        },
         testBrowser(),
     );
     onTestFinished(() => rendered[Symbol.dispose]());
@@ -589,7 +631,12 @@ test("search numbered objects at their home", async () => {
     const element = document.createElement("main");
     const rendered = renderScenario(
         element,
-        { scenario: roundsOneRound, objects: [round, job], dependencies: async () => [] },
+        {
+            declared: TEST_DECLARED,
+            scenario: roundsOneRound,
+            objects: [round, job],
+            dependencies: async () => [],
+        },
         testBrowser(),
     );
     onTestFinished(() => rendered[Symbol.dispose]());

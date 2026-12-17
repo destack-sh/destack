@@ -1,6 +1,8 @@
 import { createSignal, NoHydration } from "solid-js";
 import type { JSX } from "@solidjs/web";
 import { PackageVersion } from "@destack/package";
+import { ViewErroredContext, ViewLoadingContext } from "../page/context.ts";
+import { TestErrored, TestLoading } from "../test/declared.tsx";
 import { island, IslandContext, IslandPage } from "./island.tsx";
 
 /** The package rendering the page. */
@@ -45,15 +47,19 @@ export function Page() {
     return (
         <NoHydration>
             <IslandContext value={new IslandPage(PAGE_PACKAGE)}>
-                <main>
-                    <h1>Static</h1>
-                    <CounterIsland start={3} />
-                    <DisclosureIsland label="More">
-                        <p>
-                            Static <b>text</b>
-                        </p>
-                    </DisclosureIsland>
-                </main>
+                <ViewLoadingContext value={TestLoading}>
+                    <ViewErroredContext value={TestErrored}>
+                        <main>
+                            <h1>Static</h1>
+                            <CounterIsland start={3} />
+                            <DisclosureIsland label="More">
+                                <p>
+                                    Static <b>text</b>
+                                </p>
+                            </DisclosureIsland>
+                        </main>
+                    </ViewErroredContext>
+                </ViewLoadingContext>
             </IslandContext>
         </NoHydration>
     );

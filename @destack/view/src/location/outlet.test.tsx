@@ -122,9 +122,9 @@ test("say an object is gone inside the outlet, keeping the frame around it", asy
     setFound(false);
 
     // expect the outlet to say so, the frame staying
-    await expect
-        .poll(shown)
-        .toEqual(["Nothing here", "There is no page at this address, or it moved.", "Frame"]);
+    const failed = () =>
+        [...container.querySelectorAll("p, [role=alert]")].map((each) => each.textContent);
+    await expect.poll(failed).toEqual(["NOT_FOUND", "Frame"]);
 });
 
 test("keep the shown screen's parameters while the next one loads", async () => {

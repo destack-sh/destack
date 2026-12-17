@@ -11,6 +11,7 @@ import { ModuleTransformer } from "@destack/package/transform";
 import { Resolver } from "@destack/package/resolver";
 import { present } from "@destack/schema";
 import { createServer, type ViteDevServer } from "vite";
+import { TestErrored, TestLoading } from "./declared.tsx";
 
 /** The module of the page's root, loaded alone to skip compiling the package's index. */
 const ROOT_MODULE = resolve(import.meta.dirname, "../page/root.ts");
@@ -56,6 +57,8 @@ export async function renderOnServer(
                     ),
                     actions: new ActionRegistry(),
                     sprite: new IconSprite(new IconLibrary([]), new IconSpriteMarkup()),
+                    loading: TestLoading,
+                    error: TestErrored,
                     get children() {
                         return create(component, {});
                     },

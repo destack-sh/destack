@@ -86,10 +86,6 @@ export interface ViewDefinition<State extends schema.Object = schema.Object> {
     readonly packages?: readonly Package[];
     /** Load the module whose default export is the root component. */
     readonly component: () => Promise<{ readonly default: Component }>;
-    /** The component drawn while the view waits, else the runtime's. */
-    readonly loading?: Component;
-    /** The component drawn when the view fails, else the runtime's. */
-    readonly error?: Component<ViewErroredProperties>;
     /** How the view renders, in the browser when absent. */
     readonly render?: ViewRender;
 }

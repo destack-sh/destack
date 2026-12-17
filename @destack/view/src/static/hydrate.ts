@@ -65,6 +65,8 @@ export async function hydrateIslands(
             localization: () => localization,
             theme,
             sprite: new IconSprite(icons, new IconSpriteDocument(document)),
+            loading: declared.loading,
+            error: declared.error,
         }),
     );
     performance.mark(INTERACTIVE_MARK);

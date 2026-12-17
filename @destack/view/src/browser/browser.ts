@@ -253,6 +253,8 @@ async function attach(
                 environment,
                 theme: loaded.theme,
                 sprite: new IconSprite(loaded.icons, new IconSpriteDocument(document)),
+                loading: loaded.loading,
+                error: loaded.error,
             }),
         host.element,
     );
@@ -411,6 +413,8 @@ export async function mount(
                                     environment,
                                     theme: page.theme,
                                     sprite: started.sprite,
+                                    loading: page.loading,
+                                    error: page.error,
                                 });
                             },
                         }),

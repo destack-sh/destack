@@ -135,9 +135,9 @@ export class SyntheticScreen {
             readonly objects?: readonly ObjectType[];
             readonly fixtures?: ReadonlyMap<PackageId, readonly ObjectType[]>;
             readonly dependencies?: () => Promise<readonly BuildReader[]>;
-            readonly declared?: PageDeclarations;
+            readonly declared: PageDeclarations;
             readonly space?: MemoryPort;
-        } = {},
+        },
     ): SyntheticScreen {
         // render over the properties a set step or a host changes: those given, its set steps' and its component's
         const definitions = Component.is(scenario.of) ? scenario.of.properties : {};
@@ -199,7 +199,7 @@ export class SyntheticScreen {
                     ...(page.fixtures === undefined ? {} : { fixtures: page.fixtures }),
                     ...(page.dependencies === undefined ? {} : { dependencies: page.dependencies }),
                     globals,
-                    ...(page.declared === undefined ? {} : { declared: page.declared }),
+                    declared: page.declared,
                     ...(page.space === undefined ? {} : { space: page.space }),
                 },
                 counted,

@@ -20,6 +20,7 @@ import { useTextField } from "./text.ts";
 import { IconSpriteDocument } from "../page/sprite.ts";
 import { openOfflineReplica } from "@destack/object/test";
 import { settingReplica } from "@destack/setting/test";
+import { TestErrored, TestLoading } from "../test/declared.tsx";
 
 /** A notebook with notes. */
 const notebook = defineObject({
@@ -153,6 +154,8 @@ test("edit a text field through the page's undo, a buffer per opening", async ()
             actions,
             theme: destackTheme,
             sprite: new IconSprite(new IconLibrary([]), new IconSpriteDocument(document)),
+            loading: TestLoading,
+            error: TestErrored,
             mount: ViewMount.detached({
                 context: ViewContext.parse({
                     installation: "installation-01996ab0-0000-7000-8000-000000000006",

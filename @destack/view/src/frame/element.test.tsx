@@ -182,7 +182,7 @@ test("draw a refused exchange", async () => {
     expect([calls, container.querySelector("iframe"), container.textContent]).toEqual([
         [`${ORIGIN}${OriginPath.token}`],
         null,
-        "You don't have accessAsk whoever runs this space to share it with you.",
+        "FORBIDDEN",
     ]);
 });
 
@@ -213,22 +213,4 @@ test("leave a panel's missing grant to its view's screens", async () => {
         container.innerHTML,
         ViewState.of(present(frame.failure(), "the panel's failure")),
     ]).toEqual([null, "<div></div>", "ungranted"]);
-});
-
-test("request the grant on continue", async () => {
-    // refuse the board
-    const { container, calls, consented } = showBoard({
-        answers: [Response.json(UNGRANTED, { status: 403 })],
-    });
-    await changed(container, () => container.textContent !== "", RENDER_MILLISECONDS);
-
-    // continue to request the grant on the page
-    container.querySelector("button")?.click();
-
-    // ask once, exchanging no more
-    expect({ shown: container.textContent, calls: calls.length, consented }).toEqual({
-        shown: "Allow to continueThis needs your approval.Continue",
-        calls: 1,
-        consented: ["VIEW_GRANT_DENIED"],
-    });
 });

@@ -11,7 +11,6 @@ import { principal } from "@destack/access";
 import { Scope } from "@destack/sync";
 import { expect, onTestFinished, test } from "@destack/test";
 import { ViewContext } from "../declare/context.ts";
-import { renderView } from "./mount.ts";
 import { useNow } from "./now.ts";
 import { mountPackages, usePackage } from "./view.ts";
 import { CallError, definePackage } from "@destack/object";
@@ -19,13 +18,19 @@ import { defineObject, method } from "@destack/object";
 import { none } from "@destack/access";
 import { PackageVersion } from "@destack/package";
 import { Digest, schema } from "@destack/schema";
-import { createSignal, onSettled } from "solid-js";
+import { createMemo, createSignal, onSettled } from "solid-js";
 import { Errored } from "../solid/flow.ts";
 import { useLocale } from "./locale.ts";
 import type { Catalog } from "@destack/locale";
-import { changed } from "../test/dom.ts";
+import { changed, render } from "../test/dom.ts";
+import { Failure } from "@destack/error";
+import { defineScreen, defineView } from "../declare/view.ts";
+import { Outlet } from "../location/index.ts";
+import type { JSX } from "../solid/component.ts";
+import { renderView, ViewContent } from "./mount.ts";
 import { ActionRegistry } from "../page/action.ts";
 import { IconSpriteDocument } from "../page/sprite.ts";
+import { TestErrored, TestLoading } from "../test/declared.tsx";
 
 /** Open no other space, as a test page's view opens only its context's scopes. */
 function noSpace(scope: string): never {
@@ -81,6 +86,8 @@ function readText(locale: LocaleTag, environment: BrowserEnvironment): string {
         actions: new ActionRegistry(),
         theme: destackTheme,
         sprite: new IconSprite(new IconLibrary([]), new IconSpriteDocument(document)),
+        loading: TestLoading,
+        error: TestErrored,
         mount: ViewMount.detached({
             context: CONTEXT,
             clients: () => new Map(),
@@ -133,27 +140,15 @@ test("show an ended session in place of the page, in the package's theme", async
         actions: new ActionRegistry(),
         theme: destackTheme,
         sprite: new IconSprite(new IconLibrary([]), new IconSpriteDocument(document)),
+        loading: TestLoading,
+        error: TestErrored,
         localization: () => Localization.of(SOURCE_LOCALE, [], { timeZone: "UTC" }),
         environment,
     });
-    const shown = () => {
-        const alert = element.querySelector("[role=alert]");
+    const shown = () => element.querySelector("[role=alert]")?.textContent;
 
-        return [
-            alert?.getAttribute("data-state"),
-            alert?.getAttribute("data-reason"),
-            alert?.textContent,
-        ];
-    };
-
-    // expect the sign-in state and its reason instead of an empty page, once its part loads
-    await expect
-        .poll(shown)
-        .toEqual([
-            "unauthorized",
-            "UNAUTHORIZED",
-            "Sign in to continueYour session ended, so sign in again.Sign in",
-        ]);
+    // expect the error component
+    await expect.poll(shown).toBe("UNAUTHORIZED");
 
     // expect the package's theme on the root, which the failed page never styled
     const root = rootStyle();
@@ -241,6 +236,8 @@ test("call declared packages only", async () => {
         actions: new ActionRegistry(),
         theme: destackTheme,
         sprite: new IconSprite(new IconLibrary([]), new IconSpriteDocument(document)),
+        loading: TestLoading,
+        error: TestErrored,
         mount: ViewMount.detached({
             context: CONTEXT,
             clients: () => new Map(),
@@ -275,6 +272,8 @@ test("call declared packages only", async () => {
             actions: new ActionRegistry(),
             theme: destackTheme,
             sprite: new IconSprite(new IconLibrary([]), new IconSpriteDocument(document)),
+            loading: TestLoading,
+            error: TestErrored,
             mount: ViewMount.detached({
                 context: CONTEXT,
                 clients: () => new Map(),
@@ -309,6 +308,8 @@ test("tick the view's clock", async () => {
         actions: new ActionRegistry(),
         theme: destackTheme,
         sprite: new IconSprite(new IconLibrary([]), new IconSpriteDocument(document)),
+        loading: TestLoading,
+        error: TestErrored,
         mount: ViewMount.detached({
             context: CONTEXT,
             clients: () => new Map(),
@@ -336,3 +337,89 @@ function rootStyle(): Readonly<Record<string, string>> {
 
     return Object.fromEntries(names.map((name) => [name, style.getPropertyValue(name)]));
 }
+
+/** Fail as a missing page does. */
+function Missing(): JSX.Element {
+    throw Failure.error(Failure.http("NOT_FOUND", "page 'x' not found"));
+}
+
+test("keep a failed screen inside its outlet", async () => {
+    // draw a frame around an outlet whose screen fails
+    const framed = defineView({
+        name: "framed",
+        title: t`Framed`,
+        screens: [
+            defineScreen("/", { title: t`Missing`, component: async () => ({ default: Missing }) }),
+        ],
+        component: async () => ({
+            default: () => (
+                <>
+                    <nav>Frame</nav>
+                    <Outlet view={framed} />
+                </>
+            ),
+        }),
+        render: {
+            mode: "static",
+            origin: "https://example.test",
+            pages: async () => ({ paths: ["/"] }),
+        },
+    });
+    await framed.preload();
+    const { container } = render(() => <ViewContent view={framed} />);
+
+    // show the error inside the frame
+    expect(container.textContent).toBe("FrameNOT_FOUND");
+});
+
+test("retry a failed view", async () => {
+    // fail the first draw, then draw
+    let draws = 0;
+    const Flaky = (): JSX.Element => {
+        draws += 1;
+        if (draws === 1) {
+            throw Failure.error(Failure.http("SERVICE_UNAVAILABLE", "app 'tasks' is starting"));
+        }
+
+        return <p>Ready</p>;
+    };
+    const flaky = defineView({
+        name: "flaky",
+        title: t`Flaky`,
+        component: async () => ({ default: Flaky }),
+    });
+
+    // retry from the error component
+    await flaky.preload();
+    const { container } = render(() => <ViewContent view={flaky} />);
+    const failed = container.textContent;
+    container.querySelector("button")?.click();
+    await changed(container, () => container.textContent === "Ready", RENDER_MILLISECONDS);
+
+    expect([failed, container.textContent]).toEqual(["SERVICE_UNAVAILABLE", "Ready"]);
+});
+
+test("hold the place while pending", async () => {
+    // read a value that arrives once released
+    const { promise: arriving, resolve: release } = Promise.withResolvers<string>();
+    const Pending = (): JSX.Element => {
+        const value = createMemo(async () => await arriving);
+
+        return <p>{value()}</p>;
+    };
+    const pending = defineView({
+        name: "pending",
+        title: t`Pending`,
+        component: async () => ({ default: Pending }),
+    });
+
+    // draw it before and after the value arrives
+    await pending.preload();
+    const { container } = render(() => <ViewContent view={pending} />);
+    const busy = container.querySelector("[aria-busy]")?.getAttribute("aria-busy");
+    release("Ready");
+    await changed(container, () => container.textContent === "Ready", RENDER_MILLISECONDS);
+
+    // expect the loading component
+    expect([busy, container.textContent]).toEqual(["true", "Ready"]);
+});

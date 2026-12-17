@@ -5,7 +5,13 @@ import type { BrowserEnvironment } from "@destack/environment/browser";
 import { setContext } from "@solidjs/signals";
 import { createComponent, createRoot, flush } from "solid-js";
 import { ActionRegistry } from "../page/action.ts";
-import { ActionRegistryContext, EnvironmentContext, TelemetryContext } from "../page/context.ts";
+import {
+    ActionRegistryContext,
+    EnvironmentContext,
+    TelemetryContext,
+    ViewErroredContext,
+    ViewLoadingContext,
+} from "../page/context.ts";
 import { TelemetryScope } from "@destack/telemetry";
 import { PageRoot } from "../page/root.ts";
 import { onTestFinished } from "@destack/test";
@@ -16,6 +22,7 @@ import { present } from "@destack/schema";
 import { renderScenario } from "../scenario/page/frame.ts";
 import { testBrowser, testWorld } from "./browser.ts";
 import { IconSpriteDocument } from "../page/sprite.ts";
+import { TEST_DECLARED, TestErrored, TestLoading } from "./declared.tsx";
 
 /** The class attributes StyleX writes, whose names hash the styles. */
 const CLASS_ATTRIBUTE = / class="[^"]*"/gu;
@@ -115,6 +122,8 @@ export function render<Of, Step, Observation, Scope>(
                       ),
                       actions,
                       sprite: new IconSprite(new IconLibrary([]), new IconSpriteDocument(document)),
+                      loading: TestLoading,
+                      error: TestErrored,
                       get children() {
                           return ui();
                       },
@@ -139,7 +148,11 @@ export function render<Of, Step, Observation, Scope>(
     } else if (typeof element === "function") {
         dispose = web.render(element, container);
     } else {
-        const rendered = renderScenario(container, { scenario: element }, environment);
+        const rendered = renderScenario(
+            container,
+            { declared: TEST_DECLARED, scenario: element },
+            environment,
+        );
         dispose = () => rendered[Symbol.dispose]();
     }
 
@@ -210,6 +223,8 @@ export function createPageRoot<Result>(
             IconSpriteContext,
             new IconSprite(new IconLibrary([]), new IconSpriteDocument(document)),
         );
+        setContext(ViewLoadingContext, TestLoading);
+        setContext(ViewErroredContext, TestErrored);
 
         return run(dispose);
     });

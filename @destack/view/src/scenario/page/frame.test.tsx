@@ -4,6 +4,7 @@ import type { JSX } from "@solidjs/web";
 import { useLocale } from "../../page/locale.ts";
 import { defineScenario } from "@destack/scenario";
 import { type ScenarioFrame, renderScenario } from "./frame.ts";
+import { TEST_DECLARED } from "../../test/declared.tsx";
 
 /** The properties of a greeting. */
 interface GreetingProperties {
@@ -56,6 +57,7 @@ function frames(...rendered: ScenarioFrame[]): HTMLElement[] {
 test("render in the frame's globals", () => {
     const [arabic, plain, mirrored] = frames(
         {
+            declared: TEST_DECLARED,
             scenario: greetingLoud,
             globals: {
                 locale: "ar-EG",
@@ -64,8 +66,12 @@ test("render in the frame's globals", () => {
                 theme: { appearance: "dark", textSize: "large" },
             },
         },
-        { scenario: greetingLoud, properties: { tone: "quiet" } },
-        { scenario: greetingLoud, globals: { locale: "en", direction: "rtl" } },
+        { declared: TEST_DECLARED, scenario: greetingLoud, properties: { tone: "quiet" } },
+        {
+            declared: TEST_DECLARED,
+            scenario: greetingLoud,
+            globals: { locale: "en", direction: "rtl" },
+        },
     );
 
     // the frame passes the globals, and the point reads its locale, the frame's direction and its properties

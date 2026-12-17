@@ -16,6 +16,7 @@ import { ActionRegistry } from "../page/action.ts";
 import { changed } from "../test/dom.ts";
 import { useDraft } from "./draft.ts";
 import { IconSpriteDocument } from "../page/sprite.ts";
+import { TestErrored, TestLoading } from "../test/declared.tsx";
 
 /** How long a view may take to show a change. */
 const RENDER_MILLISECONDS = 2000;
@@ -62,6 +63,8 @@ test("keep a draft after a pause", async () => {
             actions: new ActionRegistry(),
             theme: destackTheme,
             sprite: new IconSprite(new IconLibrary([]), new IconSpriteDocument(document)),
+            loading: TestLoading,
+            error: TestErrored,
             mount: ViewMount.detached({
                 context: ViewContext.parse({
                     installation: INSTALLATION,

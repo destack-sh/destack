@@ -6,3 +6,4 @@ export * from "./driver.ts";
 export * from "./server.ts";
 export * from "./hydration.ts";
 export { ScopeProfiler } from "../scenario/page/profiler.ts";
+export { framedMount } from "./frame.ts";

@@ -14,6 +14,7 @@ import { Counter, Disclosure } from "./island.fixture.tsx";
 import { createComponent } from "solid-js";
 import { IslandSlot } from "./island.tsx";
 import { IconSpriteDocument } from "../page/sprite.ts";
+import { TestErrored, TestLoading } from "../test/declared.tsx";
 
 /** The package the island records its telemetry for. */
 const PAGE_PACKAGE = PackageVersion.parse({
@@ -48,6 +49,8 @@ test("hydrate an island alone", async () => {
             actions: new ActionRegistry(),
             theme: destackTheme,
             sprite: new IconSprite(new IconLibrary([]), new IconSpriteDocument(document)),
+            loading: TestLoading,
+            error: TestErrored,
             localization: () => Localization.of(SOURCE_LOCALE, [], { timeZone: "UTC" }),
         },
     );
@@ -69,10 +72,10 @@ test("hydrate an island alone", async () => {
         html: [
             "<main><h1>Static</h1><!--$-->",
             '<div data-island="/src/islands/counter.tsx" data-island-id="/src/islands/counter.tsx#0" data-island-properties="{&quot;start&quot;:3}" style="display:contents">',
-            "<button _hk=/src/islands/counter.tsx#000000000100>Count: <!--$-->3<!--/--></button>",
+            "<button _hk=/src/islands/counter.tsx#00000000000100>Count: <!--$-->3<!--/--></button>",
             "</div><!--/-->",
             '<!--$--><div data-island="/src/islands/disclosure.tsx" data-island-id="/src/islands/disclosure.tsx#1" data-island-properties="{&quot;label&quot;:&quot;More&quot;}" data-island-children="" style="display:contents">',
-            "<section _hk=/src/islands/disclosure.tsx#100000000100><button><!--$-->More<!--/-->: <!--$-->closed<!--/--></button>",
+            "<section _hk=/src/islands/disclosure.tsx#10000000000100><button><!--$-->More<!--/-->: <!--$-->closed<!--/--></button>",
             '<!--$--><div data-island-slot style="display:contents"><p>Static <b>text</b></p></div><!--/--></section>',
             "</div><!--/--></main>",
         ].join(""),
@@ -102,6 +105,8 @@ test("hydrate around server children", async () => {
             actions: new ActionRegistry(),
             theme: destackTheme,
             sprite: new IconSprite(new IconLibrary([]), new IconSpriteDocument(document)),
+            loading: TestLoading,
+            error: TestErrored,
             localization: () => Localization.of(SOURCE_LOCALE, [], { timeZone: "UTC" }),
         },
     );
@@ -119,7 +124,7 @@ test("hydrate around server children", async () => {
     // open the disclosure, its static children kept
     expect({ section, warnings }).toEqual({
         section:
-            '<section _hk="/src/islands/disclosure.tsx#100000000100"><button><!--$-->More<!--/-->: <!--$-->open<!--/--></button><!--$--><div data-island-slot="" style="display:contents"><p>Static <b>text</b></p></div><!--/--></section>',
+            '<section _hk="/src/islands/disclosure.tsx#10000000000100"><button><!--$-->More<!--/-->: <!--$-->open<!--/--></button><!--$--><div data-island-slot="" style="display:contents"><p>Static <b>text</b></p></div><!--/--></section>',
         warnings: [],
     });
 });

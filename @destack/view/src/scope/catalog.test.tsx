@@ -31,6 +31,7 @@ import { renderView } from "../page/mount.ts";
 import { changed } from "../test/dom.ts";
 import { ObjectViewCatalog, useClient, useQuery } from "./index.ts";
 import { IconSpriteDocument } from "../page/sprite.ts";
+import { TestErrored, TestLoading } from "../test/declared.tsx";
 
 /** The longest a test waits for a render, far above the few microtasks a local resource takes. */
 const RENDER_MILLISECONDS = 2000;
@@ -136,6 +137,8 @@ test("list declared, saved and arranged views, sharing and resetting them", asyn
             actions: new ActionRegistry(),
             theme: destackTheme,
             sprite: new IconSprite(new IconLibrary([]), new IconSpriteDocument(document)),
+            loading: TestLoading,
+            error: TestErrored,
             mount: ViewMount.detached({
                 context: ViewContext.parse({
                     installation: "installation-01996ab0-0000-7000-8000-000000000013",

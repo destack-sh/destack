@@ -20,6 +20,7 @@ import { createComponent, httpStatus } from "../solid/component.ts";
 import { useLocale } from "../page/locale.ts";
 import { siteEndpoints } from "./metadata/index.ts";
 import { ViewServer } from "./server.ts";
+import { TEST_DECLARED } from "../test/declared.tsx";
 
 /** Where a redirected visitor signs in. */
 const SIGN_IN = "https://destack.example/sign-in";
@@ -94,7 +95,7 @@ const site = defineView(
 
 test("serve a site's paths as prerendered", async () => {
     // render each route as the build prerenders it
-    const server = new ViewServer(site, { actions: [], icons: [] }, testHost());
+    const server = new ViewServer(site, TEST_DECLARED, testHost());
     const routes = await server.routes([]);
     const prerendered = new Map(
         await Promise.all(
@@ -154,7 +155,7 @@ test("render a page in the locale below its tag", async () => {
         },
         { package: example },
     );
-    const server = new ViewServer(view, { actions: [], icons: [] }, testHost());
+    const server = new ViewServer(view, TEST_DECLARED, testHost());
 
     // render the root in German below its tag, and in the source locale at it
     const pages = await Promise.all(
@@ -181,7 +182,7 @@ test("refuse an app's view", () => {
         { package: example },
     );
 
-    expect(() => new ViewServer(app, { actions: [], icons: [] }, testHost())).toThrow(
+    expect(() => new ViewServer(app, TEST_DECLARED, testHost())).toThrow(
         "view 'app' is invalid: has no site",
     );
 });
@@ -336,7 +337,7 @@ async function renderSite(
         { package: example },
     );
 
-    return await new ViewServer(view, { actions: [], icons: [] }, environment).respond(
+    return await new ViewServer(view, TEST_DECLARED, environment).respond(
         new Request("https://example.test/"),
         HEAD,
         [],

@@ -16,7 +16,8 @@ import {
     PANEL_PARAMETER,
     type ViewContext,
 } from "../declare/context.ts";
-import type { View } from "../declare/view.ts";
+import type { View, ViewErroredProperties } from "../declare/view.ts";
+import type { Component } from "../solid/component.ts";
 import type { ObjectLookup } from "../scope/lookup.ts";
 import type { ActionRegistry } from "./action.ts";
 import type { Action } from "@destack/object";
@@ -190,6 +191,12 @@ export class ViewModule {
 export function unmounted(): never {
     throw ViewError.of("VIEW_INVALID", "view is invalid: reads a mount on a page without one");
 }
+
+/** The component a page draws while a view waits. */
+export const ViewLoadingContext = createContext<Component>();
+
+/** The component a page draws when a view fails. */
+export const ViewErroredContext = createContext<Component<ViewErroredProperties>>();
 
 /** The mounted view. */
 export const ViewMountContext = createContext<Accessor<ViewMount>>(unmounted);

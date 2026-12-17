@@ -15,6 +15,7 @@ import {
 } from "../scenario/index.ts";
 import { testTab } from "./browser.ts";
 import { stubPopovers } from "./dom.ts";
+import { TEST_DECLARED } from "./declared.tsx";
 
 /** A driver that plays UI scenarios in the test DOM in process. */
 export class ViewDriver implements Driver<Step | SimulationStep, Observation> {
@@ -74,7 +75,9 @@ export class ViewDriver implements Driver<Step | SimulationStep, Observation> {
         const tab = testTab(simulation);
         const properties = scenario.from === undefined ? {} : Scenario.properties(scenario.from);
         const wait = async <Value>(result: Promise<Value>) => simulation.wait(result);
-        const synthetic = SyntheticScreen.render(container, scenario, properties, tab, wait);
+        const synthetic = SyntheticScreen.render(container, scenario, properties, tab, wait, {
+            declared: TEST_DECLARED,
+        });
         mounted.defer(() => synthetic.dispose());
         const driver = new ViewDriver(container, simulation, synthetic, mounted);
 

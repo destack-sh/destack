@@ -25,6 +25,7 @@ import type { FrameDocument } from "../frame/method.ts";
 import { Shell, ShellContext } from "../frame/shell.tsx";
 import { SettingPreview } from "../setting/preview.ts";
 import { ViewContent } from "../page/mount.ts";
+import { TestErrored, TestLoading } from "../test/declared.tsx";
 
 /** The visitor the pages render for. */
 const VISITOR = principal.anonymous.reference(Scope.universe.id, "anonymous");
@@ -74,6 +75,8 @@ function show(
             actions: new ActionRegistry(),
             theme: destackTheme,
             sprite: new IconSprite(new IconLibrary([]), new IconSpriteDocument(document)),
+            loading: TestLoading,
+            error: TestErrored,
             mount: ViewMount.detached({
                 context: ViewContext.parse({
                     installation: "installation-01996ab0-0000-7000-8000-000000000003",

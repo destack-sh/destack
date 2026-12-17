@@ -107,8 +107,8 @@ export interface ScenarioFrame<
     readonly fixtures?: ReadonlyMap<PackageId, readonly ObjectType[]>;
     /** The builds of the page's image, which a view's memory space reads dependencies from. */
     readonly dependencies?: () => Promise<readonly BuildReader[]>;
-    /** The declarations of the scenario's package, Destack's theme alone when absent. */
-    readonly declared?: PageDeclarations;
+    /** The declarations of the scenario's package. */
+    readonly declared: PageDeclarations;
     /** The port to the space of the framing page, which the view joins. */
     readonly space?: MemoryPort;
 }
@@ -205,7 +205,7 @@ export function renderScenario<Of, Step, Observation, Scope, Instance>(
     container.dataset["slot"] = "scenario";
     container.lang = locale;
     container.dir = localization().direction;
-    const shown = frameTheme(given, frame.declared?.theme);
+    const shown = frameTheme(given, frame.declared.theme);
     for (const [name, value] of Object.entries(frameStyle(given, shown))) {
         container.style.setProperty(name, value);
     }
@@ -283,7 +283,7 @@ export function renderScenario<Of, Step, Observation, Scope, Instance>(
     // render the declaration under its package's root and the palette
     const palette = new Palette({
         actions,
-        declared: frame.declared?.actions ?? [],
+        declared: frame.declared.actions,
         localization,
     });
     const dispose = render(
@@ -298,9 +298,11 @@ export function renderScenario<Of, Step, Observation, Scope, Instance>(
                         localization,
                         theme: shown,
                         sprite: new IconSprite(
-                            new IconLibrary(frame.declared?.icons ?? []),
+                            new IconLibrary(frame.declared.icons),
                             new IconSpriteDocument(document),
                         ),
+                        loading: frame.declared.loading,
+                        error: frame.declared.error,
                         get children() {
                             return renderFrame(frame, opened, restyle, localize);
                         },
@@ -348,7 +350,7 @@ function renderFrame<Of, Step, Observation, Scope, Instance>(
             fixtures: frame.fixtures ?? new Map(),
             dependencies: present(frame.dependencies, "the builds of the page's image"),
             calls: callsOf(scenario),
-            actions: frame.declared?.actions ?? [],
+            actions: frame.declared.actions,
             // oxlint-disable-next-line typescript/consistent-type-assertions, typescript/no-unsafe-type-assertion -- a view's scenario sets its location as its properties
             location: properties,
             opened,

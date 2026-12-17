@@ -10,6 +10,8 @@ import {
 import type { ThemeDescription } from "@destack/theme";
 import type { IconDescription } from "@destack/icon/declare";
 import type { ActionDeclaration } from "../palette/declaration.ts";
+import type { ViewErroredProperties } from "../declare/view.ts";
+import type { Component } from "../solid/component.ts";
 import { ViewError } from "../error/error.ts";
 import { useEnvironment, useMount } from "./context.ts";
 import { type Accessor, createMemo } from "../solid/reactive.ts";
@@ -22,6 +24,10 @@ export interface PageDeclarations {
     readonly theme?: ThemeDescription;
     /** The icons the package and its dependencies declare. */
     readonly icons: readonly IconDescription[];
+    /** The component drawn while a view waits. */
+    readonly loading: Component;
+    /** The component drawn when a view fails. */
+    readonly error: Component<ViewErroredProperties>;
 }
 
 /** Read how the mounted view calls a path below its page's origin with the page's credential. */

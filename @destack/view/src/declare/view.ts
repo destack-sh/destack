@@ -142,10 +142,6 @@ export interface ViewDefinition<State extends schema.Object = schema.Object> {
     readonly packages?: readonly Package[];
     /** Load the module whose default export is the root component. */
     readonly component: () => Promise<{ readonly default: Component }>;
-    /** The component drawn while the view waits, else the runtime's. */
-    readonly loading?: Component;
-    /** The component drawn when the view fails, else the runtime's. */
-    readonly error?: Component<ViewErroredProperties>;
     /** How the view renders, in the browser when absent. */
     readonly render?: ViewRender;
 }
@@ -538,10 +534,6 @@ export class View<State extends schema.Object = schema.Object> {
     readonly packages: readonly Package[];
     /** The root component, loaded as it first draws. */
     readonly component: LazyComponent;
-    /** The component drawn while the view waits. */
-    readonly loading: Component | undefined;
-    /** The component drawn when the view fails. */
-    readonly error: Component<ViewErroredProperties> | undefined;
     /** How the view renders. */
     readonly render: ViewRender;
     /** Where a host puts the view: across the whole page, as a page is. */
@@ -574,8 +566,6 @@ export class View<State extends schema.Object = schema.Object> {
         this.audience = definition.audience ?? "person";
         this.packages = definition.packages ?? [];
         this.component = lazy(definition.component);
-        this.loading = definition.loading;
-        this.error = definition.error;
         this.render = definition.render ?? { mode: "client" };
 
         // refuse two panels of one name

@@ -18,8 +18,7 @@ import {
     PANEL_PARAMETER,
 } from "../declare/context.ts";
 import { useActions } from "../page/action.ts";
-import { useEnvironment, useMount, type ViewMount } from "../page/context.ts";
-import { ViewErrored } from "../page/status.tsx";
+import { useEnvironment, useMount, ViewErroredContext, type ViewMount } from "../page/context.ts";
 import { Show } from "../solid/flow.ts";
 import {
     type Accessor,
@@ -28,6 +27,7 @@ import {
     onCleanup,
     untrack,
 } from "../solid/reactive.ts";
+import { useContext } from "../solid/context.ts";
 import { type Frame, useFrames } from "./frame.ts";
 
 /** The styles of a framed view: it fills its box, without the frame's own border. */
@@ -89,6 +89,7 @@ export function FrameElement(properties: FrameElementProperties): JSX.Element {
     useFrames()().adopt(frame, closing.signal);
     const mount = useMount();
     const actions = useActions();
+    const Errored = useContext(ViewErroredContext);
     const environment = useEnvironment();
     const { log } = TelemetryScope.of(import.meta.destack.package, environment.telemetry);
     const opened = useView(properties, closing.signal, log);
@@ -208,7 +209,7 @@ export function FrameElement(properties: FrameElementProperties): JSX.Element {
                             properties.panel === undefined || ViewState.of(refused) !== "ungranted"
                         }
                     >
-                        <ViewErrored failure={refused} retry={() => opened.retry()} />
+                        <Errored failure={refused} retry={() => opened.retry()} />
                     </Show>
                 </div>
             )}

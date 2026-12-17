@@ -72,6 +72,12 @@ const ASSET_DIRECTORY = "asset/";
 /** The island modules below a package's sources that an islands page loads, as Vite globs them. */
 const ISLAND_MODULES = ["/src/**/islands/*.{tsx,jsx}"];
 
+/** The kit module of the view state components. */
+const VIEW_STATE_MODULE = "@destack/ui/view-state";
+
+/** The import of the view state components. */
+const VIEW_STATE_IMPORT = `import { ViewErrored, ViewLoading } from "${VIEW_STATE_MODULE}";`;
+
 /** The build's StyleX rules, which each view's page links after its runtime's base styles. */
 const STYLEX = "virtual:stylex.css";
 
@@ -505,10 +511,11 @@ export function entryPlugin(views: readonly LocatedView[], compilation: ViewPack
     const icons = compilation.declarations
         .filter((declaration) => ICON_KIND.is(declaration.kind, declaration.package.id))
         .map((declaration) => IconDescription.parse(declaration.description));
-    const declared = PackageModule.write(
+    const written = PackageModule.write(
         { actions, icons, ...(theme === undefined ? {} : { theme }) },
         compilation.package,
     );
+    const declared = `{ ...${written}, loading: ViewLoading, error: ViewErrored }`;
     const generated = new RegExp(`^\\0${RegExp.escape(GENERATED)}`, "u");
 
     // the theme sheet the last build linked, which a warm rebuild replaces
@@ -643,6 +650,7 @@ function workloadModule(
             'import { defineWorkload } from "@destack/object/workload";',
             PackageModule.import(compilation.package.id),
             `import { ViewServer } from "${VIEW_PACKAGE}/static";`,
+            VIEW_STATE_IMPORT,
             ...views.map((view, index) => WorkloadModule.import(view, `view${index}`)),
             `const start = ViewServer.start([${listed}], ${declared});`,
             `const workload = defineWorkload({ name: ${JSON.stringify(VIEW_WORKLOAD)}, start }, { package: ${PackageModule.binding} });`,
@@ -687,6 +695,7 @@ function scenarioModule(
         `import { BrowserEnvironment } from "${VIEW_PACKAGE}/browser";`,
         `import { appendFaces, destackFonts } from "${VIEW_PACKAGE}/document";`,
         `import { ScenarioPage } from "${VIEW_PACKAGE}/scenario/page";`,
+        VIEW_STATE_IMPORT,
         PackageModule.import(compilation.package.id),
         ...objects.imports,
         ...fixtureImports,
@@ -795,6 +804,7 @@ function packageObjects(
 function viewModule(view: LocatedView, compilation: ViewPackage, declared: string): string {
     return [
         `import { ViewModule } from "${VIEW_PACKAGE}/browser";`,
+        VIEW_STATE_IMPORT,
         `import { ${view.export} as defined } from ${JSON.stringify(view.file)};`,
         PackageModule.import(compilation.package.id),
         ...workerLines(),
@@ -838,6 +848,7 @@ function entryModule(
         return [
             `import { Environment, ViewServer } from "${VIEW_PACKAGE}/static";`,
             `import { BunEnvironment } from "${VIEW_PACKAGE}/static/bun";`,
+            VIEW_STATE_IMPORT,
             imported,
             ``,
             `const page = new ViewServer(view, ${declared}, Environment.system);`,
@@ -872,6 +883,7 @@ function entryModule(
             baseline,
             ...stylesheets,
             `import { BrowserEnvironment, hydrateIslands } from "${VIEW_PACKAGE}/static/browser";`,
+            VIEW_STATE_IMPORT,
             PackageModule.import(compilation.package.id),
             ``,
             `const islands = import.meta.glob(${JSON.stringify(ISLAND_MODULES)}, { import: "default" });`,
