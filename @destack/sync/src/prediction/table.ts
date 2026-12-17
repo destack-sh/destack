@@ -18,7 +18,7 @@ export const Refusal = schema.object({
 /** A mutation its home refused, which stays in the outbox until its person dismisses it. */
 export type Refusal = schema.Infer<typeof Refusal>;
 
-/** The mutations of a client's outbox, in order. */
+/** The mutations of a client's outbox, in order, with each applied prediction's diff. */
 export const mutation = defineTable("mutation", {
     /** The request identifier. */
     id: text("id").primaryKey().validate(schema.uuidv7()),
@@ -34,27 +34,23 @@ export const mutation = defineTable("mutation", {
     state: textEnum("state", MUTATION_STATES).notNull().default("queued"),
     /** The failure the server recorded. */
     error: json("error", Failure),
+    /** The predicted changes while applied over the replica, as JSON text, absent when reverted. */
+    changes: text("changes"),
+    /** The tables the prediction reads or writes while applied, as a JSON array of SQL names. */
+    tables: text("tables"),
 });
 
-/** The predictions applied over a client's replica, one row per layer in the order applied. */
-export const layer = defineTable("layer", {
-    /** The layer: a queued mutation's identifier, or the checked-out branch's. */
-    key: text("key").primaryKey(),
-    /** The layer's place in the order applied. */
-    position: integer("position").notNull().unique(),
-    /** The predicted changes, as JSON text. */
-    changes: text("changes").notNull(),
-    /** The tables the prediction reads or writes, as a JSON array of SQL names. */
-    tables: text("tables").notNull(),
-});
-
-/** The branch a client's replica shows over the main line. */
+/** The branch a client's replica shows over the main line, with its applied diff. */
 export const checkout = defineTable("checkout", {
     /** The one row's key. */
     id: integer("id").primaryKey(),
     /** The identifier of the checked-out branch. */
     branch: text("branch").notNull(),
+    /** The branch's applied changes over the replica, as JSON text, absent when reverted. */
+    changes: text("changes"),
+    /** The tables the branch reads or writes while applied, as a JSON array of SQL names. */
+    tables: text("tables"),
 });
 
 /** The tables of a client's queue and predictions. */
-export const predictionTables = [mutation, layer, checkout] as const;
+export const predictionTables = [mutation, checkout] as const;

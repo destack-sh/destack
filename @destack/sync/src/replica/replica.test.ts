@@ -2514,14 +2514,14 @@ test("move past bare pages", async () => {
         reads: () => [note[TABLE].sqlName],
     });
 
-    // expect bare pages to cost nothing, reading a prediction's layers only on the first beat
-    const layers = { "queries{SELECT:destack__sync__layer}": 1 };
+    // expect bare pages to cost nothing, reading a prediction's mutations only on the first beat
+    const mutations = { "queries{SELECT:destack__sync__mutation}": 1 };
     expect({
         unpredicted: await beat("notes"),
         predicted: await beat("predicted", prediction),
     }).toEqual({
         unpredicted: { costs: [{}, {}], recorded: 4 },
-        predicted: { costs: [layers, {}], recorded: 4 },
+        predicted: { costs: [mutations, {}], recorded: 4 },
     });
 });
 
