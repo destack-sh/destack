@@ -153,7 +153,7 @@ test("grant a trusted workflow a token", async () => {
         issuer: WORKFLOW_ISSUER,
         subject: "repo:example/other:environment:release",
     });
-    expect(await refusal(another)).toEqual(["NOT_FOUND", "NOT_FOUND", "client not found"]);
+    expect(await refusal(another)).toEqual(["NOT_FOUND", "OBJECT_NOT_FOUND", "client not found"]);
 
     // revoke the client and trust the workflow again, which then signs in as the new client
     const accounts = owner.client(accountPackage);

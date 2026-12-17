@@ -317,7 +317,7 @@ test("place as the serving machine", async () => {
     ]).toEqual([
         "done",
         denied(peer.subject.id, "placement.place", `placement '${accountId}/${placementId}'`),
-        ["NOT_FOUND", "NOT_FOUND", `placement '${foreign}' not found`],
+        ["NOT_FOUND", "OBJECT_NOT_FOUND", `placement '${foreign}' not found`],
         denied(outsider.subject.id, "placement.place", `placement '${accountId}/${placementId}'`),
         placedOn,
     ]);
@@ -681,7 +681,7 @@ test("publish a tunnel", async () => {
         await refusal(resolver.resolve(place, `@${handle}/missing`, fixture.clock.now())),
     ]).toEqual([
         [
-            ["NOT_FOUND", "NOT_FOUND", `machine '${local.subject.id}' not found`],
+            ["NOT_FOUND", "OBJECT_NOT_FOUND", `machine '${local.subject.id}' not found`],
             denied(
                 "machine-01996ab0-0000-7000-8000-000000000004",
                 "machine.relay",
@@ -764,7 +764,7 @@ test("move as the serving machine", async () => {
         [local.subject.id, peer.subject.id],
         denied(peer.subject.id, "placement.move", `placement '${accountId}/${placementId}'`),
         "done",
-        ["NOT_FOUND", "NOT_FOUND", `placement '${laptop}' not found`],
+        ["NOT_FOUND", "OBJECT_NOT_FOUND", `placement '${laptop}' not found`],
     ]);
 });
 

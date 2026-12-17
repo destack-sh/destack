@@ -215,8 +215,8 @@ test("read a space's address", async () => {
     ]).toEqual([
         `@${personal.handle}/notes`,
         "@initech/board",
-        ["NOT_FOUND", "NOT_FOUND", `space '${notes.id}' not found`],
-        ["NOT_FOUND", "NOT_FOUND", `space '${board.id}' not found`],
+        ["NOT_FOUND", "OBJECT_NOT_FOUND", `space '${notes.id}' not found`],
+        ["NOT_FOUND", "OBJECT_NOT_FOUND", `space '${board.id}' not found`],
     ]);
 });
 

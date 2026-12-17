@@ -188,8 +188,8 @@ test("find accounts by profile", async () => {
     expect({ hidden, listed: listed }).toEqual({
         hidden: [
             "done",
-            ["NOT_FOUND", "NOT_FOUND", `account '${shared.id}' not found`],
-            ["NOT_FOUND", "NOT_FOUND", `account '${shared.id}' not found`],
+            ["NOT_FOUND", "OBJECT_NOT_FOUND", `account '${shared.id}' not found`],
+            ["NOT_FOUND", "OBJECT_NOT_FOUND", `account '${shared.id}' not found`],
             [
                 "FORBIDDEN",
                 "PERMISSION_DENIED",
@@ -433,7 +433,7 @@ test("create organization accounts", async () => {
         });
     expect(await refusal(rename(partner))).toEqual([
         "NOT_FOUND",
-        "NOT_FOUND",
+        "OBJECT_NOT_FOUND",
         `account '${created.id}' not found`,
     ]);
     founder = await fixture.elevate(founder);

@@ -171,7 +171,7 @@ test("operate a machine", async () => {
             "PERMISSION_DENIED",
             `permission 'machine.write' is forbidden: user 'universe/user-01996ab0-0000-7000-8000-000000000011' cannot write machine '${accountId}/${enrolled.machineId}'`,
         ],
-        ["NOT_FOUND", "NOT_FOUND", `machine '${enrolled.machineId}' not found`],
+        ["NOT_FOUND", "OBJECT_NOT_FOUND", `machine '${enrolled.machineId}' not found`],
     ]);
 });
 

@@ -342,7 +342,7 @@ test("authorize an application with PKCE", async () => {
         await refusal(
             owner.client(accountPackage).application.get({ scope: owner.id, id: registered.id }),
         ),
-    ).toEqual(["NOT_FOUND", "NOT_FOUND", `application '${registered.id}' not found`]);
+    ).toEqual(["NOT_FOUND", "OBJECT_NOT_FOUND", `application '${registered.id}' not found`]);
 });
 
 test("refuse a resource for an application", async () => {

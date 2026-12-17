@@ -225,10 +225,10 @@ test("hide domains from strangers", async () => {
         deleted: await refusal(stranger.domain.delete({ scope, id })),
     }).toEqual({
         listed: [],
-        read: ["NOT_FOUND", "NOT_FOUND", `domain '${id}' not found`],
-        claimed: ["NOT_FOUND", "NOT_FOUND", "domain not found"],
-        verified: ["NOT_FOUND", "NOT_FOUND", `domain '${id}' not found`],
-        deleted: ["NOT_FOUND", "NOT_FOUND", `domain '${id}' not found`],
+        read: ["NOT_FOUND", "OBJECT_NOT_FOUND", `domain '${id}' not found`],
+        claimed: ["NOT_FOUND", "OBJECT_NOT_FOUND", "domain not found"],
+        verified: ["NOT_FOUND", "OBJECT_NOT_FOUND", `domain '${id}' not found`],
+        deleted: ["NOT_FOUND", "OBJECT_NOT_FOUND", `domain '${id}' not found`],
     });
 
     // leave the claim unverified and ask the resolver nothing
