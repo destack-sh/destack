@@ -81,6 +81,24 @@ export class Format {
         return z.enum(tags, { error: (issue) => this.#refusal("/", issue.input) });
     }
 
+    /** Compare a tag with the range, absent for another format's or a malformed tag. */
+    compare(tag: unknown): "older" | "readable" | "newer" | undefined {
+        // read the tag's number
+        const number = typeof tag === "string" ? this.#number("/", tag) : undefined;
+        if (number === undefined) {
+            return undefined;
+        }
+
+        // place it against the range
+        if (number < this.oldest) {
+            return "older";
+        } else if (number > this.current) {
+            return "newer";
+        } else {
+            return "readable";
+        }
+    }
+
     /** Digest a description of the shape this format covers, beside its tag and oldest number. */
     async describe(shape: unknown, crypto: DigestCrypto): Promise<FormatDescription> {
         return { format: this.tag, oldest: this.oldest, digest: await Digest.json(shape, crypto) };

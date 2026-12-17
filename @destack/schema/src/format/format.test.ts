@@ -54,6 +54,31 @@ test("write, describe and select each number of a format's range", () => {
     expect(mismatched).toEqual([]);
 });
 
+test("compare a tag with the range", () => {
+    // compare tags below, within and above a range, and of another format
+    const format = new Format("@destack/build", "bundle", { current: 3, oldest: 2 });
+    const compared = [
+        "destack.build.bundle/1",
+        "destack.build.bundle/2",
+        "destack.build.bundle/3",
+        "destack.build.bundle/4",
+        "destack.build.manifest/3",
+        "destack.build.bundle/x",
+        3,
+    ].map((tag) => format.compare(tag));
+
+    // expect each place, and none for another format or a malformed tag
+    expect(compared).toEqual([
+        "older",
+        "readable",
+        "readable",
+        "newer",
+        undefined,
+        undefined,
+        undefined,
+    ]);
+});
+
 test("refuse a value of another format, out of range, malformed or missing", () => {
     // read tags and tokens as a manifest format reading 8 to 10
     const format = new Format("@destack/package", "manifest", { current: 10, oldest: 8 });
