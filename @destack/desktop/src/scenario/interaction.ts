@@ -33,4 +33,5 @@ export const desktopInteraction = defineInteraction<
     step: DesktopStep,
     observation: DesktopObservation,
     globals: schema.object({}),
+    runtime: "any",
 });
