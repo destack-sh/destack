@@ -39,6 +39,8 @@ import {
     abortable,
     waitAborted,
     type Environment,
+    LASTING_FAILURE_ATTEMPTS,
+    LASTING_FAILURE_MILLISECONDS,
 } from "@destack/environment";
 import type { Alarm } from "./alarm.ts";
 
@@ -53,12 +55,6 @@ const RELEASED_LOCKS = schema.array(schema.string());
 
 /** The retry of a failed reconciliation, doubling from a second up to 5 minutes. */
 const RETRY = RetryPolicy.of({ maximumInterval: 5 * 60_000 });
-
-/** How long a key may fail transiently before its failures are reported: a minute. */
-const TRANSIENT_REPORT_MILLISECONDS = 60_000;
-
-/** The transient failures a key reaches before a report, its retries 1, 2 and 4 s apart. */
-const TRANSIENT_REPORT_ATTEMPTS = 4;
 
 /** How long a stopping loop waits for its passes: controller-runtime's 30 s shutdown default. */
 const STOP_MILLISECONDS = 30_000;
@@ -450,7 +446,7 @@ export class ControlLoop {
         this.#monotonic = database.state.environment.telemetry.monotonic;
         this.#retry = { ...RETRY, ...options.retry };
         this.#clock = database.state.environment.clock;
-        this.#transientFor = options.transientFor ?? TRANSIENT_REPORT_MILLISECONDS;
+        this.#transientFor = options.transientFor ?? LASTING_FAILURE_MILLISECONDS;
         if (options.alarm !== undefined) {
             this.#alarm = options.alarm;
         }
@@ -2807,7 +2803,7 @@ export class ControlLoop {
         const first = since.get(work.key) ?? at;
         since.set(work.key, first);
 
-        return at - first >= this.#transientFor && attempts >= TRANSIENT_REPORT_ATTEMPTS;
+        return at - first >= this.#transientFor && attempts >= LASTING_FAILURE_ATTEMPTS;
     }
 
     /** Reconcile a key while the loop leads its controller. */
