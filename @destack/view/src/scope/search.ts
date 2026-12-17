@@ -7,7 +7,7 @@ import {
     type SearchOptions,
     type SearchResult,
 } from "@destack/object/client";
-import type { JsonCondition } from "@destack/db";
+import { type JsonCondition, Search } from "@destack/db";
 import { zip } from "@destack/schema";
 import { useContext } from "solid-js";
 import { ActionRegistryContext, useEnvironment } from "../page/context.ts";
@@ -153,14 +153,26 @@ export function useSearch(
                 ? locale().render(t`Results for “${found.text}”`)
                 : undefined;
         },
-        choices: () => result()?.choices,
+        choices: () => {
+            // narrow the last choices by newer text until its own choices arrive
+            const found = result();
+            const typed = text();
+            if (found === undefined || typed === undefined || typed === found.typed) {
+                return found?.choices;
+            }
+            const search = Search.of(typed);
+
+            return found.choices.filter((choice) => search.score([choice.title]) !== undefined);
+        },
         isPending: () => isPending(() => result()),
     };
 }
 
 /** Choices, and the text they were found by. */
 interface Listing {
-    /** The text. */
+    /** The text typed, which the choices answer. */
+    readonly typed: string;
+    /** The text it found the choices by: the one typed, else what that most likely meant. */
     readonly text: string;
     /** Whether that is another text than the one typed. */
     readonly isCorrected: boolean;
@@ -216,5 +228,5 @@ function listing(
             Choice.hit(replica.$type(hit.reference), hit, replica.$context(), locale),
         );
 
-    return { text: best?.text ?? typed, isCorrected: best?.isCorrected ?? false, choices };
+    return { typed, text: best?.text ?? typed, isCorrected: best?.isCorrected ?? false, choices };
 }

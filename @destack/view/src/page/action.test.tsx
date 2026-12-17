@@ -1719,6 +1719,47 @@ test("pick from search results", async () => {
     expect(shown.filter((each) => each === "")).toEqual([]);
 });
 
+test("narrow search results at once as a person types", async () => {
+    // add two cards a search finds by one word
+    const { actions, clients } = await openPage();
+    const [first] = clients;
+    await first.card.create({ title: "Zebra crossing" }).predicted;
+    await first.card.create({ title: "Zebra stripes" }).predicted;
+    const input = present(
+        follow.inputs.find(({ name }) => name === "after"),
+        "the picked input",
+    );
+
+    // find both by their shared word
+    const [text, setText] = createSignal<string | undefined>("zebra");
+    const { container } = render(
+        () => {
+            const client = actions.clientOf(follow, input, null);
+            const found = useSearch(text, {
+                types: [card],
+                limit: 5,
+                ...(client === undefined ? {} : { scope: () => client.$scope }),
+            });
+
+            return <output>{titlesOf(found.choices())}</output>;
+        },
+        { actions },
+    );
+    await expect
+        .poll(() => {
+            flush();
+
+            return container.textContent;
+        })
+        .toBe("Zebra crossing,Zebra stripes");
+
+    // type more, and read the narrowed choices before the typing pause ends
+    setText("zebra str");
+    flush();
+
+    expect(container.textContent).toBe("Zebra stripes");
+});
+
 test("leave out the objects other inputs have", async () => {
     // select one of three cards, and pick another to put it after
     const { actions, clients } = await openPage();
