@@ -215,13 +215,18 @@ test("sign up through the machine", async () => {
         present(await local.signIn.findFirst({ where: { id } }), "the sign-in").state;
 
     // answer the mailed code once the sign-in waits for it, then wait for the login
-    const deadline = () => world.simulation.clock.now() + SIGN_IN_MILLISECONDS;
-    await world.simulation.waitUntil(async () => (await read()).kind !== "starting", deadline());
+    await world.simulation.waitUntil(
+        async () => (await read()).kind !== "starting",
+        SIGN_IN_MILLISECONDS,
+    );
     const waiting = await read();
     const codes = await world.universe.mail.codes();
     const code = codes.findLast((mailed) => mailed.email === email);
     await local.signIn.answer({ id, code: present(code, "the mailed code").otp }).predicted;
-    await world.simulation.waitUntil(async () => (await read()).kind !== "answered", deadline());
+    await world.simulation.waitUntil(
+        async () => (await read()).kind !== "answered",
+        SIGN_IN_MILLISECONDS,
+    );
     const signedIn = await read();
 
     // expect the wait for the mailed code, then the login the machine signed in

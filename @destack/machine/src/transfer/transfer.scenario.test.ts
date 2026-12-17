@@ -1143,7 +1143,7 @@ test("move again after a cancel", async () => {
     // let the target machine destroy the cancelled move's copy once the space no longer moves there
     await target.simulation.waitUntil(
         async () => (await target.machine.storage.list()).length === 0,
-        target.simulation.clock.now() + ABANDON_MILLISECONDS,
+        ABANDON_MILLISECONDS,
     );
     const abandoned = await target.machine.storage.list();
 
@@ -1334,10 +1334,7 @@ async function runMove(
     }
 
     // run until the placement settles, then take the target's refusals
-    await simulation.waitUntil(
-        async () => isSettled(await placementOf(universe)),
-        simulation.clock.now() + budget,
-    );
+    await simulation.waitUntil(async () => isSettled(await placementOf(universe)), budget);
     const refused = target.takeRefusals();
 
     // let both machines' directories show the settled placement
