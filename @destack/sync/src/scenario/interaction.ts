@@ -88,4 +88,5 @@ export const feedInteraction = defineInteraction<FeedStep, FeedObservation, Reco
     step: FeedStep,
     observation: FeedObservation,
     globals: schema.object({}),
+    runtime: "any",
 });
