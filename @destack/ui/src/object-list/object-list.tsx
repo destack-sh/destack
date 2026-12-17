@@ -57,9 +57,13 @@ import { ObjectFieldValue, type ObjectFieldValueProperties, Value } from "../val
 import { type ElementProperties, renderElement } from "../render/index.ts";
 import { bandMarker } from "./marker.stylex.ts";
 import { cellMarker } from "../grid-list/marker.stylex.ts";
+import type { TreeRow } from "../tree/index.ts";
 
 /** The height a row is estimated at before it is measured: size 3 at regular density, in pixels. */
 const ROW_HEIGHT = 40;
+
+/** The width a nested object indents by: an icon and the gap after it. */
+const LEVEL = `calc(${icon.base} + ${space.rowGap})`;
 
 /** A group's checkbox, which takes its fold's place. */
 const GROUP_CHECK = "[data-slot=object-list-group-check]";
@@ -89,7 +93,7 @@ const styles = style.create({
         gridTemplate: `${icon.base} / ${icon.base}`,
         placeItems: "unsafe center",
         flexShrink: 0,
-        marginInlineStart: `calc(${String(depth)} * (${icon.base} + ${space.rowGap}))`,
+        marginInlineStart: `calc(${String(depth)} * ${LEVEL})`,
     }),
     // hide the icon of an object with others under it while its row is pointed at
     itemGlyph: {
@@ -364,7 +368,7 @@ export class ObjectListState<Row extends ObjectRow> {
         const move =
             action === undefined
                 ? undefined
-                : ({ ids, section, previous }: GridListMove) => {
+                : ({ ids, section, previous, parent }: GridListMove) => {
                       // give the group's values, the moved objects, and the object they go after
                       actions.apply(action, this.grid.element ?? null, {
                           ...options.object.defaults(
@@ -374,6 +378,10 @@ export class ObjectListState<Row extends ObjectRow> {
                           ),
                           ...action.on(ids.map((id) => this.reference(id))),
                           after: previous ?? null,
+                          // give the object they go under, where a tree shows them
+                          ...(this.grid.isNesting()
+                              ? { parent: parent === null ? null : this.reference(parent) }
+                              : {}),
                       });
                   };
 
@@ -419,6 +427,11 @@ export class ObjectListState<Row extends ObjectRow> {
                 return Object.keys(options.view().orderBy ?? {}).length === 0 ? "manual" : "sorted";
             },
             reference: (id) => this.reference(id),
+            // show the objects as a tree's rows, where the view shows a tree
+            tree: {
+                rows: () => (tree() === undefined ? undefined : this.#treeRows(nested())),
+                indent: LEVEL,
+            },
             // open a row's page through the frame, none outside one
             ...(navigation === null
                 ? {}
@@ -483,6 +496,25 @@ export class ObjectListState<Row extends ObjectRow> {
         }
 
         return shown;
+    }
+
+    /** Read the innermost groups' shown objects as tree rows, closed while folded. */
+    #treeRows(
+        nested: ReadonlyMap<
+            string,
+            readonly { readonly row: Row; readonly isLast: readonly boolean[] }[]
+        >,
+    ): TreeRow[] {
+        return this.#groups()
+            .filter((group) => group.groups.length === 0 && !this.isCollapsed(group.key))
+            .flatMap((group) =>
+                this.#unfolded(nested.get(group.key) ?? []).map((row) => ({
+                    kind: "item" as const,
+                    key: row.id,
+                    depth: this.depth(row.id),
+                    isOpen: !this.#parents().has(row.id) || !this.isCollapsed(row.id),
+                })),
+            );
     }
 
     /** Hide the objects in a group or under an object, or show them, as a change of the view. */
