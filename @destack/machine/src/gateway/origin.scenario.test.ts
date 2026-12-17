@@ -366,8 +366,8 @@ test("share articles by link and with anyone", async () => {
             "@destack/access",
         ),
         withLink: "Roadmap",
-        without: ["NOT_FOUND", "NOT_FOUND", `article '${created.id}' not found`],
-        revoked: ["NOT_FOUND", "NOT_FOUND", `article '${created.id}' not found`],
+        without: ["NOT_FOUND", "OBJECT_NOT_FOUND", `article '${created.id}' not found`],
+        revoked: ["NOT_FOUND", "OBJECT_NOT_FOUND", `article '${created.id}' not found`],
         // let each visitor edit once an hour, the second visitor apart from the first
         first: "done",
         again: [

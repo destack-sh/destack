@@ -608,7 +608,7 @@ test("authorize a move by step-up", async () => {
                 "PARTITION_TOKEN_DENIED",
                 "partition is forbidden: the universe token is bound to another partition",
             ],
-            ["NOT_FOUND", "NOT_FOUND", `transfer '${moving.id}' not found`],
+            ["NOT_FOUND", "OBJECT_NOT_FOUND", `transfer '${moving.id}' not found`],
             "done",
         ],
         revoked: [
@@ -1064,7 +1064,7 @@ test("cancel a fenced transfer", async () => {
         spaces,
         again: await refusal(cancel(owner)),
     }).toEqual({
-        refused: ["NOT_FOUND", "NOT_FOUND", `transfer '${created.id}' not found`],
+        refused: ["NOT_FOUND", "OBJECT_NOT_FOUND", `transfer '${created.id}' not found`],
         placement: { machine: fixture.machine.id, epoch: 2, target: null },
         outcome: [true, "cancelled"],
         spaces: [{ id: ids.space }],

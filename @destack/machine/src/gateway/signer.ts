@@ -1,8 +1,8 @@
 import { Bearer } from "@destack/access/token";
 import { AccountError } from "@destack/account/error";
 import { BearerProtocol, Forwarded, HostAddress } from "@destack/environment";
-import { Failure, HTTP_DOMAIN } from "@destack/error";
 import { IdentityError, Jwt, type JwtClaims } from "@destack/identity";
+import { ObjectError } from "@destack/object";
 import { LINK_SECRET_HEADER } from "@destack/object/server";
 import { present, type schema } from "@destack/schema";
 import { MachineError } from "../error/index.ts";
@@ -144,10 +144,10 @@ export class OriginSigner {
 
     /** Report whether a proof failed for a client the person removed or never had. */
     static isGone(error: unknown): boolean {
-        const failure = Failure.of(error);
-        const isHidden = failure.domain === HTTP_DOMAIN && failure.reason === "NOT_FOUND";
-
-        return AccountError.is(error, "CREDENTIAL_BLOCKED") || isHidden;
+        return (
+            AccountError.is(error, "CREDENTIAL_BLOCKED") ||
+            ObjectError.is(error, "OBJECT_NOT_FOUND")
+        );
     }
 
     /** Parse a registration body, refusing one its schema rejects. */

@@ -127,7 +127,7 @@ test("serve a build's graph", async () => {
             [`calls ${packages.object}`],
         ],
         [rebuiltId, rebuild?.finishedAt],
-        ["NOT_FOUND", "NOT_FOUND", `symbol '${at}#notebook' not found`],
+        ["NOT_FOUND", "OBJECT_NOT_FOUND", `symbol '${at}#notebook' not found`],
     ]);
 
     // read the service's procedures in the owner's client's live query
