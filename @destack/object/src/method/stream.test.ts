@@ -148,7 +148,7 @@ test.each(["http", "connection"] as const)(
         // abort, then wait for the handler to exit
         controller.abort();
         await iterator.next().catch(() => undefined);
-        await simulation.waitUntil(() => exits.count === 1, 1000);
+        await simulation.until(() => exits.count === 1, 1000);
 
         expect([
             first.done === true ? undefined : first.value.row.value,

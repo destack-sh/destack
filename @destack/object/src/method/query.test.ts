@@ -487,7 +487,7 @@ test("evict past the storage budget", async () => {
     const every = device.client.notebook.findMany({}).subscribe();
     await Promise.all([home.ready, every.ready]);
     const telemetry = worldTelemetry(environment);
-    await simulation.waitUntil(() => telemetry.exceptions().length > 0);
+    await simulation.until(() => telemetry.exceptions().length > 0);
     const refused = telemetry.take();
 
     // close every notebook's query, kept live for its time to live

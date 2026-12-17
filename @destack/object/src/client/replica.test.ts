@@ -2181,7 +2181,7 @@ test("restart only on relevant access changes", async () => {
             errors.push(error);
         }
     });
-    await simulation.waitUntil(() => pages.some((page) => page.complete));
+    await simulation.until(() => pages.some((page) => page.complete));
 
     // share the notebook with carol, then with bob
     const share = async (user: (typeof users)[keyof typeof users]) =>
@@ -2208,13 +2208,13 @@ test("restart only on relevant access changes", async () => {
                 page.position.log === watermark.log &&
                 page.position.sequence >= watermark.sequence,
         );
-    await simulation.waitUntil(isPast);
+    await simulation.until(isPast);
     const resetsPastCarol = pages.filter((page) => page.reset).length;
     const shared = await share(users.bob);
 
     // start one snapshot for bob's share alone, none for carol's, and deliver the share
     const resets = () => pages.filter((page) => page.reset).length;
-    await simulation.waitUntil(() => resets() === 2);
+    await simulation.until(() => resets() === 2);
     const isShared = pages.some((page) =>
         page.changes.some((change) => change.row["id"] === shared.id),
     );

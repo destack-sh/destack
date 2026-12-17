@@ -160,9 +160,9 @@ test("report refused closes", async () => {
 
     // open and close the socket from the client
     const socket = simulation.network.of("client").websocket("ws://host.test/");
-    await simulation.waitUntil(() => socket.readyState === WebSocket.OPEN);
+    await simulation.until(() => socket.readyState === WebSocket.OPEN);
     socket.close();
-    await simulation.waitUntil(() => telemetry.exceptions().length === 1);
+    await simulation.until(() => telemetry.exceptions().length === 1);
 
     // deliver the opening, then the close once, and capture its refusal once
     expect([delivered, telemetry.take()]).toEqual([
@@ -197,9 +197,9 @@ test("drop sends after close", async () => {
         websocket: host.websocket,
     });
     const socket = simulation.network.of("client").websocket("ws://host.test/");
-    await simulation.waitUntil(() => socket.readyState === WebSocket.OPEN);
+    await simulation.until(() => socket.readyState === WebSocket.OPEN);
     socket.close();
-    await simulation.waitUntil(async () => (await hibernated(host)).length === 0);
+    await simulation.until(async () => (await hibernated(host)).length === 0);
 
     // answer each call to the closed socket as done, leaving no socket behind
     const url = "http://host.test/.destack/workload/socket/socket-1";
@@ -249,12 +249,12 @@ test("close a socket its voucher refuses", async () => {
     const closed = new Promise<[number, string]>((resolve) => {
         socket.addEventListener("close", (event) => resolve([event.code, event.reason]));
     });
-    await simulation.waitUntil(() => socket.readyState === WebSocket.OPEN);
+    await simulation.until(() => socket.readyState === WebSocket.OPEN);
     socket.send(JSON.stringify({ ["i"]: "1", ["p"]: { ["h"]: {} } }));
 
     // close with policy before delivering the call, so its client opens anew
     const code = await closed;
-    await simulation.waitUntil(() => delivered.length === 2);
+    await simulation.until(() => delivered.length === 2);
     expect([code, delivered]).toEqual([
         [1008, "the session no longer vouches: open anew"],
         ["PUT /.destack/workload/socket/socket-1", "DELETE /.destack/workload/socket/socket-1"],
@@ -293,7 +293,7 @@ test("forward close codes between a client and its instance", async () => {
     });
     const network = simulation.network.of("client");
     const sockets = ["socket-1", "socket-2"].map((id) => network.websocket(`ws://host.test/${id}`));
-    await simulation.waitUntil(() => sockets.every((each) => each.readyState === WebSocket.OPEN));
+    await simulation.until(() => sockets.every((each) => each.readyState === WebSocket.OPEN));
 
     // close the first from the instance and the second from the client, each with a code
     const closed = new Promise<[number, string]>((resolve) => {
@@ -337,7 +337,7 @@ test("close an instance's sockets as a restart once it stops", async () => {
         websocket: host.websocket,
     });
     const socket = simulation.network.of("client").websocket("ws://host.test/socket-1");
-    await simulation.waitUntil(() => socket.readyState === WebSocket.OPEN);
+    await simulation.until(() => socket.readyState === WebSocket.OPEN);
 
     // release the instance as a restart
     const closed = new Promise<[number, string]>((resolve) => {

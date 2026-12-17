@@ -447,7 +447,7 @@ test("deliver stored telemetry once its origin takes it", async () => {
     const compressed = await client.$database.select({ body: otlpExport.body }).from(otlpExport);
     const delivering = new AbortController();
     const delivered = client.$deliver(send, delivering.signal).catch(() => undefined);
-    await simulation.waitUntil(() => sent.length === 4);
+    await simulation.until(() => sent.length === 4);
     const stored = await client.$database.select({ id: otlpExport.id }).from(otlpExport);
     delivering.abort();
     await delivered;
@@ -500,10 +500,10 @@ test("deliver a tab's telemetry through the device", async () => {
 
     // export a log from the tab, then one untraced, as an exporter does
     await tab.$export("logs", ENCODER.encode("traced"));
-    await simulation.waitUntil(() => sent.length === 1);
+    await simulation.until(() => sent.length === 1);
     const before = simulation.telemetry.spans.length;
     await environment.telemetry.untraced(() => tab.$export("logs", ENCODER.encode("untraced")));
-    await simulation.waitUntil(() => sent.length === 2);
+    await simulation.until(() => sent.length === 2);
 
     // send both, the untraced one without a span on the tab or the device
     const spans = simulation.telemetry.spans.slice(before).map((span) => span.name);
