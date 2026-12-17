@@ -14,7 +14,7 @@
             "internal": true
         },
         "./server": {
-            "runtimes": ["bun", "workerd"],
+            "runtimes": ["browser", "bun", "workerd"],
             "internal": true
         },
         "./inspect": {
