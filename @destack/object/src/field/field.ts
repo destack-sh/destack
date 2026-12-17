@@ -54,7 +54,7 @@ import { Policy } from "@destack/access";
 import { FractionalIndex } from "./fractional-index.ts";
 import { type ObjectFileLimits, ObjectFile } from "../file/file.ts";
 import type { MethodVisibility } from "../method/method.ts";
-import { ChoiceDefinition, type ChoiceValue, type FieldChoice } from "./choice.ts";
+import { ChoiceDefinition, type ChoiceValue, FieldChoice } from "./choice.ts";
 import { Choice } from "../presentation/choice.ts";
 
 import {
@@ -960,6 +960,8 @@ export class Field<Configuration extends FieldConfiguration = FieldConfiguration
     readonly format: NumberFormat | undefined;
     /** The schema of the field's merge patches once built, null for a field of no JSON object. */
     #patch: schema.Schema<JsonValue> | null | undefined;
+    /** The field's choices as plain data once read, null for a field without choices. */
+    #choices: readonly FieldChoice[] | null | undefined;
     /** The schema of the field's values in JSON once built. */
     #json: schema.Schema | undefined;
     /** Whether a subject field accepts contributed subjects and sets. */
@@ -1197,6 +1199,17 @@ export class Field<Configuration extends FieldConfiguration = FieldConfiguration
 
     /** The values an enum, a state, an integer or a truth with choices takes, as each looks. */
     get choices(): readonly FieldChoice[] | undefined {
+        // read them once as plain data
+        if (this.#choices === undefined) {
+            const choices = this.#readChoices();
+            this.#choices = choices === undefined ? null : FieldChoice.array().parse(choices);
+        }
+
+        return this.#choices ?? undefined;
+    }
+
+    /** Read the values an enum, a state, an integer or a truth with choices takes, as declared. */
+    #readChoices(): readonly FieldChoice[] | undefined {
         // read the builder's values, a machine's states, or an integer's or a truth's choices
         const { machine, source } = this;
         const [chosen] = source.builder === "integer" ? source.arguments : [];

@@ -1,4 +1,5 @@
 import { none } from "@destack/access";
+import { defineIcon } from "@destack/icon/declare";
 import { argument, Localization, plural, SOURCE_LOCALE, t } from "@destack/locale";
 import { schema, toJsonSchema } from "@destack/schema";
 import { expect, test } from "@destack/test";
@@ -111,6 +112,17 @@ test("store integer choices", () => {
             enum: [0, 1, 4],
         },
     });
+});
+
+test("read a declared icon as its plain name", () => {
+    // choose from numbers, one drawn by a declared icon
+    const bar = defineIcon({ name: "bar", drawing: { body: '<rect width="3" height="9"/>' } });
+    const priority = field.integer({ 0: { title: t`None`, icon: bar } });
+
+    // expect plain data, which any JSON reader takes
+    expect(priority.choices).toStrictEqual([
+        { value: 0, title: t`None`, icon: { package: bar.package, name: "bar" } },
+    ]);
 });
 
 test("refuse non-integer keys", () => {
