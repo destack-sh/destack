@@ -164,6 +164,19 @@ test("refuse unreachable states", async () => {
     });
 });
 
+test("allow the values a state's transitions reach", () => {
+    // stay, follow a transition, skip one, change a plain field
+    const done = { title: "Write", status: "done" };
+    const allowed = [
+        { status: "done" },
+        { status: "open" },
+        { status: "canceled" },
+        { title: "Read", status: "archived" },
+    ].map((values) => task.allows(done, values));
+
+    expect(allowed).toEqual([true, true, false, true]);
+});
+
 test("create in a state one transition reaches", async () => {
     // create a task done, which completing an open one reaches, and refuse one archived, which nothing reaches at once
     const tasks = await openTasks();
