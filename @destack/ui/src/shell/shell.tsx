@@ -315,6 +315,29 @@ export function Shell(properties: ShellProperties): JSX.Element {
         },
     );
 
+    // make all but an open sheet inert
+    createEffect(
+        () => [shell.sheet(), element()] as const,
+        ([sheet, root]) => {
+            if (sheet === null || root === undefined) {
+                return undefined;
+            }
+            const front = new Set([`shell-${sheet}`, "shell-scrim"]);
+            const behind = [...root.children].filter(
+                (child) => !front.has(child.getAttribute("data-slot") ?? ""),
+            );
+            for (const each of behind) {
+                each.toggleAttribute("inert", true);
+            }
+
+            return () => {
+                for (const each of behind) {
+                    each.removeAttribute("inert");
+                }
+            };
+        },
+    );
+
     return (
         <ShellContext value={shell}>
             {renderElement(
