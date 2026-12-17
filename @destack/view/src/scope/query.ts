@@ -244,19 +244,17 @@ export function useClient<const Objects extends Readonly<Record<string, ObjectTy
         return node;
     };
 
-    // read and call on each type's node, following a query once its node opens
+    // read and call on each type's node
     const source: ObjectSource = {
         connection: connections.connection,
-        rows: (object, read, live) =>
-            deferred(opened(object).then((node) => node.$source.rows(object, read, live))),
-        results: (object, read, live) =>
-            deferred(opened(object).then((node) => node.$source.results(object, read, live))),
-        find: async (object, read, scope) =>
-            (await opened(object)).$source.find(object, read, scope),
+        rows: (object, read) =>
+            deferred(opened(object).then((node) => node.$source.rows(object, read))),
+        results: (object, read) =>
+            deferred(opened(object).then((node) => node.$source.results(object, read))),
+        find: async (object, read) => (await opened(object)).$source.find(object, read),
         get: async (object, read, references) =>
             (await opened(object)).$source.get(object, read, references),
-        measure: async (object, read, scope) =>
-            (await opened(object)).$source.measure(object, read, scope),
+        measure: async (object, read) => (await opened(object)).$source.measure(object, read),
         call: (object, name, input) => {
             // read the replica open now, as an action reads it once
             const node = untrack(() => opened(object));
@@ -502,12 +500,6 @@ export class QueryState<Value> {
             offer(known.value);
         }
 
-        // complete once the replica has the query, or fail with why not
-        live.ready.then(
-            () => state.#setReadiness({ status: "complete" }),
-            (failure: unknown) => state.#setReadiness({ status: "failed", failure }),
-        );
-
         // keep each value until stopped, failing a follow whose replica closed
         const follow = async () => {
             for await (const value of Subscription.values(live, signal)) {
@@ -528,8 +520,9 @@ export class QueryState<Value> {
                     return;
                 }
 
-                // fail the readers
+                // fail the readers and the status
                 state.#failure = { error };
+                state.#setReadiness({ status: "failed", failure: error });
                 state.#observers.forEach((observer) => observer.error(error));
             })
             .then(async () => await live.close())

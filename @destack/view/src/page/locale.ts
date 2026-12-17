@@ -1,3 +1,4 @@
+import { EVERY_SCOPE } from "@destack/object";
 import { type Accessor, createContext, useContext } from "solid-js";
 import { type LocaleTag, type Localization, SOURCE_LOCALIZATION } from "@destack/locale";
 import { user } from "@destack/account/object";
@@ -27,10 +28,10 @@ export const Language = {
         // follow the person's profile
         const profile = replica
             .$collection(user)
-            .findFirst({ scopes: "every", where: { id: person } })
+            .findFirst({ scope: EVERY_SCOPE, where: { id: person } })
             .subscribe();
 
-        // yield its language and time zone each time either changes, ending quietly once stopped
+        // yield its language and time zone on each change
         let last = from;
         try {
             for await (const row of Subscription.values(profile, signal)) {

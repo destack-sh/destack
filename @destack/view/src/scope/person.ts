@@ -1,11 +1,12 @@
+import { EVERY_SCOPE } from "@destack/object";
 import { user } from "@destack/account/object";
 import type { ObjectReplica } from "@destack/object/client";
 import { type Identifier, schema } from "@destack/schema";
 import { setting } from "@destack/setting/object";
 
-/** The person a view runs for, whose profile and settings every page follows. */
+/** The person a view runs for. */
 export class ViewPerson {
-    /** The person's user id, which is also their own scope. */
+    /** The person's user id and own scope. */
     readonly id: Identifier<"user">;
 
     /** Take the person by their user id. */
@@ -21,7 +22,7 @@ export class ViewPerson {
 
         // settle once both have their first rows
         await Promise.all([
-            profile.findMany({ scopes: "every", where: { id: this.id } }).subscribe().ready,
+            profile.findMany({ scope: EVERY_SCOPE, where: { id: this.id } }).subscribe().ready,
             settings.findMany({ where: { scope: this.id } }).subscribe().ready,
         ]);
     }
