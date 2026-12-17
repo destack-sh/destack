@@ -422,7 +422,7 @@ test("group a view", async () => {
         ),
         failure(
             "BAD_REQUEST",
-            "view 'table' is invalid: a board groups its objects, so give --group <fields>",
+            "layout 'table' is invalid: a board groups its objects, so give --group <fields>",
         ),
     ]);
 });
