@@ -802,9 +802,15 @@ test("report failed actions", async () => {
             {
                 kind: "failed",
                 key: `action-${bold.package.id}/bold`,
-                reason: "cannot bold: locked",
+                description: ObjectError.reasons.CALL_BLOCKED.description,
+                arguments: {},
             },
-            { kind: "failed", key: `action-${bold.package.id}/bold`, reason: undefined },
+            {
+                kind: "failed",
+                key: `action-${bold.package.id}/bold`,
+                description: null,
+                arguments: {},
+            },
         ],
         reported: [broken, refused],
     });
@@ -843,7 +849,8 @@ test("ask the person to lift a refusal they can lift", async () => {
             {
                 kind: "failed",
                 key: `action-${bold.package.id}/bold`,
-                reason: "'write' on note is forbidden: outside grant",
+                description: ObjectError.reasons.GRANT_DENIED.description,
+                arguments: { permission, scope: "space-1", objectId: null, grant },
             },
         ],
     });

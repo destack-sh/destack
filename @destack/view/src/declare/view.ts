@@ -14,7 +14,7 @@ import {
     type ViewScreenPriority,
 } from "@destack/package/manifest";
 import { Action, Keybinding, ObjectType } from "@destack/object";
-import { draft, type Package, RelationGraph } from "@destack/object";
+import { draft, type Package, type PackageErrors, RelationGraph } from "@destack/object";
 import { ObjectReference, type ObjectTypeReference } from "@destack/sync";
 import type { ActionDeclaration } from "../palette/declaration.ts";
 import { type Component, lazy } from "solid-js";
@@ -682,6 +682,11 @@ export class View<State extends schema.Object = schema.Object> {
     /** Find the screen listing a type's objects, absent where none does. */
     listing(type: ObjectType): Screen | undefined {
         return this.screens.find((screen) => screen.collection?.same(type) === true);
+    }
+
+    /** The error families of the packages the view calls. */
+    get errors(): readonly PackageErrors[] {
+        return this.packages.map((each) => each.errors);
     }
 
     /** What the page runtime reads as the person: their settings and their profile's language. */

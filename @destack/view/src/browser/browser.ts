@@ -222,7 +222,7 @@ async function attach(
     const { consent } = opened.mount;
     const actions = page.actions.adopt(
         host.element,
-        { keys: view.keys, environment, consent },
+        { keys: view.keys, environment, consent, errors: view.errors },
         signal,
     );
     const attaching = opened.follow(actions, signal);
@@ -369,7 +369,12 @@ export async function mount(
                 localization(),
             );
             const { consent } = opened.mount;
-            const actions = new ActionRegistry({ keys: view.keys, environment, consent });
+            const actions = new ActionRegistry({
+                keys: view.keys,
+                environment,
+                consent,
+                errors: view.errors,
+            });
             const attaching = opened.follow(actions, stopping.signal);
 
             // localize the page again each time its person changes their language or time zone
