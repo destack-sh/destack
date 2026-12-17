@@ -1319,32 +1319,51 @@ export class Replica {
                 }
                 // back off before resuming any other stream that ended early, logging the first loss
                 else if (!signal.aborted) {
+                    const wasLasting = losses.isLasting;
                     losses.fail();
-                    if (losses.failures === 1) {
-                        const attributes = {
-                            "destack.replica.name": this.name,
-                            "destack.replica.scope": this.scope,
-                        };
-                        const { log } = this.#scope(database);
+                    const { log } = this.#scope(database);
+                    const attributes = {
+                        "destack.replica.name": this.name,
+                        "destack.replica.scope": this.scope,
+                    };
+                    const message =
+                        end.kind === "lost"
+                            ? end.failure.message
+                            : "the source ended the stream early";
 
-                        // warn of a loss without a stated wait
-                        if (end.kind === "lost" && end.failure.retryAfter === undefined) {
-                            log.warn("destack.replica.lost", {
+                    // report a loss once it lasts, as its source has not come back
+                    if (!wasLasting && losses.isLasting) {
+                        const lasting = end.kind === "lost" ? end.failure : Failure.of(message);
+                        this.#scope(database).captureException(lasting, {
+                            level: "error",
+                            tags: { replica: this.name },
+                            attributes: {
                                 ...attributes,
-                                "error.message": end.failure.message,
-                            });
-                        }
-                        // log a loss with a stated wait
-                        else if (end.kind === "lost") {
-                            log.info("destack.replica.lost", {
-                                ...attributes,
-                                "error.message": end.failure.message,
-                            });
-                        }
-                        // log a stream the source ended early
-                        else {
-                            log.info("destack.replica.ended", attributes);
-                        }
+                                "destack.replica.failures": losses.failures,
+                            },
+                        });
+                    }
+                    // warn of a first loss without a stated wait
+                    else if (
+                        losses.failures === 1 &&
+                        end.kind === "lost" &&
+                        end.failure.retryAfter === undefined
+                    ) {
+                        log.warn("destack.replica.lost", {
+                            ...attributes,
+                            "error.message": message,
+                        });
+                    }
+                    // log a first loss with a stated wait
+                    else if (losses.failures === 1 && end.kind === "lost") {
+                        log.info("destack.replica.lost", {
+                            ...attributes,
+                            "error.message": message,
+                        });
+                    }
+                    // log a stream the source first ended early
+                    else if (losses.failures === 1) {
+                        log.info("destack.replica.ended", attributes);
                     }
                     await losses.wait(signal);
                 }
