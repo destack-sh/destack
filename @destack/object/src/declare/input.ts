@@ -88,12 +88,13 @@ const SCHEMA = schema.looseObject({
     }),
 });
 
-/** A property of a method's input as JSON Schema: its type and its choices. */
+/** A property of a method's input as JSON Schema: its type, its choices and its title. */
 const PROPERTY = schema.looseObject({
     type: schema.union([schema.string(), schema.array(schema.string())]).exactOptional(),
     anyOf: schema.array(schema.jsonObject()).exactOptional(),
     enum: schema.array(schema.union([schema.string(), schema.number()])).exactOptional(),
     default: schema.json().exactOptional(),
+    title: schema.string().min(1).exactOptional(),
 });
 
 /** An object's JSON Schema: its properties, the ones it requires, and the union it is one of. */
@@ -641,7 +642,7 @@ export class ActionInput {
     /** Read an input a JSON Schema takes. */
     static ofSchema(name: string, value: JsonValue, presence: InputPresence): ActionInput {
         // unwrap a schema that also allows null
-        const { type, anyOf, enum: choices, default: given } = PROPERTY.parse(value);
+        const { type, anyOf, enum: choices, default: given, title } = PROPERTY.parse(value);
         const rest = Object.fromEntries(
             Object.entries(JsonValue.object(value)).filter(([key]) => key !== "anyOf"),
         );
@@ -672,7 +673,8 @@ export class ActionInput {
                         typeof type === "string" ? SCHEMA_KINDS[type] : undefined,
                     );
 
-        return new ActionInput({ name, label: undefined, presence, type: taken, default: given });
+        // label it by the schema's title, which people read
+        return new ActionInput({ name, label: title, presence, type: taken, default: given });
     }
 }
 
