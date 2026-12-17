@@ -32,6 +32,19 @@ test("abort the others on a failure", async () => {
     expect(await aborted.promise).toBe(failure);
 });
 
+test("throw a failure once across join and dispose", async () => {
+    // fail a task, then join the group in a scope that disposes it
+    const failure = new Error("broken");
+    const run = async () => {
+        await using tasks = new TaskGroup();
+        tasks.run(() => Promise.reject(failure));
+        await tasks.join();
+    };
+
+    // expect the failure itself, not wrapped with itself by the disposal
+    await expect(run()).rejects.toBe(failure);
+});
+
 test("stop with the parent", async () => {
     const parent = new AbortController();
     const tasks = new TaskGroup(parent.signal);

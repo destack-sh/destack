@@ -9,7 +9,7 @@ export class TaskGroup implements AsyncDisposable {
     /** The tasks still running. */
     readonly #tasks = new Set<Promise<void>>();
 
-    /** The first failure, absent while every task ran or ended on the group's abort. */
+    /** The first failure not yet thrown, absent while no task failed. */
     #failure: { readonly error: unknown } | undefined;
 
     /** Open a group, aborted with its parent when given. */
@@ -52,20 +52,22 @@ export class TaskGroup implements AsyncDisposable {
         return controller;
     }
 
-    /** Wait until every task ends, rethrowing the first failure. */
+    /** Wait until every task ends, rethrowing the first failure once. */
     async join(): Promise<void> {
         // wait for the tasks, including those started meanwhile
         while (this.#tasks.size > 0) {
             await Promise.all(this.#tasks);
         }
 
-        // rethrow the first failure
-        if (this.#failure !== undefined) {
-            throw this.#failure.error;
+        // rethrow the first failure once
+        const failure = this.#failure;
+        this.#failure = undefined;
+        if (failure !== undefined) {
+            throw failure.error;
         }
     }
 
-    /** Abort the tasks and wait until they end, rethrowing the first failure. */
+    /** Abort the tasks and wait until they end, rethrowing the first failure once. */
     async close(reason?: unknown): Promise<void> {
         this.#controller.abort(reason);
         await this.join();
