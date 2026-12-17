@@ -390,6 +390,26 @@ test("complete two sign-ins one origin starts at once", async () => {
     ]);
 });
 
+test("complete a sign-in at a second space's origin", async () => {
+    // start a sign-in at the second space's origin
+    const opened = await openSecond(await openHome());
+    const { computer } = opened;
+    const listener = computer.computer;
+    const start = await spaceOriginOf(opened);
+    const started = await listener.fetch(new Request(`${start}/`, { headers: DOCUMENT }));
+    const cookie = firstCookie(started);
+
+    // return from the issuer with the owner's approval
+    const back = await computer.world.universe.approve(
+        header(started, "location"),
+        computer.world.owner,
+    );
+    const returned = await listener.fetch(new Request(back, { headers: { cookie } }));
+
+    // expect the sign-in to complete
+    expect([returned.status, header(returned, "location")]).toEqual([303, "/"]);
+});
+
 test("retain sessions across restarts", async () => {
     // open the start page, then restart the computer serving the home
     const home = await openHome();
