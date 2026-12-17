@@ -1400,7 +1400,7 @@ test("merge a grant into the live one", async () => {
     await simulation.jump(simulation.clock.now() + 2);
     const fresh = await write("merge", ["e"]);
 
-    // expect the union, the same grant where nothing changes, and nothing taken from a lapsed one
+    // expect the union under the first grant's id, and nothing taken from a lapsed one
     expect({
         merged: objectIdsOf(merged),
         given: [given.id === merged.id, objectIdsOf(given)],
@@ -1412,7 +1412,7 @@ test("merge a grant into the live one", async () => {
         given: [true, ["a", "b"]],
         replaced: ["c"],
         fresh: [false, ["e"]],
-        first: false,
+        first: true,
     });
 });
 
