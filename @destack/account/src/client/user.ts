@@ -8,6 +8,8 @@ import accountPackage from "../package.ts";
 import { ACCESS_TOKEN_TYPE } from "../oauth/exchange.ts";
 import { bearer, type Credential } from "./credential.ts";
 import type { Issuer, TokenBinding } from "./issuer.ts";
+import { OAuthError } from "../authentication/token.ts";
+import { AccountError } from "../error/error.ts";
 
 /** Where a user's account tokens come from, and the cache of the tokens exchanged for them. */
 export interface TokenSource {
@@ -42,6 +44,20 @@ export class UserIdentity implements Credential {
         this.#environment = environment;
     }
 
+    /** Read a person's refused exchange, ending their session on an invalid grant. */
+    static ended(error: unknown): unknown {
+        // end the session, as OAuth clients sign out on invalid_grant
+        if (OAuthError.is(error, "GRANT_INVALID")) {
+            return AccountError.of(
+                "SESSION_UNAUTHENTICATED",
+                "authentication required: the person's grant or sign-in ended",
+                { cause: error },
+            );
+        }
+
+        return error;
+    }
+
     /** The user. */
     get subject(): Subject {
         return principal.user.reference(Scope.universe.id, this.userId);
@@ -71,11 +87,11 @@ export class UserIdentity implements Credential {
             this.#environment.clock.now(),
             async () => {
                 const token = await this.accountToken(stepUp);
-                const exchanged = await this.issuer.exchange(
-                    { token, type: ACCESS_TOKEN_TYPE },
-                    audience,
-                    binding,
-                );
+                const exchanged = await this.issuer
+                    .exchange({ token, type: ACCESS_TOKEN_TYPE }, audience, binding)
+                    .catch((error: unknown) => {
+                        throw UserIdentity.ended(error);
+                    });
 
                 return exchanged.accessToken;
             },
