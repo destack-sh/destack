@@ -1,4 +1,4 @@
-import { type Channel, Condition, LogPosition, Table } from "@destack/db";
+import { type Channel, Condition, LogPosition } from "@destack/db";
 import { type Environment, Telemetry, abortable, TaskGroup } from "@destack/environment";
 import { Failure } from "@destack/error";
 import {
@@ -17,7 +17,7 @@ import { ObjectError } from "../error/error.ts";
 import { traceCalls } from "../procedure/telemetry.ts";
 import { type MutationContext, Submission, type Writer } from "../client/submission.ts";
 import { type SearchOptions, SearchRequest, SearchResult } from "../client/search.ts";
-import { undoEntry } from "../client/undo.ts";
+import { UndoEntry } from "../client/undo.ts";
 import { Method } from "../method/method.ts";
 import type { ObjectReplica } from "../client/replica.ts";
 import type { DeviceReplica } from "../device/replica.ts";
@@ -838,7 +838,7 @@ export class ObjectChannel implements ObjectRemote {
             latest: async (state) => {
                 const entry = await this.#send({ verb: "latest", scope, state });
 
-                return entry === null ? undefined : Table.selectSchema(undoEntry).parse(entry);
+                return entry === null ? undefined : UndoEntry.parse(entry);
             },
             watch: (signal) =>
                 iterate({ verb: "history", scope }, signal, (take) => ({

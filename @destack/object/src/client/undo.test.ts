@@ -12,7 +12,6 @@ import { definePackage } from "@destack/object";
 import { Scope } from "@destack/sync";
 import { testCallKey } from "@destack/object/test";
 import { DeviceReplica } from "../device/index.ts";
-import { undoEntry } from "./undo.ts";
 import {
     defineObject,
     field,
@@ -389,8 +388,8 @@ test("invert trait methods", () => {
     ]);
 });
 
-test("undo and redo across restarts", async () => {
-    const { connect, connection, openDevice, environment } = await serveNotes();
+test("undo and redo updates and creations", async () => {
+    const { connect, openDevice } = await serveNotes();
     const alice = connect(users.alice);
     const device = await openDevice(users.alice);
     device.online();
@@ -435,33 +434,19 @@ test("undo and redo across restarts", async () => {
     await expect.poll(() => read(device.client)).toMatchObject({ deletedAt: null });
     expect(await trashed()).toEqual([]);
 
-    // retain the client's stack across a restart, and redo the update from it
-    await device.offline();
-    const restarted = await DeviceReplica.open({
-        environment,
-        database: await device.storage.connect(DeviceReplica.tables({ notebook, note })),
-        objects: { notebook, note },
-        scope: spaceId,
-        caller: principal.user.reference("universe", users.alice),
-        remote: connection(users.alice).at(spaceId),
-    });
-    const tasks = new TaskGroup();
-    tasks.run((signal) => restarted.$run(signal));
-    await restarted.$undoStack.redo();
-    expect(await read(restarted)).toEqual({
+    // redo the update, leave nothing to redo, and undo both done entries by two quick undos
+    await device.client.$undoStack.redo();
+    expect(await read(device.client)).toEqual({
         title: "Plan",
         text: "second",
         deletedAt: null,
     });
-
-    // leave nothing to redo, and undo both done entries by two quick undos, one entry each
-    expect(await restarted.$undoStack.redo().predicted).toBe(false);
-    const quick = [restarted.$undoStack.undo(), restarted.$undoStack.undo()];
+    expect(await device.client.$undoStack.redo().predicted).toBe(false);
+    const quick = [device.client.$undoStack.undo(), device.client.$undoStack.undo()];
     expect(await Promise.all(quick.map((undone) => undone.predicted))).toEqual([true, true]);
     await Promise.all(quick.map((undone) => undone));
-    expect(await restarted.$undoStack.undo().predicted).toBe(false);
-    await tasks.close();
-    await restarted.$close();
+    expect(await device.client.$undoStack.undo().predicted).toBe(false);
+    await device.client.$close();
     expect(device.errors).toEqual([]);
 });
 
@@ -717,7 +702,7 @@ test("keep the last hundred groups", async () => {
     }
 
     // read the groups left, all but the first, by the titles they created
-    const kept = await device.client.$database.select({ steps: undoEntry.steps }).from(undoEntry);
+    const kept = device.client.$undoStack.entries;
     const Created = schema.tuple([
         schema.looseObject({ input: schema.looseObject({ title: schema.string() }) }),
     ]);
