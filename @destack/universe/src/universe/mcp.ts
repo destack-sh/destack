@@ -18,9 +18,10 @@ import {
     ResourceUri,
 } from "@destack/mcp";
 import { MCP_PATH, MCP_READONLY_PATH } from "@destack/mcp/http";
-import { CallError, CallSite, EVERY_SCOPE, SpaceMount } from "@destack/object";
+import { CallSite, EVERY_SCOPE, SpaceMount } from "@destack/object";
 import type { ObjectStore } from "@destack/object/server";
 import { type Identifier, type JsonObject, type JsonValue, present, schema } from "@destack/schema";
+import { UniverseError } from "../error/error.ts";
 
 /** Minimal account row shape read when listing a caller's spaces. */
 const ACCOUNT_LIST = schema.looseObject({
@@ -272,7 +273,7 @@ export class UniverseMcpBackend implements McpBackend {
         const result = await this.#forwardRpc("resources/read", { uri }, parsed.space);
         const [content] = RESOURCE_REPLY.parse(result).contents;
         if (content === undefined) {
-            throw CallError.http("NOT_FOUND", { message: `resource '${uri}' not found` });
+            throw UniverseError.of("RESOURCE_NOT_FOUND", `resource '${uri}' not found`);
         }
 
         return content;
@@ -293,7 +294,7 @@ export class UniverseMcpBackend implements McpBackend {
         const reply = TOOL_REPLY.parse(raw);
         if (reply.isError === true) {
             const detail = reply.content?.[0]?.text ?? "tool call failed";
-            throw CallError.http("BAD_REQUEST", { message: detail });
+            throw UniverseError.of("MCP_CALL_INVALID", `tool '${name}' is invalid: ${detail}`);
         }
 
         return reply.structuredContent ?? {};
@@ -331,13 +332,17 @@ export class UniverseMcpBackend implements McpBackend {
             }),
         );
         if (!response.ok) {
-            throw CallError.http("BAD_GATEWAY", {
-                message: `space MCP endpoint answered '${response.status}'`,
-            });
+            throw UniverseError.of(
+                "MCP_ENDPOINT_UNREACHABLE",
+                `could not reach space MCP endpoint '${endpoint}': status ${response.status}`,
+            );
         }
         const reply = RPC_REPLY.parse(await response.json());
         if (reply.error !== undefined) {
-            throw CallError.http("BAD_REQUEST", { message: reply.error.message });
+            throw UniverseError.of(
+                "MCP_CALL_INVALID",
+                `MCP method '${method}' is invalid: ${reply.error.message}`,
+            );
         }
 
         return reply.result ?? null;
@@ -349,7 +354,7 @@ export class UniverseMcpBackend implements McpBackend {
         if (targetSpace === undefined) {
             const [first] = await this.spaces();
             if (first === undefined) {
-                throw CallError.http("NOT_FOUND", { message: "no accessible space found" });
+                throw UniverseError.of("SPACE_NOT_FOUND", "accessible space not found");
             }
 
             return space.identifier(first.id);
@@ -361,7 +366,7 @@ export class UniverseMcpBackend implements McpBackend {
         }
         const found = await new Directory(this.#store.database.snapshot()).find(space, targetSpace);
         if (found === undefined) {
-            throw CallError.http("NOT_FOUND", { message: `space '${targetSpace}' not found` });
+            throw UniverseError.of("SPACE_NOT_FOUND", `space '${targetSpace}' not found`);
         }
 
         return found.id;
