@@ -91,6 +91,9 @@ const KEEPALIVE_MILLISECONDS = 15_000;
 /** The cache policy of a file named by its content: a year, never revalidated (RFC 8246). */
 const IMMUTABLE = "public, max-age=31536000, immutable";
 
+/** The cache policy of a file whose content follows the machine's platform, checked by its ETag. */
+const REVALIDATE = "no-cache";
+
 /** The cookie prefix remembering each sign-in an origin started at the issuer, by its state. */
 const SIGN_IN_COOKIE = "destack-sign-in";
 
@@ -1537,8 +1540,9 @@ export class Origin {
                 this.#mounts(page),
             );
 
+            // revalidate a host module, which follows the machine's platform
             return this.#views.file(request, file, load, {
-                "cache-control": IMMUTABLE,
+                "cache-control": BuildBundle.isHostModule(path) ? REVALIDATE : IMMUTABLE,
                 "permissions-policy": policy,
             });
         }
