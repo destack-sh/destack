@@ -21,16 +21,16 @@
 ---
 
 Destack is an **open-source software engine** for building and deploying general purpose sofware in one unified system, much like what Unreal Engine is for games.
-Rewrite all your software into **your personal software stack** that you can own.
+Rewrite and unify all your software into **your personal software stack** that you can own, without any of the traditional hassle of ownership.
 
 _Your_ entire Destack - your own superapp, your personal context, your standardised apps, your custom tools - can run on a _single_ machine wherever you want: on your laptop, or on your server, or on our cloud.
-Destack integrates software along the spectrum of durability and customisation:
+Destack is designed for software along the full spectrum of durability and customisation:
 1. **"Category 1"**: Durable, pre-made, maybe lightly customised (e.g., projects, docs, tasks, chat)
 2. **"Category 2"**: Durable, custom made (e.g., internal tools, a dashboard for your shop)
 3. **"Category 3"**: Ephemeral, pre-made (e.g., a poll, a booking page, a sign-up sheet)
 4. **"Category 4"**: Ephemeral, custom made (e.g., a one-off visualisation, an artifact your agent makes)
 
-The Destack comprises both the platform core for building malleable software (like GitHub, NPM, Convex, Vercel, Sentry) _and_ standard apps for common use cases (like Notion, Linear, Slack).
+The Destack comprises both the **platform core** for building malleable software (like GitHub, NPM, Convex, Vercel, Sentry) _and_ **standard apps** for common use cases (like Notion, Linear, Slack).
 All Destack apps are fully standardised and integrated out of the box, and are thus fully hackable and programmable by your agents.
 
 ## Install
