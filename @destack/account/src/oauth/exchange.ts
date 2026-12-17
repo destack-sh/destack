@@ -208,7 +208,7 @@ async function describe(
             },
             isDelegate,
             now,
-        ).catch(refuseUnauthorized("GRANT_INVALID"));
+        ).catch(refuseGrant);
         const expiries = granted.map((each) => each.expiresAt ?? Number.POSITIVE_INFINITY);
         const boundEnds =
             asked.credential === undefined
@@ -219,13 +219,15 @@ async function describe(
                           asked.credential,
                           subject ?? verified.caller.subject,
                           now,
-                      ).catch(refuseUnauthorized("GRANT_INVALID")),
+                      ).catch(refuseGrant),
                   ];
 
         // refuse a token of a revoked device client
         const presented = verified.credential;
         if (presented.client !== undefined && client.identifies(presented.client)) {
-            await requireClient(transaction, client.identifier(presented.client));
+            await requireClient(transaction, client.identifier(presented.client)).catch(
+                refuseGrant,
+            );
         }
 
         // end the token with the session it was issued in
@@ -297,6 +299,11 @@ async function describe(
             ...lapsing,
         };
     });
+}
+
+/** Throw a grant check's refusal as the token endpoint answers it. */
+function refuseGrant(error: unknown): never {
+    throw TokenEndpoint.refusal(error);
 }
 
 /** Refuse an unauthorized call as an OAuth reason (RFC 8693 2.2.2, RFC 6749 5.2). */
@@ -705,7 +712,7 @@ async function grantImplicit(
     // refuse a foreign or ended session or client before granting through it
     if (credential !== undefined) {
         await credentialEnd(options.database, credential, parties.delegator, now).catch(
-            refuseUnauthorized("GRANT_INVALID"),
+            refuseGrant,
         );
     }
 

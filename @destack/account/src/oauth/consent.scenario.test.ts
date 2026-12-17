@@ -95,14 +95,14 @@ test("act under a person's grant", async () => {
         ],
         forgotten: [{ push: null }],
         unlinked: [
-            "BAD_REQUEST",
-            "GRANT_INVALID",
-            `the token endpoint refused the request: invalid_grant: authentication required: grant '${unknown}' is revoked`,
+            "UNAUTHORIZED",
+            "SESSION_UNAUTHENTICATED",
+            "authentication required: the person's grant or sign-in ended",
         ],
         exchanged: [
             "BAD_REQUEST",
-            "GRANT_INVALID",
-            `the token endpoint refused the request: invalid_grant: ${owner.id} has no grant to ${inbox.id}`,
+            "CLIENT_INVALID",
+            `the token endpoint refused the request: unauthorized_client: ${owner.id} has no grant to ${inbox.id}`,
         ],
     });
 });
@@ -154,9 +154,9 @@ test("bind grant tokens to the session", async () => {
     expect({ position, ended: await refusal(exchange()) }).toEqual({
         position: { ...grantedPosition, scope: Scope.universe.id },
         ended: [
-            "BAD_REQUEST",
-            "GRANT_INVALID",
-            "the token endpoint refused the request: invalid_grant: authentication required: the person's session ended",
+            "UNAUTHORIZED",
+            "SESSION_UNAUTHENTICATED",
+            "authentication required: the person's grant or sign-in ended",
         ],
     });
     expect(sequence).toBeGreaterThanOrEqual(grantedAt);
@@ -215,13 +215,13 @@ test("bind exchanged tokens to the client", async () => {
         within: "exchanged",
         elsewhere: [
             "BAD_REQUEST",
-            "GRANT_INVALID",
-            "the token endpoint refused the request: invalid_grant: client is forbidden: another person's",
+            "CLIENT_INVALID",
+            "the token endpoint refused the request: unauthorized_client: client is forbidden: another person's",
         ],
         revoked: [
-            "BAD_REQUEST",
-            "GRANT_INVALID",
-            "the token endpoint refused the request: invalid_grant: cannot use client: revoked",
+            "UNAUTHORIZED",
+            "SESSION_UNAUTHENTICATED",
+            "authentication required: the person's grant or sign-in ended",
         ],
     });
 });
@@ -323,9 +323,9 @@ test("grant space permissions implicitly, asking consent for the rest", async ()
         outside: consent(inbox),
         unbound: consent(stranger),
         forged: [
-            "BAD_REQUEST",
-            "GRANT_INVALID",
-            "the token endpoint refused the request: invalid_grant: authentication required: the person's session ended",
+            "UNAUTHORIZED",
+            "SESSION_UNAUTHENTICATED",
+            "authentication required: the person's grant or sign-in ended",
         ],
         homeDelegate: consent(notes),
         homePerson: consent(notes),

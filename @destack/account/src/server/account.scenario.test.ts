@@ -252,8 +252,8 @@ test("exchange tokens as a user", async () => {
     // let the administrator act as the member only once elevated
     const refused = [
         "BAD_REQUEST",
-        "GRANT_INVALID",
-        "the token endpoint refused the request: invalid_grant: impersonation is forbidden: needs permission 'impersonate'",
+        "CLIENT_INVALID",
+        "the token endpoint refused the request: unauthorized_client: impersonation is forbidden: needs permission 'impersonate'",
     ];
     expect(await refusal(exchange(administrator))).toEqual(refused);
     administrator = await fixture.elevate(administrator);
