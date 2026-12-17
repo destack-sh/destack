@@ -95,4 +95,5 @@ export const simulationInteraction: Interaction<SimulationStep, never, Simulatio
         step: SimulationStep,
         observation: schema.never(),
         globals: SimulationGlobals,
+        runtime: "any",
     });
