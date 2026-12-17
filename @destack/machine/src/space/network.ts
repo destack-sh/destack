@@ -110,6 +110,9 @@ export class SpaceNetwork {
                 );
             },
             online: (signal) => network.online(signal),
+            get isOnline() {
+                return network.isOnline;
+            },
         };
     }
 
