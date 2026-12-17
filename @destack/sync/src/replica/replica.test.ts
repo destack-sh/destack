@@ -1275,7 +1275,6 @@ test("resume an ended stream", async () => {
 
     // end the first two streams after their first completed run, like a lapsed caller
     const requested: (LogPosition | undefined)[] = [];
-    const third = Promise.withResolvers<void>();
     const controller = new AbortController();
     let syncs = 0;
     const following = notes.follow(
@@ -1283,9 +1282,6 @@ test("resume an ended stream", async () => {
         async function* ({ after }, signal) {
             requested.push(after);
             const isEnding = requested.length <= 2;
-            if (requested.length === 3) {
-                third.resolve();
-            }
             for await (const page of feed.subscribe(notes.queries, after, signal)) {
                 yield page;
                 if (isEnding && page.complete) {
@@ -1303,7 +1299,7 @@ test("resume an ended stream", async () => {
     );
 
     // follow a change through the third stream
-    await third.promise;
+    await simulation.until(() => requested.length === 3);
     const snapshot = await source.log.position();
     await source.transaction(
         async (transaction) =>
@@ -1383,6 +1379,7 @@ test("back off lapsed credentials", async () => {
                 );
             }
             yield { reset: true, complete: true, changes: [noteInsert("n1")], position };
+            await simulation.clock.sleep(5000);
             controller.abort();
         },
         controller.signal,
@@ -1418,6 +1415,7 @@ test("wait out refused followers", async () => {
                 );
             }
             yield { reset: true, complete: true, changes: [noteInsert("n1")], position };
+            await simulation.clock.sleep(5000);
             controller.abort();
         },
         controller.signal,
@@ -1473,6 +1471,7 @@ test("retry a lost or unavailable source", async () => {
                 );
             }
             yield { reset: true, complete: true, changes: [noteInsert("n1")], position };
+            await simulation.clock.sleep(5000);
             controller.abort();
         },
         controller.signal,
@@ -1506,6 +1505,44 @@ test("retry a lost or unavailable source", async () => {
             ["destack.replica.unfollowed", "notes", undefined],
         ],
     ]);
+});
+
+test("back off brief streams", async () => {
+    const simulation = testSimulation({ seed: 1, start: 1000 });
+    const local = await openReplica({ simulation });
+    const notes = new Replica({ name: "notes", scope: "inbox", tables: [note] });
+    const controller = new AbortController();
+    const position = { log: LOG, epoch: "01996ab0-0000-7000-8000-000000000001", sequence: 1 };
+
+    // drop each stream after one page, as a draining server does
+    const requests: number[] = [];
+    const following = notes.follow(
+        local,
+        async function* () {
+            requests.push(simulation.clock.now());
+            if (requests.length === 1) {
+                yield { reset: true, complete: true, changes: [noteInsert("n1")], position };
+            } else {
+                yield { reset: false, complete: true, changes: [], position };
+            }
+            if (requests.length === 50) {
+                controller.abort();
+            }
+            throw SyncError.of(
+                "CONNECTION_UNAVAILABLE",
+                "connection is unavailable: the socket closed with '1012'",
+                { retryAfter: 0 },
+            );
+        },
+        controller.signal,
+        { network: simulation.network.of("replica"), synced: () => {} },
+    );
+    await simulation.until(() => controller.signal.aborted);
+    await simulation.wait(following);
+
+    // expect jittered waits below 1, 2, 4, then 5 s
+    const waits = requests.slice(1).map((at, index) => at - nth(requests, index));
+    expect(waits.slice(0, 6)).toEqual([367, 96, 672, 3141, 2579, 578]);
 });
 
 test("fail after five lapses", async () => {
@@ -1570,16 +1607,12 @@ test("finish a snapshot past drain", async () => {
     // drain the first stream at its first page as at a lapse, and end the second after one page
     const requested: (LogPosition | undefined)[] = [];
     const received: (readonly [number, boolean, boolean, number])[] = [];
-    const third = Promise.withResolvers<void>();
     const controller = new AbortController();
     const following = notes.follow(
         local,
         async function* ({ after }, signal) {
             requested.push(after);
             const stream = requested.length;
-            if (stream === 3) {
-                third.resolve();
-            }
             const drain = new AbortController();
             for await (const page of feed.subscribe(notes.queries, after, signal, {
                 drain: drain.signal,
@@ -1598,7 +1631,7 @@ test("finish a snapshot past drain", async () => {
         { network: simulation.network.of("replica"), synced: () => {} },
     );
     const position = await source.log.position();
-    await third.promise;
+    await simulation.until(() => requested.length === 3);
     controller.abort();
     await simulation.wait(following);
 
