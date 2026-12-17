@@ -2948,20 +2948,27 @@ export class DeviceReplica<
         readonly changes: readonly RowChange[];
         readonly position: number;
     }> {
-        // predict the call over the replica
-        const call = object.call(name, input);
-        const targets =
-            target !== undefined && typeof target["id"] === "string"
-                ? new Map([[target["id"], target]])
-                : undefined;
-        const { results, changes, position } = await this.$store.predict(
-            database,
-            { id: request.id, calls: [call] },
-            await this.$store.callerContext(this.#readScope(object), database),
-            { position: request.position, ...(targets === undefined ? {} : { targets }) },
-        );
+        return this.#instruments.span(
+            "destack.prediction.predict",
+            { "destack.object.type": object.name, "destack.object.method": name },
+            async () => {
+                // predict the call over the replica
+                const call = object.call(name, input);
+                const targets =
+                    target !== undefined && typeof target["id"] === "string"
+                        ? new Map([[target["id"], target]])
+                        : undefined;
+                const { results, changes, position } = await this.$store.predict(
+                    database,
+                    { id: request.id, calls: [call] },
+                    await this.$store.callerContext(this.#readScope(object), database),
+                    { position: request.position, ...(targets === undefined ? {} : { targets }) },
+                );
 
-        return { result: results[0], changes, position };
+                return { result: results[0], changes, position };
+            },
+            { duration: false },
+        );
     }
 
     /** Read an object type's scope here: the client's scope, or a local type's partition. */
