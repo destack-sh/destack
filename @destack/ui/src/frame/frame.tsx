@@ -50,6 +50,7 @@ import {
     useShell,
 } from "../shell/index.ts";
 import { Toaster, useToast } from "../toast/index.ts";
+import { ViewStateRoot } from "../view-state/index.ts";
 
 /** The regions a page outside a shell frames its panels in, in the order it lays them out. */
 const REGIONS = ["start", "end"] as const satisfies readonly PanelRegion[];
@@ -133,63 +134,65 @@ export function FrameRoot(properties: FrameRootProperties): JSX.Element {
     };
 
     return (
-        <FrameContext value={properties.view}>
-            <ObjectNavigationContext value={navigation}>
-                <Toaster>
-                    <Switch>
-                        {/* The panel the shell opens: a declared one, else the inspector */}
-                        <Match when={panel !== null}>
-                            <div
-                                {...style.attrs(
-                                    text.sm,
-                                    styles.panel,
-                                    regionOf(panel) !== "start" && styles.card,
-                                )}
-                            >
-                                <Show
-                                    when={panel === INSPECTOR.name}
-                                    fallback={
-                                        <PanelOutlet
-                                            view={properties.view}
-                                            name={present(panel, "the shell's panel")}
-                                        />
-                                    }
+        <ViewStateRoot>
+            <FrameContext value={properties.view}>
+                <ObjectNavigationContext value={navigation}>
+                    <Toaster>
+                        <Switch>
+                            {/* The panel the shell opens: a declared one, else the inspector */}
+                            <Match when={panel !== null}>
+                                <div
+                                    {...style.attrs(
+                                        text.sm,
+                                        styles.panel,
+                                        regionOf(panel) !== "start" && styles.card,
+                                    )}
                                 >
-                                    <ViewBoundary view={properties.view}>
-                                        {Inspector === null ? (
-                                            <InspectorPanel view={properties.view} />
-                                        ) : (
-                                            <Inspector />
-                                        )}
-                                    </ViewBoundary>
-                                </Show>
-                            </div>
-                        </Match>
+                                    <Show
+                                        when={panel === INSPECTOR.name}
+                                        fallback={
+                                            <PanelOutlet
+                                                view={properties.view}
+                                                name={present(panel, "the shell's panel")}
+                                            />
+                                        }
+                                    >
+                                        <ViewBoundary view={properties.view}>
+                                            {Inspector === null ? (
+                                                <InspectorPanel view={properties.view} />
+                                            ) : (
+                                                <Inspector />
+                                            )}
+                                        </ViewBoundary>
+                                    </Show>
+                                </div>
+                            </Match>
 
-                        {/* The screens of the shell's tab */}
-                        <Match when={host !== null}>
-                            <div {...style.attrs(text.sm, styles.screens)}>
-                                <Outlet view={properties.view} />
-                            </div>
-                        </Match>
+                            {/* The screens of the shell's tab */}
+                            <Match when={host !== null}>
+                                <div {...style.attrs(text.sm, styles.screens)}>
+                                    <Outlet view={properties.view} />
+                                </div>
+                            </Match>
 
-                        {/* The page as the shell of its own tab */}
-                        <Match when={host === null}>
-                            <FrameWindow view={properties.view} />
-                        </Match>
-                    </Switch>
-                    {properties.children}
+                            {/* The page as the shell of its own tab */}
+                            <Match when={host === null}>
+                                <FrameWindow view={properties.view} />
+                            </Match>
+                        </Switch>
+                        {properties.children}
 
-                    {/* Dialogs of actions, which a panel leaves to the shell */}
-                    <Show when={panel === null}>
-                        <ActionDialog />
-                    </Show>
-                    <ActionMenu />
-                    <ShortcutDialog />
-                    <ShortcutHint />
-                </Toaster>
-            </ObjectNavigationContext>
-        </FrameContext>
+                        {/* Dialogs of actions, which a panel leaves to the shell */}
+                        <Show when={panel === null}>
+                            <ActionDialog />
+                        </Show>
+                        <ActionMenu />
+                        <ShortcutDialog />
+                        <ShortcutHint />
+                    </Toaster>
+                </ObjectNavigationContext>
+            </FrameContext>
+        </ViewStateRoot>
     );
 }
 

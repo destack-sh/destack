@@ -25,7 +25,6 @@ import { ObjectNavigationContext } from "../object-chip/index.ts";
 import { PanelMenu } from "./panel.tsx";
 import { PanelMenuListing } from "./listing.tsx";
 import { PanelMenuTree } from "./tree.tsx";
-import { ViewErrored, ViewLoading } from "../view-state/view-state.tsx";
 
 /** The scope the pages live in. */
 const SCOPE = "wiki-1";
@@ -160,8 +159,6 @@ function renderTree(): HTMLElement {
             actions,
             theme: destackTheme,
             sprite: new IconSprite(new IconLibrary([]), new IconSpriteDocument(document)),
-            loading: ViewLoading,
-            error: ViewErrored,
             mount: ViewMount.detached({
                 context: ViewContext.parse({
                     installation: "installation-01996ab0-0000-7000-8000-000000000003",

@@ -26,6 +26,7 @@ import { StatusBarButton, type StatusBarButtonProperties } from "../status-bar/i
 import { ShellLayout } from "@destack/view/frame/layout";
 import { createElementSize } from "@destack/view/primitives/resize-observer";
 import { toggleEnd, toggleStart } from "./actions.ts";
+import { ViewStateRoot } from "../view-state/index.ts";
 
 /** The height of a shell: its host's size container. */
 const VIEWPORT_HEIGHT = "100cqh";
@@ -339,34 +340,36 @@ export function Shell(properties: ShellProperties): JSX.Element {
     );
 
     return (
-        <ShellContext value={shell}>
-            {renderElement(
-                "div",
-                "shell",
-                omit(properties, "layout", "onLayoutChange", "children"),
-                styles.shell,
-                {
-                    ref: setElement,
-                    get children() {
-                        return (
-                            <>
-                                {properties.children}
+        <ViewStateRoot>
+            <ShellContext value={shell}>
+                {renderElement(
+                    "div",
+                    "shell",
+                    omit(properties, "layout", "onLayoutChange", "children"),
+                    styles.shell,
+                    {
+                        ref: setElement,
+                        get children() {
+                            return (
+                                <>
+                                    {properties.children}
 
-                                {/* Scrim under an open sheet */}
-                                <Show when={shell.sheet() !== null}>
-                                    <div
-                                        data-slot="shell-scrim"
-                                        aria-hidden="true"
-                                        onClick={() => shell.close()}
-                                        {...style.attrs(styles.scrim)}
-                                    />
-                                </Show>
-                            </>
-                        );
+                                    {/* Scrim under an open sheet */}
+                                    <Show when={shell.sheet() !== null}>
+                                        <div
+                                            data-slot="shell-scrim"
+                                            aria-hidden="true"
+                                            onClick={() => shell.close()}
+                                            {...style.attrs(styles.scrim)}
+                                        />
+                                    </Show>
+                                </>
+                            );
+                        },
                     },
-                },
-            )}
-        </ShellContext>
+                )}
+            </ShellContext>
+        </ViewStateRoot>
     );
 }
 

@@ -10,6 +10,8 @@ import {
     useEnvironment,
     useLocale,
     useMount,
+    ViewErroredContext,
+    ViewLoadingContext,
 } from "@destack/view";
 import { type ViewErroredProperties, ViewState } from "@destack/view/declare";
 import { Button } from "../button/index.ts";
@@ -136,5 +138,14 @@ export function ViewErrored(properties: ViewErroredProperties): JSX.Element {
                 </EmptyContent>
             </Empty>
         </div>
+    );
+}
+
+/** Draw the kit's wait and failure parts for every view below. */
+export function ViewStateRoot(properties: { readonly children: JSX.Element }): JSX.Element {
+    return (
+        <ViewLoadingContext value={ViewLoading}>
+            <ViewErroredContext value={ViewErrored}>{properties.children}</ViewErroredContext>
+        </ViewLoadingContext>
     );
 }
