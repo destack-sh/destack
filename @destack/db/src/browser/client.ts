@@ -16,7 +16,7 @@ import {
     type SqliteQueryClient,
     type SqliteTurn,
 } from "../sqlite/client.ts";
-import { CoalescingVfs } from "./vfs.ts";
+import { BufferedVfs } from "./vfs.ts";
 import { present } from "@destack/schema";
 import { TelemetryScope } from "@destack/telemetry";
 
@@ -226,12 +226,12 @@ export class WasmClient extends WasmQuery implements SqliteImageClient {
         return new WasmClient(database, environment);
     }
 
-    /** Open a named file through the coalescing VFS with the same write-ahead pragmas as OPFS. */
+    /** Open a named file through the buffered VFS with the same write-ahead pragmas as OPFS. */
     static async file(name: string, environment: DatabaseEnvironment): Promise<WasmClient> {
-        // load the runtime and open the file through the coalescing VFS over unix
+        // load the runtime and open the file through the buffered VFS over unix
         const sqlite = await WasmClient.#sqlite(environment);
-        const coalescing = new CoalescingVfs(sqlite, "unix", environment.telemetry);
-        const database = new sqlite.oo1.DB({ filename: `/${name}`, vfs: coalescing.name });
+        const buffered = new BufferedVfs(sqlite, "unix", environment.telemetry);
+        const database = new sqlite.oo1.DB({ filename: `/${name}`, vfs: buffered.name });
         database.exec(WAL_PRAGMAS);
 
         return new WasmClient(database, environment);
@@ -250,9 +250,9 @@ export class WasmClient extends WasmQuery implements SqliteImageClient {
 
         // open the file in its span
         return scope.span("destack.database.file", {}, async () => {
-            // open the file through the pool, coalescing each commit's writes
-            const coalescing = new CoalescingVfs(sqlite, pool.vfsName, environment.telemetry);
-            const database = new sqlite.oo1.DB({ filename: `/${name}`, vfs: coalescing.name });
+            // open the file through the pool, buffering each commit's writes
+            const buffered = new BufferedVfs(sqlite, pool.vfsName, environment.telemetry);
+            const database = new sqlite.oo1.DB({ filename: `/${name}`, vfs: buffered.name });
 
             // write ahead without shared memory, syncing at checkpoint
             database.exec(WAL_PRAGMAS);

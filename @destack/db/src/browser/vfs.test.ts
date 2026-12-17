@@ -2,7 +2,7 @@ import { expect, testOn } from "@destack/test";
 import init from "@sqlite.org/sqlite-wasm";
 import { SpanPath } from "@destack/environment";
 import { testSimulation } from "@destack/test/world";
-import { CoalescingVfs } from "./vfs.ts";
+import { BufferedVfs } from "./vfs.ts";
 
 /** Test against SQLite alone, as the file tests its own VFS. */
 const onSqlite = testOn("sqlite");
@@ -10,7 +10,7 @@ const onSqlite = testOn("sqlite");
 onSqlite("keep every commit through coalesced writes", async () => {
     // open a write-ahead database through the coalescing VFS
     const sqlite = await init();
-    const vfs = new CoalescingVfs(sqlite, "unix", testSimulation().environment("test").telemetry);
+    const vfs = new BufferedVfs(sqlite, "unix", testSimulation().environment("test").telemetry);
     const database = new sqlite.oo1.DB({ filename: "/coalesced.db", vfs: vfs.name });
     database.exec(
         "PRAGMA locking_mode = EXCLUSIVE; PRAGMA journal_mode = WAL; PRAGMA synchronous = FULL; PRAGMA wal_autocheckpoint = 20;",
@@ -46,11 +46,7 @@ onSqlite(
     async () => {
         // open a database whose page cache holds two pages, so reads reach the file
         const sqlite = await init();
-        const vfs = new CoalescingVfs(
-            sqlite,
-            "unix",
-            testSimulation().environment("test").telemetry,
-        );
+        const vfs = new BufferedVfs(sqlite, "unix", testSimulation().environment("test").telemetry);
         const database = new sqlite.oo1.DB({ filename: "/interleaved.db", vfs: vfs.name });
         database.exec(
             "PRAGMA locking_mode = EXCLUSIVE; PRAGMA journal_mode = WAL; PRAGMA synchronous = FULL; PRAGMA cache_size = 2;",
@@ -92,7 +88,7 @@ onSqlite("total a commit's writes and syncs below on the running span", async ()
     // open a write-ahead database as a device does, commit once, then commit two rows in a span
     const sqlite = await init();
     const { telemetry } = testSimulation().environment("test");
-    const vfs = new CoalescingVfs(sqlite, "unix", telemetry);
+    const vfs = new BufferedVfs(sqlite, "unix", telemetry);
     const database = new sqlite.oo1.DB({ filename: "/totalled.db", vfs: vfs.name });
     database.exec(
         "PRAGMA locking_mode = EXCLUSIVE; PRAGMA journal_mode = WAL; PRAGMA synchronous = FULL;",

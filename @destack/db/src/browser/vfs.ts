@@ -7,7 +7,7 @@ const MILLISECONDS = 1000;
 /** The largest contiguous run passed in one `xWrite` below, keeping single writes within 64 KB. */
 const MAX_RUN_BYTES = 65_536;
 
-/** The members of a VFS the coalescing VFS passes to the VFS below as they are. */
+/** The members of a VFS the buffered VFS passes to the VFS below as they are. */
 const VFS_MEMBERS = [
     "xDelete",
     "xAccess",
@@ -19,7 +19,7 @@ const VFS_MEMBERS = [
     "xCurrentTimeInt64",
 ] as const;
 
-/** The members of a file's methods the coalescing VFS takes from the VFS below unchanged. */
+/** The members of a file's methods the buffered VFS takes from the VFS below unchanged. */
 const FILE_MEMBERS = [
     "xLock",
     "xUnlock",
@@ -32,7 +32,7 @@ const FILE_MEMBERS = [
 /** A file method of the VFS below, called with the arguments SQLite passes it. */
 type Method = (...values: readonly (number | bigint)[]) => number;
 
-/** The file methods of the VFS below that the coalescing VFS calls. */
+/** The file methods of the VFS below that the buffered VFS calls. */
 interface Below {
     /** Write bytes from the heap at an offset. */
     readonly xWrite: Method;
@@ -56,16 +56,24 @@ interface Write {
     readonly bytes: Uint8Array;
 }
 
-/** A VFS over another that passes each file's writes down at its next sync, one per run. */
-export class CoalescingVfs {
+/** Buffered writes for one open file with their total byte count. */
+interface WriteBuffer {
+    /** Buffered writes in arrival order. */
+    writes: Write[];
+    /** Total buffered bytes across `writes`. */
+    bytes: number;
+}
+
+/** A VFS over another that buffers writes up to 64 KB and flushes contiguous runs. */
+export class BufferedVfs {
     /** The name SQLite opens databases under. */
     readonly name: string;
     /** The runtime. */
     readonly #sqlite: Sqlite3Static;
     /** The telemetry whose running spans total the reads, writes and syncs below. */
     readonly #telemetry: Pick<Environment["telemetry"], "context" | "monotonic">;
-    /** The writes each open file holds back, by file. */
-    readonly #held = new Map<WasmPointer, Write[]>();
+    /** The buffered writes of each open file, by file. */
+    readonly #buffers = new Map<WasmPointer, WriteBuffer>();
     /** The file methods below and this VFS's own over them, once the first file opens. */
     #files: { readonly below: Below; readonly methods: WasmPointer } | undefined;
 
@@ -82,8 +90,8 @@ export class CoalescingVfs {
             throw new TypeError(`vfs '${below}' is not registered`);
         }
         const base = new capi.sqlite3_vfs(pointer);
-        const open = CoalescingVfs.#function(sqlite, base, "xOpen");
-        this.name = `${below}-coalescing`;
+        const open = BufferedVfs.#function(sqlite, base, "xOpen");
+        this.name = `${below}-buffered`;
         this.#sqlite = sqlite;
         this.#telemetry = telemetry;
 
@@ -96,7 +104,7 @@ export class CoalescingVfs {
         const members = Object.fromEntries(
             VFS_MEMBERS.map((member) => {
                 // call the VFS below as itself, as it finds its state by its own pointer
-                const method = CoalescingVfs.#function(sqlite, base, member);
+                const method = BufferedVfs.#function(sqlite, base, member);
 
                 return [
                     member,
@@ -123,7 +131,7 @@ export class CoalescingVfs {
                 // route its methods here, the VFS below serving every file one struct
                 this.#files ??= this.#over(wasm.peekPtr(file));
                 wasm.pokePtr(file, this.#files.methods);
-                this.#held.set(file, []);
+                this.#buffers.set(file, { writes: [], bytes: 0 });
 
                 return 0;
             },
@@ -131,33 +139,39 @@ export class CoalescingVfs {
         sqlite.vfs.installVfs({ vfs: { struct: vfs, name: this.name, methods: {} } });
     }
 
-    /** Build file methods over the ones below, holding writes back until any other access. */
+    /** Build file methods over the ones below, holding writes back until flush or budget limit. */
     #over(pointer: WasmPointer): { readonly below: Below; readonly methods: WasmPointer } {
         // read the methods below
         const sqlite = this.#sqlite;
         const { capi, wasm } = sqlite;
         const base = new capi.sqlite3_io_methods(pointer);
         const below: Below = {
-            xWrite: this.#measured("write", CoalescingVfs.#function(sqlite, base, "xWrite")),
-            xRead: this.#measured("read", CoalescingVfs.#function(sqlite, base, "xRead")),
-            xSync: this.#measured("sync", CoalescingVfs.#function(sqlite, base, "xSync")),
-            xFileSize: CoalescingVfs.#function(sqlite, base, "xFileSize"),
-            xTruncate: CoalescingVfs.#function(sqlite, base, "xTruncate"),
-            xClose: CoalescingVfs.#function(sqlite, base, "xClose"),
+            xWrite: this.#measured("write", BufferedVfs.#function(sqlite, base, "xWrite")),
+            xRead: this.#measured("read", BufferedVfs.#function(sqlite, base, "xRead")),
+            xSync: this.#measured("sync", BufferedVfs.#function(sqlite, base, "xSync")),
+            xFileSize: BufferedVfs.#function(sqlite, base, "xFileSize"),
+            xTruncate: BufferedVfs.#function(sqlite, base, "xTruncate"),
+            xClose: BufferedVfs.#function(sqlite, base, "xClose"),
         };
 
         // pass the locks and controls down as they are
         const methods = new capi.sqlite3_io_methods();
         Reflect.set(methods, "$iVersion", 1);
         for (const member of FILE_MEMBERS) {
-            methods.installMethod(member, CoalescingVfs.#pointer(base, member));
+            methods.installMethod(member, BufferedVfs.#pointer(base, member));
         }
 
-        // hold each write back, and pass the held ones down before a sync, an overlapping read, a size, cut or close
+        // hold each write back up to MAX_RUN_BYTES, flushing before a sync, overlapping read, size, cut or close
         methods.installMethods({
             xWrite: (file: WasmPointer, source: WasmPointer, length: number, offset: bigint) => {
+                // buffer the write and flush once the file reaches MAX_RUN_BYTES
                 const bytes = wasm.heap8u().slice(source, source + length);
-                this.#writes(file).push({ offset: Number(offset), bytes });
+                const held = this.#writes(file);
+                held.writes.push({ offset: Number(offset), bytes });
+                held.bytes += bytes.length;
+                if (held.bytes >= MAX_RUN_BYTES) {
+                    return this.#flush(file);
+                }
 
                 return 0;
             },
@@ -172,7 +186,7 @@ export class CoalescingVfs {
                 this.#flush(file) || below.xTruncate(file, size),
             xClose: (file: WasmPointer) => {
                 const flushed = this.#flush(file);
-                this.#held.delete(file);
+                this.#buffers.delete(file);
 
                 return flushed || below.xClose(file);
             },
@@ -205,14 +219,16 @@ export class CoalescingVfs {
     #flush(file: WasmPointer): number {
         // take the held writes
         const held = this.#writes(file);
-        if (held.length === 0) {
+        if (held.writes.length === 0) {
             return 0;
         }
-        this.#held.set(file, []);
+        const pending = held.writes;
+        held.writes = [];
+        held.bytes = 0;
 
         // join each write that continues the one before into its run, bounded to MAX_RUN_BYTES
         const runs: { readonly writes: Write[]; length: number }[] = [];
-        for (const write of held) {
+        for (const write of pending) {
             const run = runs.at(-1);
             const last = run?.writes.at(-1);
             const isContinued =
@@ -230,9 +246,9 @@ export class CoalescingVfs {
 
         // write each run from one heap buffer, stopping at a failure
         const { wasm } = this.#sqlite;
-        const below = CoalescingVfs.#required(this.#files, "the file methods below").below;
+        const below = BufferedVfs.#required(this.#files, "the file methods below").below;
         for (const { writes, length } of runs) {
-            const offset = CoalescingVfs.#required(writes[0], "a run's first write").offset;
+            const offset = BufferedVfs.#required(writes[0], "a run's first write").offset;
             const buffer = wasm.alloc(length);
             try {
                 let at = buffer;
@@ -254,14 +270,26 @@ export class CoalescingVfs {
 
     /** Report whether a file holds back a write within a range, which a read of it must see. */
     #overlaps(file: WasmPointer, offset: number, length: number): boolean {
-        return this.#writes(file).some(
-            (write) => write.offset < offset + length && offset < write.offset + write.bytes.length,
-        );
+        // scan held writes for any range overlap
+        const { writes } = this.#writes(file);
+        const end = offset + length;
+        for (const write of writes) {
+            if (write.offset < end && offset < write.offset + write.bytes.length) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
-    /** Read the writes an open file holds back. */
-    #writes(file: WasmPointer): Write[] {
-        return CoalescingVfs.#required(this.#held.get(file), `the writes of file ${file}`);
+    /** Read the write buffer of an open file. */
+    #writes(file: WasmPointer): WriteBuffer {
+        const buffer = this.#buffers.get(file);
+        if (buffer === undefined) {
+            throw new TypeError(`missing the writes of file '${file}'`);
+        }
+
+        return buffer;
     }
 
     /** Read a function pointer member of a struct as a function. */
@@ -270,7 +298,7 @@ export class CoalescingVfs {
         struct: { readonly pointer: WasmPointer },
         member: string,
     ): Method {
-        const entry = sqlite.wasm.functionEntry(CoalescingVfs.#pointer(struct, member));
+        const entry = sqlite.wasm.functionEntry(BufferedVfs.#pointer(struct, member));
         if (entry === undefined) {
             throw new TypeError(`struct member '${member}' is no function`);
         }
