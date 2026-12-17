@@ -32,6 +32,7 @@ import { present } from "@destack/schema";
 import { swatches } from "@destack/theme/swatch";
 import type { SwatchName } from "@destack/style";
 import { Icon } from "../icon/index.ts";
+import { Skeleton } from "../skeleton/index.ts";
 import { BoundaryFailure } from "../boundary/index.ts";
 import { Button, type ButtonProperties } from "../button/index.ts";
 import { Hint, Tooltip, TooltipContent, TooltipTrigger } from "../tooltip/index.ts";
@@ -87,6 +88,9 @@ const styles = style.create({
         flexDirection: "column",
         alignItems: "center",
         flexShrink: 0,
+        // stand one tile wide between its edges
+        boxSizing: "content-box",
+        inlineSize: `calc(${size[3]} + 2 * ${EDGE})`,
         height: VIEWPORT_HEIGHT,
         backgroundColor: color.sidebar,
         [ground.color]: color.sidebar,
@@ -192,6 +196,13 @@ const styles = style.create({
         position: "relative",
         flexShrink: 0,
     },
+    // fill a tile's square
+    skeleton: {
+        flexShrink: 0,
+        width: size[3],
+        height: size[3],
+        borderRadius: radius[5],
+    },
     // sit on the tile's bottom end corner, as an app's space badge does
     status: {
         position: "absolute",
@@ -261,14 +272,17 @@ const styles = style.create({
         alignItems: "center",
         gap: GAP,
     },
-    // edge the ground and tint it in the group's color while open, its corners around its tiles'
+    // tint the ground in the group's color while open, its corners around its tiles'
     open: (tint: string) => ({
         backgroundColor: `color-mix(in oklab, ${tint} 50%, transparent)`,
         [ground.color]: `color-mix(in oklab, ${tint} 50%, ${color.sidebar})`,
-        boxShadow: `inset 0 0 0 ${stroke.border} ${color.border}`,
         borderRadius: `calc(${radius[5]} + ${space[1]})`,
         marginInline: `calc(-1 * ${space[1]})`,
         padding: space[1],
+    }),
+    // draw an open group's folder in its color
+    folder: (solid: string) => ({
+        color: solid,
     }),
     // stand a list's places in a column, as far apart as the rail's
     list: {
@@ -306,7 +320,16 @@ export type RailElementProperties<Element extends HTMLElement> = Omit<
 
 /** Render a narrow column of places, such as a space's apps, beside a sidebar. */
 export function Rail(properties: RailElementProperties<HTMLElement>): JSX.Element {
-    return renderElement("nav", "rail", properties, styles.rail);
+    return renderElement(
+        "nav",
+        "rail",
+        merge(properties, {
+            get children() {
+                return <Boundary fallback={BoundaryFailure}>{properties.children}</Boundary>;
+            },
+        }),
+        styles.rail,
+    );
 }
 
 /** Render the top of a rail, as high as a pane's header, such as a space's mark. */
@@ -354,6 +377,15 @@ export function RailFooter(properties: RailElementProperties<HTMLDivElement>): J
 /** Render a column of a rail's places, such as the list a drag reorders. */
 export function RailList(properties: RailElementProperties<HTMLDivElement>): JSX.Element {
     return renderElement("div", "rail-list", properties, styles.list);
+}
+
+/** Render a placeholder place while a rail's places load, as large as a place's tile. */
+export function RailSkeleton(properties: RailElementProperties<HTMLDivElement>): JSX.Element {
+    return renderElement("div", "rail-skeleton", properties, styles.tile, {
+        get children() {
+            return <Skeleton xstyle={styles.skeleton} />;
+        },
+    });
 }
 
 /** Render a short line between a rail's places, such as under its first. */
@@ -435,10 +467,12 @@ export function RailItem(properties: RailItemProperties): JSX.Element {
     );
 }
 
-/** What a rail's group shares with its parts: whether it is open. */
+/** What a rail's group shares with its parts: whether it is open, and its color. */
 interface RailGroupState {
     /** Whether the group shows its places. */
     readonly isOpen: Accessor<boolean>;
+    /** The color of its ground and its open folder. */
+    readonly color: Accessor<SwatchName>;
 }
 
 /** The group around a rail's part, null outside one. */
@@ -455,7 +489,10 @@ export type RailGroupProperties = RailElementProperties<HTMLDivElement> & {
 /** Render a group of a rail's places: their marks while closed, the places while open. */
 export function RailGroup(properties: RailGroupProperties): JSX.Element {
     const rest = omit(properties, "isOpen", "color", "xstyle");
-    const state: RailGroupState = { isOpen: () => properties.isOpen };
+    const state: RailGroupState = {
+        isOpen: () => properties.isOpen,
+        color: () => properties.color,
+    };
 
     return (
         <RailGroupContext value={state}>
@@ -489,7 +526,12 @@ export function RailGroupTrigger(properties: RailItemProperties): JSX.Element {
             count={group.isOpen() ? undefined : properties.count}
             unread={group.isOpen() ? undefined : properties.unread}
         >
-            <Show when={!group.isOpen()} fallback={<Icon icon="folder" />}>
+            <Show
+                when={!group.isOpen()}
+                fallback={
+                    <Icon icon="folder" xstyle={styles.folder(swatches[group.color()].solid)} />
+                }
+            >
                 <RailPreview>{properties.children}</RailPreview>
             </Show>
         </RailItem>

@@ -1,3 +1,4 @@
+import { Failure } from "@destack/error";
 import { defineScenario } from "@destack/scenario";
 import { Avatar, AvatarFallback } from "../avatar/index.ts";
 import { Icon } from "../icon/index.ts";
@@ -24,6 +25,7 @@ import {
     RailItem,
     RailList,
     RailSeparator,
+    RailSkeleton,
     RailTile,
 } from "./rail.tsx";
 import { viewInteraction } from "@destack/view/scenario";
@@ -54,6 +56,37 @@ export const railApps = defineScenario({
             </RailContent>
         </Rail>
     ),
+});
+
+/** A rail while its places load: a tile for the person's own space, then two for the rest. */
+export const railLoading = defineScenario({
+    of: Rail,
+    interaction: viewInteraction,
+    name: "loading",
+    render: () => (
+        <Rail aria-label="Spaces and apps">
+            <RailContent>
+                <RailSkeleton />
+                <RailSeparator />
+                <RailSkeleton />
+                <RailSkeleton />
+            </RailContent>
+        </Rail>
+    ),
+    then: [{ count: { css: "[data-slot=rail-skeleton]" }, is: 3 }],
+});
+
+/** A rail whose places the space refuses. */
+export const railRefused = defineScenario({
+    of: Rail,
+    interaction: viewInteraction,
+    name: "refused",
+    render: () => (
+        <Rail aria-label="Spaces and apps">
+            <Refused />
+        </Rail>
+    ),
+    then: [{ count: { role: "alert", within: { role: "navigation" } }, is: 1 }],
 });
 
 /** A person's rail across spaces: their own space open, another space, an app and two groups. */
@@ -228,3 +261,8 @@ export const railHintName = defineScenario({
         { wait: 1000, then: [{ count: { role: "tooltip", name: "Pages" }, is: 1 }] },
     ],
 });
+
+/** Fail as a space refusing a rail's places does. */
+function Refused(): never {
+    throw Failure.error(Failure.http("FORBIDDEN", "refused"));
+}
