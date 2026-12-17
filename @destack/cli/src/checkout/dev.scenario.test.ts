@@ -247,9 +247,7 @@ test("serve views live", async () => {
     const heading = (path: string) =>
         fetch(path).then(async (answer) => HEADING_PATTERN.exec(await answer.text())?.[1]);
     const reload = (path: string, expected: string) =>
-        terminal.computer.world.simulation.waitUntil(
-            async () => (await heading(path)) === expected,
-        );
+        terminal.computer.world.simulation.until(async () => (await heading(path)) === expected);
     const entry = present(
         ENTRY_PATTERN.exec(html)?.[1],
         `the entry of the page: ${html.slice(0, 400)}`,
@@ -389,7 +387,7 @@ test("record failed syncs on the checkout and its installation", async () => {
     const { simulation } = terminal.computer.world;
     let seen = await synced();
     await files.writeTextFile(view, `${source}export const broken = ;\n`);
-    await simulation.waitUntil(async () => (seen = await synced()).reason !== null);
+    await simulation.until(async () => (seen = await synced()).reason !== null);
     const failed = seen;
     const stopped = await terminal.installation(
         id,
@@ -397,7 +395,7 @@ test("record failed syncs on the checkout and its installation", async () => {
         space,
     );
     await files.writeTextFile(view, source);
-    await simulation.waitUntil(async () => (seen = await synced()).isSynced);
+    await simulation.until(async () => (seen = await synced()).isSynced);
     const recovered = seen;
     const resumed = await terminal.installation(
         id,
@@ -484,9 +482,7 @@ test("run server code live", async () => {
     const words = join(directory, "src/words.ts");
     await files.writeTextFile(words, (await files.readTextFile(words)).replace("hello", "saved"));
     let after = before;
-    await terminal.computer.world.simulation.waitUntil(
-        async () => (after = await say()) === "saved",
-    );
+    await terminal.computer.world.simulation.until(async () => (after = await say()) === "saved");
     const saved = await terminal.installation(id, () => true, space);
 
     // expect the saved words from the same build, as the workload loads its modules live

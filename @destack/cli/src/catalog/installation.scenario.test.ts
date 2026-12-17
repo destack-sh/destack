@@ -218,10 +218,7 @@ test("uninstall and purge", async () => {
         "--purge",
         "--yes",
     ]);
-    await world.simulation.waitUntil(
-        () => terminal.opened().length > 0,
-        world.simulation.clock.now() + 60_000,
-    );
+    await world.simulation.until(() => terminal.opened().length > 0, 60_000);
     const [page] = terminal.opened();
     const back = await world.universe.approve(page ?? "", world.owner);
     // return the browser to the device's redirect, whose answer the simulated network may drop as it closes
