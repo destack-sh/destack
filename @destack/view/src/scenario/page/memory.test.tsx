@@ -277,7 +277,12 @@ const job = defineObject(
         },
         fields: {
             title: field.string(),
-            round: field.reference(round, { delete: "keep" }).local().optional().inverse("jobs"),
+            round: field
+                .reference(round, { delete: "keep" })
+                .local()
+                .optional()
+                .inverse("jobs")
+                .labeled(t`round`),
             assignee: field
                 .subject()
                 .optional()
