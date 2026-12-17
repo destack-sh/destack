@@ -1,5 +1,6 @@
 import { Failure } from "@destack/error";
 import { t } from "@destack/locale";
+import type { Action, ObjectType } from "@destack/object";
 import * as style from "@destack/style";
 import { button, buttonColors, buttonSizes } from "@destack/theme/button";
 import { state } from "@destack/theme/state";
@@ -55,6 +56,11 @@ const styles = style.create({
         animationDelay: STARTING_DELAY,
         animationFillMode: "forwards",
     },
+    // set the ways out side by side
+    actions: {
+        display: "flex",
+        gap: space[2],
+    },
     // set the way out below the description
     action: {
         marginBlockStart: space[2],
@@ -65,9 +71,56 @@ const styles = style.create({
 /** The way out of a failure, as the main action. */
 const ACTION = [button.base, buttonColors.default, buttonSizes.default, styles.action];
 
+/** A way out beside the main action. */
+const SECONDARY = [button.base, buttonColors.outline, buttonSizes.default, styles.action];
+
 /** Hold a view's place while its code or data is pending, empty as most loads are local. */
 export function ViewLoading(): JSX.Element {
     return <div aria-busy="true" {...style.attrs(styles.place)} />;
+}
+
+/** Show that the view's object is in the trash, with the ways to restore or purge it. */
+export function ViewTrashed(properties: {
+    /** The trashed object's type, which restores and purges it. */
+    readonly type: ObjectType;
+}): JSX.Element {
+    // run the type's restore and purge
+    const locale = useLocale();
+    const actions = useActions();
+    const restore = properties.type.action("restore");
+    const purge = properties.type.action("purge");
+    const run = (action: Action, element: Element) => actions.start(action, element);
+
+    return (
+        <div role="status" data-state="trashed" {...style.attrs(styles.place)}>
+            <div {...style.attrs(styles.state)}>
+                <h1 {...style.attrs(styles.title)}>
+                    {locale().render(t.context("title")`In trash`)}
+                </h1>
+                <p {...style.attrs(styles.description)}>
+                    {locale().render(t`Restore it to edit it again.`)}
+                </p>
+
+                {/* Restore it, or delete it for good */}
+                <div {...style.attrs(styles.actions)}>
+                    <button
+                        type="button"
+                        onClick={(event) => run(restore, event.currentTarget)}
+                        {...style.attrs(state.focus, ...ACTION)}
+                    >
+                        {locale().render(restore.title)}
+                    </button>
+                    <button
+                        type="button"
+                        onClick={(event) => run(purge, event.currentTarget)}
+                        {...style.attrs(state.focus, ...SECONDARY)}
+                    >
+                        {locale().render(purge.title)}
+                    </button>
+                </div>
+            </div>
+        </div>
+    );
 }
 
 /** Show the state a failure left a view in, and the way out where there is one. */

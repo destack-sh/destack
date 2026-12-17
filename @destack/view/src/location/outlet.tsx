@@ -24,7 +24,10 @@ import type { ObjectLookup } from "../scope/lookup.ts";
 import { type Shell, useShell } from "../frame/shell.tsx";
 import { useLocale } from "../page/locale.ts";
 import { useObject } from "../scope/lookup.ts";
-import { useActionContext } from "../scope/query.ts";
+import { useActionContext, useClient, useQuery } from "../scope/query.ts";
+import { ViewLoading, ViewTrashed } from "../page/status.tsx";
+import { Show } from "../solid/flow.ts";
+import { Loading } from "../solid/loading.ts";
 import { LocationState, type Navigate, useLocation, type ViewLocation } from "./location.ts";
 
 /** The styles of an outlet. */
@@ -139,8 +142,41 @@ export function Outlet<State extends schema.Object>(
     });
 }
 
-/** Fail the screen as missing its object. */
+/** Show the screen's object in the trash, else fail the screen as missing it. */
 export function NotFound(properties: { readonly object: ObjectReference }): JSX.Element {
+    // read the object's type from the screen that opens it, which stays for the screen's lifetime
+    const [location] = useOutlet();
+    const { object } = properties;
+    const type = present(
+        Object.values(untrack(location).screen.parameters)
+            .filter((parameter) => parameter instanceof ObjectType)
+            .find((each) => each.name === object.type && each.package.id === object.packageId),
+        `the type of the screen's ${object.type}`,
+    );
+
+    // fail at once for a type without a trash
+    if (type.lifecycle.trashable === undefined) {
+        return <Missing object={object} />;
+    }
+
+    // look for the object in the type's trash
+    const client = useClient({ trashed: type });
+    const found = useQuery(() =>
+        client.trashed.findFirst({ where: { id: object.id }, deleted: "only" }),
+    );
+
+    // hold the place while the trash loads, apart from the screen it replaces
+    return (
+        <Loading fallback={<ViewLoading />}>
+            <Show when={found()} fallback={<Missing object={object} />}>
+                <ViewTrashed type={type} />
+            </Show>
+        </Loading>
+    );
+}
+
+/** Fail the screen as missing its object. */
+function Missing(properties: { readonly object: ObjectReference }): JSX.Element {
     const { type, id } = properties.object;
     throw ViewError.of("OBJECT_NOT_FOUND", `${type} '${id}' not found`);
 }

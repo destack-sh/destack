@@ -30,6 +30,11 @@
             "locations": ["src/setting/group.ts"],
             "translation": "Zoeken"
         },
+        "1284s0ljk5sye": {
+            "source": "Restore it to edit it again.",
+            "locations": ["src/page/status.tsx"],
+            "translation": "Zet het terug om het weer te bewerken."
+        },
         "13fkn5acl6tv1": {
             "source": "Text size",
             "context": "title",
@@ -443,6 +448,12 @@
             "context": "title",
             "locations": ["src/setting/display.ts"],
             "translation": "Weergave"
+        },
+        "a2gyl1a25yqa": {
+            "source": "In trash",
+            "context": "title",
+            "locations": ["src/page/status.tsx"],
+            "translation": "In de prullenbak"
         },
         "dculu1llebrk": {
             "source": "Dark",

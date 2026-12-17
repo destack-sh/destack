@@ -4,7 +4,7 @@ import { Localization, SOURCE_LOCALE, t } from "@destack/locale";
 import { principal } from "@destack/access";
 import { Digest, schema } from "@destack/schema";
 import { ViewDescription } from "@destack/package/manifest";
-import { Scope } from "@destack/sync";
+import { type ObjectReference, Scope } from "@destack/sync";
 import { expect, onTestFinished, test, vi } from "@destack/test";
 import { defineScreen, defineView, type View } from "../declare/view.ts";
 import { ActionRegistry, useActions } from "../page/action.ts";
@@ -13,7 +13,9 @@ import { ViewContext } from "../declare/context.ts";
 import { renderView } from "../page/mount.ts";
 import { testBrowser } from "../test/browser.ts";
 import { useLocation } from "./location.ts";
-import { Outlet } from "./outlet.tsx";
+import { NotFound, Outlet } from "./outlet.tsx";
+import { Show } from "../solid/flow.ts";
+import { createSignal } from "../solid/reactive.ts";
 import { PanelOutlet } from "./panel.tsx";
 import type { JSX } from "@solidjs/web";
 import { defineObject, field, ObjectInput } from "@destack/object";
@@ -315,6 +317,58 @@ test("read the address while its screen's object loads", async () => {
         () => new Promise<never>(() => {}),
     );
     expect(element.textContent).toEqual("/:note groceries");
+});
+
+test("say a screen's object is gone inside the outlet, keeping the frame around it", async () => {
+    // show a note on its screen until it is gone, beside the frame's own part
+    const note = defineObject({
+        name: "note",
+        plural: "notes",
+        title: t`Notes`,
+        scope: space,
+        fields: {},
+        access: { permissions: { read: none() } },
+    });
+    const [isFound, setFound] = createSignal(true);
+    const opened = defineScreen("/:note", {
+        parameters: { note },
+        component: async () => ({
+            default: (properties: { readonly parameters: { readonly note: ObjectReference } }) => (
+                <Show when={isFound()} fallback={<NotFound object={properties.parameters.note} />}>
+                    <p>Groceries</p>
+                </Show>
+            ),
+        }),
+    });
+    const main = defineView({
+        name: "main",
+        title: t`Main`,
+        categories: ["main"],
+        objects: [note],
+        screens: [opened],
+        component: async () => ({
+            default: () => (
+                <>
+                    <Outlet view={main} />
+                    <p>Frame</p>
+                </>
+            ),
+        }),
+    });
+    await main.preload();
+    const element = show(main, "/note-01996ab0-0000-7000-8000-000000000002", () => (
+        <ViewContent view={main} />
+    ));
+    const texts = () => [...element.querySelectorAll("p, h1")].map((each) => each.textContent);
+    await expect.poll(texts).toEqual(["Groceries", "Frame"]);
+
+    // lose the note, which has no trash to look in
+    setFound(false);
+
+    // expect the outlet to say so, the frame staying
+    await expect
+        .poll(texts)
+        .toEqual(["Nothing here", "There is no page at this address, or it moved.", "Frame"]);
 });
 
 test("keep the objects a path alone opens in its entry, rendering its screen once", async () => {
