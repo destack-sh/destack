@@ -20,6 +20,7 @@ import {
     type ClientSocket,
     type Environment,
     REFUSAL_PROTOCOL,
+    Outage,
     Telemetry,
     WebSocketClosure,
 } from "@destack/environment";
@@ -632,12 +633,17 @@ class ObjectConnectionSocket {
     readonly #closes = new WeakMap<ClientSocket, Error>();
     /** The socket the opening above opened, which alone clears it as it closes. */
     #live: ClientSocket | undefined;
+    /** The losses since the socket was last online. */
+    readonly #outage: Outage;
+    /** Whether the outage was reported. */
+    #isReported = false;
 
     /** Prepare a socket opening where located, calling and tracing the procedures through it. */
     constructor(options: ObjectConnectionOptions, locate: () => Promise<string>) {
         // open where located, calling through the link and tracing each call
         this.#options = options;
         this.#locate = locate;
+        this.#outage = new Outage(options.environment.clock);
         const link = this.#link();
         const traced = traceCalls("client", "orpc", options.environment);
         const { telemetry } = options.environment;
@@ -663,6 +669,16 @@ class ObjectConnectionSocket {
 
     /** Change the connection's state, and log a new status. */
     #change(state: ObjectConnectionState, url: string | undefined): void {
+        // count each loss
+        if (state.status === "offline") {
+            this.#lose(state.failure);
+        }
+        // forget the losses once online
+        else if (state.status === "online") {
+            this.#outage.reset();
+            this.#isReported = false;
+        }
+
         // take a changed state, logging only a new status
         const previous = this.connection.value;
         if (ObjectConnectionState.equals(previous, state)) {
@@ -695,6 +711,39 @@ class ObjectConnectionSocket {
         else {
             scope.log.warn("destack.connection.changed", attributes);
         }
+    }
+
+    /** Count a loss, and report the losses once they last. */
+    #lose(failure: Failure): void {
+        // start over while the link is down, as being offline is no fault
+        if (!this.#options.environment.network.isOnline) {
+            this.#outage.reset();
+            this.#isReported = false;
+
+            return;
+        }
+
+        // count it
+        this.#outage.fail();
+        if (!this.#outage.isLasting || this.#isReported) {
+            return;
+        }
+
+        // report it as an error
+        this.#isReported = true;
+        const scope = TelemetryScope.of(
+            import.meta.destack.package,
+            this.#options.environment.telemetry,
+        );
+        scope.captureException(Failure.error(failure), {
+            level: "error",
+            attributes: {
+                ...(this.#options.scope === undefined
+                    ? {}
+                    : { "destack.scope": this.#options.scope }),
+                "destack.connection.failures": this.#outage.failures,
+            },
+        });
     }
 
     /** Read a URL without its query. */

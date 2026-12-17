@@ -29,6 +29,7 @@ import { HibernationHost } from "../workload/socket.ts";
 import { TEST_CONNECTION_URL } from "../test/caller.ts";
 import { notebook } from "../test/note.ts";
 import { serveNotes, spaceId } from "../../tests/fixture/device.ts";
+import { worldTelemetry } from "../test/world.ts";
 import { tapSocket } from "../../tests/fixture/socket.ts";
 import { users } from "../../tests/fixture/user.ts";
 
@@ -377,6 +378,61 @@ test("keep the wait a failed credential exchange states", async () => {
         reason: failed?.reason,
         retryAfter: failed === undefined ? undefined : failed.retryAfter,
     }).toEqual({ reason: "CONNECTION_UNAVAILABLE", retryAfter: STARTING_RETRY_MILLISECONDS });
+});
+
+test("report a lasting loss once", async () => {
+    // connect alice through a credential exchange that never answers
+    const served = await serveNotes();
+    const connection = ObjectConnection.open({
+        scope: spaceId,
+        url: TEST_CONNECTION_URL,
+        authorize: async () => {
+            throw ObjectError.of("SERVER_UNAVAILABLE", "server is unavailable: it is starting");
+        },
+        websocket: served.websocket(users.alice),
+        environment: served.environment,
+    });
+
+    // call every 10 s for two minutes, taking the reports after each call
+    const telemetry = worldTelemetry(served.environment);
+    const reports: number[] = [];
+    for (let call = 0; call < 12; call += 1) {
+        await connection.store.watermark({ scope: spaceId, homes: [] }).catch(() => undefined);
+        reports.push(telemetry.take().length);
+        await served.simulation.jump(served.clock.now() + 10_000);
+    }
+    connection.close("the test finished");
+
+    // expect one report once a minute passed
+    expect(reports).toEqual([0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0]);
+});
+
+test("skip losses while offline", async () => {
+    // connect alice through a credential exchange that never answers
+    const served = await serveNotes({ node: "device" });
+    const connection = ObjectConnection.open({
+        scope: spaceId,
+        url: TEST_CONNECTION_URL,
+        authorize: async () => {
+            throw ObjectError.of("SERVER_UNAVAILABLE", "server is unavailable: it is starting");
+        },
+        websocket: served.websocket(users.alice),
+        environment: served.environment,
+    });
+
+    // take the device offline, then call every 10 s for two minutes
+    served.simulation.network.isolate("device");
+    const telemetry = worldTelemetry(served.environment);
+    const reports: number[] = [];
+    for (let call = 0; call < 12; call += 1) {
+        await connection.store.watermark({ scope: spaceId, homes: [] }).catch(() => undefined);
+        reports.push(telemetry.take().length);
+        await served.simulation.jump(served.clock.now() + 10_000);
+    }
+    connection.close("the test finished");
+
+    // expect no report
+    expect(reports).toEqual([0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
 });
 
 test("digest the store's connection beside its format", async () => {
