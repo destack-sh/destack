@@ -1,7 +1,7 @@
 import { term, type Term } from "@destack/object";
 import { For, type JSX, ObjectViewCatalog, ObjectViewQuery, useClient } from "@destack/view";
 import { Button } from "../../src/button/index.ts";
-import { ObjectViewStatus } from "../../src/object-view/status.tsx";
+import { ObjectViewContent } from "../../src/object-view/status.tsx";
 
 /** Render the space's terms by the address's view, with a filter matching none. */
 export default function Terms(): JSX.Element {
@@ -23,7 +23,7 @@ export default function Terms(): JSX.Element {
             </Button>
 
             {/* Terms, else why there are none */}
-            <ObjectViewStatus query={query}>
+            <ObjectViewContent query={query}>
                 <For each={query.groups().flatMap((group) => group.rows)}>
                     {(row) => (
                         <p>
@@ -31,7 +31,7 @@ export default function Terms(): JSX.Element {
                         </p>
                     )}
                 </For>
-            </ObjectViewStatus>
+            </ObjectViewContent>
         </>
     );
 }

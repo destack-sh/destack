@@ -29,8 +29,8 @@ import {
 import { Icon } from "../icon/index.ts";
 import { Loader } from "../loader/index.ts";
 
-/** The properties of a query's status. */
-export interface ObjectViewStatusProperties<Row extends ObjectRow> {
+/** The properties of a view's content. */
+export interface ObjectViewContentProperties<Row extends ObjectRow> {
     /** The query whose objects the children show. */
     readonly query: ObjectViewQuery<Row>;
     /** What shows the objects, such as a list or a board. */
@@ -38,8 +38,8 @@ export interface ObjectViewStatusProperties<Row extends ObjectRow> {
 }
 
 /** Render a query's objects, else why there are none: loading, failed, offline or empty. */
-export function ObjectViewStatus<Row extends ObjectRow>(
-    properties: ObjectViewStatusProperties<Row>,
+export function ObjectViewContent<Row extends ObjectRow>(
+    properties: ObjectViewContentProperties<Row>,
 ): JSX.Element {
     // show what the view shows once there is any, else what the query's status says
     const query = () => properties.query;
