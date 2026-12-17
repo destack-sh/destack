@@ -814,7 +814,10 @@ const card = defineObject(
         fields: {
             owner: field.reference(principal.user).caller(),
             title: field.string(schema.string()).labeled(t`title`),
-            status: field.enum(["open", "done"]).default("open"),
+            status: field
+                .enum(["open", "done"])
+                .default("open")
+                .labeled(t`status`),
         },
         access: { permissions: { read: relation("owner"), write: relation("owner") } },
         traits: [searchable({ text: ["title"] })],
@@ -1271,7 +1274,10 @@ test("ask for the fields the caller may write", async () => {
                     .optional()
                     .labeled(t`level`)
                     .guardWrite("seal"),
-                body: field.json(schema.json()).optional(),
+                body: field
+                    .json(schema.json())
+                    .optional()
+                    .labeled(t`body`),
             },
             access: {
                 permissions: { read: relation("owner"), write: relation("owner"), seal: none() },
