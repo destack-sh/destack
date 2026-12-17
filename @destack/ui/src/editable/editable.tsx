@@ -150,6 +150,8 @@ export type EditableAttributes = EditableElementProperties & {
     readonly activationMode?: "click" | "dblclick" | "none";
     /** What keeps the change: Enter, leaving it, both by default, or only the owner's button. */
     readonly submitMode?: "enter" | "blur" | "both" | "none";
+    /** The element that takes the focus as Enter keeps the change, the text as read by default. */
+    readonly finalFocus?: () => HTMLElement | undefined;
     /** Whether the text is selected as the change begins, as it is by default. */
     readonly selectOnFocus?: boolean;
     /** The most characters it has, any number by default. */
@@ -366,6 +368,7 @@ export const Editable = defineComponent({
             "onEditChange",
             "activationMode",
             "submitMode",
+            "finalFocus",
             "selectOnFocus",
             "multiline",
             "placeholder",
@@ -537,7 +540,14 @@ function EditableText(properties: EditableInputProperties): JSX.Element {
         if (isEnter && isKept && (mode === "enter" || mode === "both")) {
             event.preventDefault();
             editable.submit();
-            editable.focus();
+
+            // focus the owner's element, else the text
+            const final = editable.properties.finalFocus?.();
+            if (final === undefined) {
+                editable.focus();
+            } else {
+                final.focus();
+            }
         } else if (event.key === "Escape") {
             event.preventDefault();
             event.stopPropagation();

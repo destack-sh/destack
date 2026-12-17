@@ -90,6 +90,29 @@ test("edit commit and cancel", () => {
     });
 });
 
+test("focus finalFocus on Enter and the text on Escape", () => {
+    const next = document.createElement("textarea");
+    document.body.append(next);
+    const title = text({ finalFocus: () => next });
+
+    // commit by Enter, then cancel by Escape
+    title.press("preview", "Enter");
+    title.write("One");
+    title.press("input", "Enter");
+    const isOnNext = document.activeElement === next;
+    title.find("preview")?.focus();
+    title.press("preview", "Enter");
+    title.press("input", "Escape");
+    const isOnText = document.activeElement === title.find("preview");
+    next.remove();
+
+    expect({ isOnNext, isOnText, told: title.told }).toEqual({
+        isOnNext: true,
+        isOnText: true,
+        told: ["keep One", "leave One"],
+    });
+});
+
 test("restore an empty required text", () => {
     const title = text({ required: true });
     title.press("preview", "Enter");

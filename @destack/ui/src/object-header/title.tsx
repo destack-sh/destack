@@ -26,6 +26,8 @@ export interface ObjectTitleInputProperties {
     readonly object: ObjectType;
     /** The object. */
     readonly row: ObjectRow;
+    /** The element that takes the focus as Enter keeps the title, the title by default. */
+    readonly finalFocus?: () => HTMLElement | undefined;
 }
 
 /** Render an object's title, set in place when a field titles it, untitled while empty. */
@@ -67,6 +69,7 @@ export function ObjectTitleInput(properties: ObjectTitleInputProperties): JSX.El
         return (
             <Editable
                 ref={setElement}
+                finalFocus={() => properties.finalFocus?.()}
                 placeholder={shown().title}
                 value={schema.string().nullish().parse(properties.row[titled.name]) ?? ""}
                 onValueCommitted={(value) => write(titled.name, value === "" ? null : value)}
@@ -78,6 +81,7 @@ export function ObjectTitleInput(properties: ObjectTitleInputProperties): JSX.El
         return (
             <Editable
                 ref={setElement}
+                finalFocus={() => properties.finalFocus?.()}
                 placeholder={shown().title}
                 value={text(titled.name)}
                 onValueCommitted={(value) => write(titled.name, value)}
@@ -89,6 +93,7 @@ export function ObjectTitleInput(properties: ObjectTitleInputProperties): JSX.El
         return (
             <Editable
                 ref={setElement}
+                finalFocus={() => properties.finalFocus?.()}
                 required
                 placeholder={shown().title}
                 value={text(titled.name)}
