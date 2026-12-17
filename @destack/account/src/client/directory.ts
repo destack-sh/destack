@@ -327,10 +327,10 @@ export class Directory<View extends Pick<Snapshot, "read"> = Snapshot> {
                 await (await ensure()).reconnect();
             },
             // describe the store where the space is placed now
-            describe: async (signal) => (await ensure()).describe(signal),
-            declarations: async (build, kind, signal) =>
-                (await ensure()).declarations(build, kind, signal),
-            types: async (types, signal) => (await ensure()).types(types, signal),
+            describe: async (target, signal) => (await ensure()).describe(target, signal),
+            declarations: async (target, build, kind, signal) =>
+                (await ensure()).declarations(target, build, kind, signal),
+            types: async (target, types, signal) => (await ensure()).types(target, types, signal),
             // close the connection to where the space is
             [Symbol.dispose]: () => {
                 tasks.close().catch(reportError);
