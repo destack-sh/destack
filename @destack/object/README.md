@@ -1136,8 +1136,8 @@ An input reads the nearest place around the focus that has a value for it.
 
 ```ts excerpt src/declare/place.ts
 export class Place {
-    /** Create a place with a current object, whatever its type. */
-    static current(reference: ObjectReference): Place;
+    /** Create a place with current objects, whatever their types. */
+    static current(...references: readonly ObjectReference[]): Place;
     /** Create a place with selected objects, each with those of its type. */
     static selected(references: readonly ObjectReference[]): Place;
     /** Give a variable's value too. */
