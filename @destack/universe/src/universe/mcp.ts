@@ -18,9 +18,9 @@ import {
     ResourceUri,
 } from "@destack/mcp";
 import { MCP_PATH, MCP_READONLY_PATH } from "@destack/mcp/http";
-import { CallError, CallSite, SpaceMount } from "@destack/object";
+import { CallError, CallSite, EVERY_SCOPE, SpaceMount } from "@destack/object";
 import type { ObjectStore } from "@destack/object/server";
-import { type Identifier, type JsonObject, type JsonValue, schema } from "@destack/schema";
+import { type Identifier, type JsonObject, type JsonValue, present, schema } from "@destack/schema";
 
 /** Minimal account row shape read when listing a caller's spaces. */
 const ACCOUNT_LIST = schema.looseObject({
@@ -29,7 +29,13 @@ const ACCOUNT_LIST = schema.looseObject({
 
 /** Minimal space row shape read when listing a caller's spaces. */
 const SPACE_LIST = schema.looseObject({
-    items: schema.array(schema.looseObject({ id: schema.string(), name: schema.string() })),
+    items: schema.array(
+        schema.looseObject({
+            id: schema.string(),
+            name: schema.string(),
+            scope: schema.identifier("account"),
+        }),
+    ),
 });
 
 /** Minimal JSON-RPC response shape returned by a space's `/mcp` endpoint. */
@@ -107,37 +113,45 @@ export class UniverseMcpBackend implements McpBackend {
         return `Destack universe MCP. Accessible spaces: ${listing}. Pass 'space' (e.g. '${accessible[0]?.address ?? "@handle/home"}') or omit it for your default space. Call 'objects' and 'describe' before 'query' or 'call'.`;
     }
 
-    /** List spaces accessible to the authenticated caller across their accounts. */
+    /** List the spaces the caller can open. */
     async spaces(): Promise<readonly McpSpace[]> {
-        // query accounts owned by this user, then list each account's spaces
+        // read the spaces the person can open
         if (!principal.user.is(this.#caller.subject)) {
             return [];
         }
-        const accounts = ACCOUNT_LIST.parse(
+        const spaces = SPACE_LIST.parse(
             await this.#store.query(
                 this.#caller,
-                account.call("list", account.in(this.#caller.subject.id)),
+                space.call("list", {
+                    ...space.in(EVERY_SCOPE),
+                    permission: "read",
+                }),
                 CallSite.store,
             ),
         );
-        const listed: McpSpace[] = [];
-        for (const entry of accounts.items) {
-            const spaces = SPACE_LIST.parse(
-                await this.#store.query(
-                    this.#caller,
-                    space.call("list", space.in(entry.id)),
-                    CallSite.store,
-                ),
-            );
-            for (const row of spaces.items) {
-                listed.push({
-                    id: row.id,
-                    address: SpaceAddress.of({ handle: entry.handle, space: row.name }),
-                });
-            }
-        }
 
-        return listed;
+        // read their accounts' handles
+        const owners = [...new Set(spaces.items.map((row) => row.scope))];
+        const accounts = ACCOUNT_LIST.parse(
+            await this.#store.query(
+                this.#caller,
+                account.call("list", {
+                    ...account.in(EVERY_SCOPE),
+                    where: { id: { in: owners } },
+                }),
+                CallSite.store,
+            ),
+        );
+        const handles = new Map(accounts.items.map((row) => [row.id, row.handle]));
+
+        // write each space's address
+        return spaces.items.map((row) => ({
+            id: row.id,
+            address: SpaceAddress.of({
+                handle: present(handles.get(row.scope), `the handle of account '${row.scope}'`),
+                space: row.name,
+            }),
+        }));
     }
 
     /** List installed objects in the target space. */
