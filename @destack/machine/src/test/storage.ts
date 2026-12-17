@@ -10,7 +10,6 @@ import { DatabasePersonalKeyring, EventStore } from "@destack/event/store";
 import { LocalKeyring } from "@destack/identity";
 import type { Connector } from "@destack/resource";
 import type { Identifier } from "@destack/schema";
-import { SettingValue } from "@destack/setting/object";
 import type { SpaceProvider, StoreProvider } from "@destack/installation/object";
 import * as stackObject from "@destack/installation/object";
 import { BlobStore, type DatabaseCluster, databaseProvider } from "@destack/db/database";
@@ -94,7 +93,6 @@ export class TestSpaceStorage implements SpaceStorage {
             blobs,
             kinds: [call.eventKind()],
             personal: new DatabasePersonalKeyring(database, keyring, environment),
-            settings: SettingValue.retention(database),
             environment,
         });
         const sockets = await SocketRegistry.open({

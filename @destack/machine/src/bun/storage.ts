@@ -2,8 +2,6 @@ import { TelemetryScope } from "@destack/telemetry";
 import { type SpaceProvider, gitStorage } from "@destack/installation/object";
 import type { CatalogueBucketHost } from "@destack/bucket/provider";
 import type { Connector } from "@destack/resource";
-import { capRetention } from "../space/entitlement.ts";
-import { SettingValue } from "@destack/setting/object";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { LOOPBACK_DOMAIN, S3Origin } from "@destack/account/address";
@@ -179,11 +177,6 @@ export class BunSpaceStorage implements SpaceStorage, AsyncDisposable {
                         blobs,
                         kinds: this.kinds,
                         personal: new DatabasePersonalKeyring(database, keyring, environment),
-                        settings: capRetention(
-                            database,
-                            SettingValue.retention(database),
-                            environment.clock,
-                        ),
                     });
 
                     return new LocalSpaceVolume({

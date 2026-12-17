@@ -7,8 +7,6 @@ import { BuildStore } from "@destack/build/store";
 import type { BuildLayer } from "@destack/package/manifest";
 import type { Connector } from "@destack/resource";
 import type * as Cloudflare from "@cloudflare/workers-types";
-import { capRetention } from "../space/entitlement.ts";
-import { SettingValue } from "@destack/setting/object";
 import { LOCKED_RETENTION_DAYS } from "@destack/event";
 import { DatabasePersonalKeyring, EventStore } from "@destack/event/store";
 import { bucketOperation, databaseOperation, databaseUsage } from "@destack/telemetry/meter";
@@ -310,7 +308,6 @@ export class DurableObjectSpaceVolume implements SpaceVolume {
             blobs: this.blobs,
             kinds: fields.kinds,
             personal: new DatabasePersonalKeyring(database, options.keyring, environment),
-            settings: capRetention(database, SettingValue.retention(database), environment.clock),
         });
 
         // provide databases in objects, Git in Artifacts and mail

@@ -51,7 +51,7 @@ import {
 } from "@destack/package";
 import { serveProcess } from "@destack/object/bun";
 import { type Hibernation, HibernationHost, WorkloadInstance } from "@destack/object/workload";
-import { deviceSetting, SettingValue } from "@destack/setting/object";
+import { deviceSetting } from "@destack/setting/object";
 import { discovery } from "@destack/object/client";
 import { type BunIsolation, BunRuntime } from "../bun/index.ts";
 import type { Runtime } from "../runtime/runtime.ts";
@@ -698,7 +698,6 @@ export class Computer implements AsyncDisposable {
             environment,
             kinds,
             personal: new DatabasePersonalKeyring(database, keyring, environment),
-            settings: SettingValue.retention(database),
         });
     }
 
