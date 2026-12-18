@@ -52,7 +52,7 @@ import {
     renderElement,
     mergeProperties,
 } from "../render/index.ts";
-import { type Direction, t } from "@destack/locale";
+import { argument, type Direction, t } from "@destack/locale";
 import {
     type Action,
     ActionInput,
@@ -60,6 +60,7 @@ import {
     type Choice,
     field,
     type ValuesOf,
+    type ValueType,
 } from "@destack/object";
 import {
     Autocomplete,
@@ -111,6 +112,12 @@ const DRAG_TIME = 200;
 /** The time after a release in which the platform may dismiss the menu, in milliseconds. */
 const KEEP_TIME = 100;
 
+/** The input types of the kinds a menu takes in a field, other kinds as text. */
+const MENU_INPUT_TYPES: Partial<Record<ValueType["kind"], "number" | "url">> = {
+    number: "number",
+    url: "url",
+};
+
 /** The properties people change in a menu's controls and inspector. */
 const MENU_CONTENT_PROPERTIES = {
     side: ANCHOR_PROPERTIES.side.default("bottom"),
@@ -150,6 +157,9 @@ const MenuRadioContext = createContext<MenuRadioState | null>(null);
 
 /** The item around a shortcut, which takes the shortcut's keys. */
 const MenuItemContext = createContext<MenuItemJoin | null>(null);
+
+/** Create a choice titled by a menu's search text, giving the value it picks. */
+const MenuChoiceCreateContext = createContext<((title: string) => Promise<void>) | null>(null);
 
 /** A shortcut whose item has a check, which pushes both to the end. */
 const BEFORE_CHECK = ":is(:has(~ [data-slot=menu-indicator]))";
@@ -639,32 +649,32 @@ export class MenuState<Payload = unknown> {
         }
     }
 
-    /** Focus the item a newly shown menu asks for, or the menu itself when it has no items. */
+    /** Focus what a newly shown menu asks for: its search, the menu itself, or an end item. */
     #focusItem(content: HTMLElement): void {
-        // leave the focus alone, take the menu itself, else the first or last available item
+        // leave the focus alone
         if (this.#focus === "none") {
             return;
-        } else if (this.#focus === "menu") {
-            content.focus();
-
-            return;
         }
-        const delegate = this.list.delegate;
-        const target =
-            this.search !== undefined
-                ? undefined
-                : this.#focus === "first"
-                  ? delegate.first()
-                  : delegate.last();
-
-        // focus the item, else as a dialog does: the shown control marked autofocus, the first, or itself,
-        //  such as the search
-        if (target === undefined) {
-            const tabbables = tabbablesIn(content);
-            const marked = tabbables.find((element) => element.autofocus);
-            (marked ?? tabbables[0] ?? content).focus();
-        } else {
-            this.list.focus.enter(target);
+        // take typed text in the search
+        else if (this.search !== undefined) {
+            focusControl(content);
+        }
+        // take the menu itself
+        else if (this.#focus === "menu") {
+            content.focus();
+        }
+        // take the first or last available item, else a control, such as a submenu's field
+        else {
+            const delegate = this.list.delegate;
+            const target = this.#focus === "first" ? delegate.first() : delegate.last();
+            // take a control while no item is available
+            if (target === undefined) {
+                focusControl(content);
+            }
+            // take the item
+            else {
+                this.list.focus.enter(target);
+            }
         }
     }
 
@@ -1677,6 +1687,13 @@ function activate(event: RenderEvent<KeyboardEvent>): void {
     }
 }
 
+/** Focus what a dialog would in an element: the control marked autofocus, the first, or itself. */
+function focusControl(element: HTMLElement): void {
+    const tabbables = tabbablesIn(element);
+    const marked = tabbables.find((each) => each.autofocus);
+    (marked ?? tabbables[0] ?? element).focus();
+}
+
 /** Focus an element, else what takes the focus in it first. */
 function focusIn(element: HTMLElement | undefined): void {
     // go in where the element itself takes no focus, such as what a context menu opens from
@@ -1858,6 +1875,7 @@ export function MenuEntryInput(properties: MenuEntryProperties): JSX.Element {
                             <MenuSeparator />
                         </Show>
                         <MenuChoices input={followed} isRepeated={pick().isRepeated} run={run} />
+                        <MenuChoiceOffer input={followed} run={run} />
                         <MenuEmpty />
                     </>
                 )}
@@ -1918,7 +1936,7 @@ export function MenuValue(properties: {
             fallback={
                 <Input
                     aria-label={input.title(locale())}
-                    type={input.type.kind === "number" ? "number" : "text"}
+                    type={MENU_INPUT_TYPES[input.type.kind] ?? "text"}
                     value={draft() ?? written()}
                     onInput={(event) => setDraft(event.currentTarget.value)}
                     onKeyDown={enter}
@@ -2025,6 +2043,91 @@ function MenuChoices(properties: {
                     </For>
                 </MenuRadioGroup>
             </Show>
+        </Show>
+    );
+}
+
+/** The properties of a menu's creation of choices. */
+export interface MenuChoiceCreateProperties {
+    /** Create a choice titled by the text, which the menu picks once its input lists it. */
+    readonly onCreate: (title: string) => Promise<void>;
+    /** The menus inside, whose searches offer it. */
+    readonly children: JSX.Element;
+}
+
+/** Offer creating a choice titled by the search text in the menus inside, picking it. */
+export function MenuChoiceCreate(properties: MenuChoiceCreateProperties): JSX.Element {
+    return (
+        <MenuChoiceCreateContext value={properties.onCreate}>
+            {properties.children}
+        </MenuChoiceCreateContext>
+    );
+}
+
+/** Render the creation of a choice the search text titles, absent while a choice has it. */
+function MenuChoiceOffer(properties: {
+    /** The input as the submenu follows it. */
+    readonly input: MenuInput;
+    /** Run the entry with a value. */
+    readonly run: (value: JsonValue) => void;
+}): JSX.Element {
+    // offer the text typed, unless empty or a choice found has it as its title
+    const menu = useMenu();
+    const create = useContext(MenuChoiceCreateContext);
+    const search = useContext(AutocompleteContext);
+    const locale = useLocale();
+    const typed = () => search?.value().trim() ?? "";
+    const isOffered = () => {
+        const lowered = typed().toLocaleLowerCase();
+        const choices = properties.input.choices();
+
+        return (
+            lowered !== "" && !choices.some((each) => each.title.toLocaleLowerCase() === lowered)
+        );
+    };
+
+    // create the choice, keeping the menu open until it lists it
+    const [created, setCreated] = createSignal<string | undefined>(undefined, {
+        ownedWrite: true,
+    });
+    const pick = async (event: Event, title: string) => {
+        event.preventDefault();
+        await present(create, "a menu's creation of choices")(title);
+        setCreated(title.toLocaleLowerCase());
+    };
+
+    // read the created choice's value once the input lists it, as the input then takes it
+    const listed = createMemo(() => {
+        // find it among the input's choices by its title
+        const title = created();
+        const choices = properties.input.choices();
+
+        return choices.find((each) => each.title.toLocaleLowerCase() === title)?.value;
+    });
+
+    // pick it once listed, then close every menu
+    createEffect(
+        () => listed(),
+        (value) => {
+            if (value !== undefined) {
+                untrack(() => {
+                    properties.run(value);
+                    menu.root().close(true, new OpenChange("item-press"));
+                });
+            }
+        },
+    );
+
+    return (
+        <Show when={create !== null && isOffered()}>
+            <MenuItem onSelect={(event) => void pick(event, typed())}>
+                <MenuMedia>
+                    <Icon icon="plus" />
+                </MenuMedia>
+                {locale().render(t.context("action")`Create '${argument("title")}'`, {
+                    title: typed(),
+                })}
+            </MenuItem>
         </Show>
     );
 }
