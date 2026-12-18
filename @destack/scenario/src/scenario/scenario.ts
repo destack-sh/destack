@@ -142,7 +142,7 @@ const OperationName = schema.string().regex(/^[a-z][a-z0-9-]*\.[a-z][a-zA-Z0-9]*
 
 /** The signals a check selects by their name, the host emitting them and their attributes. */
 export const Selector = schema.object({
-    /** The span's or metric's name, such as `destack.replica.apply`, any when absent. */
+    /** The span's, record's or metric's name, such as `destack.replica.apply`, any when absent. */
     name: schema.string().min(1).exactOptional(),
     /** The host by its name, `*` matching any run of characters, such as `member*.device*`. */
     host: schema.string().min(1).exactOptional(),
@@ -170,7 +170,7 @@ export const TelemetryCheck = schema.union([
     }),
     schema.object({
         /** The log records emitted, by severity text such as `ERROR`. */
-        logs: Selector.omit({ name: true }).extend({
+        logs: Selector.extend({
             severity: schema.string().min(1).exactOptional(),
         }),
         /** How many were emitted in all the repetitions. */
