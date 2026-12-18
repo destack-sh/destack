@@ -4,7 +4,7 @@ import { ResourceBinding } from "@destack/resource";
 import { Format, schema } from "@destack/schema";
 
 /** The format of the workload protocol a host and a runner speak, offered in the start. */
-export const WORKLOAD_FORMAT = new Format("@destack/object", "workload", { current: 2, oldest: 2 });
+export const WORKLOAD_FORMAT = new Format("@destack/object", "workload", { current: 3, oldest: 3 });
 
 /** The header a machine marks a request it routed by hostname with, naming the route. */
 export const ROUTE_HEADER = "Destack-Route";
