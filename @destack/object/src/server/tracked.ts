@@ -81,8 +81,14 @@ export const TrackedHistory = {
         const before = encode(change.before);
         const after = encode(change.after);
         const texts = changed.filter((name) => object.text.includes(name));
+        const guarded = new Set(object.guarded);
         const values = changed
-            .filter((name) => !texts.includes(name))
+            .filter(
+                (name) =>
+                    !texts.includes(name) &&
+                    !guarded.has(name) &&
+                    object.table[TABLE].columns[name]?.definition.encryption === undefined,
+            )
             .map(
                 (name) =>
                     [name, { before: before[name] ?? null, after: after[name] ?? null }] as const,
