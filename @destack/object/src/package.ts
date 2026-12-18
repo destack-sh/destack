@@ -19,6 +19,12 @@ import { tagging } from "./tag/tagging.ts";
 import { template } from "./template/template.ts";
 import { property } from "./property/property.ts";
 import { draft } from "./draft/draft.ts";
+import { receipt } from "./receipt/receipt.ts";
+import { comment } from "./comment/comment.ts";
+import { reaction } from "./reaction/reaction.ts";
+import { favorite } from "./favorite/favorite.ts";
+import { review } from "./review/review.ts";
+import { presence } from "./presence/presence.ts";
 
 /** The handle a space and a machine serve their call log and access objects through. */
 export default definePackage({
@@ -45,6 +51,12 @@ export default definePackage({
         template,
         property,
         draft,
+        receipt,
+        comment,
+        reaction,
+        favorite,
+        review,
+        presence,
         link,
         term,
         textChunk,

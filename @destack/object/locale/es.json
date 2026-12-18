@@ -30,6 +30,16 @@
             "locations": ["src/access/proof.ts"],
             "translation": ".input {$count :number} .match $count one {{prueba}} * {{pruebas}}"
         },
+        "12w7550v4debu": {
+            "source": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{favorite}}",
+                "* {{favorites}}"
+            ],
+            "locations": ["src/favorite/favorite.ts"],
+            "translation": ".input {$count :number} .match $count one {{favorito}} * {{favoritos}}"
+        },
         "13aupf0le6nk4": {
             "source": "is between",
             "context": "option",
@@ -77,6 +87,12 @@
             "source": "Could not duplicate {$objects}",
             "locations": ["src/method/message.ts"],
             "translation": "No se pudo duplicar {$objects}"
+        },
+        "17bixc1ffv8bj": {
+            "source": "Reply",
+            "context": "action",
+            "locations": ["src/comment/comment.ts"],
+            "translation": "Responder"
         },
         "17z3uazwb3f3u": {
             "source": "Restore {$objects}?",
@@ -185,6 +201,16 @@
             "context": "action",
             "locations": ["src/tag/tagging.ts"],
             "translation": "Añadir etiqueta"
+        },
+        "1ejz2ppu4ldz0": {
+            "source": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{reaction}}",
+                "* {{reactions}}"
+            ],
+            "locations": ["src/reaction/reaction.ts"],
+            "translation": ".input {$count :number} .match $count one {{reacción}} * {{reacciones}}"
         },
         "1f0mct91djzzn": {
             "source": "Restore this version",
@@ -654,6 +680,12 @@
             "locations": ["src/filter/comparison.ts"],
             "translation": "es"
         },
+        "2ag7v2qhjk1wg": {
+            "source": "Reopen",
+            "context": "action",
+            "locations": ["src/comment/comment.ts"],
+            "translation": "Reabrir"
+        },
         "2args2dasnsos": {
             "source": "{$objects} moved",
             "locations": ["src/method/message.ts"],
@@ -679,6 +711,16 @@
             "source": "reverted {$objects}",
             "locations": ["src/method/message.ts"],
             "translation": "revirtió {$objects}"
+        },
+        "2blxoa59x55vy": {
+            "source": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{review}}",
+                "* {{reviews}}"
+            ],
+            "locations": ["src/review/review.ts"],
+            "translation": ".input {$count :number} .match $count one {{reseña}} * {{reseñas}}"
         },
         "2dit6h3pqptcx": {
             "source": "Access to {$objects} granted",
@@ -1016,6 +1058,21 @@
             "locations": ["src/method/message.ts"],
             "translation": "¿Duplicar {$objects}?"
         },
+        "37c9t3nqgi1te": {
+            "source": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{receipt}}",
+                "* {{receipts}}"
+            ],
+            "locations": ["src/receipt/receipt.ts"],
+            "translation": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{confirmación de lectura}}",
+                "* {{confirmaciones de lectura}}"
+            ]
+        },
         "38pbh9swjxgp2": {
             "source": "Show access",
             "context": "action",
@@ -1064,6 +1121,16 @@
             "source": "bound {$objects}",
             "locations": ["src/method/message.ts"],
             "translation": "vinculó {$objects}"
+        },
+        "3efm0jlj3ms2y": {
+            "source": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{comment}}",
+                "* {{comments}}"
+            ],
+            "locations": ["src/comment/comment.ts"],
+            "translation": ".input {$count :number} .match $count one {{comentario}} * {{comentarios}}"
         },
         "3egkuk2pknxpw": {
             "source": "suspended",
@@ -1212,6 +1279,16 @@
             "locations": ["src/history/line.ts"],
             "translation": "editó {$field}"
         },
+        "3qt266c4nffng": {
+            "source": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{presence}}",
+                "* {{presences}}"
+            ],
+            "locations": ["src/presence/presence.ts"],
+            "translation": ".input {$count :number} .match $count one {{presencia}} * {{presencias}}"
+        },
         "3r6x8dabawnn3": {
             "source": "does not contain",
             "locations": ["src/filter/comparison.ts"],
@@ -1238,10 +1315,22 @@
             "locations": ["src/error/error.ts"],
             "translation": "Otra persona cambió esto al mismo tiempo. Inténtalo de nuevo."
         },
+        "3ujh5umdk5b8m": {
+            "source": "rating",
+            "context": "label",
+            "locations": ["src/review/review.ts"],
+            "translation": "valoración"
+        },
         "3w5alc5ei3jwt": {
             "source": "the next 30 days",
             "locations": ["src/filter/comparison.ts"],
             "translation": "en los próximos 30 días"
+        },
+        "41a7p27l7tyz": {
+            "source": "Resolve",
+            "context": "action",
+            "locations": ["src/comment/comment.ts"],
+            "translation": "Resolver"
         },
         "4q4hmvwrjsyx": {
             "source": "Discard",
@@ -1350,7 +1439,7 @@
         "ay56bf8ka9ts": {
             "source": "text",
             "context": "label",
-            "locations": ["src/object/object.ts"],
+            "locations": ["src/object/object.ts", "src/review/review.ts"],
             "translation": "texto"
         },
         "b9bjf9nrk1x2": {
