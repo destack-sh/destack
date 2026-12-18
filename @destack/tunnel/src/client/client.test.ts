@@ -8,6 +8,7 @@ import {
     Frame,
     FrameFlag,
     FrameType,
+    GoAwayCode,
     Head,
     PING_MESSAGE,
     SESSION_FORMAT,
@@ -319,8 +320,9 @@ test("drop silent relays", async () => {
     await client.close();
     await simulation.until(() => relay.connections[1]?.closed !== undefined);
 
-    // offer the token, ping and probe before dropping the first connection, and ping on the second before the close
+    // expect a probe on the first connection and a go-away on the second
     const ping = new Frame(FrameType.ping, FrameFlag.syn, 0).encode();
+    const away = new Frame(FrameType.goAway, 0, 0, GoAwayCode.normal).encode();
     expect([relay.connections, telemetry.records(), statuses]).toEqual([
         [
             {
@@ -330,7 +332,7 @@ test("drop silent relays", async () => {
             },
             {
                 protocols: `${SESSION_FORMAT.token}, ${REFUSAL_PROTOCOL}, destack.bearer.token`,
-                messages: [ping],
+                messages: [ping, away],
                 closed: WebSocketClosure.normal,
             },
         ],
