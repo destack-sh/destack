@@ -1011,6 +1011,11 @@
             "locations": ["src/command/command.tsx"],
             "translation": "Die Breite einer Befehlspalette, für Befehle mit Details."
         },
+        "1jjuwbxt46ncw": {
+            "source": "How urgent the banner is, which sets its color.",
+            "locations": ["src/banner/banner.tsx"],
+            "translation": "Wie dringend das Banner ist, was seine Farbe bestimmt."
+        },
         "1jmsowjxepxp7": {
             "source": "Centers the elements inside at their own widths too.",
             "locations": ["src/center/center.tsx"],
@@ -1383,6 +1388,11 @@
             "locations": ["src/reaction/reaction.tsx"],
             "translation": ".input {$p0 :number} .match $p0 one {{{$p0} weitere Person}} * {{{$p0} weitere}}"
         },
+        "1p2erhdi2nkmy": {
+            "source": "A state a person must leave before working on, such as the trash.",
+            "locations": ["src/banner/banner.tsx"],
+            "translation": "Ein Zustand, den man verlassen muss, bevor man weiterarbeitet, etwa der Papierkorb."
+        },
         "1pkje12jknyma": {
             "source": "Bind to token",
             "context": "action",
@@ -1625,6 +1635,7 @@
             "locations": [
                 "src/alert/alert.tsx",
                 "src/badge/badge.tsx",
+                "src/banner/banner.tsx",
                 "src/bubble/bubble.tsx",
                 "src/button/button.tsx",
                 "src/collapsible/collapsible.tsx",
@@ -2215,6 +2226,16 @@
             "context": "label",
             "locations": ["src/motion-field/animation.tsx"],
             "translation": "Durchläufe"
+        },
+        "22oi55ruayzew": {
+            "source": [
+                ".input {$days :number}",
+                ".match $days",
+                "one {{{$type} in the trash are deleted forever after {$days} day.}}",
+                "* {{{$type} in the trash are deleted forever after {$days} days.}}"
+            ],
+            "locations": ["src/layout/phase.tsx"],
+            "translation": ".input {$days :number} .match $days one {{{$type} im Papierkorb werden nach {$days} Tag endgültig gelöscht.}} * {{{$type} im Papierkorb werden nach {$days} Tagen endgültig gelöscht.}}"
         },
         "22p856li32dqx": {
             "source": "{$p0}-{$p1}",
@@ -3112,6 +3133,12 @@
             "locations": ["src/emoji-picker/emoji-picker.tsx", "src/glyph-picker/glyph-picker.tsx"],
             "translation": "Emoji"
         },
+        "2gpurz25tgr1v": {
+            "source": "Archive",
+            "context": "title",
+            "locations": ["src/layout/phase.tsx"],
+            "translation": "Archiv"
+        },
         "2gts2de8q24rt": {
             "source": "Language",
             "context": "label",
@@ -3504,6 +3531,12 @@
                 "src/viewer/viewer.tsx"
             ],
             "translation": "Schließen"
+        },
+        "2ne8gmamsto1q": {
+            "source": "Templates",
+            "context": "title",
+            "locations": ["src/layout/phase.tsx"],
+            "translation": "Vorlagen"
         },
         "2ngnq0elgdvk8": {
             "source": "Whether long lines scroll sideways or wrap.",
@@ -3973,7 +4006,12 @@
         "2vckt0shj5r64": {
             "source": "Destructive",
             "context": "option",
-            "locations": ["src/alert/alert.tsx", "src/button/button.tsx", "src/menu/menu.tsx"],
+            "locations": [
+                "src/alert/alert.tsx",
+                "src/banner/banner.tsx",
+                "src/button/button.tsx",
+                "src/menu/menu.tsx"
+            ],
             "translation": "Destruktiv"
         },
         "2vip52dpu8w0n": {
@@ -4721,6 +4759,7 @@
             "locations": [
                 "src/alert/alert.tsx",
                 "src/avatar/avatar.tsx",
+                "src/banner/banner.tsx",
                 "src/button/button.tsx",
                 "src/card/card.tsx",
                 "src/collapsible/collapsible.tsx",
@@ -5276,6 +5315,12 @@
             "context": "label",
             "locations": ["src/date-segment/date-segment.tsx"],
             "translation": "jjjj"
+        },
+        "3hvqpakycda4n": {
+            "source": "Trash",
+            "context": "title",
+            "locations": ["src/layout/phase.tsx"],
+            "translation": "Papierkorb"
         },
         "3i1zsqzmkc0ob": {
             "source": "Find by keys",
@@ -7022,6 +7067,12 @@
             "locations": ["src/center/center.tsx"],
             "translation": "Zentriert auch den Text darin."
         },
+        "hzf8r39cfkyg": {
+            "source": "Empty trash",
+            "context": "action",
+            "locations": ["src/layout/phase.tsx"],
+            "translation": "Papierkorb leeren"
+        },
         "i1m2lbirzuvo": {
             "source": "Drop to add",
             "locations": ["src/dropzone/dropzone.tsx"],
@@ -7075,6 +7126,11 @@
             "context": "label",
             "locations": ["src/layout/layout.tsx"],
             "translation": "Layouts"
+        },
+        "jodhy5sa1prf": {
+            "source": "This {$type} is archived.",
+            "locations": ["src/object-header/phase.tsx"],
+            "translation": "Dies ({$type}) ist archiviert."
         },
         "jrsuz9vvulap": {
             "source": "Volume",
@@ -7597,6 +7653,11 @@
             "source": "The swatch the initials show on, where there is no picture.",
             "locations": ["src/avatar/avatar.tsx"],
             "translation": "Das Farbfeld hinter dem Kürzel, wo es kein Bild gibt."
+        },
+        "reukmh9bzn0n": {
+            "source": "This {$type} is in the trash.",
+            "locations": ["src/object-header/phase.tsx"],
+            "translation": "Dies ({$type}) liegt im Papierkorb."
         },
         "rg6i8gj05z8c": {
             "source": "Whether the tools lie in a row or a column.",
