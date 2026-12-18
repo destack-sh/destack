@@ -623,7 +623,7 @@ export function TextEditorContent(properties: TextEditorContentProperties): JSX.
             ref={editor.setContent}
             contenteditable="true"
             role="textbox"
-            aria-multiline="true"
+            aria-multiline={editor.text.schema.isLine ? "false" : "true"}
             xstyle={[
                 styles.content,
                 isBlocking() && styles.blocking,

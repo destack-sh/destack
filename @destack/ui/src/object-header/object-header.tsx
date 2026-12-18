@@ -51,10 +51,6 @@ import {
 } from "../value-field/index.ts";
 import { headerMarker } from "./marker.stylex.ts";
 
-/** The elements a person types a description in: a text editor, or an editable text. */
-const TEXT_INPUTS =
-    "[contenteditable]:not([contenteditable='false']), [data-slot=editable-preview]";
-
 /** The state of a header with a cover, whose button adding an icon then sits below it. */
 const COVERED = ":has(> [data-slot=page-cover])";
 
@@ -137,12 +133,6 @@ export function ObjectHeader(properties: ObjectHeaderProperties): JSX.Element {
     };
     const current = place(() => Place.current(reference()));
 
-    // go on from the title into the description's text
-    const [description, setDescription] = createSignal<HTMLElement | undefined>(undefined, {
-        ownedWrite: true,
-    });
-    const next = () => description()?.querySelector<HTMLElement>(TEXT_INPUTS) ?? undefined;
-
     return (
         <PageHeader
             {...omit(properties, "object", "row", "xstyle")}
@@ -178,14 +168,13 @@ export function ObjectHeader(properties: ObjectHeaderProperties): JSX.Element {
                 <ObjectTitleInput
                     object={object}
                     row={properties.row}
-                    finalFocus={next}
-                    defaultEdit={untrack(() => appearance(properties.row).isUntitled)}
+                    autofocus={untrack(() => appearance(properties.row).isUntitled)}
                 />
             </PageTitle>
 
             {/* Description: a text field's characters, else a string */}
             {subtitle !== undefined && (
-                <PageDescription ref={setDescription}>
+                <PageDescription>
                     {object.fields[subtitle]?.type === "text" ? (
                         <Show when={properties.row.id} keyed>
                             {(id) => (

@@ -1,4 +1,5 @@
 import * as style from "@destack/style";
+import { TextEditorGroup } from "../text-editor/group.tsx";
 import { text } from "@destack/theme/text";
 import { color, icon, radius, space, stroke, width } from "@destack/theme/tokens.stylex";
 import { createSignal, type JSX, omit } from "@destack/view";
@@ -161,17 +162,20 @@ export const PageMain = defineComponent({
         return (
             <div data-slot="page-main" ref={setScroller} {...style.attrs(styles.main)}>
                 <ScrollerContext value={scroller}>
-                    {renderElement(
-                        "div",
-                        "page-column",
-                        rest,
-                        () => [styles.column, properties.width === "form" && styles.form],
-                        {
-                            get "data-width"() {
-                                return properties.width;
+                    {/* Text editors: one group per page */}
+                    <TextEditorGroup>
+                        {renderElement(
+                            "div",
+                            "page-column",
+                            rest,
+                            () => [styles.column, properties.width === "form" && styles.form],
+                            {
+                                get "data-width"() {
+                                    return properties.width;
+                                },
                             },
-                        },
-                    )}
+                        )}
+                    </TextEditorGroup>
                 </ScrollerContext>
             </div>
         );
