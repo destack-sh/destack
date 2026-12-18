@@ -67,6 +67,7 @@ import { visuallyHiddenStyle } from "../visually-hidden/index.ts";
 import { KbdShortcut } from "../kbd/index.ts";
 import { OpenContext } from "../layer/index.ts";
 import { mergeProperties, renderElement, type Render } from "../render/index.ts";
+import { icons } from "../icon/icons.stylex.ts";
 import { iconMarker, itemMarker } from "./command.stylex.ts";
 import {
     type ComponentProperties,
@@ -250,6 +251,7 @@ const styles = style.create({
         display: "inline-flex",
         flexShrink: 0,
         alignItems: "center",
+        gap: space[1],
         paddingInline: space[2],
         paddingBlock: `calc(${space[1]} / 2)`,
         borderRadius: radius[2],
@@ -257,6 +259,7 @@ const styles = style.create({
         color: color.foreground,
         fontWeight: weight.medium,
         whiteSpace: "nowrap",
+        [icons.size]: "1em",
     },
 });
 
@@ -371,6 +374,8 @@ export interface CommandPageEntry {
     readonly name: string;
     /** The title its chip shows in the search. */
     readonly title: string;
+    /** The icon its chip shows before the title, none for a page without one. */
+    readonly icon?: CommandIcon;
 }
 
 /** The search of a command and the pages it has opened over its root, after cmdk's pages. */
@@ -619,6 +624,7 @@ export function CommandInput(
                         data-slot="command-page-chip"
                         {...style.attrs(typography.text.xs, styles.page)}
                     >
+                        {drawIcon(page.icon)}
                         {page.title}
                     </span>
                 )}

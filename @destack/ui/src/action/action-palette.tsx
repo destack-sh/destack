@@ -201,6 +201,7 @@ export function ActionPalette(properties: ActionPaletteProperties): JSX.Element 
     const groups = createMemo(() => [...shared, ...(properties.groups ?? [])]);
     const root: PalettePage = {
         id: "root",
+        icon: "command",
         get title() {
             return properties.title;
         },

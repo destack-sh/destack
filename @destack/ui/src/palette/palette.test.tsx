@@ -10,6 +10,7 @@ test("open many entries with a few runs of each scope", () => {
     const root: PalettePage = {
         id: "root",
         title: "Commands",
+        icon: "command",
         groups: Array.from({ length: 9 }, (_, group) => ({
             id: `group-${String(group)}`,
             title: `Group ${String(group)}`,
@@ -44,6 +45,7 @@ test("show an excerpt with its inline nodes", () => {
     const root: PalettePage = {
         id: "root",
         title: "Commands",
+        icon: "command",
         groups: [
             {
                 id: "objects",

@@ -104,6 +104,8 @@ export interface PalettePage {
     readonly id: string;
     /** The title its chip shows in the search. */
     readonly title: string;
+    /** The icon its chip shows before the title, none for a page without one. */
+    readonly icon?: CommandIcon;
     /** The text the empty search shows. */
     readonly placeholder?: string;
     /** The groups of entries. */
@@ -213,7 +215,11 @@ export class PaletteState {
             }
         }
         this.#opened.set(page.id, page);
-        this.command.push({ name: page.id, title: page.title });
+        this.command.push({
+            name: page.id,
+            title: page.title,
+            ...(page.icon === undefined ? {} : { icon: page.icon }),
+        });
     }
 
     /** Open or close an entry's actions panel. */

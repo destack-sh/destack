@@ -238,12 +238,18 @@ function TaskActions(properties: { readonly onRun: (summary: string) => void }):
                 <CommandGroup>
                     <CommandGroupLabel>Task</CommandGroupLabel>
                     <CommandItem
-                        onSelect={() => command.push({ name: "assign", title: "Assign to" })}
+                        onSelect={() =>
+                            command.push({ name: "assign", title: "Assign to", icon: "user-plus" })
+                        }
                     >
                         Assign to…
                         <CommandShortcut keys="a" />
                     </CommandItem>
-                    <CommandItem onSelect={() => command.push({ name: "status", title: "Status" })}>
+                    <CommandItem
+                        onSelect={() =>
+                            command.push({ name: "status", title: "Status", icon: "circle-dashed" })
+                        }
+                    >
                         Change status…
                         <CommandShortcut keys="s" />
                     </CommandItem>

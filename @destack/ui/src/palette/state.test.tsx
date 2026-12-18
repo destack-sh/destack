@@ -23,6 +23,7 @@ function openPalette(uses = createSignal<readonly PaletteUse[]>([])) {
     const people: PalettePage = {
         id: "people",
         title: "People",
+        icon: "users",
         groups: [{ id: "people", title: "People", items: () => [entryOf("ada", "Ada", ran)] }],
     };
     const assign: PaletteItem = {
@@ -34,6 +35,7 @@ function openPalette(uses = createSignal<readonly PaletteUse[]>([])) {
     const root: PalettePage = {
         id: "root",
         title: "Launch",
+        icon: "command",
         groups: [
             {
                 id: "tasks",
@@ -135,6 +137,7 @@ test("limit long groups", () => {
     const root: PalettePage = {
         id: "root",
         title: "Tasks",
+        icon: "command",
         groups: [{ id: "tasks", title: "Tasks", items: () => tasks }],
     };
     const { result } = renderHook(() => {
@@ -167,6 +170,7 @@ test("list once per change", () => {
     const root: PalettePage = {
         id: "root",
         title: "Notes",
+        icon: "command",
         groups: [
             {
                 id: "notes",

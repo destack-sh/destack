@@ -142,6 +142,7 @@ function rootOf(report: (summary: string) => void): PalettePage {
         page: () => ({
             id: "assign",
             title: "Assign to",
+            icon: "user-plus",
             placeholder: "Search people",
             groups: [
                 {
@@ -167,6 +168,7 @@ function rootOf(report: (summary: string) => void): PalettePage {
     return {
         id: "root",
         title: "Launch",
+        icon: "command",
         groups: [
             { id: "tasks", title: "Tasks", items: () => tasks },
             { id: "commands", title: "Commands", items: () => [assign] },
@@ -347,6 +349,7 @@ export const commandPaletteSearch = defineScenario({
         const root: PalettePage = {
             id: "root",
             title: "Command palette",
+            icon: "command",
             groups: [
                 {
                     id: "results",
@@ -432,9 +435,15 @@ export const commandPaletteScoped = defineScenario({
             accessories: [{ text: found.parent }, { text: found.type }, { time: now - found.ago }],
             actions: [{ id: "open", title: "Open", run: () => undefined }],
         });
-        const pageOf = (id: string, title: string, found: readonly (typeof FOUND)[number][]) => ({
+        const pageOf = (
+            id: string,
+            title: string,
+            icon: IconName,
+            found: readonly (typeof FOUND)[number][],
+        ) => ({
             id,
             title,
+            icon,
             placeholder: `Search ${title}`,
             groups: [
                 {
@@ -448,10 +457,11 @@ export const commandPaletteScoped = defineScenario({
                 },
             ],
         });
-        const root = pageOf("root", "Command palette", FOUND);
+        const root = pageOf("root", "Command palette", "command", FOUND);
         const garden = pageOf(
             "app",
             "Garden",
+            "flower",
             FOUND.filter((found) => found.type === "Task"),
         );
 
@@ -530,6 +540,7 @@ export const commandPaletteFiltered = defineScenario({
         const root: PalettePage = {
             id: "root",
             title: "Command palette",
+            icon: "command",
             groups: [
                 {
                     id: "results",
