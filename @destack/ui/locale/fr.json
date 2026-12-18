@@ -189,7 +189,7 @@
         },
         "13fw9bnjhmrk7": {
             "source": "{$p0}, from",
-            "locations": ["src/filter/filter.tsx"],
+            "locations": ["src/object-filter/object-filter.tsx"],
             "translation": "{$p0}, de"
         },
         "13gn771mj09qx": {
@@ -297,7 +297,7 @@
         "15d9vdd6a3b3g": {
             "source": "Assignee",
             "context": "label",
-            "locations": ["src/filter/filter.scenario.tsx"],
+            "locations": ["src/object-filter/object-filter.scenario.tsx"],
             "translation": "Responsable"
         },
         "15el6gimlygsp": {
@@ -364,7 +364,7 @@
         "16oatipaalyke": {
             "source": "Facet",
             "context": "label",
-            "locations": ["src/layout-options/layout-options.tsx"],
+            "locations": ["src/object-layout-options/object-layout-options.tsx"],
             "translation": "Facette"
         },
         "16pr7ul85y63n": {
@@ -517,7 +517,7 @@
         "19z5gmnuf4iwk": {
             "source": "Save as new layout",
             "context": "action",
-            "locations": ["src/layout/actions.ts"],
+            "locations": ["src/object-layout/actions.ts"],
             "translation": "Enregistrer comme nouvelle disposition"
         },
         "1a01v0c6fax8y": {
@@ -712,7 +712,7 @@
         },
         "1cy53r57swe9s": {
             "source": "Match any filter",
-            "locations": ["src/filter/filter.tsx"],
+            "locations": ["src/object-filter/object-filter.tsx"],
             "translation": "Respecter au moins un filtre"
         },
         "1d8ljxsvngbdh": {
@@ -728,7 +728,7 @@
         "1dd22iqudnfr6": {
             "source": "Choose…",
             "context": "label",
-            "locations": ["src/filter/filter.tsx", "src/value-field/found.tsx"],
+            "locations": ["src/object-filter/object-filter.tsx", "src/value-field/found.tsx"],
             "translation": "Choisir…"
         },
         "1dnabdkug0dl4": {
@@ -811,7 +811,7 @@
         "1ekorhmafnowe": {
             "source": "Low",
             "context": "option",
-            "locations": ["src/layout-options/layout-options.scenario.tsx"],
+            "locations": ["src/object-layout-options/object-layout-options.scenario.tsx"],
             "translation": "Basse"
         },
         "1enseifvp6lda": {
@@ -864,7 +864,7 @@
         "1fp63b4dyntlt": {
             "source": "Pinned",
             "context": "label",
-            "locations": ["src/filter/filter.scenario.tsx"],
+            "locations": ["src/object-filter/object-filter.scenario.tsx"],
             "translation": "Épinglée"
         },
         "1fx3jci7zwmx3": {
@@ -1040,7 +1040,10 @@
         "1k48s53dwfowd": {
             "source": "Estimate",
             "context": "label",
-            "locations": ["src/filter/filter.scenario.tsx", "src/sort/sort.scenario.tsx"],
+            "locations": [
+                "src/object-filter/object-filter.scenario.tsx",
+                "src/sort/sort.scenario.tsx"
+            ],
             "translation": "Estimation"
         },
         "1k6zj7qutq3p": {
@@ -1082,13 +1085,13 @@
         "1kt0xi2rx739x": {
             "source": "Filter",
             "context": "title",
-            "locations": ["src/filter/actions.ts", "src/filter/filter.tsx"],
+            "locations": ["src/object-filter/actions.ts", "src/object-filter/object-filter.tsx"],
             "translation": "Filtrer"
         },
         "1kyjpkgflez24": {
             "source": "Past week",
             "context": "option",
-            "locations": ["src/layout-options/layout-options.tsx"],
+            "locations": ["src/object-layout-options/object-layout-options.tsx"],
             "translation": "Dernière semaine"
         },
         "1l2x9jlv99wbd": {
@@ -1101,8 +1104,8 @@
             "source": "Reset",
             "context": "action",
             "locations": [
-                "src/layout-options/layout-options.scenario.tsx",
-                "src/layout-options/layout-options.tsx",
+                "src/object-layout-options/object-layout-options.scenario.tsx",
+                "src/object-layout-options/object-layout-options.tsx",
                 "src/value-field/keybindings.tsx"
             ],
             "translation": "Réinitialiser"
@@ -1132,7 +1135,10 @@
         "1li84t3avx9y6": {
             "source": "Descending",
             "context": "option",
-            "locations": ["src/layout-options/layout-options.tsx", "src/sort/state.ts"],
+            "locations": [
+                "src/object-layout-options/object-layout-options.tsx",
+                "src/sort/state.ts"
+            ],
             "translation": "Décroissant"
         },
         "1lludxugxoks": {
@@ -1144,7 +1150,10 @@
         "1lrjzcbp0prpr": {
             "source": "Title",
             "context": "label",
-            "locations": ["src/filter/filter.scenario.tsx", "src/sort/sort.scenario.tsx"],
+            "locations": [
+                "src/object-filter/object-filter.scenario.tsx",
+                "src/sort/sort.scenario.tsx"
+            ],
             "translation": "Titre"
         },
         "1ls1742vz0sl7": {
@@ -1224,7 +1233,7 @@
         },
         "1n4g0x1s24ha2": {
             "source": "Nothing matches the filter.",
-            "locations": ["src/layout/status.tsx"],
+            "locations": ["src/object-layout/status.tsx"],
             "translation": "Rien ne correspond au filtre."
         },
         "1n4nkne1t9m9q": {
@@ -1308,7 +1317,7 @@
             "source": "stage",
             "context": "label",
             "locations": [
-                "src/filter/facet.scenario.tsx",
+                "src/object-filter/facet.scenario.tsx",
                 "src/object-list/object-list.scenario.tsx",
                 "src/object-properties/object-properties.scenario.tsx",
                 "src/object-table/object-table.scenario.tsx"
@@ -1353,7 +1362,7 @@
         "1ossujacxklma": {
             "source": "Offline",
             "context": "title",
-            "locations": ["src/layout/status.tsx"],
+            "locations": ["src/object-layout/status.tsx"],
             "translation": "Hors ligne"
         },
         "1ov4d7n9vp40t": {
@@ -1367,8 +1376,8 @@
             "locations": [
                 "src/action/action-dialog.tsx",
                 "src/action/shortcut-dialog.tsx",
-                "src/filter/filter.tsx",
                 "src/list-box/typeahead.tsx",
+                "src/object-filter/object-filter.tsx",
                 "src/object-picker/object-picker.tsx",
                 "src/palette/palette.tsx",
                 "src/sort/sort.tsx",
@@ -1689,9 +1698,9 @@
         "1tvd1nkhgts2q": {
             "source": [".input {$count :number}", ".match $count", "one {{note}}", "* {{notes}}"],
             "locations": [
-                "src/filter/facet.scenario.tsx",
-                "src/layout-options/layout-options.scenario.tsx",
+                "src/object-filter/facet.scenario.tsx",
                 "src/object-group/object-group.scenario.tsx",
+                "src/object-layout-options/object-layout-options.scenario.tsx",
                 "src/object-list/object-list.scenario.tsx",
                 "src/object-properties/object-properties.scenario.tsx",
                 "src/object-table/object-table.scenario.tsx"
@@ -1735,7 +1744,7 @@
         "1uhbuooqqtsl8": {
             "source": "Open",
             "context": "option",
-            "locations": ["src/filter/filter.scenario.tsx"],
+            "locations": ["src/object-filter/object-filter.scenario.tsx"],
             "translation": "Ouverte"
         },
         "1uqfu9sqh4ofh": {
@@ -1802,7 +1811,10 @@
         "1vqjt2w33d0q2": {
             "source": "Clear",
             "context": "action",
-            "locations": ["src/filter/filter.tsx", "src/search-field/search-field.tsx"],
+            "locations": [
+                "src/object-filter/object-filter.tsx",
+                "src/search-field/search-field.tsx"
+            ],
             "translation": "Effacer"
         },
         "1w290cvg9186g": {
@@ -2234,7 +2246,7 @@
                 "one {{{$type} in the trash are deleted forever after {$days} day.}}",
                 "* {{{$type} in the trash are deleted forever after {$days} days.}}"
             ],
-            "locations": ["src/layout/phase.tsx"],
+            "locations": ["src/object-layout/phase.tsx"],
             "translation": ".input {$days :number} .match $days one {{Les {$type} de la corbeille sont supprimés définitivement après {$days} jour.}} * {{Les {$type} de la corbeille sont supprimés définitivement après {$days} jours.}}"
         },
         "22p856li32dqx": {
@@ -2346,7 +2358,7 @@
         "250neue5x5c29": {
             "source": "Search…",
             "context": "label",
-            "locations": ["src/filter/input.tsx", "src/object-picker/object-picker.tsx"],
+            "locations": ["src/object-filter/input.tsx", "src/object-picker/object-picker.tsx"],
             "translation": "Rechercher…"
         },
         "25255rhd3ci7o": {
@@ -2409,7 +2421,7 @@
         "265qg7ogn74mz": {
             "source": "Sub-grouping",
             "context": "label",
-            "locations": ["src/layout-options/layout-options.tsx"],
+            "locations": ["src/object-layout-options/object-layout-options.tsx"],
             "translation": "Sous-regroupement"
         },
         "2694cocbn0ig1": {
@@ -2530,7 +2542,7 @@
             "context": "label",
             "locations": [
                 "src/editable/editable.tsx",
-                "src/filter/filter.scenario.tsx",
+                "src/object-filter/object-filter.scenario.tsx",
                 "src/value-field/design.scenario.tsx"
             ],
             "translation": "Texte"
@@ -2582,7 +2594,7 @@
         "285idds9cvgym": {
             "source": "Search or filter…",
             "context": "label",
-            "locations": ["src/filter/filter.tsx"],
+            "locations": ["src/object-filter/object-filter.tsx"],
             "translation": "Rechercher ou filtrer…"
         },
         "289jmfw9fpgco": {
@@ -2611,13 +2623,13 @@
         "28khof11nkfpr": {
             "source": "priority",
             "context": "label",
-            "locations": ["src/layout-options/layout-options.scenario.tsx"],
+            "locations": ["src/object-layout-options/object-layout-options.scenario.tsx"],
             "translation": "priorité"
         },
         "28pjqjnroo787": {
             "source": "Notes by priority",
             "context": "title",
-            "locations": ["src/layout-options/layout-options.scenario.tsx"],
+            "locations": ["src/object-layout-options/object-layout-options.scenario.tsx"],
             "translation": "Notes par priorité"
         },
         "28r7m6xyzvhit": {
@@ -2666,7 +2678,7 @@
         "29uik54dnvtcr": {
             "source": "no",
             "context": "option",
-            "locations": ["src/filter/state.ts"],
+            "locations": ["src/object-filter/state.ts"],
             "translation": "non"
         },
         "29x1cchno2hhl": {
@@ -2731,7 +2743,7 @@
         "2anitf8h4jddp": {
             "source": "No matches",
             "context": "title",
-            "locations": ["src/layout/status.tsx"],
+            "locations": ["src/object-layout/status.tsx"],
             "translation": "Aucun résultat"
         },
         "2ao18ezrv47q9": {
@@ -2999,7 +3011,7 @@
         },
         "2e7kge77tx9c6": {
             "source": "{$p0}, to",
-            "locations": ["src/filter/filter.tsx"],
+            "locations": ["src/object-filter/object-filter.tsx"],
             "translation": "{$p0}, à"
         },
         "2e9hqa44eykfh": {
@@ -3136,7 +3148,7 @@
         "2gpurz25tgr1v": {
             "source": "Archive",
             "context": "title",
-            "locations": ["src/layout/phase.tsx"],
+            "locations": ["src/object-layout/phase.tsx"],
             "translation": "Archives"
         },
         "2gts2de8q24rt": {
@@ -3159,7 +3171,7 @@
         "2h3blkk4ncxsf": {
             "source": "Nothing in {$layout}",
             "context": "title",
-            "locations": ["src/layout/status.tsx"],
+            "locations": ["src/object-layout/status.tsx"],
             "translation": "Rien dans {$layout}"
         },
         "2h3i6v7mybq3t": {
@@ -3223,7 +3235,7 @@
         "2hznltjx97of2": {
             "source": "Filter by…",
             "context": "label",
-            "locations": ["src/filter/filter.tsx"],
+            "locations": ["src/object-filter/object-filter.tsx"],
             "translation": "Filtrer par…"
         },
         "2i0tviouidp9r": {
@@ -3232,9 +3244,9 @@
             "locations": [
                 "src/action/action.scenario.tsx",
                 "src/activity/activity.browser.scenario.tsx",
-                "src/filter/filter.fixture.tsx",
-                "src/layout-options/layout-options.scenario.tsx",
-                "src/layout/actions.ts",
+                "src/object-filter/object-filter.fixture.tsx",
+                "src/object-layout-options/object-layout-options.scenario.tsx",
+                "src/object-layout/actions.ts",
                 "src/object-list/object-list.scenario.tsx",
                 "src/object-properties/actions.ts",
                 "src/object-properties/object-properties.scenario.tsx",
@@ -3309,7 +3321,7 @@
         "2jsiivczbz3w1": {
             "source": "Clear filters",
             "context": "action",
-            "locations": ["src/filter/actions.ts"],
+            "locations": ["src/object-filter/actions.ts"],
             "translation": "Effacer les filtres"
         },
         "2jsz5afppgcu0": {
@@ -3364,7 +3376,7 @@
         "2ko6l4lmhea66": {
             "source": "No {$type}",
             "context": "title",
-            "locations": ["src/layout/status.tsx"],
+            "locations": ["src/object-layout/status.tsx"],
             "translation": "Aucun élément : {$type}"
         },
         "2krdtpaoron79": {
@@ -3420,7 +3432,7 @@
         "2lulwdbozf5fd": {
             "source": "No stage",
             "context": "option",
-            "locations": ["src/filter/facet.scenario.tsx"],
+            "locations": ["src/object-filter/facet.scenario.tsx"],
             "translation": "Aucune étape"
         },
         "2m131cvd4sryp": {
@@ -3535,7 +3547,7 @@
         "2ne8gmamsto1q": {
             "source": "Templates",
             "context": "title",
-            "locations": ["src/layout/phase.tsx"],
+            "locations": ["src/object-layout/phase.tsx"],
             "translation": "Modèles"
         },
         "2ngnq0elgdvk8": {
@@ -3568,7 +3580,7 @@
             "context": "label",
             "locations": [
                 "src/command/command.tsx",
-                "src/filter/input.tsx",
+                "src/object-filter/input.tsx",
                 "src/search-field/search-field.tsx"
             ],
             "translation": "Rechercher"
@@ -3650,7 +3662,7 @@
             "locations": [
                 "src/action/action.scenario.tsx",
                 "src/activity/activity.browser.scenario.tsx",
-                "src/layout-options/layout-options.scenario.tsx",
+                "src/object-layout-options/object-layout-options.scenario.tsx",
                 "src/object-properties/object-properties.scenario.tsx",
                 "src/object-table/object-table.scenario.tsx"
             ],
@@ -3715,7 +3727,7 @@
         },
         "2q5uuyuf49v5z": {
             "source": "Whether the conditions sit beside each other, or below with how they combine before each.",
-            "locations": ["src/filter/filter.tsx"],
+            "locations": ["src/object-filter/object-filter.tsx"],
             "translation": "Si les conditions se placent côte à côte, ou dessous avec leur combinaison avant chacune."
         },
         "2qal6v2sxt1m0": {
@@ -3737,7 +3749,7 @@
         "2qil6npjfdpll": {
             "source": "Remove filter",
             "context": "action",
-            "locations": ["src/filter/filter.tsx"],
+            "locations": ["src/object-filter/object-filter.tsx"],
             "translation": "Retirer le filtre"
         },
         "2qlkqtqh0rq3j": {
@@ -3839,7 +3851,7 @@
         "2rvj06785vmaq": {
             "source": "Grouping",
             "context": "label",
-            "locations": ["src/layout-options/layout-options.tsx"],
+            "locations": ["src/object-layout-options/object-layout-options.tsx"],
             "translation": "Regroupement"
         },
         "2s8ienzyd23i7": {
@@ -3866,7 +3878,7 @@
         "2sm3rikpkcl4w": {
             "source": "Completed",
             "context": "label",
-            "locations": ["src/layout-options/layout-options.tsx"],
+            "locations": ["src/object-layout-options/object-layout-options.tsx"],
             "translation": "Terminés"
         },
         "2sp2mpg6mvchm": {
@@ -4052,7 +4064,7 @@
         "2w7ybpgm460d0": {
             "source": "No facet",
             "context": "option",
-            "locations": ["src/layout-options/layout-options.tsx"],
+            "locations": ["src/object-layout-options/object-layout-options.tsx"],
             "translation": "Aucune facette"
         },
         "2wb0kiw1mjf0w": {
@@ -4088,8 +4100,8 @@
             "context": "option",
             "locations": [
                 "src/canvas/canvas.tsx",
-                "src/layout-options/layout-options.tsx",
-                "src/motion-field/animation.tsx"
+                "src/motion-field/animation.tsx",
+                "src/object-layout-options/object-layout-options.tsx"
             ],
             "translation": "Aucun"
         },
@@ -4170,8 +4182,8 @@
             "source": "State",
             "context": "label",
             "locations": [
-                "src/filter/filter.scenario.tsx",
                 "src/motion-field/motion-field.tsx",
+                "src/object-filter/object-filter.scenario.tsx",
                 "src/sort/sort.scenario.tsx"
             ],
             "translation": "État"
@@ -4291,13 +4303,16 @@
         "315o8lrwsqvhv": {
             "source": "Due",
             "context": "label",
-            "locations": ["src/filter/filter.scenario.tsx", "src/sort/sort.scenario.tsx"],
+            "locations": [
+                "src/object-filter/object-filter.scenario.tsx",
+                "src/sort/sort.scenario.tsx"
+            ],
             "translation": "Échéance"
         },
         "31858y6ux2ulb": {
             "source": "All notes",
             "context": "title",
-            "locations": ["src/filter/facet.scenario.tsx"],
+            "locations": ["src/object-filter/facet.scenario.tsx"],
             "translation": "Toutes les notes"
         },
         "318u35mo72pkz": {
@@ -4399,7 +4414,7 @@
         "330ubk8e5fefk": {
             "source": "and",
             "context": "label",
-            "locations": ["src/filter/filter.tsx"],
+            "locations": ["src/object-filter/object-filter.tsx"],
             "translation": "et"
         },
         "33efq55jxfavh": {
@@ -4412,8 +4427,8 @@
             "source": "Use for everyone",
             "context": "action",
             "locations": [
-                "src/layout-options/layout-options.scenario.tsx",
-                "src/layout-options/layout-options.tsx"
+                "src/object-layout-options/object-layout-options.scenario.tsx",
+                "src/object-layout-options/object-layout-options.tsx"
             ],
             "translation": "Utiliser pour tous"
         },
@@ -4426,13 +4441,16 @@
         "33ocswbljqyh3": {
             "source": "All",
             "context": "option",
-            "locations": ["src/filter/facet.tsx", "src/layout-options/layout-options.tsx"],
+            "locations": [
+                "src/object-filter/facet.tsx",
+                "src/object-layout-options/object-layout-options.tsx"
+            ],
             "translation": "Tous"
         },
         "340ahzvt4m1st": {
             "source": "Display",
             "context": "action",
-            "locations": ["src/layout-options/layout-options.tsx"],
+            "locations": ["src/object-layout-options/object-layout-options.tsx"],
             "translation": "Affichage"
         },
         "345tqe6jad157": {
@@ -4460,7 +4478,7 @@
         },
         "34mgm8blgtv5s": {
             "source": "Match all filters",
-            "locations": ["src/filter/filter.tsx"],
+            "locations": ["src/object-filter/object-filter.tsx"],
             "translation": "Respecter tous les filtres"
         },
         "34s3gkvx1g2yy": {
@@ -4579,7 +4597,7 @@
         "36cs6ja3jkhk7": {
             "source": "Ordering",
             "context": "label",
-            "locations": ["src/layout-options/layout-options.tsx"],
+            "locations": ["src/object-layout-options/object-layout-options.tsx"],
             "translation": "Tri"
         },
         "36dgcln8bfg2b": {
@@ -4655,7 +4673,7 @@
         "36z3s8uzle0fk": {
             "source": "High",
             "context": "option",
-            "locations": ["src/layout-options/layout-options.scenario.tsx"],
+            "locations": ["src/object-layout-options/object-layout-options.scenario.tsx"],
             "translation": "Haute"
         },
         "36z5m91azs9mn": {
@@ -4689,7 +4707,7 @@
         "37jn8ujdvw5mv": {
             "source": "Another condition",
             "context": "label",
-            "locations": ["src/filter/filter.tsx"],
+            "locations": ["src/object-filter/object-filter.tsx"],
             "translation": "Autre condition"
         },
         "37l0x6x79ru6j": {
@@ -4700,7 +4718,7 @@
         },
         "37ldhnkxs30wr": {
             "source": "{$p0} chosen",
-            "locations": ["src/filter/filter.tsx"],
+            "locations": ["src/object-filter/object-filter.tsx"],
             "translation": "{$p0} choisis"
         },
         "37ovlfdlqz0uo": {
@@ -4856,7 +4874,7 @@
         "3a88kp2ax8msw": {
             "source": "No grouping",
             "context": "option",
-            "locations": ["src/layout-options/layout-options.tsx"],
+            "locations": ["src/object-layout-options/object-layout-options.tsx"],
             "translation": "Aucun regroupement"
         },
         "3ab4jhwt9r85y": {
@@ -5005,8 +5023,8 @@
             "context": "option",
             "locations": [
                 "src/activity/activity.browser.scenario.tsx",
-                "src/filter/facet.scenario.tsx",
-                "src/filter/filter.scenario.tsx",
+                "src/object-filter/facet.scenario.tsx",
+                "src/object-filter/object-filter.scenario.tsx",
                 "src/object-group/object-group.scenario.tsx",
                 "src/object-list/object-list.scenario.tsx",
                 "src/object-properties/object-properties.scenario.tsx",
@@ -5063,7 +5081,7 @@
         "3d9wqfzcu66lw": {
             "source": "Empty groups",
             "context": "label",
-            "locations": ["src/layout-options/layout-options.tsx"],
+            "locations": ["src/object-layout-options/object-layout-options.tsx"],
             "translation": "Groupes vides"
         },
         "3diunsxm2tnlw": {
@@ -5319,7 +5337,7 @@
         "3hvqpakycda4n": {
             "source": "Trash",
             "context": "title",
-            "locations": ["src/layout/phase.tsx"],
+            "locations": ["src/object-layout/phase.tsx"],
             "translation": "Corbeille"
         },
         "3i1zsqzmkc0ob": {
@@ -5362,7 +5380,7 @@
         "3ibnf7p2xw6ty": {
             "source": "Filter group",
             "context": "title",
-            "locations": ["src/filter/filter.tsx"],
+            "locations": ["src/object-filter/object-filter.tsx"],
             "translation": "Groupe de filtres"
         },
         "3ibypmo8uu2qg": {
@@ -5443,7 +5461,7 @@
         "3ja4lqzmuc7d3": {
             "source": "yes",
             "context": "option",
-            "locations": ["src/filter/state.ts"],
+            "locations": ["src/object-filter/state.ts"],
             "translation": "oui"
         },
         "3jf06csmzcp2l": {
@@ -5578,7 +5596,7 @@
         "3lahkxjdh6rgs": {
             "source": "Tree",
             "context": "option",
-            "locations": ["src/layout-options/layout-options.tsx"],
+            "locations": ["src/object-layout-options/object-layout-options.tsx"],
             "translation": "Arbre"
         },
         "3lb31w0wwap9v": {
@@ -5702,7 +5720,7 @@
                 "one {{{$p0} filter}}",
                 "* {{{$p0} filters}}"
             ],
-            "locations": ["src/filter/filter.tsx"],
+            "locations": ["src/object-filter/object-filter.tsx"],
             "translation": ".input {$p0 :number} .match $p0 one {{{$p0} filtre}} * {{{$p0} filtres}}"
         },
         "3nov4o6dgh1do": {
@@ -5949,7 +5967,7 @@
             "context": "option",
             "locations": [
                 "src/activity/activity.browser.scenario.tsx",
-                "src/filter/filter.scenario.tsx"
+                "src/object-filter/object-filter.scenario.tsx"
             ],
             "translation": "En cours"
         },
@@ -6039,7 +6057,7 @@
             "source": "Draft",
             "context": "option",
             "locations": [
-                "src/filter/facet.scenario.tsx",
+                "src/object-filter/facet.scenario.tsx",
                 "src/object-group/object-group.scenario.tsx",
                 "src/object-list/object-list.scenario.tsx",
                 "src/object-properties/object-properties.scenario.tsx",
@@ -6253,7 +6271,7 @@
         "538vm0gano4f": {
             "source": "Filter",
             "context": "action",
-            "locations": ["src/filter/actions.ts", "src/filter/filter.tsx"],
+            "locations": ["src/object-filter/actions.ts", "src/object-filter/object-filter.tsx"],
             "translation": "Filtrer"
         },
         "56a032e5z7sl": {
@@ -6310,7 +6328,7 @@
         "645uo7t08uuw": {
             "source": "Clear filter",
             "context": "action",
-            "locations": ["src/layout/status.tsx"],
+            "locations": ["src/object-layout/status.tsx"],
             "translation": "Effacer le filtre"
         },
         "6lklvifzmx1c": {
@@ -6324,7 +6342,7 @@
             "context": "title",
             "locations": [
                 "src/action/action.ts",
-                "src/layout/actions.ts",
+                "src/object-layout/actions.ts",
                 "src/shell/actions.ts",
                 "src/timeline/actions.ts"
             ],
@@ -6484,7 +6502,7 @@
         "92udouqbbyal": {
             "source": "Layout",
             "context": "label",
-            "locations": ["src/layout-options/layout-options.tsx"],
+            "locations": ["src/object-layout-options/object-layout-options.tsx"],
             "translation": "Disposition"
         },
         "96oyu7ywszmt": {
@@ -6782,8 +6800,8 @@
         "e0avsfzks9gp": {
             "source": "Changed by you",
             "locations": [
-                "src/layout-options/layout-options.scenario.tsx",
-                "src/layout-options/layout-options.tsx"
+                "src/object-layout-options/object-layout-options.scenario.tsx",
+                "src/object-layout-options/object-layout-options.tsx"
             ],
             "translation": "Modifié par vous"
         },
@@ -6816,7 +6834,7 @@
         "ecaj4ssyi6zf": {
             "source": "Search “{$text}”",
             "context": "action",
-            "locations": ["src/filter/filter.tsx"],
+            "locations": ["src/object-filter/object-filter.tsx"],
             "translation": "Rechercher « {$text} »"
         },
         "ehbpx8s1ik5m": {
@@ -6885,7 +6903,7 @@
         },
         "eyydnmdwm0bp": {
             "source": "This shows once you are back online.",
-            "locations": ["src/layout/status.tsx"],
+            "locations": ["src/object-layout/status.tsx"],
             "translation": "Ceci s’affiche dès que vous êtes de nouveau en ligne."
         },
         "f0i9m8a5uy91": {
@@ -6965,7 +6983,7 @@
         "fuwajezfxjby": {
             "source": "Properties",
             "context": "label",
-            "locations": ["src/layout-options/layout-options.tsx"],
+            "locations": ["src/object-layout-options/object-layout-options.tsx"],
             "translation": "Propriétés"
         },
         "g5n23a6s20dg": {
@@ -7070,7 +7088,7 @@
         "hzf8r39cfkyg": {
             "source": "Empty trash",
             "context": "action",
-            "locations": ["src/layout/phase.tsx"],
+            "locations": ["src/object-layout/phase.tsx"],
             "translation": "Vider la corbeille"
         },
         "i1m2lbirzuvo": {
@@ -7124,7 +7142,7 @@
         "jo9k1n2kz7l6": {
             "source": "Layouts",
             "context": "label",
-            "locations": ["src/layout/layout.tsx"],
+            "locations": ["src/object-layout/object-layout.tsx"],
             "translation": "Dispositions"
         },
         "jodhy5sa1prf": {
@@ -7392,7 +7410,7 @@
         "o7bn0yi6ng0u": {
             "source": "or",
             "context": "label",
-            "locations": ["src/filter/filter.tsx"],
+            "locations": ["src/object-filter/object-filter.tsx"],
             "translation": "ou"
         },
         "o7v7alvb2gi1": {
@@ -7547,7 +7565,7 @@
         "q6kphectsqii": {
             "source": "Past day",
             "context": "option",
-            "locations": ["src/layout-options/layout-options.tsx"],
+            "locations": ["src/object-layout-options/object-layout-options.tsx"],
             "translation": "Dernier jour"
         },
         "qbc1fq1jnlfg": {
@@ -7737,7 +7755,7 @@
         "saxvl72om972": {
             "source": "Where",
             "context": "label",
-            "locations": ["src/filter/filter.tsx"],
+            "locations": ["src/object-filter/object-filter.tsx"],
             "translation": "Où"
         },
         "sjjp13y22q6o": {
@@ -7799,7 +7817,7 @@
         "u3m59apdxdcu": {
             "source": "Past month",
             "context": "option",
-            "locations": ["src/layout-options/layout-options.tsx"],
+            "locations": ["src/object-layout-options/object-layout-options.tsx"],
             "translation": "Dernier mois"
         },
         "u3wuxywryzd1": {
@@ -7847,7 +7865,7 @@
             "source": "Idea",
             "context": "option",
             "locations": [
-                "src/filter/facet.scenario.tsx",
+                "src/object-filter/facet.scenario.tsx",
                 "src/object-group/object-group.scenario.tsx",
                 "src/object-list/object-list.scenario.tsx",
                 "src/object-properties/object-properties.scenario.tsx",
@@ -7891,7 +7909,7 @@
         "vix3ttdfie5c": {
             "source": "Children",
             "context": "label",
-            "locations": ["src/layout-options/layout-options.tsx"],
+            "locations": ["src/object-layout-options/object-layout-options.tsx"],
             "translation": "Enfants"
         },
         "void8zeb6z6g": {
@@ -8125,7 +8143,10 @@
         "zfxec2oyh366": {
             "source": "Ascending",
             "context": "option",
-            "locations": ["src/layout-options/layout-options.tsx", "src/sort/state.ts"],
+            "locations": [
+                "src/object-layout-options/object-layout-options.tsx",
+                "src/sort/state.ts"
+            ],
             "translation": "Croissant"
         },
         "zgc93so2nbxq": {

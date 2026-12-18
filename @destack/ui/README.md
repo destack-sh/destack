@@ -1054,7 +1054,7 @@ Parts take their names from one vocabulary.
 | Trigger | what opens a popup                         | `PopoverTrigger`                  |
 | Content | what a trigger opens, or a region's middle | `PopoverContent`, `CardContent`   |
 | Input   | the element a person types into            | `NumberFieldInput`                |
-| Bar     | a strip of controls                        | `ActionBar`, `FilterBar`          |
+| Bar     | a strip of controls                        | `ActionBar`, `ObjectFilterBar`    |
 | Empty   | what shows without items                   | `GridListEmpty`                   |
 | Loading | what shows while items load                | `ListBoxLoading`                  |
 

@@ -2,50 +2,47 @@ import { term, type Term } from "@destack/object";
 import { For, type JSX, LayoutCatalog, LayoutQuery, useClient } from "@destack/view";
 import { Button } from "../../src/button/index.ts";
 import {
-    LayoutPicker,
-    LayoutPickerContent,
-    LayoutPickerItem,
-    LayoutPickerTrigger,
-    LayoutTab,
-    LayoutTabs,
-    LayoutTabsList,
-    LayoutTabsSave,
-} from "../../src/layout/layout.tsx";
-import { LayoutContent } from "../../src/layout/status.tsx";
+    ObjectLayoutPicker,
+    ObjectLayoutPickerContent,
+    ObjectLayoutPickerItem,
+    ObjectLayoutPickerTrigger,
+    ObjectLayoutTab,
+    ObjectLayoutTabs,
+    ObjectLayoutTabsList,
+    ObjectLayoutTabsSave,
+} from "../../src/object-layout/object-layout.tsx";
+import { ObjectLayoutContent } from "../../src/object-layout/status.tsx";
 
 /** Render the space's terms, their layouts to pick, and a filter matching none. */
 export default function Terms(): JSX.Element {
     // follow the terms by the layout the address picks
     const client = useClient({ term });
-    const query = new LayoutQuery<Term>(
-        {
-            groups: (options) => client.term.groups(options),
-            totals: (options) => client.term.totals(options),
-        },
-        { catalog: new LayoutCatalog(term), within: {} },
-    );
+    const query = new LayoutQuery<Term>(client.term, {
+        catalog: new LayoutCatalog(term),
+        within: {},
+    });
 
     return (
         <>
             {/* Layouts as tabs, with saving the layout shown */}
-            <LayoutTabs query={query}>
-                <LayoutTabsList>
+            <ObjectLayoutTabs query={query}>
+                <ObjectLayoutTabsList>
                     <For each={query.catalog.layouts()}>
-                        {(layout) => <LayoutTab layout={layout} />}
+                        {(layout) => <ObjectLayoutTab layout={layout} />}
                     </For>
-                </LayoutTabsList>
-                <LayoutTabsSave />
-            </LayoutTabs>
+                </ObjectLayoutTabsList>
+                <ObjectLayoutTabsSave />
+            </ObjectLayoutTabs>
 
             {/* Layouts as a picker */}
-            <LayoutPicker query={query}>
-                <LayoutPickerTrigger />
-                <LayoutPickerContent>
+            <ObjectLayoutPicker query={query}>
+                <ObjectLayoutPickerTrigger />
+                <ObjectLayoutPickerContent>
                     <For each={query.catalog.layouts()}>
-                        {(layout) => <LayoutPickerItem layout={layout} />}
+                        {(layout) => <ObjectLayoutPickerItem layout={layout} />}
                     </For>
-                </LayoutPickerContent>
-            </LayoutPicker>
+                </ObjectLayoutPickerContent>
+            </ObjectLayoutPicker>
 
             {/* Filter */}
             <Button variant="outline" onClick={() => query.setFilter({ title: "none" })}>
@@ -53,7 +50,7 @@ export default function Terms(): JSX.Element {
             </Button>
 
             {/* Terms, else why there are none */}
-            <LayoutContent query={query}>
+            <ObjectLayoutContent query={query}>
                 <For each={query.groups().flatMap((group) => group.rows)}>
                     {(row) => (
                         <p>
@@ -61,7 +58,7 @@ export default function Terms(): JSX.Element {
                         </p>
                     )}
                 </For>
-            </LayoutContent>
+            </ObjectLayoutContent>
         </>
     );
 }

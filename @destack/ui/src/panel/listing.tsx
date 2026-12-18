@@ -16,7 +16,7 @@ import type { View } from "@destack/view/declare";
 import { ChoiceIcon } from "../choice-icon/index.ts";
 import { PanelMenuSortableItem } from "./sortable.tsx";
 import { Icon } from "../icon/index.ts";
-import { LAYOUT_PHASES } from "../layout/phase.tsx";
+import { LAYOUT_PHASES } from "../object-layout/phase.tsx";
 import {
     PanelMenuAction,
     PanelMenuButton,

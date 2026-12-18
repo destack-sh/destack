@@ -29,7 +29,7 @@ import { Loader } from "../loader/index.ts";
 import { ViewErrored } from "../view-state/index.ts";
 
 /** The properties of a layout's content. */
-export interface LayoutContentProperties<Row extends ObjectRow> {
+export interface ObjectLayoutContentProperties<Row extends ObjectRow> {
     /** The query whose objects the children show. */
     readonly query: LayoutQuery<Row>;
     /** What shows the objects, such as a list or a board. */
@@ -37,8 +37,8 @@ export interface LayoutContentProperties<Row extends ObjectRow> {
 }
 
 /** Render a query's objects, else why there are none: loading, failed, offline or empty. */
-export function LayoutContent<Row extends ObjectRow>(
-    properties: LayoutContentProperties<Row>,
+export function ObjectLayoutContent<Row extends ObjectRow>(
+    properties: ObjectLayoutContentProperties<Row>,
 ): JSX.Element {
     // show what the layout shows once there is any, else what the query's status says
     const query = () => properties.query;
@@ -68,12 +68,12 @@ export function LayoutContent<Row extends ObjectRow>(
 
                     {/* Offline before the server answered */}
                     <Match when={query().groups.status() === "offline"}>
-                        <LayoutOffline />
+                        <ObjectLayoutOffline />
                     </Match>
 
                     {/* None */}
                     <Match when={true}>
-                        <LayoutEmpty query={query()} />
+                        <ObjectLayoutEmpty query={query()} />
                     </Match>
                 </Switch>
             </Loading>
@@ -82,7 +82,7 @@ export function LayoutContent<Row extends ObjectRow>(
 }
 
 /** Render a query offline before its server answered. */
-export function LayoutOffline(): JSX.Element {
+export function ObjectLayoutOffline(): JSX.Element {
     const locale = useLocale();
 
     return (
@@ -101,7 +101,7 @@ export function LayoutOffline(): JSX.Element {
 }
 
 /** Render why a query shows nothing: no objects, none matching the filter, or a narrow layout. */
-export function LayoutEmpty<Row extends ObjectRow>(properties: {
+export function ObjectLayoutEmpty<Row extends ObjectRow>(properties: {
     /** The query. */
     readonly query: LayoutQuery<Row>;
 }): JSX.Element {

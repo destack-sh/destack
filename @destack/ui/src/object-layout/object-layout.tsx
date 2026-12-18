@@ -23,40 +23,40 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from ".
 import { Tabs, TabsList, TabsTrigger } from "../tabs/index.ts";
 
 /** The listing whose layouts the parts of a choice show, picks and saves. */
-type LayoutChoice = Pick<LayoutQuery<ObjectRow>, "catalog" | "name" | "pick">;
+type ObjectLayoutChoice = Pick<LayoutQuery<ObjectRow>, "catalog" | "name" | "pick">;
 
 /** The listing of the nearest layout choice, null outside one. */
-const LayoutChoiceContext = createContext<LayoutChoice | null>(null);
+const ObjectLayoutChoiceContext = createContext<ObjectLayoutChoice | null>(null);
 
 /** The properties of a choice between a listing's layouts. */
-export interface LayoutChoiceProperties {
+export interface ObjectLayoutChoiceProperties {
     /** The listing whose layouts the choice shows. */
-    readonly query: LayoutChoice;
+    readonly query: ObjectLayoutChoice;
     /** The parts of the choice. */
     readonly children?: JSX.Element;
 }
 
 /** Read the listing of the nearest layout choice. */
-function useLayoutChoice(): LayoutChoice {
-    return present(useContext(LayoutChoiceContext), "a layout choice around the part");
+function useObjectLayoutChoice(): ObjectLayoutChoice {
+    return present(useContext(ObjectLayoutChoiceContext), "a layout choice around the part");
 }
 
 /** Render a listing's layouts as tabs, for a route's bar, picking the one chosen. */
-export function LayoutTabs(properties: LayoutChoiceProperties): JSX.Element {
+export function ObjectLayoutTabs(properties: ObjectLayoutChoiceProperties): JSX.Element {
     return (
-        <LayoutChoiceContext value={properties.query}>
+        <ObjectLayoutChoiceContext value={properties.query}>
             <Tabs
                 value={properties.query.name()}
                 onValueChange={(name: string) => properties.query.pick(name)}
             >
                 {properties.children}
             </Tabs>
-        </LayoutChoiceContext>
+        </ObjectLayoutChoiceContext>
     );
 }
 
 /** Render the tabs of a layout choice, those that do not fit in a menu after them. */
-export function LayoutTabsList(properties: { readonly children?: JSX.Element }): JSX.Element {
+export function ObjectLayoutTabsList(properties: { readonly children?: JSX.Element }): JSX.Element {
     const locale = useLocale();
     const label = () => locale().render(t.context("label")`Layouts`);
 
@@ -76,7 +76,7 @@ export function LayoutTabsList(properties: { readonly children?: JSX.Element }):
 }
 
 /** Render a layout's tab, with its icon and title. */
-export function LayoutTab(properties: { readonly layout: Layout }): JSX.Element {
+export function ObjectLayoutTab(properties: { readonly layout: Layout }): JSX.Element {
     const locale = useLocale();
 
     return (
@@ -88,9 +88,9 @@ export function LayoutTab(properties: { readonly layout: Layout }): JSX.Element 
 }
 
 /** Render the button saving the layout shown as a new one under a title, then showing it. */
-export function LayoutTabsSave(): JSX.Element {
+export function ObjectLayoutTabsSave(): JSX.Element {
     // save as the person sees it, then show the new layout
-    const query = useLayoutChoice();
+    const query = useObjectLayoutChoice();
     const saving = handle(saveLayout, {
         run: async ({ values }) => {
             const saved = await query.catalog.saveAs(query.name(), values.title);
@@ -111,11 +111,11 @@ export function LayoutTabsSave(): JSX.Element {
 }
 
 /** Render a listing's layouts as a picker, for a section's heading, picking the one chosen. */
-export function LayoutPicker(properties: LayoutChoiceProperties): JSX.Element {
+export function ObjectLayoutPicker(properties: ObjectLayoutChoiceProperties): JSX.Element {
     const locale = useLocale();
 
     return (
-        <LayoutChoiceContext value={properties.query}>
+        <ObjectLayoutChoiceContext value={properties.query}>
             <Select
                 size="sm"
                 variant="ghost"
@@ -125,12 +125,12 @@ export function LayoutPicker(properties: LayoutChoiceProperties): JSX.Element {
             >
                 {properties.children}
             </Select>
-        </LayoutChoiceContext>
+        </ObjectLayoutChoiceContext>
     );
 }
 
 /** Render the button of a layout picker, showing the layout chosen. */
-export function LayoutPickerTrigger(): JSX.Element {
+export function ObjectLayoutPickerTrigger(): JSX.Element {
     return (
         <SelectTrigger>
             <SelectValue />
@@ -139,12 +139,14 @@ export function LayoutPickerTrigger(): JSX.Element {
 }
 
 /** Render the menu of a layout picker. */
-export function LayoutPickerContent(properties: { readonly children?: JSX.Element }): JSX.Element {
+export function ObjectLayoutPickerContent(properties: {
+    readonly children?: JSX.Element;
+}): JSX.Element {
     return <SelectContent>{properties.children}</SelectContent>;
 }
 
 /** Render a layout's item in a picker. */
-export function LayoutPickerItem(properties: { readonly layout: Layout }): JSX.Element {
+export function ObjectLayoutPickerItem(properties: { readonly layout: Layout }): JSX.Element {
     const locale = useLocale();
 
     return (

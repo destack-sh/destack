@@ -20,7 +20,7 @@ export const LAYOUT_PHASES: Readonly<
 };
 
 /** Render the title of a layout's objects: their type's plural, or the phase it shows. */
-export function LayoutTitle<Row extends ObjectRow>(properties: {
+export function ObjectLayoutTitle<Row extends ObjectRow>(properties: {
     /** The objects the layout shows. */
     readonly query: LayoutQuery<Row>;
 }): JSX.Element {
@@ -38,7 +38,7 @@ export function LayoutTitle<Row extends ObjectRow>(properties: {
 }
 
 /** Tell how long a layout's trash keeps its objects, with a button to empty it. */
-export function LayoutTrash<Row extends ObjectRow>(properties: {
+export function ObjectLayoutTrash<Row extends ObjectRow>(properties: {
     /** The objects the layout shows, in its phase. */
     readonly query: LayoutQuery<Row>;
 }): JSX.Element {

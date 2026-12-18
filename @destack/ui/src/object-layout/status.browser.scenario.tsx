@@ -3,7 +3,7 @@ import { viewInteraction } from "@destack/view/scenario";
 import { WIKI_CALLS, wiki } from "../../tests/fixture/wiki.ts";
 
 /** A space without terms, offering to make one. */
-export const layoutStatusNone = defineScenario({
+export const objectLayoutStatusNone = defineScenario({
     of: wiki,
     interaction: viewInteraction,
     name: "none",
@@ -16,7 +16,7 @@ export const layoutStatusNone = defineScenario({
 });
 
 /** A view with a condition in a space without terms, offering to make one, not another view. */
-export const layoutStatusNoneProposals = defineScenario({
+export const objectLayoutStatusNoneProposals = defineScenario({
     of: wiki,
     interaction: viewInteraction,
     name: "noneProposals",
@@ -30,7 +30,7 @@ export const layoutStatusNoneProposals = defineScenario({
 });
 
 /** A view whose condition takes none of the terms, offering all terms. */
-export const layoutStatusNoProposals = defineScenario({
+export const objectLayoutStatusNoProposals = defineScenario({
     of: wiki,
     interaction: viewInteraction,
     name: "noProposals",
@@ -43,11 +43,11 @@ export const layoutStatusNoProposals = defineScenario({
 });
 
 /** Show all terms from a view that takes none of the terms. */
-export const layoutStatusShowAll = defineScenario({
+export const objectLayoutStatusShowAll = defineScenario({
     of: wiki,
     interaction: viewInteraction,
     name: "showAll",
-    from: layoutStatusNoProposals,
+    from: objectLayoutStatusNoProposals,
     parameters: {},
     when: [{ click: { role: "button", name: "All terms" } }],
     then: [
@@ -57,11 +57,11 @@ export const layoutStatusShowAll = defineScenario({
 });
 
 /** A filter that matches none of the terms, offering to clear it. */
-export const layoutStatusFilterToNone = defineScenario({
+export const objectLayoutStatusFilterToNone = defineScenario({
     of: wiki,
     interaction: viewInteraction,
     name: "filterToNone",
-    from: layoutStatusShowAll,
+    from: objectLayoutStatusShowAll,
     parameters: {},
     when: [
         {

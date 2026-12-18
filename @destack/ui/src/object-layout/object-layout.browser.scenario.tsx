@@ -3,7 +3,7 @@ import { viewInteraction } from "@destack/view/scenario";
 import { WIKI_CALLS, wiki } from "../../tests/fixture/wiki.ts";
 
 /** A space's terms with their layouts as tabs and a picker, all terms shown. */
-export const layoutTabsTerms = defineScenario({
+export const objectLayoutTabsTerms = defineScenario({
     of: wiki,
     interaction: viewInteraction,
     name: "terms",
@@ -16,11 +16,11 @@ export const layoutTabsTerms = defineScenario({
 });
 
 /** Pick another layout by its tab, which the picker follows. */
-export const layoutTabsPick = defineScenario({
+export const objectLayoutTabsPick = defineScenario({
     of: wiki,
     interaction: viewInteraction,
     name: "pick",
-    from: layoutTabsTerms,
+    from: objectLayoutTabsTerms,
     parameters: {},
     when: [
         {
@@ -34,11 +34,11 @@ export const layoutTabsPick = defineScenario({
 });
 
 /** Save the layout shown as a new one, which shows as its own tab and is picked. */
-export const layoutTabsSave = defineScenario({
+export const objectLayoutTabsSave = defineScenario({
     of: wiki,
     interaction: viewInteraction,
     name: "save",
-    from: layoutTabsTerms,
+    from: objectLayoutTabsTerms,
     parameters: {},
     when: [
         { click: { role: "button", name: "Save as new layout" } },
