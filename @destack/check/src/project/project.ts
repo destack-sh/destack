@@ -188,6 +188,12 @@ export class Project {
 
     /** Run the package's tests, skipping files that passed over the same inputs. */
     async test(options: TestOptions = {}): Promise<number> {
+        // reuse a live `--open` test session when one is listening for this package
+        const attached = await this.#openSession(options);
+        if (attached !== undefined) {
+            return attached;
+        }
+
         // link the engine's packages, which the tests resolve
         await this.link();
 
@@ -270,6 +276,69 @@ export class Project {
         const workspace = await this.#workspace();
 
         return relative(workspace.root, this.directory) || ".";
+    }
+
+    /** Dispatch an eligible run to a live `--open` session over its Unix socket, absent if none. */
+    async #openSession(options: TestOptions): Promise<number | undefined> {
+        // only attach simple scenario/test runs without mode, bench, matrix, space, profile or update flags
+        const isEligible =
+            (options.mode ?? "run") === "run" &&
+            options.isUpdating !== true &&
+            options.isProfiling !== true &&
+            options.space === undefined &&
+            (options.matrix ?? []).length === 0 &&
+            options.tiers?.includes("bench") !== true &&
+            options.tiers?.includes("unit") !== true;
+        if (!isEligible) {
+            return undefined;
+        }
+
+        // check whether a live `--open` socket exists for this package
+        const { OPEN_SOCKET } = await import("@destack/test/plan");
+        const socket = join(this.directory, OPEN_SOCKET);
+        if (!(await this.environment.files.exists(socket))) {
+            return undefined;
+        }
+
+        // send the run request, falling back to a cold run if the socket is stale
+        const payload = {
+            ...(options.files === undefined ? {} : { files: options.files }),
+            ...(options.grep === undefined ? {} : { grep: options.grep }),
+            ...(options.observe === undefined ? {} : { observe: options.observe }),
+        };
+        let response: Response;
+        try {
+            response = await this.environment.network.fetch(
+                new Request("http://localhost/run", {
+                    method: "POST",
+                    headers: { "content-type": "application/json" },
+                    body: JSON.stringify(payload),
+                }),
+                { unix: socket },
+            );
+        } catch {
+            return undefined;
+        }
+        if (!response.ok) {
+            return undefined;
+        }
+
+        // parse and report the warm run's outcome
+        const result = schema
+            .object({
+                ok: schema.boolean(),
+                passed: schema.number(),
+                failed: schema.number(),
+                skipped: schema.number(),
+                durationMs: schema.number(),
+            })
+            .parse(await response.json());
+        const seconds = (result.durationMs / 1000).toFixed(2);
+        this.environment.process.stderr.writeSync(
+            `open session: ${String(result.passed)} passed, ${String(result.failed)} failed, ${String(result.skipped)} skipped in ${seconds} s\n`,
+        );
+
+        return result.ok ? 0 : 1;
     }
 
     /** Run the Bun targets, then the Node targets, writing results into a directory if given. */
@@ -453,7 +522,7 @@ export class Project {
                 ...(options.matrix === undefined || options.matrix.length === 0
                     ? {}
                     : { [MATRIX_VARIABLE]: options.matrix.join(";") }),
-                ...(options.mode !== "open" && isFiltered && (options.files?.length ?? 0) > 0
+                ...(isFiltered && (options.files?.length ?? 0) > 0
                     ? {
                           [FILES_VARIABLE]: (options.files ?? [])
                               .map((file) => this.#file(file))

@@ -27,3 +27,6 @@ export const SPACE_VARIABLE = "DESTACK_TEST_SPACE";
 
 /** The variable listing explicitly filtered test files, comma separated, all files when absent. */
 export const FILES_VARIABLE = "DESTACK_TEST_FILES";
+
+/** The package-relative Unix socket path a live `--open` test session listens on. */
+export const OPEN_SOCKET = ".destack/test/open.sock";

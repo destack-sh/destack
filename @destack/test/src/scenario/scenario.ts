@@ -43,6 +43,15 @@ import type { TestTier } from "../config/tier.ts";
 import { Matrix } from "./matrix.ts";
 import { Recording } from "./recording.ts";
 
+/** Dynamic observation overrides provided by a warm `--open` session. */
+declare module "vitest" {
+    /** Dynamic observation overrides provided by a warm `--open` session. */
+    export interface ProvidedContext {
+        /** Observation names requested for the current warm rerun, absent outside `--open` RPC. */
+        observe?: readonly string[];
+    }
+}
+
 /** The milliseconds a step may take: ten times the slowest scenario step, about a second each. */
 export const STEP_LIMIT = 10_000;
 
@@ -1158,6 +1167,13 @@ class Watch {
 
     /** List the observations the run asks for. */
     static listed(): string[] {
+        // prefer dynamic observations from a warm `--open` session when provided
+        const provided = inject("observe");
+        if (provided !== undefined) {
+            return [...provided];
+        }
+
+        // fall back to the run's environment variable
         const listed = testHost().process.variables[OBSERVE_VARIABLE] ?? "";
 
         return listed.split(",").filter((name) => name !== "");

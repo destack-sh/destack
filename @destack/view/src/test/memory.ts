@@ -6,7 +6,7 @@ import { testStore } from "@destack/build/test";
 import { Toolchain } from "@destack/package/toolchain";
 import { TelemetryScope } from "@destack/telemetry";
 import { Catalog, SOURCE_LOCALE } from "@destack/locale";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { OriginPath, PackageModule, PackageName } from "@destack/package";
 import { Resolver } from "@destack/package/resolver";
 import { MediaType, type PackageFile } from "@destack/package/file";
@@ -20,7 +20,7 @@ import {
 } from "@destack/package/manifest";
 import { Digest, present, schema } from "@destack/schema";
 import type { TestProject } from "@destack/test";
-import { FILES_VARIABLE, OPEN_VARIABLE } from "@destack/test";
+import { FILES_VARIABLE, OPEN_SOCKET, OPEN_VARIABLE } from "@destack/test";
 import { Watchdog } from "@destack/test/config";
 import { testHost } from "@destack/test/host";
 import { chromium } from "playwright";
@@ -78,7 +78,7 @@ export default async function setup(project: TestProject): Promise<() => Promise
     // serve the linked bundle for every run so open scenarios match releases and avoid per-file request bursts
     const host = testHost();
     const isOpen = host.process.variables[OPEN_VARIABLE] === "1";
-    const filters = isOpen ? undefined : host.process.variables[FILES_VARIABLE];
+    const filters = host.process.variables[FILES_VARIABLE];
     const scenarios = filters === undefined || filters === "" ? undefined : filters.split(",");
     const workspaces = new ScenarioWorkspace(compilers, (phase) => Watchdog.note(project, phase));
     const server = await ScenarioServer.open(
@@ -185,12 +185,13 @@ export default async function setup(project: TestProject): Promise<() => Promise
 
     // tell an open run where the scenarios and the static site answer, live across its reruns
     if (isOpen) {
+        const socket = await openSession(project, started);
         const served = [...apps].map(
             ([label]) =>
                 `app: http://${label}.localhost:${listener.url.port}${OriginPath.scenario}\n`,
         );
         host.process.stderr.writeSync(
-            `scenarios: ${origin}${OriginPath.scenario}?name=<scenario>\nsite: ${origin}/\n${served.join("")}`,
+            `scenarios: ${origin}${OriginPath.scenario}?name=<scenario>\nsite: ${origin}/\nsocket: ${socket}\n${served.join("")}`,
         );
     }
 
@@ -423,6 +424,16 @@ export class ScenarioServer {
 
     /** Build the package again and serve that build, else its failure until the next build. */
     async rebuild(): Promise<void> {
+        // coalesce concurrent rebuilds triggered by file-watch and open-session reruns
+        this.#building ??= this.#rebuildOnce().finally(() => {
+            this.#building = undefined;
+        });
+
+        await this.#building;
+    }
+
+    /** Run one build pass and store either the built page or its failure. */
+    async #rebuildOnce(): Promise<void> {
         // keep the build, or report its failure and answer with it
         try {
             this.#build = await this.#compose();
@@ -510,7 +521,7 @@ export class ScenarioServer {
             note("bundle");
             const resolved = clock.now();
             const linker = new BuildLinker(store, "development");
-            const bundle = await linkScenario(linker, store, image, imageDigest, reader.manifest);
+            const bundle = await linkScenario(linker, store, image, imageDigest);
             const head = await this.#head(imageDigest, page, bundle);
             const siteView = ViewDescription.site(reader.manifest.outputs, undefined);
             const siteHead =
@@ -807,15 +818,11 @@ async function linkScenario(
     store: Awaited<ReturnType<typeof testStore>>,
     image: BuildImage,
     imageDigest: Digest,
-    root: BuildManifest,
 ): Promise<BuildBundle> {
-    // link non-app packages statically as their own platform
-    if (!BuildBundle.isApp(root, "browser")) {
-        return await linker.link("browser", [imageDigest], "static");
-    }
-
-    // collect the platform builds in the app's closure as independent sub-images
-    const candidates = Object.keys(image.builds).map((each) => Digest.parse(each));
+    // collect the platform builds in the closure outside the root as independent sub-images
+    const candidates = Object.keys(image.builds)
+        .map((each) => Digest.parse(each))
+        .filter((digest) => digest !== image.root);
     const manifests = await Promise.all(candidates.map((digest) => store.get(digest)));
     const platformDigests = candidates.filter((_, index) => {
         const manifest = manifests[index];
@@ -830,16 +837,16 @@ async function linkScenario(
         return await linker.link("browser", [imageDigest], "static");
     }
 
-    // store each platform build's reachable sub-image so app edits never invalidate the platform link
+    // store each platform build's reachable sub-image so root edits never invalidate the platform link
     const platformImages = await Promise.all(
         platformDigests.map((digest) => store.putImage(reachableImage(image, digest))),
     );
-    const [platformBundle, appBundle] = await Promise.all([
+    const [platformBundle, rootBundle] = await Promise.all([
         linker.link("browser", platformImages, "static"),
         linker.link("browser", [imageDigest], "dynamic"),
     ]);
 
-    return appBundle.bind(platformBundle);
+    return rootBundle.bind(platformBundle);
 }
 
 /** Extract the sub-image reachable from a root build within a larger image. */
@@ -861,6 +868,95 @@ function reachableImage(image: BuildImage, root: Digest): BuildImage {
     }
 
     return BuildImage.of(root, builds);
+}
+
+/** Request payload accepted by a live `--open` test session over its Unix socket. */
+const OpenRunRequest = schema.object({
+    files: schema.array(schema.string()).exactOptional(),
+    grep: schema.string().exactOptional(),
+    observe: schema.array(schema.string()).exactOptional(),
+});
+
+/** Expose a live `--open` test session on a Unix socket so CLI runs replay warm in seconds. */
+async function openSession(project: TestProject, started: AsyncDisposableStack): Promise<string> {
+    // prepare the socket directory and remove any stale socket from an interrupted run
+    const host = testHost();
+    const socket = join(project.config.root, OPEN_SOCKET);
+    await host.files.mkdir(dirname(socket), { recursive: true });
+    await host.files.remove(socket, { force: true });
+
+    // serialize warm reruns through one promise queue
+    let queue: Promise<unknown> = Promise.resolve();
+    const run = async (request: Request): Promise<Response> => {
+        // reject anything other than a POST /run request
+        const url = new URL(request.url);
+        if (request.method !== "POST" || url.pathname !== "/run") {
+            return new Response("not found", { status: 404 });
+        }
+        const body = OpenRunRequest.parse(await request.json());
+        const startedAt = host.clock.now();
+
+        // apply dynamic observe and grep overrides, then rerun only matching specs for this project
+        project.provide("observe", body.observe ?? []);
+        if (body.grep !== undefined) {
+            project.vitest.setGlobalTestNamePattern(body.grep);
+        } else {
+            project.vitest.resetGlobalTestNamePattern();
+        }
+        const allSpecs = await project.vitest.globTestSpecifications(body.files ?? []);
+        const specs = allSpecs.filter((spec) => spec.project.name === project.config.name);
+        if (specs.length === 0) {
+            return Response.json({
+                ok: true,
+                passed: 0,
+                failed: 0,
+                skipped: 0,
+                durationMs: host.clock.now() - startedAt,
+            });
+        }
+        const result = await project.vitest.rerunTestSpecifications(specs);
+        let passed = 0;
+        let failed = 0;
+        let skipped = 0;
+        for (const module of result.testModules) {
+            for (const testCase of module.children.allTests()) {
+                const state = testCase.result().state;
+                if (state === "passed") {
+                    passed += 1;
+                } else if (state === "failed") {
+                    failed += 1;
+                } else {
+                    skipped += 1;
+                }
+            }
+        }
+
+        return Response.json({
+            ok: failed === 0 && result.unhandledErrors.length === 0,
+            passed,
+            failed,
+            skipped,
+            durationMs: host.clock.now() - startedAt,
+        });
+    };
+
+    // listen on the Unix socket and remove it when the session exits
+    const serverHttp = host.server.http({
+        unix: socket,
+        idleTimeout: MAX_IDLE_SECONDS,
+        fetch: (request) => {
+            const next = queue.then(() => run(request));
+            queue = next.catch(() => undefined);
+
+            return next;
+        },
+    });
+    started.defer(async () => {
+        await serverHttp.stop(true);
+        await host.files.remove(socket, { force: true });
+    });
+
+    return socket;
 }
 
 /** Answer a build's file with the media type the build lists for it. */
