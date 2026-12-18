@@ -1,0 +1,348 @@
+import { nth, present, schema } from "@destack/schema";
+import { notice, subscription } from "./index.ts";
+import { expect, test } from "@destack/test";
+import { comment, TextSpan } from "@destack/object";
+import { type Actor, article, type Mentioned, TestActivity } from "../test/index.ts";
+
+test("notify mentions and replies", async () => {
+    await using fixture = await TestActivity.open();
+    const { scope, actors } = fixture;
+    const notices = async (actor: Actor) =>
+        (await fixture.list(actor, notice)).map((row) => [row.name, row.parent.type, row.reason]);
+
+    // share an article with two commenters and a viewer subscribing to it
+    const draft = await fixture.call(
+        "alice",
+        article.call("create", { ...scope, title: "Launch plan" }),
+    );
+    await fixture.call(
+        "alice",
+        article.call("grant", {
+            ...scope,
+            id: draft.id,
+            relation: "commenter",
+            subject: actors.bob,
+        }),
+    );
+    await fixture.call(
+        "alice",
+        article.call("grant", {
+            ...scope,
+            id: draft.id,
+            relation: "commenter",
+            subject: actors.carol,
+        }),
+    );
+    await fixture.call(
+        "alice",
+        article.call("grant", {
+            ...scope,
+            id: draft.id,
+            relation: "viewer",
+            subject: actors.dave,
+        }),
+    );
+    await fixture.call(
+        "dave",
+        subscription.call("create", { ...scope, ...TestActivity.host(article, draft.id) }),
+    );
+
+    // start a thread mentioning a commenter, announcing it to the article's other subscribers for their reasons
+    const first = await fixture.call(
+        "bob",
+        comment.call("create", {
+            scope: scope.spaceId,
+            ...TestActivity.host(article, draft.id),
+            body: [mentionOf(actors.carol), { text: ", tighten the intro" }],
+        }),
+    );
+    await fixture.simulation.idle();
+    expect([
+        await notices("alice"),
+        await notices("bob"),
+        await notices("carol"),
+        await notices("dave"),
+    ]).toEqual([
+        [["thread", "comment", "author"]],
+        [],
+        [["mentioned", "comment", "mention"]],
+        [["thread", "comment", "subscribed"]],
+    ]);
+
+    // carry who mentioned carol and the start of the comment's text
+    const mentioned = nth(await fixture.list("carol", notice), 0);
+    expect([mentioned.change, mentioned.thread]).toEqual([
+        { title: "⁨Comment⁩ on ⁨Launch plan⁩", text: "@carol@example.test, tighten the intro" },
+        first.id,
+    ]);
+
+    // notify the thread of replies, each person for their own reason
+    await fixture.call(
+        "carol",
+        comment.call("reply", { scope: scope.spaceId, id: first.id, body: [{ text: "Agreed" }] }),
+    );
+    await fixture.simulation.idle();
+    await fixture.call(
+        "alice",
+        comment.call("reply", {
+            scope: scope.spaceId,
+            id: first.id,
+            body: [mentionOf(actors.bob), { text: ", ship it" }],
+        }),
+    );
+    await fixture.simulation.idle();
+    expect([
+        await notices("alice"),
+        await notices("bob"),
+        await notices("carol"),
+        await notices("dave"),
+    ]).toEqual([
+        [["thread", "comment", "author"]],
+        [
+            ["reply", "comment", "author"],
+            ["mentioned", "comment", "mention"],
+        ],
+        [
+            ["mentioned", "comment", "mention"],
+            ["reply", "comment", "mention"],
+        ],
+        [["thread", "comment", "subscribed"]],
+    ]);
+
+    // answer the reply from bob's notice, replying in its thread
+    const bobReply = present(
+        (await fixture.list("bob", notice)).find((row) => row.name === "reply"),
+        "bob's reply notice",
+    );
+    await fixture.call(
+        "bob",
+        notice.call("act", {
+            ...scope,
+            id: bobReply.id,
+            action: "comment.reply",
+            text: "Shipping",
+        }),
+    );
+    const thread = (await fixture.list("bob", comment)).map((row) => [
+        TextSpan.plain(schema.array(TextSpan).parse(row["body"])),
+        row.author.id,
+        row.thread?.id ?? null,
+    ]);
+    expect(thread).toEqual([
+        ["\uFFFC, tighten the intro", actors.bob.id, null],
+        ["Agreed", actors.carol.id, first.id],
+        ["\uFFFC, ship it", actors.alice.id, first.id],
+        ["Shipping", actors.bob.id, first.id],
+    ]);
+});
+
+test("notify duplicate mentions once", async () => {
+    await using fixture = await TestActivity.open();
+    const { scope, actors } = fixture;
+
+    // share an article with a commenter, and mention them twice in one comment
+    const draft = await fixture.call(
+        "alice",
+        article.call("create", { ...scope, title: "Launch plan" }),
+    );
+    await fixture.call(
+        "alice",
+        article.call("grant", {
+            ...scope,
+            id: draft.id,
+            relation: "commenter",
+            subject: actors.bob,
+        }),
+    );
+    const first = await fixture.call(
+        "alice",
+        comment.call("create", {
+            scope: scope.spaceId,
+            ...TestActivity.host(article, draft.id),
+            body: [
+                mentionOf(actors.bob),
+                { text: ", " },
+                mentionOf(actors.bob),
+                { text: ": tighten the intro" },
+            ],
+        }),
+    );
+    await fixture.simulation.idle();
+
+    // give bob one mention notice
+    const notices = (await fixture.list("bob", notice)).map((row) => [
+        row.name,
+        row.parent.type,
+        row.reason,
+        row.change,
+    ]);
+    expect(notices).toEqual([
+        [
+            "mentioned",
+            "comment",
+            "mention",
+            {
+                title: "⁨Comment⁩ on ⁨Launch plan⁩",
+                text: "@bob@example.test, @bob@example.test: tighten the intro",
+            },
+        ],
+    ]);
+
+    // reply in the thread, answered with the new reply and not the thread's first comment
+    const replied = await fixture.call(
+        "bob",
+        comment.call("reply", { scope: scope.spaceId, id: first.id, body: [{ text: "Done" }] }),
+    );
+    const body = schema.array(TextSpan).parse(Reflect.get(replied, "body"));
+    expect([replied.thread?.id, TextSpan.plain(body)]).toEqual([first.id, "Done"]);
+});
+
+test("subscribe thread participants", async () => {
+    await using fixture = await TestActivity.open();
+    const { scope, actors } = fixture;
+    const subscriptions = async (actor: Actor) =>
+        (await fixture.list(actor, subscription)).map((row) => [row.parent.type, row.reason]);
+
+    // subscribe the article's creator, and let a commenter subscribe before anyone mentions them
+    const draft = await fixture.call(
+        "alice",
+        article.call("create", { ...scope, title: "Launch plan" }),
+    );
+    await fixture.call(
+        "alice",
+        article.call("grant", {
+            ...scope,
+            id: draft.id,
+            relation: "commenter",
+            subject: actors.bob,
+        }),
+    );
+    await fixture.call(
+        "alice",
+        article.call("grant", {
+            ...scope,
+            id: draft.id,
+            relation: "viewer",
+            subject: actors.carol,
+        }),
+    );
+    await fixture.call(
+        "alice",
+        article.call("grant", {
+            ...scope,
+            id: draft.id,
+            relation: "viewer",
+            subject: actors.agent,
+        }),
+    );
+    await fixture.call(
+        "bob",
+        subscription.call("create", { ...scope, ...TestActivity.host(article, draft.id) }),
+    );
+
+    // write a comment mentioning someone who cannot read the article, notifying only its readers
+    const first = await fixture.call(
+        "alice",
+        comment.call("create", {
+            scope: scope.spaceId,
+            ...TestActivity.host(article, draft.id),
+            body: [
+                mentionOf(actors.bob),
+                { text: ", " },
+                mentionOf(actors.carol),
+                { text: " and " },
+                mentionOf(actors.dave),
+                { text: ", see the agent's notes" },
+            ],
+        }),
+    );
+    await fixture.simulation.idle();
+
+    // subscribe a thread's author to it and the mentioned readers to the article with their reasons
+    expect([
+        await subscriptions("alice"),
+        await subscriptions("bob"),
+        await subscriptions("carol"),
+        await subscriptions("dave"),
+    ]).toEqual([
+        [
+            ["article", "author"],
+            ["comment", "author"],
+        ],
+        [
+            ["article", "subscribed"],
+            ["comment", "mention"],
+        ],
+        [["comment", "mention"]],
+        [],
+    ]);
+
+    // subscribe the replier and the mentioned
+    const answer = await fixture.call(
+        "bob",
+        comment.call("reply", {
+            scope: scope.spaceId,
+            id: first.id,
+            body: [mentionOf(actors.carol), { text: ", agreed" }],
+        }),
+    );
+    await fixture.simulation.idle();
+    expect([await subscriptions("bob"), await subscriptions("carol")]).toEqual([
+        [
+            ["article", "subscribed"],
+            ["comment", "mention"],
+            ["comment", "author"],
+        ],
+        [
+            ["comment", "mention"],
+            ["comment", "mention"],
+        ],
+    ]);
+
+    // unsubscribe from the thread by deleting, and subscribe only principals an edit mentions for the first time
+    const kept = nth(await fixture.list("carol", subscription), 1);
+    await fixture.call(
+        "carol",
+        subscription.call("delete", {
+            ...scope,
+            id: present(kept.id, "carol's thread subscription"),
+        }),
+    );
+    await fixture.call(
+        "bob",
+        comment.call("edit", {
+            scope: scope.spaceId,
+            id: answer.id,
+            field: "body",
+            edits: [
+                { insert: { type: "mention", value: actors.agent }, run: "bob.edit", start: 0 },
+            ],
+        }),
+    );
+    await fixture.simulation.idle();
+    expect([await subscriptions("carol"), await subscriptions("agent")]).toEqual([
+        [["comment", "mention"]],
+        [["comment", "mention"]],
+    ]);
+
+    // subscribe a principal to each new reply that mentions it
+    await fixture.call(
+        "bob",
+        comment.call("reply", {
+            scope: scope.spaceId,
+            id: first.id,
+            body: [mentionOf(actors.carol), { text: ", one more" }],
+        }),
+    );
+    await fixture.simulation.idle();
+    expect(await subscriptions("carol")).toEqual([
+        ["comment", "mention"],
+        ["comment", "mention"],
+        ["comment", "mention"],
+    ]);
+});
+
+/** Mention a principal in a text, as a rich text's mention node. */
+function mentionOf(subject: Mentioned): TextSpan {
+    return { node: { type: "mention", value: subject } };
+}
