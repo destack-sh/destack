@@ -4,6 +4,7 @@ import { comment } from "@destack/object";
 import {
     createMemo,
     type JSX,
+    LayoutCatalog,
     Show,
     useClient,
     useEnvironment,
@@ -36,6 +37,9 @@ export function ObjectActivity(properties: ObjectActivityProperties): JSX.Elemen
         client.revision.findMany({ where: ofObject(), orderBy: { startedAt: "asc" } }),
     );
 
+    // name and draw the changes of the type's properties, as its catalog reads them
+    const catalog = createMemo(() => new LayoutCatalog(properties.object));
+
     // take comments where the type does, while the object takes changes
     const isCommentable = () =>
         properties.object.attaches(comment) &&
@@ -60,6 +64,7 @@ export function ObjectActivity(properties: ObjectActivityProperties): JSX.Elemen
                     object={properties.object}
                     comments={comments()}
                     sessions={sessions()}
+                    properties={catalog().properties()}
                 />
             </Activity>
             <Show when={isCommentable()}>

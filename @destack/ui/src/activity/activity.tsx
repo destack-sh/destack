@@ -1,5 +1,5 @@
 import { type MessagePart, t } from "@destack/locale";
-import { field, type ObjectType, type RevisionLine, ValueType } from "@destack/object";
+import { type Field, field, type ObjectType, type RevisionLine, ValueType } from "@destack/object";
 import type { IconName } from "@destack/icon/name";
 import { ChoiceIcon } from "../choice-icon/index.ts";
 import { Icon } from "../icon/index.ts";
@@ -319,6 +319,8 @@ export interface ActivityChangeProperties {
     readonly object: ObjectType;
     /** The change, as its revision writes it. */
     readonly line: RevisionLine;
+    /** The fields of the type's properties, as queries name them. */
+    readonly properties: Readonly<Record<string, Field>>;
 }
 
 /** Render one change of a revision in words, each value as its field draws it. */
@@ -328,14 +330,21 @@ export function ActivityChange(properties: ActivityChangeProperties): JSX.Elemen
     return (
         <span data-slot="activity-change" {...style.attrs(styles.change)}>
             <For each={[...locale().renderToParts(properties.line.message)]} keyed={false}>
-                {(part) => <>{placed(part(), properties.object, properties.line)}</>}
+                {(part) => (
+                    <>{placed(part(), properties.object, properties.line, properties.properties)}</>
+                )}
             </For>
         </span>
     );
 }
 
 /** Render a part of a change: its words, or the value before or after as its field draws it. */
-function placed(part: MessagePart, object: ObjectType, line: RevisionLine): JSX.Element {
+function placed(
+    part: MessagePart,
+    object: ObjectType,
+    line: RevisionLine,
+    properties: Readonly<Record<string, Field>>,
+): JSX.Element {
     // write the words as they read
     if (part.kind === "text") {
         return part.text;
@@ -354,7 +363,7 @@ function placed(part: MessagePart, object: ObjectType, line: RevisionLine): JSX.
 
     return (
         <span {...style.attrs(styles.value)}>
-            <Value type={object.valueType(line.field, {})} value={value ?? undefined} />
+            <Value type={object.valueType(line.field, properties)} value={value ?? undefined} />
         </span>
     );
 }
@@ -363,11 +372,16 @@ function placed(part: MessagePart, object: ObjectType, line: RevisionLine): JSX.
 export function ActivityChangeIcon(properties: ActivityChangeProperties): JSX.Element {
     const locale = useLocale();
     const icon = (): JSX.Element => {
-        // show a picked choice as the choice does
+        // show a picked choice by its icon or color, where it has one
         const { line, object } = properties;
-        const type = "field" in line ? object.valueType(line.field, {}) : undefined;
-        if (type?.kind === "choice" && "after" in line && line.after !== null) {
-            return <ChoiceIcon choice={ValueType.choice(type, line.after, locale())} />;
+        const type =
+            "field" in line ? object.valueType(line.field, properties.properties) : undefined;
+        const choice =
+            type?.kind === "choice" && "after" in line && line.after !== null
+                ? ValueType.choice(type, line.after, locale())
+                : undefined;
+        if (choice?.icon !== undefined || choice?.color !== undefined) {
+            return <ChoiceIcon choice={choice} />;
         }
 
         return <Icon icon={CHANGE_ICONS[line.kind]} />;

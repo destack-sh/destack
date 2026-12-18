@@ -1,5 +1,11 @@
 import { t } from "@destack/locale";
-import { type FindResult, type ObjectType, type revision, type TextSpan } from "@destack/object";
+import {
+    type Field,
+    type FindResult,
+    type ObjectType,
+    type revision,
+    type TextSpan,
+} from "@destack/object";
 import { present } from "@destack/schema";
 import { comment } from "@destack/object";
 import type { ObjectReference } from "@destack/sync";
@@ -87,6 +93,8 @@ export function ActivityTimeline(properties: {
     readonly comments: readonly ActivityCommentRow[];
     /** The sessions of changes to it. */
     readonly sessions: readonly ActivitySessionRow[];
+    /** The fields of its type's properties, as queries name them. */
+    readonly properties: Readonly<Record<string, Field>>;
 }): JSX.Element {
     return (
         <For
@@ -103,7 +111,11 @@ export function ActivityTimeline(properties: {
                     {/* Session of changes */}
                     <Match when={ActivityEntry.session(entry())}>
                         {(session) => (
-                            <ActivitySession object={properties.object} session={session()} />
+                            <ActivitySession
+                                object={properties.object}
+                                session={session()}
+                                properties={properties.properties}
+                            />
                         )}
                     </Match>
                 </Switch>
@@ -148,16 +160,24 @@ export function ActivityCommentBody(properties: {
 
 /** Render a session of changes as one condensed line: its caller, each change, then its time. */
 export function ActivitySession(properties: {
+    /** The object's type. */
     readonly object: ObjectType;
+    /** The session. */
     readonly session: ActivitySessionRow;
+    /** The fields of the type's properties, as queries name them. */
+    readonly properties: Readonly<Record<string, Field>>;
 }): JSX.Element {
-    const lines = () => properties.object.lines(properties.session);
+    const lines = () => properties.object.lines(properties.session, properties.properties);
 
     return (
         <ActivityItem condensed>
             {/* First change's icon */}
             <ActivityBadge>
-                <ActivityChangeIcon object={properties.object} line={lines()[0]} />
+                <ActivityChangeIcon
+                    object={properties.object}
+                    line={lines()[0]}
+                    properties={properties.properties}
+                />
             </ActivityBadge>
 
             {/* Caller, changes and time */}
@@ -172,7 +192,11 @@ export function ActivitySession(properties: {
                     >
                         {(line, index) => (
                             <span>
-                                <ActivityChange object={properties.object} line={line()} />
+                                <ActivityChange
+                                    object={properties.object}
+                                    line={line()}
+                                    properties={properties.properties}
+                                />
                                 {index() < lines().length - 1 ? "," : ""}
                             </span>
                         )}

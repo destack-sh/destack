@@ -162,7 +162,7 @@ function SessionLines(properties: {
     // show every line once opened, else the first few
     const locale = useLocale();
     const [isOpen, setOpen] = createSignal(false);
-    const lines = () => task.lines(properties.revision);
+    const lines = () => task.lines(properties.revision, {});
     const isFolded = () => !isOpen() && lines().length > FOLD;
     const shown = () => (isFolded() ? lines().slice(0, FOLD - 1) : lines());
 
@@ -172,12 +172,12 @@ function SessionLines(properties: {
                 {(line) => (
                     <ActivityItem condensed>
                         <ActivityBadge>
-                            <ActivityChangeIcon object={task} line={line} />
+                            <ActivityChangeIcon object={task} line={line} properties={{}} />
                         </ActivityBadge>
                         <ActivityBody>
                             <ActivityLine>
                                 <ActivityActor>{properties.by}</ActivityActor>
-                                <ActivityChange object={task} line={line} />
+                                <ActivityChange object={task} line={line} properties={{}} />
                                 <ActivityTime>
                                     <RelativeTime value={properties.revision.endedAt} />
                                 </ActivityTime>
