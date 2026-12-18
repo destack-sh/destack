@@ -289,25 +289,39 @@ export class MutationQuery<
     #prepared(): DriverStatement | undefined {
         // take only inserts of plain values into columns, with conditions binding no values, returning columns
         const { driver, records, table, conflict, returning } = this.state;
+        if (this.state.operation !== "insert" || records.length === 0) {
+            return undefined;
+        }
         const declared = table[TABLE].columns;
+        for (const record of records) {
+            for (const [property, value] of Object.entries(record)) {
+                if (!Object.hasOwn(declared, property) || !isPlain(value)) {
+                    return undefined;
+                }
+            }
+        }
         const set: WriteRecord = conflict?.action === "update" ? conflict.set : {};
         const setWhere = conflict?.action === "update" ? conflict.setWhere : undefined;
-        const returned = Object.entries(returning ?? {});
         const { dialect } = driver;
         const { preparedQueries } = driver.state;
         const keyOf = (fragment: SQLWrapper) => preparedQueries.fragment(fragment, dialect);
-        const fragments = Object.values(set).filter((value) => isSQLWrapper(value));
         if (
-            this.state.operation !== "insert" ||
-            records.length === 0 ||
-            !records.every((record) => Object.values(record).every(isPlain)) ||
-            !Object.values(set).every((value) => !(value instanceof Placeholder)) ||
-            ![...records.flatMap((record) => Object.keys(record)), ...Object.keys(set)].every(
-                (property) => Object.hasOwn(declared, property),
-            ) ||
-            ![conflict?.targetWhere, setWhere, ...fragments].every(
-                (fragment) => fragment === undefined || keyOf(fragment) !== undefined,
-            ) ||
+            (conflict?.targetWhere !== undefined && keyOf(conflict.targetWhere) === undefined) ||
+            (setWhere !== undefined && keyOf(setWhere) === undefined)
+        ) {
+            return undefined;
+        }
+        for (const [property, value] of Object.entries(set)) {
+            if (
+                !Object.hasOwn(declared, property) ||
+                value instanceof Placeholder ||
+                (isSQLWrapper(value) && keyOf(value) === undefined)
+            ) {
+                return undefined;
+            }
+        }
+        const returned = Object.entries(returning ?? {});
+        if (
             !returned.every(
                 ([, field]) =>
                     Column.is(field) && !field.isAliased && field.table === table[TABLE].sqlName,
