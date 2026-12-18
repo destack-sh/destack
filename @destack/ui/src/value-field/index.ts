@@ -1,5 +1,6 @@
 export * from "./input.tsx";
 export * from "./line.tsx";
+export * from "./link.tsx";
 export * from "./value-field.tsx";
 export * from "./schema.tsx";
 export * from "./theme.tsx";
@@ -38,5 +39,4 @@ export * from "./time.tsx";
 export * from "./transform.tsx";
 export * from "./transition.tsx";
 export * from "./typography.tsx";
-export * from "./url.tsx";
 export * from "./value.tsx";

@@ -39,7 +39,8 @@ import {
     TextFormatInput,
     TransitionInput,
     TypographyInput,
-    UrlInput,
+    LinkInput,
+    linkHref,
     ValueField,
     ValueInput,
 } from "./index.ts";
@@ -524,20 +525,40 @@ test("rate by stars", () => {
     expect({ stars: stars.length, given }).toEqual({ stars: 3, given: [3, 0] });
 });
 
-test("edit a web address", () => {
+test("edit a web address, an email address and a phone number", () => {
     stubPopovers();
-    const { container, given } = draw(UrlInput);
-    const input = present(
-        container.querySelector<HTMLInputElement>("input[type=url]"),
-        "the address",
-    );
-    for (const text of ["example", " https://example.com/notes ", ""]) {
-        input.value = text;
-        input.dispatchEvent(new Event("change", { bubbles: true }));
-        flush();
-    }
+    const typed = {
+        url: ["example", " https://example.com/notes ", ""],
+        email: ["mail@", "mail@destack.test", ""],
+        phone: ["call me", "+41 44 668 18 00", ""],
+    } as const;
 
-    expect(given).toEqual(["https://example.com/notes", undefined]);
+    // give each text once it parses as its kind, and none once cleared
+    const given = (["url", "email", "phone"] as const).map((kind) => {
+        const drawn = draw<string | undefined>((input) => <LinkInput {...input} kind={kind} />);
+        const input = present(drawn.container.querySelector("input"), `the ${kind}`);
+        for (const text of typed[kind]) {
+            input.value = text;
+            input.dispatchEvent(new Event("change", { bubbles: true }));
+            flush();
+        }
+
+        return [input.type, ...drawn.given];
+    });
+
+    expect(given).toEqual([
+        ["url", "https://example.com/notes", undefined],
+        ["email", "mail@destack.test", undefined],
+        ["tel", "+41 44 668 18 00", undefined],
+    ]);
+});
+
+test("open a link to each kind's address", () => {
+    expect([
+        linkHref("url", "https://example.com/notes"),
+        linkHref("email", "mail@destack.test"),
+        linkHref("phone", "+41 (44) 668-18-00"),
+    ]).toEqual(["https://example.com/notes", "mailto:mail@destack.test", "tel:+41446681800"]);
 });
 
 test("reset to inherited", () => {

@@ -22,7 +22,7 @@ import { FillStackInput, PaintInput } from "./paint.tsx";
 import { DateRangeInput } from "./range.tsx";
 import { RatingInput } from "./rating.tsx";
 import { RecurrenceInput } from "./recurrence.tsx";
-import { UrlInput } from "./url.tsx";
+import { LinkInput } from "./link.tsx";
 import { Value } from "./value.tsx";
 import { ValueField, ValueInput } from "./value-field.tsx";
 
@@ -389,7 +389,7 @@ export const valueFieldPlan = defineScenario({
                     onValueChange={setBrief}
                     onReset={() => setBrief(undefined)}
                 >
-                    {(input) => <UrlInput {...input} />}
+                    {(input) => <LinkInput {...input} kind="url" />}
                 </ValueField>
                 <output>
                     {JSON.stringify({

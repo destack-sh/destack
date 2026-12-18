@@ -6,7 +6,8 @@ import {
     ValueType,
     type ValueStructure,
 } from "@destack/object";
-import { type JsonObject, type JsonValue, PlainDate, schema, Url } from "@destack/schema";
+import { type JsonObject, type JsonValue, PlainDate, schema } from "@destack/schema";
+import { linkHref } from "./link.tsx";
 import { Link } from "../link/index.ts";
 import { ObjectReference } from "@destack/sync";
 import * as style from "@destack/style";
@@ -102,13 +103,18 @@ function draw(type: ValueType, value: JsonValue | undefined, locale: Localizatio
     ) {
         return <span {...style.attrs(styles.title)}>{ValueType.text(type, value, locale)}</span>;
     }
-    // link a web address
-    else if (type.kind === "url") {
-        const address = Url.parse(value);
+    // link a web address, an email address and a phone number
+    else if (type.kind === "url" || type.kind === "email" || type.kind === "phone") {
+        const text = ValueType.text(type, value, locale);
 
         return (
-            <Link href={address} target="_blank" rel="noreferrer" xstyle={styles.title}>
-                {address}
+            <Link
+                href={linkHref(type.kind, text)}
+                target={type.kind === "url" ? "_blank" : undefined}
+                rel="noreferrer"
+                xstyle={styles.title}
+            >
+                {text}
             </Link>
         );
     } else if (type.kind === "number") {

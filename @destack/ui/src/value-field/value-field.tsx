@@ -13,7 +13,7 @@ import { createMemo, Show, type JSX, untrack, useContext, useLocale } from "@des
 import { useSchemaInputs } from "./inputs.tsx";
 import { ListInput } from "./list.tsx";
 import { StructInput, VariantInput } from "./structure.tsx";
-import { UrlInput } from "./url.tsx";
+import { LinkInput } from "./link.tsx";
 import { DateField } from "../date-field/index.ts";
 import { DateTimeField } from "../date-time-field/index.ts";
 import {
@@ -321,9 +321,12 @@ function KindInput(
         case "duration":
             return <NumberValueInput {...properties} type={type} />;
         case "url":
+        case "email":
+        case "phone":
             return (
-                <UrlInput
+                <LinkInput
                     {...properties}
+                    kind={type.kind}
                     value={typeof properties.value === "string" ? properties.value : undefined}
                 />
             );

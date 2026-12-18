@@ -18,6 +18,8 @@ const ICONS: Readonly<Record<ValueKind, IconName>> = {
     language: "speech",
     zone: "earth",
     url: "link",
+    email: "at-sign",
+    phone: "phone",
     object: "box",
     json: "braces",
     struct: "list-tree",
