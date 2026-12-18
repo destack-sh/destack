@@ -1,23 +1,103 @@
-import type { FindResult, tag } from "@destack/object";
+import { swatches } from "@destack/theme/swatch";
+import { text } from "@destack/theme/text";
+import { color, radius, size, space, stroke, weight } from "@destack/theme/tokens.stylex";
+import { media } from "@destack/style/media.stylex";
+import { type FindResult, type ObjectType, type tag, tagging } from "@destack/object";
+import * as style from "@destack/style";
 import { For, type JSX, Show } from "@destack/view";
-import { Badge } from "../badge/index.ts";
+import { ActionButton } from "../action/index.ts";
+import { tagMarker } from "./object-tags.stylex.ts";
 
-/** A tag as its badge draws it: its name, and its color where it has one. */
-export type ObjectTagRow = Pick<FindResult<typeof tag, typeof tag>, "name" | "color">;
+/** The styles of a tag and its parts. */
+const styles = style.create({
+    // stand as a quiet pill, its hue in a dot
+    tag: {
+        display: "inline-flex",
+        flexShrink: 0,
+        alignItems: "center",
+        gap: `calc(${space[1]} * 1.5)`,
+        height: size[1],
+        paddingInlineStart: space[2],
+        paddingInlineEnd: `calc(${space[2]} + ${space[1]} / 2)`,
+        borderWidth: stroke.border,
+        borderStyle: "solid",
+        borderColor: color.border,
+        borderRadius: radius.full,
+        color: color.foreground,
+        fontWeight: weight.medium,
+        whiteSpace: "nowrap",
+    },
+    dot: {
+        width: space[2],
+        height: space[2],
+        borderRadius: radius.full,
+        backgroundColor: color.mutedForeground,
+    },
+    hue: (background: string) => ({ backgroundColor: background }),
+    // show the cross under the pointer or the focus
+    remove: {
+        width: space[3],
+        height: space[3],
+        minWidth: 0,
+        padding: 0,
+        marginInlineEnd: `calc(-1 * ${space[1]})`,
+        color: color.mutedForeground,
+        opacity: {
+            default: 0,
+            [style.when.ancestor(":has(:focus-visible)", tagMarker)]: 1,
+            [style.when.ancestor(":hover", tagMarker)]: { default: null, [media.hover]: 1 },
+        },
+    },
+});
 
-/** Render a tag as a badge in its color. */
+/** A tag as its pill draws it: its name, and its color where it has one. */
+export type ObjectTagRow = Pick<FindResult<typeof tag, typeof tag>, "id" | "name" | "color">;
+
+/** Render a tag as a pill: a dot in its color, its name, then what it holds. */
 export function ObjectTag(properties: {
+    /** The tag. */
+    readonly tag: ObjectTagRow;
+    /** What follows the name, such as its remove button. */
+    readonly children?: JSX.Element;
+}): JSX.Element {
+    // paint the dot in the tag's hue, gray without one
+    const hue = () => {
+        const { color: chosen } = properties.tag;
+
+        return chosen === null || chosen === undefined
+            ? undefined
+            : styles.hue(swatches[chosen].solid);
+    };
+
+    return (
+        <span data-slot="object-tag" {...style.attrs(text.xs, styles.tag, tagMarker)}>
+            {/* Dot */}
+            <span aria-hidden="true" {...style.attrs(styles.dot, hue())} />
+
+            {/* Name */}
+            {properties.tag.name}
+            {properties.children}
+        </span>
+    );
+}
+
+/** Render the button taking a tag off the object of a type where it stands. */
+export function ObjectTagRemove(properties: {
+    /** The type of the tagged object. */
+    readonly object: ObjectType;
     /** The tag. */
     readonly tag: ObjectTagRow;
 }): JSX.Element {
     return (
-        <Show when={properties.tag.color} fallback={<Badge>{properties.tag.name}</Badge>}>
-            {(color) => (
-                <Badge variant="soft" color={color()}>
-                    {properties.tag.name}
-                </Badge>
-            )}
-        </Show>
+        <ActionButton
+            action={tagging.action("untag", properties.object)}
+            given={{ tag: properties.tag.id }}
+            icon="x"
+            variant="ghost"
+            size="sm"
+            isIconOnly
+            xstyle={styles.remove}
+        />
     );
 }
 
@@ -28,7 +108,7 @@ export function ObjectTags(properties: {
 }): JSX.Element {
     return (
         <For each={properties.taggings}>
-            {(tagging) => <Show when={tagging.tag}>{(found) => <ObjectTag tag={found()} />}</Show>}
+            {(one) => <Show when={one.tag}>{(found) => <ObjectTag tag={found()} />}</Show>}
         </For>
     );
 }
