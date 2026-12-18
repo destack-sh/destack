@@ -125,7 +125,7 @@ export function ActivityComment(properties: { readonly comment: ActivityCommentR
                         <ObjectTitle reference={properties.comment.author} />
                     </ActivityActor>
                     <ActivityTime>
-                        <RelativeTime value={properties.comment.createdAt} />
+                        <RelativeTime value={properties.comment.createdAt} length="narrow" />
                     </ActivityTime>
                 </ActivityLine>
                 <ActivityCommentBody body={properties.comment.body} />
@@ -169,7 +169,7 @@ export function ActivitySession(properties: {
                             </ActivityActor>
                             <ActivityChange object={properties.object} line={line()} />
                             <ActivityTime>
-                                <RelativeTime value={properties.session.endedAt} />
+                                <RelativeTime value={properties.session.endedAt} length="narrow" />
                             </ActivityTime>
                         </ActivityLine>
                     </ActivityBody>
