@@ -128,9 +128,9 @@ const styles = style.create({
         outlineStyle: "none",
         // measure from the left, as canvases do
         direction: "ltr",
-        backgroundImage: `radial-gradient(circle, ${color.border} 1px, transparent 1.2px)`,
     },
     grid: (size: string, x: string, y: string) => ({
+        backgroundImage: `radial-gradient(circle, ${color.border} 1px, transparent 1.2px)`,
         backgroundSize: `${size} ${size}`,
         backgroundPosition: `${x} ${y}`,
     }),
@@ -541,14 +541,14 @@ export function CanvasViewport(properties: CanvasElementProperties): JSX.Element
         }
     };
 
-    // show the grid where the camera stands, and the tool's cursor
+    // show the grid where the camera stands while editable, and the tool's cursor
     const placed = () => {
         const { x, y, zoom } = canvas.camera();
         const size = `${String(GRID * zoom)}px`;
 
         return [
             styles.viewport,
-            styles.grid(size, `${String(x)}px`, `${String(y)}px`),
+            canvas.isEditable() && styles.grid(size, `${String(x)}px`, `${String(y)}px`),
             styles.pointer(cursorOf(canvas.tool())),
         ];
     };

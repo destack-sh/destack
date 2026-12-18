@@ -65,6 +65,9 @@ const LETTER_WIDTH = 8.5;
 /** The screen pixels around the shapes a fit leaves free. */
 const FIT_MARGIN = 64;
 
+/** The most of a view's side a fit leaves free, a tenth, for views as small as a card. */
+const FIT_SHARE = 0.1;
+
 /** The size a click gives each kind of new shape, in canvas pixels. */
 const SIZES = {
     box: { width: 160, height: 96 },
@@ -405,6 +408,8 @@ export class CanvasState {
     readonly #writes = new Map<string, CanvasWrite>();
     /** Whether the camera shows the shapes yet: after their first fit, or a person's move. */
     #isPlaced = false;
+    /** Whether a person moved the camera, which stops a resize from fitting the shapes again. */
+    #isMoved = false;
     /** Set the camera. */
     readonly #setCamera: (camera: CanvasCamera) => void;
     /** Set the tool. */
@@ -774,15 +779,22 @@ export class CanvasState {
     // Camera, tool and selection
     // ================================================================================
 
-    /** Take the viewport's size. */
+    /** Take the viewport's size, fitting the shapes to it again until a person moves the camera. */
     measure(view: CanvasBox): void {
         this.#setView(view);
+
+        // fit again only once placed, as the shapes may not have arrived
+        if (this.#isPlaced && !this.#isMoved) {
+            this.fit(view);
+        }
     }
 
     /** Move the camera by screen pixels. */
     pan(by: CanvasPoint): void {
+        // move it as the person asks, which ends fitting on resize
         const camera = untrack(this.camera);
         this.#isPlaced = true;
+        this.#isMoved = true;
         this.#setCamera({ ...camera, x: camera.x + by.x, y: camera.y + by.y });
     }
 
@@ -795,6 +807,7 @@ export class CanvasState {
         const zoom = Math.min(MOST_ZOOM, Math.max(LEAST_ZOOM, camera.zoom * factor));
         const scale = zoom / camera.zoom;
         this.#isPlaced = true;
+        this.#isMoved = true;
         this.#setCamera({
             x: point.x - (point.x - camera.x) * scale,
             y: point.y - (point.y - camera.y) * scale,
@@ -839,11 +852,13 @@ export class CanvasState {
 
     /** Move the camera to show a box in the middle of the view, no closer than its own size. */
     show(box: CanvasBox, view: CanvasBox = untrack(this.view)): void {
+        // leave a margin a small view can spare
         this.#isPlaced = true;
+        const margin = Math.min(FIT_MARGIN, view.width * FIT_SHARE, view.height * FIT_SHARE);
         const zoom = Math.min(
             1,
-            (view.width - FIT_MARGIN * 2) / Math.max(box.width, 1),
-            (view.height - FIT_MARGIN * 2) / Math.max(box.height, 1),
+            (view.width - margin * 2) / Math.max(box.width, 1),
+            (view.height - margin * 2) / Math.max(box.height, 1),
         );
         this.#setCamera({
             x: view.width / 2 - (box.x + box.width / 2) * zoom,
@@ -852,11 +867,16 @@ export class CanvasState {
         });
     }
 
+    /** Whether a person may change the shapes: only with an owner to tell. */
+    isEditable(): boolean {
+        return this.options.onShapesChange !== undefined;
+    }
+
     /** List the tools the canvas offers, only the viewing ones while read only. */
     tools(): readonly CanvasTool[] {
-        return this.options.onShapesChange === undefined
-            ? CANVAS_TOOLS.filter((tool) => VIEW_TOOLS.has(tool))
-            : CANVAS_TOOLS;
+        return this.isEditable()
+            ? CANVAS_TOOLS
+            : CANVAS_TOOLS.filter((tool) => VIEW_TOOLS.has(tool));
     }
 
     /** Pick what a press does, keeping the selection. */
@@ -1097,6 +1117,7 @@ export class CanvasState {
                 run: () => {
                     const box = untrack(() => this.selected(this.selection()));
                     if (box !== undefined) {
+                        this.#isMoved = true;
                         this.show(box);
                     }
                 },
