@@ -8,7 +8,7 @@ import { message, SEND_CONDITION } from "@destack/message/object";
 import { allowed, delivery, off, quietHours, quietUntil } from "../setting/index.ts";
 import { Subject, type Page, Scope } from "@destack/sync";
 import { FOLLOWER_REVISION } from "@destack/sync/test";
-import { EVERY_SCOPE, QUERIES_PUBLICATION, QueriesParameters, Shape } from "@destack/object";
+import { EVERY_SCOPE, DURABLE_PUBLICATION, DurableParameters, Shape } from "@destack/object";
 import { auditedCalls } from "@destack/object/test";
 import objectPackage from "@destack/object/package";
 import { Account, account, space } from "@destack/account/object";
@@ -799,10 +799,10 @@ test("follow owned spaces", async () => {
             .map((entry) => entry.subscription)
             .filter(
                 (page) =>
-                    page.publication === QUERIES_PUBLICATION && page.subject?.id === recipientId,
+                    page.publication === DURABLE_PUBLICATION && page.subject?.id === recipientId,
             )
             .flatMap((page) =>
-                Object.values(QueriesParameters.parse(page.parameters).queries ?? {})
+                Object.values(DurableParameters.parse(page.parameters).queries ?? {})
                     .filter((query) => query.object === "space" || query.object === "notice")
                     .map((query) => [page.scope, query]),
             );
