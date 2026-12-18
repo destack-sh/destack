@@ -118,7 +118,7 @@ test("rank stably", () => {
 
 test("cut a passage", () => {
     const text =
-        "Two minutes of film.\nWe check the margins before the order form goes to the printer.\ufffcDone";
+        "Two minutes of film.\nWe check the margins before the order form goes to the printer.\nDone";
 
     expect([
         Search.of("margins order").excerpt(text, 40),
@@ -129,13 +129,22 @@ test("cut a passage", () => {
         Search.of("zzz").excerpt(text),
         Search.of("").excerpt(text),
     ]).toEqual([
-        "We check the margins before the order…",
-        "…goes to the printer.",
-        "Two minutes…",
-        "Done",
-        "…京都庁で手紙を買う。東京…",
+        { text: "We check the margins before the order…", firstNode: 0 },
+        { text: "…goes to the printer.", firstNode: 0 },
+        { text: "Two minutes…", firstNode: 0 },
+        { text: "Done", firstNode: 0 },
+        { text: "…京都庁で手紙を買う。東京…", firstNode: 0 },
         undefined,
         undefined,
+    ]);
+});
+
+test("cut a passage with its inline nodes", () => {
+    const text = "Call \ufffc today.\nBook the venue with \ufffc soon, then \ufffc pays.";
+
+    expect([Search.of("venue").excerpt(text), Search.of("pays").excerpt(text, 12)]).toEqual([
+        { text: "Book the venue with \ufffc soon, then \ufffc pays.", firstNode: 1 },
+        { text: "…\ufffc pays.", firstNode: 2 },
     ]);
 });
 
