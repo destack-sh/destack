@@ -177,13 +177,9 @@ export class TestCaller {
         },
         audience: Package = handle,
     ): ObjectConnection {
-        // sign forwarded calls as their signer through the same package
+        // sign forwarded calls as their signer
         const signing = (signer: Signer) =>
-            new TestCaller(this.#scope, signer.subject, false, signer.actors).connect(
-                handle,
-                options,
-                audience,
-            );
+            new TestCaller(this.#scope, signer.subject, false, signer.actors).authorize(audience);
 
         return ObjectConnection.open({
             signing,

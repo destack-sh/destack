@@ -129,8 +129,8 @@ export interface ObjectConnectionSettings {
     readonly machine?: (machine: Identifier<"machine">) => string;
     /** Open the connection of an enclosing scope's home whose rows the follower changes. */
     readonly homes?: (scope: string) => ObjectConnection;
-    /** Open a connection as a signing principal, absent for a follower that signs as none. */
-    readonly signing?: (signer: Signer) => ObjectConnection;
+    /** Read a signer's credential. */
+    readonly signing?: (signer: Signer) => (request: Request) => Promise<Request>;
     /** The environment: the network opens the sockets, the clock and randomness name calls. */
     readonly environment: Environment;
 }
@@ -145,9 +145,9 @@ export class ObjectConnection implements ObjectRemote {
     readonly #shared: ObjectConnectionSocket;
     /** The socket to the machine serving the scope once it moved, which this connection owns. */
     #moved: ObjectConnectionSocket | undefined;
-    /** The connections of enclosing scopes' homes, by scope. */
-    readonly #homes = new Map<string, ObjectConnection>();
-    /** The connections signing as a principal, by its key. */
+    /** The connections of enclosing scopes' homes, shared by the socket's callers. */
+    readonly #homes: Map<string, ObjectConnection>;
+    /** The connection of each signer, by its key. */
     readonly #signers = new Map<string, ObjectConnection>();
 
     /** Connect a scope over a socket, requiring the scope for a connection with enclosing homes. */
@@ -155,11 +155,13 @@ export class ObjectConnection implements ObjectRemote {
         scope: string | undefined,
         options: ObjectConnectionOptions,
         socket: ObjectConnectionSocket,
+        homes = new Map<string, ObjectConnection>(),
     ) {
-        // take the scope, its options and the shared socket, refusing enclosing homes without a scope
+        // take the scope, its options, the shared socket and homes, refusing enclosing homes without a scope
         this.scope = scope;
         this.#options = options;
         this.#shared = socket;
+        this.#homes = homes;
         if (options.homes !== undefined) {
             present(scope, "the scope the enclosing homes enclose");
         }
@@ -181,9 +183,22 @@ export class ObjectConnection implements ObjectRemote {
         return new ObjectConnection(scope, this.#options, this.#shared);
     }
 
+    /** Call over the same socket as another caller. */
+    as(authorize: ((request: Request) => Promise<Request>) | undefined): ObjectConnection {
+        // drop the credential for a caller without one
+        const { authorize: _own, ...options } = this.#options;
+
+        return new ObjectConnection(
+            this.scope,
+            authorize === undefined ? options : { ...options, authorize },
+            this.#shared,
+            this.#homes,
+        );
+    }
+
     /** The store procedures over the socket. */
     get store(): ProcedureClient<ObjectStoreProcedures> {
-        return this.#socket.store;
+        return this.#socket.client(this.#options.authorize);
     }
 
     /** The socket serving the scope: its own after a move, else the origin's shared one. */
@@ -545,11 +560,12 @@ export class ObjectConnection implements ObjectRemote {
             );
         }
 
-        // connect to each other scope's home once
+        // connect to each other scope's home once, calling it as this caller
         const connected = this.#homes.get(home) ?? homes(home);
         this.#homes.set(home, connected);
+        const { authorize } = this.#options;
 
-        return connected;
+        return connected.#options.authorize === authorize ? connected : connected.as(authorize);
     }
 
     /** Open the sockets anew at their next calls, as the caller's session is now. */
@@ -595,7 +611,7 @@ export class ObjectConnection implements ObjectRemote {
         send: (store: ProcedureClient<ObjectStoreProcedures>) => Promise<Value>,
     ): Promise<Value> {
         try {
-            return await send(this.#socket.store);
+            return await send(this.store);
         } catch (error) {
             // rethrow anything but a move to a machine this connection can reach
             const moved = CallError.data(error, "MISDIRECTED_REQUEST");
@@ -609,36 +625,38 @@ export class ObjectConnection implements ObjectRemote {
             this.#moved?.close("the scope moved");
             this.#moved = new ObjectConnectionSocket(this.#options, async () => url);
 
-            return await send(this.#moved.store);
+            return await send(this.#moved.client(this.#options.authorize));
         }
     }
 
-    /** Connect as a signing principal once, refusing a follower that signs as none. */
+    /** Call as a signer over the same socket. */
     #signed(signer: Signer): ObjectConnection {
-        // reuse the signer's connection, else open one, by its subject, actors and grants
-        const signing = present(this.#options.signing, "the connection's signing connections");
+        // reuse the signer's connection by its key
+        const signing = present(this.#options.signing, "the connection's signers");
         const key = JSON.stringify([
             Subject.key(signer.subject),
             signer.actors.map((actor) => Subject.key(actor)),
             [...signer.grants],
         ]);
-        const connected = this.#signers.get(key) ?? signing(signer);
+        const connected = this.#signers.get(key) ?? this.as(signing(signer));
         this.#signers.set(key, connected);
 
         return connected;
     }
 }
 
-/** The trace headers of a store call's span. */
-interface CallTrace {
-    /** The headers, such as `traceparent`. */
+/** The context of a store call. */
+interface CallContext {
+    /** The trace headers, such as `traceparent`. */
     readonly trace: Readonly<Record<string, string>>;
+    /** Add the caller's credential. */
+    readonly authorize: ((request: Request) => Promise<Request>) | undefined;
 }
 
 /** One socket to a store, opened at the first call and again at the next after it drops. */
 class ObjectConnectionSocket {
-    /** The store procedures over the socket. */
-    readonly store: ProcedureClient<ObjectStoreProcedures>;
+    /** The link to the open socket. */
+    readonly #callLink: StandardRPCLink<CallContext>;
     /** Whether a socket is open: connecting before the first, then as the last one went. */
     readonly connection = new Observable<ObjectConnectionState>(ObjectConnectionState.connecting);
     /** How the socket opens. */
@@ -664,9 +682,17 @@ class ObjectConnectionSocket {
         this.#options = options;
         this.#locate = locate;
         this.#outage = new Outage(options.environment.clock);
-        const link = this.#link();
-        const traced = traceCalls("client", "orpc", options.environment);
-        const { telemetry } = options.environment;
+        this.#callLink = this.#link();
+    }
+
+    /** Read the store procedures over the socket as a caller. */
+    client(
+        authorize: ((request: Request) => Promise<Request>) | undefined,
+    ): ProcedureClient<ObjectStoreProcedures> {
+        // trace each call and add the caller's credential
+        const link = this.#callLink;
+        const traced = traceCalls("client", "orpc", this.#options.environment);
+        const { telemetry } = this.#options.environment;
         const client = createORPCClient<ProcedureClient<typeof STORE_ROUTER>>({
             call: (path, input, call) =>
                 traced(
@@ -678,13 +704,14 @@ class ObjectConnectionSocket {
 
                         return link.call(path, input, {
                             ...call,
-                            context: { trace: Object.fromEntries(trace) },
+                            context: { trace: Object.fromEntries(trace), authorize },
                         });
                     },
                     { signal: call.signal },
                 ),
         });
-        this.store = client.store;
+
+        return client.store;
     }
 
     /** Change the connection's state, and log a new status. */
@@ -840,20 +867,22 @@ class ObjectConnectionSocket {
         this.#requireOpen();
         const { environment } = this.#options;
         const located = await this.#locate();
-        const token = await this.#token(located).catch((error: unknown) => {
-            // read an exchange that failed without a refusal, such as over a lost network, as a lost connection
-            if (!Failure.isRefusal(error)) {
-                // keep the wait the exchange stated, such as a starting server's
-                const failure = Failure.of(error);
-                const { retryAfter } = failure;
-                throw SyncError.of(
-                    "CONNECTION_UNAVAILABLE",
-                    `connection is unavailable: the credential for '${located}' did not arrive: ${failure.message}`,
-                    { cause: error, ...(retryAfter === undefined ? {} : { retryAfter }) },
-                );
-            }
-            throw error;
-        });
+        const token = await ObjectConnectionSocket.#token(located, this.#options.authorize).catch(
+            (error: unknown) => {
+                // read an exchange that failed without a refusal, such as over a lost network, as a lost connection
+                if (!Failure.isRefusal(error)) {
+                    // keep the wait the exchange stated, such as a starting server's
+                    const failure = Failure.of(error);
+                    const { retryAfter } = failure;
+                    throw SyncError.of(
+                        "CONNECTION_UNAVAILABLE",
+                        `connection is unavailable: the credential for '${located}' did not arrive: ${failure.message}`,
+                        { cause: error, ...(retryAfter === undefined ? {} : { retryAfter }) },
+                    );
+                }
+                throw error;
+            },
+        );
         const protocols = [
             STORE_FORMAT.token,
             REFUSAL_PROTOCOL,
@@ -959,10 +988,10 @@ class ObjectConnectionSocket {
     }
 
     /** Send calls through the open socket with the release and edition each procedure speaks. */
-    #link(): StandardRPCLink<CallTrace> {
+    #link(): StandardRPCLink<CallContext> {
         // read failures with their reason and domain, which oRPC's own decoding drops
         const serializer = new StandardRPCSerializer(new StandardRPCJsonSerializer());
-        const sender: StandardLinkClient<CallTrace> = {
+        const sender: StandardLinkClient<CallContext> = {
             call: async (request) => {
                 // send through the socket open now, refusing one that closes or a call aborted first
                 const { url, socket, peer } = await this.#waitOpened(request.signal);
@@ -986,7 +1015,7 @@ class ObjectConnectionSocket {
                 const { bookmark } = this.#options;
                 const isBookmarked = bookmark !== undefined && bookmark.watermarks.length > 0;
                 const { url } = await this.#waitOpened(options.signal);
-                const token = await this.#token(url);
+                const token = await ObjectConnectionSocket.#token(url, options.context.authorize);
 
                 return {
                     ...headersOf(path),
@@ -1050,8 +1079,10 @@ class ObjectConnectionSocket {
     }
 
     /** Read the caller's bearer token for a call at a URL, none for a caller without one. */
-    async #token(url: string): Promise<string | undefined> {
-        const { authorize } = this.#options;
+    static async #token(
+        url: string,
+        authorize: ((request: Request) => Promise<Request>) | undefined,
+    ): Promise<string | undefined> {
         const authorized =
             authorize === undefined
                 ? undefined
