@@ -1764,6 +1764,20 @@ export class SpacePartition {
             });
         }
 
+        // wait for the live installations neither loaded nor failed
+        store.expect(
+            new Set(
+                rows.flatMap((row) =>
+                    row.deletedAt === null &&
+                    row.desired !== null &&
+                    !serving.has(row.id) &&
+                    !failed.has(row.id)
+                        ? [row.id]
+                        : [],
+                ),
+            ),
+        );
+
         // follow the distribution's image of each installation following the distribution, rolling out a changed one
         const followed = await scope.span("destack.space.serve.follow", {}, () =>
             Installation.follow(
