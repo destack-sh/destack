@@ -189,13 +189,13 @@ export class Evaluation {
             return undefined;
         }
 
-        // answer nothing to the stream holding the last advance while it stands: no commit since, unexpired
+        // answer nothing while the stream's last advance stands
         const idle = this.#idle;
         const now = this.#feed.clock.now();
         if (
             idle?.index === index &&
             idle.from === sequence &&
-            this.#feed.sequence === sequence &&
+            this.#feed.sequence <= sequence &&
             (idle.until === undefined || idle.until > now)
         ) {
             return { index, from: sequence, pages: [], commits: [], sequence, until: idle.until };
