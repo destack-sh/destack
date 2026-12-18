@@ -1161,18 +1161,27 @@ export class Authorizer {
             frontier = await Authorizer.#members(snapshot, sets);
         }
 
-        // decide the candidates after the page's cursor in key order until the page is full
+        // decide candidates after the cursor in parallel batches until the page is full
         const ordered = [...candidates.entries()]
             .filter(([key]) => page.after === undefined || key > page.after)
             .toSorted(([left], [right]) => (left < right ? -1 : left > right ? 1 : 0));
         const permitted: Subject[] = [];
-        for (const [, subject] of ordered) {
-            if (permitted.length === page.limit) {
-                break;
-            }
-            const access = await this.resolveAssured(snapshot, scope, subject, now, links);
-            if ((await this.check(snapshot, permission, target, access, reader)).isAllowed) {
-                permitted.push(subject);
+        for (let index = 0; index < ordered.length && permitted.length < page.limit;) {
+            const batchSize = page.limit - permitted.length;
+            const batch = ordered.slice(index, index + batchSize);
+            index += batch.length;
+            const decisions = await Promise.all(
+                batch.map(async ([, subject]) => {
+                    const access = await this.resolveAssured(snapshot, scope, subject, now, links);
+                    const decision = await this.check(snapshot, permission, target, access, reader);
+
+                    return decision.isAllowed ? subject : undefined;
+                }),
+            );
+            for (const allowed of decisions) {
+                if (allowed !== undefined) {
+                    permitted.push(allowed);
+                }
             }
         }
 
