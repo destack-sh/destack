@@ -221,10 +221,7 @@ export const Tracked = {
         snapshot: Snapshot,
     ): Promise<boolean> {
         // read the owner's scoped contents then and now, by identifier
-        const where = {
-            ...content.type.in(context.scope),
-            [content.reference]: { id: context.id },
-        };
+        const where = { scope: context.scope, [content.reference]: { id: context.id } };
         const table = content.type.table;
         const earlier = await snapshot.read(table).findMany({ where });
         const current = await context.transaction.read(table).findMany({ where });
