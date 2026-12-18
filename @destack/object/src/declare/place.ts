@@ -40,6 +40,16 @@ export class Place {
         return this.#values.get(key);
     }
 
+    /** List the current objects at some places, the nearest first. */
+    static currents(places: readonly Place[]): ObjectReference[] {
+        // take each current object's reference, in the places' order
+        return places.flatMap((place) =>
+            [...place.#values]
+                .filter(([key]) => key.startsWith(ObjectInput.prefixOf("current")))
+                .map(([, value]) => ObjectReference.parse(value)),
+        );
+    }
+
     /** List the objects selected at some places, the nearest of each type. */
     static selection(places: readonly Place[]): ObjectReference[] {
         // take each type's nearest
