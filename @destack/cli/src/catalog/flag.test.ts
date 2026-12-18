@@ -369,6 +369,35 @@ test("refuse a call without its required inputs", async () => {
     ]);
 });
 
+test("filter rows by people named by handle or email", async () => {
+    const flags = FlagSet.rows(card);
+    const filter = flags.filter("user-1", NOW, "UTC");
+
+    // find the people, passing @me, identifiers and null through
+    const ben = principal.user.reference("universe", "user-2");
+    const options = await flags.addressFilter(
+        { owner: "@ben,@me,user-3,null", title: "Ship" },
+        filter,
+        async () => ben,
+    );
+    expect({ options, where: flags.condition(options, filter) }).toEqual({
+        options: { owner: "user-2,@me,user-3,null", title: "Ship" },
+        where: {
+            AND: [
+                { title: "Ship" },
+                {
+                    OR: [
+                        { owner: { id: "user-2" } },
+                        { owner: { id: "user-1" } },
+                        { owner: { id: "user-3" } },
+                        { owner: { id: { isNull: true } } },
+                    ],
+                },
+            ],
+        },
+    });
+});
+
 test("type an attachment's parent by its identifier", () => {
     const flags = FlagSet.input(remark, "create");
     const typed = flags.refer({ parent: "card-1" }, "space-1", () => card.typeReference);

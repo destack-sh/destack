@@ -262,15 +262,20 @@ function listCommand(noun: DiscoveryType): CommandBody {
             // read the keys the flags give as identifiers
             const { isJson: json } = call;
             const flags = FlagSet.rows(noun.type);
-            const options = await identifyFlags(context, flags, call.options);
+            const given = await identifyFlags(context, flags, call.options);
 
-            // build the condition, the order and the limit where the command acts
+            // read the filter's values, such as @me, where the command acts
             const remote = await noun.client(context);
             const acting = await noun.context(context, remote);
             const filter = flags.filter(
                 acting.subject?.id,
                 context.environment.clock.now(),
                 context.environment.timeZone,
+            );
+
+            // find the people the flags give, then build the query
+            const options = await flags.addressFilter(given, filter, (named) =>
+                context.subject(named),
             );
             const where = flags.condition(options, filter);
             const orderBy = flags.order(options);
@@ -913,9 +918,9 @@ function methodCommand(noun: DiscoveryType, method: string, id: string | undefin
                     : input;
 
             // call the method and show its result, unless only texts change
-            const isReplacing = Object.keys(texts).length > 0;
-            const isUpdating = Object.keys(rest).some((field) => field !== "id");
-            if (kind !== "replace" && (isUpdating || !isReplacing)) {
+            const hasTexts = Object.keys(texts).length > 0;
+            const hasFields = Object.keys(rest).some((field) => field !== "id");
+            if (kind !== "replace" && (hasFields || !hasTexts)) {
                 const result = await remote.run(noun.type, method, rest);
                 await context.terminal.print(
                     json
@@ -932,7 +937,7 @@ function methodCommand(noun: DiscoveryType, method: string, id: string | undefin
             }
 
             // replace the texts after, so their report reads the new title
-            if (isReplacing) {
+            if (hasTexts) {
                 const target = present(id, `the ${noun.name} to edit`);
                 await replaceTexts(noun, target, texts, remote, context);
             }
@@ -1128,17 +1133,17 @@ async function methodInput(
     const objects = flags.refer(checked, scope, (id) => {
         // type an identifier by the noun listing its prefix
         const parsed = schema.anyIdentifier().safeParse(id);
-        const listed = parsed.success
+        const owner = parsed.success
             ? discovery.identity(Identifier.prefix(parsed.data))
             : undefined;
-        if (listed === undefined) {
+        if (owner === undefined) {
             throw CliError.of(
                 "USAGE_INVALID",
                 `'${id}' is invalid: pass the identifier of an object a noun lists`,
             );
         }
 
-        return { packageId: listed.entry.packageId, type: listed.entry.type };
+        return { packageId: owner.entry.packageId, type: owner.entry.type };
     });
 
     // write the files over the input at their places
