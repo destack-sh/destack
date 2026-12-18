@@ -250,7 +250,7 @@ export class Flag {
     value(text: string, filter: FilterOptions): JsonValue {
         // read a named value
         let value: Comparable | null;
-        const chosen = this.#chosen(text);
+        const choice = this.#choice(text);
         if (text.startsWith("@")) {
             const named = filter.values?.[text.slice(1)];
             if (named === undefined) {
@@ -266,8 +266,8 @@ export class Flag {
             value = null;
         }
         // read a choice by its title
-        else if (chosen !== undefined) {
-            value = this.type === "integer" || this.type === "number" ? Number(chosen) : chosen;
+        else if (choice !== undefined) {
+            value = this.type === "integer" || this.type === "number" ? Number(choice) : choice;
         }
         // read a number, leaving other text such as a date or nothing for its field to convert
         else if (this.type === "integer" || this.type === "number") {
@@ -290,14 +290,14 @@ export class Flag {
             : filter.convert(this.path, value);
     }
 
-    /** Find the value of the choice a text titles, absent for a value or an unknown title. */
-    #chosen(text: string): string | undefined {
+    /** Read the value of a choice by its title, absent for a value or an unknown title. */
+    #choice(text: string): string | undefined {
         // take a value as itself
         if (this.titles === undefined || this.values?.includes(text) === true) {
             return undefined;
         }
 
-        // match titles as written, case and word separators aside
+        // match titles, ignoring case and separators
         const found = [...this.titles].find(([, title]) => wordsOf(title) === wordsOf(text));
 
         return found?.[0];
@@ -580,7 +580,7 @@ export class FlagSet {
             );
         const subjectFields = new Set(subjects.map((flag) => flag.property));
 
-        // take each text field the input has as one flag of Markdown, and every one an update replaces
+        // take text fields as Markdown flags, all of them for an update with a replace
         const isReplaceable =
             declared.kind === "update" &&
             Object.values(type.methods).some((each) => each.kind === "replace");
@@ -722,19 +722,19 @@ export class FlagSet {
 
     /** Refuse a method's input that lacks a required one, naming the flag that gives it. */
     require(method: string, input: JsonObject): void {
-        // find the required inputs the input lacks, but the route field the call fills
-        const routed = this.type.route.field;
+        // find the missing required inputs, except the route field
+        const routeField = this.type.route.field;
         const missing = this.type
             .inputs(method)
             .filter(
                 ({ name, presence }) =>
-                    presence === "required" && name !== routed && input[name] === undefined,
+                    presence === "required" && name !== routeField && input[name] === undefined,
             );
         if (missing.length === 0) {
             return;
         }
 
-        // name each by its flag, else by its place in --input
+        // write each as its flag, else as its --input path
         const named = missing.map(({ name }) => {
             const flag = this.flags.find(({ path }) => nth(path, 0) === name);
 
@@ -777,6 +777,11 @@ export class FlagSet {
             maps: new Set(
                 Object.entries(this.type.fields).flatMap(([name, field]) =>
                     field.type === "json" ? [name] : [],
+                ),
+            ),
+            references: new Set(
+                Object.entries(this.type.fields).flatMap(([name, field]) =>
+                    field.reference === "object" ? [name] : [],
                 ),
             ),
             values,
@@ -842,29 +847,31 @@ export class FlagSet {
         return Object.fromEntries(written.flatMap((values) => Object.entries(values)));
     }
 
-    /** Read the people the row flags of subject fields name, by handle or email, as identifiers. */
-    async identifyPeople(
+    /** Read the people the subject flags give in a filter, each as an identifier. */
+    async addressFilter(
         options: CommandCall["options"],
         filter: FilterOptions,
         subject: (named: string) => Promise<ObjectReference>,
     ): Promise<CommandCall["options"]> {
-        const identified: Record<string, CommandOptionValue> = { ...options };
+        const output: Record<string, CommandOptionValue> = { ...options };
         for (const flag of this.flags) {
-            // find the person of each handle or email a subject field's flag gives
+            // find the person of each handle or email
             const given = options[flag.name];
             const isPerson = this.type.fields[nth(flag.path, 0)]?.type === "subject";
             if (isPerson && typeof given === "string") {
                 const values = given.split(",").map(async (value) => {
-                    // pass a value the filter names, such as @me
-                    const isNamed = Object.hasOwn(filter.values ?? {}, value.slice(1));
+                    // pass a filter value such as @me through
+                    const isFilterValue = Object.hasOwn(filter.values ?? {}, value.slice(1));
 
-                    return value.includes("@") && !isNamed ? (await subject(value)).id : value;
+                    return value.includes("@") && !isFilterValue
+                        ? (await subject(value)).id
+                        : value;
                 });
-                identified[flag.name] = (await Promise.all(values)).join(",");
+                output[flag.name] = (await Promise.all(values)).join(",");
             }
         }
 
-        return identified;
+        return output;
     }
 
     /** Read the texts the text flags give, each typed mention as the subject found for its word. */
