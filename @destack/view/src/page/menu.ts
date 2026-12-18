@@ -6,6 +6,7 @@ import {
     type ActionInputs,
     type Choice,
     Icon,
+    TextSpan,
     type ValuesOf,
 } from "@destack/object";
 import { DeclarationReference } from "@destack/package/declare";
@@ -77,8 +78,8 @@ export const MenuChoice = Object.assign(
         color: SwatchName.exactOptional(),
         /** One sentence on when to choose it, absent without one. */
         description: schema.string().exactOptional(),
-        /** The passage a search matched, absent without one. */
-        excerpt: schema.string().exactOptional(),
+        /** The passage a search matched, with its inline nodes, absent without one. */
+        excerpt: schema.array(TextSpan).readonly().exactOptional(),
         /** The values an object's card shows by field name, absent for a plain value. */
         card: schema.jsonObject().exactOptional(),
         /** Whether an object's title reads untitled, absent when it has a title. */
