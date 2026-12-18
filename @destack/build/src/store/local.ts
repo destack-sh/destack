@@ -650,7 +650,7 @@ export class LocalBuildStore
         }
 
         // keep the blobs already written whole, as content-addressed names never change
-        const { files, process } = this.environment;
+        const { files } = this.environment;
         const blobs = join(directory, LAYER_BLOBS);
         await files.mkdir(blobs, { recursive: true });
         const names = (await files.readDirectory(blobs)).map((entry) => entry.name);
@@ -746,8 +746,9 @@ export class LocalBuildStore
             }
         }
 
-        // write each missing manifest under a partial name, then move it into place in batches
-        const partial = (digest: Digest) => join(blobs, `${digest}.${String(process.id)}.partial`);
+        // write each missing manifest under this write's partial name, then move it into place
+        const write = Uuid.v4(this.environment.random);
+        const partial = (digest: Digest) => join(blobs, `${digest}.${write}.partial`);
         const missingManifests = [...manifests].filter(([digest]) => !written.has(digest));
         for (let start = 0; start < missingManifests.length; start += PLACE_BATCH) {
             await Promise.all(
