@@ -28,7 +28,8 @@ test("save and read a layout", async () => {
     const board = {
         of: { packageId: viewsPackage.id, type: "task" },
         name: "by-status",
-        layout: { title: t`By status`, display: { kind: "board" as const }, groupBy: ["status"] },
+        title: t`By status`,
+        layout: { display: { kind: "board" as const }, groupBy: ["status"] },
     };
     const saved = await client.layout.create({ ...request(), ...board });
     const ungrouped = await refusal(
@@ -36,11 +37,15 @@ test("save and read a layout", async () => {
             ...request(),
             ...board,
             name: "ungrouped",
-            layout: { title: t`Ungrouped`, display: { kind: "board" } },
+            title: t`Ungrouped`,
+            layout: { display: { kind: "board" } },
         }),
     );
 
-    expect({ layout: { name: saved.name, ...saved.layout }, ungrouped }).toEqual({
+    expect({
+        layout: { name: saved.name, title: saved.title, ...saved.layout },
+        ungrouped,
+    }).toEqual({
         layout: {
             name: "by-status",
             title: t`By status`,

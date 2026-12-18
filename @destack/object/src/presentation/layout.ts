@@ -27,8 +27,8 @@ export const ObjectGroupKeys = schema.array(schema.string()).readonly();
 const layoutShape = schema.object({
     /** The layout's name, such as `board-by-state`, which flags and deep links pick it by. */
     name: LayoutName,
-    /** The layout's title as people read it, such as Board by state. */
-    title: Message,
+    /** The layout's title as people read it, such as Board by state, or a person's own. */
+    title: Message.or(schema.string().min(1)),
     /** The icon beside the layout's title, such as in a layout switcher. */
     icon: IconName.exactOptional(),
     /** One sentence on what the layout shows. */
@@ -228,8 +228,8 @@ export const Layout = Object.assign(layoutSchema, {
         return layoutSchema.parse(declared);
     },
 
-    /** The layout as a saved row stores it: everything but the name, which the row keeps apart. */
-    stored: layoutShape.omit({ name: true }),
+    /** The layout as a saved row stores it: everything but the name and title, its own columns. */
+    stored: layoutShape.omit({ name: true, title: true }),
 
     /** Read the first field a layout groups by, refusing a layout grouping none. */
     by(layout: Layout): string {
@@ -237,7 +237,7 @@ export const Layout = Object.assign(layoutSchema, {
     },
 
     /** Refuse a layout whose board groups its objects by no field. */
-    requireGrouped(name: string, layout: Omit<Layout, "name">): void {
+    requireGrouped(name: string, layout: Omit<Layout, "name" | "title">): void {
         if (!isBoardGrouped(layout)) {
             throw ObjectError.of(
                 "LAYOUT_INVALID",

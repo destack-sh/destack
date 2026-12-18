@@ -17,6 +17,8 @@ export const layout = defineObject(
             of: field.type().immutable(),
             /** The layout's name, which a declared layout of the same name yields to. */
             name: field.string(LayoutName).immutable(),
+            /** The layout's title, as people read it. */
+            title: field.message(),
             /** What the layout shows and how, as a declared layout of the same name writes it. */
             layout: field.json(Layout.stored),
         },
