@@ -189,13 +189,10 @@ export class Access {
 
         // refuse a credential bound to a scope neither in the chain nor a descendant, whose ancestors' replicas it holds
         const confined = context.credential?.scope;
-        const isConfined =
+        if (
             confined !== undefined &&
-            !chain.includes(confined) &&
-            (await Scope.chains(snapshot, [confined]))
-                .get(confined)
-                ?.some((link) => link.object.id === scope) !== true;
-        if (isConfined) {
+            !(await Access.#allowsScope(snapshot, scope, chain, confined))
+        ) {
             throw AccessError.of(
                 "CREDENTIAL_UNAUTHENTICATED",
                 `authentication required: the caller's credential only applies to '${confined}'`,
@@ -269,13 +266,27 @@ export class Access {
 
     /** Resolve the caller in scopes this one encloses, in reads shared by all of them. */
     async descend(snapshot: Snapshot, scopes: readonly string[]): Promise<Map<string, Access>> {
-        // link each scope up to this one, leaving out the scopes it does not enclose
+        // link each scope up to this one, leaving out scopes outside this one or credential confinement
         const rows = await this.#readBetween(snapshot, scopes);
+        const confined = this.context.credential?.scope;
+        const ancestors =
+            confined === undefined ? undefined : await Access.#ancestorsOf(snapshot, confined);
         const below = new Map<string, ScopeLink[]>();
         for (const scope of new Set(scopes)) {
             const links = this.#linksUp(rows, scope);
             if (links !== undefined) {
-                below.set(scope, links);
+                const chain = [
+                    scope,
+                    ...links.map((link) => link.object.id),
+                    ...this.#links.map((link) => link.object.id),
+                ];
+                if (
+                    confined === undefined ||
+                    chain.includes(confined) ||
+                    ancestors?.has(scope) === true
+                ) {
+                    below.set(scope, links);
+                }
             }
         }
 
@@ -300,6 +311,25 @@ export class Access {
         }
 
         return resolved;
+    }
+
+    /** Report whether a credential confined to a scope may read a target scope. */
+    static async #allowsScope(
+        snapshot: Snapshot,
+        scope: string,
+        chain: readonly string[],
+        confined: string,
+    ): Promise<boolean> {
+        return (
+            chain.includes(confined) || (await Access.#ancestorsOf(snapshot, confined)).has(scope)
+        );
+    }
+
+    /** Read the ancestor scope identifiers of one confined scope. */
+    static async #ancestorsOf(snapshot: Snapshot, confined: string): Promise<ReadonlySet<string>> {
+        const links = (await Scope.chains(snapshot, [confined])).get(confined) ?? [];
+
+        return new Set(links.map((link) => link.object.id));
     }
 
     /** Read the rows of some scopes and of the scopes between them and this scope's chain. */
@@ -857,7 +887,12 @@ export class Access {
             [
                 AccessContext.assurance(this.context),
                 ...(this.permissions ?? [])
-                    .filter((entry) => GrantPermission.implies(entry.permission, permission))
+                    .filter(
+                        (entry) =>
+                            (entry.scope === undefined ||
+                                this.scopes.some((scope) => scope.id === entry.scope)) &&
+                            GrantPermission.implies(entry.permission, permission),
+                    )
                     .map((entry) => entry.assurance),
             ].some((assurance) => Elevation.meets(elevation, assurance, this.context.now))
         );

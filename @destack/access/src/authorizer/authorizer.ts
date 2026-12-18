@@ -475,7 +475,9 @@ export class Authorizer {
             if ("access" in answer) {
                 SpanPath.add(counted, { [CACHE_HITS]: 1 });
                 this.#requireLive(database, answer.access.replicas, context.subject);
-                found.set(enclosed, answer.access.at(access.context));
+                if (answer.access.scopes.some((each) => each.id === scope)) {
+                    found.set(enclosed, answer.access.at(access.context));
+                }
             } else {
                 Authorizer.#count(counted, CACHE_MISSES, answer.miss);
                 missing.set(enclosed, key);
