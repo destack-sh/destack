@@ -7,6 +7,7 @@ import {
     type MethodCallOf,
     ObjectAppearance,
     type ObjectType,
+    Property,
     type ResultOf,
     revision,
     textChunk,
@@ -133,7 +134,8 @@ async function notify(
                   host: ObjectAppearance.title(host.type, host.record, locale),
               });
     };
-    const lines = type.lines(session);
+    const properties = Property.fields(await Property.list(type, call));
+    const lines = type.lines(session, properties);
 
     // render the start of the text
     const field = session.texts[0];
