@@ -456,7 +456,15 @@ class Random {
                 ...(this.below(5) === 0 ? { strike: true } : {}),
                 ...(this.below(6) === 0 ? { code: true } : {}),
                 ...(this.below(6) === 0
-                    ? { link: { href: this.one(["https://e.com/a", "/b(c)", "/d e"]) } }
+                    ? {
+                          link: {
+                              href: this.one([
+                                  "https://e.com/a",
+                                  "https://e.com/b(c)",
+                                  "https://e.com/d e",
+                              ]),
+                          },
+                      }
                     : {}),
             };
 

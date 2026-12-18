@@ -1,6 +1,7 @@
 import type { SyntaxNode } from "@lezer/common";
 import { type JsonObject, JsonValue, nth } from "@destack/schema";
 import type { TextSpan } from "../sequence/index.ts";
+import { TextValue } from "../sequence/rich.ts";
 import { Mention } from "./mention.ts";
 
 /** The characters Markdown names by entities, as writers use them. */
@@ -83,7 +84,7 @@ export class Inline {
             last.text = last.text.trimEnd();
         }
 
-        // read an at sign's link as a mention, and keep inline nodes
+        // resolve each span's link
         return spans
             .filter((span) => !("text" in span) || span.text !== "")
             .map((span): TextSpan => {
@@ -97,9 +98,20 @@ export class Inline {
                     link !== undefined && JsonValue.isObject(link) ? link["href"] : undefined;
                 const subject = typeof href === "string" ? Mention.subject(href) : undefined;
 
-                return subject !== undefined && span.text.startsWith("@")
-                    ? { node: Mention.node(subject) }
-                    : span;
+                // mention
+                if (subject !== undefined && span.text.startsWith("@")) {
+                    return { node: Mention.node(subject) };
+                }
+                // unsafe address: words only
+                else if (href !== undefined && !TextValue.link.safeParse({ href }).success) {
+                    const { link: _, ...marks } = span.marks ?? {};
+
+                    return { ...span, marks };
+                }
+                // plain span
+                else {
+                    return span;
+                }
             });
     }
 
