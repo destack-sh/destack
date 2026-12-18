@@ -578,8 +578,13 @@ export class FlagSet {
             );
         const subjectFields = new Set(subjects.map((flag) => flag.property));
 
-        // take each text field the input has as one flag of Markdown
-        const texts = FlagSet.#texts(type).filter((flag) => nth(flag.path, 0) in properties);
+        // take each text field the input has as one flag of Markdown, and every one an update replaces
+        const isReplaceable =
+            declared.kind === "update" &&
+            Object.values(type.methods).some((each) => each.kind === "replace");
+        const texts = FlagSet.#texts(type).filter(
+            (flag) => isReplaceable || nth(flag.path, 0) in properties,
+        );
         const textFields = new Set(texts.map((flag) => nth(flag.path, 0)));
 
         // label each input as its action does, and take an input of one type's objects by identifier

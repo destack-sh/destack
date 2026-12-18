@@ -181,11 +181,15 @@ test("take a replacement's texts as Markdown flags", () => {
         (method) => ({ create: method.create(), update: method.update() }),
     );
     const options = FlagSet.input(journal, "replace").options();
+    const updates = Object.keys(FlagSet.input(journal, "update").options());
 
     expect(Object.entries(options).map(([name, option]) => [name, option.description])).toEqual([
         ["body", "Body: Markdown, mentions as @TASK-1, @handle or an identifier"],
         ["summary", "Summary: Markdown, mentions as @TASK-1, @handle or an identifier"],
     ]);
+
+    // offer an update the texts its replace writes
+    expect(updates).toEqual(["revision", "title", "body", "summary"]);
 });
 
 test("take a cover image from a file beside its focus", () => {
