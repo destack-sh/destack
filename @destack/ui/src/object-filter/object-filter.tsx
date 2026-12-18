@@ -81,7 +81,8 @@ const LISTED = 2;
 const styles = style.create({
     // stand under a list's header as high as a view bar, ruled off from the list
     bar: {
-        display: "flex",
+        // hide a bar whose parts show nothing
+        display: { default: "flex", ":empty": "none" },
         flexWrap: "wrap",
         alignItems: "center",
         columnGap: space[2],
@@ -1055,15 +1056,9 @@ export function ObjectFilterSummary(properties: ObjectFilterElementProperties): 
     );
 }
 
-/** Render the conditions in a row under a header, nothing without any. */
+/** Render the conditions in a row under a header, hidden while its parts show nothing. */
 export function ObjectFilterBar(properties: ObjectFilterElementProperties): JSX.Element {
-    const state = useObjectFilter();
-
-    return (
-        <Show when={state.root().items.length > 0}>
-            {renderElement("div", "filter-bar", properties, styles.bar)}
-        </Show>
-    );
+    return renderElement("div", "filter-bar", properties, styles.bar);
 }
 
 /** Render the button that removes every condition, nothing without any. */
