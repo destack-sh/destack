@@ -1,5 +1,6 @@
 import { argument, plural, t } from "@destack/locale";
-import { Place, tag, tagging } from "@destack/object";
+import { Place, tag, tagging, customizable, tracked } from "@destack/object";
+import { comment } from "@destack/social/object";
 import { present } from "@destack/schema";
 import * as style from "@destack/style";
 import { type ObjectReference, ObjectTypeReference } from "@destack/sync";
@@ -37,6 +38,7 @@ import {
     ObjectPropertyLine,
 } from "../object-properties/index.ts";
 import { ObjectTags } from "../object-tags/index.ts";
+import { ObjectActivity } from "../object-activity/index.ts";
 import { ActionButton } from "../action/index.ts";
 import { Cluster } from "../cluster/index.ts";
 import { ObjectTitleInput } from "../object-header/index.ts";
@@ -166,7 +168,7 @@ export interface InspectorObjectProperties {
     readonly children: JSX.Element;
 }
 
-/** Render inspected objects' groups of properties below each other, set through their place. */
+/** Render inspected objects' properties, then one object's activity, set through their place. */
 export function InspectorObject(properties: InspectorObjectProperties): JSX.Element {
     // set one object as the current one, several as a selection
     const placed = () => {
@@ -180,6 +182,7 @@ export function InspectorObject(properties: InspectorObjectProperties): JSX.Elem
     return (
         <div ref={place(placed)} {...style.attrs(styles.object)}>
             {properties.children}
+            <InspectorActivity references={properties.references} />
         </div>
     );
 }
@@ -254,14 +257,35 @@ function InspectorPropertiesValues(properties: {
                 <For each={lines()}>
                     {(names) => <ObjectPropertyLine object={type()} rows={rows()} names={names} />}
                 </For>
-                <Show when={type().isCustomizable ? type() : undefined} keyed>
-                    {(customizable) => <ObjectCustomProperties object={customizable} />}
+                <Show when={type().has(customizable) ? type() : undefined} keyed>
+                    {(custom) => <ObjectCustomProperties object={custom} />}
                 </Show>
             </ObjectPropertiesValues>
-            <Show when={type().isCustomizable ? type() : undefined} keyed>
-                {(customizable) => <ObjectPropertyAdd object={customizable} />}
+            <Show when={type().has(customizable) ? type() : undefined} keyed>
+                {(custom) => <ObjectPropertyAdd object={custom} />}
             </Show>
         </ObjectProperties>
+    );
+}
+
+/** Render one object's activity, where its type takes comments or is tracked. */
+function InspectorActivity(properties: {
+    readonly references: readonly ObjectReference[];
+}): JSX.Element {
+    // find the one object, of a type with activity
+    const found = useObjects(() => properties.references);
+    const one = () => {
+        const [first] = found();
+        const hasActivity =
+            first !== undefined && (first.type.attaches(comment) || first.type.has(tracked));
+
+        return found().length === 1 && hasActivity ? first : undefined;
+    };
+
+    return (
+        <Show when={one()}>
+            {(object) => <ObjectActivity object={object().type} row={object().row} />}
+        </Show>
     );
 }
 
