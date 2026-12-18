@@ -482,12 +482,12 @@ test("pull the outputs a runtime loads once a layer is gone", async () => {
     const root = { kind: "image" as const, digest: image };
     await reopened.pull(distributor, root, ["bun"]);
     expect({
-        isPulled: await reopened.isPulled(root, ["bun"]),
+        isLoadable: await reopened.isLoadable(root, ["bun"]),
         outputs: [
             await reopened.containsOutput(application, "bun"),
             await reopened.containsOutput(library, "bun"),
         ],
-    }).toEqual({ isPulled: true, outputs: [true, false] });
+    }).toEqual({ isLoadable: true, outputs: [true, false] });
 });
 
 test("pull partial layers whole", async () => {

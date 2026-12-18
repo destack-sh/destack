@@ -1541,9 +1541,9 @@ test("pull one output", async () => {
         isComplete: await pulled.store.contains(digest),
         hasOutput: await pulled.store.containsOutput(digest, "bun"),
         // report the build pulled for Bun, though not whole
-        isPulled: [
-            await pulled.store.isPulled(root, ["bun"]),
-            await pulled.store.isPulled(root, "all"),
+        isLoadable: [
+            await pulled.store.isLoadable(root, ["bun"]),
+            await pulled.store.isLoadable(root, "all"),
         ],
         // hold the manifest's bytes, yet answer an upload that it is incomplete, so a push sends it again
         uploaded: [
@@ -1555,7 +1555,7 @@ test("pull one output", async () => {
         requested: ["read", "read", "read", "attachments/", "attachments/"],
         isComplete: false,
         hasOutput: true,
-        isPulled: [true, false],
+        isLoadable: [true, false],
         uploaded: [[true], [false]],
         arrived: ["bun/addon.node", "bun/serve.js", "locale/de.json", "package.json"],
     });
@@ -1595,8 +1595,8 @@ test("record later outputs", async () => {
     // hold the first build's Bun output, as its files are all here
     expect({
         hasOutput: await pulled.store.containsOutput(first, "bun"),
-        isPulled: await pulled.store.isPulled({ kind: "manifest", digest: first }, ["bun"]),
-    }).toEqual({ hasOutput: true, isPulled: true });
+        isLoadable: await pulled.store.isLoadable({ kind: "manifest", digest: first }, ["bun"]),
+    }).toEqual({ hasOutput: true, isLoadable: true });
 });
 
 test("refuse unknown builds in images", async () => {

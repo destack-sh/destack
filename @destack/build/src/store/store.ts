@@ -307,7 +307,7 @@ export class BuildStore<
         runtimes: readonly Runtime[] | "all" = "all",
     ): Promise<BuildStore | undefined> {
         // take this store when the root is pulled into it
-        if (await this.isPulled(root, runtimes)) {
+        if (await this.isLoadable(root, runtimes)) {
             return this;
         }
 
@@ -322,8 +322,8 @@ export class BuildStore<
         return undefined;
     }
 
-    /** Report whether a root is pulled here: whole, or the outputs its runtimes load. */
-    async isPulled(
+    /** Report whether runtimes load a root from here: whole, or the outputs they load. */
+    async isLoadable(
         root: Pick<BuildObject, "kind" | "digest">,
         runtimes: readonly Runtime[] | "all",
     ): Promise<boolean> {
@@ -794,7 +794,7 @@ export class BuildStore<
         // read back a stored build that lacks an output the runtimes need
         for (const build of builds) {
             const manifest = { kind: "manifest", digest: build } as const;
-            if (!buffers.has(build) && !(await this.isPulled(manifest, runtimes))) {
+            if (!buffers.has(build) && !(await this.isLoadable(manifest, runtimes))) {
                 buffers.set(build, await this.#bytesOf(build, buffers));
             }
         }
@@ -1618,8 +1618,8 @@ export class BuildStore<
 
                 // pull a file no store has, then stream it from the source holding it
                 const owner = manifest.package;
-                const isPulled = this.#pullRemote !== undefined && "id" in owner;
-                if (isPulled && !(await this.#isReadable(file.digest))) {
+                const isPullable = this.#pullRemote !== undefined && "id" in owner;
+                if (isLoadable && !(await this.#isReadable(file.digest))) {
                     await this.#pullRemote(owner.id, head.digest);
                 }
                 const stream = this.#stream(file);
