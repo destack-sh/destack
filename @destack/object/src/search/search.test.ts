@@ -184,7 +184,11 @@ test("search across presentable types with access control, text edits, typo corr
                 id: createdPage.id,
                 field: "body",
                 edits: new TextSequence().change(
-                    { from: 0, to: 0, insert: "Intro\n\uFFFCZero-downtime deployment with \uFFFC guide." },
+                    {
+                        from: 0,
+                        to: 0,
+                        insert: "Intro\n\uFFFCZero-downtime deployment with \uFFFC guide.",
+                    },
                     { run: "r1", offset: 0 },
                 ),
             }),
