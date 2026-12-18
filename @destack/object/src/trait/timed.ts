@@ -1,6 +1,6 @@
 import { type JsonObject, type JsonValue, present, type TimeScale } from "@destack/schema";
 import { TimeUnit } from "../field/unit.ts";
-import { ObjectTreeDisplay } from "../display/tree.ts";
+import { ObjectNesting } from "../display/nesting.ts";
 import type { ObjectType } from "../object/object.ts";
 import { type TraitBehavior, callableTrait } from "./trait.ts";
 
@@ -115,6 +115,23 @@ export class Timed {
         return { start, end: "field" in this.end ? after : start + after };
     }
 
+    /** List the fields an object's period takes: its start, then its end or its duration. */
+    get inputs(): readonly string[] {
+        return [this.start, "field" in this.end ? this.end.field : this.end.duration];
+    }
+
+    /** Write the field values placing an object over a period in milliseconds. */
+    values(period: TimeScale): JsonObject {
+        // write the start, then the end or the length after it
+        const start = TimeUnit.count(period.start, this.#startUnit);
+        const end =
+            "field" in this.end
+                ? { [this.end.field]: TimeUnit.count(period.end, this.#endUnit) }
+                : { [this.end.duration]: TimeUnit.count(period.end - period.start, this.#endUnit) };
+
+        return { [this.start]: start, ...end };
+    }
+
     /** Place objects with a start and an end on one axis, absent when none has both. */
     axis(rows: readonly JsonObject[]): TimedAxis | undefined {
         // read each object's period
@@ -136,12 +153,12 @@ export class Timed {
     }
 
     /** Read the objects on the critical path: the chain of children that sets each parent's end. */
-    critical(tree: ObjectTreeDisplay, rows: readonly JsonObject[]): ReadonlySet<JsonObject> {
+    critical(nesting: ObjectNesting, rows: readonly JsonObject[]): ReadonlySet<JsonObject> {
         // read each timed object's period under its parent
         const entries = this.axis(rows)?.entries ?? [];
         const roots = new Set(
-            ObjectTreeDisplay.nest(
-                tree,
+            ObjectNesting.nest(
+                nesting,
                 entries.map((each) => each.row),
             )
                 .filter((each) => each.isLast.length === 0)
@@ -149,7 +166,7 @@ export class Timed {
         );
         const children = Map.groupBy(
             entries.filter((each) => !roots.has(each.row)),
-            (each) => JSON.stringify(each.row[tree.parent]),
+            (each) => JSON.stringify(each.row[nesting.parent]),
         );
 
         // start at the root that ends last
@@ -158,7 +175,7 @@ export class Timed {
             .filter((each) => roots.has(each.row))
             .toSorted((left, right) => right.end - left.end)[0];
         if (last !== undefined) {
-            markCritical(last, tree, children, critical);
+            markCritical(last, nesting, children, critical);
         }
 
         return critical;
@@ -201,19 +218,19 @@ export class Timed {
 /** Mark an object critical, then the children on its critical path. */
 function markCritical(
     entry: TimedEntry,
-    tree: ObjectTreeDisplay,
+    nesting: ObjectNesting,
     children: ReadonlyMap<string, readonly TimedEntry[]>,
     critical: Set<JsonObject>,
 ): void {
     // mark the object, then each child that ends before the last marked one starts
     critical.add(entry.row);
-    const below = (children.get(JSON.stringify(entry.row[tree.id])) ?? []).toSorted(
+    const below = (children.get(JSON.stringify(entry.row[nesting.id])) ?? []).toSorted(
         (left, right) => right.end - left.end,
     );
     let cursor = entry.end;
     for (const child of below) {
         if (child.end <= cursor) {
-            markCritical(child, tree, children, critical);
+            markCritical(child, nesting, children, critical);
             cursor = child.start;
         }
     }
