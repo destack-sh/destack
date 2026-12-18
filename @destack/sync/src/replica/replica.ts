@@ -1756,21 +1756,16 @@ export class Replica {
         return canonicalize([page.scopes ?? null, page.subjects ?? null, page.access ?? null]);
     }
 
-    /** Resolve the recorded tables the replica no longer replicates, as declared. */
+    /**
+     * Resolve the declared tables the replica recorded but no longer replicates.
+     *
+     * A device declares types as its views need them, so a recorded table may be undeclared.
+     * Its rows stay until the replica replicates it again and resnapshots it as grown.
+     */
     #retired(database: DatabaseConnection, record: ReplicaRecord | undefined): Table[] {
-        // find the recorded tables the replica dropped
-        const names = (record?.tables ?? []).filter((name) => !this.#replicated.has(name));
-        const tables = database.tables.filter((table) => names.includes(table[TABLE].sqlName));
-        const undeclared = names.filter((name) =>
-            tables.every((table) => table[TABLE].sqlName !== name),
-        );
-        if (undeclared.length > 0) {
-            throw new TypeError(
-                `replica '${this.name}' of '${this.scope}' has rows in '${undeclared.join(", ")}', but the database no longer declares them`,
-            );
-        }
+        const names = new Set((record?.tables ?? []).filter((name) => !this.#replicated.has(name)));
 
-        return tables;
+        return database.tables.filter((table) => names.has(table[TABLE].sqlName));
     }
 
     /** Take every row the replica includes out of some tables, children first. */
