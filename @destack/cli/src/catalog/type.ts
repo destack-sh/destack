@@ -262,15 +262,20 @@ function listCommand(noun: DiscoveryType): CommandBody {
             // read the keys the flags give as identifiers
             const { isJson: json } = call;
             const flags = FlagSet.rows(noun.type);
-            const options = await identifyFlags(context, flags, call.options);
+            const identified = await identifyFlags(context, flags, call.options);
 
-            // build the condition, the order and the limit where the command acts
+            // read the values the filter names, such as @me, where the command acts
             const remote = await noun.client(context);
             const acting = await noun.context(context, remote);
             const filter = flags.filter(
                 acting.subject?.id,
                 context.environment.clock.now(),
                 context.environment.timeZone,
+            );
+
+            // find the people the flags name, then build the condition, the order and the limit
+            const options = await flags.identifyPeople(identified, filter, (named) =>
+                context.subject(named),
             );
             const where = flags.condition(options, filter);
             const orderBy = flags.order(options);

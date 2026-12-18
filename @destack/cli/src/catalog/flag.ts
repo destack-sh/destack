@@ -842,6 +842,31 @@ export class FlagSet {
         return Object.fromEntries(written.flatMap((values) => Object.entries(values)));
     }
 
+    /** Read the people the row flags of subject fields name, by handle or email, as identifiers. */
+    async identifyPeople(
+        options: CommandCall["options"],
+        filter: FilterOptions,
+        subject: (named: string) => Promise<ObjectReference>,
+    ): Promise<CommandCall["options"]> {
+        const identified: Record<string, CommandOptionValue> = { ...options };
+        for (const flag of this.flags) {
+            // find the person of each handle or email a subject field's flag gives
+            const given = options[flag.name];
+            const isPerson = this.type.fields[nth(flag.path, 0)]?.type === "subject";
+            if (isPerson && typeof given === "string") {
+                const values = given.split(",").map(async (value) => {
+                    // pass a value the filter names, such as @me
+                    const isNamed = Object.hasOwn(filter.values ?? {}, value.slice(1));
+
+                    return value.includes("@") && !isNamed ? (await subject(value)).id : value;
+                });
+                identified[flag.name] = (await Promise.all(values)).join(",");
+            }
+        }
+
+        return identified;
+    }
+
     /** Read the texts the text flags give, each typed mention as the subject found for its word. */
     async mention(
         options: CommandCall["options"],
