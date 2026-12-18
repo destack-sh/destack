@@ -177,6 +177,9 @@ class BrowserMount {
                 roles.set(scope, [...(roles.get(scope) ?? []), role]);
             }
         }
+        if (view.objects.some((object) => object.isGlobal)) {
+            roles.set(Scope.universe.id, [...(roles.get(Scope.universe.id) ?? []), "universe"]);
+        }
 
         // ask the browser to keep the device's database under storage pressure
         const instruments = TelemetryScope.of(import.meta.destack.package, environment.telemetry);
@@ -223,9 +226,22 @@ class BrowserMount {
             return traced(replica);
         };
 
+        // open the context's scopes, each in the roles it plays
+        const opened = [
+            ...(roles.size === 0 ? [] : [{ scope: first, ...traced(base) }]),
+            ...rest.map(([scope, plays]) => ({ scope, ...openScope(scope, plays) })),
+        ];
+        const scopes = new Map(opened.map(({ scope, replica }) => [scope, replica] as const));
+
         // open another scope once while any component asks, closing it when the last stops
         const dynamic = new Map<string, { readonly replica: ChannelReplica; count: number }>();
         const open: ViewMount["open"] = async (scope, signal) => {
+            // reuse an already-open context scope
+            const shared = scopes.get(scope);
+            if (shared !== undefined) {
+                return shared;
+            }
+
             // reuse an already-open dynamic scope, incrementing its caller count
             let entry = dynamic.get(scope);
             if (entry === undefined) {
@@ -257,13 +273,6 @@ class BrowserMount {
             // return immediately: reads serve from local OPFS and stream reactively
             return current.replica;
         };
-
-        // open the context's scopes, each in the roles it plays
-        const opened = [
-            ...(roles.size === 0 ? [] : [{ scope: first, ...traced(base) }]),
-            ...rest.map(([scope, plays]) => ({ scope, ...openScope(scope, plays) })),
-        ];
-        const scopes = new Map(opened.map(({ scope, replica }) => [scope, replica] as const));
 
         // track readiness for telemetry and startup failure propagation
         const userReplica = opened.find(({ scope }) => scope === context.user.id)?.replica;
