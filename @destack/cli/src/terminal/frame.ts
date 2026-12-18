@@ -5,6 +5,7 @@ import {
     Location,
     ObjectAppearance,
     type ObjectGroup,
+    ObjectNesting,
     type ObjectType,
     Layout,
     ObjectTableDisplay,
@@ -29,7 +30,6 @@ import { FeedPage } from "./display/feed.ts";
 import { GalleryPage } from "./display/gallery.ts";
 import { TablePage } from "./display/table.ts";
 import { TimelinePage } from "./display/timeline.ts";
-import { TreePage } from "./display/tree.ts";
 
 /** A group of rows under its heading: the choice of its value, and the rows. */
 export interface HeadedGroup {
@@ -607,15 +607,13 @@ export class Frame {
         const records =
             display.kind === "feed"
                 ? FeedPage.records(this, rows, layout, type)
-                : display.kind === "tree"
-                  ? TreePage.records(this, rows, display, type)
-                  : display.kind === "timeline"
-                    ? TimelinePage.records(this, rows, type)
-                    : display.kind === "board" || display.kind === "list"
-                      ? BoardPage.records(this, rows, layout, type)
-                      : display.kind === "calendar"
-                        ? CalendarPage.records(this, rows, display, type, window)
-                        : GalleryPage.records(this, rows, type);
+                : display.kind === "timeline"
+                  ? TimelinePage.records(this, rows, type)
+                  : display.kind === "board" || display.kind === "list"
+                    ? BoardPage.records(this, rows, layout, type)
+                    : display.kind === "calendar"
+                      ? CalendarPage.records(this, rows, display, type, window)
+                      : GalleryPage.records(this, rows, type);
 
         return records.map((record) => record.join("\t")).join("\n");
     }
@@ -627,8 +625,6 @@ export class Frame {
         switch (display.kind) {
             case "table":
                 return TablePage.of(this, rows, display, type);
-            case "tree":
-                return TreePage.of(this, rows, display, type);
             // draw a list, and a board's page, as group headings over lines
             case "list":
             case "board":
@@ -651,16 +647,19 @@ export class Frame {
         exclude: readonly string[],
         header: readonly string[],
         rows: readonly JsonObject[],
+        nesting?: ObjectNesting,
     ): Page {
-        // draw each innermost group's rows indented below its heading and those around it
-        const innermost = (group: DrawnGroup, depth: number): Placed[] =>
-            group.groups.length === 0
-                ? group.rows.map((row) => ({
-                      row,
-                      depth: depth + 1,
-                      guide: GROUPED.repeat(depth + 1),
-                  }))
-                : group.groups.flatMap((inner) => innermost(inner, depth + 1));
+        // draw each innermost group's rows indented below its heading, nested where the layout nests
+        const placings = new Map<DrawnGroup, Placed[]>();
+        const innermost = (group: DrawnGroup, depth: number): Placed[] => {
+            if (group.groups.length > 0) {
+                return group.groups.flatMap((inner) => innermost(inner, depth + 1));
+            }
+            const placed = Frame.placed(group.rows, nesting, depth + 1, GROUPED.repeat(depth + 1));
+            placings.set(group, placed);
+
+            return placed;
+        };
         const placed = groups.flatMap((group) => innermost(group, 0));
         const byRow = new Map(
             this.lines(placed, type, exclude, "id").map((line) => [line.row, line]),
@@ -675,7 +674,9 @@ export class Frame {
                 text: `${MARGIN}${GROUPED.repeat(depth)}${this.terminal.style("bold", group.heading)}`,
             },
             ...(group.groups.length === 0
-                ? group.rows.map((row) => present(byRow.get(row), "the line of a grouped row"))
+                ? present(placings.get(group), "the rows of an innermost group").map(({ row }) =>
+                      present(byRow.get(row), "the line of a grouped row"),
+                  )
                 : group.groups.flatMap((inner) => drawn(inner, depth + 1))),
         ];
 
@@ -684,6 +685,44 @@ export class Frame {
             groups.flatMap((group) => drawn(group, 0)),
             this.counted(rows, type),
         );
+    }
+
+    /** Read how a layout nests its objects, none unless it shows children as a tree. */
+    static nesting(layout: Layout, type: ObjectType): ObjectNesting | undefined {
+        return layout.children === "tree" ? type.nesting : undefined;
+    }
+
+    /** Place rows below the levels above them: nested behind guides, else in a flat run. */
+    static placed(
+        rows: readonly JsonObject[],
+        nesting: ObjectNesting | undefined,
+        depth: number,
+        indent: string,
+    ): Placed[] {
+        // place each row at the depth given, nested rows below their parents
+        return nesting === undefined
+            ? rows.map((row) => ({ row, depth, guide: indent }))
+            : ObjectNesting.nest(nesting, rows).map(({ row, isLast }) => ({
+                  row,
+                  depth: depth + isLast.length,
+                  guide: `${indent}${Frame.guide(isLast)}`,
+              }));
+    }
+
+    /** Write the guides before a nested row: a line or a gap per level, then its branch. */
+    static guide(isLast: readonly boolean[]): string {
+        // draw nothing before a root
+        if (isLast.length === 0) {
+            return "";
+        }
+
+        // continue each ancestor's line past a sibling below it, then branch to the row
+        const lines = isLast
+            .slice(0, -1)
+            .map((last) => (last ? "   " : "│  "))
+            .join("");
+
+        return `${lines}${isLast.at(-1) === true ? "└─ " : "├─ "}`;
     }
 
     /** Count rows below a drawing, dim. */

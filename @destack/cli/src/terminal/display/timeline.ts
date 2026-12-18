@@ -1,10 +1,9 @@
-import { type ObjectType, ObjectTreeDisplay } from "@destack/object";
+import type { ObjectType } from "@destack/object";
 import { type JsonObject, present, TimeScale } from "@destack/schema";
 import { Axis } from "../axis.ts";
 import { Cell } from "../cell.ts";
 import { Frame } from "../frame.ts";
 import { Page, type PageLine } from "../page.ts";
-import { TreePage } from "./tree.ts";
 
 /** The margin a drawing starts at, beside the gutter's words. */
 const MARGIN = "  ";
@@ -24,22 +23,15 @@ const MINIMUM_BAR = 10;
 /** The mark after a failed bar, visible without color. */
 const FAILED = "✗";
 
-/** A timeline drawn for a terminal: bars on one time axis, nested by the type's tree. */
+/** A timeline drawn for a terminal: bars on one time axis, nested as the type nests them. */
 export const TimelinePage = {
     /** Draw a timeline page: a tick axis, one bar per timed row, and a summary. */
     of(frame: Frame, rows: readonly JsonObject[], type: ObjectType): Page {
-        // nest the rows by the type's tree, and place the timed ones on one axis
+        // nest the rows as the type nests them, and place the timed ones on one axis
         const { terminal } = frame;
         const timed = present(type.timed, `the times of ${type.name}`);
-        const tree = type.displays.find((each) => each.kind === "tree");
-        const placed =
-            tree?.kind === "tree"
-                ? ObjectTreeDisplay.nest(tree, rows).map(({ row, isLast }) => ({
-                      row,
-                      depth: isLast.length,
-                      guide: TreePage.guide(isLast),
-                  }))
-                : rows.map((row) => ({ row, depth: 0, guide: "" }));
+        const { nesting } = type;
+        const placed = Frame.placed(rows, nesting, 0, "");
         const axis = timed.axis(placed.map((each) => each.row));
         if (axis === undefined) {
             return new Page(
@@ -74,7 +66,8 @@ export const TimelinePage = {
         const indent = `${MARGIN}${" ".repeat(labelWidth)}${GAP}`;
 
         // mark the critical path when the type nests its objects, and draw the axis over a rule
-        const critical = tree?.kind === "tree" ? timed.critical(tree, rows) : new Set<JsonObject>();
+        const critical =
+            nesting === undefined ? new Set<JsonObject>() : timed.critical(nesting, rows);
         const length = axis.window.end - axis.window.start;
         const ruler = Axis.ruler(length, barWidth);
         const header = [ruler.labels, ruler.rule].map(
@@ -107,7 +100,7 @@ export const TimelinePage = {
             const mark = each.isFailed ? ` ${terminal.tone("failed", FAILED)}` : "";
 
             return {
-                key: tree?.kind === "tree" ? Frame.key(each.row[tree.id]) : String(index),
+                key: nesting === undefined ? String(index) : Frame.key(each.row[nesting.id]),
                 depth: each.depth,
                 row: each.row,
                 text: `${MARGIN}${terminal.style("dim", each.guide)}${label}${GAP}${" ".repeat(bar.offset)}${paint(bar.text)}${after}${GAP}${duration}${mark}`,

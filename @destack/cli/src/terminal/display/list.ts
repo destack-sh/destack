@@ -7,11 +7,17 @@ import { Page } from "../page.ts";
 export const ListPage = {
     /** Draw a list as a page: each group's heading over its lines, or the lines alone. */
     of(frame: Frame, rows: readonly JsonObject[], layout: Layout, type: ObjectType): Page {
-        // draw the lines alone without groups
+        // draw the lines alone without groups, nested where the layout nests
+        const nesting = Frame.nesting(layout, type);
         if (layout.groupBy === undefined || layout.groupBy.length === 0) {
-            const placed = rows.map((row) => ({ row, depth: 0, guide: "" }));
+            const placed = Frame.placed(rows, nesting, 0, "");
+            const exclude = nesting === undefined ? [] : [nesting.id, nesting.parent];
 
-            return new Page([], frame.lines(placed, type, [], "id"), frame.counted(rows, type));
+            return new Page(
+                [],
+                frame.lines(placed, type, exclude, "id"),
+                frame.counted(rows, type),
+            );
         }
 
         // draw each group's value and count over its inner groups or its objects' lines
@@ -27,6 +33,6 @@ export const ListPage = {
         };
         const groups = frame.groups(rows, layout, type).map((group) => drawn(group, ""));
 
-        return frame.grouped(groups, type, layout.groupBy, [], rows);
+        return frame.grouped(groups, type, layout.groupBy, [], rows, nesting);
     },
 };

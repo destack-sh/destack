@@ -70,8 +70,19 @@ export const BoardPage = {
                 : group.groups.flatMap((inner) => records(inner, keys));
         };
 
-        // write each row alone in a list without groups, else under its groups' keys
-        if (layout.groupBy === undefined || layout.groupBy.length === 0) {
+        // write each row alone in a list without groups, after its depth where the layout nests,
+        //  else under its groups' keys
+        const nesting = Frame.nesting(layout, type);
+        if (
+            (layout.groupBy === undefined || layout.groupBy.length === 0) &&
+            nesting !== undefined
+        ) {
+            return Frame.placed(rows, nesting, 0, "").map(({ row, depth }) => [
+                String(depth),
+                Frame.key(row["id"]),
+                frame.titleText(type, row),
+            ]);
+        } else if (layout.groupBy === undefined || layout.groupBy.length === 0) {
             return rows.map((row) => [Frame.key(row["id"]), frame.titleText(type, row)]);
         }
 
