@@ -269,10 +269,10 @@ test("take structs and variants as inputs of their members", () => {
 test("refer to the types within structs and variants", () => {
     // reach the note through the bound end of a path and through an embed
     expect({
-        referenced: shape.referenced.map((type) => type.name),
+        dependencies: shape.dependencies.map((type) => type.name),
         references: shape.references().map(({ name, target }) => [name, target.name]),
     }).toEqual({
-        referenced: ["note", "note"],
+        dependencies: ["note", "note"],
         references: [["formPathEndBoundNote", "note"]],
     });
 });

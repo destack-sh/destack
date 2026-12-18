@@ -116,22 +116,7 @@ function testTables(
     const types = Object.values(handle.objects);
 
     // know the types theirs refer to as the loaded code has them
-    const known = new Set<ObjectType>();
-    const pending = [...types];
-    for (let type = pending.pop(); type !== undefined; type = pending.pop()) {
-        const referred = [
-            ...type.scopes,
-            ...type.referenced,
-            ...type.ancestors,
-            ...type.attachments.map((attachment) => attachment.object),
-        ];
-        for (const other of referred) {
-            if (!known.has(other) && !types.includes(other)) {
-                known.add(other);
-                pending.push(other);
-            }
-        }
-    }
+    const known = new Set(ObjectType.dependencies(types));
 
     // describe each type and derive the tables from the descriptions
     const described = types.map((type) => ObjectDescription.of(type));

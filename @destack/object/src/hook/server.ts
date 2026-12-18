@@ -298,6 +298,6 @@ export class HookServer implements NonNullable<WorkloadImplementation["hook"]> {
             }
         }
 
-        return [...attached, ...ObjectType.referenced(attached)];
+        return [...attached, ...ObjectType.dependencies(attached)];
     }
 }

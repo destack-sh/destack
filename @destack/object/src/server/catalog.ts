@@ -244,7 +244,7 @@ export class Catalog {
         const implementedFollows = implementations.flatMap((each) => each.definition.follows ?? []);
         const known = RelationGraph.known(implemented, [
             ...givenPolicies,
-            ...ObjectType.referenced(implemented),
+            ...ObjectType.dependencies(implemented),
             ...implementedFollows,
         ]);
         const waiting: CatalogExclusion[] = [];
@@ -316,11 +316,11 @@ export class Catalog {
             ),
         );
 
-        // add the referenced replicated types, then the followed types, to the policies
-        const referenced = ObjectType.referenced(declared).filter((type) =>
+        // add the replicated dependencies, then the followed types, to the policies
+        const dependencies = ObjectType.dependencies(declared).filter((type) =>
             database.replicates(type.table),
         );
-        const referencing = Catalog.#policies(declared, givenPolicies, referenced);
+        const referencing = Catalog.#policies(declared, givenPolicies, dependencies);
         const chained = Catalog.#chainedTables(
             database,
             declared,

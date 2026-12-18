@@ -4094,8 +4094,8 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         return id;
     }
 
-    /** The object types the type refers to: reference targets and relation subject types. */
-    get referenced(): readonly ObjectType[] {
+    /** The object types its description refers to: targets, subjects, scopes and attachments. */
+    get dependencies(): readonly ObjectType[] {
         // take the targets of reference fields and the types polymorphic fields accept
         const fields = Object.values(this.leaves).flatMap((field) => {
             const { source, target } = field;
@@ -4112,7 +4112,13 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
             relation.subjects.filter((type): type is ObjectType => type instanceof ObjectType),
         );
 
-        return [...fields, ...relations].filter((type) => !type.same(this));
+        // add the scope types and the attached types
+        const enclosing = [
+            ...this.scopes,
+            ...this.attachments.map((attachment) => attachment.object),
+        ];
+
+        return [...fields, ...relations, ...enclosing].filter((type) => !type.same(this));
     }
 
     /** The scope types enclosing each object, nearest first, for objects in one scope type. */
@@ -4945,17 +4951,17 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         return found;
     }
 
-    /** List the types some types refer to or live in, transitively, leaving out the given ones. */
-    static referenced(objects: readonly ObjectType[]): ObjectType[] {
-        // walk the references and enclosing scope types of each type found
+    /** List the types some types refer to, transitively, leaving out the given ones. */
+    static dependencies(objects: readonly ObjectType[]): ObjectType[] {
+        // walk the references of each type found
         const found: ObjectType[] = [];
         const known = new Set(objects.map((type) => type.sqlName));
-        const pending = objects.flatMap((type) => [...type.referenced, ...type.ancestors]);
+        const pending = objects.flatMap((type) => type.dependencies);
         for (let type = pending.shift(); type !== undefined; type = pending.shift()) {
             if (!known.has(type.sqlName)) {
                 known.add(type.sqlName);
                 found.push(type);
-                pending.push(...type.referenced, ...type.ancestors);
+                pending.push(...type.dependencies);
             }
         }
 

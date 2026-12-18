@@ -1,4 +1,4 @@
-import { principal, relation, through } from "@destack/access";
+import { none, principal, relation, through } from "@destack/access";
 import { defineIcon } from "@destack/icon/declare";
 import { argument, plural, t } from "@destack/locale";
 import { schema, canonicalize, nth, toJsonSchema } from "@destack/schema";
@@ -58,6 +58,38 @@ test("report space-stored types", () => {
             notes([principal.user, principal.device]),
         ].map((type) => ObjectDescription.isInSpace(ObjectDescription.of(type))),
     ).toEqual([true, true, false, false]);
+});
+
+test("refer to every type a description refers to", () => {
+    // refer to notes that live in either of two scopes
+    const scopes = ["shelf", "drawer"].map((name) =>
+        defineObject({
+            name,
+            plural: `${name}s`,
+            title: t`${plural(argument("count"), { one: name, other: `${name}s` })}`,
+            scope: "universe",
+            fields: {},
+            container: "scope",
+            access: { permissions: { read: none() } },
+        }),
+    );
+    const listed = notes(scopes);
+    const pin = defineObject({
+        name: "pin",
+        plural: "pins",
+        title: t`${plural(argument("count"), { one: "pin", other: "pins" })}`,
+        fields: { note: field.reference(listed) },
+        access: { permissions: {} },
+    });
+
+    // find the description references the closure lacks
+    const types = [pin, ...ObjectType.dependencies([pin])];
+    const keys = new Set(types.map((type) => ObjectTypeReference.key(type.typeReference)));
+    const missing = types
+        .flatMap((type) => ObjectTypePool.of([]).references(ObjectDescription.of(type)))
+        .filter((reference) => !keys.has(ObjectTypeReference.key(reference)));
+
+    expect(missing).toEqual([]);
 });
 
 /** Define notes describing a permission they lack, and validate them. */
