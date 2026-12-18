@@ -485,15 +485,16 @@ export class Reader {
         mapping: TableMapping,
         row: Row,
         trail: Trail,
+        isExcluded = false,
     ): Promise<Tree> {
         switch (expression.kind) {
             case "none":
                 return Tree.some([]);
             case "resource": {
-                // grant nothing by attributes when the database has only the object's scope row
+                // fail closed when attributes are unavailable: deny grants, treat exclusions as matching
                 const predicate = mapping.policy.resolve(expression);
                 if (!TableMapping.decides(mapping, predicate)) {
-                    return Tree.some([]);
+                    return isExcluded ? { kind: "all", trees: [] } : Tree.some([]);
                 }
 
                 // read the attributes from their columns
@@ -512,7 +513,7 @@ export class Reader {
             case "intersection": {
                 const branches = await Promise.all(
                     expression.expressions.map((child) =>
-                        this.#expression(child, mapping, row, trail),
+                        this.#expression(child, mapping, row, trail, isExcluded),
                     ),
                 );
 
@@ -523,8 +524,20 @@ export class Reader {
             case "exclusion":
                 return {
                     kind: "except",
-                    include: await this.#expression(expression.include, mapping, row, trail),
-                    exclude: await this.#expression(expression.exclude, mapping, row, trail),
+                    include: await this.#expression(
+                        expression.include,
+                        mapping,
+                        row,
+                        trail,
+                        isExcluded,
+                    ),
+                    exclude: await this.#expression(
+                        expression.exclude,
+                        mapping,
+                        row,
+                        trail,
+                        !isExcluded,
+                    ),
                 };
             case "permission":
                 return this.#permission(
