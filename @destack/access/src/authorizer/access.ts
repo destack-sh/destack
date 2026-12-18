@@ -304,13 +304,15 @@ export class Access {
         ]);
         const defined = new Set(defining.map((row) => row.scope));
 
-        // resolve each scope below this one
-        const resolved = new Map<string, Access>();
-        for (const [scope, links] of below) {
-            resolved.set(scope, await this.#below(snapshot, scope, links, defined, replicas));
-        }
+        // resolve each scope below this one in parallel
+        const entries = await Promise.all(
+            [...below].map(
+                async ([scope, links]) =>
+                    [scope, await this.#below(snapshot, scope, links, defined, replicas)] as const,
+            ),
+        );
 
-        return resolved;
+        return new Map(entries);
     }
 
     /** Report whether a credential confined to a scope may read a target scope. */
