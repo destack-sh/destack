@@ -467,16 +467,20 @@ export class Reader {
         row: Row,
         trail: Trail,
     ): Promise<Tree> {
+        // read the permission's expression and extend the trail
         const expression = this.#authorizer.schema.expression(permission);
         const step = {
             ...trail,
             path: [...trail.path, `${permission.type} ${permission.name}`],
         };
 
-        return Tree.some([
-            await this.#expression(expression, mapping, row, step),
-            Tree.any(await this.#bound(permission, mapping, row, step)),
+        // evaluate the expression and covering role bindings in parallel
+        const [evaluated, bound] = await Promise.all([
+            this.#expression(expression, mapping, row, step),
+            this.#bound(permission, mapping, row, step),
         ]);
+
+        return Tree.some([evaluated, Tree.any(bound)]);
     }
 
     /** Collect the tree of one expression, combining its branches like the expression. */
@@ -521,24 +525,14 @@ export class Reader {
                     ? Tree.some(branches)
                     : { kind: "all", trees: branches };
             }
-            case "exclusion":
-                return {
-                    kind: "except",
-                    include: await this.#expression(
-                        expression.include,
-                        mapping,
-                        row,
-                        trail,
-                        isExcluded,
-                    ),
-                    exclude: await this.#expression(
-                        expression.exclude,
-                        mapping,
-                        row,
-                        trail,
-                        !isExcluded,
-                    ),
-                };
+            case "exclusion": {
+                const [include, exclude] = await Promise.all([
+                    this.#expression(expression.include, mapping, row, trail, isExcluded),
+                    this.#expression(expression.exclude, mapping, row, trail, !isExcluded),
+                ]);
+
+                return { kind: "except", include, exclude };
+            }
             case "permission":
                 return this.#permission(
                     mapping.policy.permission(expression.name),
@@ -1110,14 +1104,17 @@ export class Reader {
         row: Row,
         trail: Trail,
     ): Promise<Tuple[]> {
-        // collect the covering bindings, leaving those inside the row, which cover what the row contains
+        // collect the covering bindings in parallel, leaving out inside bindings on the row itself
         const id = Reader.object(mapping, row).id;
-        const bindings = [
-            ...(await this.#covering(mapping, row)),
-            ...(await this.#scopeBindings(
-                await this.#rowChain(mapping, TableMapping.scope(mapping, row)),
-            )),
-        ].filter((entry) => !Relationship.isInside(entry) || entry.object.id !== id);
+        const [covering, scoped] = await Promise.all([
+            this.#covering(mapping, row),
+            this.#rowChain(mapping, TableMapping.scope(mapping, row)).then((chain) =>
+                this.#scopeBindings(chain),
+            ),
+        ]);
+        const bindings = [...covering, ...scoped].filter(
+            (entry) => !Relationship.isInside(entry) || entry.object.id !== id,
+        );
 
         // pass each binding's role, which the caller's access decides
         const bound = bindings.map((entry) => ({
