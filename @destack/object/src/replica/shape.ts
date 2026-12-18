@@ -1,3 +1,4 @@
+import { Failure } from "@destack/error";
 import { ReplicaSet, Subject, Subscription, type SubscriptionRecord } from "@destack/sync";
 import type { RecordImage, Table, TableCondition } from "@destack/db";
 import type { DatabaseConnection, Snapshot } from "@destack/db/database";
@@ -184,10 +185,20 @@ export const Shape = {
                     return false;
                 }
 
-                // require each query among the recorded ones
+                // refuse a query the source refused
                 const parameters =
                     publication === EPHEMERAL_PUBLICATION ? EphemeralParameters : DurableParameters;
-                const has = parameters.parse(recorded.parameters).queries ?? {};
+                const reflected = parameters.parse(recorded.parameters);
+                const refusals = "refusals" in reflected ? (reflected.refusals ?? {}) : {};
+                for (const query of queries) {
+                    const failure = refusals[Shape.named(query)];
+                    if (failure !== undefined) {
+                        throw Failure.error(failure);
+                    }
+                }
+
+                // require each query among the recorded ones
+                const has = reflected.queries ?? {};
 
                 return queries.every((query) => {
                     const recordedQuery = has[Shape.named(query)];

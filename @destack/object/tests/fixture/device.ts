@@ -9,6 +9,7 @@ import { schema, type Identifier } from "@destack/schema";
 import { edit, note, notebook, notesPackage } from "../../src/test/note.ts";
 import { principal } from "@destack/access";
 import { Scope, type Subject } from "@destack/sync";
+import { TestCaller } from "../../src/test/caller.ts";
 import { space } from "../../src/test/space.ts";
 import { TestObjectStore, testBuiltin, worldTelemetry } from "../../src/test/index.ts";
 import { implementPackage } from "../../src/server/implementation.ts";
@@ -57,7 +58,8 @@ export async function serveNotes(
     onTestFinished(() => objects[Symbol.asyncDispose]());
 
     // open devices in the store's world, reaching it as their users
-    const connection = (user: Identifier<"user">) => objects.as(user).connect(notesPackage);
+    const connection = (user: Identifier<"user">, actors: readonly Subject[] = []) =>
+        new TestCaller(objects, user, false, actors).connect(notesPackage);
     const websocket = (user: Identifier<"user">) => objects.as(user).websocket(notesPackage);
     const openDevice = (
         user: Identifier<"user">,

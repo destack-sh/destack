@@ -1,3 +1,4 @@
+import { Failure } from "@destack/error";
 import { TaskGroup } from "@destack/environment";
 import { TelemetryScope } from "@destack/telemetry";
 import { ObjectError } from "../error/error.ts";
@@ -736,24 +737,32 @@ export class ObjectSource {
         const access = await audience.digest(this.store.environment.crypto);
         const isResumed = subscription.access === access;
 
-        // compile a request's queries over the scope's chain now, noting whether it left some out
+        // compile a request's queries over the scope's chain, marking a partial one
         let isPartial = false;
-        const compile = (parameters: JsonObject) => {
+        const compile = (parameters: JsonObject): Compilation => {
             // keep the asked queries the store serves here
             const asked = DurableParameters.parse(parameters).queries;
             const served = this.#served(asked, isHome);
             isPartial ||= Object.keys(served ?? {}).length < Object.keys(asked ?? {}).length;
 
-            // refuse ungranted listings
-            const compiled = this.store.followed.queries(served, audience.chain);
-            for (const query of Object.values(compiled)) {
-                audience.requireListed(query.table);
+            // leave out each ungranted listing with its refusal
+            const granted: Record<string, sync.Query> = {};
+            const refusals: Record<string, Failure> = {};
+            for (const [name, query] of Object.entries(
+                this.store.followed.queries(served, audience.chain),
+            )) {
+                const refusal = audience.refusal(query.table);
+                if (refusal === undefined) {
+                    granted[name] = query;
+                } else {
+                    refusals[name] = Failure.of(refusal);
+                }
             }
 
-            return compiled;
+            return { queries: granted, refusals };
         };
 
-        // end a stream that left queries out once the store serves other types, at whichever change that is
+        // end a partial stream once the store serves other types
         const recompile = new AbortController();
         let serving = this.store.serving;
         const onServing = () => {
@@ -788,7 +797,7 @@ export class ObjectSource {
 
         // audit watching each audited object type
         const tables = new Set(
-            Object.values(compile(subscription.parameters)).flatMap((query) =>
+            Object.values(compile(subscription.parameters).queries).flatMap((query) =>
                 sync.Node.tables(query),
             ),
         );
@@ -882,7 +891,7 @@ export class ObjectSource {
             readonly caller: Subject | undefined;
             readonly audience: Follower;
             readonly generation: number;
-            readonly compile: (parameters: JsonObject) => Record<string, sync.Query>;
+            readonly compile: (parameters: JsonObject) => Compilation;
             /** Follow a reshaped stream's queries at their homes, absent at their home. */
             readonly reshaped?: (parameters: JsonObject) => Promise<void>;
             readonly after: LogPosition | undefined;
@@ -892,16 +901,21 @@ export class ObjectSource {
             readonly signal: AbortSignal;
         },
     ): AsyncGenerator<sync.Page> {
-        // read the replicas the reader holds now, and compile parameters over them
+        // read the reader's replicas and compile over them
         const { subscription, caller, audience, generation, compile, signal } = followed;
         const { database } = this.store;
         const { scope } = subscription;
         let held = await new sync.ReplicaSet(database).tables(scope, caller);
         let parameters = subscription.parameters;
-        const queries = (requested: JsonObject) =>
-            ObjectSource.#withReplicas(compile(requested), held);
+        let refusals: Compilation["refusals"] = {};
+        const queries = (requested: JsonObject) => {
+            const compiled = compile(requested);
+            refusals = compiled.refusals;
 
-        // reshape the stream once the replicas the reader holds change, or the scope's chain grows or moves
+            return ObjectSource.#withReplicas(compiled.queries, held);
+        };
+
+        // reshape the stream when the reader's replicas or the scope's chain change
         let stream: dataflow.Stream | undefined;
         const replicaTables = [sync.replica, sync.replicaScope, sync.replicaSubscription] as const;
         const names = new Set(replicaTables.map((table) => table[TABLE].sqlName));
@@ -969,9 +983,22 @@ export class ObjectSource {
             },
         });
         try {
+            let sent: Compilation["refusals"] = {};
             for await (const page of subscribed) {
+                // reflect the refusals once they change
                 const read = [...new Set([...audience.chain, ...held.map((each) => each.scope)])];
-                yield { ...page, scopes: read };
+                const isChanged = canonicalize(refusals) !== canonicalize(sent);
+                sent = refusals;
+                const reflected =
+                    page.parameters === undefined && !isChanged
+                        ? {}
+                        : {
+                              parameters: ObjectSource.#reflect(
+                                  page.parameters ?? parameters,
+                                  refusals,
+                              ),
+                          };
+                yield { ...page, scopes: read, ...reflected };
             }
         } finally {
             watching.abort();
@@ -1367,7 +1394,7 @@ export class ObjectSource {
                 ? undefined
                 : request.subject;
 
-        // follow what the stream asks of rows homed elsewhere at their homes for as long as it lasts, a caller's queries following their own
+        // follow the stream's remote rows at their homes, except for a caller's own follow
         const isCallerFollow = subject !== undefined && publication === this.durablePublication;
         const demand =
             publication === this.durablePublication && !isCallerFollow
@@ -1377,7 +1404,7 @@ export class ObjectSource {
                   : undefined;
         await demand?.take(subscription.parameters);
 
-        // trace whether the store relays the follow or serves it, and from which position
+        // trace whether the store relays the follow
         const attributes = {
             "destack.replica.name": subscription.name,
             "destack.replica.scope": subscription.scope,
@@ -1396,13 +1423,13 @@ export class ObjectSource {
             },
         );
 
-        // decide the rows for a caller other than the store, else stream the store's own
+        // read whom the rows are for
         const follower =
             subject === undefined
                 ? { subject: this.store.principal }
                 : await this.#followerOf(publication, request, subject);
 
-        // follow a caller's access rows and queries as a connection does, relay or decide other rows, else stream the store's own rows whole
+        // pick the caller's access or follow, a relay, or the store's own rows
         const resumed = { ...request, ...(after === undefined ? {} : { after }) };
         const isAccess = subject !== undefined && publication === this.accessPublication;
         const pages = isAccess
@@ -1413,7 +1440,7 @@ export class ObjectSource {
                 ? this.replicate(request, after, follower, signal, demand?.take)
                 : this.#own(subscription, replica, signal, demand?.take);
 
-        // relay the events the store's followed replicas bring, and the outcomes and confirmations of queued mutations
+        // relay events, mutation outcomes and confirmations
         const arrivals: sync.Broadcast[] = [];
         const outcomes: sync.MutationOutcome[] = [];
         const confirmations: string[] = [];
@@ -2240,6 +2267,15 @@ export class ObjectSource {
         return `event/${scope}`;
     }
 
+    /** Reflect a stream's parameters with the refusals of its queries. */
+    static #reflect(parameters: JsonObject, refusals: Compilation["refusals"]): JsonObject {
+        const asked = Object.fromEntries(
+            Object.entries(parameters).filter(([key]) => key !== "refusals"),
+        );
+
+        return Object.keys(refusals).length === 0 ? asked : { ...asked, refusals };
+    }
+
     /** Widen each query to the scopes a held replica has rows of a table of its tree for. */
     static #withReplicas(
         queries: Record<string, sync.Query>,
@@ -2265,6 +2301,14 @@ export class ObjectSource {
             }),
         );
     }
+}
+
+/** A request's compiled queries, and the refusals of the queries it leaves out. */
+interface Compilation {
+    /** The queries the stream follows, by name. */
+    readonly queries: Record<string, sync.Query>;
+    /** The refusal of each query it leaves out, by name. */
+    readonly refusals: Readonly<Record<string, Failure>>;
 }
 
 /** A follower's request as this source records it. */

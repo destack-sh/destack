@@ -1,4 +1,5 @@
 import { canonicalize, Digest, schema } from "@destack/schema";
+import { Failure } from "@destack/error";
 import { DeclarationName, graph, PackageVersion, PackageId } from "@destack/package";
 import { InstallationName } from "../installation/name.ts";
 import { Location, ViewPage } from "../address/address.ts";
@@ -230,7 +231,7 @@ export const ObjectQueryInput = Object.assign(objectQueryInput, {
         } = followed;
         const isAlike = canonicalize(kind) === canonicalize(followedKind);
 
-        // require a followed query of rows, whose rows contain the query's
+        // require a followed query that contains the query
         return isAlike && followedAggregate === undefined && FindOptions.contains(followed, query);
     },
 });
@@ -257,6 +258,8 @@ export const ACCESS_PUBLICATION = "access";
 export const DurableParameters = schema.object({
     /** The named queries, every durable table without them. */
     queries: schema.record(schema.string(), ObjectQueryInput).exactOptional(),
+    /** The source's refusal of each named query it leaves out, in the parameters it sends back. */
+    refusals: schema.record(schema.string(), Failure).exactOptional(),
 });
 /** The parameters of the durable objects publication. */
 export type DurableParameters = schema.Infer<typeof DurableParameters>;
