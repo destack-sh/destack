@@ -92,7 +92,7 @@ import { ActionCall } from "../declare/call.ts";
 import { ActionInput } from "../declare/input.ts";
 import { current } from "../declare/variable.ts";
 import { Comparison } from "../filter/comparison.ts";
-import { ObjectFilter } from "../filter/filter.ts";
+import { FilterField } from "../filter/filter.ts";
 import { ActionContext, Template } from "../declare/template.ts";
 import {
     type ActionInputs,
@@ -180,7 +180,7 @@ import {
 } from "../trait/trashable.ts";
 import { expiring, type ExpiryRule } from "../trait/expiring.ts";
 import { Timed, timed, type TimedDefinition } from "../trait/timed.ts";
-import type { ObjectTreeDisplay } from "../display/tree.ts";
+import type { ObjectNesting } from "../display/nesting.ts";
 import type { ChoiceValue, Outcome } from "../field/choice.ts";
 import { published, type PublishedDefinition } from "../trait/published.ts";
 import {
@@ -1768,15 +1768,15 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
     }
 
     /** How the objects nest: under their parent, or under the one whose key a field holds. */
-    get nesting(): ObjectTreeDisplay | undefined {
+    get nesting(): ObjectNesting | undefined {
         // nest a tree under its parent, else by the first field holding a key
         const keyed = Object.entries(this.fields).find(
             ([, field]) => field.referenced !== undefined,
         );
         if (this.tree !== undefined) {
-            return { kind: "tree", id: "id", parent: "parent" };
+            return { id: "id", parent: "parent" };
         } else if (keyed !== undefined) {
-            return { kind: "tree", id: present(keyed[1].referenced, "the key"), parent: keyed[0] };
+            return { id: present(keyed[1].referenced, "the key"), parent: keyed[0] };
         }
 
         return undefined;
@@ -1791,7 +1791,6 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
             fields: Object.fromEntries(
                 Object.entries(this.fields).filter(([name]) => properties.has(name)),
             ),
-            tree: this.nesting,
             hasCard:
                 this.presentation.cover !== undefined ||
                 (this.presentation.icon !== undefined && "field" in this.presentation.icon),
@@ -2405,21 +2404,21 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         this: ObjectType,
         name: string,
         properties: Readonly<Record<string, Field>> = {},
-    ): ObjectFilter | undefined {
+    ): FilterField | undefined {
         return this.filters(properties).find((each) => each.input.name === name);
     }
 
     /** List the fields people filter the objects by, named by the columns conditions compare. */
-    filters(this: ObjectType, properties: Readonly<Record<string, Field>> = {}): ObjectFilter[] {
+    filters(this: ObjectType, properties: Readonly<Record<string, Field>> = {}): FilterField[] {
         // take each labeled field and property, leaving text in chunks to search
         const filters = Object.entries({ ...this.fields, ...properties }).flatMap(([name, field]) =>
             field.label === undefined || field.type === "text"
                 ? []
-                : [new ObjectFilter(field.actionInput(name, "optional"))],
+                : [new FilterField(field.actionInput(name, "optional"))],
         );
 
         // lead with the type's properties in their order, the rest after as declared
-        const rank = (filter: ObjectFilter) => {
+        const rank = (filter: FilterField) => {
             const place = this.properties.indexOf(filter.input.name);
 
             return place === -1 ? this.properties.length : place;
@@ -2450,12 +2449,12 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
                 },
             });
 
-            return [new ObjectFilter(input, [Comparison.through(reference.name)])];
+            return [new FilterField(input, [Comparison.through(reference.name)])];
         });
 
         // search the text of searchable objects
         const searched =
-            this.search === undefined ? [] : [new ObjectFilter(SEARCH_INPUT, [Comparison.search])];
+            this.search === undefined ? [] : [new FilterField(SEARCH_INPUT, [Comparison.search])];
 
         return [...fields, ...attached, ...searched];
     }
@@ -3147,11 +3146,38 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
 
     /** Build the action creating an object, if the type has a titled creation clients call. */
     creation(this: ObjectType): Action | undefined {
-        // take the first titled creation clients call
-        const name = Object.keys(this.methods).find((each) => {
-            const { kind, title, visibility = "client" } = this.method(each);
+        return this.#first("create");
+    }
 
-            return kind === "create" && title !== undefined && visibility === "client";
+    /** Build the action of the first update clients call that takes all of some inputs, if any. */
+    updater(this: ObjectType, inputs: readonly string[]): Action | undefined {
+        // find the update taking every input
+        const method = Object.keys(this.methods).find((name) => {
+            const taken = new Set(this.inputs(name).map((input) => input.name));
+
+            return (
+                this.method(name).kind === "update" &&
+                this.#isClientMethod(name) &&
+                inputs.every((input) => taken.has(input))
+            );
+        });
+
+        return method === undefined ? undefined : this.action(method);
+    }
+
+    /** Build the action moving objects, if the type has a titled move clients call. */
+    movement(this: ObjectType): Action | undefined {
+        return this.#first("move");
+    }
+
+    /** Build the action of the first titled method of a kind clients call, if the type has one. */
+    #first(this: ObjectType, kind: Method["kind"]): Action | undefined {
+        // take the first titled method of the kind clients call
+        const name = Object.keys(this.methods).find((each) => {
+            const method = this.method(each);
+            const { title, visibility = "client" } = method;
+
+            return method.kind === kind && title !== undefined && visibility === "client";
         });
 
         return name === undefined ? undefined : this.action(name);
