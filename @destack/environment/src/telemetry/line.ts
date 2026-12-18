@@ -99,11 +99,12 @@ export class LineExporter {
         context: ContextManager,
         processors: readonly SpanProcessor[] = [],
         readers: readonly MetricReader[] = [],
+        logs: readonly LogRecordProcessor[] = [],
     ): Telemetry {
         return {
             ...Telemetry.none(clock, context),
             tracers: new TracerProvider({ spanProcessors: [this.spans, ...processors] }),
-            loggers: new LoggerProvider({ processors: [this.processor] }),
+            loggers: new LoggerProvider({ processors: [this.processor, ...logs] }),
             meters: new MeterProvider({ readers: [...readers] }),
             // write the spans another process ended, such as a compiler's, as lines too
             ingest: (spans) => {
