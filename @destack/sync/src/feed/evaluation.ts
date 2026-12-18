@@ -57,8 +57,8 @@ export class Evaluation {
     #index = 0;
     /** Each query's dataflow, by name. */
     readonly #dataflows: Map<string, Dataflow>;
-    /** The name of the queries and the audience. */
-    readonly key: string;
+    /** Cached name of the queries and the audience, cleared on reshape. */
+    #key: string | undefined;
     /** The rows any query's dataflow has, which the subscriber has, by key. */
     readonly #present: Set<string>;
     /** The current log position, absent before the first hydration. */
@@ -86,6 +86,7 @@ export class Evaluation {
         // start with empty state
         this.#advances = [];
         this.#idle = undefined;
+        this.#key = undefined;
         this.#isRowwise = undefined;
         this.#watches = undefined;
         this.#routes = undefined;
@@ -101,7 +102,13 @@ export class Evaluation {
         this.#dataflows = new Map(
             Object.entries(queries).map(([name, query]) => [name, this.#compile(name, query)]),
         );
-        this.key = [...this.#dataflows.values()].map((dataflow) => dataflow.key).join("\n");
+    }
+
+    /** The name of the queries and the audience. */
+    get key(): string {
+        this.#key ??= [...this.#dataflows.values()].map((dataflow) => dataflow.key).join("\n");
+
+        return this.#key;
     }
 
     /** Compile one query over the feed's tables, refusing a table the feed does not read. */
@@ -403,6 +410,7 @@ export class Evaluation {
         }
         this.#advances = [];
         this.#idle = undefined;
+        this.#key = undefined;
         this.#isRowwise = undefined;
         this.#watches = undefined;
         this.#routes = undefined;
