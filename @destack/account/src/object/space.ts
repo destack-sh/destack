@@ -9,6 +9,7 @@ import {
     shareable,
     StackTarget,
     suspendable,
+    presentable,
 } from "@destack/object";
 import { RISKS } from "@destack/resource";
 import { type Identifier, present, schema } from "@destack/schema";
@@ -95,7 +96,6 @@ export const space = defineObject(
                 .default({}),
         },
         indexes: { name: { on: ["name"], across: () => account, renamed: "former" } },
-        presentable: { title: "title", icon: true, color: true, card: ["name", "tenancy"] },
         retention: "history",
         constraints: {
             account: {
@@ -146,6 +146,7 @@ export const space = defineObject(
             }),
             shareable({ isPublic: true }),
             suspendable({ by: "manage" }),
+            presentable({ title: "title", icon: true, color: true, card: ["name", "tenancy"] }),
         ],
     },
     (method) => ({
