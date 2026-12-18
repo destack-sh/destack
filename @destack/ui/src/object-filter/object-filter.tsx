@@ -89,7 +89,8 @@ const styles = style.create({
         rowGap: space[1],
         minBlockSize: size[3],
         paddingBlock: space[1],
-        paddingInline: space[2],
+        // start a button's content on the rows' inset
+        paddingInline: `calc(${space.popupInset} + ${space.rowInset} - ${space.controlSm})`,
         borderBlockEndWidth: stroke.border,
         borderBlockEndStyle: "solid",
         borderBlockEndColor: color.border,

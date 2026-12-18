@@ -94,7 +94,7 @@ const DIALOG_CHROME = `(2 * ${dialogs.top} + 2 * ${size[4]})`;
 const DIALOG_LIST_HEIGHT = `min(calc(10 * ${size[3]}), 100dvh - ${DIALOG_CHROME})`;
 
 /** The inset of a command dialog's icons, headings and footer: the list's and an option's. */
-const DIALOG_INSET = `calc(${space[2]} + ${space[3]})`;
+const DIALOG_INSET = `calc(${space.popupInset} + ${space.rowInset})`;
 
 /** A command too narrow for a detail beside a list of readable rows, under 36rem. */
 const NARROW_QUERY = "@container command (width < 36rem)";
@@ -265,11 +265,16 @@ const styles = style.create({
 
 /** The styles a command and its elements add inside a dialog. */
 const dialogStyles = style.create({
+    // start every icon on the row inset, at one size
     command: {
+        [icons.size]: icon.base,
+        "--destack-space-popup-inset": space[2],
+        "--destack-space-row-inset": `calc(${space[3]} + (${DIALOG_ICON} - ${icon.base}) / 2)`,
         borderRadius: radius[5],
     },
+    // start the text on the options' titles
     search: {
-        gap: space[2],
+        gap: `calc(${space[2]} + (${DIALOG_ICON} - ${icon.base}) / 2)`,
         height: size[4],
         paddingInline: DIALOG_INSET,
     },
@@ -295,7 +300,7 @@ const dialogStyles = style.create({
     },
     heading: {
         paddingBlockStart: space[1],
-        paddingInline: `calc(${space[3]} + (${DIALOG_ICON} - ${icon.base}) / 2)`,
+        paddingInline: space.rowInset,
     },
     // start every title on one edge, keeping the icon's room in an option without one
     item: {
@@ -613,7 +618,7 @@ export function CommandInput(
             {...style.attrs(styles.search, isDialog && dialogStyles.search)}
         >
             {/* Icon */}
-            <span {...style.attrs(styles.icon, isDialog && dialogStyles.icon)}>
+            <span {...style.attrs(styles.icon)}>
                 <Icon icon="search" />
             </span>
 
