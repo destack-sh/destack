@@ -35,6 +35,8 @@ export interface FilterOptions {
     readonly isRelational?: boolean;
     /** The fields a dotted name reads one key of, like an AIP-160 map, such as JSON columns. */
     readonly maps?: ReadonlySet<string>;
+    /** The relations a value compares by its related object's identifier, as `parent = page-1`. */
+    readonly references?: ReadonlySet<string>;
 }
 
 /** Filters in AIP-160's filter language with SQL's precedence, read into conditions. */
@@ -180,14 +182,25 @@ class FilterReader {
 
     /** Split a field's name into the relations it walks, keeping a map's key with the map. */
     #path(name: string): readonly string[] {
-        // keep a name whole without relations, or as a map and its key
+        // read a name whole without relations, or as a map and its key
         const path = name.split(".");
         const [head] = path;
         const isWhole =
             this.#options.isRelational === false ||
             (head !== undefined && path.length === 2 && this.#options.maps?.has(head) === true);
 
-        return isWhole ? [name] : path;
+        // read a whole name as one field
+        if (isWhole) {
+            return [name];
+        }
+        // compare a reference by its object's identifier
+        else if (this.#options.references?.has(name) === true) {
+            return [name, "id"];
+        }
+        // walk each relation of a dotted name
+        else {
+            return path;
+        }
     }
 
     /** Read a restriction's value: quoted text, a named value, null, boolean, number or word. */

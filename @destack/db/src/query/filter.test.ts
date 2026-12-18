@@ -70,15 +70,19 @@ test("escape and convert literals", () => {
 });
 
 test("nest dotted names", () => {
-    // walk the relation, read the dotted key whole, or read a map's key
+    // walk a relation, a dotted key, a map key and a reference id
     expect([
         Filter.parse("project.status = open"),
         Filter.parse("session.status = crashed", { isRelational: false }),
         Filter.parse("properties.priority = high", { maps: new Set(["properties"]) }),
+        Filter.parse("parent = page-1 AND parent.title = Plan", {
+            references: new Set(["parent"]),
+        }),
     ]).toEqual([
         { project: { status: "open" } },
         { "session.status": "crashed" },
         { "properties.priority": "high" },
+        { AND: [{ parent: { id: "page-1" } }, { parent: { title: "Plan" } }] },
     ]);
 });
 
