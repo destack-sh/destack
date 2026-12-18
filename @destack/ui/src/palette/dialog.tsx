@@ -107,12 +107,10 @@ function PaletteWindow(properties: {
     // take the focus into the palette as it opens, to its search
     onSettled(() => frame.focus("first"));
 
-    // mount the palette as the shell's own view
     return (
         <FramePane
             address={address}
             category="command"
-            trust="trusted"
             title={properties.title}
             frame={frame}
             xstyle={commandFrame.window}

@@ -20,7 +20,7 @@ const BOARD = ViewAddress.of(
 
 /** What a host gives the page framing the board. */
 const CONTEXT = ViewContext.parse({
-    installation: "installation-01996ab0-0000-7000-8000-00000000f007",
+    installation: { id: "installation-01996ab0-0000-7000-8000-00000000f007", name: "home" },
     space: "space-01996ab0-0000-7000-8000-00000000f002",
     account: "account-01996ab0-0000-7000-8000-00000000f008",
     address: "@example",
@@ -98,7 +98,7 @@ function showBoard(answers: readonly Response[], panel?: string) {
                     address={BOARD}
                     category="main"
                     title="Tasks"
-                    trust="trusted"
+                    installation={{ trust: "trusted", revision: undefined }}
                     frame={frame}
                     {...(panel === undefined ? {} : { panel })}
                 />
