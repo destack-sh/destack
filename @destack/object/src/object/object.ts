@@ -371,6 +371,14 @@ const RECORD_TIMES: readonly ActionInput[] = [
     }),
 ];
 
+/** The time a trashable record was deleted, as its trash sorts by it. */
+const DELETED_TIME = new ActionInput({
+    name: "deletedAt",
+    label: t.context("label")`deleted`,
+    presence: "optional",
+    type: { kind: "time", unit: "millisecond", precision: "minute" },
+});
+
 /** A JSON object, as validated call inputs read. */
 const JSON_OBJECT = schema.jsonObject();
 
@@ -396,7 +404,7 @@ const METHOD_TITLES: Readonly<Partial<Record<MethodKind, Message>>> = {
     archive: t.context("action")`Archive`,
     unarchive: t.context("action")`Unarchive`,
     restore: t.context("action")`Restore`,
-    purge: t`Delete for good`,
+    purge: t.context("action")`Delete forever`,
 };
 
 /** The methods of objects a declaration manages, and whether it lets go of them first. */
@@ -2205,7 +2213,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         return (
             this.fields[name]?.label ??
             this.attachments.find(({ object }) => object.plural === name)?.label ??
-            RECORD_TIMES.find((input) => input.name === name)?.label
+            this.recordTimes().find((input) => input.name === name)?.label
         );
     }
 
@@ -2327,9 +2335,21 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         return head === undefined ? [event("update")] : [head, ...tail];
     }
 
-    /** Check whether a column is a time every record stores, such as `createdAt`. */
+    /** List the times the type's records store, such as `createdAt`, and `deletedAt` in a trash. */
+    recordTimes(): readonly ActionInput[] {
+        // store no record times for events, and the deletion's for a trash
+        if (this.storage === "events") {
+            return [];
+        } else if (this.lifecycle.trashable !== undefined) {
+            return [...RECORD_TIMES, DELETED_TIME];
+        } else {
+            return RECORD_TIMES;
+        }
+    }
+
+    /** Check whether a column is a time the type's records store, such as `createdAt`. */
     isRecordTime(name: string): boolean {
-        return this.storage !== "events" && RECORD_TIMES.some((input) => input.name === name);
+        return this.recordTimes().some((input) => input.name === name);
     }
 
     /** Read what a field's, a property's or a column's values are, by its name. */
@@ -2465,7 +2485,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
             },
         );
 
-        return this.storage === "events" ? fields : [...fields, ...RECORD_TIMES];
+        return [...fields, ...this.recordTimes()];
     }
 
     /** List the fields people group the objects by, named as layouts group by them. */
