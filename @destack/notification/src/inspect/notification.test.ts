@@ -100,13 +100,13 @@ test("refuse rules over other packages' types, untracked types and missing field
         when: { field: "folder" },
         audience,
     };
-    expect(() => NotificationRule.describe("documentEdited", edited, notice.package)).toThrow(
+    expect(() => NotificationRule.describe("documentEdited", edited, [notice.package.id])).toThrow(
         new TypeError("rule of 'documentEdited' follows 'document' of another package"),
     );
-    expect(() => NotificationRule.describe("noticeCreated", created, notice.package)).toThrow(
+    expect(() => NotificationRule.describe("noticeCreated", created, [notice.package.id])).toThrow(
         new TypeError("rule of 'noticeCreated' follows 'notice', which is not tracked"),
     );
-    expect(() => NotificationRule.describe("documentMoved", moved, document.package)).toThrow(
+    expect(() => NotificationRule.describe("documentMoved", moved, [document.package.id])).toThrow(
         new TypeError("rule of 'documentMoved' names field 'folder', which 'document' lacks"),
     );
 });

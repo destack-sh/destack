@@ -1,5 +1,7 @@
 import type { ObjectType } from "@destack/object";
+import objectPackage from "@destack/object/package";
 import { ModuleMetadata } from "@destack/package";
+import { subscription } from "../object/subscription.ts";
 import { NotificationActionDescription } from "../notification/content.ts";
 import {
     NotificationMetadata,
@@ -20,7 +22,9 @@ export function defineNotification<Object extends ObjectType>(
     const { actions = [], on, collapse, ...declared } = definition;
     const { name, title, description, interruption } = declared;
     NotificationMetadata.parse({ name, title, description, interruption });
-    const rule = NotificationRule.describe(name, on, owner);
+    const followed =
+        owner.id === subscription.package.id ? [owner.id, objectPackage.id] : [owner.id];
+    const rule = NotificationRule.describe(name, on, followed);
 
     // describe each action's button and call, requiring a mutating method of the declaring package
     const described = actions.map(({ action, text }) => {
@@ -30,7 +34,7 @@ export function defineNotification<Object extends ObjectType>(
             throw new TypeError(`action '${action.name}' of '${name}' does not call a method`);
         }
         // refuse another package's type
-        else if (call.object.package.id !== owner.id) {
+        else if (!followed.includes(call.object.package.id)) {
             throw new TypeError(
                 `action '${action.name}' of '${name}' calls ${call.object.name} of another package`,
             );

@@ -128,11 +128,11 @@ export const NotificationRule = Object.assign(
         audience: Audience,
     }),
     {
-        /** Describe a rule of a package for manifests. */
+        /** Describe a rule for manifests, following only the given packages' types. */
         describe(
             name: string,
             rule: NotificationRuleDefinition,
-            owner: PackageVersion,
+            followed: readonly string[],
         ): NotificationRule {
             // list the fields the rule names
             const { object, when, audience } = rule;
@@ -149,7 +149,7 @@ export const NotificationRule = Object.assign(
                     : fields.find((each) => object.fields[each] === undefined);
 
             // refuse another package's type
-            if (object !== "any" && object.package.id !== owner.id) {
+            if (object !== "any" && !followed.includes(object.package.id)) {
                 throw new TypeError(
                     `rule of '${name}' follows '${object.name}' of another package`,
                 );
