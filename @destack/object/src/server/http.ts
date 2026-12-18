@@ -314,11 +314,10 @@ export class Server implements AsyncDisposable {
         try {
             return STORE_FORMAT.select(upgrade.protocols);
         } catch (error) {
-            throw ObjectError.of(
-                "CONNECTION_UNAVAILABLE",
-                `connection is unavailable: ${Failure.of(error).message}`,
-                { cause: error },
-            );
+            // TODO #Incomplete: refuse a newer client apart, as the frame does, since the server is stale then
+            throw ObjectError.of("STORE_FORMAT_UNSUPPORTED", Failure.of(error).message, {
+                cause: error,
+            });
         }
     }
 

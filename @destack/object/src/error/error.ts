@@ -196,6 +196,9 @@ export const ObjectError = defineErrorFamily({
         PARTITION_MOVED: { data: PartitionRoute },
         SCOPE_MOVED: { data: ScopeMove },
 
+        // unsupported
+        STORE_FORMAT_UNSUPPORTED: {},
+
         // unavailable
         BUILD_FILE_UNAVAILABLE: {},
         CONNECTION_UNAVAILABLE: {},
