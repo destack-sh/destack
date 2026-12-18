@@ -1640,6 +1640,38 @@ test("follow a rollup as its related objects change", async () => {
     expect([before, after]).toEqual([[0], [1]]);
 });
 
+test("read rollups as they stood at a log position", async () => {
+    const { connect, procedures, database } = await serveNotes();
+    const alice = connect(users.alice);
+    const api = procedures(users.alice);
+
+    // file a note, mark the position, then file a longer one
+    const travel = await alice.notebook.create({ spaceId, name: "Travel" });
+    const parent = { id: travel.id };
+    await alice.note.create({ spaceId, parent, title: "Packing", words: 3 });
+    const at = await database.log.position();
+    await alice.note.create({ spaceId, parent, title: "Tickets", words: 4 });
+
+    // rename the notebook, then read its name and notes as of the mark and as they are
+    const read = async (view: { readonly at?: typeof at }) => {
+        const row = await api.notebook.get({ spaceId, id: travel.id, ...view });
+
+        return [row.name, row.noteCount];
+    };
+    await alice.notebook.update({ spaceId, id: travel.id, name: "Trips" });
+    const list = async (view: { readonly at?: typeof at }) =>
+        (await api.notebook.list({ spaceId, ...view })).items.map((row) => [
+            row.name,
+            row.noteCount,
+        ]);
+    expect([await read({ at }), await read({}), await list({ at }), await list({})]).toEqual([
+        ["Travel", 1],
+        ["Trips", 2],
+        [["Travel", 1]],
+        [["Trips", 2]],
+    ]);
+});
+
 test("count notes predictively", async () => {
     const { connect, openDevice } = await serveNotes();
     const alice = connect(users.alice);
