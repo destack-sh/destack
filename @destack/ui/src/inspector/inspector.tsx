@@ -1,5 +1,5 @@
 import { argument, plural, t } from "@destack/locale";
-import { Place } from "@destack/object";
+import { Place, tag, tagging } from "@destack/object";
 import { present } from "@destack/schema";
 import * as style from "@destack/style";
 import { type ObjectReference, ObjectTypeReference } from "@destack/sync";
@@ -16,7 +16,9 @@ import {
     useAppearance,
     useLocale,
     useLocation,
+    useClient,
     useObjects,
+    useQuery,
     useSelection,
 } from "@destack/view";
 import { ChoiceIcon } from "../choice-icon/index.ts";
@@ -24,12 +26,18 @@ import { FieldSizeContext } from "../field/index.ts";
 import { Header, HeaderIcon, HeaderTitle } from "../header/index.ts";
 import { type ElementProperties, renderElement } from "../render/index.ts";
 import {
+    ObjectCustomProperties,
+    ObjectFieldLabel,
     ObjectProperties,
     ObjectPropertiesTitle,
     ObjectPropertiesValues,
     ObjectProperty,
+    ObjectPropertyAdd,
     ObjectPropertyLine,
 } from "../object-properties/index.ts";
+import { ObjectTags } from "../object-tags/index.ts";
+import { ActionButton } from "../action/index.ts";
+import { Cluster } from "../cluster/index.ts";
 import { ObjectTitleInput } from "../object-header/index.ts";
 
 /** The styles of an inspector. */
@@ -185,6 +193,17 @@ export function InspectorProperties(properties: {
     return (
         <Show when={found().length > 0}>
             <InspectorPropertiesValues objects={found()} />
+
+            {/* One object's tags, where its type takes them */}
+            <Show
+                when={
+                    found().length === 1 && found()[0]?.type.attaches(tagging) === true
+                        ? found()[0]
+                        : undefined
+                }
+            >
+                {(one) => <InspectorTags object={one()} />}
+            </Show>
         </Show>
     );
 }
@@ -234,7 +253,43 @@ function InspectorPropertiesValues(properties: {
                 <For each={lines()}>
                     {(names) => <ObjectPropertyLine object={type()} rows={rows()} names={names} />}
                 </For>
+                <Show when={type().isCustomizable ? type() : undefined} keyed>
+                    {(customizable) => <ObjectCustomProperties object={customizable} />}
+                </Show>
             </ObjectPropertiesValues>
+            <Show when={type().isCustomizable ? type() : undefined} keyed>
+                {(customizable) => <ObjectPropertyAdd object={customizable} />}
+            </Show>
+        </ObjectProperties>
+    );
+}
+
+/** Render one object's tags, with a button to add one. */
+function InspectorTags(properties: { readonly object: LookupObject }): JSX.Element {
+    // follow the object's taggings with their tags
+    const client = useClient({ tagging, tag });
+    const taggings = useQuery(() =>
+        client.tagging.findMany({
+            where: { parent: { id: properties.object.row.id } },
+            with: { tag: true },
+        }),
+    );
+
+    return (
+        <ObjectProperties>
+            <ObjectPropertiesTitle>
+                <ObjectFieldLabel object={properties.object.type} name="taggings" />
+            </ObjectPropertiesTitle>
+            <Cluster space="1" align="center">
+                <ObjectTags taggings={taggings()} />
+                <ActionButton
+                    action={tagging.action("create", properties.object.type)}
+                    variant="ghost"
+                    size="sm"
+                    icon="plus"
+                    isIconOnly
+                />
+            </Cluster>
         </ObjectProperties>
     );
 }
