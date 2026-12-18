@@ -2,6 +2,7 @@ import { TelemetryScope } from "@destack/telemetry";
 import { Failure } from "@destack/error";
 import { Backoff, RetryPolicy, TaskGroup } from "@destack/environment";
 import {
+    GoAwayCode,
     PING_MESSAGE,
     PONG_MESSAGE,
     Renewal,
@@ -249,8 +250,11 @@ export class TunnelClient {
 
     /** Listen to the client's close and the socket's events for one dial. */
     #follow(dial: Dial): void {
-        // drop the socket when the client closes
-        const drop = () => this.#drop(dial, "the client closed");
+        // go away, then drop the socket when the client closes
+        const drop = () => {
+            dial.session?.close(GoAwayCode.normal);
+            this.#drop(dial, "the client closed");
+        };
         this.#tasks.signal.addEventListener("abort", drop, {
             once: true,
             signal: dial.tasks.signal,
@@ -276,7 +280,10 @@ export class TunnelClient {
 
         // run the session over the socket
         const session = new Session(
-            { send: (message) => socket.send(message), close: () => socket.close() },
+            {
+                send: (message) => socket.send(message),
+                close: () => socket.close(NORMAL_CLOSURE, "the session ended"),
+            },
             "client",
             { accept: (stream) => void this.#answer(stream) },
         );
