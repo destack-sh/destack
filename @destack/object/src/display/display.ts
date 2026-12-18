@@ -18,8 +18,8 @@ export interface ObjectDisplaySource {
     readonly fields: Readonly<Record<string, Field>>;
     /** How the objects nest under each other, absent for objects that do not. */
     readonly tree: ObjectTreeDisplay | undefined;
-    /** Whether the type presents a cover, which a gallery shows. */
-    readonly hasCover: boolean;
+    /** Whether the type presents a cover or each object's icon, which a gallery card shows. */
+    readonly hasCard: boolean;
     /** Whether the type stores events, which a feed shows. */
     readonly isEvents: boolean;
     /** Whether the objects have a start and an end, which a timeline shows. */
@@ -71,7 +71,7 @@ export const ObjectDisplay = Object.assign(kinds, {
                 .filter(([, field]) => field.type === "time" || field.type === "date")
                 .map(([property]) => ({ kind: "calendar" as const, by: property })),
             ...(source.isTimed ? [{ kind: "timeline" as const }] : []),
-            ...(source.hasCover ? [{ kind: "gallery" as const }] : []),
+            ...(source.hasCard ? [{ kind: "gallery" as const }] : []),
             ...(source.isEvents ? [{ kind: "feed" as const }] : []),
         ];
     },

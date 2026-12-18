@@ -1787,7 +1787,9 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
                 Object.entries(this.fields).filter(([name]) => properties.has(name)),
             ),
             tree: this.nesting,
-            hasCover: this.presentation.cover !== undefined,
+            hasCard:
+                this.presentation.cover !== undefined ||
+                (this.presentation.icon !== undefined && "field" in this.presentation.icon),
             isEvents: this.storage === "events",
             isTimed: this.definition.timed !== undefined,
         });
