@@ -153,6 +153,16 @@ export const turnBlock = defineAction({
     focus: "any",
 });
 
+/** Check the selected todos, or uncheck them once all are checked. */
+export const checkTodo = defineAction({
+    name: "text.check",
+    title: t.context("action")`Check to-do`,
+    icon: "square-check",
+    category: t.context("title")`Blocks`,
+    keybinding: "mod+enter",
+    focus: "any",
+});
+
 /** Insert a block kind at the caret, such as a table. */
 export const insertBlock = defineAction({
     name: "text.insert",

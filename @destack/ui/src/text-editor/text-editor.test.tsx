@@ -175,6 +175,53 @@ test("turn a line by the keys of its kind", () => {
     );
 });
 
+test("check a todo by its keys", () => {
+    // press the check keys twice on the unchecked todo
+    stubPopovers();
+    const { container } = render(textEditorPlan);
+    const content = contentOf(container);
+    content.focus();
+    caretAt(content, "Book the venue", 0);
+    const { isCommand } = Keyboard.of(navigator.userAgent);
+    const checks = () =>
+        [...content.querySelectorAll("[role=checkbox]")].map((box) =>
+            box.getAttribute("aria-checked"),
+        );
+    press(content, "Enter", { metaKey: isCommand, ctrlKey: !isCommand });
+    flush();
+    const checked = checks();
+    press(content, "Enter", { metaKey: isCommand, ctrlKey: !isCommand });
+    flush();
+
+    expect([checked, checks()]).toEqual([
+        ["true", "true"],
+        ["true", "false"],
+    ]);
+});
+
+test("add a table row by the check keys, leaving todos alone", () => {
+    // press the check keys in the table's middle cell, with todos above it
+    stubPopovers();
+    const { container } = render(textEditorDocument);
+    const content = contentOf(container);
+    content.focus();
+    const cells = () => [...content.querySelectorAll<HTMLElement>("[data-type='tableCell']")];
+    const checks = () =>
+        [...content.querySelectorAll("[role=checkbox]")].map((box) =>
+            box.getAttribute("aria-checked"),
+        );
+    const before = checks();
+    caretAt(content, present(cells()[4]?.textContent, "the middle cell's text"), 0);
+    const { isCommand } = Keyboard.of(navigator.userAgent);
+    press(content, "Enter", { metaKey: isCommand, ctrlKey: !isCommand });
+    flush();
+
+    expect({ cells: cells().length, isChecked: checks() }).toEqual({
+        cells: 12,
+        isChecked: before,
+    });
+});
+
 test("open the block menu from the grip", async () => {
     // point at the first todo, then click the grip
     stubPopovers();

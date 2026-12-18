@@ -929,6 +929,12 @@
             "locations": ["src/avatar/avatar.tsx", "src/item/item.tsx"],
             "translation": "Très petit"
         },
+        "1h7t3qv1snjdq": {
+            "source": "Check to-do",
+            "context": "action",
+            "locations": ["src/text-editor/actions.ts"],
+            "translation": "Cocher la tâche"
+        },
         "1hd99edyansl9": {
             "source": "Where it stands beside the message, as under a bubble's tail.",
             "locations": ["src/message/message.tsx"],
