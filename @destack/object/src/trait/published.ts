@@ -14,7 +14,7 @@ import { Field } from "../field/field.ts";
 import { ObjectController } from "../object/controller.ts";
 import type { ObjectType } from "../object/object.ts";
 import { RelationName } from "../query/name.ts";
-import { QUERIES_PUBLICATION } from "../replica/replica.ts";
+import { DURABLE_PUBLICATION } from "../replica/replica.ts";
 import { Shape, type RowShape } from "../replica/shape.ts";
 import type { ObjectStore } from "../server/store.ts";
 import { type TraitBehavior, callableTrait } from "./trait.ts";
@@ -348,7 +348,7 @@ export const Published = {
         });
         const subscription: Subscription = {
             name: Published.job(types),
-            publication: QUERIES_PUBLICATION,
+            publication: DURABLE_PUBLICATION,
             scope,
             target: await Published.target(store.database.snapshot(), nth(types, 0), scope),
             parameters: { queries: schema.json().parse(Object.fromEntries(queries)) },

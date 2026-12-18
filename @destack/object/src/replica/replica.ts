@@ -236,7 +236,7 @@ export const ObjectQueryInput = Object.assign(objectQueryInput, {
 });
 
 /** The publication of a scope's durable objects, events and local objects. */
-export const QUERIES_PUBLICATION = "queries";
+export const DURABLE_PUBLICATION = "durable";
 
 /** The publication of a scope's ephemeral objects a client follows. */
 export const EPHEMERAL_PUBLICATION = "ephemeral";
@@ -246,7 +246,7 @@ export const EXTERNAL_PUBLICATION = "external";
 
 /** A publication object rows replicate through. */
 export type ObjectPublication =
-    | typeof QUERIES_PUBLICATION
+    | typeof DURABLE_PUBLICATION
     | typeof EPHEMERAL_PUBLICATION
     | typeof EXTERNAL_PUBLICATION;
 
@@ -254,12 +254,12 @@ export type ObjectPublication =
 export const ACCESS_PUBLICATION = "access";
 
 /** The parameters of the durable objects publication: named queries, else every listed type. */
-export const QueriesParameters = schema.object({
+export const DurableParameters = schema.object({
     /** The named queries, every durable table without them. */
     queries: schema.record(schema.string(), ObjectQueryInput).exactOptional(),
 });
 /** The parameters of the durable objects publication. */
-export type QueriesParameters = schema.Infer<typeof QueriesParameters>;
+export type DurableParameters = schema.Infer<typeof DurableParameters>;
 
 /** The parameters of the ephemeral objects publication: queries, and the rows' writer. */
 export const EphemeralParameters = schema.object({

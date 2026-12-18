@@ -316,7 +316,7 @@ test("attach and count remarks", async () => {
     // include each article's remarks, and only those, sharing identifiers with no photo
     const pages = store.source.relay(
         {
-            ...store.source.queriesPublication.subscription({
+            ...store.source.durablePublication.subscription({
                 name: "objects",
                 scope: spaceId,
                 target: spaceId,

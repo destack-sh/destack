@@ -154,7 +154,7 @@ test("share presence across instances", async () => {
         });
         const durable = east.store.source.relay(
             {
-                ...east.store.source.queriesPublication.subscription({
+                ...east.store.source.durablePublication.subscription({
                     name: "objects",
                     scope: spaceId,
                     target: spaceId,

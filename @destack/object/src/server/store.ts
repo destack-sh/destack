@@ -128,8 +128,8 @@ import { shapeFollower, STORE_FOLLOWER } from "../replica/follower.ts";
 import { replicaRequest } from "../replica/request.ts";
 import {
     ACCESS_PUBLICATION,
-    QUERIES_PUBLICATION,
-    QueriesParameters,
+    DURABLE_PUBLICATION,
+    DurableParameters,
     WriterId,
     objectStoreProcedures,
     type PushResult,
@@ -2651,8 +2651,8 @@ export class ObjectStore {
             return;
         }
         const queries =
-            subscription.publication === QUERIES_PUBLICATION
-                ? QueriesParameters.parse(subscription.parameters).queries
+            subscription.publication === DURABLE_PUBLICATION
+                ? DurableParameters.parse(subscription.parameters).queries
                 : undefined;
         if (queries === undefined) {
             throw ObjectError.of(
@@ -3668,8 +3668,8 @@ export class ObjectStore {
         pages: readonly sync.Page[],
         caller: AccessContext,
     ): Promise<ApplyResult> {
-        // refuse a publication other than queries
-        if (subscription.publication !== QUERIES_PUBLICATION) {
+        // refuse a publication other than durable
+        if (subscription.publication !== DURABLE_PUBLICATION) {
             throw ObjectError.of(
                 "PUBLICATION_INVALID",
                 `publication '${subscription.publication}' is invalid: only queries publish`,

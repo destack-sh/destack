@@ -30,7 +30,7 @@ import {
     RequestId,
     type Subscription,
 } from "@destack/sync";
-import { defineObject, field, published, QUERIES_PUBLICATION } from "../index.ts";
+import { defineObject, field, published, DURABLE_PUBLICATION } from "../index.ts";
 import { Published } from "./published.ts";
 import type { ObjectQueryInput } from "../replica/replica.ts";
 import { ObjectStore } from "../server/index.ts";
@@ -623,7 +623,7 @@ test("refuse pages outside the published chain", async () => {
     const { owner, universe } = await openPublishing();
     const subscription: Subscription = {
         name: "note.publish",
-        publication: QUERIES_PUBLICATION,
+        publication: DURABLE_PUBLICATION,
         scope: spaceId,
         target: Scope.universe.id,
         parameters: { queries: { note: { object: "note", package: note.package.id } } },
@@ -674,7 +674,7 @@ test("refuse rows outside the publishing scope", async () => {
     await settleControl(owner);
     const subscription: Subscription = {
         name: "note.publish",
-        publication: QUERIES_PUBLICATION,
+        publication: DURABLE_PUBLICATION,
         scope: spaceId,
         target: Scope.universe.id,
         parameters: {
@@ -833,8 +833,8 @@ async function relayedTitles(
     onTestFinished(() => following.abort());
     const pages = reader.source.relay(
         {
-            ...reader.source.queriesPublication.subscription({
-                name: "queries",
+            ...reader.source.durablePublication.subscription({
+                name: "durable",
                 scope: Scope.universe.id,
                 target: subject.id,
                 parameters: { queries },

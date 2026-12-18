@@ -565,7 +565,7 @@ test("follow writes across instances", async () => {
     onTestFinished(() => controller.abort());
     const pages = west.source.relay(
         {
-            ...west.source.queriesPublication.subscription({
+            ...west.source.durablePublication.subscription({
                 name: "objects",
                 scope: spaceId,
                 target: spaceId,

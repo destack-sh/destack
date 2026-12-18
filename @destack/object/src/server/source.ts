@@ -41,8 +41,8 @@ import {
     EPHEMERAL_PUBLICATION,
     EXTERNAL_PUBLICATION,
     EphemeralParameters,
-    QUERIES_PUBLICATION,
-    QueriesParameters,
+    DURABLE_PUBLICATION,
+    DurableParameters,
     type ObjectQueryInput,
 } from "../replica/replica.ts";
 import { FOLLOW, ObjectType, REPLICATE, type ObjectStorage } from "../object/object.ts";
@@ -77,10 +77,10 @@ export class ObjectSource {
     /** The spans of the store's publications. */
     readonly #instruments: TelemetryScope;
 
-    /** The publication of a scope's queried objects: named queries, or every type it replicates. */
-    readonly queriesPublication = sync.definePublication({
-        name: QUERIES_PUBLICATION,
-        parameters: QueriesParameters,
+    /** The publication of a scope's durable objects: named queries, or every type it replicates. */
+    readonly durablePublication = sync.definePublication({
+        name: DURABLE_PUBLICATION,
+        parameters: DurableParameters,
         audience: "caller",
         replica: ({ name, scope, parameters }) => {
             // follow every table of the publication the store serves for a follower without queries
@@ -90,7 +90,7 @@ export class ObjectSource {
                     name,
                     scope,
                     tables: this.store.objects
-                        .filter((object) => object.publication === QUERIES_PUBLICATION)
+                        .filter((object) => object.publication === DURABLE_PUBLICATION)
                         .map((object) => object.table),
                 });
             }
@@ -164,7 +164,7 @@ export class ObjectSource {
     /** The publication of a scope's external objects from their files' database: named queries. */
     readonly externalPublication = sync.definePublication({
         name: EXTERNAL_PUBLICATION,
-        parameters: QueriesParameters,
+        parameters: DurableParameters,
         audience: "caller",
         replica: ({ name, scope, parameters }) =>
             new dataflow.Replica({
@@ -337,7 +337,7 @@ export class ObjectSource {
         requested: Recorded | undefined,
     ): AsyncGenerator<sync.Page> {
         // follow a scope's durable objects
-        if (publication === this.queriesPublication) {
+        if (publication === this.durablePublication) {
             yield* this.#durable(subscription, follower, StreamLifetime.of(context), requested);
         }
         // follow a scope's ephemeral objects
@@ -657,7 +657,7 @@ export class ObjectSource {
     }
 
     /** Take a request's queries of known types, refusing others outside a scope homed here. */
-    #served(named: QueriesParameters["queries"], isHome: boolean): QueriesParameters["queries"] {
+    #served(named: DurableParameters["queries"], isHome: boolean): DurableParameters["queries"] {
         // split the queries of types the store serves or replicates from the others
         const known = this.store.followed.objects;
         const entries = Object.entries(named ?? {});
@@ -693,7 +693,7 @@ export class ObjectSource {
         }
 
         // keep queries of replicated types the chain does not bring
-        const queries = Object.values(QueriesParameters.parse(parameters).queries ?? {});
+        const queries = Object.values(DurableParameters.parse(parameters).queries ?? {});
 
         return queries.filter((query) => {
             const type = this.store.typeOf({
@@ -740,7 +740,7 @@ export class ObjectSource {
         let isPartial = false;
         const compile = (parameters: JsonObject) => {
             // keep the asked queries the store serves here
-            const asked = QueriesParameters.parse(parameters).queries;
+            const asked = DurableParameters.parse(parameters).queries;
             const served = this.#served(asked, isHome);
             isPartial ||= Object.keys(served ?? {}).length < Object.keys(asked ?? {}).length;
 
@@ -1052,7 +1052,7 @@ export class ObjectSource {
     ): AsyncGenerator<sync.Page> {
         // open the scope's files
         const { scope, after, previous } = subscription;
-        const { queries } = QueriesParameters.parse(subscription.parameters);
+        const { queries } = DurableParameters.parse(subscription.parameters);
         const external = ExternalStorage.of(
             this.store.external,
             Object.values(queries ?? {}).map((query) => query.object),
@@ -1065,7 +1065,7 @@ export class ObjectSource {
         const graph = new RelationGraph(external.objects);
         const compiled = graph.queries(queries, [scope]);
         const compile = (parameters: JsonObject) =>
-            graph.queries(QueriesParameters.parse(parameters).queries, [scope]);
+            graph.queries(DurableParameters.parse(parameters).queries, [scope]);
 
         // follow until access changes, or to a completed page once the caller lapses
         yield* this.#decided(
@@ -1266,7 +1266,7 @@ export class ObjectSource {
         return new Map(
             [
                 this.chainPublication,
-                this.queriesPublication,
+                this.durablePublication,
                 this.ephemeralPublication,
                 this.externalPublication,
                 this.accessPublication,
@@ -1368,9 +1368,9 @@ export class ObjectSource {
                 : request.subject;
 
         // follow what the stream asks of rows homed elsewhere at their homes for as long as it lasts, a caller's queries following their own
-        const isQueries = subject !== undefined && publication === this.queriesPublication;
+        const isCallerFollow = subject !== undefined && publication === this.durablePublication;
         const demand =
-            publication === this.queriesPublication && !isQueries
+            publication === this.durablePublication && !isCallerFollow
                 ? this.#followQueries(subscription.scope, signal)
                 : publication === this.accessPublication
                   ? this.#followAccess(subscription.scope)
@@ -1407,7 +1407,7 @@ export class ObjectSource {
         const isAccess = subject !== undefined && publication === this.accessPublication;
         const pages = isAccess
             ? this.#callerAccess(resumed, follower, signal)
-            : isQueries
+            : isCallerFollow
               ? this.#callerQueries(resumed, follower, signal)
               : subject !== undefined || isRelayed
                 ? this.replicate(request, after, follower, signal, demand?.take)
@@ -1609,7 +1609,7 @@ export class ObjectSource {
         subscription: Pick<sync.Subscription, "scope">,
     ): Promise<Pick<sync.Page, "scopes">> {
         // read the chain of the store's replica of the scope, if it follows one
-        const name = Shape.replicaName(QUERIES_PUBLICATION);
+        const name = Shape.replicaName(DURABLE_PUBLICATION);
         const { database } = this.store;
         const followed = await new sync.ReplicaSet(database).subscription(name, subscription.scope);
         if (followed === undefined) {

@@ -91,8 +91,8 @@ test("subscribe fixed and row shapes", async () => {
 
     // follow each scope's shapes as one replica, naming each query by its digest and type
     const followed = (scope: string, queries: readonly ObjectQueryInput[]) => ({
-        name: "queries",
-        publication: "queries",
+        name: "durable",
+        publication: "durable",
         scope,
         target: spaceId,
         parameters: {

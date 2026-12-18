@@ -16,7 +16,7 @@ import { TestAccess } from "@destack/access/test";
 import { defineDatabase, eq, Table } from "@destack/db";
 import type { DatabaseConnection } from "@destack/db/database";
 import { present, schema } from "@destack/schema";
-import { defineObject, Shape, field, QUERIES_PUBLICATION } from "../index.ts";
+import { defineObject, Shape, field, DURABLE_PUBLICATION } from "../index.ts";
 import { ObjectStore } from "./index.ts";
 import { tablesOf } from "../stack/db.ts";
 import objectPackage from "../package.ts";
@@ -189,7 +189,7 @@ async function serveHome(world: Environment) {
     });
 
     // follow the universe's rows until the test ends
-    const universeKey = `${Shape.replicaName(QUERIES_PUBLICATION)} ${Scope.universe.id}`;
+    const universeKey = `${Shape.replicaName(DURABLE_PUBLICATION)} ${Scope.universe.id}`;
     const { keys, tasks } = await followReplicas(store, {
         isFollowed: (key) => key === universeKey,
     });

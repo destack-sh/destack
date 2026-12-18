@@ -4,7 +4,7 @@ import { expect, test, onTestFinished } from "@destack/test";
 import { Expression } from "@destack/db";
 import { serveNotes, spaceId } from "../../tests/fixture/device.ts";
 import { note, notebook } from "../test/note.ts";
-import { QueriesParameters } from "../replica/replica.ts";
+import { DurableParameters } from "../replica/replica.ts";
 import { QUERY_TTL } from "../replica/shape.ts";
 import { Duration, type JsonObject, JsonValue, present, schema } from "@destack/schema";
 import { testSimulation } from "@destack/test/world";
@@ -538,7 +538,7 @@ test("describe the replica", async () => {
         inspection.followed.map((entry) => entry.expiresAt),
         inspection.replica.isLaidOut,
         Object.keys(
-            QueriesParameters.parse(
+            DurableParameters.parse(
                 present(inspection.replica.subscription, "the replica's subscription").parameters,
             ).queries ?? {},
         ).length,

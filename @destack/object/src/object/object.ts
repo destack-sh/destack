@@ -149,7 +149,7 @@ import {
 import {
     EPHEMERAL_PUBLICATION,
     EXTERNAL_PUBLICATION,
-    QUERIES_PUBLICATION,
+    DURABLE_PUBLICATION,
     type ObjectPublication,
     type ObjectQueryInput,
 } from "../replica/replica.ts";
@@ -1275,7 +1275,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         }
         // durable objects, events and local objects, each from the store serving them
         else {
-            return QUERIES_PUBLICATION;
+            return DURABLE_PUBLICATION;
         }
     }
 

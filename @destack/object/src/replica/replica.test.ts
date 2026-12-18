@@ -42,7 +42,7 @@ import {
     defineObject,
     Shape,
     field,
-    QUERIES_PUBLICATION,
+    DURABLE_PUBLICATION,
     ObjectDescription,
     type ObjectType,
     tablesOf,
@@ -857,7 +857,7 @@ test("end waits on dropped shapes", async () => {
         feed,
         (subscription) => store.source.buildReplica(subscription).queries,
     );
-    const documents = Shape.replicaName(QUERIES_PUBLICATION);
+    const documents = Shape.replicaName(DURABLE_PUBLICATION);
     const publisher: sync.Publisher = {
         stream: published.stream,
         request: async (subscription) => {
@@ -943,7 +943,7 @@ test("end waits on dropped shapes", async () => {
     }).toEqual({
         followed: [
             [ObjectSink.chainName(spaceId), spaceId],
-            [Shape.replicaName(QUERIES_PUBLICATION), otherSpaceId],
+            [Shape.replicaName(DURABLE_PUBLICATION), otherSpaceId],
         ],
     });
 });
@@ -1779,7 +1779,7 @@ test("skip via for subject rows", async () => {
                     { name, scope: spaceId },
                     {
                         name,
-                        publication: "queries",
+                        publication: "durable",
                         scope: spaceId,
                         target: followingSpaceId,
                         parameters: {},
@@ -2048,7 +2048,7 @@ test("serve on a confirmed chain", async () => {
     stopping.abort();
     await following.join();
     expect([...followed].toSorted()).toEqual(
-        [chain, Shape.replicaName(QUERIES_PUBLICATION)].toSorted(),
+        [chain, Shape.replicaName(DURABLE_PUBLICATION)].toSorted(),
     );
 });
 
@@ -2451,7 +2451,7 @@ test("replicate an account brought earlier", async () => {
                 ...residents,
                 revision: FOLLOWER_REVISION,
             },
-            audience: replicating.source.queriesPublication.audience,
+            audience: replicating.source.durablePublication.audience,
             direction: "pull",
             synced: () => {},
             network: world.network,
@@ -2664,7 +2664,7 @@ async function followDocuments(world: Environment) {
         controller.abort();
         await tasks.join();
     });
-    const documents = Shape.replicaName(QUERIES_PUBLICATION);
+    const documents = Shape.replicaName(DURABLE_PUBLICATION);
     await machine.database.log.waitUntil(
         () => new ReplicaSet(machine.database).isSynced(documents, otherSpaceId),
         controller.signal,
@@ -2902,7 +2902,7 @@ test("list decided types", async () => {
 
         return listed
             .map((entry) => entry.subscription)
-            .filter((subscription) => subscription.publication !== QUERIES_PUBLICATION)
+            .filter((subscription) => subscription.publication !== DURABLE_PUBLICATION)
             .map((subscription) => [
                 subscription.publication,
                 subscription.scope,

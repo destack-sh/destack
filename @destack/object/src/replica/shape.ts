@@ -6,7 +6,7 @@ import type { ObjectType } from "../object/object.ts";
 import {
     EPHEMERAL_PUBLICATION,
     EphemeralParameters,
-    QueriesParameters,
+    DurableParameters,
     type ObjectQueryInput,
 } from "./replica.ts";
 
@@ -186,7 +186,7 @@ export const Shape = {
 
                 // require each query among the recorded ones
                 const parameters =
-                    publication === EPHEMERAL_PUBLICATION ? EphemeralParameters : QueriesParameters;
+                    publication === EPHEMERAL_PUBLICATION ? EphemeralParameters : DurableParameters;
                 const has = parameters.parse(recorded.parameters).queries ?? {};
 
                 return queries.every((query) => {

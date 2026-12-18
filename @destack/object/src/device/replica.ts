@@ -87,7 +87,7 @@ import {
     EPHEMERAL_PUBLICATION,
     EXTERNAL_PUBLICATION,
     ObjectQueryInput,
-    QUERIES_PUBLICATION,
+    DURABLE_PUBLICATION,
     type ObjectPublication,
     type PresentResult,
 } from "../replica/replica.ts";
@@ -573,7 +573,7 @@ export class DeviceReplica<
             [EXTERNAL_PUBLICATION, this.#external],
         ] as const;
         const upstreams = new Map<ObjectPublication, dataflow.Upstream>([
-            [QUERIES_PUBLICATION, this.$replica.upstream(this.$database, this.$prediction)],
+            [DURABLE_PUBLICATION, this.$replica.upstream(this.$database, this.$prediction)],
             ...separate.flatMap(([publication, replica]) =>
                 replica === undefined
                     ? []
@@ -587,9 +587,9 @@ export class DeviceReplica<
     /** Replicate the tables of the client's durable objects. */
     #replicate(): dataflow.Replica {
         return new dataflow.Replica({
-            name: Shape.replicaName(QUERIES_PUBLICATION),
+            name: Shape.replicaName(DURABLE_PUBLICATION),
             scope: this.$scope,
-            tables: this.#tables(QUERIES_PUBLICATION),
+            tables: this.#tables(DURABLE_PUBLICATION),
         });
     }
 
@@ -3094,7 +3094,7 @@ export class DeviceReplica<
     #replica(publication: ObjectPublication): dataflow.Replica {
         // read the publication's replica
         const replicas: Readonly<Record<ObjectPublication, dataflow.Replica | undefined>> = {
-            [QUERIES_PUBLICATION]: this.$replica,
+            [DURABLE_PUBLICATION]: this.$replica,
             [EPHEMERAL_PUBLICATION]: this.#ephemeral,
             [EXTERNAL_PUBLICATION]: this.#external,
         };

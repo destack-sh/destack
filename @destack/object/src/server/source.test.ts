@@ -50,7 +50,7 @@ import {
     shapeFollower,
     revision,
     grant,
-    QUERIES_PUBLICATION,
+    DURABLE_PUBLICATION,
     Shape,
     type CallableName,
     type MethodOutput,
@@ -414,7 +414,7 @@ test("refuse lapsed follows", async () => {
     await Promise.resolve();
     const pages = store.source.relay(
         {
-            ...store.source.queriesPublication.subscription({
+            ...store.source.durablePublication.subscription({
                 name: "objects",
                 scope: spaceId,
                 target: spaceId,
@@ -468,7 +468,7 @@ test("refuse follows during a drain", async () => {
     });
     const pages = store.source.relay(
         {
-            ...store.source.queriesPublication.subscription({
+            ...store.source.durablePublication.subscription({
                 name: "objects",
                 scope: spaceId,
                 target: spaceId,
@@ -545,7 +545,7 @@ test("follow mentions as replicas", async () => {
     onTestFinished(() => following.abort());
     const pages = store.source.relay(
         {
-            ...store.source.queriesPublication.subscription({
+            ...store.source.durablePublication.subscription({
                 name: "objects",
                 scope: spaceId,
                 target: spaceId,
@@ -583,7 +583,7 @@ test("follow mentions as replicas", async () => {
                 { name: "mentions", scope: other },
                 {
                     name: "mentions",
-                    publication: QUERIES_PUBLICATION,
+                    publication: DURABLE_PUBLICATION,
                     scope: other,
                     target: spaceId,
                     subject: alice,
@@ -786,8 +786,8 @@ test("end streams on newly served types", async () => {
     onTestFinished(() => following.abort());
     const pages = store.source.relay(
         {
-            name: QUERIES_PUBLICATION,
-            publication: store.source.queriesPublication.name,
+            name: DURABLE_PUBLICATION,
+            publication: store.source.durablePublication.name,
             scope: spaceId,
             target: spaceId,
             parameters: schema.jsonObject().parse({ queries: { memos: memo.query({}) } }),
@@ -870,8 +870,8 @@ test("keep a stream through a newly served type", async () => {
     onTestFinished(() => following.abort());
     const pages = store.source.relay(
         {
-            name: QUERIES_PUBLICATION,
-            publication: store.source.queriesPublication.name,
+            name: DURABLE_PUBLICATION,
+            publication: store.source.durablePublication.name,
             scope: spaceId,
             target: spaceId,
             parameters: schema.jsonObject().parse({ queries: { memos: memo.query({}) } }),
@@ -1069,7 +1069,7 @@ test("filter replicated rows by permission", async () => {
     onTestFinished(() => following.abort());
     const pages = store.source.relay(
         {
-            ...store.source.queriesPublication.subscription({
+            ...store.source.durablePublication.subscription({
                 name: "loans",
                 scope: spaceId,
                 target: spaceId,
@@ -1112,7 +1112,7 @@ test("filter replicated rows by permission", async () => {
         store.source
             .relay(
                 {
-                    ...store.source.queriesPublication.subscription({
+                    ...store.source.durablePublication.subscription({
                         name: "loans",
                         scope: spaceId,
                         target: spaceId,
@@ -1176,7 +1176,7 @@ test("answer uninstalled follows empty", async () => {
     const alice = principal.user.reference("universe", users.alice);
     const pages = store.source.relay(
         {
-            ...store.source.queriesPublication.subscription({
+            ...store.source.durablePublication.subscription({
                 name: "activity",
                 scope: spaceId,
                 target: spaceId,
@@ -1225,7 +1225,7 @@ test("answer unserved follows empty", async () => {
     onTestFinished(() => following.abort());
     const pages = store.source.relay(
         {
-            ...store.source.queriesPublication.subscription({
+            ...store.source.durablePublication.subscription({
                 name: spaceId,
                 scope: spaceId,
                 target: spaceId,
@@ -1523,7 +1523,7 @@ async function serveTasks(world: Environment) {
     };
     const pages = store.source.relay(
         {
-            ...store.source.queriesPublication.subscription({
+            ...store.source.durablePublication.subscription({
                 name: "objects",
                 scope: spaceId,
                 target: spaceId,
