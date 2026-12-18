@@ -70,6 +70,7 @@ import { Database } from "./database.ts";
 import { MAIN_DATABASE } from "../declare/definition.ts";
 import { argument, Message, plural, t } from "@destack/locale";
 import { IconName } from "@destack/icon/name";
+import { Hue } from "@destack/style";
 
 /** The description of a wildcard. */
 const WILDCARD_DESCRIPTION = t`Read and change everything you can here.`;
@@ -395,6 +396,7 @@ export const installation = defineObject(
             presentable({
                 title: "title",
                 icon: true,
+                color: true,
                 properties: ["current", "desired", "status", "trust", "kind", "parent"],
             }),
             controlled({
@@ -547,12 +549,14 @@ export type Serving =
     | { readonly revisionId: Identifier<"installation-revision"> }
     | { readonly reason: ServingReason; readonly message: string };
 
-/** How an installation's package presents itself: title, icon, hue, main view and places. */
+/** How an installation's package presents itself: title, icon, color, main view and places. */
 export interface InstallationPresentation {
     /** The package's title. */
     readonly title: Message;
     /** The package's icon, from its icon set. */
     readonly icon: { readonly icon: IconName };
+    /** The hue the package's tile draws on. */
+    readonly color: Hue;
     /** The package's main view, null for a service. */
     readonly view: string | null;
     /** The panels of the main view, drawn by a shell beside its tabs. */
@@ -565,17 +569,18 @@ export interface InstallationPresentation {
 export const InstallationPresentation = {
     /** Present a package by its description and its views, by name. */
     from(
-        description: Pick<PackageDescription, "title" | "icon">,
+        description: Pick<PackageDescription, "title" | "icon" | "color">,
         views: Readonly<Record<string, Pick<ViewDescription, "categories" | "panels" | "actions">>>,
     ): InstallationPresentation {
         // take its main view, and that view's panels and actions, none for a service
-        const { title, icon } = description;
+        const { title, icon, color } = description;
         const view = ViewDescription.main(views) ?? null;
         const main = view === null ? undefined : present(views[view], `the view '${view}'`);
 
         return {
             title,
             icon: { icon },
+            color,
             view,
             panels: main?.panels ?? [],
             actions: main?.actions ?? [],
