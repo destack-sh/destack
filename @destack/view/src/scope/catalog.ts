@@ -34,6 +34,9 @@ const LAYOUT_NAME_LETTERS = 8;
 /** A layout the space saved, as its queries find it. */
 type LayoutRow = FindResult<typeof layout, typeof layout>;
 
+/** A property the space defines, as its queries find it. */
+type PropertyRow = FindResult<typeof property, typeof property>;
+
 /** The layouts a space keeps of a type, declared, saved and arranged, and its properties. */
 export class LayoutCatalog {
     /** The type whose layouts it keeps. */
@@ -54,6 +57,8 @@ export class LayoutCatalog {
     readonly #installation: Accessor<Identifier<"installation">>;
     /** The randomness new properties draw their keys from. */
     readonly #random: Random;
+    /** The space's properties of the type, archived ones too, each at its revision. */
+    readonly #rows: Accessor<readonly PropertyRow[]>;
     /** The space's saved layouts of the type. */
     readonly #saved: Accessor<readonly LayoutRow[]>;
     /** Save the space's layouts and properties. */
@@ -76,6 +81,7 @@ export class LayoutCatalog {
         const properties = useQuery(() =>
             client.property.findMany({ where: { of: type.typeReference }, archived: "include" }),
         );
+        this.#rows = properties;
         this.properties = createMemo(() => Property.fields(properties()));
         this.active = createMemo(() =>
             Property.fields(properties().filter((each) => each.archivedAt === null)),
@@ -205,6 +211,21 @@ export class LayoutCatalog {
             name,
             field,
         });
+    }
+
+    /** Read a property of the type in the space by its key. */
+    property(key: string): PropertyRow {
+        return present(
+            this.#rows().find((each) => each.key === key),
+            `property '${key}'`,
+        );
+    }
+
+    /** Change a property's field at the revision the person sees. */
+    updateProperty(key: string, field: PropertyField): Submission<unknown> {
+        const { id, revision } = this.property(key);
+
+        return this.#client.property.update({ id, revision, field });
     }
 
     /** Key a layout of the type for the person's arrangement. */
