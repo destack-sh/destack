@@ -25,6 +25,8 @@ export interface Choice {
     readonly description?: string | undefined;
     /** The passage a search matched, none without one. */
     readonly excerpt?: string | undefined;
+    /** The title of the type a search found, such as Note. */
+    readonly typeTitle?: string | undefined;
     /** The values an object's card shows by field name, none for a plain value. */
     readonly card?: JsonObject | undefined;
     /** Whether an object's title reads untitled, as it has none of its own. */
@@ -47,6 +49,7 @@ export const Choice = {
             one.color === other.color &&
             one.description === other.description &&
             one.excerpt === other.excerpt &&
+            one.typeTitle === other.typeTitle &&
             canonicalize(one.card ?? null) === canonicalize(other.card ?? null) &&
             one.isUntitled === other.isUntitled
         );
@@ -143,6 +146,7 @@ export const Choice = {
         return {
             ...Choice.object(type, reference, row, context, localization),
             ...(excerpt === undefined ? {} : { excerpt }),
+            typeTitle: localization.capitalize(localization.render(type.title, { count: 1 })),
         };
     },
 };
