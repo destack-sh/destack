@@ -7,5 +7,6 @@ export default definePackage({
     title: t`Notes`,
     description: t`Keep notebooks.`,
     icon: "notebook",
+    color: "gray",
     views: [notebooks],
 });
