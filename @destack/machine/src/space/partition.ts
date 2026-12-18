@@ -1318,6 +1318,7 @@ export class SpacePartition {
             },
             // describe the account store as the machine
             describe: (scope, signal) => machine.describe(scope, signal),
+            caller: (scope, signal) => machine.caller(scope, signal),
             declarations: (scope, digest, kind, signal) =>
                 machine.declarations(scope, digest, kind, signal),
             types: (scope, types, signal) => machine.types(scope, types, signal),
