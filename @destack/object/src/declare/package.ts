@@ -21,6 +21,8 @@ import { ResourceDeclaration } from "@destack/resource";
 import { type CamelCase, Casing } from "../object/name.ts";
 import { layout } from "../presentation/stored.ts";
 import { property } from "../property/property.ts";
+import { RelationGraph } from "../query/query.ts";
+import { ObjectType } from "../object/object.ts";
 
 /** A package's error family. */
 export type PackageErrors = Pick<
@@ -221,6 +223,21 @@ function handleOf<const Options extends PackageOptions, Identity extends object>
             "DEFINITION_INVALID",
             `object '${foreign.name}' is invalid: listed by '${owner.name}', served by '${foreign.package.name}' only`,
         );
+    }
+
+    // refuse history contents naming no inverse of a single reference among the package's objects
+    const graph = new RelationGraph(
+        Object.values(objects).filter((each) => each instanceof ObjectType),
+    );
+    for (const object of graph.objects) {
+        const related = new Set(graph.contents(object).map((content) => content.relation));
+        const missing = object.definition.tracked?.contents?.find((name) => !related.has(name));
+        if (missing !== undefined) {
+            throw PackageError.of(
+                "DEFINITION_INVALID",
+                `history content '${missing}' of object '${object.name}' is invalid: names no inverse of a single reference`,
+            );
+        }
     }
 
     // refuse a mount answering at or below another's path

@@ -156,16 +156,14 @@ export class RelationGraph {
             }
         }
 
-        // index each tracked type's contents by their type, refusing one naming no single inverse
+        // index each tracked type's contents served here by their type, as its package refuses others
         for (const owner of this.#listable) {
             for (const content of owner.definition.tracked?.contents ?? []) {
                 const inverse = this.#inverses
                     .get(RelationGraph.#table(owner))
                     ?.find((each) => each.name === content && each.property === undefined);
                 if (inverse === undefined || inverse.on.kind !== "key") {
-                    throw new TypeError(
-                        `history content '${content}' of object '${owner.name}' is invalid: names no inverse of a single reference`,
-                    );
+                    continue;
                 }
                 const found = {
                     owner,
