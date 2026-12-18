@@ -215,14 +215,21 @@ export class LayoutCatalog {
         );
     }
 
-    /** Add a property to the type's objects in the space, under a key of its own. */
-    addProperty(name: string, field: PropertyField): Submission<unknown> {
-        return this.#client.property.create({
+    /** Add a property to the type's objects in the space, answering its new key. */
+    addProperty(name: string, field: PropertyField): Submission<string> {
+        // create it under a new key
+        const key = Property.key(this.#random);
+        const created = this.#client.property.create({
             of: this.type.typeReference,
-            key: Property.key(this.#random),
+            key,
             name,
             field,
         });
+
+        return new Submission(
+            created.predicted.then(() => key),
+            Promise.resolve(created).then(() => key),
+        );
     }
 
     /** Read a property of the type in the space by its key. */
@@ -231,13 +238,6 @@ export class LayoutCatalog {
             this.#rows().find((each) => each.key === key),
             `property '${key}'`,
         );
-    }
-
-    /** Change a property's field at the revision the person sees. */
-    updateProperty(key: string, field: PropertyField): Submission<unknown> {
-        const { id, revision } = this.property(key);
-
-        return this.#client.property.update({ id, revision, field });
     }
 
     /** Key a layout of the type for the person's arrangement. */
