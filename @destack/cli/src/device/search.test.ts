@@ -57,7 +57,7 @@ test("render search results with excerpts, typo notice and facets", () => {
             'Showing results for "deployment"',
             "page  Architecture roadmap  page-1",
             "  Zero-downtime deployment guide by @user-ada.",
-            "page (1)",
+            "type: page (1)",
         ].join("\n"),
     );
 

@@ -22,3 +22,20 @@ test("search the space for the given text", async () => {
         { text: "tomato", isCorrected: false, hits: [] },
     ]);
 });
+
+test("refuse an app and a date the space does not know", async () => {
+    // search for an unknown app, then an invalid date
+    const world = await TestWorld.open(scenarios.home, { localObjects: DESKTOP_OBJECTS });
+    const terminal = await TestCli.open(await world.computer(HOME), world.owner);
+    const space = terminal.address("home");
+    const app = await terminal.printed(["--space", space, "search", "--app", "@example/none"]);
+    const date = await terminal.printed(["--space", space, "search", "--since", "someday"]);
+
+    // fail each with its usage error
+    expect([app.code, app.error, date.code, date.error]).toEqual([
+        2,
+        "error  usage is invalid: app '@example/none' serves no objects in this space\n",
+        2,
+        "error  usage is invalid: date 'someday' is invalid\n",
+    ]);
+});

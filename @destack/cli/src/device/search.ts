@@ -1,8 +1,10 @@
+import { Condition, type JsonCondition } from "@destack/db";
 import { Markdown } from "@destack/object/markdown";
 import type { SearchRequest, SearchResult } from "@destack/object/client";
 import { present } from "@destack/schema";
 import type { CommandBody } from "../command/command.ts";
 import type { Terminal } from "../terminal/index.ts";
+import { CliError } from "../error/index.ts";
 import { PlacementEndpoint } from "@destack/account/object";
 import objectPackage from "@destack/object/package";
 
@@ -18,12 +20,29 @@ export const searchCommand: CommandBody = {
             description: "Filter to comma-separated object type names",
             type: "string",
         },
+        app: {
+            description: "Filter to comma-separated apps by package name, such as @destack/tasks",
+            type: "string",
+        },
+        since: {
+            description: "Filter to objects updated at or after a date, such as 2026-12-01",
+            type: "string",
+        },
+        until: {
+            description: "Filter to objects updated before a date, such as 2026-12-18",
+            type: "string",
+        },
         creator: {
             description: "Filter by creator or owner subject identifier",
             type: "string",
         },
         parent: {
             description: "Filter by immediate parent object identifier",
+            type: "string",
+        },
+        where: {
+            description:
+                'Filter by a JSON condition on the objects\' fields, such as {"status":"todo"}',
             type: "string",
         },
         limit: {
@@ -55,15 +74,33 @@ export const searchCommand: CommandBody = {
         );
         context.defer(() => connection.close("the command finished"));
 
-        // resolve optional type names against the space's described object types
+        // read the asked types and apps
+        const described = await connection.types(location.placement.space);
         const typeOption = options["type"];
-        const typeNames = parseTypeNames(typeof typeOption === "string" ? typeOption : undefined);
+        const typeNames = parseNames(typeof typeOption === "string" ? typeOption : undefined);
         const types =
             typeNames === undefined
                 ? undefined
-                : (await connection.types(location.placement.space))
+                : described
                       .filter((entry) => typeNames.has(entry.name))
                       .map((entry) => ({ packageId: entry.package.id, type: entry.name }));
+        const appOption = options["app"];
+        const appNames = parseNames(typeof appOption === "string" ? appOption : undefined);
+        const packages =
+            appNames === undefined
+                ? undefined
+                : [...appNames].map((name) => {
+                      // refuse an app that serves no objects here
+                      const entry = described.find((each) => each.package.name === name);
+                      if (entry === undefined) {
+                          throw CliError.of(
+                              "USAGE_INVALID",
+                              `usage is invalid: app '${name}' serves no objects in this space`,
+                          );
+                      }
+
+                      return entry.package.id;
+                  });
 
         // parse numeric and string option values
         const limitOption = options["limit"];
@@ -72,6 +109,25 @@ export const searchCommand: CommandBody = {
         const limit = Number.isFinite(parsedLimit) && parsedLimit > 0 ? parsedLimit : DEFAULT_LIMIT;
         const creatorOption = options["creator"];
         const parentOption = options["parent"];
+        const whereOption = options["where"];
+        const sinceOption = options["since"];
+        const untilOption = options["until"];
+
+        // read the filter flags as one condition
+        const conditions: JsonCondition[] = [
+            ...(packages === undefined ? [] : [{ packageId: { in: packages } }]),
+            ...(typeof creatorOption === "string" ? [{ createdBy: { id: creatorOption } }] : []),
+            ...(typeof parentOption === "string" ? [{ parent: { id: parentOption } }] : []),
+            ...(typeof whereOption === "string"
+                ? [Condition.schema.parse(JSON.parse(whereOption))]
+                : []),
+            ...(typeof sinceOption === "string"
+                ? [{ updatedAt: { gte: dateOf(sinceOption) } }]
+                : []),
+            ...(typeof untilOption === "string"
+                ? [{ updatedAt: { lt: dateOf(untilOption) } }]
+                : []),
+        ];
 
         // build the search query from CLI arguments and flags
         const query: SearchRequest = {
@@ -80,8 +136,7 @@ export const searchCommand: CommandBody = {
             limit,
             typos: "correct",
             ...(types === undefined ? {} : { types }),
-            ...(typeof creatorOption === "string" ? { creator: creatorOption } : {}),
-            ...(typeof parentOption === "string" ? { parent: parentOption } : {}),
+            ...(conditions.length === 0 ? {} : { where: { AND: conditions } }),
             ...(options["archived"] === true ? { includeArchived: true } : {}),
             ...(options["deleted"] === true ? { includeDeleted: true } : {}),
             ...(options["facets"] === true ? { facets: true } : {}),
@@ -125,24 +180,19 @@ export function render(result: SearchResult, terminal: Pick<Terminal, "style">):
         }
     }
 
-    // append facet summary when requested
-    if (result.facets !== undefined) {
-        const typeFacets = result.facets["type"];
-        if (typeFacets !== undefined) {
-            const summary = Object.entries(typeFacets)
-                .map(([name, count]) => `${name} (${count})`)
-                .join(" · ");
-            if (summary !== "") {
-                lines.push(terminal.style("dim", summary));
-            }
-        }
+    // append each facet's counts
+    for (const [dimension, counts] of Object.entries(result.facets ?? {})) {
+        const summary = Object.entries(counts)
+            .map(([value, count]) => `${value} (${count})`)
+            .join(" · ");
+        lines.push(terminal.style("dim", `${dimension}: ${summary}`));
     }
 
     return lines.join("\n");
 }
 
-/** Parse comma-separated type names from `--type`. */
-function parseTypeNames(raw: string | undefined): Set<string> | undefined {
+/** Parse the comma-separated names of a flag, such as `--type` or `--app`. */
+function parseNames(raw: string | undefined): Set<string> | undefined {
     if (raw === undefined) {
         return undefined;
     }
@@ -152,4 +202,14 @@ function parseTypeNames(raw: string | undefined): Set<string> | undefined {
         .filter((entry) => entry !== "");
 
     return names.length === 0 ? undefined : new Set(names);
+}
+
+/** Read a date as milliseconds. */
+function dateOf(text: string): number {
+    const time = Date.parse(text);
+    if (Number.isNaN(time)) {
+        throw CliError.of("USAGE_INVALID", `usage is invalid: date '${text}' is invalid`);
+    }
+
+    return time;
 }
