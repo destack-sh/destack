@@ -261,6 +261,10 @@ export interface SpacePartitionStart {
     readonly cursors: readonly ((store: ObjectStore) => Cursor)[];
     /** The installations a primary serves, from the machine's builds. */
     installed: readonly InstallationBuild[];
+    /** The primary's installation rows, with or without a build. */
+    readonly rows: readonly Installation[];
+    /** The installations that failed to open, with why. */
+    readonly failed: ReadonlyMap<Identifier<"installation">, unknown>;
     /** The builds of the distribution's releases of the bootstrap packages, by package. */
     readonly bootstrap: ReadonlyMap<PackageId, BuildReader>;
     /** The space's store, once it serves. */
@@ -455,10 +459,10 @@ export class SpacePartition {
 
                 // start serving a primary's applied installations, following the forge's references on a building machine
                 const role = await this.role();
-                const { installed, unavailable } =
+                const { installed, unavailable, rows, failed } =
                     role === "primary"
                         ? await this.installed("machine")
-                        : { installed: [], unavailable: [] };
+                        : { installed: [], unavailable: [], rows: [], failed: new Map() };
                 await this.#root(installed, unavailable);
 
                 // close the start's connections as it retires
@@ -507,6 +511,8 @@ export class SpacePartition {
                           ]
                         : [],
                     installed,
+                    rows,
+                    failed,
                     bootstrap: await SpacePartition.#bootstrap(machine),
                     store: Promise.withResolvers(),
                     gateway: Promise.withResolvers(),
@@ -531,32 +537,18 @@ export class SpacePartition {
                 // prepare the start, then serve the store and route the installations' calls through the gateway
                 const start = await this.prepare(context);
                 try {
-                    // open the store and gateway with the first servers, so new isolates can pull from them
-                    let opened: ObjectStore | undefined;
-                    const open = (
-                        first: readonly PackageServer[],
-                        isolates: readonly Isolate[],
-                        pending: ReadonlySet<Identifier<"installation">>,
-                    ) => {
-                        // route the space's calls through the store, the pending types waiting meanwhile
-                        opened = new SpaceStore(this, start).open(
-                            this.#storeServers(first),
-                            isolates,
-                        );
-                        opened.expect(pending);
-                        start.store.resolve(opened);
-                        start.gateway.resolve(new Gateway(this, start, opened));
-                    };
-                    const { servers, isolates } = await this.#servers(start.installed, start, open);
+                    // start only the trusted installations
+                    const trusted = start.installed.filter((entry) => this.#isTrusted(entry.image));
+                    const { servers, isolates, serving } = await this.#servers(trusted, start);
 
-                    // apply every server to the store opened early, else open it with them
-                    if (opened === undefined) {
-                        open(servers, isolates, new Set());
-                    } else {
-                        opened.apply(this.#storeServers(servers), isolates);
-                        opened.expect(new Set());
-                    }
-                    const store = present(opened, "the space's store");
+                    // open the store, expecting the rest
+                    const store = new SpaceStore(this, start).open(
+                        this.#storeServers(servers),
+                        isolates,
+                    );
+                    store.expect(SpacePartition.#pending(start.rows, serving, start.failed));
+                    start.store.resolve(store);
+                    start.gateway.resolve(new Gateway(this, start, store));
 
                     return {
                         packages: store.packages,
@@ -1463,11 +1455,28 @@ export class SpacePartition {
         };
     }
 
+    /** Read the live installations a start neither serves nor failed. */
+    static #pending(
+        rows: readonly Installation[],
+        serving: ReadonlyMap<Identifier<"installation">, unknown>,
+        failed: ReadonlyMap<Identifier<"installation">, unknown>,
+    ): ReadonlySet<Identifier<"installation">> {
+        const live = rows.filter((row) => row.deletedAt === null && row.desired !== null);
+        const waiting = live.filter((row) => !serving.has(row.id) && !failed.has(row.id));
+
+        return new Set(waiting.map((row) => row.id));
+    }
+
+    /** Report whether an image is the distribution's, run in the space's own process. */
+    #isTrusted(image: Digest): boolean {
+        return this.machine.distribution.images.has(image);
+    }
+
     /** Serve each installation main applied: a trusted one in the store, another in its isolate. */
     async #servers(
         installed: readonly InstallationBuild[],
         start: SpacePartitionStart,
-        serve: (
+        serve?: (
             servers: readonly PackageServer[],
             isolates: readonly Isolate[],
             pending: ReadonlySet<Identifier<"installation">>,
@@ -1490,7 +1499,7 @@ export class SpacePartition {
             installed.map(async ({ installation: row, image }, index) => {
                 // take the earlier load, else load a trusted one, reporting a server that fails to load
                 const kept = earlier.get(present(keys[index], "the installation's key"));
-                const isTrusted = this.machine.distribution.images.has(image);
+                const isTrusted = this.#isTrusted(image);
                 if (kept !== undefined) {
                     return kept.load;
                 } else if (!isTrusted) {
@@ -1590,7 +1599,7 @@ export class SpacePartition {
                 ...first.map(([, result]) => result),
                 ...replaced,
             ]);
-            serve(served.servers, served.isolates, pending);
+            serve?.(served.servers, served.isolates, pending);
         }
 
         // start the new isolates, then order every start as installed
@@ -1841,18 +1850,7 @@ export class SpacePartition {
         }
 
         // wait for the live installations neither loaded nor failed
-        store.expect(
-            new Set(
-                rows.flatMap((row) =>
-                    row.deletedAt === null &&
-                    row.desired !== null &&
-                    !serving.has(row.id) &&
-                    !failed.has(row.id)
-                        ? [row.id]
-                        : [],
-                ),
-            ),
-        );
+        store.expect(SpacePartition.#pending(rows, serving, failed));
 
         // follow the distribution's image of each installation following the distribution, rolling out a changed one
         const followed = await scope.span("destack.space.serve.follow", {}, () =>
