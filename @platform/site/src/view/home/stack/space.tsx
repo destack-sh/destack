@@ -1,6 +1,7 @@
 import type { IconName } from "@destack/icon";
 import { present } from "@destack/schema";
 import * as style from "@destack/style";
+import type { Hue } from "@destack/style";
 import { color, radius, space } from "@destack/theme/tokens.stylex";
 import { Button } from "@destack/ui/button";
 import { Icon } from "@destack/ui/icon";
@@ -42,6 +43,8 @@ export type App = {
     name: string;
     /** The app's icon on the rail. */
     icon: IconName;
+    /** The hue its tile on the rail fills with. */
+    color: Hue;
     /** The address of its page in your space. */
     path: string;
     /** The app's view, told whether your agent changed it. */
@@ -56,36 +59,42 @@ export const apps: readonly App[] = [
     {
         name: "Pages",
         icon: "app/pages",
+        color: "orange",
         path: "/pages/welcome",
         view: Pages,
     },
     {
         name: "Tasks",
         icon: "app/tasks",
+        color: "blue",
         path: "/tasks",
         view: Tasks,
     },
     {
         name: "Mail",
         icon: "app/mail",
+        color: "blue",
         path: "/mail",
         view: Mail,
     },
     {
         name: "Chat",
         icon: "app/chat",
+        color: "green",
         path: "/chat/move-in",
         view: Chat,
     },
     {
         name: "Calendar",
         icon: "app/calendar",
+        color: "red",
         path: "/calendar",
         view: Calendar,
     },
     {
         name: "Piano",
         icon: "app/piano",
+        color: "pink",
         path: "/piano",
         view: Piano,
     },
@@ -95,6 +104,7 @@ export const apps: readonly App[] = [
 export const home: App = {
     name: "Home",
     icon: "app/home",
+    color: "orange",
     path: "",
     view: Home,
 };

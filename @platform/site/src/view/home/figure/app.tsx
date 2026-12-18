@@ -11,12 +11,13 @@ import { Header, HeaderActions } from "@destack/ui/header";
 import { Rail, RailContent, RailFooter, RailItem, RailList, RailTile } from "@destack/ui/rail";
 import { Mark } from "@destack/ui/mark";
 import * as style from "@destack/style";
+import type { Hue } from "@destack/style";
 import { Avatar, AvatarFallback } from "@destack/ui/avatar";
 import { color, radius } from "@destack/theme/tokens.stylex";
 import { type JSX } from "@destack/view";
 
 /** Draw the rail every app of your space shares, its apps clickable given an open handler. */
-export function AppRail<App extends { name: string; icon: IconName }>(properties: {
+export function AppRail<App extends { name: string; icon: IconName; color: Hue }>(properties: {
     open: string;
     home: App;
     apps: readonly App[];
@@ -40,6 +41,7 @@ export function AppRail<App extends { name: string; icon: IconName }>(properties
                     {properties.apps.map((app) => (
                         <RailItem
                             aria-label={app.name}
+                            color={app.color}
                             active={app.name === properties.open}
                             data-component="AppLink"
                             onClick={() => properties.onOpen(app)}
@@ -55,13 +57,15 @@ export function AppRail<App extends { name: string; icon: IconName }>(properties
                 </RailItem>
             </RailContent>
 
-            {/* your account */}
+            {/* Your account */}
             <RailFooter>
-                <RailItem aria-label="Account">
-                    <Avatar size="sm" color="cyan">
-                        <AvatarFallback>F</AvatarFallback>
-                    </Avatar>
-                </RailItem>
+                <RailTile>
+                    <RailItem aria-label="Account">
+                        <Avatar size="lg" color="cyan">
+                            <AvatarFallback>F</AvatarFallback>
+                        </Avatar>
+                    </RailItem>
+                </RailTile>
             </RailFooter>
         </Rail>
     );
