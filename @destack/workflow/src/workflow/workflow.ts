@@ -1,7 +1,7 @@
 import { none, relation, through } from "@destack/access";
 import { space } from "@destack/account/object";
 import { Condition } from "@destack/db";
-import { defineObject, field, Limits, method, ObjectType } from "@destack/object";
+import { defineObject, expiring, field, Limits, method, ObjectType } from "@destack/object";
 import { DeclarationName, ModuleMetadata } from "@destack/package";
 import type { Declaration } from "@destack/package/declare";
 import { RetryPolicy } from "@destack/environment";
@@ -228,7 +228,7 @@ export function recorded(value: unknown): JsonValue {
 /** Declare a workflow's runs, which their actor controls and the store advances. */
 function declareRun(
     name: string,
-    expiring: Duration | undefined,
+    expiry: Duration | undefined,
     module: ModuleMetadata | undefined,
 ) {
     // place the runs in a space, advanced by their code through its role
@@ -333,17 +333,18 @@ function declareRun(
                     where: { state: { in: [...LIVE_STATES] }, key: { isNotNull: true } },
                 },
             },
-            ...(expiring === undefined
-                ? {}
-                : {
-                      expiring: [
-                          {
-                              after: expiring,
-                              from: "updatedAt",
-                              where: { state: { in: [...ENDED_STATES] } },
-                          },
+            traits:
+                expiry === undefined
+                    ? []
+                    : [
+                          expiring([
+                              {
+                                  after: expiry,
+                                  from: "updatedAt",
+                                  where: { state: { in: [...ENDED_STATES] } },
+                              },
+                          ]),
                       ],
-                  }),
             access: {
                 permissions: {
                     read: relation("actor"),
