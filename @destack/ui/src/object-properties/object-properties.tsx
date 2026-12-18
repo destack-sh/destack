@@ -16,18 +16,20 @@ import {
     Show,
     useActions,
     useContext,
+    useEnvironment,
     useLocale,
     useSetting,
 } from "@destack/view";
 import { sections } from "@destack/view/setting";
 import { ActionButton, ActionSelect } from "../action/index.ts";
+import { MenuChoiceCreate } from "../menu/index.ts";
 import {
     Collapsible,
     CollapsibleContent,
     CollapsibleIndicator,
     CollapsibleTrigger,
 } from "../collapsible/index.ts";
-import { addProperty } from "./actions.ts";
+import { addOption, addProperty } from "./actions.ts";
 import { type ElementProperties, renderElement } from "../render/index.ts";
 import {
     ObjectFieldValue,
@@ -423,6 +425,10 @@ export function ObjectCustomProperties(properties: ObjectCustomPropertiesPropert
     // follow the type's active properties in the space, by key
     const locale = useLocale();
     const catalog = new LayoutCatalog(properties.object);
+
+    // add a select's option as the person adds it on its row
+    const actions = useActions();
+    const { random } = useEnvironment();
     const keyed = () =>
         Object.entries(catalog.active()).map(([name, field]) => ({
             key: Property.keyOf(name),
@@ -432,23 +438,48 @@ export function ObjectCustomProperties(properties: ObjectCustomPropertiesPropert
     return (
         <For each={keyed()} keyed={(each) => each.key}>
             {(each) => {
+                // add options on the row, running the action where it stands
+                const adding = handle(addOption, {
+                    run: async ({ values }) => {
+                        const { field } = catalog.property(values.key);
+                        const added = Property.addOption(field, values.title, random);
+                        await catalog.updateProperty(values.key, added).predicted;
+                    },
+                });
+                let row: HTMLElement | undefined;
+                const create = async (title: string) => {
+                    const element = present(row, `the row of property '${each().key}'`);
+                    await actions.run(addOption, element, { key: each().key, title });
+                };
+
                 // build the property's setter once per row, as each read of a property runs its expression again
                 const setter = createMemo(() =>
                     properties.object.propertySetter(each().key, each().field),
                 );
+                const select = () => (
+                    <ActionSelect
+                        size="sm"
+                        action={setter()}
+                        placeholder={locale().render(t.context("action")`Set`)}
+                        xstyle={styles.value}
+                    />
+                );
 
                 return (
                     <PropertyRow
+                        reference={(element) => {
+                            row = element;
+                            adding(element);
+                        }}
                         label={locale().render(
                             present(each().field.label, `property '${each().key}'`),
                         )}
                     >
-                        <ActionSelect
-                            size="sm"
-                            action={setter()}
-                            placeholder={locale().render(t.context("action")`Set`)}
-                            xstyle={styles.value}
-                        />
+                        {/* Value */}
+                        {/* let a select's search create options */}
+                        <Show when={each().field.choices !== undefined} fallback={select()}>
+                            <MenuChoiceCreate onCreate={create}>{select()}</MenuChoiceCreate>
+                        </Show>
                     </PropertyRow>
                 );
             }}
@@ -464,11 +495,12 @@ export interface ObjectPropertyAddProperties {
 
 /** Render the button adding a property to a type in the space, by the name and type people give. */
 export function ObjectPropertyAdd(properties: ObjectPropertyAddProperties): JSX.Element {
-    // add the property where the button stands, with the field of its type as one builder call
+    // add the property where the button stands, with the builder calls of its kind
     const catalog = new LayoutCatalog(properties.object);
+    const { random } = useEnvironment();
     const adding = handle(addProperty, {
         run: async ({ values }) => {
-            await catalog.addProperty(values.name, [{ builder: values.type, arguments: [] }]);
+            await catalog.addProperty(values.name, Property.calls(values.type, random));
         },
     });
 
@@ -486,13 +518,19 @@ export function ObjectPropertyAdd(properties: ObjectPropertyAddProperties): JSX.
 
 /** Render a property's label beside its value, in the columns of its group. */
 function PropertyRow(properties: {
+    /** Take the row's element. */
+    readonly reference?: (element: HTMLElement) => void;
     /** The label. */
     readonly label: JSX.Element;
     /** The value. */
     readonly children: JSX.Element;
 }): JSX.Element {
     return (
-        <div data-slot="object-property" {...style.attrs(styles.property)}>
+        <div
+            ref={properties.reference}
+            data-slot="object-property"
+            {...style.attrs(styles.property)}
+        >
             {/* Label */}
             <span {...style.attrs(styles.label)}>{properties.label}</span>
 
