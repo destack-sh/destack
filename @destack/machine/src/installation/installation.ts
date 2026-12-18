@@ -1,4 +1,5 @@
 import type { BlobStore, DatabaseConnection, Snapshot } from "@destack/db/database";
+import { Message } from "@destack/locale";
 import type { Runtime } from "../runtime/runtime.ts";
 import type { Binder } from "../resource/binding.ts";
 import {
@@ -444,7 +445,7 @@ async function open(
         image: built.image,
         view: name,
         package: reader.manifest.package.name,
-        ...(target.title === null ? {} : { title: target.title }),
+        ...(target.title === null ? {} : { title: Message.parse(target.title) }),
         description: mounted,
         path,
         home,
