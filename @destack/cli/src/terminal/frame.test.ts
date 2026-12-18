@@ -347,8 +347,8 @@ const steps = [
     },
 ];
 
-test("draw steps as a tree", () => {
-    const tree = layoutOf({ kind: "tree", id: "span", parent: "parent" });
+test("draw a list of steps nested under their parents", () => {
+    const tree = { ...layoutOf({ kind: "list" }), children: "tree" as const };
 
     expect({
         person: new Frame(TestCli.terminal(TerminalSize.VT100), CONTEXT, new Map()).draw(
@@ -366,7 +366,7 @@ test("draw steps as a tree", () => {
             "",
             "  4 steps",
         ].join("\n"),
-        program: ["0\ta\trequest", "1\tb\tread", "1\tc\twrite", "2\td\tcommit"].join("\n"),
+        program: ["0\ts1\trequest", "1\ts2\tread", "1\ts3\twrite", "2\ts4\tcommit"].join("\n"),
     });
 });
 
