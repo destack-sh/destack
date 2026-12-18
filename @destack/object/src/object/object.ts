@@ -6173,11 +6173,17 @@ export type DefinitionFrom<Options> =
         : ObjectDefinition;
 
 /** Refuse options whose definition does not fit an object type, naming the problem at the call. */
-type Fitting<Options> = [DefinitionOf<Options>] extends [
-    ObjectDefinition & Checked<DefinitionFrom<Options>>,
-]
-    ? unknown
-    : { readonly "the definition does not fit an object type": never };
+type Fitting<Options> = [TraitOptionKeys<Options>] extends [never]
+    ? [DefinitionOf<Options>] extends [ObjectDefinition & Checked<DefinitionFrom<Options>>]
+        ? unknown
+        : { readonly "the definition does not fit an object type": never }
+    : { readonly [Key in TraitOptionKeys<Options>]: "declare it in traits" };
+
+/** The trait keys given beside `traits`, which declares every trait. */
+type TraitOptionKeys<Options> = Exclude<
+    Extract<keyof Options, keyof ObjectTraits>,
+    ObjectOptionKeys
+>;
 
 /** The definition keys an object's access block declares. */
 type AccessDefinition<Options> = Options extends { readonly access: infer Access } ? Access : {};

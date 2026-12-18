@@ -1,3 +1,4 @@
+import { presentable } from "../trait/presentable.ts";
 import { defineIcon } from "@destack/icon/declare";
 import { argument, Localization, plural, SOURCE_LOCALE, t } from "@destack/locale";
 import { expect, test } from "@destack/test";
@@ -51,7 +52,7 @@ test("read a search's hit with the title of its type", () => {
         access: {
             permissions: { read: through("scope", "read"), write: through("scope", "read") },
         },
-        presentable: {},
+        traits: [presentable({})],
     });
     const reference = note.reference("space-1", "note-1");
     const row = { id: "note-1", scope: "space-1", title: "Groceries" };
