@@ -65,7 +65,7 @@ const FORMAT_BUILDERS: Readonly<
     Record<string, readonly (() => z.ZodString | z.ZodStringFormat)[]>
 > = {
     uri: [() => z.url()],
-    email: [() => z.email()],
+    email: [() => z.email(), () => z.email({ pattern: z.regexes.html5Email })],
     emoji: [() => z.emoji()],
     base64: [() => z.base64()],
     base64url: [() => z.base64url()],
