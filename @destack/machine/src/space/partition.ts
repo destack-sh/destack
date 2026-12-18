@@ -531,13 +531,32 @@ export class SpacePartition {
                 // prepare the start, then serve the store and route the installations' calls through the gateway
                 const start = await this.prepare(context);
                 try {
-                    const { servers, isolates } = await this.#servers(start.installed, start);
-                    const store = new SpaceStore(this, start).open(
-                        this.#storeServers(servers),
-                        isolates,
-                    );
-                    start.store.resolve(store);
-                    start.gateway.resolve(new Gateway(this, start, store));
+                    // open the store and gateway with the first servers, so new isolates can pull from them
+                    let opened: ObjectStore | undefined;
+                    const open = (
+                        first: readonly PackageServer[],
+                        isolates: readonly Isolate[],
+                        pending: ReadonlySet<Identifier<"installation">>,
+                    ) => {
+                        // route the space's calls through the store, the pending types waiting meanwhile
+                        opened = new SpaceStore(this, start).open(
+                            this.#storeServers(first),
+                            isolates,
+                        );
+                        opened.expect(pending);
+                        start.store.resolve(opened);
+                        start.gateway.resolve(new Gateway(this, start, opened));
+                    };
+                    const { servers, isolates } = await this.#servers(start.installed, start, open);
+
+                    // apply every server to the store opened early, else open it with them
+                    if (opened === undefined) {
+                        open(servers, isolates, new Set());
+                    } else {
+                        opened.apply(this.#storeServers(servers), isolates);
+                        opened.expect(new Set());
+                    }
+                    const store = present(opened, "the space's store");
 
                     return {
                         packages: store.packages,
@@ -1448,6 +1467,11 @@ export class SpacePartition {
     async #servers(
         installed: readonly InstallationBuild[],
         start: SpacePartitionStart,
+        serve: (
+            servers: readonly PackageServer[],
+            isolates: readonly Isolate[],
+            pending: ReadonlySet<Identifier<"installation">>,
+        ) => void,
     ): Promise<{
         readonly servers: readonly PackageServer[];
         readonly isolates: readonly Isolate[];
@@ -1492,55 +1516,92 @@ export class SpacePartition {
         );
 
         // serve each installation in the store or in its isolate in parallel, keeping the earlier ones
-        const started = await Promise.all(
-            installed.map(async (entry, index) => {
-                // reuse an earlier run and its connections, starting a failed or new one again with its own
-                const key = present(keys[index], "the installation's key");
-                const load = present(
-                    loaded[index],
-                    `the load of installation ${entry.installation.id}`,
-                );
-                const earlierRun = earlier.get(key);
-                const kept = earlierRun?.outcome;
-                const isKept = kept !== undefined && kept.kind !== "failed";
-                const connections =
-                    isKept && earlierRun !== undefined
-                        ? earlierRun.connections
-                        : start.connections.use(new DisposableStack());
-                const outcome =
-                    isKept && kept !== undefined
-                        ? kept
-                        : await this.machine.scope
-                              .span(
-                                  "destack.space.serve.start",
-                                  new InstallationTarget(entry.installation, this).attributes,
-                                  () =>
-                                      this.#serve(entry, load, {
-                                          signal,
-                                          trusted,
-                                          connections,
-                                          context: start.context,
-                                      }),
-                              )
-                              .catch((error: unknown) => {
-                                  // report an installation that fails to start, and start the space without it
-                                  this.#reportFailed(
-                                      entry.installation,
-                                      "its server did not start",
-                                      error,
-                                  );
+        const run = async (entry: InstallationBuild, index: number) => {
+            // reuse an earlier run and its connections, starting a failed or new one again with its own
+            const key = present(keys[index], "the installation's key");
+            const load = present(
+                loaded[index],
+                `the load of installation ${entry.installation.id}`,
+            );
+            const earlierRun = earlier.get(key);
+            const kept = earlierRun?.outcome;
+            const isKept = kept !== undefined && kept.kind !== "failed";
+            const connections =
+                isKept && earlierRun !== undefined
+                    ? earlierRun.connections
+                    : start.connections.use(new DisposableStack());
+            const outcome =
+                isKept && kept !== undefined
+                    ? kept
+                    : await this.machine.scope
+                          .span(
+                              "destack.space.serve.start",
+                              new InstallationTarget(entry.installation, this).attributes,
+                              () =>
+                                  this.#serve(entry, load, {
+                                      signal,
+                                      trusted,
+                                      connections,
+                                      context: start.context,
+                                  }),
+                          )
+                          .catch((error: unknown) => {
+                              // report an installation that fails to start, and start the space without it
+                              this.#reportFailed(
+                                  entry.installation,
+                                  "its server did not start",
+                                  error,
+                              );
 
-                                  return { kind: "failed", reason: "StartFailed", error } as const;
-                              });
+                              return { kind: "failed", reason: "StartFailed", error } as const;
+                          });
 
-                return { entry, key, connections, load, outcome };
-            }),
-        );
+            return { entry, key, connections, load, outcome };
+        };
+
+        // start the store's servers and the kept runs first, as a new isolate pulls its build from them
+        const isFresh = (index: number): boolean => {
+            const kept = earlier.get(present(keys[index], "the installation's key"))?.outcome;
+
+            return (
+                loaded[index]?.kind === "isolate" && (kept === undefined || kept.kind === "failed")
+            );
+        };
+        const indexes = installed.map((_entry, index) => index);
+        const begin = (index: number) =>
+            run(present(installed[index], "the installation's build"), index).then(
+                (result) => [index, result] as const,
+            );
+        const first = await Promise.all(indexes.filter((index) => !isFresh(index)).map(begin));
+
+        // serve them with the earlier runs of the new isolates, which the store expects meanwhile
+        const fresh = indexes.filter((index) => isFresh(index));
+        if (fresh.length > 0) {
+            const pending = new Set(
+                fresh.map(
+                    (index) =>
+                        present(installed[index], "the installation's build").installation.id,
+                ),
+            );
+            const replaced = [...earlier.values()].filter((each) =>
+                pending.has(each.installationId),
+            );
+            const served = SpacePartition.#collect([
+                ...first.map(([, result]) => result),
+                ...replaced,
+            ]);
+            serve(served.servers, served.isolates, pending);
+        }
+
+        // start the new isolates, then order every start as installed
+        const second = await Promise.all(fresh.map(begin));
+        const started = [...first, ...second]
+            .toSorted(([left], [right]) => left - right)
+            .map(([, result]) => result);
 
         // collect the started servers and isolates in installation order
+        const { servers, isolates } = SpacePartition.#collect(started);
         const runs = new Map<string, InstallationRun>();
-        const servers: PackageServer[] = [];
-        const isolates: Isolate[] = [];
         const serving = new Map<Identifier<"installation">, Serving>();
         for (const { entry, key, connections, load, outcome } of started) {
             runs.set(key, { installationId: entry.installation.id, connections, load, outcome });
@@ -1552,25 +1613,35 @@ export class SpacePartition {
                     reason: outcome.reason,
                     message: Failure.of(outcome.error).message,
                 });
-            } else if (outcome.kind === "server") {
-                servers.push(outcome.server);
-                serving.set(installationId, { revisionId: entry.revisionId });
-                this.#failed.delete(installationId);
             } else {
-                isolates.push(outcome.isolate);
                 serving.set(installationId, { revisionId: entry.revisionId });
                 this.#failed.delete(installationId);
             }
         }
         // close the connections of the runs no longer kept
-        for (const [key, run] of earlier) {
-            if (runs.get(key)?.connections !== run.connections) {
-                run.connections.dispose();
+        for (const [key, previous] of earlier) {
+            if (runs.get(key)?.connections !== previous.connections) {
+                previous.connections.dispose();
             }
         }
         this.#runs = { start, runs };
 
         return { servers, isolates, serving };
+    }
+
+    /** Split started installations into the store's servers and the isolates, in order. */
+    static #collect(started: readonly { readonly outcome: InstallationRun["outcome"] }[]): {
+        readonly servers: readonly PackageServer[];
+        readonly isolates: readonly Isolate[];
+    } {
+        return {
+            servers: started.flatMap(({ outcome }) =>
+                outcome.kind === "server" ? [outcome.server] : [],
+            ),
+            isolates: started.flatMap(({ outcome }) =>
+                outcome.kind === "isolate" ? [outcome.isolate] : [],
+            ),
+        };
     }
 
     /** Build the controller converging a primary space: plan, specify, deploy and serve. */
@@ -1755,7 +1826,12 @@ export class SpacePartition {
         const { servers, isolates, serving } = await scope.span(
             "destack.space.serve.load",
             {},
-            () => this.#servers(installed, start),
+            () =>
+                this.#servers(installed, start, (first, firstIsolates, pending) => {
+                    // serve the first servers, the pending installations' types waiting meanwhile
+                    store.expect(pending);
+                    start.context.serve(store.apply(this.#storeServers(first), firstIsolates));
+                }),
         );
         const after = this.#serving();
         if (before === undefined || before.symmetricDifference(after).size > 0) {
