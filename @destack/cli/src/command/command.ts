@@ -32,6 +32,9 @@ type ParsedOption = { readonly type: "boolean" | "string"; readonly multiple?: b
 /** The word help lists a group's subcommands of no journey under: the space's own nouns. */
 const OTHER_JOURNEY = "objects";
 
+/** The most edits between a mistyped word and a command it suggests, as git's bound. */
+const SUGGESTION_DISTANCE = 2;
+
 /** The widest line help writes, in characters: the width terminals open at. */
 const HELP_WIDTH = 80;
 
@@ -177,6 +180,38 @@ export class CommandTree {
             : await command.resolve?.(word, this.context);
     }
 
+    /** Suggest the commands an unknown word may mean: a journey's, else the nearest words. */
+    async suggestion(
+        command: Command,
+        path: readonly string[],
+        word: string,
+    ): Promise<string | undefined> {
+        // list a journey's commands for its title
+        const journey = command.journeys?.find(({ title }) => title === word);
+        if (journey !== undefined) {
+            const commands = journey.commands.map((each) => [...path, each].join(" "));
+
+            return `${word}: ${commands.join(", ")}`;
+        }
+
+        // measure each word, within the bound and half the typed letters
+        const words = [
+            ...Object.keys(command.commands ?? {}),
+            ...((await command.names?.(this.context)) ?? []),
+        ];
+        const bound = Math.min(SUGGESTION_DISTANCE, Math.floor(word.length / 2));
+        const measured = words.map((each) => ({ each, edits: distance(each, word) }));
+        const near = measured.filter(({ edits }) => edits <= bound);
+
+        // suggest the nearest words only
+        const least = Math.min(...near.map(({ edits }) => edits));
+        const nearest = near.filter(({ edits }) => edits === least);
+
+        return nearest.length === 0
+            ? undefined
+            : `did you mean ${nearest.map(({ each }) => [...path, each].join(" ")).join(", ")}?`;
+    }
+
     /** Find and load a command's subcommand of a word: a named or resolved one, or its target's. */
     async child(command: Command, word: string): Promise<Command | undefined> {
         // take a named subcommand, then a resolved one
@@ -255,10 +290,12 @@ export class CommandTree {
             if (child === undefined && command.run !== undefined) {
                 break;
             }
-            // refuse it otherwise
+            // refuse it otherwise, with why or what the person may mean
             else if (child === undefined) {
                 const unknown = `unknown command ${[...path, name].join(" ")}`;
-                const reason = await command.unavailable?.(this.context);
+                const reason =
+                    (await command.unavailable?.(this.context)) ??
+                    (await this.suggestion(command, path, name));
                 throw CliError.of(
                     "USAGE_INVALID",
                     reason === undefined ? unknown : `${unknown}: ${reason}`,
@@ -703,3 +740,22 @@ export const CommandOption = {
         return value;
     },
 };
+
+/** Count the insertions, deletions and substitutions between two words, as Levenshtein does. */
+function distance(left: string, right: string): number {
+    // fill the edit table one row at a time
+    let previous = Array.from({ length: right.length + 1 }, (_, index) => index);
+    for (let row = 0; row < left.length; row++) {
+        const current = [row + 1];
+        for (let column = 0; column < right.length; column++) {
+            const cost = left[row] === right[column] ? 0 : 1;
+            const substitution = nth(previous, column) + cost;
+            const insertion = nth(current, column) + 1;
+            const deletion = nth(previous, column + 1) + 1;
+            current.push(Math.min(substitution, insertion, deletion));
+        }
+        previous = current;
+    }
+
+    return nth(previous, right.length);
+}

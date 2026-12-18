@@ -211,7 +211,7 @@ test("call cards from the command line", async () => {
         folder: (await send("--cover", directory)).error,
         wrong: (await send("--cover", text)).error,
         root,
-        journeys: root.output.split("\n").slice(0, 12),
+        journeys: root.output.split("\n").slice(0, 13),
         card: (await line(terminal, ["card", "--help"])).output,
         create: (await line(terminal, ["card", "create", "--help"])).output,
     }).toEqual({
@@ -281,7 +281,8 @@ test("call cards from the command line", async () => {
             "",
             "  you       login  logout  whoami  status  mcp  self  completion",
             "  spaces    switch  search",
-            "  apps      install  uninstall  purge  open  plan  approve  reject",
+            "  apps      installations  install  uninstall  purge  open  plan  approve",
+            "            reject",
             "  share     share  invited  accept",
             "  build     new  add  remove  update  dev  check  fix  test  build  publish  git",
             "  settings  setting  settings",

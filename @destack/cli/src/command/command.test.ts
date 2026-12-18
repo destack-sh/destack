@@ -100,6 +100,24 @@ test("print version and usage errors", async () => {
             output: [],
             error: ["error  usage is invalid: use 'destack open <link|address>'"],
         },
+        {
+            arguments: ["self", "updat"],
+            code: 2,
+            output: [],
+            error: ["error  unknown command destack self updat: did you mean destack self update?"],
+        },
+        {
+            arguments: ["self", "upgrade"],
+            code: 2,
+            output: [],
+            error: ["error  unknown command destack self upgrade"],
+        },
+        {
+            arguments: ["self", "sx"],
+            code: 2,
+            output: [],
+            error: ["error  unknown command destack self sx"],
+        },
     ];
 
     // run each command line, splitting what it printed into lines

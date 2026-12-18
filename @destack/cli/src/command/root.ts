@@ -11,7 +11,16 @@ const JOURNEYS = [
     { title: "spaces", commands: ["switch", "search"] },
     {
         title: "apps",
-        commands: ["install", "uninstall", "purge", "open", "plan", "approve", "reject"],
+        commands: [
+            "installations",
+            "install",
+            "uninstall",
+            "purge",
+            "open",
+            "plan",
+            "approve",
+            "reject",
+        ],
     },
     { title: "share", commands: ["share", "invited", "accept"] },
     {
