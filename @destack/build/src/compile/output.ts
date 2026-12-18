@@ -305,8 +305,9 @@ export class ModuleOutput implements Compilation {
         dependencies: Readonly<Record<string, DependencyRelease>>,
         files: BuildDirectory,
     ): Promise<OutputBuild> {
-        // read the output's stylesheets and pages, leaving an output without modules
+        // emit extension entries before checking whether the output has modules to bundle
         const compiled = this.#createBuild();
+        const plugins = this.plugins();
         const entries = await this.#readEntries(compiled);
         if (entries === undefined) {
             this.#recordExports(compiled, [], new Map());
@@ -317,7 +318,7 @@ export class ModuleOutput implements Compilation {
         // bundle once by default, and on the warm bundle when kept warm
         const bundled = this.isWarm
             ? await this.#compileWarm(dependencies, files, compiled, entries)
-            : await this.#compileOnce(dependencies, files, compiled, entries);
+            : await this.#compileOnce(dependencies, files, compiled, entries, plugins);
 
         // copy a browser output's public files unchanged below its public directory, as Vite's `publicDir`
         if (this.runtime === "browser") {
@@ -342,9 +343,9 @@ export class ModuleOutput implements Compilation {
         files: BuildDirectory,
         compiled: OutputBuild,
         entries: readonly string[],
+        plugins: PluginOption[],
     ): Promise<OutputBuild> {
-        // bundle the entries with the extensions' plugins, which emit this bundle's entries anew
-        const plugins = this.plugins();
+        // bundle the entries with the extensions' plugins
         const recorder = new BundleRecorder(this.directory, this.project.environment.files);
         const destinationRoot = files.directory;
         const input = { dependencies, sources: files, destinationRoot, entries, recorder };

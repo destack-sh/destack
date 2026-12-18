@@ -3,7 +3,7 @@ import type { Program } from "@destack/package/bun";
 import { Environment, FileSystemError, type Output, Telemetry } from "@destack/environment";
 import { BuildTree, type BuildTreePackage } from "../dependency/tree.ts";
 import { createHash } from "node:crypto";
-import { dirname, join, resolve, sep } from "node:path";
+import { dirname, join, relative, resolve, sep } from "node:path";
 import { HOST_RUNTIME, PRIMARY_RUNTIMES, type Runtime } from "@destack/package/runtime";
 import { fileURLToPath } from "node:url";
 import {
@@ -319,13 +319,27 @@ export class CompilerWorker implements AsyncDisposable {
     async #definitions(
         project: Project,
         transformer: ModuleTransformer,
+        scenarios?: readonly string[],
     ): Promise<{
         readonly outlines: readonly Outline[];
         readonly scenarios: readonly ScenarioDeclaration[];
     }> {
         // outline each of its modules from their syntax in bounded parallel batches
         const outliner = new Outliner(this.environment, this.#modules, project.resolver);
-        const files = await Project.files(project.directory, this.environment.files);
+        const all = await Project.files(project.directory, this.environment.files);
+        const files =
+            scenarios === undefined
+                ? all
+                : all.filter((file) => {
+                      const path = relative(project.directory, file);
+
+                      return scenarios.some(
+                          (filter) =>
+                              path === filter ||
+                              path.startsWith(`${filter}/`) ||
+                              path.includes(filter),
+                      );
+                  });
         const outlines: Outline[] = [];
         for (let start = 0; start < files.length; start += OUTLINE_CONCURRENCY) {
             const batch = files.slice(start, start + OUTLINE_CONCURRENCY);
@@ -336,6 +350,7 @@ export class CompilerWorker implements AsyncDisposable {
         const key = JSON.stringify([
             project.directory,
             this.#transformed?.inputs,
+            scenarios,
             outlines.map((outline) => [outline.path, outline.digest]),
         ]);
         if (this.#evaluated?.key === key) {
@@ -403,6 +418,14 @@ export class CompilerWorker implements AsyncDisposable {
 
     /** Open the outputs' projects, then evaluate each export entry once. */
     async #evaluate(options: RequestedBuild): Promise<Evaluation> {
+        // skip declaration evaluation when every requested output explicitly compiles no authored exports
+        const hasAuthoredExports = Object.values(options.outputs).some(
+            (output) => output.entries === undefined || Object.keys(output.entries).length > 0,
+        );
+        if (!hasAuthoredExports) {
+            return { declarations: [], modules: [] };
+        }
+
         // open the outputs' projects with the exports' on the runtime declarations evaluate on
         const engine = BuildEngine.resolver(options.engine, this.environment.files);
         const packageJson = await readPackageJson(options.directory, engine);
@@ -948,8 +971,8 @@ export class CompilerWorker implements AsyncDisposable {
         });
         let read: Promise<readonly DefinitionModule[]> | undefined;
         const definitions = async () => {
-            read ??= this.#definitions(primary, transformer).then(({ scenarios }) =>
-                scenarios.map(located),
+            read ??= this.#definitions(primary, transformer, options.scenarios).then(
+                ({ scenarios }) => scenarios.map(located),
             );
 
             return await read;

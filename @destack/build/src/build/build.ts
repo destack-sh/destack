@@ -263,6 +263,8 @@ export interface PackageBuildOptions {
     versions?: Readonly<Record<string, Version>>;
     /** The workspace members among the dependencies, free to import internal exports. */
     members?: readonly string[];
+    /** Relative scenario file paths to include in the scenario page, all scenarios when absent. */
+    scenarios?: readonly string[];
 }
 
 /** List the module outputs a package ships, or the ones a build selects. */

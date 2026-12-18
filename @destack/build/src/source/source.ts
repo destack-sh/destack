@@ -283,8 +283,8 @@ async function readPackageSource(
         }
     }
 
-    // require at least one runtime or type export
-    if (!Object.keys(exports).length && !Object.keys(types).length) {
+    // require at least one runtime or type export unless the caller explicitly passed entries
+    if (entries === undefined && !Object.keys(exports).length && !Object.keys(types).length) {
         throw PackageError.of("TARGET_INVALID", `runtime '${runtime}' is invalid: missing exports`);
     }
 

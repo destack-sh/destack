@@ -2006,6 +2006,7 @@ export class WorkspacePackage {
             checkout,
             outputs: options.outputs,
             mode: options.mode,
+            ...(options.scenarios === undefined ? {} : { scenarios: options.scenarios }),
             npm: await this.#npmReleases(member),
         };
     }

@@ -100,6 +100,8 @@ export const RequestedBuild = schema.object({
     versions: schema.record(PackageName, Version).readonly().exactOptional(),
     /** The workspace members among the dependencies, free to import internal exports. */
     members: schema.array(PackageName).readonly().exactOptional(),
+    /** Relative scenario file paths to include in the scenario page, all scenarios when absent. */
+    scenarios: schema.array(schema.string()).readonly().exactOptional(),
     /** The directory the host materialized each dependency's build in, by dependency name. */
     tree: schema.record(DependencyName, schema.string()).readonly(),
     /** The engine the build runs on. */
