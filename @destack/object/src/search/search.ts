@@ -9,12 +9,16 @@ import type { Authorization } from "../server/authorization.ts";
 import { SearchProjector, type SearchDocument } from "./projector.ts";
 import { Presentation } from "../trait/presentable.ts";
 import { searchDocumentTable } from "./table.ts";
+import { NODE_CHARACTER } from "../sequence/element.ts";
 
 /** Maximum candidate windows scanned when ACL post-filtering underfills. */
 const MAX_WINDOWS = 4;
 
 /** Maximum authorized matches tallied when computing facet counts. */
 const FACET_CAP = 500;
+
+/** The runs of whitespace and node characters an excerpt reads as one space. */
+const BREAKS = new RegExp(`[\\s${NODE_CHARACTER}]+`, "gu");
 
 /** Maximum characters shown in a search hit excerpt. */
 const EXCERPT_LENGTH = 160;
@@ -526,7 +530,10 @@ function incrementFacet(
 /** Extract a short contextual excerpt around the first matched word in a document. */
 function excerptOf(document: SearchDocument, words: readonly string[]): string | undefined {
     // prefer body text, falling back to subtitle when body is empty
-    const source = document.body !== "" ? document.body : document.subtitle;
+    const text = document.body !== "" ? document.body : document.subtitle;
+
+    // read whitespace and nodes as single spaces
+    const source = text.replaceAll(BREAKS, " ").trim();
     if (source === "" || words.length === 0) {
         return undefined;
     }

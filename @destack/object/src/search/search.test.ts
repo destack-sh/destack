@@ -184,7 +184,7 @@ test("search across presentable types with access control, text edits, typo corr
                 id: createdPage.id,
                 field: "body",
                 edits: new TextSequence().change(
-                    { from: 0, to: 0, insert: "Zero-downtime deployment guide." },
+                    { from: 0, to: 0, insert: "Intro\n\uFFFCZero-downtime deployment with \uFFFC guide." },
                     { run: "r1", offset: 0 },
                 ),
             }),
@@ -206,7 +206,8 @@ test("search across presentable types with access control, text edits, typo corr
             .toSorted((left, right) => left.localeCompare(right)),
     ).toEqual(["Architecture roadmap", "Verify deployment"]);
     const pageHit = aliceHits.hits.find((hit) => hit.reference.type === "page");
-    expect(pageHit?.excerpt).toBe("Zero-downtime deployment guide.");
+    // read whitespace and nodes as one space
+    expect(pageHit?.excerpt).toBe("Intro Zero-downtime deployment with guide.");
 
     // quoted phrases match contiguous words only
     const phraseHit = await store.search(alice, spaceId, '"zero-downtime deployment"', {
