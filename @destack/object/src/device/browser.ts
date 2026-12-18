@@ -87,15 +87,35 @@ export class BrowserDevice<
             return opened;
         };
 
-        // serve the tabs as the person, and describe what the machine serves
+        // serve the tabs as the person, and cache store descriptions across tabs until reconnect
         const { remote } = options;
+        const descriptions = new Map<string, ReturnType<ObjectRemote["describe"]>>();
+        const describe: ObjectRemote["describe"] = (scope) => {
+            // reuse an in-flight or resolved description, evicting on failure
+            let pending = descriptions.get(scope);
+            if (pending === undefined) {
+                pending = remote.describe(scope).catch((error: unknown) => {
+                    if (descriptions.get(scope) === pending) {
+                        descriptions.delete(scope);
+                    }
+                    throw error;
+                });
+                descriptions.set(scope, pending);
+            }
+
+            return pending;
+        };
         const stop = ObjectChannel.serve(
             options.channel,
             client,
             {
                 ...client.$store.asRemote(Caller.of(options.caller)),
-                reconnect: () => remote.reconnect(),
-                describe: (scope, signal) => remote.describe(scope, signal),
+                reconnect: () => {
+                    descriptions.clear();
+
+                    return remote.reconnect();
+                },
+                describe,
                 declarations: (scope, build, kind, signal) =>
                     remote.declarations(scope, build, kind, signal),
                 types: (scope, types, signal) => remote.types(scope, types, signal),
