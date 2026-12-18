@@ -1,5 +1,5 @@
 import { LocaleTag, type Localization, Message } from "@destack/locale";
-import { type JsonObject, JsonValue, schema, TimeZone, toJsonSchema } from "@destack/schema";
+import { type JsonObject, JsonValue, schema, TimeZone, toJsonSchema, Url } from "@destack/schema";
 import { ChoiceValue, FieldChoice } from "../field/choice.ts";
 import { StateMachine, type StateStage } from "../field/field.ts";
 import { TimeUnit } from "../field/unit.ts";
@@ -17,6 +17,7 @@ export type ValueType =
     | { readonly kind: "message" }
     | { readonly kind: "language" }
     | { readonly kind: "zone" }
+    | { readonly kind: "url" }
     | { readonly kind: "boolean" }
     | { readonly kind: "date" }
     | { readonly kind: "person" }
@@ -81,7 +82,10 @@ export const ValueType = {
 
     /** Read a value as text: a message in a locale, spans line by line, a language by name. */
     text(
-        type: Extract<ValueType, { readonly kind: "text" | "message" | "language" | "zone" }>,
+        type: Extract<
+            ValueType,
+            { readonly kind: "text" | "message" | "language" | "zone" | "url" }
+        >,
         value: JsonValue,
         localization: Localization,
     ): string {
@@ -94,6 +98,10 @@ export const ValueType = {
             return localization.language(LocaleTag.parse(value));
         } else if (type.kind === "zone") {
             return localization.zone(TimeZone.parse(value));
+        }
+        // write a web address as it is
+        else if (type.kind === "url") {
+            return Url.parse(value);
         }
         // join a text's lines
         else if (type.form === "spans") {

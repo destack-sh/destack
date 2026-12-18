@@ -312,36 +312,36 @@ const NUMBER_COMPARISONS: readonly Comparison[] = [
     IS_PRESENT,
 ];
 
-/** How a field of each kind compares, in the order a menu lists them, the first the default. */
-const COMPARISONS: Readonly<Record<ValueType["kind"], readonly Comparison[]>> = {
-    text: [
+/** How a text or a web address compares, in the order a menu lists them, the first the default. */
+const TEXT_COMPARISONS: readonly Comparison[] = [
+    comparing(
+        "contains",
+        (locale) => locale.render(t.context("option")`contains`),
+        "ilike",
+        contains,
+        contained,
+    ),
+    negating(
         comparing(
-            "contains",
-            (locale) => locale.render(t.context("option")`contains`),
-            "ilike",
+            "contains-not",
+            (locale) => locale.render(t`does not contain`),
+            "notIlike",
             contains,
             contained,
         ),
-        negating(
-            comparing(
-                "contains-not",
-                (locale) => locale.render(t`does not contain`),
-                "notIlike",
-                contains,
-                contained,
-            ),
-        ),
-        comparing("is", (locale) => locale.render(t.context("option")`is`), "eq"),
-        negating(comparing("is-not", (locale) => locale.render(t.context("option")`is not`), "ne")),
-        comparing(
-            "starts",
-            (locale) => locale.render(t.context("option")`starts with`),
-            "startsWith",
-        ),
-        comparing("ends", (locale) => locale.render(t.context("option")`ends with`), "endsWith"),
-        IS_EMPTY,
-        IS_PRESENT,
-    ],
+    ),
+    comparing("is", (locale) => locale.render(t.context("option")`is`), "eq"),
+    negating(comparing("is-not", (locale) => locale.render(t.context("option")`is not`), "ne")),
+    comparing("starts", (locale) => locale.render(t.context("option")`starts with`), "startsWith"),
+    comparing("ends", (locale) => locale.render(t.context("option")`ends with`), "endsWith"),
+    IS_EMPTY,
+    IS_PRESENT,
+];
+
+/** How a field of each kind compares, in the order a menu lists them, the first the default. */
+const COMPARISONS: Readonly<Record<ValueType["kind"], readonly Comparison[]>> = {
+    text: TEXT_COMPARISONS,
+    url: TEXT_COMPARISONS,
     number: NUMBER_COMPARISONS,
     duration: NUMBER_COMPARISONS,
     time: [

@@ -12,6 +12,7 @@ import {
     SchemaReference,
     toJsonSchema,
     TimeZone,
+    Url,
 } from "@destack/schema";
 import { ObjectReference, ObjectTypeReference } from "@destack/sync";
 import { FieldChoice } from "../field/choice.ts";
@@ -39,6 +40,7 @@ const VALUE_KINDS = [
     "message",
     "language",
     "zone",
+    "url",
     "number",
     "json",
     "choice",
@@ -66,6 +68,7 @@ const EXPECTED = {
     message: "a message",
     language: "a language tag",
     zone: "a time zone",
+    url: "a web address",
     number: "a number within its limits",
     json: "a value its schema takes",
 } as const;
@@ -418,11 +421,13 @@ export class ActionInput {
         } else if (taken.kind === "message") {
             return Message.safeParse(value).success;
         }
-        // take a language tag and a time zone name
+        // take a language tag, a time zone name and a web address
         else if (taken.kind === "language") {
             return LocaleTag.safeParse(value).success;
         } else if (taken.kind === "zone") {
             return TimeZone.safeParse(value).success;
+        } else if (taken.kind === "url") {
+            return Url.safeParse(value).success;
         }
         // take an object of its members, a variant's of the kind it names
         else if (taken.kind === "struct" || taken.kind === "variant") {
