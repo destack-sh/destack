@@ -1154,12 +1154,6 @@
             "locations": ["src/trait/provisioned.ts"],
             "translation": "Specificeren"
         },
-        "3lahkxjdh6rgs": {
-            "source": "Tree",
-            "context": "option",
-            "locations": ["src/display/display.ts"],
-            "translation": "Boom"
-        },
         "3lb31w0wwap9v": {
             "source": "Remove link",
             "context": "action",

@@ -1208,15 +1208,15 @@ export interface PackageOptions {
 ```
 
 `type.displays` lists the displays of a type, and layouts show objects through them.
+A layout with `children: "tree"` nests a list's or a table's objects under their parents by `type.nesting`, an `ObjectNesting`.
 
-| Display                 | What it shows                      | Which types support it                             |
-| ----------------------- | ---------------------------------- | -------------------------------------------------- |
-| `ObjectTableDisplay`    | a row per object                   | every type                                         |
-| `ObjectTreeDisplay`     | objects nested under their parents | a type with its own parent field                   |
-| `ObjectBoardDisplay`    | a column of objects per value      | a type with an enum, a state or ordered references |
-| `ObjectCalendarDisplay` | objects on their days              | a type with a time field                           |
-| `ObjectTimelineDisplay` | objects along a time axis          | a type that declares a timeline                    |
-| `ObjectGalleryDisplay`  | a card per object                  | a type with a cover                                |
+| Display                 | What it shows                 | Which types support it                             |
+| ----------------------- | ----------------------------- | -------------------------------------------------- |
+| `ObjectTableDisplay`    | a row per object              | every type                                         |
+| `ObjectBoardDisplay`    | a column of objects per value | a type with an enum, a state or ordered references |
+| `ObjectCalendarDisplay` | objects on their days         | a type with a time field                           |
+| `ObjectTimelineDisplay` | objects along a time axis     | a type that declares a timeline                    |
+| `ObjectGalleryDisplay`  | a card per object             | a type with a cover                                |
 
 #### Workload protocol
 
