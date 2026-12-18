@@ -1,6 +1,15 @@
 import { t } from "@destack/locale";
 import * as style from "@destack/style";
-import { createControllableSignal, type JSX, omit, Show, untrack, useLocale } from "@destack/view";
+import {
+    createControllableSignal,
+    type JSX,
+    omit,
+    Show,
+    untrack,
+    useContext,
+    useLocale,
+} from "@destack/view";
+import { AutocompleteContext } from "../autocomplete/index.ts";
 import { readText, useFieldState, useFieldValue } from "../field/state.ts";
 import { handleFormReset } from "../form-input/index.ts";
 import { Icon } from "../icon/index.ts";
@@ -66,6 +75,24 @@ export const SearchField = defineComponent({
             onChange: (next) => properties.onValueChange?.(next),
         });
         let input: HTMLInputElement | undefined;
+
+        // drive the autocomplete around
+        const autocomplete = useContext(AutocompleteContext);
+        autocomplete?.follow({
+            get value() {
+                return value();
+            },
+            onValueChange: setValue,
+        });
+        const driven =
+            autocomplete === null
+                ? {}
+                : omit(
+                      autocomplete.input(() => locale().direction),
+                      "value",
+                      "onInput",
+                      "onKeyDown",
+                  );
         const form = (): HTMLFormElement | null | undefined => input?.form;
         const rest = omit(
             properties,
@@ -95,7 +122,7 @@ export const SearchField = defineComponent({
         // take the keys of a search
         const keys = (event: KeyboardEvent): void => {
             // search, or clear what there is before Escape closes something around
-            if (event.isComposing) {
+            if (event.isComposing || autocomplete?.steer(event, locale().direction) === true) {
                 return;
             } else if (event.key === "Enter") {
                 properties.onSubmit?.(value());
@@ -124,10 +151,13 @@ export const SearchField = defineComponent({
                             ref: (element: HTMLInputElement) => (input = element),
                             onInput: (
                                 event: InputEvent & { readonly currentTarget: HTMLInputElement },
-                            ) => setValue(event.currentTarget.value),
+                            ) =>
+                                autocomplete === null
+                                    ? setValue(event.currentTarget.value)
+                                    : autocomplete.type(event.currentTarget.value),
                             onKeyDown: keys,
                         },
-                        rest,
+                        mergeProperties(driven, rest),
                     )}
                     type="search"
                     value={value()}
