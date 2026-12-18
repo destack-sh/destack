@@ -1,6 +1,7 @@
 import { fromJsonSchema, type JsonObject, JsonValue, schema, toJsonSchema } from "@destack/schema";
 import type { Declaration } from "../graph/declaration.ts";
 import type { BuildReader } from "../manifest/reader.ts";
+import { PackageError } from "../error/error.ts";
 import { DeclarationName, PackageId } from "./package.ts";
 import { ModuleMetadata } from "./metadata.ts";
 
@@ -171,10 +172,26 @@ export class Kind<
     ): (Omit<Selected, "description"> & { readonly description: schema.Output<Description> })[] {
         return declarations
             .filter((declaration) => this.has(declaration))
-            .map((declaration) => ({
-                ...declaration,
-                description: this.description.parse(declaration.description),
-            }));
+            .map((declaration) => {
+                // refuse a malformed description as a typed 400 rather than a bare ZodError
+                const parsed = this.description.safeParse(declaration.description);
+                if (!parsed.success) {
+                    const issues = parsed.error.issues
+                        .map((issue) =>
+                            issue.path.length > 0
+                                ? `${issue.path.join(".")}: ${issue.message}`
+                                : issue.message,
+                        )
+                        .join("; ");
+                    throw PackageError.of(
+                        "DEFINITION_INVALID",
+                        `declaration '${this.name}' is invalid: '${issues}'`,
+                        { cause: parsed.error },
+                    );
+                }
+
+                return { ...declaration, description: parsed.data };
+            });
     }
 
     /** Report whether a declaration is of this kind. */

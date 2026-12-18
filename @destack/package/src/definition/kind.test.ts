@@ -1,6 +1,7 @@
 import { schema } from "@destack/schema";
 import { expect, test } from "@destack/test";
 import { Declaration } from "../graph/declaration.ts";
+import { PackageError } from "../error/error.ts";
 import { defineKind, Kind } from "./kind.ts";
 import { PackageVersion } from "./package.ts";
 
@@ -56,13 +57,13 @@ test("select kind declarations", () => {
     });
 });
 
-/** Read the codes and paths of the schema issues a selection throws. */
+/** Read the codes and paths of the schema issues a selection throws as DEFINITION_INVALID. */
 function issues(select: () => unknown): (readonly [string, string])[] {
     try {
         select();
     } catch (error) {
-        if (error instanceof schema.Error) {
-            return error.issues.map((issue) => [issue.code, issue.path.join(".")] as const);
+        if (PackageError.is(error, "DEFINITION_INVALID") && error.cause instanceof schema.Error) {
+            return error.cause.issues.map((issue) => [issue.code, issue.path.join(".")] as const);
         }
         throw error;
     }
