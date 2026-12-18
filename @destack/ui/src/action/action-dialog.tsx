@@ -690,9 +690,12 @@ function ActionForm(properties: {
     const values = (): JsonObject => form.values();
     const give = (name: string, value: JsonValue | undefined) => form.field(name).set(value);
     const isComplete = () =>
-        inputs.every(
-            ({ name, presence }) => presence !== "required" || values()[name] !== undefined,
-        );
+        inputs.every((input) => {
+            // require each required input, and only values its input takes
+            const value = values()[input.name];
+
+            return value === undefined ? input.presence !== "required" : input.takes(value);
+        });
     const submit = () => {
         if (isComplete()) {
             form.submit();
