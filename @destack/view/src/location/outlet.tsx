@@ -11,6 +11,7 @@ import {
     createEffect,
     createMemo,
     onCleanup,
+    onSettled,
     untrack,
     createContext,
     useContext,
@@ -81,14 +82,8 @@ export function Outlet<State extends schema.Object>(
         }),
     );
 
-    // move a lost focus into the route once each move to another path settles
+    // hold the route's element, where a lost focus moves
     let root: HTMLDivElement | undefined;
-    onBrowser(() => {
-        const path = createMemo(() => location().path);
-        createEffect(path, () => restoreFocus(present(root, "the outlet's route")), {
-            defer: true,
-        });
-    });
 
     // keep the path's looked up objects in its entry for the panels
     const { navigation } = useEnvironment();
@@ -118,9 +113,24 @@ export function Outlet<State extends schema.Object>(
         get children() {
             // show the route's component, anew for each route, below the outlet's location
             const route = createMemo(() => location().route);
-            const shown = createMemo(() =>
-                createComponent(routeComponent(route().component), { parameters: parameters() }),
-            );
+            let isFirst = true;
+            const shown = createMemo(() => {
+                // move a lost focus into each route moved to, once it settles
+                const isMoved = !isFirst;
+                isFirst = false;
+                const component = routeComponent(route().component);
+
+                return createComponent(RouteFocus, {
+                    restore: () => {
+                        if (isMoved) {
+                            restoreFocus(present(root, "the outlet's route"));
+                        }
+                    },
+                    get children() {
+                        return createComponent(component, { parameters: parameters() });
+                    },
+                });
+            });
 
             return (
                 <div
@@ -161,6 +171,19 @@ function restoreFocus(root: HTMLElement): void {
     } else {
         root.focus({ preventScroll: true });
     }
+}
+
+/** Call back once a route's component settles, rendered with what it waits for. */
+function RouteFocus(properties: {
+    /** Move a lost focus into the settled route. */
+    readonly restore: () => void;
+    /** The route's component. */
+    readonly children: JSX.Element;
+}): JSX.Element {
+    const restore = untrack(() => properties.restore);
+    onSettled(restore);
+
+    return <>{properties.children}</>;
 }
 
 /** Read the route's parameters, looking up the objects the entry lacks. */
