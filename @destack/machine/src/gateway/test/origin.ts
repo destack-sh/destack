@@ -45,13 +45,7 @@ import * as scenarios from "../../scenario/home.ts";
 export const MEMBER_EMAIL = "member@example.test";
 
 /** The installations of a space: the fixture Home and the services it requires. */
-export const SPACE_INSTALLATIONS = [
-    "home",
-    "message",
-    "notification",
-    "observability",
-    "vault",
-];
+export const SPACE_INSTALLATIONS = ["home", "message", "notification", "observability", "vault"];
 
 /** The greeting package, its view reading its own catalogs and its widget library's. */
 export const GREETING = PackageVersion.parse({
