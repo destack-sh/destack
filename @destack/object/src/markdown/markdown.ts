@@ -1,6 +1,6 @@
 import type { TextBlock } from "../sequence/block.ts";
 import { type TextBlockNode, type TextSpan, TextValue } from "../sequence/index.ts";
-import { kindOfColor } from "./dialect.ts";
+import { DETAILS_CLOSE, kindOfColor } from "./dialect.ts";
 import type { MentionForm } from "./mention.ts";
 import { MarkdownParser } from "./parser.ts";
 import { addressOf, Writer } from "./writer.ts";
@@ -87,6 +87,7 @@ class BlockWriter {
     /** Write blocks as lines, with an empty one between but for a list's items. */
     lines(blocks: readonly TextBlock[]): string[] {
         let number = 0;
+        let written: string[] = [];
 
         return blocks.flatMap((block, index) => {
             // count on from the number a list starts at
@@ -96,7 +97,13 @@ class BlockWriter {
             const start = item?.style === "number" ? item.start : 1;
             number = isFollowing ? number + 1 : start;
 
-            return [...(index === 0 || isFollowing ? [] : [""]), ...this.#block(block, number)];
+            // part an item from a toggle above it, as only an empty line ends its HTML
+            // NOTE #Suspicious: the empty line makes the list loose, which CommonMark requires here
+            const isClosing = DETAILS_CLOSE.test(written.at(-1) ?? "");
+            const isJoined = index === 0 || (isFollowing && !isClosing);
+            written = this.#block(block, number);
+
+            return [...(isJoined ? [] : [""]), ...written];
         });
     }
 
