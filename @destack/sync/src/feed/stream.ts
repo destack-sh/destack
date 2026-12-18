@@ -385,10 +385,10 @@ export class Stream {
                     };
                 }
 
-                // wait for a watched commit, a reshape or the next beat once caught up with the feed
+                // wait for a watched commit, a reshape or the next beat once at or past the feed
                 position = { log, epoch, sequence };
                 const isCaughtUp =
-                    sequence === this.#feed.sequence &&
+                    sequence >= this.#feed.sequence &&
                     (until === undefined || until > this.#feed.clock.now());
                 if (
                     !waking.aborted &&

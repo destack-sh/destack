@@ -195,7 +195,7 @@ export class Evaluation {
         if (
             idle?.index === index &&
             idle.from === sequence &&
-            this.#feed.sequence === sequence &&
+            this.#feed.sequence <= sequence &&
             (idle.until === undefined || idle.until > now)
         ) {
             return { index, from: sequence, pages: [], commits: [], sequence, until: idle.until };
