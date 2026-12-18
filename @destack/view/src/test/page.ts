@@ -55,8 +55,12 @@ const STEP_TRACING = [
 /** The microseconds between a start profile's samples: V8's default, for a start of seconds. */
 const START_SAMPLING = 1000;
 
-/** A memory page's telemetry, as OTLP/JSON: the spans it ended and its metrics. */
-const PageTelemetry = schema.object({ traces: schema.json(), metrics: schema.json() });
+/** A memory page's telemetry, as OTLP/JSON: the spans it ended, its records and its metrics. */
+const PageTelemetry = schema.object({
+    traces: schema.json(),
+    logs: schema.json(),
+    metrics: schema.json(),
+});
 
 /** Where a run plays its view scenarios: the package's scenario page, or a space. */
 export type ScenarioHost =
@@ -337,12 +341,13 @@ export class BrowserViewDriver implements Driver<Step, Observation> {
         }
     }
 
-    /** Flush a memory page's metrics and the spans it ended into the run's telemetry. */
+    /** Flush a memory page's metrics, records and ended spans into the run's telemetry. */
     async flush(): Promise<void> {
         if (this.#kind === "memory") {
             const taken = PageTelemetry.parse(await this.#screen.call("telemetry", "take"));
             const { telemetry } = this.simulation;
-            telemetry.ingest(new OtlpExport("traces", taken.traces).spans());
+            telemetry.ingestSpans(new OtlpExport("traces", taken.traces).spans());
+            telemetry.ingestRecords(new OtlpExport("logs", taken.logs).records());
             telemetry.receive("page", new OtlpExport("metrics", taken.metrics).metrics());
         }
     }
