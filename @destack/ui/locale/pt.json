@@ -191,12 +191,6 @@
             "locations": ["src/dropzone/dropzone.tsx", "src/tag-field/tag-field.tsx"],
             "translation": "Removido: {$p0}"
         },
-        "13njy82qvm3z0": {
-            "source": "All tasks",
-            "context": "title",
-            "locations": ["src/header/header.scenario.tsx", "src/layout/layout.scenario.tsx"],
-            "translation": "Todas as tarefas"
-        },
         "13nz0i2dxe3t9": {
             "source": "Connecting",
             "context": "label",
@@ -495,6 +489,12 @@
             "context": "label",
             "locations": ["src/value-field/auto-layout.tsx"],
             "translation": "Espaço entre"
+        },
+        "19z5gmnuf4iwk": {
+            "source": "Save as new layout",
+            "context": "action",
+            "locations": ["src/layout/actions.ts"],
+            "translation": "Salvar como novo layout"
         },
         "1a01v0c6fax8y": {
             "source": "Show {$p0}",
@@ -1128,12 +1128,6 @@
             "locations": ["src/pane/handle.ts", "src/pane/pane.tsx"],
             "translation": "Painel {$p0}"
         },
-        "1ltltk35bpihv": {
-            "source": "My tasks",
-            "context": "title",
-            "locations": ["src/layout/layout.scenario.tsx"],
-            "translation": "Minhas tarefas"
-        },
         "1ltm4f0t6jvyx": {
             "source": "Shows the text, which a person cannot change.",
             "locations": ["src/editable/editable.tsx"],
@@ -1509,12 +1503,6 @@
                 "src/value-field/tags.tsx"
             ],
             "translation": "Adicionar"
-        },
-        "1r978wsmbep9h": {
-            "source": "Active",
-            "context": "title",
-            "locations": ["src/header/header.scenario.tsx", "src/layout/layout.scenario.tsx"],
-            "translation": "Ativas"
         },
         "1rc7wgzfn0pao": {
             "source": "Table",
@@ -3192,6 +3180,7 @@
                 "src/activity/activity.browser.scenario.tsx",
                 "src/filter/filter.fixture.tsx",
                 "src/layout-options/layout-options.scenario.tsx",
+                "src/layout/actions.ts",
                 "src/object-list/object-list.scenario.tsx",
                 "src/object-properties/object-properties.scenario.tsx",
                 "src/object-table/object-table.scenario.tsx",
@@ -6249,6 +6238,7 @@
             "context": "title",
             "locations": [
                 "src/action/action.ts",
+                "src/layout/actions.ts",
                 "src/shell/actions.ts",
                 "src/timeline/actions.ts"
             ],
@@ -7762,12 +7752,6 @@
             "context": "label",
             "locations": ["src/color-picker/state.ts"],
             "translation": "Verde"
-        },
-        "v4v0yduxn1yu": {
-            "source": "Backlog",
-            "context": "title",
-            "locations": ["src/header/header.scenario.tsx"],
-            "translation": "Backlog"
         },
         "v8vpf6s9kz1j": {
             "source": "Idea",

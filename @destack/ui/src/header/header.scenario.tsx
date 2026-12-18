@@ -1,5 +1,3 @@
-import { t } from "@destack/locale";
-import type { Layout } from "@destack/object";
 import { type JSX, omit } from "@destack/view";
 import { defineScenario } from "@destack/scenario";
 import * as style from "@destack/style";
@@ -11,7 +9,13 @@ import {
     DropdownMenuTrigger,
 } from "../dropdown-menu/index.ts";
 import { Icon } from "../icon/index.ts";
-import { LayoutTabs } from "../layout/index.ts";
+import {
+    Overflow,
+    OverflowMenu,
+    OverflowMenuContent,
+    OverflowMenuTrigger,
+} from "../overflow/index.ts";
+import { Tabs, TabsList, TabsTrigger } from "../tabs/index.ts";
 import {
     Header,
     HeaderActions,
@@ -19,28 +23,6 @@ import {
     HeaderIcon,
     HeaderTitle,
 } from "./header.tsx";
-
-/** The layouts of tasks: the active ones, those not started, and all of them. */
-const LAYOUTS: readonly Layout[] = [
-    {
-        name: "active",
-        title: t.context("title")`Active`,
-        icon: "contrast",
-        display: { kind: "list" },
-    },
-    {
-        name: "backlog",
-        title: t.context("title")`Backlog`,
-        icon: "circle-dashed",
-        display: { kind: "list" },
-    },
-    {
-        name: "all",
-        title: t.context("title")`All tasks`,
-        icon: "layers",
-        display: { kind: "list" },
-    },
-];
 
 /** The widths of the panes headers stand in. */
 const styles = style.create({
@@ -130,7 +112,30 @@ function ViewsHeader(
                     <Icon icon="panel-left" />
                 </Button>
                 <HeaderTitle>Release tasks for the spring launch</HeaderTitle>
-                <LayoutTabs layouts={LAYOUTS} value="all" onValueChange={() => undefined} />
+                <Tabs value="all">
+                    <Overflow>
+                        <TabsList variant="subtle" aria-label="Layouts">
+                            <TabsTrigger value="active">
+                                <Icon icon="contrast" />
+                                Active
+                            </TabsTrigger>
+                            <TabsTrigger value="backlog">
+                                <Icon icon="circle-dashed" />
+                                Backlog
+                            </TabsTrigger>
+                            <TabsTrigger value="all">
+                                <Icon icon="layers" />
+                                All tasks
+                            </TabsTrigger>
+                        </TabsList>
+                        <OverflowMenu>
+                            <OverflowMenuTrigger aria-label="Layouts">
+                                <Icon icon="chevron-down" />
+                            </OverflowMenuTrigger>
+                            <OverflowMenuContent />
+                        </OverflowMenu>
+                    </Overflow>
+                </Tabs>
                 <HeaderActions>
                     <Button variant="ghost" size="sm">
                         <Icon icon="list-filter" />
