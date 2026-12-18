@@ -29,7 +29,10 @@ type MemoryRequest =
           readonly request: number;
           readonly type: ObjectTypeReference;
           readonly text: string;
-      };
+      }
+
+    // failures
+    | { readonly kind: "fail"; readonly message: string };
 
 /** A message from the framing page to a framed page. */
 type MemoryResponse =
@@ -68,6 +71,8 @@ export interface MemoryPortHost {
         type: ObjectTypeReference,
         text: string,
     ) => Promise<ObjectReference | undefined>;
+    /** Report a failure of a framed page, such as one that cannot start. */
+    readonly fail: (message: string) => void;
 }
 
 /** The framing page's reply to a greeting, sent with the port. */
@@ -166,6 +171,11 @@ export class MemoryPort {
         port.start();
     }
 
+    /** Report the framed page's failure to the framing page. */
+    fail(error: unknown): void {
+        this.#post({ kind: "fail", message: String(error) });
+    }
+
     /** Open a socket to the home of the scope its URL's path names, through the port. */
     socket(url: string, protocols: readonly string[]): ClientSocket {
         // number the socket, and send and close through the port
@@ -255,6 +265,10 @@ export class MemoryPort {
         // close a socket, unless the home closed the socket first
         else if (request.kind === "close") {
             sockets.get(request.socket)?.close(request.code, request.reason);
+        }
+        // report the framed page's failure
+        else if (request.kind === "fail") {
+            host.fail(request.message);
         }
         // find an object, and post a failure back as a refusal
         else {
