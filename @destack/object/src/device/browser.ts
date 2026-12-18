@@ -24,8 +24,14 @@ export class BrowserDevice<
     readonly #stop: () => Promise<void>;
     /** Send a stored telemetry export to the device's origin. */
     readonly #deliver: OtlpSend;
+    /** Abort the device's running loops when it closes or its host signal aborts. */
+    readonly #stopping: AbortController;
+    /** The device's running push, follow and telemetry delivery loops. */
+    readonly #running: Promise<void>;
+    /** The shared shutdown promise once the channel and clients begin closing. */
+    #shutting: Promise<void> | undefined;
 
-    /** Serve the clients of the tabs' scopes on a channel. */
+    /** Serve the clients of the tabs' scopes on a channel and start their sync loops. */
     private constructor(
         client: DeviceClient<Objects>,
         scopes: Map<string, Promise<DeviceClient<Objects>>>,
@@ -37,6 +43,8 @@ export class BrowserDevice<
         this.#scopes = scopes;
         this.#stop = stop;
         this.#deliver = deliver;
+        this.#stopping = new AbortController();
+        this.#running = this.#run(this.#stopping.signal);
     }
 
     /** Open a person's objects over a database, and serve the tabs on a channel as that person. */
@@ -80,8 +88,13 @@ export class BrowserDevice<
                 return known;
             }
 
-            // open the scope's client once, keeping it for its later tabs
-            const opened = client.$at(scope);
+            // open the scope's client once, keeping it for its later tabs and evicting on failure
+            const opened = client.$at(scope).catch((error: unknown) => {
+                if (scopes.get(scope) === opened) {
+                    scopes.delete(scope);
+                }
+                throw error;
+            });
             scopes.set(scope, opened);
 
             return opened;
@@ -157,37 +170,73 @@ export class BrowserDevice<
         };
     }
 
-    /** Push the tabs' writes, follow their queries and send the stored telemetry until aborted. */
+    /** Wait until the device stops running, aborting it when the signal aborts. */
     async run(signal: AbortSignal): Promise<void> {
+        // link the caller's signal to the device's own stop controller
+        const stop = () => this.#stopping.abort(signal.reason);
+        // abort right away when the signal is already aborted
+        if (signal.aborted) {
+            stop();
+        }
+        // forward a later abort to the device
+        else {
+            signal.addEventListener("abort", stop, { once: true });
+        }
+
+        try {
+            await this.#running;
+        } finally {
+            signal.removeEventListener("abort", stop);
+        }
+    }
+
+    /** Push the tabs' writes, follow their queries and send the stored telemetry until aborted. */
+    async #run(signal: AbortSignal): Promise<void> {
         // run the client, and deliver stored telemetry untraced once the client is ready
         const { telemetry } = this.client.$environment;
         const group = new TaskGroup(signal);
         group.run(async (running) => await this.client.$run(running));
         group.run(async (running) => {
-            // wait for initial access readiness so old telemetry never contends with startup reads
+            // wait for initial access readiness so telemetry follows startup reads
             await abortable(this.client.$ready, running).catch(() => undefined);
             if (!running.aborted) {
                 await telemetry.untraced(() => this.client.$deliver(this.#deliver, running));
             }
         });
 
-        // capture a final failure
-        await group.join().catch((error: unknown) => {
+        // capture an unexpected failure and close the channel so waiting tabs fail loudly
+        await group.join().catch(async (error: unknown) => {
             if (error !== signal.reason) {
                 TelemetryScope.of(import.meta.destack.package, telemetry).captureException(error, {
                     isEscaped: true,
                 });
+                await this.#shutdown();
             }
         });
     }
 
-    /** Stop serving the tabs and close the clients. */
+    /** Stop the sync loops, stop serving the tabs and close the clients. */
     async close(): Promise<void> {
-        await this.#stop();
-        for (const opened of this.#scopes.values()) {
-            await (await opened).$close();
-        }
-        await this.client.$close();
+        this.#stopping.abort();
+        await this.#running;
+        await this.#shutdown();
+    }
+
+    /** Stop serving the tabs and close every scope client once. */
+    #shutdown(): Promise<void> {
+        // close the channel and clients once across normal close and failure shutdown
+        this.#shutting ??= (async () => {
+            await this.#stop();
+            for (const opened of this.#scopes.values()) {
+                await opened.then(
+                    (scope) => scope.$close(),
+                    () => undefined,
+                );
+            }
+            await this.client.$close();
+        })();
+
+        return this.#shutting;
     }
 }
 
