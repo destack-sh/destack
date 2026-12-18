@@ -146,36 +146,43 @@ export function ActivityCommentBody(properties: {
     );
 }
 
-/** Render a session of changes, one condensed line per change with its caller and time. */
+/** Render a session of changes as one condensed line: its caller, each change, then its time. */
 export function ActivitySession(properties: {
     readonly object: ObjectType;
     readonly session: ActivitySessionRow;
 }): JSX.Element {
+    const lines = () => properties.object.lines(properties.session);
+
     return (
-        <For
-            each={properties.object.lines(properties.session)}
-            keyed={(line) => ("field" in line ? line.field : line.kind)}
-        >
-            {(line) => (
-                <ActivityItem condensed>
-                    <ActivityBadge>
-                        <ActivityChangeIcon object={properties.object} line={line()} />
-                    </ActivityBadge>
-                    <ActivityBody>
-                        <ActivityLine>
-                            <ActivityActor>
-                                <ObjectAvatar reference={properties.session.caller} size="sm" />
-                                <ObjectTitle reference={properties.session.caller} />
-                            </ActivityActor>
-                            <ActivityChange object={properties.object} line={line()} />
-                            <ActivityTime>
-                                <RelativeTime value={properties.session.endedAt} length="narrow" />
-                            </ActivityTime>
-                        </ActivityLine>
-                    </ActivityBody>
-                </ActivityItem>
-            )}
-        </For>
+        <ActivityItem condensed>
+            {/* First change's icon */}
+            <ActivityBadge>
+                <ActivityChangeIcon object={properties.object} line={lines()[0]} />
+            </ActivityBadge>
+
+            {/* Caller, changes and time */}
+            <ActivityBody>
+                <ActivityLine>
+                    <ActivityActor>
+                        <ObjectTitle reference={properties.session.caller} />
+                    </ActivityActor>
+                    <For
+                        each={lines()}
+                        keyed={(line) => ("field" in line ? line.field : line.kind)}
+                    >
+                        {(line, index) => (
+                            <span>
+                                <ActivityChange object={properties.object} line={line()} />
+                                {index() < lines().length - 1 ? "," : ""}
+                            </span>
+                        )}
+                    </For>
+                    <ActivityTime>
+                        <RelativeTime value={properties.session.endedAt} length="narrow" />
+                    </ActivityTime>
+                </ActivityLine>
+            </ActivityBody>
+        </ActivityItem>
     );
 }
 
