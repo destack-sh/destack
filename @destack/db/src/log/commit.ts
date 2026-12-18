@@ -5,7 +5,7 @@ import { elementValue, jsonElements, jsonOf, Statement } from "../query/statemen
 import { ColumnCipher, ENCRYPTED_DIALECT } from "../database/encryption.ts";
 import { sql, type SQL } from "../sql/index.ts";
 import { PreparedQuery } from "../query/prepared.ts";
-import { Column, type ColumnValue } from "../table/column.ts";
+import { Column } from "../table/column.ts";
 import { DatabaseError } from "../error/error.ts";
 import { Failure } from "@destack/error";
 import { type Comparable, Condition, Scalar } from "../query/condition.ts";
@@ -1419,7 +1419,7 @@ function isChanged(change: RowChange): boolean {
     for (const [property, column] of change.table[TABLE].entries) {
         const left = change.before[property];
         const right = change.after[property];
-        if (left !== right && isColumnChanged(column, left, right)) {
+        if (!column.equals(left, right)) {
             return true;
         }
     }
@@ -1434,37 +1434,12 @@ function changedColumns({ table, before, after }: RowChange): string[] {
     for (const [property, column] of table[TABLE].entries) {
         const left = before === null ? undefined : before[property];
         const right = after === null ? undefined : after[property];
-        if (left !== right && isColumnChanged(column, left, right)) {
+        if (!column.equals(left, right)) {
             changed.push(property);
         }
     }
 
     return changed;
-}
-
-/** Report whether one column's encoded value differs between two row values. */
-function isColumnChanged(
-    column: Column,
-    left: ColumnValue | undefined,
-    right: ColumnValue | undefined,
-): boolean {
-    // skip identical values
-    if (left === right) {
-        return false;
-    }
-    const encodedLeft = left === undefined ? undefined : encodeValue(column, left);
-    const encodedRight = right === undefined ? undefined : encodeValue(column, right);
-
-    return !JsonValue.equals(encodedLeft, encodedRight);
-}
-
-/** Encode one column value as JSON, passing plain scalars through directly. */
-function encodeValue(column: Column, value: ColumnValue): JsonValue {
-    return value === null ||
-        (Column.isPlain(column) &&
-            (typeof value === "string" || typeof value === "number" || typeof value === "boolean"))
-        ? value
-        : column.definition.toJson(value);
 }
 
 /** Decide whether two rows have equal unique key values, comparing their canonical JSON. */
