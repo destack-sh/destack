@@ -37,7 +37,10 @@ export const ObjectReference = Object.assign(objectReference, {
     isSame(one: ObjectReference | undefined, other: ObjectReference | undefined): boolean {
         return one === undefined || other === undefined
             ? one === other
-            : ObjectReference.key(one) === ObjectReference.key(other);
+            : one.packageId === other.packageId &&
+                  one.type === other.type &&
+                  one.scope === other.scope &&
+                  one.id === other.id;
     },
 
     /** Read the object a key refers to, refusing a malformed key. */
