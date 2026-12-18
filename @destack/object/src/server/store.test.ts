@@ -1291,6 +1291,52 @@ test("serve a later applied package", async () => {
     });
 });
 
+test("refuse an unknown type as starting while an installation is pending", async () => {
+    // serve notes alone
+    const simulation = testSimulation();
+    const scope = space.reference(Scope.universe.id, "space-01996ab0-0000-7000-8000-000000000402");
+    await using objects = await TestObjectStore.open({
+        packages: [notesPackage],
+        scope,
+        simulation,
+        owners: [principal.user.reference(Scope.universe.id, users.alice)],
+    });
+    const labels = { packageId: labelsPackage.id, type: label.name };
+    const read = () => {
+        try {
+            return objects.store.requireType(labels).name;
+        } catch (error) {
+            const { reason, message, retryAfter } = Failure.of(error);
+
+            return [reason, message, retryAfter];
+        }
+    };
+
+    // read labels while their installation is pending, then once it settled without them
+    const installation = schema
+        .identifier("installation")
+        .parse("installation-01996ab0-0000-7000-8000-000000000403");
+    objects.store.expect(new Set([installation]));
+    const pending = read();
+    objects.store.expect(new Set());
+    const settled = read();
+
+    // expect a starting refusal naming the installation, then a lasting one
+    expect([pending, settled, objects.store.requireType(note.typeReference).name]).toEqual([
+        [
+            "SERVER_UNAVAILABLE",
+            `server '${labelsPackage.id}' is unavailable: the store does not serve its label until '${installation}' start`,
+            1000,
+        ],
+        [
+            "TYPE_NOT_FOUND",
+            `object type label of server '${labelsPackage.id}' not found`,
+            undefined,
+        ],
+        "note",
+    ]);
+});
+
 test("establish a policy over the served types, then serve its type", async () => {
     // serve notes over a database that stores labels too
     const simulation = testSimulation();
