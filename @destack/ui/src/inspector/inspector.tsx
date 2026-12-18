@@ -36,7 +36,7 @@ import {
     ObjectPropertyAdd,
     ObjectPropertyLines,
 } from "../object-properties/index.ts";
-import { ObjectTags } from "../object-tags/index.ts";
+import { ObjectTag, ObjectTagRemove } from "../object-tags/index.ts";
 import { ObjectActivity } from "../object-activity/index.ts";
 import { ActionButton } from "../action/index.ts";
 import { Cluster } from "../cluster/index.ts";
@@ -307,7 +307,20 @@ function InspectorTags(properties: { readonly object: LookupObject }): JSX.Eleme
                 <ObjectFieldLabel object={properties.object.type} name="taggings" />
             </ObjectPropertiesTitle>
             <Cluster space="1" align="center">
-                <ObjectTags taggings={taggings()} />
+                <For each={taggings()}>
+                    {(one) => (
+                        <Show when={one.tag}>
+                            {(found) => (
+                                <ObjectTag tag={found()}>
+                                    <ObjectTagRemove
+                                        object={properties.object.type}
+                                        tag={found()}
+                                    />
+                                </ObjectTag>
+                            )}
+                        </Show>
+                    )}
+                </For>
                 <ActionButton
                     action={tagging.action("create", properties.object.type)}
                     variant="ghost"
