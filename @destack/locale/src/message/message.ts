@@ -183,11 +183,37 @@ export const Message = Object.assign(definition.Message.extend({}), {
         if (cached !== undefined) {
             return cached;
         }
-        let hash = 0xcbf29ce484222325n;
-        for (const byte of ENCODER.encode(key)) {
-            hash = BigInt.asUintN(64, (hash ^ BigInt(byte)) * 0x100000001b3n);
+
+        // compute 64-bit FNV-1a in two 32-bit halves
+        let low = 0x84222325;
+        let high = 0xcbf29ce4;
+        const mix = (byte: number): void => {
+            // fold one byte into the 64-bit FNV-1a state
+            low = (low ^ byte) >>> 0;
+            const product = low * 0x1b3;
+            const carry = Math.floor(product / 0x100000000);
+            high = (Math.imul(high, 0x1b3) + Math.imul(low, 0x100) + carry) >>> 0;
+            low = product >>> 0;
+        };
+
+        // hash ASCII code units directly and fall back to UTF-8 encoding for non-ASCII strings
+        let isAscii = true;
+        for (let index = 0; index < key.length; index += 1) {
+            const code = key.charCodeAt(index);
+            if (code >= 0x80) {
+                isAscii = false;
+                break;
+            }
+            mix(code);
         }
-        const id = hash.toString(36);
+        if (!isAscii) {
+            low = 0x84222325;
+            high = 0xcbf29ce4;
+            for (const byte of ENCODER.encode(key)) {
+                mix(byte);
+            }
+        }
+        const id = ((BigInt(high) << 32n) | BigInt(low)).toString(36);
         IDENTIFIED.set(key, id);
 
         return id;
