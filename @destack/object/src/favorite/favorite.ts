@@ -1,4 +1,5 @@
 import { permission, principal, relation } from "@destack/access";
+import { defineAction } from "../declare/action.ts";
 import { defineObject } from "../object/object.ts";
 import { field } from "../field/field.ts";
 import { orderable } from "../trait/orderable.ts";
@@ -59,4 +60,13 @@ export const favorite = defineObject(
             },
         },
     },
+});
+
+/** Star the object the person sees, or take its star away. */
+export const toggleFavorite = defineAction({
+    name: "favorite.toggle",
+    title: t.context("action")`Favorite`,
+    icon: "star",
+    category: t.context("title")`Favorites`,
+    keybinding: "mod+shift+s",
 });

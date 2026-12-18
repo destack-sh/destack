@@ -46,6 +46,12 @@
             "locations": ["src/filter/comparison.ts"],
             "translation": "ist zwischen"
         },
+        "13mm441nyy000": {
+            "source": "Favorites",
+            "context": "title",
+            "locations": ["src/favorite/favorite.ts"],
+            "translation": "Favoriten"
+        },
         "14mrwrdliqivd": {
             "source": "Objects",
             "context": "title",
@@ -518,6 +524,12 @@
             "context": "option",
             "locations": ["src/display/display.ts"],
             "translation": "Zeitleiste"
+        },
+        "1y92x9g8sqaxh": {
+            "source": "Favorite",
+            "context": "action",
+            "locations": ["src/favorite/favorite.ts"],
+            "translation": "Favorit"
         },
         "1z7f3e2f1h5un": {
             "source": "{$objects} created",
