@@ -306,6 +306,21 @@ export class WorkloadRunner implements AsyncDisposable {
 
     /** Serve a forwarded request, exporting its traces and logs once it is answered. */
     fetch(request: Request): Promise<Response> {
+        // refuse a request without the host's secret before spawning partitions or serving it
+        if (
+            !isMatchingSecret(request.headers.get("authorization"), `Bearer ${this.start.secret}`)
+        ) {
+            return Promise.resolve(
+                CallError.response(
+                    ObjectError.of(
+                        "HOST_SECRET_UNAUTHENTICATED",
+                        "authentication required: host secret does not match",
+                    ),
+                    this.#telemetry,
+                ),
+            );
+        }
+
         // hand a call or a socket event of a partition below this root to the partition's runner
         const partition = this.#partitionOf(request);
         if (partition !== undefined) {
@@ -322,19 +337,6 @@ export class WorkloadRunner implements AsyncDisposable {
 
     /** Serve a forwarded request below the mount of one of the workload's packages. */
     #serveRequest(request: Request): Promise<Response> {
-        // refuse a request without the host's secret before anything serves it
-        if (request.headers.get("authorization") !== `Bearer ${this.start.secret}`) {
-            return Promise.resolve(
-                CallError.response(
-                    ObjectError.of(
-                        "HOST_SECRET_UNAUTHENTICATED",
-                        "authentication required: host secret does not match",
-                    ),
-                    this.#telemetry,
-                ),
-            );
-        }
-
         // hand a hibernated socket's message or close to the workload
         const { pathname } = new URL(request.url);
         const mounted = PackageMount.of(request);
@@ -534,4 +536,20 @@ export class WorkloadRunner implements AsyncDisposable {
             },
         };
     }
+}
+
+/** Compare two secret strings in constant time over UTF-8 bytes. */
+function isMatchingSecret(given: string | null, expected: string): boolean {
+    if (given === null) {
+        return false;
+    }
+    const left = new TextEncoder().encode(given);
+    const right = new TextEncoder().encode(expected);
+    const length = Math.max(left.length, right.length);
+    let difference = left.length ^ right.length;
+    for (let index = 0; index < length; index += 1) {
+        difference |= (left[index] ?? 0) ^ (right[index] ?? 0);
+    }
+
+    return difference === 0;
 }
