@@ -240,6 +240,18 @@ export class TextEditorState {
         });
     }
 
+    /** Report whether its first line is an empty paragraph. */
+    isOpenAtStart(): boolean {
+        // read the first line and its text
+        const first = this.state.current()[0];
+
+        return (
+            first !== undefined &&
+            first.type === "paragraph" &&
+            this.state.start(first) === this.state.end(0)
+        );
+    }
+
     /** Report whether the selection can get a link. */
     isLinkable(): boolean {
         return this.state.from() !== this.state.to() && this.#bubble !== undefined;

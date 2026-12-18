@@ -310,6 +310,17 @@ export function TextEditorContent(properties: TextEditorContentProperties): JSX.
             after.state.select(after.state.start(nth(after.state.current(), 0)));
             after.focus();
         }
+        // step onto the next editor's empty first paragraph from the end of a line
+        else if (
+            after !== undefined &&
+            event.key === "Enter" &&
+            editor.state.isLine &&
+            head === length &&
+            after.isOpenAtStart()
+        ) {
+            after.state.select(after.state.start(nth(after.state.current(), 0)));
+            after.focus();
+        }
         // move the text after the caret to a new first line of the next editor
         else if (after !== undefined && event.key === "Enter" && editor.state.isLine) {
             const rest = editor.state.slice(head, length);
