@@ -64,13 +64,19 @@ const styles = style.create({
         textDecorationLine: "none",
         verticalAlign: "baseline",
     },
-    // a pill tinted by the object's color, as in text
-    tint: (fill: string, ink: string) => ({
-        paddingInline: space[1],
-        borderRadius: radius[2],
-        backgroundColor: fill,
-        color: ink,
-        fontWeight: weight.medium,
+    // a mention in text, underlined and tinted by the object's color on hover
+    tint: (fill: string) => ({
+        paddingInline: `calc(${space[1]} / 2)`,
+        borderRadius: radius[1],
+        color: "inherit",
+        backgroundColor: {
+            default: "transparent",
+            ":hover": { default: null, [media.hover]: fill },
+        },
+        textDecorationLine: "underline",
+        textDecorationColor: color.border,
+        textDecorationThickness: "1px",
+        textUnderlineOffset: "0.2em",
         whiteSpace: "nowrap",
         forcedColorAdjust: "none",
     }),
@@ -215,10 +221,7 @@ export function ObjectChipTrigger(properties: ObjectChipTriggerProperties): JSX.
     const navigation = useContext(ObjectNavigationContext);
     const rest = omit(properties, "variant", "xstyle");
     const swatch = () => swatches[chip.choice().color ?? "accent"];
-    const look = () =>
-        properties.variant === "plain"
-            ? styles.plain
-            : styles.tint(swatch().tint, swatch().tintText);
+    const look = () => (properties.variant === "plain" ? styles.plain : styles.tint(swatch().tint));
 
     return (
         <HoverCardTrigger
