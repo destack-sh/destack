@@ -126,7 +126,7 @@ export function ObjectTitleInput(properties: ObjectTitleInputProperties): JSX.El
         }
     };
 
-    // take the focus once shown when asked, unless a field already has it
+    // take the focus once shown when asked
     const isAutofocused = untrack(() => properties.autofocus === true);
     onSettled(() => {
         const content = element?.querySelector<HTMLElement>("[contenteditable]");
@@ -148,6 +148,7 @@ export function ObjectTitleInput(properties: ObjectTitleInputProperties): JSX.El
                         locale().render(present(label, `field ${name}`)),
                     )}
                     placeholder={shown().title}
+                    autofocus={isAutofocused}
                     xstyle={styles.content}
                 />
             </TextEditor>
