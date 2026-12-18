@@ -1,6 +1,7 @@
 import type { JsonCondition } from "@destack/db";
 import {
     type Field,
+    type ObjectFacet,
     type ObjectGroup,
     type ObjectRow,
     type ObjectTotals,
@@ -17,7 +18,7 @@ import type { FindResult } from "@destack/object";
 import { Random } from "@destack/environment";
 import { argument, t } from "@destack/locale";
 import { type ObjectClient, type ObjectQuery, Submission } from "@destack/object/client";
-import { type Identifier, present } from "@destack/schema";
+import { type Identifier, present, type TimeScale } from "@destack/schema";
 import { ObjectTypeReference } from "@destack/sync";
 import { type Accessor, createMemo, createSignal } from "../solid/reactive.ts";
 import { arrangements } from "../setting/arrangement.ts";
@@ -242,13 +243,23 @@ export interface LayoutSource<Row extends ObjectRow> {
         readonly layout: Layout;
         readonly where: JsonCondition;
         readonly phase?: QueryPhase;
+        readonly window?: TimeScale;
     }) => ObjectQuery<readonly ObjectGroup<Row>[]>;
     /** Measure the totals of the objects a layout shows. */
     readonly totals: (options: {
         readonly layout: Layout;
         readonly where: JsonCondition;
         readonly phase?: QueryPhase;
+        readonly window?: TimeScale;
     }) => ObjectQuery<ObjectTotals>;
+    /** Count the objects a layout shows by each value of a field. */
+    readonly facet: (options: {
+        readonly layout: Layout;
+        readonly name: string;
+        readonly where: JsonCondition;
+        readonly phase?: QueryPhase;
+        readonly window?: TimeScale;
+    }) => ObjectQuery<ObjectFacet>;
 }
 
 /** The properties of the objects a route or a section shows. */
@@ -273,10 +284,16 @@ export class LayoutQuery<Row extends ObjectRow> {
     readonly filter: Accessor<JsonCondition>;
     /** The properties it follows. */
     readonly #properties: LayoutQueryProperties;
+    /** What it reads the objects through. */
+    readonly #source: LayoutSource<Row>;
     /** The address of the nearest outlet, which picks the layout, and its navigation. */
     readonly #outlet: ReturnType<typeof useOutlet>;
     /** Replace the person's filter. */
     readonly #setFilter: (condition: JsonCondition) => void;
+    /** The time a calendar or a timeline shows, absent until it reports one. */
+    readonly #window: Accessor<TimeScale | undefined>;
+    /** Replace the time a calendar or a timeline shows. */
+    readonly #setWindow: (window: TimeScale) => void;
 
     /** Follow the objects within, filtered as the person filters them, in the layout's groups. */
     constructor(source: LayoutSource<Row>, properties: LayoutQueryProperties) {
@@ -285,17 +302,35 @@ export class LayoutQuery<Row extends ObjectRow> {
         this.catalog = properties.catalog;
         this.filter = filter;
         this.#properties = properties;
+        this.#source = source;
         this.#setFilter = (condition) => void setFilter(condition);
+
+        // follow the time a calendar or a timeline shows
+        const [window, setWindow] = createSignal<TimeScale | undefined>(undefined, {
+            ownedWrite: true,
+        });
+        this.#window = window;
+        this.#setWindow = (each) => void setWindow(each);
 
         // read and write the layout in the nearest outlet's address
         this.#outlet = useOutlet();
 
         // follow the layout's groups of the objects, and their totals
         this.groups = useQuery(() =>
-            source.groups({ layout: this.layout(), where: this.filtered(), ...this.#phased() }),
+            source.groups({
+                layout: this.layout(),
+                where: this.filtered(),
+                ...this.#phased(),
+                ...this.#windowed(),
+            }),
         );
         this.totals = useQuery(() =>
-            source.totals({ layout: this.layout(), where: this.filtered(), ...this.#phased() }),
+            source.totals({
+                layout: this.layout(),
+                where: this.filtered(),
+                ...this.#phased(),
+                ...this.#windowed(),
+            }),
         );
 
         // count all objects within: the layout without its condition, groups or hidden objects
@@ -332,6 +367,32 @@ export class LayoutQuery<Row extends ObjectRow> {
         const [location] = this.#outlet;
 
         return location().query.phase;
+    }
+
+    /** Count the objects within by each value of a field, under the given filter. */
+    facet(name: string, filter: JsonCondition): ObjectQuery<ObjectFacet> {
+        return this.#source.facet({
+            layout: this.layout(),
+            name,
+            where: { AND: [filter, this.#properties.within] },
+            ...this.#phased(),
+            ...this.#windowed(),
+        });
+    }
+
+    /** Show the objects in a time, as a calendar or a timeline reports it moving. */
+    setWindow(window: TimeScale): void {
+        this.#setWindow(window);
+    }
+
+    /** Read the time a calendar or a timeline shows, none for other displays. */
+    #windowed(): { readonly window?: TimeScale } {
+        const { kind } = this.layout().display;
+        const window = this.#window();
+
+        return (kind === "calendar" || kind === "timeline") && window !== undefined
+            ? { window }
+            : {};
     }
 
     /** Read the phase as a read's option, none for the live objects. */
