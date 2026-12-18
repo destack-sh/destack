@@ -374,23 +374,25 @@ export class SqliteWorkQueue {
         return queued.finally(() => this.#leave(scheduler));
     }
 
-    /** Refuse the turns past their deadlines, then time the oldest one's, while any turn waits. */
+    /** Refuse the turns past their deadlines, then time the next deadline. */
     #follow(clock: DatabaseEnvironment["clock"]): void {
-        // refuse each oldest turn its deadline passed
+        // read the span whose transaction has the connection
         this.#watch = undefined;
+        const path = this.#running?.path;
+        const message =
+            path === undefined
+                ? `the connection is unavailable: a transaction still had it after ${this.#wait} ms`
+                : `the connection is unavailable: a transaction in span '${path}' still had it after ${this.#wait} ms`;
+
+        // refuse the turns past their deadlines
         let oldest = this.#oldest();
         while (oldest !== undefined && oldest.deadline <= clock.now()) {
             oldest.isDone = true;
-            oldest.reject(
-                DatabaseError.of(
-                    "CONNECTION_UNAVAILABLE",
-                    `the connection is unavailable: a transaction still had it after ${this.#wait} ms`,
-                ),
-            );
+            oldest.reject(DatabaseError.of("CONNECTION_UNAVAILABLE", message));
             oldest = this.#oldest();
         }
 
-        // time the next deadline, a timer cheaper to stop than a sleep's signal
+        // time the next deadline with a timer, which stops cheaper than a sleep
         if (oldest !== undefined) {
             const timer = clock.setTimeout(
                 () => this.#follow(clock),
