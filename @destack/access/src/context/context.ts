@@ -412,6 +412,23 @@ export const AccessContext = {
         };
     },
 
+    /** Decide for an authenticated request at a time, preserving its verified credential. */
+    authenticated(
+        authentication: Authentication,
+        now: number,
+        presented: {
+            /** The digests of the link secrets the request presented. */
+            readonly linkSecrets?: readonly string[];
+            /** The request's identifier, for conditions bound to one request. */
+            readonly request?: string | undefined;
+        } = {},
+    ): AccessContext {
+        return AccessContext.of(authentication.caller, now, {
+            ...presented,
+            credential: authentication.credential,
+        });
+    },
+
     /** Read how strongly the caller authenticated, a key's strength for a principal's code. */
     assurance(
         context: Pick<AccessContext, "subject" | "actors" | "grants" | "credential" | "now">,
