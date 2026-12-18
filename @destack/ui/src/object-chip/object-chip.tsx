@@ -5,7 +5,8 @@ import { ObjectReference } from "@destack/sync";
 import { text } from "@destack/theme/text";
 import { media } from "@destack/style/media.stylex";
 import { swatches } from "@destack/theme/swatch";
-import { color, radius, space, weight } from "@destack/theme/tokens.stylex";
+import { color, icon, radius, space, weight } from "@destack/theme/tokens.stylex";
+import { icons } from "../icon/icons.stylex.ts";
 import {
     type Accessor,
     createContext,
@@ -81,7 +82,10 @@ const styles = style.create({
         forcedColorAdjust: "none",
     }),
     // the object's title as text, underlined on hover, as in tables and properties
+    //  its avatar at an icon's size, as far from it as a button's icon from its label
     plain: {
+        [icons.size]: icon.base,
+        gap: `calc(${space[2]} - ${space[1]} / 2)`,
         color: "inherit",
         textDecorationLine: {
             default: "none",
