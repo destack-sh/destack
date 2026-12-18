@@ -253,24 +253,15 @@ export class PaneGroupState {
                 if (element === undefined) {
                     return undefined;
                 }
-                const measure = (): void => {
-                    const { clientWidth: width, clientHeight: height } = element;
-                    setSize(width > 0 && height > 0 ? { width, height } : undefined);
-                };
-                measure();
-
-                // measure on the next frame, as a change of what shows moves other sizes
-                let isWaiting = false;
-                const resizes = new ResizeObserver(() => {
-                    if (!isWaiting) {
-                        isWaiting = true;
-                        manager.environment.display
-                            .frame()
-                            .then(() => {
-                                isWaiting = false;
-                                measure();
-                            })
-                            .catch(reportError);
+                // follow the group's size from ResizeObserver
+                const resizes = new ResizeObserver((entries) => {
+                    const rect = entries.at(-1)?.contentRect;
+                    if (rect !== undefined) {
+                        setSize(
+                            rect.width > 0 && rect.height > 0
+                                ? { width: rect.width, height: rect.height }
+                                : undefined,
+                        );
                     }
                 });
                 resizes.observe(element);

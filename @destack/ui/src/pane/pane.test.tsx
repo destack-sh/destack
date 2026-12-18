@@ -331,26 +331,37 @@ test("pop a tab into a window", () => {
 
 /** Lay every element out as wide as a phone, or as a desktop, until the test ends. */
 function layOut(width: number): void {
-    const page = Object.getOwnPropertyDescriptors(HTMLElement.prototype);
-    for (const [name, value] of [
-        ["clientWidth", width],
-        ["clientHeight", 700],
-    ] as const) {
-        Object.defineProperty(HTMLElement.prototype, name, {
-            configurable: true,
-            get: () => value,
-        });
-    }
-    onTestFinished(() => {
-        // give it back what it had of its own
-        for (const name of ["clientWidth", "clientHeight"] as const) {
-            const own = page[name];
-            if (own === undefined) {
-                Reflect.deleteProperty(HTMLElement.prototype, name);
-            } else {
-                Object.defineProperty(HTMLElement.prototype, name, own);
-            }
+    // replace ResizeObserver with one that delivers the test box on observe
+    const previous = globalThis.ResizeObserver;
+    const height = 700;
+    globalThis.ResizeObserver = class implements ResizeObserver {
+        /** The observer callback to deliver the simulated box to. */
+        readonly #callback: ResizeObserverCallback;
+        /** Create a simulated ResizeObserver. */
+        constructor(callback: ResizeObserverCallback) {
+            this.#callback = callback;
         }
+        /** Report the simulated box size immediately on observe. */
+        observe(target: Element): void {
+            const box: ResizeObserverSize = { blockSize: height, inlineSize: width };
+            const entry: ResizeObserverEntry = {
+                target,
+                contentRect: new DOMRectReadOnly(0, 0, width, height),
+                borderBoxSize: [box],
+                contentBoxSize: [box],
+                devicePixelContentBoxSize: [box],
+            };
+            this.#callback([entry], this);
+        }
+        /** Stop observing a target. */
+        unobserve(): void {}
+        /** Stop observing all targets. */
+        disconnect(): void {}
+    };
+
+    // restore the original ResizeObserver after the test
+    onTestFinished(() => {
+        globalThis.ResizeObserver = previous;
     });
 }
 
