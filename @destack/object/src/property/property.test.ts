@@ -3,6 +3,7 @@ import { argument, Localization, plural, SOURCE_LOCALE, t } from "@destack/local
 import { present, schema } from "@destack/schema";
 import { Scope } from "@destack/sync";
 import { expect, refusal, test } from "@destack/test";
+import { testSimulation } from "@destack/test/world";
 import {
     customizable,
     searchable,
@@ -305,6 +306,61 @@ test("refuse a property past the most a type takes", () => {
         undefined,
         "invalid input: of: a type with fewer than 500 properties",
     ]);
+});
+
+test("build the builder calls of each kind people add, replaying into its values", () => {
+    // build each kind, a select's option under a drawn key
+    const { random } = testSimulation().environment("test");
+    const calls = [
+        Property.calls({ kind: "string" }, random),
+        Property.calls({ kind: "url" }, random),
+        Property.calls({ kind: "select", option: "Draft" }, random),
+    ];
+    const select = present(calls[2]?.[0], "the select's builder call");
+    const [[key]] = schema
+        .tuple([schema.tuple([schema.string()]), schema.unknown()])
+        .parse(select.arguments);
+
+    // read each as the value its field takes, the option keyed apart from its title
+    expect({
+        key: /^o[a-zA-Z0-9]{8}$/u.test(key),
+        types: calls.map((each) => Property.field(each).valueType),
+    }).toEqual({
+        key: true,
+        types: [
+            { kind: "text", form: "plain" },
+            { kind: "url" },
+            {
+                kind: "choice",
+                choices: [{ value: key, title: "Draft" }],
+                machine: undefined,
+            },
+        ],
+    });
+});
+
+test("add an option to a select, keeping its other calls and options", () => {
+    // build a labeled select with one option, then add a second
+    const { random } = testSimulation().environment("test");
+    const select = Property.calls({ kind: "select", option: "Draft" }, random);
+    const labeled = [...select, { builder: "labeled", arguments: ["Stage"] }];
+    const added = Property.addOption(labeled, "Published", random);
+
+    // read both options in order, each under its own key, and the label kept
+    const { valueType } = Property.field(added);
+    const choices = valueType.kind === "choice" ? valueType.choices : [];
+    const keys = choices.map((choice) => choice.value);
+    expect({
+        titles: choices.map((choice) => choice.title),
+        keys: keys.map((key) => /^o[a-zA-Z0-9]{8}$/u.test(String(key))),
+        isDistinct: new Set(keys).size === keys.length,
+        label: added.slice(1),
+    }).toEqual({
+        titles: ["Draft", "Published"],
+        keys: [true, true],
+        isDistinct: true,
+        label: [{ builder: "labeled", arguments: ["Stage"] }],
+    });
 });
 
 test("set a property through its action", async () => {

@@ -2,10 +2,19 @@ import { principal, through } from "@destack/access";
 import { Random } from "@destack/environment";
 import type { ObjectTypeReference } from "@destack/sync";
 import { argument, plural, t } from "@destack/locale";
-import { type JsonObject, MergePatch, schema } from "@destack/schema";
+import {
+    type JsonObject,
+    JsonValue,
+    MergePatch,
+    present,
+    schema,
+    toJsonSchema,
+    Url,
+} from "@destack/schema";
 import type { SchemaIssue } from "@orpc/contract";
 import { refuseInput } from "../error/error.ts";
-import { Field, field } from "../field/field.ts";
+import { Field, field, type VariantValue } from "../field/field.ts";
+import { OBJECT_SCHEMAS } from "../trait/presentable.ts";
 import type { MethodCall } from "../method/call.ts";
 import { ObjectTypePool } from "../object/description.ts";
 import { defineObject, type ObjectType } from "../object/object.ts";
@@ -27,7 +36,7 @@ const PROPERTY_BUILDERS: ReadonlySet<string> = new Set([
     "enum",
 ]);
 
-/** The letters a property key draws after its leading `p`. */
+/** The letters a key draws after its leading letter: `p` for a property, `o` for an option. */
 const KEY_ALPHABET = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
 
 /** The random letters of a key: 62^8 keys, so 500 properties collide at odds near 6e-10. */
@@ -39,6 +48,12 @@ const NAME_PREFIX = "properties.";
 /** The most properties a space defines for a type, archived ones too, as 500-field tables allow. */
 const MAX_PROPERTIES = 500;
 
+/** The arguments of a select's enum call: its option keys, then each option's title by key. */
+const SELECT_ARGUMENTS = schema.tuple([
+    schema.array(schema.string()),
+    schema.record(schema.string(), schema.json()),
+]);
+
 /** The field modifiers a property calls: the value new objects start with. */
 const PROPERTY_MODIFIERS: ReadonlySet<string> = new Set(["default"]);
 
@@ -49,6 +64,26 @@ export const PropertyField = schema
     .max(1 + PROPERTY_MODIFIERS.size);
 /** A property's field as builder calls, such as `[{ builder: "boolean", arguments: [] }]`. */
 export type PropertyField = schema.Infer<typeof PropertyField>;
+
+/** The kinds of property people add, a select with the first of its options. */
+const PROPERTY_KINDS = {
+    string: { title: t.context("option")`Text`, members: {} },
+    number: { title: t.context("option")`Number`, members: {} },
+    boolean: { title: t.context("option")`Checkbox`, members: {} },
+    date: { title: t.context("option")`Date`, members: {} },
+    url: { title: t.context("option")`URL`, members: {} },
+    select: {
+        title: t.context("option")`Select`,
+        members: {
+            option: field.string(schema.string().min(1)).labeled(t.context("label")`first option`),
+        },
+    },
+} as const;
+
+/** The kind of property people add, a select with the first of its options. */
+export const PropertyKind = field.variant(PROPERTY_KINDS).labeled(t.context("label")`type`);
+/** The kind of property people add. */
+export type PropertyKind = VariantValue<typeof PROPERTY_KINDS>;
 
 /** A value people give a type's objects in a space, beside the type's own fields. */
 export const property = defineObject(
@@ -123,12 +158,47 @@ export type Property = {
 export const Property = {
     /** Draw the key of a property people add: a letter, then random letters, as `pK3x9aQ2`. */
     key(random: Random): string {
-        const letters = Array.from(
-            { length: KEY_LETTERS },
-            () => KEY_ALPHABET[Random.int(random, KEY_ALPHABET.length)],
-        );
+        return `p${letters(random)}`;
+    },
 
-        return `p${letters.join("")}`;
+    /** Build the builder calls of a kind people choose, a select's option under a random key. */
+    calls(kind: PropertyKind, random: Random): PropertyField {
+        // take a web address by its named schema, so its values draw as links
+        if (kind.kind === "url") {
+            const described = JsonValue.object(toJsonSchema(Url, OBJECT_SCHEMAS));
+
+            return [{ builder: "string", arguments: [{ $schema: described }] }];
+        }
+        // key the first option apart from its title, so renaming it keeps its values
+        else if (kind.kind === "select") {
+            const key = `o${letters(random)}`;
+
+            return [{ builder: "enum", arguments: [[key], { [key]: { title: kind.option } }] }];
+        }
+        // take a scalar by its builder
+        else {
+            return [{ builder: kind.kind, arguments: [] }];
+        }
+    },
+
+    /** Add an option to a select's builder calls under a random key, keeping its other calls. */
+    addOption(calls: PropertyField, title: string, random: Random): PropertyField {
+        // read the select's keys and choices
+        const [first, ...rest] = calls;
+        const select = present(
+            first?.builder === "enum" ? first : undefined,
+            "a select's enum call",
+        );
+        const [keys, choices] = SELECT_ARGUMENTS.parse(select.arguments);
+
+        // append the option, keyed apart from its title
+        const key = `o${letters(random)}`;
+        const added = {
+            builder: "enum",
+            arguments: [[...keys, key], { ...choices, [key]: { title } }],
+        };
+
+        return [added, ...rest];
     },
 
     /** Read the properties of a type in the call's space, archived ones too, or some keys alone. */
@@ -311,3 +381,11 @@ export const Property = {
         }
     },
 };
+
+/** Draw the random letters of a key. */
+function letters(random: Random): string {
+    return Array.from(
+        { length: KEY_LETTERS },
+        () => KEY_ALPHABET[Random.int(random, KEY_ALPHABET.length)],
+    ).join("");
+}
