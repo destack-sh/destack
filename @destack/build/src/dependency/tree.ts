@@ -562,10 +562,14 @@ export class BuildTree {
                     files,
                 );
             }
-            const outputs = await Promise.all(
-                Object.keys(reader.manifest.outputs).map((each) => reader.output(each)),
+
+            // export the outputs the tree places
+            const placed = Object.entries(reader.manifest.outputs).filter(
+                ([, output]) => scope.kind === "compile" || output.runtime === scope.runtime,
             );
+            const outputs = await Promise.all(placed.map(([each]) => reader.output(each)));
             const exports = BuildTree.#exportsOf(outputs, authored.exports);
+
             // write the release's version and package, which the build's content leaves out
             const released = BuildManifest.package(reader.manifest);
             await files.writeTextFile(
