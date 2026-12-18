@@ -532,10 +532,11 @@ export class Prediction {
         return active;
     }
 
-    /** Confirm a page in place when it repeats bottom predictions, else ask to rebase. */
+    /** Confirm a replica's page in place when it repeats bottom predictions, else ask to rebase. */
     async confirm(
         transaction: DatabaseConnection,
         page: Page,
+        replica: Pick<Reflection, "name" | "scope">,
         tables: readonly Table[],
         home: LogPosition,
     ): Promise<Confirmation> {
@@ -729,22 +730,33 @@ export class Prediction {
             }
         }
 
-        // drop fully confirmed mutations and narrow cross-replica mutations to their remaining tables
+        // read the other replicas, which may lag behind this page
+        const others = (await new ReplicaSet(transaction).reflections()).filter(
+            (reflection) => reflection.name !== replica.name || reflection.scope !== replica.scope,
+        );
+
+        // narrow each mutation to changes this replica skips or another lags on
         const dropped: string[] = [];
         for (const entry of prefix) {
-            const elsewhere = remainingByLayer.get(entry.key) ?? [];
-            if (elsewhere.length === 0) {
+            // bound a listed mutation by the page, as it ran at or before it
+            const position = this.#executed.get(entry.key) ?? home;
+            const written = Prediction.#parseTables(entry.tables);
+            const { late } = Prediction.#replicas(position, written, others);
+            const lagging = new Set(late.flatMap((reflection) => reflection.tables));
+            const kept = Prediction.#parseChanges(entry.changes).filter(
+                (change) => !tableByName.has(change.table) || lagging.has(change.table),
+            );
+
+            // drop a fully confirmed mutation
+            if (kept.length === 0) {
                 dropped.push(entry.key);
-            } else {
-                const remainingTables = [
-                    ...new Set(elsewhere.map((change) => change.table)),
-                ].toSorted();
+            }
+            // keep the rest of a mutation for its lagging tables
+            else {
+                const keptTables = [...new Set(kept.map((change) => change.table))].toSorted();
                 await transaction
                     .update(mutation)
-                    .set({
-                        changes: JSON.stringify(elsewhere),
-                        tables: JSON.stringify(remainingTables),
-                    })
+                    .set({ changes: JSON.stringify(kept), tables: JSON.stringify(keptTables) })
                     .where(eq(mutation.id, entry.key));
             }
         }

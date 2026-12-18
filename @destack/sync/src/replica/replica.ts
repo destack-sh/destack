@@ -1432,7 +1432,7 @@ export class Replica {
                         (page.results ?? []).length === 0;
                     const confirmed: Confirmation | undefined =
                         prediction !== undefined && isSingle
-                            ? await prediction.confirm(transaction, page, this.tables, home)
+                            ? await prediction.confirm(transaction, page, this, this.tables, home)
                             : undefined;
                     const reason =
                         prediction === undefined
