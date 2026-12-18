@@ -347,6 +347,14 @@ export class ObjectChannel implements ObjectRemote {
     readonly #positions = new Map<AbortController, LogPosition>();
     /** The predictions waiting for the party's follows to publish their positions. */
     readonly #waiting = new Set<{ readonly position: LogPosition; readonly run: () => void }>();
+    /** The scope parent chains cached across shared parties, by scope and target. */
+    readonly #chains = new Map<string, Promise<readonly string[]>>();
+    /** The scopes whose replica is ready across shared parties, cleared when the node stops. */
+    readonly #ready = new Map<string, Promise<void>>();
+    /** The content-addressed build declarations cached across shared parties, by build and kind. */
+    readonly #declarations = new Map<string, Promise<graph.Declaration[]>>();
+    /** The origin's declaration cache handle, opened once per channel when available. */
+    #declarationCache: Promise<DeclarationCache | undefined> | undefined;
     /** Trace this party's calls: a span and a duration each. */
     readonly #trace: ReturnType<typeof traceCalls>;
     /** The environment the party runs in, whose randomness names its mutations. */
@@ -587,18 +595,51 @@ export class ObjectChannel implements ObjectRemote {
     }
 
     /** Read a build's declarations of a kind at the store the node reaches. */
-    async declarations(
+    declarations(
         scope: string,
         build: Digest,
         kind: Kind["identity"],
         signal?: AbortSignal,
     ): Promise<graph.Declaration[]> {
-        const answer = await this.#send(
-            { verb: "declarations", scope, build, ...kind },
-            signal === undefined ? {} : { signal },
-        );
+        // reuse content-addressed declarations from memory, then the Cache API, then the node
+        const base = this.#base ?? this;
+        const key = `${build}\0${kind.kindPackageId}\0${kind.kind}`;
+        const cached = base.#declarations.get(key);
+        if (cached !== undefined) {
+            return cached;
+        }
+        const pending = (async () => {
+            // check the origin's Cache API directly to avoid a worker round-trip on warm loads
+            const cacheKey = `https://destack.internal/declarations/${build}/${kind.kindPackageId}/${kind.kind}`;
+            const cache = await (base.#declarationCache ??= openDeclarationCache());
+            const hit = cache === undefined ? undefined : await cache.match(cacheKey);
+            if (hit !== undefined) {
+                return schema.array(graph.Declaration).parse(await hit.json());
+            }
+            const answer = await this.#send(
+                { verb: "declarations", scope, build, ...kind },
+                signal === undefined ? {} : { signal },
+            );
+            const loaded = schema.array(graph.Declaration).parse(answer);
+            if (cache !== undefined) {
+                await cache.put(
+                    cacheKey,
+                    new Response(JSON.stringify(loaded), {
+                        headers: { "content-type": "application/json" },
+                    }),
+                );
+            }
 
-        return schema.array(graph.Declaration).parse(answer);
+            return loaded;
+        })().catch((error: unknown) => {
+            if (base.#declarations.get(key) === pending) {
+                base.#declarations.delete(key);
+            }
+            throw error;
+        });
+        base.#declarations.set(key, pending);
+
+        return pending;
     }
 
     /** Describe object types the store the node reaches serves, every one when given none. */
@@ -781,8 +822,32 @@ export class ObjectChannel implements ObjectRemote {
     }
 
     /** Read a scope's chain at a scope's node. */
-    async chain(scope: string, of: string): Promise<readonly string[]> {
-        return schema.array(schema.string()).parse(await this.#send({ verb: "chain", scope, of }));
+    chain(scope: string, of: string): Promise<readonly string[]> {
+        // reuse a scope's complete parent chain across every party sharing this channel
+        const base = this.#base ?? this;
+        const key = `${scope}\0${of}`;
+        const cached = base.#chains.get(key);
+        if (cached !== undefined) {
+            return cached;
+        }
+        const pending = this.#send({ verb: "chain", scope, of })
+            .then((answer) => {
+                const chain = schema.array(schema.string()).parse(answer);
+                if (chain.at(-1) !== sync.Scope.universe.id && base.#chains.get(key) === pending) {
+                    base.#chains.delete(key);
+                }
+
+                return chain;
+            })
+            .catch((error: unknown) => {
+                if (base.#chains.get(key) === pending) {
+                    base.#chains.delete(key);
+                }
+                throw error;
+            });
+        base.#chains.set(key, pending);
+
+        return pending;
     }
 
     /** Remove a refused change at the scope's node once its person dismisses it. */
@@ -796,8 +861,24 @@ export class ObjectChannel implements ObjectRemote {
     }
 
     /** Settle once the scope's node has the caller's access rows. */
-    async ready(scope: string): Promise<void> {
-        await this.#send({ verb: "ready", scope });
+    ready(scope: string): Promise<void> {
+        // reuse a scope's readiness across every party sharing this channel until the node stops
+        const base = this.#base ?? this;
+        const cached = base.#ready.get(scope);
+        if (cached !== undefined) {
+            return cached;
+        }
+        const pending = this.#send({ verb: "ready", scope })
+            .then(() => undefined)
+            .catch((error: unknown) => {
+                if (base.#ready.get(scope) === pending) {
+                    base.#ready.delete(scope);
+                }
+                throw error;
+            });
+        base.#ready.set(scope, pending);
+
+        return pending;
     }
 
     /** Check at the node whether the caller has a permission on an object. */
@@ -1251,6 +1332,7 @@ export class ObjectChannel implements ObjectRemote {
         // fail the open sends once it stops, holding later ones until the next node serves
         else if (frame.kind === "stopped") {
             this.#serving = Promise.withResolvers<void>();
+            this.#ready.clear();
             this.connection.setIfChanged(ObjectConnectionState.connecting);
             this.sync.set({ ...this.sync.value, connection: ObjectConnectionState.connecting });
             for (const open of this.#open.values()) {
@@ -1969,4 +2051,47 @@ function address(frame: Frame): string {
 
     // address a party's probes and sends to the node
     return NODE;
+}
+
+/** The subset of the Web Cache API used to cache content-addressed build declarations. */
+interface DeclarationCache {
+    /** Read a cached response by key. */
+    readonly match: (request: string) => Promise<Response | undefined>;
+    /** Store a response by key. */
+    readonly put: (request: string, response: Response) => Promise<void>;
+}
+
+/** Open the origin's declaration cache when the runtime provides the Web Cache API. */
+async function openDeclarationCache(): Promise<DeclarationCache | undefined> {
+    if (!("caches" in globalThis)) {
+        return undefined;
+    }
+    const storage: unknown = Reflect.get(globalThis, "caches");
+    if (typeof storage !== "object" || storage === null || !("open" in storage)) {
+        return undefined;
+    }
+    const open: unknown = Reflect.get(storage, "open");
+    if (typeof open !== "function") {
+        return undefined;
+    }
+    const cache: unknown = await Reflect.apply(open, storage, ["destack:declarations"]);
+    if (typeof cache !== "object" || cache === null || !("match" in cache) || !("put" in cache)) {
+        return undefined;
+    }
+    const match: unknown = Reflect.get(cache, "match");
+    const put: unknown = Reflect.get(cache, "put");
+    if (typeof match !== "function" || typeof put !== "function") {
+        return undefined;
+    }
+
+    return {
+        match: async (request) => {
+            const answer: unknown = await Reflect.apply(match, cache, [request]);
+
+            return answer instanceof Response ? answer : undefined;
+        },
+        put: async (request, response) => {
+            await Reflect.apply(put, cache, [request, response]);
+        },
+    };
 }
