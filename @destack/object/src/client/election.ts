@@ -6,7 +6,11 @@ import { ObjectError } from "../error/index.ts";
 /** What the device worker tells the tab that started it: it serves, or it failed to open. */
 const WorkerAnswer = schema.discriminatedUnion("kind", [
     schema.object({ kind: schema.literal("serving") }),
-    schema.object({ kind: schema.literal("failed"), message: schema.string() }),
+    schema.object({
+        kind: schema.literal("failed"),
+        message: schema.string(),
+        stack: schema.string().exactOptional(),
+    }),
 ]);
 
 /** A page standing in its device's election: the build it runs, and when it started. */
@@ -134,9 +138,15 @@ export class DeviceElection {
             const answer = WorkerAnswer.parse(message);
             if (answer.kind === "failed") {
                 worker.terminate();
+                // keep the worker's failure and stack as the cause
+                const cause = new Error(answer.message);
+                if (answer.stack !== undefined) {
+                    cause.stack = answer.stack;
+                }
                 throw ObjectError.of(
                     "DATABASE_UNAVAILABLE",
                     `database '${name}' is unavailable: this browser cannot open it: ${answer.message}`,
+                    { cause },
                 );
             }
 

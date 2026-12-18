@@ -152,6 +152,8 @@ export class BrowserDevice<
             (error: unknown) => ({ error }),
         );
         if ("error" in opened) {
+            // log the failure with its stack
+            globalThis.reportError(opened.error);
             scope.postMessage(BrowserDevice.failed(opened.error));
 
             return;
@@ -162,12 +164,16 @@ export class BrowserDevice<
         await opened.device.run(new AbortController().signal);
     }
 
-    /** Write the message telling a starting tab why its device does not serve. */
-    static failed(error: unknown): { readonly kind: "failed"; readonly message: string } {
-        return {
-            kind: "failed",
-            message: error instanceof Error ? `${error.name}: ${error.message}` : String(error),
-        };
+    /** Write why a starting tab's device fails. */
+    static failed(error: unknown): {
+        readonly kind: "failed";
+        readonly message: string;
+        readonly stack?: string;
+    } {
+        // send the stack to the tab
+        return error instanceof Error && error.stack !== undefined
+            ? { kind: "failed", message: `${error.name}: ${error.message}`, stack: error.stack }
+            : { kind: "failed", message: String(error) };
     }
 
     /** Wait until the device stops running, aborting it when the signal aborts. */
