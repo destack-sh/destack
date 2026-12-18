@@ -129,6 +129,12 @@
             "locations": ["src/value-field/size.tsx"],
             "translation": "Höhe"
         },
+        "12havzzkmc8mr": {
+            "source": "Create '{$title}'",
+            "context": "action",
+            "locations": ["src/combobox/combobox.tsx", "src/menu/menu.tsx"],
+            "translation": "„{$title}“ erstellen"
+        },
         "12phs3h3l68xl": {
             "source": "Insert row below",
             "context": "action",
@@ -196,6 +202,12 @@
             "source": "Removed {$p0}",
             "locations": ["src/dropzone/dropzone.tsx", "src/tag-field/tag-field.tsx"],
             "translation": "{$p0} entfernt"
+        },
+        "13jwup1dkhr40": {
+            "source": "Comment",
+            "context": "label",
+            "locations": ["src/activity/entry.tsx"],
+            "translation": "Kommentar"
         },
         "13nz0i2dxe3t9": {
             "source": "Connecting",
@@ -894,12 +906,6 @@
             "locations": ["src/action/action.scenario.tsx"],
             "translation": "Status ändern"
         },
-        "1gphi71ntugct": {
-            "source": "Number",
-            "context": "option",
-            "locations": ["src/object-properties/actions.ts"],
-            "translation": "Zahl"
-        },
         "1gsn56gtdlb75": {
             "source": "Inbox",
             "context": "title",
@@ -963,11 +969,6 @@
             "context": "label",
             "locations": ["src/color-picker/state.ts"],
             "translation": "Rot"
-        },
-        "1i41c2w3ppc5x": {
-            "source": "Create \"{$p0}\"",
-            "locations": ["src/combobox/combobox.tsx"],
-            "translation": "„{$p0}“ erstellen"
         },
         "1iac21z2lhc05": {
             "source": "Chroma",
@@ -2504,11 +2505,7 @@
         "27whwt0s6c2mz": {
             "source": "Text",
             "context": "option",
-            "locations": [
-                "src/canvas/action.ts",
-                "src/object-properties/actions.ts",
-                "src/text-editor/block.tsx"
-            ],
+            "locations": ["src/canvas/action.ts", "src/text-editor/block.tsx"],
             "translation": "Text"
         },
         "27zfvxkupfxf5": {
@@ -3200,6 +3197,7 @@
                 "src/layout-options/layout-options.scenario.tsx",
                 "src/layout/actions.ts",
                 "src/object-list/object-list.scenario.tsx",
+                "src/object-properties/actions.ts",
                 "src/object-properties/object-properties.scenario.tsx",
                 "src/object-table/object-table.scenario.tsx",
                 "src/object-verification/object-verification.scenario.tsx"
@@ -3762,6 +3760,12 @@
             "context": "label",
             "locations": ["src/value-field/design.scenario.tsx"],
             "translation": "Schrift"
+        },
+        "2recg52v1whd0": {
+            "source": "Leave a comment…",
+            "context": "label",
+            "locations": ["src/activity/entry.tsx"],
+            "translation": "Kommentar schreiben…"
         },
         "2rj9qkl802yay": {
             "source": "Color",
@@ -6474,12 +6478,6 @@
             "locations": ["src/value-field/design.scenario.tsx"],
             "translation": "Erscheinung"
         },
-        "9xngxifrnxtp": {
-            "source": "Checkbox",
-            "context": "option",
-            "locations": ["src/object-properties/actions.ts"],
-            "translation": "Kontrollkästchen"
-        },
         "a0l4ue52c7rb": {
             "source": "Press Space to pick up an item. Use the arrow keys to move it, Space to drop it and Escape to cancel.",
             "locations": ["src/drag/announcer.tsx"],
@@ -6496,6 +6494,12 @@
             "context": "label",
             "locations": ["src/canvas/action.ts"],
             "translation": "Achse"
+        },
+        "ad5x57ycbafh": {
+            "source": "Add option",
+            "context": "action",
+            "locations": ["src/object-properties/actions.ts"],
+            "translation": "Option hinzufügen"
         },
         "ahxw76q6z32x": {
             "source": "Bottom left",
@@ -6656,12 +6660,6 @@
             "context": "label",
             "locations": ["src/switcher/switcher.tsx"],
             "translation": "Schwelle"
-        },
-        "degkixeupm7s": {
-            "source": "Date",
-            "context": "option",
-            "locations": ["src/object-properties/actions.ts"],
-            "translation": "Datum"
         },
         "di1gt1eolqo6": {
             "source": "Refuses changes where the motion cannot change now.",
@@ -7673,12 +7671,6 @@
             "context": "option",
             "locations": ["src/event-calendar/state.ts", "src/timeline/header.tsx"],
             "translation": "Woche"
-        },
-        "sp0tmc65t24f": {
-            "source": "type",
-            "context": "label",
-            "locations": ["src/object-properties/actions.ts"],
-            "translation": "Schrift"
         },
         "sxn2evt28295": {
             "source": "Extra large",
