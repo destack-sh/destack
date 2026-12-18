@@ -343,7 +343,8 @@ class BuildLink {
         const names = new Set(members.flatMap((member) => member.builtins));
         const builds = new Set<Digest>();
 
-        // take each mapped engine build, by its package's name
+        // take each mapped engine build outside the link's own roots, by its package's name
+        const roots = new Set(members.map((member) => member.root));
         const targets = [map.imports, ...Object.values(map.scopes)].flatMap((each) =>
             Object.values(each),
         );
@@ -353,7 +354,11 @@ class BuildLink {
                 present(matched?.groups?.["digest"], `build of '${target}'`),
             );
             const { manifest } = found(readers, build);
-            if (BuildBundle.isPlatform(manifest) && BuildManifest.isPackage(manifest)) {
+            if (
+                !roots.has(build) &&
+                BuildBundle.isPlatform(manifest) &&
+                BuildManifest.isPackage(manifest)
+            ) {
                 names.add(BuildManifest.package(manifest).name);
                 builds.add(build);
             }
