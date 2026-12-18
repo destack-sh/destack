@@ -13,8 +13,11 @@ const ROOT_KEY_BYTES = 32;
 /** A root key version as text: a positive integer without leading zeros. */
 const VERSION = /^[1-9]\d*$/u;
 
+/** The label prefix reserved for internal keyring derivations. */
+const RESERVED_LABEL_PREFIX = "@destack/identity/keyring-";
+
 /** The label of the key a root key encrypts under, apart from every secret it derives. */
-const ENCRYPTION_LABEL = { label: "@destack/identity/keyring-encryption", context: "" };
+const ENCRYPTION_LABEL = { label: `${RESERVED_LABEL_PREFIX}encryption`, context: "" };
 
 /** The root keys a keychain stores under one name: each version's bytes, and the active version. */
 const Keyset = schema.object({
@@ -221,6 +224,8 @@ export class LocalKeyring implements Keyring {
 
     /** Derive a P-256 private key under a label from the active root key. */
     async derivePrivateKey(label: Label): Promise<PrivateKey> {
+        LocalKeyring.#requireExternalLabel(label);
+
         return Derivation.privateKey(this.#get(this.active).root, label, this.#environment.crypto);
     }
 
@@ -293,7 +298,19 @@ export class LocalKeyring implements Keyring {
 
     /** Derive a 256-bit secret under a label from a root key version. */
     #derive(version: number, label: Label): Promise<Uint8Array<ArrayBuffer>> {
+        LocalKeyring.#requireExternalLabel(label);
+
         return Derivation.secret(this.#get(version).root, label, this.#environment.crypto);
+    }
+
+    /** Refuse caller labels inside the internal keyring namespace. */
+    static #requireExternalLabel(label: Label): void {
+        if (label.label.startsWith(RESERVED_LABEL_PREFIX)) {
+            throw IdentityError.of(
+                "OPERATION_INVALID",
+                `derivation label '${label.label}' is invalid: reserved for keyring internals`,
+            );
+        }
     }
 
     /** Reject unavailable root key versions explicitly. */

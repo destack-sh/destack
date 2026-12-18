@@ -141,3 +141,15 @@ test("derive per label", async () => {
             (await master.derive({ label: "call", context: "" })).toHex(),
     }).toEqual({ active: 2, versions: ["1", "2"], again: true, apart: false, derives: false });
 });
+
+test("refuse reserved keyring derivation labels", async () => {
+    // reject any caller attempting to derive the internal encryption key
+    const world = testSimulation().environment("test");
+    const keyring = await LocalKeyring.read(LocalKeyring.generate(world), world);
+    const reserved = { label: "@destack/identity/keyring-encryption", context: "" };
+
+    await expect(keyring.derive(reserved)).rejects.toThrow(/reserved for keyring internals/u);
+    await expect(keyring.derivePrivateKey(reserved)).rejects.toThrow(
+        /reserved for keyring internals/u,
+    );
+});
