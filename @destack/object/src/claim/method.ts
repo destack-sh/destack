@@ -1,6 +1,6 @@
 import { AccessError } from "@destack/access";
 import { schema } from "@destack/schema";
-import { Subject } from "@destack/sync";
+import { Scope, Subject } from "@destack/sync";
 
 import { MethodBuilder } from "../method/builder.ts";
 import type { MethodCall } from "../method/call.ts";
@@ -31,7 +31,7 @@ export const claimMethods = {
         .replace(async (call) => {
             // require the caller to be the claim owner or the store itself
             const { request, ...claimant } = call.input;
-            requireClaimOwner(call, claimant.owner);
+            await requireClaimOwner(call, claimant.owner);
             const { store, transaction } = call.execution;
             const refused = await transaction.database.transaction((reserving) =>
                 Claim.reserve(reserving, claimant, request, call.now, store.environment),
@@ -52,7 +52,7 @@ export const claimMethods = {
         .replace(async (call) => {
             // require the caller to be the claim owner or the store itself
             const { request, ...claimant } = call.input;
-            requireClaimOwner(call, claimant.owner);
+            await requireClaimOwner(call, claimant.owner);
             const { database } = call.execution.transaction;
             await database.transaction((confirming) =>
                 Claim.confirm(confirming, claimant, request),
@@ -73,7 +73,7 @@ export const claimMethods = {
         .replace(async (call) => {
             // require the caller to be the claim owner or the store itself
             const { request, ...object } = call.input;
-            requireClaimOwner(call, object.owner);
+            await requireClaimOwner(call, object.owner);
             const { database } = call.execution.transaction;
             await database.transaction((releasing) => Claim.release(releasing, object, request));
 
@@ -91,7 +91,7 @@ export const claimMethods = {
         })
         .replace(async (call) => {
             // require the caller to be the claim owner or the store itself
-            requireClaimOwner(call, call.input.owner);
+            await requireClaimOwner(call, call.input.owner);
             const { store, transaction } = call.execution;
             const refused = await transaction.database.transaction((replacing) =>
                 Claim.replace(replacing, call.input, store.environment),
@@ -119,15 +119,37 @@ export type ClaimType = ObjectOf<{
     readonly methods: typeof claimMethods;
 }>;
 
-/** Require the caller to act for the claimed owner scope or the claim store itself. */
-function requireClaimOwner(call: Pick<MethodCall, "caller" | "execution">, owner: string): void {
+/** Require the caller to act for the claimed owner scope, a scope within it, or the claim store. */
+async function requireClaimOwner(
+    call: Pick<MethodCall, "caller" | "execution">,
+    owner: string,
+): Promise<void> {
+    // allow the claim store itself and principals directly matching the claimed owner
     const { subject } = call.caller;
-    const isOwner =
-        subject !== undefined &&
-        (Subject.same(subject, call.execution.store.principal) ||
-            subject.id === owner ||
-            subject.scope === owner);
-    if (!isOwner) {
+    if (subject === undefined) {
+        throw AccessError.of(
+            "AUTHORITY_DENIED",
+            `authority is forbidden: caller cannot claim names for owner '${owner}'`,
+        );
+    }
+    if (
+        Subject.same(subject, call.execution.store.principal) ||
+        subject.id === owner ||
+        subject.scope === owner
+    ) {
+        return;
+    }
+
+    // allow principals whose scope chain passes through the claimed owner scope
+    const view = call.execution.transaction.view();
+    const [byId, byScope] = await Promise.all([
+        Scope.chain(view, subject.id),
+        Scope.chain(view, subject.scope),
+    ]);
+    const isWithinOwner =
+        byId.some((link) => link.object.id === owner) ||
+        byScope.some((link) => link.object.id === owner);
+    if (!isWithinOwner) {
         throw AccessError.of(
             "AUTHORITY_DENIED",
             `authority is forbidden: caller cannot claim names for owner '${owner}'`,
