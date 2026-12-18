@@ -18,8 +18,9 @@ const WORD = /[\p{L}\p{N}]/u;
 /** A letter or digit with another character after, as a lone one may be written by its number. */
 const START_OF_WORD = /^[\p{L}\p{N}]./su;
 
-/** The characters of a text that Markdown may read as more than themselves. */
-const SPECIAL = /[\\`*_~[\]<&#$]|!(?=\[)|(?<=https?|ftp|mailto|xmpp):|(?<=www)\.|(?<=\S)@(?=\S)/giu;
+/** The characters Markdown may read as more than themselves, but an underscore in a word. */
+const SPECIAL =
+    /[\\`*~[\]<&#$]|(?<![\p{L}\p{N}])_|_(?![\p{L}\p{N}])|!(?=\[)|(?<=https?|ftp|mailto|xmpp):|(?<=www)\.|(?<=\S)@(?=\S)/giu;
 
 /** The start of a line that Markdown may read as a block's. */
 const START = /^(\s*)(\d{1,9}(?=[.)])|(?=[>+=|-]))/gmu;
