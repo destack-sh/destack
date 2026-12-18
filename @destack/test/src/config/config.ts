@@ -20,7 +20,7 @@ import { TEST_TIERS, type TestTier } from "./tier.ts";
 import { Trace } from "./trace.ts";
 import { RESULTS_VARIABLE, TIERS_VARIABLE } from "./variable.ts";
 import type { WorldSummary } from "../world/world.ts";
-import type { Reporter, TestCase, TestModule } from "vitest/node";
+import type { Reporter, TestCase, TestModule, TestProject, Vitest } from "vitest/node";
 
 /** The milliseconds in a second. */
 const MILLISECONDS_PER_SECOND = 1000;
@@ -91,8 +91,11 @@ const USAGE_INTERVAL = 3_000;
 /** The seconds in a day. */
 const SECONDS_PER_DAY = 86_400;
 
+/** The active watchdog for each Vitest run, notified by globalSetup build phases. */
+const WATCHDOGS = new WeakMap<Vitest, Watchdog>();
+
 /** A watchdog on each test file's hang limit, run outside the worker that a hang blocks. */
-class Watchdog {
+export class Watchdog {
     /** The run's clock and process, which a hang ends. */
     readonly #environment: Environment<"process">;
     /** The hang limit of a project's tests, absent for a project without one. */
@@ -103,6 +106,8 @@ class Watchdog {
     #transformed = 0;
     /** The last module the server transformed, and when. */
     #last: { readonly id: string; readonly at: number } | undefined;
+    /** The last setup build phase reported, and when. */
+    #phase: { readonly name: string; readonly at: number } | undefined;
     /** The modules loading but not yet transformed, with their start times. */
     readonly #loading = new Map<string, number>();
 
@@ -115,12 +120,23 @@ class Watchdog {
         this.#environment = environment;
     }
 
+    /** Record progress on a setup phase for the Vitest run owning a project. */
+    static note(project: TestProject, phase: string): void {
+        const watchdog = WATCHDOGS.get(project.vitest);
+        if (watchdog !== undefined) {
+            watchdog.#notePhase(phase);
+        }
+    }
+
     /** Report each file's setup and tests, failing the run once one stops making progress. */
     reporter(): Reporter {
         let timer: number | undefined;
         const { clock } = this.#environment;
 
         return {
+            onInit: (instance: Vitest) => {
+                WATCHDOGS.set(instance, this);
+            },
             onTestRunStart: () => {
                 timer = clock.setInterval(() => void this.#check(), HANG_INTERVAL);
             },
@@ -175,6 +191,17 @@ class Watchdog {
                 }
             },
         };
+    }
+
+    /** Record a setup build phase as progress for every file currently in setup. */
+    #notePhase(name: string): void {
+        const at = this.#environment.clock.now();
+        this.#phase = { name, at };
+        for (const [module, file] of this.#running) {
+            if (file.test === undefined) {
+                this.#running.set(module, { ...file, at });
+            }
+        }
     }
 
     /** Note progress on a file's every report, and the test it began. */
@@ -287,13 +314,17 @@ class Watchdog {
         const latest =
             last === undefined ? "none yet" : `the last '${last.id}' ${now - last.at} ms ago`;
 
-        // name the waiting loads, oldest first
+        // name the waiting loads and latest setup phase, oldest first
         const waiting = [...this.#loading]
             .toSorted(([, first], [, second]) => first - second)
             .map(([id, at]) => `'${id}' for ${now - at} ms`);
         const loading = waiting.length === 0 ? "no load waiting" : `loading ${waiting.join(", ")}`;
+        const phase =
+            this.#phase === undefined
+                ? ""
+                : `, last phase '${this.#phase.name}' ${now - this.#phase.at} ms ago`;
 
-        return `${elapsed}, ${count} since it began, ${latest}, ${loading}`;
+        return `${elapsed}, ${count} since it began, ${latest}, ${loading}${phase}`;
     }
 }
 

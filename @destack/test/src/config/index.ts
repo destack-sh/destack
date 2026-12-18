@@ -1,6 +1,7 @@
 export {
     defineConfiguration,
     scenarioPlugin,
+    Watchdog,
     type ProjectConfiguration,
     type TestConfiguration,
 } from "./config.ts";
