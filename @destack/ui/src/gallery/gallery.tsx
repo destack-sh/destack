@@ -2,7 +2,7 @@ import type { ObjectReference } from "@destack/sync";
 import * as style from "@destack/style";
 import { media } from "@destack/style/media.stylex";
 import { state } from "@destack/theme/state";
-import { color, radius, space, stroke, weight } from "@destack/theme/tokens.stylex";
+import { color, radius, size, space, stroke, weight } from "@destack/theme/tokens.stylex";
 import { text } from "@destack/theme/text";
 import {
     type Accessor,
@@ -13,8 +13,11 @@ import {
     For,
     handle,
     type JSX,
+    type LinkAttributes,
     omit,
+    Match,
     Show,
+    Switch,
     useContext,
     useLocale,
 } from "@destack/view";
@@ -59,10 +62,15 @@ const styles = style.create({
     }),
     item: {
         position: "relative",
+        display: "flex",
+        flexDirection: "column",
         minWidth: 0,
         overflow: "hidden",
         borderRadius: radius[3],
         backgroundColor: color.muted,
+        // edge it with a hairline, so a light photo or plate keeps its shape on the page
+        outline: `${stroke.border} solid ${color.border}`,
+        outlineOffset: `calc(-1 * ${stroke.border})`,
     },
     ratio: (ratio: number) => ({
         aspectRatio: ratio,
@@ -91,9 +99,29 @@ const styles = style.create({
     }),
     content: {
         display: "block",
+        flexGrow: 1,
         width: "100%",
-        height: "100%",
+        minHeight: 0,
         objectFit: "cover",
+    },
+    // set an icon on the item's plate, as large as a tile's
+    media: {
+        display: "grid",
+        flexGrow: 1,
+        minHeight: 0,
+        placeItems: "center",
+        color: color.mutedForeground,
+        fontSize: size[4],
+    },
+    title: {
+        overflow: "hidden",
+        paddingBlock: space[2],
+        paddingInline: space[3],
+        borderBlockStart: `${stroke.border} solid ${color.border}`,
+        backgroundColor: color.background,
+        color: color.foreground,
+        textOverflow: "ellipsis",
+        whiteSpace: "nowrap",
     },
     open: {
         position: "absolute",
@@ -166,10 +194,10 @@ export function Gallery<Item>(properties: GalleryProperties<Item>): JSX.Element 
     const [frame, setFrame] = createSignal<HTMLElement | undefined>(undefined, {
         ownedWrite: true,
     });
-    const size = createElementSize(frame);
+    const measured = createElementSize(frame);
     const boxes = createMemo((): readonly Box[] | undefined =>
-        flow() === undefined && size.width !== null && size.width > 0
-            ? properties.layout.place(shown().map(ratioOf), size.width)
+        flow() === undefined && measured.width !== null && measured.width > 0
+            ? properties.layout.place(shown().map(ratioOf), measured.width)
             : undefined,
     );
     const gap = (): string => `${String(properties.layout.gap)}px`;
@@ -226,13 +254,15 @@ export function Gallery<Item>(properties: GalleryProperties<Item>): JSX.Element 
     });
 }
 
-/** What opens an item: what it does, and its label, such as the photo's description. */
+/** What opens an item: what it does or where it links, and its label, such as a photo's. */
 type GalleryItemOpen =
     | {
           readonly onOpen: (event: MouseEvent & { readonly currentTarget: HTMLElement }) => void;
+          readonly link?: undefined;
           readonly label: string;
       }
-    | { readonly onOpen?: undefined; readonly label?: undefined };
+    | { readonly onOpen?: undefined; readonly link: LinkAttributes; readonly label: string }
+    | { readonly onOpen?: undefined; readonly link?: undefined; readonly label?: undefined };
 
 /** The properties of a gallery's item, with its element's attributes. */
 export type GalleryItemProperties = Omit<JSX.HTMLAttributes<HTMLDivElement>, "class" | "style"> &
@@ -250,16 +280,30 @@ export function GalleryItem(properties: GalleryItemProperties): JSX.Element {
         throw new TypeError("a gallery item needs a gallery around it");
     }
     const locale = useLocale();
-    const rest = omit(properties, "onOpen", "label", "reference", "children");
+    const rest = omit(properties, "onOpen", "link", "label", "reference", "children");
     const more = (): string =>
         item.more() > 0 ? locale().number(item.more(), { signDisplay: "always" }) : "";
     const key = createUniqueId();
-    let button: HTMLElement | undefined;
+    let control: HTMLElement | undefined;
     item.list.add({
         key,
         text: () => properties.label ?? "",
-        isDisabled: () => properties.onOpen === undefined,
-        element: () => button,
+        isDisabled: () => properties.onOpen === undefined && properties.link === undefined,
+        element: () => control,
+    });
+
+    // open from the gallery's Tab stop, by a click or by the open action
+    const opener = () => ({
+        "data-slot": "gallery-open",
+        "aria-label": [properties.label, more()].join(" ").trim(),
+        tabindex: item.list.focus.isActive(key) ? 0 : -1,
+        ref: [
+            (element: HTMLElement) => (control = element),
+            placeItems({ targets: () => [key], reference: () => properties.reference }),
+            handle(openItem, { run: () => control?.click() }),
+        ],
+        onFocus: () => item.list.focus.enter(key),
+        ...style.attrs(state.focus, styles.open),
     });
 
     return renderElement("div", "gallery-item", rest, () => [styles.item, item.place()], {
@@ -277,27 +321,23 @@ export function GalleryItem(properties: GalleryItemProperties): JSX.Element {
                             {more()}
                         </span>
                     </Show>
-                    <Show when={properties.onOpen}>
-                        {(open) => (
-                            <button
-                                type="button"
-                                data-slot="gallery-open"
-                                aria-label={[properties.label, more()].join(" ").trim()}
-                                tabindex={item.list.focus.isActive(key) ? 0 : -1}
-                                ref={[
-                                    (element: HTMLElement) => (button = element),
-                                    placeItems({
-                                        targets: () => [key],
-                                        reference: () => properties.reference,
-                                    }),
-                                    handle(openItem, { run: () => button?.click() }),
-                                ]}
-                                onFocus={() => item.list.focus.enter(key)}
-                                onClick={(event) => open()(event)}
-                                {...style.attrs(state.focus, styles.open)}
-                            />
-                        )}
-                    </Show>
+                    {/* Open by a button, or by a link to where the item goes */}
+                    <Switch>
+                        <Match when={properties.onOpen}>
+                            {(open) => (
+                                <button
+                                    type="button"
+                                    onClick={(event) => open()(event)}
+                                    {...opener()}
+                                />
+                            )}
+                        </Match>
+                        <Match when={properties.link}>
+                            {(link) => (
+                                <a href={link().href} onClick={link().onClick} {...opener()} />
+                            )}
+                        </Match>
+                    </Switch>
                 </>
             );
         },
@@ -366,4 +406,18 @@ function areaOf(index: number, count: number): string {
     const { x, y, width, height } = CollageLayout.area(index, count);
 
     return `${y + 1} / ${x + 1} / span ${height} / span ${width}`;
+}
+
+/** Render an item's media, such as an object's icon on the item's plate. */
+export function GalleryItemMedia(
+    properties: JSX.HTMLAttributes<HTMLSpanElement> & ElementProperties,
+): JSX.Element {
+    return renderElement("span", "gallery-item-media", properties, styles.media);
+}
+
+/** Render an item's title under its media, such as an object's title. */
+export function GalleryItemTitle(
+    properties: JSX.HTMLAttributes<HTMLSpanElement> & ElementProperties,
+): JSX.Element {
+    return renderElement("span", "gallery-item-title", properties, [text.sm, styles.title]);
 }
