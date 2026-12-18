@@ -1,22 +1,88 @@
 import type { Environment, HostCapability } from "@destack/environment";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { developDistribution } from "@platform/distribution";
-import { LocalUniverse } from "./local.ts";
+import { LocalUniverse, SUPERVISOR_PID_FILE } from "./local.ts";
+
+/** The path to the universe package's CLI entrypoint, spawned by the local supervisor. */
+const ENTRYPOINT = fileURLToPath(new URL("../main.ts", import.meta.url));
 
 /** Serve a local universe until an interrupt: `local universe [<flags of LocalUniverse>]`. */
 export async function universeLocal(
     environment: Environment<HostCapability>,
     arguments_: readonly string[],
 ): Promise<void> {
-    // read the local universe, recording through the host's telemetry
-    const local = await LocalUniverse.of(arguments_, environment);
+    // run directly as a supervised worker when --worker is passed
+    if (arguments_.includes("--worker")) {
+        const flags = arguments_.filter((argument) => argument !== "--worker");
+        const local = await LocalUniverse.of(flags, environment);
+        using listening = new DisposableStack();
+        const served = local.serve(interruption(environment, listening), true);
+        while ((await served.next()).done !== true) {
+            local.printReady();
+        }
+        local.scope.log.info("platform.universe.stopped");
 
-    // serve until the first interrupt or termination, printing how to open it each time it serves
-    using listening = new DisposableStack();
-    const served = local.serve(interruption(environment, listening));
-    while ((await served.next()).done !== true) {
-        local.printReady();
+        return;
     }
-    local.scope.log.info("platform.universe.stopped");
+
+    // supervise a Bun worker process so `local publish` and `local restart` reload fresh engine code
+    const local = await LocalUniverse.of(arguments_, environment);
+    const pidPath = join(local.directory, SUPERVISOR_PID_FILE);
+    await environment.files.mkdir(local.directory, { recursive: true });
+    await environment.files.writeTextFile(pidPath, `${String(environment.process.id)}\n`);
+    using listening = new DisposableStack();
+    const stopping = interruption(environment, listening);
+    let activeChild: ReturnType<typeof environment.process.spawn> | undefined;
+    let isRestarting = false;
+    listening.use(
+        environment.process.on("SIGUSR1", () => {
+            isRestarting = true;
+            activeChild?.kill("SIGTERM");
+        }),
+    );
+    stopping.addEventListener("abort", () => {
+        activeChild?.kill("SIGTERM");
+    });
+
+    // loop spawning fresh Bun workers until interrupted
+    try {
+        while (!stopping.aborted) {
+            // spawn a fresh Bun child importing the latest workspace engine source
+            isRestarting = false;
+            const child = environment.process.spawn(
+                [
+                    environment.process.executable,
+                    ENTRYPOINT,
+                    "local",
+                    "universe",
+                    "--worker",
+                    ...arguments_,
+                ],
+                { stdin: "inherit", stdout: "inherit", stderr: "inherit" },
+            );
+            activeChild = child;
+            const code = await child.exited;
+            activeChild = undefined;
+            if (stopping.aborted) {
+                break;
+            }
+            if (!isRestarting && code !== 0) {
+                throw new Error(`local universe worker exited with code '${String(code)}'`);
+            }
+        }
+    } finally {
+        await environment.files.remove(pidPath, { force: true });
+    }
+}
+
+/** Signal a running local universe to restart on fresh engine code: `local restart [<flags>]`. */
+export async function restartLocal(
+    environment: Environment<HostCapability>,
+    arguments_: readonly string[],
+): Promise<void> {
+    const local = await LocalUniverse.of(arguments_, environment);
+    await local.restart();
 }
 
 /** Serve a local universe and run the desktop app on its device: `local desktop [<flags>]`. */

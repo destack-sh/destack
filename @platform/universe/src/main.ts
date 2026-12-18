@@ -29,6 +29,7 @@ const COMMANDS: Readonly<Record<string, Command>> = {
 
     "local universe": Command.load(local, "universeLocal"),
     "local reset": Command.load(local, "resetLocal"),
+    "local restart": Command.load(local, "restartLocal"),
     "local publish": Command.load(local, "publishLocal"),
     "local desktop": Command.load(local, "desktopLocal"),
 };

@@ -96,7 +96,7 @@ const MACHINE_ROOT_KEYS: ReadonlyMap<string, string> = new Map([
 
 /** The usage of a local universe's flags. */
 export const USAGE =
-    "use local <universe|reset|publish|seed|desktop> [--runtime <bun|workerd>] [--universe <name>], a name of a-z, 0-9 and _";
+    "use local <universe|reset|restart|publish|seed|desktop> [--runtime <bun|workerd>] [--universe <name>], a name of a-z, 0-9 and _";
 
 /** The default local universe's universe port, followed by its other ports. */
 const UNIVERSE_PORT = 4100;
@@ -115,6 +115,9 @@ const UNIVERSES_SUFFIX = "-universes.json";
 
 /** The file with a served universe's variables for `just local cli`. */
 const VARIABLES_FILE = "variables.env";
+
+/** The file recording the PID of the supervising `local universe` process for `local restart`. */
+export const SUPERVISOR_PID_FILE = "supervisor.pid";
 
 /** Each local universe's universe port by its stored name, followed by its other services. */
 const Universes = schema.record(schema.string(), schema.number().int().positive());
@@ -427,7 +430,8 @@ export class LocalUniverse {
     }
 
     /** Serve the universe and its machines until aborted, yielding each time all of them serve. */
-    async *serve(signal: AbortSignal): AsyncGenerator<void, void, undefined> {
+    /** Serve the universe until a signal, exiting on distribution changes when supervised. */
+    async *serve(signal: AbortSignal, isSupervised = false): AsyncGenerator<void, void, undefined> {
         // create the database once, and record the universe's cli variables
         const { deployment, environment } = this;
         await this.#administer((pool) => pool.create(this.database, environment));
@@ -463,7 +467,9 @@ export class LocalUniverse {
         ) {
             const version = Version.first(environment.clock.now());
             const build = stack.use(
-                await PlatformBuild.build(CHECKOUT, environment, this.#buildOptions(version)),
+                await this.#phase("build distribution", () =>
+                    PlatformBuild.build(CHECKOUT, environment, this.#buildOptions(version)),
+                ),
             );
             await this.#linkDistribution(build);
             initial = { version, build };
@@ -483,12 +489,16 @@ export class LocalUniverse {
             // start the universe on the distribution
             let isFresh = false;
             {
-                await using started = await this.#start(definition, custody, mail);
+                await using started = await this.#phase("start", () =>
+                    this.#start(definition, custody, mail),
+                );
 
                 // set a fresh universe up, then wait until every machine serves
                 isFresh = await this.#setUp(signal, initial);
                 initial = undefined;
-                await this.#wait(READINESS, [...this.#regions(), this.#computer()], signal);
+                await this.#phase("readiness", () =>
+                    this.#wait(READINESS, [...this.#regions(), this.#computer()], signal),
+                );
                 if (signal.aborted) {
                     break;
                 }
@@ -504,12 +514,15 @@ export class LocalUniverse {
                     this.scope.log.info("platform.universe.restarted", {
                         "file.path": this.distribution,
                     });
+                    if (isSupervised) {
+                        break;
+                    }
                 }
             }
 
             // snapshot the seeded state once before serving
             if (isFresh && !signal.aborted) {
-                await this.#saveSnapshot();
+                await this.#phase("snapshot", () => this.#saveSnapshot());
             }
         }
         this.scope.log.info("platform.universe.signaled", {
@@ -546,26 +559,28 @@ export class LocalUniverse {
         if (await this.#isSignedIn()) {
             return false;
         }
-        await this.#wait(LIVENESS, this.#regions(), signal);
+        await this.#phase("liveness", () => this.#wait(LIVENESS, this.#regions(), signal));
 
         // sign the operator in, then reuse one device for invitations, seeding, publishing and observability
-        await this.#login();
+        await this.#phase("login", () => this.#login());
         await using device = await ComputerDevice.open({
             home: this.home.directory,
             environment: this.environment,
             universe: this.home.universe,
         });
-        await this.#acceptOwner(device);
+        await this.#phase("accept owner", () => this.#acceptOwner(device));
         await this.#seed(device, initial);
         const release = new Profile("release");
         const main = new MachineHome(release, release.universe, this.environment.host.home);
-        await Promise.all(
-            PACKAGES.map(async (name) => {
-                const head = await this.#clone(main.checkout(`/${name}.git`));
-                await this.cli(["publish", head, "--yes"], device);
-                this.print("setup", `published ${name}`);
-            }),
-        );
+        await this.#phase("apps publish", async () => {
+            await Promise.all(
+                PACKAGES.map(async (name) => {
+                    const head = await this.#clone(main.checkout(`/${name}.git`));
+                    await this.cli(["publish", head, "--yes"], device);
+                    this.print("setup", `published ${name}`);
+                }),
+            );
+        });
 
         return true;
     }
@@ -646,8 +661,8 @@ export class LocalUniverse {
         },
     ): Promise<void> {
         // publish to the forges, then seed
-        await this.publish("forge", initial);
-        await this.deployment.seed(device);
+        await this.#phase("platform publish", () => this.publish("forge", initial));
+        await this.#phase("seed", () => this.deployment.seed(device));
     }
 
     /** List the origins of the regions' managed machines. */
@@ -795,30 +810,59 @@ export class LocalUniverse {
         return LocalPublisher.open(`http://${LOOPBACK}:${this.ports.publisher}`, this.environment);
     }
 
+    /** Signal a running local universe supervisor to respawn its worker on fresh engine code. */
+    async restart(): Promise<void> {
+        // read the supervising process's PID, failing loudly when no local universe is running
+        const { environment } = this;
+        const pidPath = join(this.directory, SUPERVISOR_PID_FILE);
+        if (!(await environment.files.exists(pidPath))) {
+            throw new Error(
+                `cannot restart local universe '${this.deployment.name}': no supervisor PID at '${pidPath}'`,
+            );
+        }
+        const pid = (await environment.files.readTextFile(pidPath)).trim();
+        await Command.run(environment, ["kill", "-USR1", pid], {});
+        this.print("restart", `signaled supervisor ${pid}`);
+    }
+
+    /** Run a setup or reset phase and print its elapsed seconds. */
+    async #phase<Result>(name: string, work: () => Promise<Result>): Promise<Result> {
+        // time the phase and report its elapsed seconds
+        const startedAt = this.environment.clock.now();
+        const result = await work();
+        const elapsed = ((this.environment.clock.now() - startedAt) / 1000).toFixed(1);
+        this.print("phase", `${name} in ${elapsed} s`);
+
+        return result;
+    }
+
     /** Drop the universe's state, restoring a matching seeded snapshot unless forced fresh. */
     async reset(isFresh = false): Promise<void> {
-        // restore the seeded snapshot when its distribution and app commits still match
-        if (!isFresh && (await this.#restoreSnapshot())) {
+        // restore the seeded snapshot when its stored formats and app commits still match
+        if (!isFresh && (await this.#phase("restore snapshot", () => this.#restoreSnapshot()))) {
             return;
         }
 
         // erase the universe's machine, refused while it runs, then the database and stale snapshot
-        const { environment } = this;
-        await Computer.erase(
-            this.home.directory,
-            (service) => new BunKeychain(service, environment.files, { kind: "system" }),
-            environment,
-        );
-        await this.#administer(async (pool) => {
-            await pool.drop(this.database, environment);
-            await pool.drop(this.#snapshotDatabase, environment);
-        });
+        await this.#phase("wipe", async () => {
+            // erase the local machine and drop both databases
+            const { environment } = this;
+            await Computer.erase(
+                this.home.directory,
+                (service) => new BunKeychain(service, environment.files, { kind: "system" }),
+                environment,
+            );
+            await this.#administer(async (pool) => {
+                await pool.drop(this.database, environment);
+                await pool.drop(this.#snapshotDatabase, environment);
+            });
 
-        // remove the universe's state, keeping the built distribution and content-addressed build store
-        for (const state of [...STATE_DIRECTORIES, SNAPSHOT_DIRECTORY]) {
-            const path = join(this.directory, state);
-            await environment.files.remove(path, { recursive: true, force: true });
-        }
+            // remove the universe's state, keeping the built distribution and content-addressed build store
+            for (const state of [...STATE_DIRECTORIES, SNAPSHOT_DIRECTORY]) {
+                const path = join(this.directory, state);
+                await environment.files.remove(path, { recursive: true, force: true });
+            }
+        });
     }
 
     /** The template database storing this universe's seeded snapshot. */
