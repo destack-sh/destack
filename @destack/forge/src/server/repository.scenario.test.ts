@@ -15,7 +15,7 @@ import {
     Claim,
     ClaimLookup,
     claimTable,
-    QUERIES_PUBLICATION,
+    DURABLE_PUBLICATION,
     settlement,
     Shape,
 } from "@destack/object";
@@ -290,7 +290,7 @@ test("sync references and packages", async () => {
         const pages = await connection.store.stream(
             {
                 name: "objects",
-                publication: QUERIES_PUBLICATION,
+                publication: DURABLE_PUBLICATION,
                 scope: tenant.forge.space,
                 target: tenant.forge.space,
                 parameters: { queries: { references: reference.query() } },
