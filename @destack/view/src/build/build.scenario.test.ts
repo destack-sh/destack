@@ -117,18 +117,18 @@ test("split views into chunks", async () => {
     const output = await build.output("browser");
     const entrypoint = output.views["notebooks"]?.entrypoint ?? "";
 
-    // list the device worker's own modules
+    // confirm the device module is exported directly without a separate worker stub asset
     const workers = (await build.files())
         .map((file) => file.path)
-        .filter((path) => path.startsWith("output/browser/asset/") && path.endsWith(".js"))
-        .map((path) => path.slice("output/browser/asset/".length).replace(/-[\w-]{8}\.js$/u, ""));
+        .filter((path) => path.startsWith("output/browser/asset/") && path.endsWith(".js"));
     expect([
         Object.keys(output.views),
         output.scenario !== undefined,
         output.exports["./view/notebooks"]?.path === entrypoint,
         entrypoint === "output/browser/view-notebooks.js",
-        workers.toSorted(),
-    ]).toEqual([["notebooks"], true, true, true, ["worker"]]);
+        output.exports["./device"]?.path === "output/browser/device.js",
+        workers,
+    ]).toEqual([["notebooks"], true, true, true, true, []]);
 });
 
 test("derive no view workload for an app", async () => {
@@ -446,10 +446,7 @@ test("generate a view's mount", async () => {
         ["./view/main", "./view/main/module", "./device"],
         [
             'import "virtual:stylex.css";',
-            'import workerModule from "virtual:@destack/view/worker?worker&url";',
-            ``,
-            `const worker = new URL(workerModule, import.meta.url);`,
-            `worker.searchParams.set("entry", new URL("./device.js", import.meta.url).href);`,
+            `const worker = new URL("./device.js", import.meta.url);`,
             ``,
             `const preloaded = new Worker(worker, { type: "module" });`,
             `const [, { BrowserEnvironment, PageDevice }, { mount }, { view }] = await Promise.all([`,
@@ -466,10 +463,7 @@ test("generate a view's mount", async () => {
             'import { ViewModule } from "@destack/view/browser";',
             'import { main as defined } from "/package/src/view.ts";',
             `import __destackPackage from "#destack/package/${owner.id}";`,
-            'import workerModule from "virtual:@destack/view/worker?worker&url";',
-            ``,
-            `const worker = new URL(workerModule, import.meta.url);`,
-            `worker.searchParams.set("entry", new URL("./device.js", import.meta.url).href);`,
+            `const worker = new URL("./device.js", import.meta.url);`,
             `export const view = new ViewModule(defined, ${mounted}, worker);`,
             ``,
         ],
@@ -480,8 +474,14 @@ test("generate a view's mount", async () => {
             'import { notebook as module1 } from "/package/src/note.ts";',
             'import { objects as module2 } from "@example/social/objects";',
             ``,
+            `const loaded = performance.timeOrigin + performance.now();`,
+            ``,
             `export function serve(scope, request, loading) {`,
             `    return serveDevice([module0, module1, ...Object.values(module2)], scope, request, __destackPackage, loading, BrowserEnvironment.system);`,
+            `}`,
+            ``,
+            `if (typeof self !== "undefined" && typeof document === "undefined" && "addEventListener" in self) {`,
+            `    self.addEventListener("message", (event) => void serve(self, event.data, { start: performance.timeOrigin, end: loaded }), { once: true });`,
             `}`,
             ``,
         ],
@@ -620,7 +620,7 @@ test("serve views live", async () => {
     await files.writeTextFile(path, `${text}\n`);
     await updated.promise;
 
-    // expect the component refreshable, the entry's two static imports loaded, and one update after the connection
+    // expect the component refreshable, the entry's one static import loaded, and one update after the connection
     expect({
         isRefreshable: component.includes("import.meta.hot"),
         loaded,
@@ -632,7 +632,7 @@ test("serve views live", async () => {
     }).toEqual({
         isRefreshable: true,
         loaded: imports.map(() => 200),
-        imports: 2,
+        imports: 1,
         messages: [
             ["connected", undefined],
             ["update", [["js-update", "/src/view/app.tsx"]]],
