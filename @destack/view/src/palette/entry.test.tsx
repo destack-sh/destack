@@ -36,6 +36,7 @@ function action(
         category: null,
         keybinding: null,
         call: { space, installation, typePackageId: packageId, type, method: name },
+        creates: null,
     };
 }
 

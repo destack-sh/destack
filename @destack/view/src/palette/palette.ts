@@ -311,6 +311,11 @@ export class Palette {
                     action.category === undefined ? null : localization.render(action.category),
                 keybinding: bound.get(DeclarationReference.key(action.reference)) ?? null,
                 call: null,
+                creates:
+                    action.call?.isCreation === true &&
+                    action.call.object.definition.presentable !== undefined
+                        ? action.call.object.typeReference
+                        : null,
             }));
     }
 }

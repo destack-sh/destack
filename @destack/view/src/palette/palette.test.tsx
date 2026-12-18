@@ -100,6 +100,7 @@ test("read and start actions at a focus, closing the palette", async () => {
         category: null,
         keybinding,
         call: null,
+        creates: null,
     });
     expect({ read, closed, ran }).toEqual({
         read: {

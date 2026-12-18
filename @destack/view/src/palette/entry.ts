@@ -1,6 +1,6 @@
 import { DeclarationName, PackageId } from "@destack/package";
 import { schema } from "@destack/schema";
-import { ObjectReference } from "@destack/sync";
+import { ObjectReference, ObjectTypeReference } from "@destack/sync";
 import { Shortcut } from "@destack/locale";
 import { IconName } from "@destack/icon/name";
 
@@ -56,6 +56,8 @@ export const ActionEntry = schema.object({
     keybinding: Shortcut.nullable(),
     /** The method it calls, null for an action the page under the palette handles. */
     call: ActionCallEntry.nullable(),
+    /** The object type it creates with a title, null for an action that creates none. */
+    creates: ObjectTypeReference.nullable(),
 });
 /** An action as the palette offers it. */
 export type ActionEntry = schema.Infer<typeof ActionEntry>;
