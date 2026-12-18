@@ -2283,22 +2283,25 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         return { fields, texts };
     }
 
+    /** Write what a revision did to one object as a line, such as "edited page". */
+    event(kind: RevisionKind): RevisionLine {
+        return {
+            kind,
+            message: {
+                ...present(KIND_MESSAGES[kind], `the ${kind} messages`).event,
+                values: { objects: this.amount(1) },
+            },
+        };
+    }
+
     /** Write a revision as lines: its creation, else each labeled field and property it changed. */
     lines(
         session: Pick<Revision, "kind" | "edition" | "fields" | "texts">,
         properties: Readonly<Record<string, Field>>,
     ): [RevisionLine, ...RevisionLine[]] {
         // write a creation as the object's event
-        const objects = this.amount(1);
-        const event = (kind: RevisionKind) => ({
-            kind,
-            message: {
-                ...present(KIND_MESSAGES[kind], `the ${kind} messages`).event,
-                values: { objects },
-            },
-        });
         if (session.kind === "create" || session.kind === "revert") {
-            return [event(session.kind)];
+            return [this.event(session.kind)];
         }
 
         // read the revision in the type's edition
@@ -2312,24 +2315,25 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
                 ? undefined
                 : { ...message, values: { ...message.values, field: label } };
         };
-        const changed = [...Object.keys(this.fields), ...propertyNames(upgraded.fields)].flatMap(
-            (name) => {
-                // skip a field the revision left as it was
-                const value = fieldRevision(upgraded.fields, name);
-                if (value === undefined) {
-                    return [];
-                }
-                const { before, after } = value;
-                const kind = isBlank(before)
-                    ? ("set" as const)
-                    : isBlank(after)
-                      ? ("cleared" as const)
-                      : ("changed" as const);
-                const message = labeled(REVISION_MESSAGES[kind], name);
+        const revised = new Set(propertyNames(upgraded.fields));
+        const ordered = Object.keys(properties).filter((name) => revised.has(name));
+        const names = new Set([...Object.keys(this.fields), ...ordered, ...revised]);
+        const changed = [...names].flatMap((name) => {
+            // skip a field the revision left as it was
+            const value = fieldRevision(upgraded.fields, name);
+            if (value === undefined) {
+                return [];
+            }
+            const { before, after } = value;
+            const kind = isBlank(before)
+                ? ("set" as const)
+                : isBlank(after)
+                  ? ("cleared" as const)
+                  : ("changed" as const);
+            const message = labeled(REVISION_MESSAGES[kind], name);
 
-                return message === undefined ? [] : [{ kind, message, field: name, before, after }];
-            },
-        );
+            return message === undefined ? [] : [{ kind, message, field: name, before, after }];
+        });
         const edited = upgraded.texts.flatMap((name) => {
             const message = labeled(REVISION_MESSAGES.edited, name);
 
@@ -2339,7 +2343,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         // write an update of unlabeled fields alone as an edit of the object
         const [head, ...tail]: RevisionLine[] = [...changed, ...edited];
 
-        return head === undefined ? [event("update")] : [head, ...tail];
+        return head === undefined ? [this.event("update")] : [head, ...tail];
     }
 
     /** List the times the type's records store, such as `createdAt`, and `deletedAt` in a trash. */
