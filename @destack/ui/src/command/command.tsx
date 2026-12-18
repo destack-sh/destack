@@ -93,6 +93,9 @@ const DIALOG_LIST_HEIGHT = `min(calc(10 * ${size[3]}), 100dvh - ${DIALOG_CHROME}
 /** The inset of a command dialog's icons, headings and footer: the list's and an option's. */
 const DIALOG_INSET = `calc(${space[2]} + ${space[3]})`;
 
+/** A command too narrow for a detail beside a list of readable rows, under 36rem. */
+const NARROW_QUERY = "@container command (width < 36rem)";
+
 /** The styles of a command and its elements. */
 const styles = style.create({
     dialog: {
@@ -114,6 +117,8 @@ const styles = style.create({
         display: "flex",
         flexDirection: "column",
         width: "100%",
+        containerName: "command",
+        containerType: "inline-size",
         overflow: "hidden",
         borderRadius: radius[3],
         backgroundColor: color.popover,
@@ -230,7 +235,7 @@ const styles = style.create({
         marginInlineEnd: "auto",
     },
     detail: {
-        display: { default: null, [media.maxMd]: "none" },
+        display: { default: null, [NARROW_QUERY]: "none" },
         flex: "0 0 40%",
         minWidth: 0,
         overflowY: "auto",
