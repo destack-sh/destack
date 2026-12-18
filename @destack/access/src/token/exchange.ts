@@ -2,10 +2,6 @@ import { Caller, type Credential } from "../context/index.ts";
 import { principal } from "../declare/index.ts";
 import { JsonValue, schema } from "@destack/schema";
 import { AccessError } from "../error/index.ts";
-import { HeaderProtocol } from "@destack/environment";
-
-/** The subprotocol a socket's opening asks an exchange by, in place of the header. */
-const EXCHANGE_PROTOCOL = new HeaderProtocol("destack.exchange.", "base64url");
 
 /** The credential a person acts within: the session they signed in with, or their client. */
 export const PersonCredential = schema.union([
@@ -61,17 +57,11 @@ export const Exchange = {
         return subject === undefined ? {} : { [Exchange.header]: JSON.stringify(subject) };
     },
 
-    /** Write the subprotocol asking the egress to open a socket as a subject. */
-    protocol(subject: ExchangeSubject): string {
-        return EXCHANGE_PROTOCOL.write(JSON.stringify(subject));
-    },
-
-    /** Read whom a call or socket asks the egress to act as, absent for the installation itself. */
+    /** Read whom a call asks the egress to act as, absent for the installation itself. */
     read(request: Request): ExchangeSubject | undefined {
-        // ask nothing without the header or a socket's subprotocol
-        const header =
-            request.headers.get(Exchange.header) ?? EXCHANGE_PROTOCOL.read(request.headers);
-        if (header === undefined) {
+        // ask nothing without the header
+        const header = request.headers.get(Exchange.header);
+        if (header === null) {
             return undefined;
         }
 
@@ -87,9 +77,8 @@ export const Exchange = {
         return asked.data;
     },
 
-    /** Remove the exchange a call or socket asks from its headers, before it goes on. */
+    /** Remove the exchange a call asks from its headers, before it goes on. */
     remove(headers: Headers): void {
         headers.delete(Exchange.header);
-        EXCHANGE_PROTOCOL.remove(headers);
     },
 };
