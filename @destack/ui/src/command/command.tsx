@@ -13,6 +13,7 @@ import {
     space,
     stroke,
     text,
+    weight,
     width,
 } from "@destack/theme/tokens.stylex";
 import { transition } from "@destack/theme/motion";
@@ -245,20 +246,17 @@ const styles = style.create({
         borderInlineStartWidth: stroke.border,
         borderInlineStartColor: color.border,
     },
-    // align the chips with the text
-    pages: {
-        display: "flex",
-        gap: space[1],
-        paddingBlockStart: space[2],
-        paddingInlineStart: `calc(${space.popupInset} + ${space.rowInset} + 1em + ${space.rowGap})`,
-    },
     page: {
+        display: "inline-flex",
         flexShrink: 0,
+        alignItems: "center",
         paddingInline: space[2],
-        paddingBlock: space[1],
+        paddingBlock: `calc(${space[1]} / 2)`,
         borderRadius: radius[2],
         backgroundColor: color.muted,
         color: color.foreground,
+        fontWeight: weight.medium,
+        whiteSpace: "nowrap",
     },
 });
 
@@ -271,10 +269,6 @@ const dialogStyles = style.create({
         gap: space[2],
         height: size[4],
         paddingInline: DIALOG_INSET,
-    },
-    pages: {
-        paddingBlockStart: space[3],
-        paddingInlineStart: `calc(${DIALOG_INSET} + ${DIALOG_ICON} + ${space[2]})`,
     },
     input: {
         fontSize: {
@@ -609,50 +603,43 @@ export function CommandInput(
     };
 
     return (
-        <>
-            {/* Open pages, above the text */}
-            <Show when={command.pages().length > 0}>
-                <div
-                    data-slot="command-pages"
-                    {...style.attrs(styles.pages, isDialog && dialogStyles.pages)}
-                >
-                    <For each={command.pages()}>
-                        {(page) => (
-                            <span
-                                data-slot="command-page-chip"
-                                {...style.attrs(typography.text.xs, styles.page)}
-                            >
-                                {page.title}
-                            </span>
-                        )}
-                    </For>
-                </div>
-            </Show>
+        <div
+            data-slot="command-input-wrapper"
+            {...style.attrs(styles.search, isDialog && dialogStyles.search)}
+        >
+            {/* Icon */}
+            <span {...style.attrs(styles.icon, isDialog && dialogStyles.icon)}>
+                <Icon icon="search" />
+            </span>
 
-            {/* Search */}
-            <div
-                data-slot="command-input-wrapper"
-                {...style.attrs(styles.search, isDialog && dialogStyles.search)}
-            >
-                <span {...style.attrs(styles.icon, isDialog && dialogStyles.icon)}>
-                    <Icon icon="search" />
-                </span>
-                {renderElement(
-                    "input",
-                    "command-input",
-                    omit(properties, "onKeyDown", "value", "defaultValue", "onValueChange"),
-                    [state.typed, styles.input, isDialog && dialogStyles.input],
-                    merge(
-                        {
-                            "aria-label":
-                                untrack(() => properties.placeholder) ??
-                                locale().render(t.context("label")`Search`),
-                        },
-                        mergeProperties(omit(search, "onKeyDown"), back),
-                    ),
+            {/* Open pages, before the text */}
+            <For each={command.pages()}>
+                {(page) => (
+                    <span
+                        data-slot="command-page-chip"
+                        {...style.attrs(typography.text.xs, styles.page)}
+                    >
+                        {page.title}
+                    </span>
                 )}
-            </div>
-        </>
+            </For>
+
+            {/* Text */}
+            {renderElement(
+                "input",
+                "command-input",
+                omit(properties, "onKeyDown", "value", "defaultValue", "onValueChange"),
+                [state.typed, styles.input, isDialog && dialogStyles.input],
+                merge(
+                    {
+                        "aria-label":
+                            untrack(() => properties.placeholder) ??
+                            locale().render(t.context("label")`Search`),
+                    },
+                    mergeProperties(omit(search, "onKeyDown"), back),
+                ),
+            )}
+        </div>
     );
 }
 
