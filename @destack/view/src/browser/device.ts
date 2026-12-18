@@ -86,7 +86,7 @@ export class PageDevice {
             return { replica: this.#base.$at(scope, objects), isBase: false };
         }
 
-        // join the device's channel once for this window and prefetch the space's store description
+        // join the device's channel once for this window
         const base = ChannelReplica.open({
             name: this.name,
             election: this.election,
@@ -101,7 +101,6 @@ export class PageDevice {
             () => this.#discardPreloaded(),
             () => undefined,
         );
-        void this.describe(this.context.space, base).catch(() => undefined);
 
         return { replica: base, isBase: true };
     }
