@@ -492,16 +492,18 @@ test("describe as written calls", () => {
 });
 
 test("encode message fields", () => {
-    // read a message back from its JSON form, and check plain text against the column
+    // read a message and a person's text back from their JSON forms, refusing empty text
     const heading = t`Meet Destack.`;
     const column = sample.table.heading.definition;
 
     expect({
         decoded: column.fromJson(JSON.parse(JSON.stringify(heading))),
-        isText: column.json.safeParse("Meet Destack.").success,
+        text: column.fromJson("Meet Destack."),
+        isEmpty: column.json.safeParse("").success,
     }).toEqual({
         decoded: { package: note.package.id, id: heading.id, source: "Meet Destack.", values: {} },
-        isText: false,
+        text: "Meet Destack.",
+        isEmpty: false,
     });
 });
 
