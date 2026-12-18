@@ -542,7 +542,9 @@ export class MemorySpace {
             home: MemorySpace.#userHome,
         };
         for (const name of CONTEXT_SCOPES) {
-            await memory.scope(scopes[name], name === "account" ? account : space);
+            if (properties.view.isOpening(name)) {
+                await memory.scope(scopes[name], name === "account" ? account : space);
+            }
         }
 
         // make the scenario's calls on the page that homes the space, failing the play on a refusal
@@ -675,12 +677,9 @@ export class MemorySpace {
         };
     }
 
-    /** Open a scope's home and the person's replica, none when the view opens no types in it. */
-    async scope(scope: string, lives: ObjectType): Promise<ObjectReplica | undefined> {
-        // open a scope's replica only when the view opens its types
-        if (!this.objects.some((object) => object.livesInType(lives))) {
-            return undefined;
-        }
+    /** Open a scope's home and the person's replica of it. */
+    async scope(scope: string, lives: ObjectType): Promise<ObjectReplica> {
+        // open the scope's replica with the types that live in it
         const opened = Object.values(
             DeviceRole.objects(this.objects, [lives.same(space) ? "space" : "account", "device"]),
         );

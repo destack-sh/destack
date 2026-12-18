@@ -25,7 +25,7 @@ import { TelemetryMeterProvider } from "@destack/telemetry/sdk";
 import { CONTEXT_SCOPES, LOG_PARAMETER, type ViewContext } from "../declare/context.ts";
 import { PageDevice } from "./device.ts";
 import { ScopePath } from "@destack/object";
-import { account, space, user } from "@destack/account/object";
+import { user } from "@destack/account/object";
 import type { View } from "../declare/view.ts";
 import { type ViewAttach, ViewHost, ViewModule, type ViewMount } from "../page/context.ts";
 import { INTERACTIVE_MARK } from "../static/mark.ts";
@@ -532,8 +532,7 @@ async function openTabs(
     for (const name of CONTEXT_SCOPES) {
         const scope = context[name];
         const role = name === "account" ? "account" : "space";
-        const isOpened = view.opens(name === "account" ? account : space).length > 0;
-        if (scope !== undefined && isOpened) {
+        if (scope !== undefined && view.isOpening(name)) {
             roles.set(scope, [...(roles.get(scope) ?? []), role]);
         }
     }

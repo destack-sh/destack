@@ -20,6 +20,7 @@ import { type Component, lazy } from "solid-js";
 import { Failure } from "@destack/error";
 import type { Environment } from "@destack/environment";
 import { ViewError } from "../error/error.ts";
+import type { ContextScope } from "./context.ts";
 import { type Localization, Message, Shortcut } from "@destack/locale";
 import { canonicalize, type JsonObject, present, schema } from "@destack/schema";
 
@@ -747,6 +748,16 @@ export class View<State extends schema.Object = schema.Object> {
     /** List the object types the view opens in scopes of a type, with those living anywhere. */
     opens(lives: ObjectType): readonly ObjectType[] {
         return this.objects.filter((object) => object.livesInType(lives));
+    }
+
+    /** Check whether a page of the view opens a scope of its context, its space always. */
+    isOpening(name: ContextScope): boolean {
+        // open the space always, as search reads it
+        if (name === "space") {
+            return true;
+        }
+
+        return this.opens(name === "account" ? account : space).length > 0;
     }
 
     /** Find an object type the view opens, absent for one it does not. */
