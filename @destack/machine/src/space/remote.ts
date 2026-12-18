@@ -1,4 +1,4 @@
-import { principal } from "@destack/access";
+import { Caller, principal } from "@destack/access";
 import { PartitionId } from "@destack/access/token";
 import type { Credential } from "@destack/account/client";
 import * as accountObject from "@destack/account/object";
@@ -108,6 +108,11 @@ export class PartitionRemote implements ObjectRemote, Disposable {
     /** Describe the home's store as the space. */
     async describe(scope: string, signal?: AbortSignal): Promise<StoreDescription> {
         return (await this.#signer([], undefined)).describe(scope, signal);
+    }
+
+    /** Read the caller the home verified for the space. */
+    async caller(scope: string, signal?: AbortSignal): Promise<Caller> {
+        return (await this.#signer([], undefined)).caller(scope, signal);
     }
 
     /** Read a build's declarations of a kind at the home as the space. */
