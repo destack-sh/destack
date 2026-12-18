@@ -15,7 +15,8 @@ export const outboundMail = defineMail({ name: "outbound" });
 export default definePackage({
     title: t.context("title")`Messages`,
     description: t`Send messages on a channel, email, push, webhook or a desktop.`,
-    icon: "message-circle",
+    icon: "app/chat",
+    color: "green",
     objects: [message, messageAttempt, endpoint, ...task.objects],
     resources: [outboundMail],
     capabilities: [
