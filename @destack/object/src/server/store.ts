@@ -8,7 +8,7 @@ import { CLIENT_HEAD_HEADER, ROUTE_HEADER } from "../workload/start.ts";
 import type { BlobStorage } from "@destack/resource";
 import { ObjectError, refuseInput } from "../error/error.ts";
 import { CallError } from "../error/call.ts";
-import { type graph, type Kind, PackageVersion, type PackageId } from "@destack/package";
+import { type graph, Kind, PackageVersion, type PackageId } from "@destack/package";
 import {
     type BuildReader,
     BuildManifest,
@@ -585,6 +585,11 @@ export class ObjectStore {
     readonly #buildDeclarations = new Map<Digest, Promise<readonly graph.Declaration[]>>();
     /** Cached distinct object types each build declares actions on, computed once per digest. */
     readonly #buildActionTargets = new Map<Digest, Promise<ObjectTypeReference[]>>();
+    /** The distinct declaration kinds each content-addressed build contains, cached by digest. */
+    readonly #buildDeclarationKinds = new Map<
+        Digest,
+        Promise<{ readonly kindPackageId: PackageId; readonly kind: string }[]>
+    >();
     /** The memory store with the served ephemeral objects. */
     readonly ephemeral: EphemeralStorage | undefined;
     /** Open a principal's live link for one of its streams, absent without links. */
@@ -1291,6 +1296,7 @@ export class ObjectStore {
                         .filter((type) => protocol === undefined || type.package.id === protocol)
                         .map((type) => ObjectTypeEntry.of(type)),
                     actions: await this.#actionTargets(build, reader),
+                    kinds: await this.#declarationKinds(build, reader),
                 };
             }),
         );
@@ -1310,6 +1316,7 @@ export class ObjectStore {
                         build,
                         types: [],
                         actions: await this.#actionTargets(build, server.build),
+                        kinds: await this.#declarationKinds(build, server.build),
                     };
                 }),
         );
@@ -1328,6 +1335,7 @@ export class ObjectStore {
                     build,
                     types: [],
                     actions: await this.#actionTargets(build, reader),
+                    kinds: await this.#declarationKinds(build, reader),
                 };
             }),
         );
@@ -1401,6 +1409,37 @@ export class ObjectStore {
                 return [...targets.values()];
             });
             this.#buildActionTargets.set(build, cached);
+        }
+
+        return cached;
+    }
+
+    /** List the distinct declaration kinds a build contains, cached per digest. */
+    #declarationKinds(
+        build: Digest,
+        reader: BuildReader,
+    ): Promise<{ readonly kindPackageId: PackageId; readonly kind: string }[]> {
+        let cached = this.#buildDeclarationKinds.get(build);
+        if (cached === undefined) {
+            cached = this.#readBuildDeclarations(build, reader).then((declarations) => {
+                // extract distinct declaration kind identities from the build's declarations
+                const kinds = new Map<
+                    string,
+                    { readonly kindPackageId: PackageId; readonly kind: string }
+                >();
+                for (const declared of declarations) {
+                    const key = Kind.key(declared.kindPackageId, declared.kind);
+                    if (!kinds.has(key)) {
+                        kinds.set(key, {
+                            kindPackageId: declared.kindPackageId,
+                            kind: declared.kind,
+                        });
+                    }
+                }
+
+                return [...kinds.values()];
+            });
+            this.#buildDeclarationKinds.set(build, cached);
         }
 
         return cached;
@@ -2182,6 +2221,16 @@ export class ObjectStore {
     /** Unfollow a follower's shapes, which stay followed for a time to live. */
     async unfollow(follower: string, shapes: readonly Shape[], ttl: Duration): Promise<void> {
         const rows = shapes.map((shape) => this.#followerRow(follower, shape));
+        const expiresAt = this.clock.now() + Duration.milliseconds(ttl);
+        await this.#writeFollowers(rows, expiresAt);
+    }
+
+    /** Unfollow every given follower's shape in one transaction for a time to live. */
+    async unfollowAll(
+        entries: readonly (Shape & { readonly follower: string })[],
+        ttl: Duration,
+    ): Promise<void> {
+        const rows = entries.map(({ follower, ...shape }) => this.#followerRow(follower, shape));
         const expiresAt = this.clock.now() + Duration.milliseconds(ttl);
         await this.#writeFollowers(rows, expiresAt);
     }

@@ -156,6 +156,8 @@ export interface ObjectClientOptions<Objects extends Readonly<Record<string, Obj
     readonly database: DatabaseConnection;
     /** The object types to replicate, by key. */
     readonly objects: Objects;
+    /** Extra object types already known locally, avoiding remote type lookups. */
+    readonly known?: readonly ObjectType[];
     /** The scope's branch types, among the objects, to check out and edit branches. */
     readonly branch?: BranchType;
     /** The scope whose objects to replicate. */
@@ -291,7 +293,10 @@ export class DeviceReplica<
         this.#options = options;
         this.#base = base;
         this.#types = Object.values(options.objects);
-        this.#pool = base === undefined ? ObjectTypePool.of(this.#types) : base.#pool;
+        this.#pool =
+            base === undefined
+                ? ObjectTypePool.of([...this.#types, ...(options.known ?? [])])
+                : base.#pool;
         this.$database.state.declare(DeviceReplica.tables(options.objects));
 
         // store the options, refusing a push larger than the server takes
@@ -673,11 +678,18 @@ export class DeviceReplica<
             return;
         }
 
-        // declare those the store's clients lack, as the scope's home describes them
+        // declare those the store's clients lack, using the pool before asking the scope's home
         const base = this.#base ?? this;
         const pool = base.#pool;
-        const described = await this.#remote.types(this.$scope, lacking, this.#closing.signal);
-        pool.declare(described.filter((each) => !pool.objects.has(ObjectDescription.key(each))));
+        const missing = lacking.filter(
+            (reference) => !pool.objects.has(sync.ObjectTypeReference.key(reference)),
+        );
+        if (missing.length > 0) {
+            const described = await this.#remote.types(this.$scope, missing, this.#closing.signal);
+            pool.declare(
+                described.filter((each) => !pool.objects.has(ObjectDescription.key(each))),
+            );
+        }
         const declared = lacking.map((reference) => {
             const key = sync.ObjectTypeReference.key(reference);
 
@@ -737,13 +749,11 @@ export class DeviceReplica<
 
     /** Unfollow the shapes an earlier client's live queries and access left open. */
     async #unfollowLeft(): Promise<void> {
-        // unfollow each open shape, as each client follows its own again
+        // unfollow every open shape in one transaction, as each client follows its own again
         const left = (await this.$store.followers()).filter(
             (each) => each.follower.startsWith(CLIENT_FOLLOWER) && each.expiresAt === null,
         );
-        for (const { follower, ...shape } of left) {
-            await this.$store.unfollow(follower, [shape], QUERY_TTL);
-        }
+        await this.$store.unfollowAll(left, QUERY_TTL);
     }
 
     /** Open a client over a database and a connection only it uses, until the stack closes. */
@@ -792,7 +802,7 @@ export class DeviceReplica<
             ...new Set([
                 ...STORE_TABLES,
                 ...decisionTables,
-                ...new RelationGraph(Object.values(objects)).objects.map((object) => object.table),
+                ...RelationGraph.withText(Object.values(objects)).map((object) => object.table),
                 ...sync.replicaTables,
                 ...sync.predictionTables,
                 otlpExport,
@@ -852,7 +862,7 @@ export class DeviceReplica<
         readonly local: Table[];
     } {
         // keep access, scope and replicated object tables replicated, leaving device tables local
-        const graph = new RelationGraph(Object.values(objects)).objects;
+        const graph = RelationGraph.withText(Object.values(objects));
         const replicated = [
             ...new Set([
                 ...accessTables,
@@ -1409,6 +1419,7 @@ export class DeviceReplica<
                 this.#refusal.watch(
                     (stop) =>
                         this.#completing(
+                            named,
                             followed.ready,
                             (halt) => this.#watch(named, compiled, halt),
                             stop,
@@ -1455,6 +1466,7 @@ export class DeviceReplica<
                 this.#refusal.watch(
                     (stop) =>
                         this.#completing(
+                            named,
                             followed.ready,
                             (halt) => this.#watchResults(named, compiled, halt),
                             stop,
@@ -1862,7 +1874,12 @@ export class DeviceReplica<
             signal: AbortSignal,
         ): AsyncGenerator<QuerySnapshot<PresentResult>> {
             // keep each value as the latest
-            for await (const snapshot of this.#completing(this.$ready, watchPresent, signal)) {
+            for await (const snapshot of this.#completing(
+                Promise.resolve(),
+                this.$ready,
+                watchPresent,
+                signal,
+            )) {
                 latest = snapshot;
                 yield snapshot;
             }
@@ -2404,31 +2421,47 @@ export class DeviceReplica<
         }
     }
 
-    /** Mark a watch's values complete once a query is ready, and read again then. */
+    /** Mark a watch's values complete once ready, skipping the incomplete pass if settled. */
     async *#completing<Value>(
+        before: Promise<unknown>,
         ready: Promise<void>,
         watch: (
             signal: AbortSignal,
         ) => AsyncGenerator<{ readonly value: Value; readonly position: LogPosition }>,
         signal: AbortSignal,
     ): AsyncGenerator<QuerySnapshot<Value>> {
-        // watch until the query is ready
+        // track readiness and abort the incomplete watch as soon as the query settles
+        let isSettled = false;
         const readying = new AbortController();
         const isReady = ready.then(
-            () => true,
-            () => false,
+            () => {
+                isSettled = true;
+
+                return true;
+            },
+            () => {
+                isSettled = true;
+
+                return false;
+            },
         );
         isReady
             .then(() => readying.abort())
             .catch((error: unknown) => globalThis.reportError(error));
-        try {
-            for await (const snapshot of watch(AbortSignal.any([signal, readying.signal]))) {
-                yield { ...snapshot, isComplete: false };
-            }
-        } catch (error) {
-            // leave the first watch once ready
-            if (!readying.signal.aborted || signal.aborted) {
-                throw error;
+
+        // wait for setup before watching, skipping the incomplete pass if warm OPFS already satisfied ready
+        await before;
+        await Promise.resolve();
+        if (!isSettled) {
+            try {
+                for await (const snapshot of watch(AbortSignal.any([signal, readying.signal]))) {
+                    yield { ...snapshot, isComplete: false };
+                }
+            } catch (error) {
+                // leave the first watch once ready
+                if (!readying.signal.aborted || signal.aborted) {
+                    throw error;
+                }
             }
         }
 
