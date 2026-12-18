@@ -732,6 +732,12 @@
             "locations": ["src/object-filter/object-filter.tsx", "src/value-field/found.tsx"],
             "translation": "Kiezen…"
         },
+        "1dfg4o5lqif5x": {
+            "source": "Percent",
+            "context": "option",
+            "locations": ["src/object-properties/object-properties.tsx"],
+            "translation": "Procent"
+        },
         "1dnabdkug0dl4": {
             "source": "Previous change",
             "context": "action",
@@ -913,6 +919,12 @@
             "locations": ["src/action/action.scenario.tsx"],
             "translation": "Status wijzigen"
         },
+        "1gphi71ntugct": {
+            "source": "Number",
+            "context": "option",
+            "locations": ["src/object-properties/object-properties.tsx"],
+            "translation": "Getal"
+        },
         "1gsn56gtdlb75": {
             "source": "Inbox",
             "context": "title",
@@ -977,11 +989,23 @@
             "locations": ["src/color-picker/state.ts"],
             "translation": "Rood"
         },
+        "1i94o07ebul15": {
+            "source": "Move up",
+            "context": "action",
+            "locations": ["src/object-properties/object-properties.tsx"],
+            "translation": "Omhoog"
+        },
         "1iac21z2lhc05": {
             "source": "Chroma",
             "context": "label",
             "locations": ["src/color-picker/state.ts"],
             "translation": "Chroma"
+        },
+        "1iensmrbh18yr": {
+            "source": "Japanese yen",
+            "context": "option",
+            "locations": ["src/object-properties/object-properties.tsx"],
+            "translation": "Japanse yen"
         },
         "1ihuvqo4jj8n5": {
             "source": "States",
@@ -1153,6 +1177,7 @@
             "context": "label",
             "locations": [
                 "src/object-filter/object-filter.scenario.tsx",
+                "src/object-properties/object-properties.tsx",
                 "src/sort/sort.scenario.tsx"
             ],
             "translation": "Titel"
@@ -2728,7 +2753,10 @@
         "2agn81dhet700": {
             "source": "Format",
             "context": "label",
-            "locations": ["src/text-editor/bubble.tsx"],
+            "locations": [
+                "src/object-properties/object-properties.tsx",
+                "src/text-editor/bubble.tsx"
+            ],
             "translation": "Opmaak"
         },
         "2ago58sm6vn24": {
@@ -2856,6 +2884,12 @@
             "source": "Refuses input where the tags cannot change now, as its field does when absent.",
             "locations": ["src/tag-field/tag-field.tsx"],
             "translation": "Weigert invoer waar de tags nu niet kunnen veranderen, zonder waarde zoals het veld."
+        },
+        "2blbhhha64tuq": {
+            "source": "Pound sterling",
+            "context": "option",
+            "locations": ["src/object-properties/object-properties.tsx"],
+            "translation": "Brits pond"
         },
         "2bm7h1llntdhi": {
             "source": "Refuses changes where the constraints cannot change now.",
@@ -3148,6 +3182,12 @@
             "locations": ["src/dimension-field/dimension-field.tsx"],
             "translation": "Weigert het getal en de eenheid, zodat de lengte nu niet kan veranderen."
         },
+        "2gjn7jgxa2eqe": {
+            "source": "US dollar",
+            "context": "option",
+            "locations": ["src/object-properties/object-properties.tsx"],
+            "translation": "Amerikaanse dollar"
+        },
         "2gl3otoppxb4e": {
             "source": "How the tabs set the shown one apart.",
             "locations": ["src/tabs/tabs.tsx"],
@@ -3264,7 +3304,6 @@
                 "src/object-layout-options/object-layout-options.scenario.tsx",
                 "src/object-layout/actions.ts",
                 "src/object-list/object-list.scenario.tsx",
-                "src/object-properties/actions.ts",
                 "src/object-properties/object-properties.scenario.tsx",
                 "src/object-table/object-table.scenario.tsx",
                 "src/object-verification/object-verification.scenario.tsx"
@@ -3641,6 +3680,12 @@
             "locations": ["src/motion-field/animation.tsx"],
             "translation": "Spoor toevoegen"
         },
+        "2ouj3otgxnexj": {
+            "source": "Swiss franc",
+            "context": "option",
+            "locations": ["src/object-properties/object-properties.tsx"],
+            "translation": "Zwitserse frank"
+        },
         "2oxrq1aqdesq2": {
             "source": "Label",
             "context": "option",
@@ -3778,7 +3823,10 @@
         "2qogb3d19lowr": {
             "source": "Rename",
             "context": "action",
-            "locations": ["src/action/action-bar.scenario.tsx"],
+            "locations": [
+                "src/action/action-bar.scenario.tsx",
+                "src/object-properties/object-properties.tsx"
+            ],
             "translation": "Hernoemen"
         },
         "2qq4j6z1fk9wj": {
@@ -4055,6 +4103,12 @@
             "locations": ["src/motion-field/motion-field.tsx"],
             "translation": "Animatie {$p0}"
         },
+        "2vo79zx2c88qt": {
+            "source": "Euro",
+            "context": "option",
+            "locations": ["src/object-properties/object-properties.tsx"],
+            "translation": "Euro"
+        },
         "2vpl92sfd5yau": {
             "source": "Added",
             "context": "option",
@@ -4111,6 +4165,12 @@
             "context": "option",
             "locations": ["src/canvas/action.ts"],
             "translation": "Notitie"
+        },
+        "2wmlz7ng4qvz4": {
+            "source": "Move down",
+            "context": "action",
+            "locations": ["src/object-properties/object-properties.tsx"],
+            "translation": "Omlaag"
         },
         "2wnoxz4rderjy": {
             "source": "None",
@@ -4704,6 +4764,12 @@
             "context": "label",
             "locations": ["src/value-field/box.tsx"],
             "translation": "Linksboven"
+        },
+        "372gooicf74mh": {
+            "source": "edited",
+            "context": "option",
+            "locations": ["src/activity/activity.tsx"],
+            "translation": "bewerkt"
         },
         "378uz5a7apvjw": {
             "source": "Newest first",
@@ -6544,7 +6610,8 @@
             "context": "action",
             "locations": [
                 "src/action/action-bar.scenario.tsx",
-                "src/action/action-menu.scenario.tsx"
+                "src/action/action-menu.scenario.tsx",
+                "src/object-properties/object-properties.tsx"
             ],
             "translation": "Archiveren"
         },
@@ -6599,12 +6666,6 @@
             "context": "label",
             "locations": ["src/canvas/action.ts"],
             "translation": "as"
-        },
-        "ad5x57ycbafh": {
-            "source": "Add option",
-            "context": "action",
-            "locations": ["src/object-properties/actions.ts"],
-            "translation": "Optie toevoegen"
         },
         "ahxw76q6z32x": {
             "source": "Bottom left",

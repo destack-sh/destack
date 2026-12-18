@@ -9,7 +9,7 @@ import {
 import { present } from "@destack/schema";
 import { comment } from "@destack/object";
 import type { ObjectReference } from "@destack/sync";
-import { For, type JSX, Match, Switch, useLocale } from "@destack/view";
+import { For, type JSX, Match, Show, Switch, useLocale } from "@destack/view";
 import {
     Composer,
     ComposerFooter,
@@ -26,8 +26,12 @@ import {
     ActivityBody,
     ActivityChange,
     ActivityChangeIcon,
+    type ActivityChangeProperties,
+    ActivityChanges,
+    ActivityField,
     ActivityItem,
     ActivityLine,
+    ActivityValue,
     ActivityText,
     ActivityTime,
 } from "./activity.tsx";
@@ -180,33 +184,62 @@ export function ActivitySession(properties: {
                 />
             </ActivityBadge>
 
-            {/* Caller, changes and time */}
+            {/* Caller, a lone change or that it edited the object, and time */}
             <ActivityBody>
                 <ActivityLine>
                     <ActivityActor>
                         <ObjectTitle reference={properties.session.caller} />
                     </ActivityActor>
-                    <For
-                        each={lines()}
-                        keyed={(line) => ("field" in line ? line.field : line.kind)}
+                    <Show
+                        when={lines().length === 1}
+                        fallback={
+                            <ActivityChange
+                                object={properties.object}
+                                line={properties.object.event("update")}
+                                properties={properties.properties}
+                            />
+                        }
                     >
-                        {(line, index) => (
-                            <span>
-                                <ActivityChange
-                                    object={properties.object}
-                                    line={line()}
-                                    properties={properties.properties}
-                                />
-                                {index() < lines().length - 1 ? "," : ""}
-                            </span>
-                        )}
-                    </For>
+                        <SessionChange
+                            object={properties.object}
+                            line={lines()[0]}
+                            properties={properties.properties}
+                        />
+                    </Show>
                     <ActivityTime>
                         <RelativeTime value={properties.session.endedAt} length="narrow" />
                     </ActivityTime>
                 </ActivityLine>
+
+                {/* Several changes, each field's label beside its value */}
+                <Show when={lines().length > 1}>
+                    <ActivityChanges>
+                        <For
+                            each={lines()}
+                            keyed={(line) => ("field" in line ? line.field : line.kind)}
+                        >
+                            {(line) => (
+                                <SessionChange
+                                    object={properties.object}
+                                    line={line()}
+                                    properties={properties.properties}
+                                />
+                            )}
+                        </For>
+                    </ActivityChanges>
+                </Show>
             </ActivityBody>
         </ActivityItem>
+    );
+}
+
+/** Render one change of a session: a field's label and value, else the change in words. */
+function SessionChange(properties: ActivityChangeProperties): JSX.Element {
+    return (
+        <Show when={"field" in properties.line} fallback={<ActivityChange {...properties} />}>
+            <ActivityField {...properties} />
+            <ActivityValue {...properties} />
+        </Show>
     );
 }
 
