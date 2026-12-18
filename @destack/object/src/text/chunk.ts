@@ -1,4 +1,5 @@
 import { principal } from "@destack/access";
+import { trace } from "@destack/telemetry";
 import { type ObjectReference, Subject } from "@destack/sync";
 import { ObjectError } from "../error/error.ts";
 import { type RecordImage, type SelectRecord, Table } from "@destack/db";
@@ -244,8 +245,13 @@ export const Chunk = {
 
     /** Apply a call's edits to one text field, writing the changed chunks. */
     async edit(context: MethodCall): Promise<Undo> {
+        // read the edits, and log their field and count on the call
         const { field, edits } = EDIT_INPUT.parse(context.input);
         const call = targeted(context);
+        trace.getSpan(context.environment.telemetry.context.active())?.setAttributes({
+            "destack.object.field": field,
+            "destack.text.edits": edits.length,
+        });
 
         return await revise(call, await Chunk.apply(call, call.id, field, edits));
     },
@@ -255,6 +261,9 @@ export const Chunk = {
         // read the current text
         const { field, text, run } = REPLACE_INPUT.parse(context.input);
         const call = targeted(context);
+        trace.getSpan(context.environment.telemetry.context.active())?.setAttributes({
+            "destack.object.field": field,
+        });
         const parent = {
             scope: call.scope,
             parent: call.object.reference(call.scope, call.id),
