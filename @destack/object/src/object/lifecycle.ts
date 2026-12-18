@@ -1,6 +1,6 @@
 import type { OpenCondition } from "@destack/db";
 import { Duration, present, schema } from "@destack/schema";
-import type { MethodKind } from "../method/kind.ts";
+import { METHOD_KINDS, type MethodKind } from "../method/kind.ts";
 import type { ObjectTraits } from "./object.ts";
 import type { ExpiryRule } from "../trait/expiring.ts";
 import type { TrashableDefinition } from "../trait/trashable.ts";
@@ -117,6 +117,16 @@ export class ObjectLifecycle<Permissions extends string = string> {
         const keyless = KEYLESS_PHASES.filter((phase) => this.phases.includes(phase));
 
         return Object.fromEntries(keyless.map((phase) => [MARKS[phase], { isNull: true }]));
+    }
+
+    /** List the method kinds that take an object out of a phase, such as restore and purge. */
+    exits(phase: ObjectPhase): readonly MethodKind[] {
+        return METHOD_KINDS.filter((kind) => PHASE_KINDS[kind] === phase);
+    }
+
+    /** Report whether an object refuses changes to its fields and text in its phase at a time. */
+    isLocked(row: Readonly<Record<string, unknown>>, at: number): boolean {
+        return !this.allows({ kind: "update", mutates: true }, this.phase(row, at));
     }
 
     /** Read the phase of a row at a time: the first one the row is in. */
