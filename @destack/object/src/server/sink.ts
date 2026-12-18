@@ -451,6 +451,7 @@ export class ObjectSink {
         }
         const tables = touched?.map((change) => change.table[TABLE].sqlName) ?? [];
         const attributes = {
+            "destack.scope": this.store.scope,
             "destack.replica.reason": this.#reason(version, touched),
             "destack.replica.touched": [...new Set(tables)],
         };
