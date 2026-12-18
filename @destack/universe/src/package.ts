@@ -6,6 +6,7 @@ import { UniverseError } from "./error/error.ts";
 export default definePackage({
     title: t.context("title")`Universe`,
     description: t`Run a universe: the account, object, setting and universe packages over one store at one origin.`,
-    icon: "sliders-horizontal",
+    icon: "app/universe",
+    color: "purple",
     errors: UniverseError,
 });
