@@ -1,4 +1,5 @@
-import { testSimulation, testEvents, serversOf, testBlobs } from "../test/index.ts";
+import { testSimulation, testEvents, serversOf, testBlobs, testIdentity } from "../test/index.ts";
+import { definePackage } from "../declare/package.ts";
 import { Scope, Subject } from "@destack/sync";
 import { expect, onTestFinished, refusal, test } from "@destack/test";
 import { principal, relation, through, union } from "@destack/access";
@@ -629,6 +630,23 @@ test("relate a board's cards as contents of its history", () => {
     expect(graph.owners(card).map((part) => [part.owner.name, part.relation, part.column])).toEqual(
         [["board", "cards", "boardId"]],
     );
+});
+
+test("relate no contents in a graph serving the owner alone", () => {
+    expect(new RelationGraph([board]).contents(board)).toEqual([]);
+});
+
+test("refuse a package whose history contents name no inverse", async () => {
+    // accept the board with its cards, refuse it without them
+    expect(definePackage({ ...testIdentity, objects: [board, card] }).objects).toEqual({
+        board,
+        card,
+    });
+    expect(await refusal(() => definePackage({ ...testIdentity, objects: [board] }))).toEqual([
+        "BAD_REQUEST",
+        "DEFINITION_INVALID",
+        "history content 'cards' of object 'board' is invalid: names no inverse of a single reference",
+    ]);
 });
 
 test("record and revert a board's cards as its history", async () => {
