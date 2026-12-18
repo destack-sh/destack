@@ -3,6 +3,7 @@ import { type Condition, Expression, type Row, Search, TABLE, Table } from "@des
 import type { DatabaseConnection } from "@destack/db/database";
 import type { Clock } from "@destack/environment";
 import { JsonValue } from "@destack/schema";
+import { ObjectReference } from "@destack/sync";
 import { type Hit, type SearchFacets, SearchOptions, type SearchResult } from "../client/search.ts";
 import type { ObjectType } from "../object/object.ts";
 import type { Authorization } from "../server/authorization.ts";
@@ -20,6 +21,21 @@ const FACET_CAP = 500;
 /** Matches a word containing a digit, which typo correction preserves verbatim. */
 const DIGIT = /\d/u;
 
+/** Maximum recency bonus added to full-text relevance in SQL. */
+const RECENCY_BOOST = 2;
+
+/** Half-life of the recency decay curve in milliseconds (7 days). */
+const RECENCY_HALF_LIFE = 7 * 24 * 60 * 60 * 1000;
+
+/** Bonus added in SQL when a query matches an object's numbered key verbatim. */
+const KEY_BOOST = 10;
+
+/** Bonus added in SQL when a hit matches the caller's active package or parent context. */
+const CONTEXT_BOOST = 1.5;
+
+/** Exact-hit ceiling below which weak body-only matches still trigger typo correction. */
+const WEAK_HIT_LIMIT = 3;
+
 /** One authorized candidate resolved for a search document. */
 interface PermittedCandidate {
     /** The candidate's object type. */
@@ -34,6 +50,8 @@ interface PermittedCandidate {
 export class SearchIndex {
     /** The database holding `search_document` and the served tables. */
     readonly #database: DatabaseConnection;
+    /** The clock used for recency decay in SQL ranking. */
+    readonly #clock: Pick<Clock, "now">;
     /** The log projector maintaining `search_document`. */
     readonly projector: SearchProjector;
     /** Served object types indexed by `<packageId>/<type>`. */
@@ -56,8 +74,9 @@ export class SearchIndex {
             snapshot: ReturnType<DatabaseConnection["snapshot"]>,
         ) => Promise<Authorization>,
     ) {
-        // bind the database, projector, and indexed object map
+        // bind the database, clock, projector, and indexed object map
         this.#database = database;
+        this.#clock = clock;
         this.projector = new SearchProjector(database, objects, clock);
         this.#authorize = authorize;
         this.#index(objects);
@@ -101,7 +120,9 @@ export class SearchIndex {
 
         // run the exact search first
         const exact = await this.#execute(caller, scope, text, options);
-        if (exact.hits.length > 0 || options.typos !== "correct") {
+        const isWeak =
+            exact.hits.length === 0 || (exact.hits.length < WEAK_HIT_LIMIT && !exact.hasTitleMatch);
+        if (!isWeak || options.typos !== "correct") {
             return {
                 text,
                 isCorrected: false,
@@ -110,23 +131,46 @@ export class SearchIndex {
             };
         }
 
-        // fall back to typo-corrected terms over search_document when exact search finds nothing
-        const corrected = await this.#correct(scope, text, options);
+        // fall back to typo-corrected terms over search_document when exact search is empty or weak
+        const corrected = await this.#correct(scope, text, options, exact.hits.length > 0);
         if (corrected === undefined) {
             return {
                 text,
                 isCorrected: false,
-                hits: [],
-                ...(options.facets === true ? { facets: {} } : {}),
+                hits: exact.hits,
+                ...(exact.facets === undefined
+                    ? options.facets === true
+                        ? { facets: {} }
+                        : {}
+                    : { facets: exact.facets }),
             };
         }
         const matched = await this.#execute(caller, scope, corrected, options);
 
+        // return corrected results directly when exact search found nothing
+        if (exact.hits.length === 0) {
+            return {
+                text: corrected,
+                isCorrected: true,
+                hits: matched.hits,
+                ...(matched.facets === undefined ? {} : { facets: matched.facets }),
+            };
+        }
+
+        // merge exact and corrected hits by relevance, keeping exact hits on duplicates
+        const seen = new Set(exact.hits.map((hit) => ObjectReference.key(hit.reference)));
+        const merged = [
+            ...exact.hits,
+            ...matched.hits.filter((hit) => !seen.has(ObjectReference.key(hit.reference))),
+        ]
+            .toSorted((left, right) => right.relevance - left.relevance)
+            .slice(0, options.limit);
+
         return {
-            text: corrected,
-            isCorrected: true,
-            hits: matched.hits,
-            ...(matched.facets === undefined ? {} : { facets: matched.facets }),
+            text,
+            isCorrected: false,
+            hits: merged,
+            ...(exact.facets === undefined ? {} : { facets: exact.facets }),
         };
     }
 
@@ -163,11 +207,16 @@ export class SearchIndex {
         scope: string,
         text: string,
         options: SearchOptions,
-    ): Promise<{ readonly hits: Hit[]; readonly facets?: SearchFacets }> {
+    ): Promise<{
+        readonly hits: Hit[];
+        readonly hasTitleMatch: boolean;
+        readonly facets?: SearchFacets;
+    }> {
         // return empty immediately when an explicit type filter names no types
         if (options.types !== undefined && options.types.length === 0) {
             return {
                 hits: [],
+                hasTitleMatch: false,
                 ...(options.facets === true ? { facets: {} } : {}),
             };
         }
@@ -186,14 +235,13 @@ export class SearchIndex {
         const windowSize =
             facetLimit > 0 ? Math.max(limit * 4, FACET_CAP) : Math.max(limit * 4, 40);
         const hits: Hit[] = [];
+        let hasTitleMatch = false;
         const facetCounts: Record<string, Record<string, number>> = {};
         let tallied = 0;
         let after: Row | undefined;
 
-        // rank directly in SQL by weighted FTS relevance, then recency
-        const relevance = parsed.isEmpty
-            ? undefined
-            : Expression.relevance(["title", "subtitle", "body"], parsed.words.join(" "));
+        // rank directly in SQL by weighted FTS relevance, exact key, recency decay, and context boost
+        const relevance = parsed.isEmpty ? undefined : this.#score(parsed, trimmed, options);
 
         // scan up to MAX_WINDOWS cursor pages for ACL post-filtering and optional facet tallying
         for (
@@ -223,7 +271,12 @@ export class SearchIndex {
                     score: typeof row["relevance"] === "number" ? row["relevance"] : 0,
                 }))
                 .filter(({ document }) =>
-                    parsed.matchesPhrases([document.title, document.subtitle, document.body]),
+                    parsed.matchesPhrases([
+                        document.title,
+                        document.key,
+                        document.subtitle,
+                        document.body,
+                    ]),
                 );
             const permitted = await this.#filterPermitted(
                 snapshot,
@@ -233,9 +286,9 @@ export class SearchIndex {
                 limit - hits.length,
             );
             for (const { document, score } of candidates) {
-                // match a DESCRIBE result by title and subtitle only, and never through a filter
+                // match a DESCRIBE result by title, key and subtitle only, and never through a filter
                 const match = permitted.get(document.id);
-                const shown = [document.title, document.subtitle];
+                const shown = [document.title, document.key, document.subtitle];
                 const isHidden =
                     match?.access === "describe" &&
                     (isFiltered || (!parsed.isEmpty && !parsed.isIn(shown)));
@@ -251,6 +304,9 @@ export class SearchIndex {
 
                 // add the hit, without excerpt or weight for a DESCRIBE result
                 if (hits.length < limit && match.row !== undefined) {
+                    if (!parsed.isEmpty && parsed.isIn([document.title, document.key])) {
+                        hasTitleMatch = true;
+                    }
                     const excerpt =
                         match.access === "read" ? excerptOf(document, parsed) : undefined;
                     const weight = match.access === "read" ? score : (parsed.score(shown) ?? 0);
@@ -273,6 +329,7 @@ export class SearchIndex {
 
         return {
             hits,
+            hasTitleMatch,
             ...(options.facets === true ? { facets: facetCounts } : {}),
         };
     }
@@ -282,6 +339,7 @@ export class SearchIndex {
         scope: string,
         text: string,
         options: SearchOptions,
+        excludeExact = false,
     ): Promise<string | undefined> {
         // read closest terms from search_document's FTS index
         const fullText = searchDocumentTable[TABLE].fullText;
@@ -296,13 +354,19 @@ export class SearchIndex {
                     return word;
                 }
                 const terms = await fullText.terms(this.#database, word);
+                const candidates = excludeExact
+                    ? terms.filter((entry) => entry.term !== word)
+                    : terms;
 
-                return Search.closest(word, terms, index === words.length - 1);
+                return Search.closest(word, candidates, index === words.length - 1);
             }),
         );
 
-        // relax trailing non-digit words until at least one search_document matches
+        // relax trailing non-digit words only when exact search found nothing
         let kept = closest.filter((word) => word !== undefined);
+        if (excludeExact && kept.length < words.length) {
+            return undefined;
+        }
         const snapshot = this.#database.snapshot();
         while (kept.length > 0) {
             const candidate = kept.join(" ");
@@ -316,11 +380,75 @@ export class SearchIndex {
             if (rows.length > 0) {
                 return candidate === words.join(" ") ? undefined : candidate;
             }
+            if (excludeExact) {
+                return undefined;
+            }
             const last = kept.findLastIndex((word) => !DIGIT.test(word));
             kept = last === -1 ? [] : kept.toSpliced(last, 1);
         }
 
         return undefined;
+    }
+
+    /** Build the SQL relevance expression blending full-text, key, recency, and context signals. */
+    #score(parsed: Search, trimmed: string, options: SearchOptions): Expression {
+        // start with full-text relevance across title, numbered key, subtitle, and body
+        let score: Expression = Expression.relevance(
+            ["title", "key", "subtitle", "body"],
+            parsed.words.join(" "),
+        );
+
+        // add smooth recency decay (0..RECENCY_BOOST) using squared age so denominator stays >= 1
+        const age = Expression.divide(
+            Expression.subtract(
+                Expression.literal(this.#clock.now()),
+                Expression.column("updatedAt"),
+            ),
+            Expression.literal(RECENCY_HALF_LIFE),
+        );
+        const recency = Expression.divide(
+            Expression.literal(RECENCY_BOOST),
+            Expression.add(Expression.literal(1), Expression.multiply(age, age)),
+        );
+        score = Expression.add(score, recency);
+
+        // boost an exact numbered key match across common casings
+        if (trimmed !== "" && !trimmed.includes(" ")) {
+            const variants = [...new Set([trimmed, trimmed.toUpperCase(), trimmed.toLowerCase()])];
+            const keyCases = variants.map((when) => ({
+                when,
+                then: Expression.literal(KEY_BOOST),
+            }));
+            score = Expression.add(
+                score,
+                Expression.case(Expression.column("key"), keyCases, Expression.literal(0)),
+            );
+        }
+
+        // boost hits matching the active package or parent context
+        const { boost } = options;
+        if (boost?.packageId !== undefined) {
+            score = Expression.add(
+                score,
+                Expression.case(
+                    Expression.column("packageId"),
+                    [{ when: boost.packageId, then: Expression.literal(CONTEXT_BOOST) }],
+                    Expression.literal(0),
+                ),
+            );
+        }
+        if (boost?.parent !== undefined) {
+            score = Expression.add(
+                score,
+                Expression.case(
+                    Expression.column("parent"),
+                    [{ when: boost.parent, then: Expression.literal(CONTEXT_BOOST) }],
+                    Expression.literal(0),
+                ),
+            );
+        }
+
+        return score;
     }
 
     /** Build the `search_document` filter for one query. */

@@ -564,16 +564,8 @@ function buildDocument(
     const titleField =
         presentable?.title ?? (Object.hasOwn(object.fields, "title") ? "title" : "name");
     const subtitleField = presentable?.subtitle;
-    const titleSegments: string[] = [];
-    const keyText = textOf(row["key"]);
-    const titleText = readFieldText(object, row, chunks, titleField).text;
-    if (titleText !== "") {
-        titleSegments.push(titleText);
-    }
-    if (keyText !== "" && keyText !== titleText) {
-        titleSegments.push(keyText);
-    }
-    const title = titleSegments.join(" ");
+    const key = keyOf(object, row);
+    const title = readFieldText(object, row, chunks, titleField).text;
 
     // extract subtitle and labels for weight B
     const subtitleSegments: string[] = [];
@@ -642,6 +634,7 @@ function buildDocument(
         packageId,
         type: object.name,
         objectId,
+        key,
         title,
         subtitle,
         body,
@@ -726,9 +719,32 @@ function textOf(value: unknown): string {
     return "";
 }
 
+/** Extract an object's human identifier key from Numbered or `key`. */
+function keyOf(object: ObjectType, row: Row): string {
+    // prefer a stored numbered identifier such as TASK-14
+    const identifier = textOf(row["identifier"]);
+    if (identifier !== "") {
+        return identifier;
+    }
+
+    // compose a numbered key from prefix or defaultKey when stored identifier is absent
+    const number = row["number"];
+    if (typeof number === "number") {
+        if (object.numbering?.prefix !== undefined) {
+            return `${object.numbering.prefix}${number}`;
+        }
+        if (object.numbering?.defaultKey !== undefined) {
+            return `${object.numbering.defaultKey}-${number}`;
+        }
+    }
+
+    return textOf(row["key"]);
+}
+
 /** Report whether two search documents have identical indexed columns. */
 function sameDocument(left: SearchDocument, right: SearchDocument): boolean {
     return (
+        left.key === right.key &&
         left.title === right.title &&
         left.subtitle === right.subtitle &&
         left.body === right.body &&

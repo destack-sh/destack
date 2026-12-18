@@ -4,11 +4,21 @@ import { principal, relation, DESCRIBE } from "@destack/access";
 import { TestAccess } from "@destack/access/test";
 import { defineDatabase } from "@destack/db";
 import { TestDatabase } from "@destack/db/test";
+import { PackageVersion } from "@destack/package";
 import { present, schema } from "@destack/schema";
 import { RequestId, Scope } from "@destack/sync";
 import { testCallKey } from "@destack/object/test";
 import { expect, onTestFinished, test } from "@destack/test";
-import { defineObject, field, tablesOf, presentable, searchable, TextSequence } from "../index.ts";
+import {
+    defineObject,
+    field,
+    numbered,
+    presentable,
+    searchable,
+    shareable,
+    tablesOf,
+    TextSequence,
+} from "../index.ts";
 import type { SearchOptions } from "../client/search.ts";
 import { openSpace, space, spacePrincipal } from "../test/space.ts";
 import { userContext, users } from "../../tests/fixture/user.ts";
@@ -715,4 +725,112 @@ test("rebuild an older document once a store declares its type", async () => {
     const found = await store.search(alice, spaceId, "venue soon", { limit: 10 });
 
     expect(found.hits.map((hit) => hit.excerpt)).toEqual([[{ text: "Book the venue soon" }]]);
+});
+
+test("blend recency, context boost, exact key, and weak-hit typo fallback in SQL ranking", async () => {
+    // declare a numbered object in a second package beside pages
+    const trackerPackage = PackageVersion.parse({
+        id: "package-01996ab0-0000-7000-8000-0000000000e1",
+        name: "@example/tracker",
+        version: "2026.12.0",
+    });
+    const ticket = defineObject(
+        {
+            name: "ticket",
+            plural: "tickets",
+            title: t`${plural(argument("count"), { one: "ticket", other: "tickets" })}`,
+            scope: space,
+            fields: {
+                title: field.string(),
+                summary: field.string().optional(),
+            },
+            traits: [
+                shareable({}),
+                numbered({ prefix: "TSK-" }),
+                presentable({ title: "title", subtitle: "summary" }),
+            ],
+        },
+        (method) => ({
+            create: method.create({ permission: "manage" }),
+        }),
+        { package: trackerPackage },
+    );
+
+    const simulation = testSimulation();
+    const world = simulation.environment("test");
+    const storage = await TestDatabase.create(
+        defineDatabase({
+            name: "search",
+            ...tablesOf({
+                packages: [
+                    objectPackage,
+                    { objects: { page }, tables: [] },
+                    { objects: { ticket }, tables: [] },
+                ],
+                follows: [],
+                tables: [],
+            }),
+        }),
+        { environment: world, isMigrated: true },
+    );
+    onTestFinished(() => storage.close());
+    await openSpace(storage.database, world, spaceId);
+    const store = await ObjectStore.memory(space.reference(Scope.universe.id, spaceId), {
+        chain: async () => undefined,
+        environment: world,
+        principal: spacePrincipal(spaceId),
+        servers: serversOf([page, ticket]),
+        callKey: testCallKey,
+        events: await testEvents(storage.database, world),
+        origin: { package: page.package },
+    });
+    const alice = userContext(users.alice, spaceId, { environment: world }).access();
+
+    // create an older page and a stray body typo match, then advance 14 days
+    const [stalePage, strayTypo] = await store.mutate(alice, {
+        id: RequestId.create(world),
+        calls: [
+            page.call("create", { spaceId, title: "Launch plan", summary: "Mentions TSK-1 here" }),
+            page.call("create", {
+                spaceId,
+                title: "Notes",
+                summary: "Mentioned archtecture in passing",
+            }),
+        ],
+    });
+    await simulation.jump(14 * 24 * 60 * 60 * 1000);
+
+    // create a fresh ticket with the same title and a clean Architecture page
+    const [freshTicket, architecturePage] = await store.mutate(alice, {
+        id: RequestId.create(world),
+        calls: [
+            ticket.call("create", { spaceId, title: "Launch plan", summary: "Fresh ticket" }),
+            page.call("create", { spaceId, title: "Architecture", summary: "System design" }),
+        ],
+    });
+
+    // recency lifts the fresh ticket above the 14-day-old page with the same title
+    const byRecency = await store.search(alice, spaceId, "launch plan", { limit: 10 });
+    expect(byRecency.hits.map((hit) => hit.reference.id)).toEqual([freshTicket?.id, stalePage?.id]);
+
+    // context boost floats the boosted package's hit above the fresher rival
+    const byContext = await store.search(alice, spaceId, "launch plan", {
+        limit: 10,
+        boost: { packageId: page.package.id },
+    });
+    expect(byContext.hits.map((hit) => hit.reference.id)).toEqual([stalePage?.id, freshTicket?.id]);
+
+    // exact numbered key pins the ticket above a page mentioning the key in its subtitle
+    const byKey = await store.search(alice, spaceId, "tsk-1", { limit: 10 });
+    expect(byKey.hits[0]?.reference.id).toBe(freshTicket?.id);
+
+    // weak body-only exact match still triggers typo correction to surface the title hit
+    const byTypo = await store.search(alice, spaceId, "archtecture", {
+        limit: 10,
+        typos: "correct",
+    });
+    expect(byTypo.hits.map((hit) => hit.reference.id)).toEqual([
+        architecturePage?.id,
+        strayTypo?.id,
+    ]);
 });

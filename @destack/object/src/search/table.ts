@@ -16,7 +16,9 @@ export const searchDocumentTable = defineTable(
         type: text("type").notNull(),
         /** The object's own identifier. */
         objectId: text("object_id").notNull(),
-        /** The primary title (weight A: presentable title and numbered key). */
+        /** The numbered identifier key, empty when unnumbered. */
+        key: text("key").notNull().default(""),
+        /** The primary title (weight A: presentable title). */
         title: text("title").notNull().default(""),
         /** The secondary label (weight B: presentable subtitle and labels). */
         subtitle: text("subtitle").notNull().default(""),
@@ -39,7 +41,7 @@ export const searchDocumentTable = defineTable(
     },
     {
         log: { retention: "window" },
-        fullText: ["title", "subtitle", "body"],
+        fullText: ["title", "key", "subtitle", "body"],
         constraints: (columns) => [
             // order recent objects per space without a full scan
             index("search_document_scope_updated").on(columns.scope, columns.updatedAt),

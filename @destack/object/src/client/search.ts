@@ -1,8 +1,19 @@
 import type { JsonCondition } from "@destack/db";
+import { PackageId } from "@destack/package";
 import { schema } from "@destack/schema";
 import { ObjectReference, ObjectTypeReference } from "@destack/sync";
 import type { ObjectType } from "../object/object.ts";
 import { TextSpan } from "../sequence/mark.ts";
+
+/** Context signals that float matching hits higher in ranking. */
+export const SearchBoost = schema.object({
+    /** Boost objects declared by this package, such as the active app. */
+    packageId: PackageId.exactOptional(),
+    /** Boost objects directly under this parent object identifier. */
+    parent: schema.string().min(1).exactOptional(),
+});
+/** Context signals that float matching hits higher. */
+export type SearchBoost = schema.Infer<typeof SearchBoost>;
 
 /** What a search looks for. */
 export interface SearchOptions {
@@ -28,6 +39,10 @@ export interface SearchOptions {
     readonly includeDeleted?: boolean;
     /** Whether to compute facet counts over matched hits, false by default. */
     readonly facets?: boolean;
+    /** Context signals that boost matching hits in ranking. */
+    readonly boost?: SearchBoost;
+    /** Milliseconds to wait before issuing the remote search. */
+    readonly remoteDelay?: number;
 }
 
 /** The options that read only the presentation. */
@@ -36,6 +51,8 @@ const PRESENTED: ReadonlySet<string> = new Set<keyof SearchOptions>([
     "limit",
     "typos",
     "facets",
+    "boost",
+    "remoteDelay",
 ]);
 
 /** The options that exclude objects when false, their default. */
@@ -83,6 +100,8 @@ const searchRequest = schema.object({
     includeDeleted: schema.boolean().exactOptional(),
     /** Whether to compute facet counts over matched hits, false by default. */
     facets: schema.boolean().exactOptional(),
+    /** Context signals that boost matching hits in ranking. */
+    boost: SearchBoost.exactOptional(),
 });
 /** A search as its home runs it. */
 export type SearchRequest = schema.Infer<typeof searchRequest>;
@@ -91,7 +110,7 @@ export type SearchRequest = schema.Infer<typeof searchRequest>;
 export const SearchRequest = Object.assign(searchRequest, {
     /** Ask a scope's home to search a text, each type by reference, without a condition. */
     of(scope: string, text: string, options: SearchOptions): SearchRequest {
-        const { types, where: _where, ...rest } = options;
+        const { types, where: _where, remoteDelay: _remoteDelay, ...rest } = options;
 
         return {
             scope,
