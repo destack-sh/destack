@@ -43,6 +43,8 @@ export const GoAwayCode = {
     /** The peer broke the protocol. */
     protocol: 1,
 } as const;
+/** A code a session ends with. */
+export type GoAwayCode = (typeof GoAwayCode)[keyof typeof GoAwayCode];
 
 /** One yamux-shaped frame of a session, sent as one binary WebSocket message. */
 export class Frame {

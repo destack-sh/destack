@@ -353,7 +353,7 @@ export class TunnelClient {
         dial.renewal?.abort();
 
         // end the session's streams, and tell an opened tunnel dialing again unless the client closed
-        session?.terminate();
+        session?.terminate(undefined);
         dial.ended.resolve(isOpened);
         if (isOpened && !this.#tasks.signal.aborted) {
             this.#options.changed("dialing");

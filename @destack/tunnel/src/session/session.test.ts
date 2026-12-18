@@ -2,7 +2,8 @@ import { expect, refusal, test } from "@destack/test";
 import { nth } from "@destack/schema";
 import { testSimulation } from "@destack/test/world";
 import { TunnelError } from "../error/index.ts";
-import { Frame, FrameFlag, FrameType } from "./frame.ts";
+import { Frame, FrameFlag, FrameType, GoAwayCode } from "./frame.ts";
+import { Failure } from "@destack/error";
 import { Head, type RequestHead } from "./head.ts";
 import { MAX_STREAMS, Session, SESSION_WINDOW_BYTES } from "./session.ts";
 import { MAX_WINDOW_BYTES, WINDOW_BYTES, type Stream } from "./stream.ts";
@@ -33,7 +34,7 @@ function pair(delay?: number) {
             sent.push(Frame.decode(message.slice()));
             void clock.sleep(delay ?? 0).then(() => deliver().receive(message));
         },
-        close: () => void clock.sleep(0).then(() => deliver().terminate()),
+        close: () => void clock.sleep(0).then(() => deliver().terminate("lost")),
     });
     const relay: Session = new Session(
         channel(() => machine),
@@ -51,6 +52,19 @@ function pair(delay?: number) {
     );
 
     return { simulation, relay, machine, accepted, sent, until };
+}
+
+/** Fetch through a session, reading the failure it ends with. */
+async function fetching(session: Session): Promise<Failure | undefined> {
+    return await session.fetch(new Request(head.url)).then(
+        () => undefined,
+        (error: unknown) => Failure.of(error),
+    );
+}
+
+/** Read a failure's reason and wait. */
+function waitOf(failure: Failure | undefined): readonly unknown[] {
+    return [failure?.reason, failure?.retryAfter];
 }
 
 /** Read a stream of bytes to its end, each chunk as it arrives on the world's time. */
@@ -290,5 +304,24 @@ test("refuse invalid frames", async () => {
         ["SERVICE_UNAVAILABLE", "SESSION_UNAVAILABLE", "session is unavailable: closed"],
         ["BAD_REQUEST", "PROTOCOL_VIOLATION_INVALID", "frame is invalid: shorter than its header"],
         ["BAD_REQUEST", "PROTOCOL_VIOLATION_INVALID", "frame type 255 is invalid: unknown"],
+    ]);
+});
+
+test("retry streams at once after a normal go-away", async () => {
+    const { relay, machine, accepted, until } = pair();
+
+    // hold a request open, then end each session its own way
+    const gone = fetching(relay);
+    await until(() => accepted.length === 1);
+    machine.close(GoAwayCode.normal);
+    const lost = pair();
+    const dropped = fetching(lost.relay);
+    await lost.until(() => lost.accepted.length === 1);
+    lost.relay.terminate("lost");
+
+    // expect a wait of zero after the go-away, and none after the lost transport
+    expect([waitOf(await gone), waitOf(await dropped)]).toEqual([
+        ["SESSION_UNAVAILABLE", 0],
+        ["SESSION_UNAVAILABLE", undefined],
     ]);
 });
