@@ -16,6 +16,7 @@ import {
     term,
 } from "../index.ts";
 import objectPackage from "../package.ts";
+import { ViewSource } from "../method/query.ts";
 import { TestObjectStore, testIdentity } from "../test/index.ts";
 import { users } from "../../tests/fixture/user.ts";
 import { TestDatabase } from "@destack/db/test";
@@ -283,4 +284,64 @@ test("find a page by its term's alias on a device", async () => {
 
     // find the term's host, never the term apart from it
     expect({ titles, hits }).toEqual({ titles: ["Incidents"], hits: [["page", "Incidents"]] });
+});
+
+test("describe a page with its term as an extension from a store's descriptions", async () => {
+    // serve alice's space with the wiki
+    await using objects = await TestObjectStore.open({
+        packages: [wikiPackage],
+        owners: [principal.user.reference(Scope.universe.id, users.alice)],
+    });
+
+    // declare the page as a tab does, from the store's descriptions of it
+    const types = ObjectTypePool.of([]).declare(objects.store.types([page.typeReference]));
+    const described = types.find((type) => type.name === "page");
+
+    expect(described?.extensions.map((extension) => extension.name)).toEqual(["term"]);
+});
+
+test("read a page's term with its definition as a method does", async () => {
+    // serve alice's space with a page that is a term
+    await using objects = await TestObjectStore.open({
+        packages: [wikiPackage],
+        owners: [principal.user.reference(Scope.universe.id, users.alice)],
+    });
+    const wiki = objects.as(users.alice).client(wikiPackage);
+    const { scope, store } = objects;
+    const incidents = await wiki.page.create({ scope, title: "Incidents" });
+    const incident = await wiki.term.define({
+        scope,
+        parent: { packageId: page.policy.definition.packageId, type: page.name, id: incidents.id },
+        title: "Incident",
+        definition: [{ text: "Anything that breaks the product for people." }],
+        aliases: [],
+    });
+
+    // read the page with its term through the store's view, as a method's reads do
+    const reads = ViewSource.collections(
+        { page },
+        store.graph(page),
+        (table) => store.database.snapshot().read(table),
+        () => ({
+            subject: undefined,
+            scope,
+            installation: undefined,
+            moment: { now: 0, timeZone: "UTC" },
+        }),
+    );
+    const found = await reads.page.findMany({ where: { id: incidents.id }, with: page.extended });
+
+    // read the term's definition as its text, never as its chunks
+    const terms = found.map((row) => {
+        const { id, title, definition } = schema.jsonObject().parse(Reflect.get(row, "term"));
+
+        return { id, title, definition };
+    });
+    expect(terms).toEqual([
+        {
+            id: incident.id,
+            title: "Incident",
+            definition: [{ text: "Anything that breaks the product for people." }],
+        },
+    ]);
 });

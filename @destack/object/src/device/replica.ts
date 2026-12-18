@@ -97,7 +97,6 @@ import { ObjectKey, ObjectType, type PermissionOf } from "../object/object.ts";
 
 import type { FindResult } from "../query/item.ts";
 import { RelationGraph } from "../query/query.ts";
-import { TextPresenter } from "../client/presenter.ts";
 import { ObjectQuery, type QuerySnapshot, Subscription } from "../client/query.ts";
 
 import { TextDocument } from "../client/text.ts";
@@ -204,8 +203,6 @@ export class DeviceReplica<
     readonly $objects: Observable<readonly ObjectType[]>;
     /** Read over the local replica and call the client's methods, for collections and tabs. */
     readonly $source: ObjectSource;
-    /** The presentation of read rows' texts, each row and list presented once. */
-    readonly #presenter: TextPresenter;
     /** The scope whose objects the client replicates. */
     readonly $scope: string;
     /** The calling principal. */
@@ -297,7 +294,6 @@ export class DeviceReplica<
         this.$database.state.declare(DeviceReplica.tables(options.objects));
 
         // store the options, refusing a push larger than the server takes
-        this.#presenter = new TextPresenter();
         this.$environment = options.environment;
         this.#instruments = TelemetryScope.of(
             import.meta.destack.package,
@@ -378,7 +374,7 @@ export class DeviceReplica<
                 this.#queries.subscribe(QueryCache.key("rows", object, query), () => {
                     const live = this.#followRows(object, query);
 
-                    return ObjectQuery.nest(live, live.query, query);
+                    return ObjectQuery.nest(live, live.query, query, this.$objects.value);
                 }),
             results: (object, query) =>
                 this.#queries.subscribe(QueryCache.key("results", object, query), () =>
@@ -1401,7 +1397,7 @@ export class DeviceReplica<
         };
         const read = async () =>
             await this.#instruments.span("destack.client.query.read", attributes, async (span) => {
-                const items = await this.#present(await named, compiled);
+                const items = await this.#rows(await named, compiled);
                 span.setAttribute("destack.query.rows", items.length);
 
                 return items;
@@ -1534,9 +1530,9 @@ export class DeviceReplica<
         query: Omit<ObjectQueryInput, "object" | "package">,
     ): Promise<readonly FindResult[]> {
         const { name, compiled } = await this.#acquire(object, query);
-        const items = await this.#present(name, compiled);
+        const items = await this.#rows(name, compiled);
 
-        return items.map((item) => ObjectQuery.select(item, query, compiled));
+        return items.map((item) => ObjectQuery.select(item, query, compiled, this.$objects.value));
     }
 
     /** Get objects by reference from the replica when it has them all, else find them. */
@@ -1548,11 +1544,13 @@ export class DeviceReplica<
         // read the addressed objects the replica has, without following them
         const { split, compiled } = this.#prepare(object, query);
         const name = await DeviceReplica.#queryName(split.query, this.$environment.crypto);
-        const items = await this.#present(name, compiled);
+        const items = await this.#rows(name, compiled);
 
         // answer once every reference is here, else wait for the home
         if (items.length === references.length) {
-            return items.map((item) => ObjectQuery.select(item, query, compiled));
+            return items.map((item) =>
+                ObjectQuery.select(item, query, compiled, this.$objects.value),
+            );
         }
 
         return await this.#find(object, query);
@@ -1631,15 +1629,11 @@ export class DeviceReplica<
         return { split, compiled: this.#compile(whole) };
     }
 
-    /** Read a query's items from the replica, presented, recording how long the read took. */
-    async #present(name: string, query: sync.Query): Promise<readonly Item[]> {
+    /** Read a query's rows from the replica, recording how long the read takes. */
+    async #rows(name: string, query: sync.Query): Promise<readonly Item[]> {
         // time the read
         const started = this.$environment.telemetry.monotonic.now();
-        const items = this.#presenter.present(
-            await this.#items(name, query),
-            query,
-            this.$objects.value,
-        );
+        const items = await this.#items(name, query);
         const seconds = (this.$environment.telemetry.monotonic.now() - started) / MILLISECONDS;
         this.#reads.record(seconds);
 
@@ -2381,7 +2375,7 @@ export class DeviceReplica<
         const followed = Object.entries(members).map(([name, member]) => ({
             name,
             table: member.object.table,
-            select: ObjectQuery.selecting(member.options),
+            select: ObjectQuery.selecting(member.options, this.$objects.value),
             live: this.#followRows(member.object, {
                 ...member.options,
                 orderBy,
@@ -2476,19 +2470,10 @@ export class DeviceReplica<
         query: sync.Query,
         signal: AbortSignal,
     ): AsyncGenerator<{ readonly value: readonly Item[]; readonly position: LogPosition }> {
-        // present the items again only once they changed
-        const watched = this.#rescoped(named, query, signal, (name, read, stop) =>
+        // yield each change of the items
+        yield* this.#rescoped(named, query, signal, (name, read, stop) =>
             this.#local.watch(name, read, stop),
         );
-        let last: { readonly items: readonly Item[]; readonly value: readonly Item[] } | undefined;
-        for await (const { value: items, position } of watched) {
-            const value =
-                last !== undefined && items === last.items
-                    ? last.value
-                    : this.#presenter.present(items, query, this.$objects.value);
-            last = { items, value };
-            yield { value, position };
-        }
     }
 
     /** Mark a watch's values complete once ready, skipping the incomplete pass if settled. */

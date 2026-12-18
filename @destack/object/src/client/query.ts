@@ -7,6 +7,8 @@ import type { ObjectQueryInput } from "../replica/replica.ts";
 import { RelationName } from "../query/name.ts";
 import type { FindResult } from "../query/item.ts";
 import { relateItems } from "../query/item.ts";
+import { Chunk } from "../text/chunk.ts";
+import { CHUNKS } from "../text/table.ts";
 import type { Observable } from "./observable.ts";
 import type { ObjectConnectionState } from "../replica/remote.ts";
 
@@ -131,14 +133,18 @@ export class ObjectQuery<Value, Read = unknown> implements PromiseLike<Value> {
         items: Subscription<readonly sync.Item[]>,
         compiled: sync.Query,
         options: Omit<ObjectQueryInput, "object" | "package">,
+        objects: readonly ObjectType[],
     ): Subscription<readonly FindResult[]> {
-        const select = ObjectQuery.selecting(options);
+        const select = ObjectQuery.selecting(options, objects);
 
         return Subscription.map(items, (read) => read.map((item) => select(item, compiled)));
     }
 
     /** Select a query's items, reusing each unchanged item's object across reads. */
-    static selecting(options: db.FindOptions): (item: sync.Item, query: sync.Query) => FindResult {
+    static selecting(
+        options: db.FindOptions,
+        objects: readonly ObjectType[],
+    ): (item: sync.Item, query: sync.Query) => FindResult {
         const selected = new WeakMap<sync.Item, FindResult>();
 
         return (item, query) => {
@@ -149,15 +155,20 @@ export class ObjectQuery<Value, Read = unknown> implements PromiseLike<Value> {
             }
 
             // select a new item once
-            const created = ObjectQuery.select(item, options, query);
+            const created = ObjectQuery.select(item, options, query, objects);
             selected.set(item, created);
 
             return created;
         };
     }
 
-    /** Select the fields and nest each relation's selected items, as the query relates. */
-    static select(item: sync.Item, options: db.FindOptions, query: sync.Query): FindResult {
+    /** Select the fields, texts and each relation's selected items, as the query relates. */
+    static select(
+        item: sync.Item,
+        options: db.FindOptions,
+        query: sync.Query,
+        objects: readonly ObjectType[],
+    ): FindResult {
         // take the selected columns, the identifier every found object carries, and every extra
         const columns = options.columns ?? {};
         const extras = options.extras ?? {};
@@ -167,6 +178,14 @@ export class ObjectQuery<Value, Read = unknown> implements PromiseLike<Value> {
         const fields = Object.entries(query.table[db.TABLE].record(item.row)).filter(
             ([name]) => Object.hasOwn(extras, name) || isSelected(name),
         );
+
+        // join a text owner's chunks into its selected texts
+        const owner = objects.find((object) => object.table === query.table);
+        const chunks = Chunk.included(item.with[CHUNKS]?.map((entry) => entry.row));
+        const texts =
+            owner === undefined || owner.text.length === 0
+                ? []
+                : Object.entries(Chunk.text(owner, chunks)).filter(([name]) => isSelected(name));
 
         // nest each relation's items, one item or null for a one relation, a reference's in its place
         const relations = db.FindOptions.includes(options).map(
@@ -178,14 +197,14 @@ export class ObjectQuery<Value, Read = unknown> implements PromiseLike<Value> {
                     present(variants[0], `a relation of include '${name}'`);
                 const include = sync.included(query, nested);
                 const selected = (item.with[nested] ?? []).map((entry) =>
-                    ObjectQuery.select(entry, relation, include.query),
+                    ObjectQuery.select(entry, relation, include.query, objects),
                 );
 
                 return [name, relateItems(include.relation, selected)];
             },
         );
 
-        return Object.fromEntries([...fields, ...relations]);
+        return Object.fromEntries([...fields, ...texts, ...relations]);
     }
 }
 
