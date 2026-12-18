@@ -22,6 +22,7 @@ import {
     useSelection,
 } from "@destack/view";
 import { ChoiceIcon } from "../choice-icon/index.ts";
+import { text } from "@destack/theme/text";
 import { FieldSizeContext } from "../field/index.ts";
 import { Header, HeaderIcon, HeaderTitle } from "../header/index.ts";
 import { type ElementProperties, renderElement } from "../render/index.ts";
@@ -62,10 +63,10 @@ export type InspectorElementProperties = Omit<JSX.HTMLAttributes<HTMLDivElement>
 
 /** Render an inspector: the objects a tab inspects, below each other. */
 export function Inspector(properties: InspectorElementProperties): JSX.Element {
-    // set its fields small, as a dense sheet of properties
+    // set its fields and text small, as a dense sheet of properties
     return (
         <FieldSizeContext value="sm">
-            {renderElement("div", "inspector", properties, styles.inspector)}
+            {renderElement("div", "inspector", properties, [text.sm, styles.inspector])}
         </FieldSizeContext>
     );
 }
