@@ -2766,6 +2766,55 @@ test("fail the live queries of a refused follow", async () => {
     ]);
 });
 
+test("refuse a live query outside the grant, following the others", async () => {
+    const simulation = testSimulation({ seed: 1, start: Date.UTC(2026, 9, 1) });
+    const { connection, database, environment } = await serveNotes({ simulation });
+
+    // grant an installation alice's notes but not the listing of edits, and follow as it
+    const installation = principal.installation.reference(spaceId, "installation-a");
+    const granted = await new TestAccess(database, environment).replicateGrant(
+        principal.user.reference("universe", users.alice),
+        installation,
+        [{ permission: notebook.permission("read") }, { permission: note.permission("read") }],
+    );
+    const storage = await TestDatabase.create(DeviceReplica.tables({ notebook, note, edit }), {
+        environment,
+        dialect: "sqlite",
+    });
+    onTestFinished(() => storage.close());
+    await DeviceReplica.migrate(storage.database, spaceId, { notebook, note, edit });
+    const client = await DeviceReplica.open({
+        environment,
+        database: storage.database,
+        objects: { notebook, note, edit },
+        scope: spaceId,
+        caller: principal.user.reference("universe", users.alice),
+        remote: connection(users.alice, [installation]),
+    });
+    const tasks = new TaskGroup();
+    tasks.run((signal) => client.$run(signal));
+    onTestFinished(async () => {
+        await tasks.close();
+    });
+
+    // follow notes and edits through one stream
+    const notes = client.note.findMany().subscribe();
+    const edits = client.edit.findMany().subscribe();
+    onTestFinished(() => notes.close());
+    onTestFinished(() => edits.close());
+
+    // expect the edits refused with the grant's reason, and the notes synced
+    const outcomes = await simulation.wait(Promise.allSettled([edits.ready, notes.ready]));
+    expect(
+        outcomes.map((each) =>
+            each.status === "fulfilled" ? "ready" : Failure.of(each.reason).message,
+        ),
+    ).toEqual([
+        `'list' on edit in '${spaceId}' is forbidden: outside grant '${granted.id}'`,
+        "ready",
+    ]);
+});
+
 test("back off after dropped connections", async () => {
     const simulation = testSimulation({ seed: 1, start: Date.UTC(2026, 9, 1) });
     const { connection, clock, environment } = await serveNotes({ simulation });
