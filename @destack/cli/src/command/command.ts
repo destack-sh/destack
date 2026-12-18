@@ -29,9 +29,6 @@ const NEGATION = "no-";
 /** An option as Node's `parseArgs` takes it. */
 type ParsedOption = { readonly type: "boolean" | "string"; readonly multiple?: boolean };
 
-/** The word help lists a group's subcommands of no journey under: the space's own nouns. */
-const OTHER_JOURNEY = "objects";
-
 /** The most edits between a mistyped word and a command it suggests, as git's bound. */
 const SUGGESTION_DISTANCE = 2;
 
@@ -84,8 +81,10 @@ export interface Command {
     readonly unavailable?: (context: CommandContext) => Promise<string | undefined>;
     /** The value leading to a subcommand of any value, such as an object's id. */
     readonly target?: CommandTarget;
-    /** The journeys help lists the subcommands under, a line each, the other words last. */
+    /** The journeys help lists the subcommands under, a line each, then the groups. */
     readonly journeys?: readonly CommandJourney[];
+    /** The word help groups the command under, such as its app, absent to leave it out. */
+    readonly group?: string;
     /** Whether help and completion leave the command out. */
     readonly isHidden?: boolean;
     /** Load the command when it runs, importing its module through the context. */
@@ -550,10 +549,21 @@ export class CommandTree {
             } else {
                 const names = new Set(children.map(([name]) => name));
                 const taken = new Set(command.journeys.flatMap((journey) => journey.commands));
-                const others = [...names].filter((name) => !taken.has(name));
+
+                // group the other words by their group, such as a noun's app
+                const others = children.filter(([name]) => !taken.has(name));
+                const groups = Map.groupBy(
+                    others.flatMap(([name, child]) =>
+                        child.group === undefined ? [] : [{ name, group: child.group }],
+                    ),
+                    ({ group }) => group,
+                );
                 const journeys = [
                     ...command.journeys,
-                    ...(others.length === 0 ? [] : [{ title: OTHER_JOURNEY, commands: others }]),
+                    ...[...groups].map(([title, members]) => ({
+                        title,
+                        commands: members.map(({ name }) => name),
+                    })),
                 ];
                 const width = Math.max(...journeys.map(({ title }) => title.length));
                 for (const { title, commands } of journeys) {

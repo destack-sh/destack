@@ -280,21 +280,21 @@ test("call cards from the command line", async () => {
             `--'cover' file '${text}' is invalid: wrong file type text/plain`,
         ),
         root: await line(terminal, ["help"]),
-        // list the verbs by journey, a line each, then the stores' nouns wrapped under one word
+        // list the verbs by journey, a line each, then the presentable nouns by app
         journeys: [
             `Destack ${import.meta.destack.package.version}: destack <nouns> to list, destack <noun> <id> [method] to get and call`,
             "",
             "Usage: destack <command>",
             "",
-            "  you       login  logout  whoami  status  mcp  self  completion",
-            "  spaces    switch  search",
-            "  apps      installations  install  uninstall  purge  open  plan  approve",
-            "            reject",
-            "  share     share  invited  accept",
-            "  build     new  add  remove  update  dev  check  fix  test  build  publish  git",
-            "  settings  setting  settings",
-            "  objects   computers  sign-ins  windows  distributions  checkouts  drafts",
-            "            users  account:sessions  user-logins  passkeys  challenges  factors",
+            "  you            login  logout  whoami  status  mcp  self  completion",
+            "  spaces         switch  search",
+            "  apps           installations  install  uninstall  purge  open  plan  approve",
+            "                 reject",
+            "  share          share  invited  accept",
+            "  build          new  add  remove  update  dev  check  fix  test  build  publish",
+            "                 git",
+            "  settings       setting  settings",
+            "  social         favorites",
         ],
         card: `Get, create and change cards (work)
 
