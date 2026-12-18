@@ -328,8 +328,8 @@ export class Gateway {
                 const origin = await this.#space.machine.directory.origin(this.#space.id);
                 const spaceAddress =
                     origin === undefined ? this.#space.id : SpaceAddress.of(origin);
-                const caller = AccessContext.of(
-                    authentication.caller,
+                const caller = AccessContext.authenticated(
+                    authentication,
                     this.#space.machine.clock.now(),
                 );
                 const backend = new ObjectStoreBackend({
