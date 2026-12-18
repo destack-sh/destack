@@ -57,7 +57,7 @@ export const Exchange = {
     },
 
     /** Write the header asking the egress to send a call as a subject. */
-    ask(subject: ExchangeSubject | undefined): Readonly<Record<string, string>> {
+    write(subject: ExchangeSubject | undefined): Readonly<Record<string, string>> {
         return subject === undefined ? {} : { [Exchange.header]: JSON.stringify(subject) };
     },
 
@@ -67,7 +67,7 @@ export const Exchange = {
     },
 
     /** Read whom a call or socket asks the egress to act as, absent for the installation itself. */
-    asking(request: Request): ExchangeSubject | undefined {
+    read(request: Request): ExchangeSubject | undefined {
         // ask nothing without the header or a socket's subprotocol
         const header =
             request.headers.get(Exchange.header) ?? EXCHANGE_PROTOCOL.read(request.headers);

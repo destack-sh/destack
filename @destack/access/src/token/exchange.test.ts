@@ -30,10 +30,10 @@ test("ask the egress to act", () => {
     };
 
     // write the header and read it back as the egress does
-    const asked = Exchange.ask(contexts.delegated);
-    const read = Exchange.asking(new Request("https://egress.test", { headers: asked }));
+    const asked = Exchange.write(contexts.delegated);
+    const read = Exchange.read(new Request("https://egress.test", { headers: asked }));
 
-    expect({ contexts, asked, read, none: Exchange.ask(contexts.installation) }).toEqual({
+    expect({ contexts, asked, read, none: Exchange.write(contexts.installation) }).toEqual({
         contexts: {
             person: { subject: person, grants: [] },
             session: { subject: person, grants: [], credential: session },
@@ -58,7 +58,7 @@ test("ask the egress to open a socket as a subject", () => {
     const headers = new Headers({
         "sec-websocket-protocol": `destack.bearer.token, ${Exchange.protocol(delegated)}`,
     });
-    const read = Exchange.asking(new Request("wss://egress.test", { headers }));
+    const read = Exchange.read(new Request("wss://egress.test", { headers }));
 
     // take the exchange off, keeping the bearer token for the egress to verify
     Exchange.remove(headers);
@@ -78,7 +78,7 @@ function called(
 
 /** Read a header that is not JSON. */
 function malformed() {
-    return Exchange.asking(
+    return Exchange.read(
         new Request("https://egress.test", { headers: { [Exchange.header]: "ada" } }),
     );
 }
