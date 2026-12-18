@@ -7,7 +7,7 @@ import {
     ManualReader,
     SeverityNumber,
 } from "@destack/environment/line";
-import { OtlpExport, SpanBuffer } from "@destack/telemetry/otlp";
+import { LogBuffer, OtlpExport, SpanBuffer } from "@destack/telemetry/otlp";
 import { TelemetryScope } from "@destack/telemetry";
 import { Scenario, SetStep } from "@destack/scenario";
 import { SimulationStep } from "@destack/environment/simulation/step";
@@ -486,12 +486,14 @@ export class ScenarioPage {
             LineExporter.options({ [LOG_LEVEL_VARIABLE]: level }),
         );
 
-        // send the page's metrics and spans to its host, on paused time too
+        // send the page's metrics, spans and records to its host, on paused time too
         const spans = new SpanBuffer();
+        const logs = new LogBuffer();
         const reader = new ManualReader();
         TestGlobal.expose("telemetry", {
             take: async () => ({
                 traces: spans.take().body,
+                logs: logs.take().body,
                 metrics: OtlpExport.metrics((await reader.collect()).resourceMetrics).body,
             }),
         });
@@ -500,6 +502,7 @@ export class ScenarioPage {
             system.telemetry.context,
             [spans],
             [reader],
+            [logs],
         );
         const environment = Environment.instrument(system, telemetry);
 
