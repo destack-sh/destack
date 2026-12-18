@@ -10,7 +10,6 @@ import { CallError } from "@destack/object";
 import type { TestCaller } from "@destack/object/test";
 import { testBuild } from "@destack/object/test";
 import { type Identifier, present, schema } from "@destack/schema";
-import { SOCIAL } from "@destack/social/test";
 import { TestPackage, TestSpace } from "@destack/machine/test";
 import { Scope } from "@destack/sync";
 import { FRAMES_ATTRIBUTE, type OtlpSignal } from "@destack/telemetry/otlp";
@@ -49,7 +48,7 @@ const OBSERVABILITY: TestPackage = {
 };
 
 /** The packages the space installs, in dependency order. */
-export const PACKAGES: readonly TestPackage[] = [...NOTIFICATIONS, SOCIAL, OBSERVABILITY];
+export const PACKAGES: readonly TestPackage[] = [...NOTIFICATIONS, OBSERVABILITY];
 
 /** The origin the test's exports address, which no request leaves the process for. */
 const OTLP_ORIGIN = "https://observability.test";
@@ -74,7 +73,7 @@ type ObservabilityWorld = schema.Infer<typeof ObservabilityWorld>;
 /** The shipped servers and builds of the packages the space installs. */
 const INSTALLED = TestPackage.options(PACKAGES);
 
-/** The space the fixture's tests copy: its packages, social among them for comments on issues. */
+/** The space the fixture's tests copy: its packages. */
 const SPACE_OPTIONS = INSTALLED;
 
 /** Every permission an observer of the space's issues, alerts and silences needs. */
@@ -198,9 +197,9 @@ export class TestObservability implements AsyncDisposable {
 
     /** Install observability and the notes application, and sign up a member allowed to observe. */
     static async #write(space: TestSpace): Promise<ObservabilityWorld> {
-        // install notifications, social, observability and the notes application
+        // install notifications, observability and the notes application
         await space.serve();
-        for (const installed of [...NOTIFICATIONS, SOCIAL]) {
+        for (const installed of NOTIFICATIONS) {
             await space.install(installed.build);
         }
         await space.install(OBSERVABILITY.build);
@@ -284,9 +283,9 @@ export class TestObservability implements AsyncDisposable {
 }
 
 /** Write observability's build: its package and its notifications. */
-function observabilityBuild(crypto: Crypto) {
+async function observabilityBuild(crypto: Crypto) {
     return testBuild(observabilityPackage, crypto, {
-        dependencies: [SOCIAL.build],
+        dependencies: [await TestNotification.build(crypto)],
         declared: [issueRegressed, issueResolved, alertFiring, alertResolved].map((declared) => ({
             kind: "notification",
             kindPackageId: notification.package.id,

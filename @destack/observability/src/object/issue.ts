@@ -14,7 +14,7 @@ import {
 import { ObservabilityError } from "../error/error.ts";
 import { graph } from "@destack/package";
 import { Digest, Instant, schema, type Uuid } from "@destack/schema";
-import { comment } from "@destack/social/object";
+import { comment } from "@destack/object";
 
 /** The longest issue title: 500 characters, an exception's type and its message's first line. */
 export const ISSUE_TITLE_LENGTH = 500;
