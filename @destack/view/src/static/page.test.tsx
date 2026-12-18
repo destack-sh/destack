@@ -6,7 +6,7 @@ import { expect, onTestFinished, test, vi } from "@destack/test";
 import { LOG_PARAMETER } from "../declare/context.ts";
 import { ViewPage } from "./page.ts";
 
-test("print development page records to the console", () => {
+test("print page records to the console at the address's level", () => {
     // log a development page at its address's level
     const lines = vi.spyOn(console, "log").mockImplementation(() => {});
     onTestFinished(() => lines.mockRestore());
@@ -26,9 +26,15 @@ test("print development page records to the console", () => {
         });
     }
 
-    // print the info record alone, and nothing of a release page
-    expect([lines.mock.calls, ViewPage.log("2026.9.0", address)]).toEqual([
+    // print the info record alone, and a release page only when its address asks
+    const quiet = new URL("https://notes.example.com/notes");
+    expect([
+        lines.mock.calls,
+        ViewPage.log("2026.9.0", quiet),
+        ViewPage.log("2026.9.0", address) === undefined,
+    ]).toEqual([
         [["12:04:31.000 INFO  destack.page.mount destack.view.name=notes"]],
         undefined,
+        false,
     ]);
 });

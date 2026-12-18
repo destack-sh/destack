@@ -43,16 +43,15 @@ export class ViewPage {
         this.icons = new IconLibrary(declared.icons);
     }
 
-    /** Make a development page's console log at its address's level, none for a release. */
+    /** Make a page's console log at its address's level, a release's only when its address asks. */
     static log(release: string, address: URL): LineExporter | undefined {
-        // print nothing in a person's console
-        if (Version.isRelease(release)) {
+        // stay quiet in a release unless its address asks
+        const level = address.searchParams.get(LOG_PARAMETER) ?? undefined;
+        if (Version.isRelease(release) && level === undefined) {
             return undefined;
         }
 
-        // print every record of a development build from the level its address asks, info by default
-        const level = address.searchParams.get(LOG_PARAMETER) ?? undefined;
-
+        // print every record from that level, info by default
         return new LineExporter(
             LineExporter.console,
             LineExporter.options({ [LOG_LEVEL_VARIABLE]: level }),
