@@ -1,4 +1,5 @@
 import { t } from "@destack/locale";
+import type { LogPosition } from "@destack/db";
 import type { ObjectType } from "@destack/object";
 import { Mention } from "@destack/object/markdown";
 import { Subject } from "@destack/sync";
@@ -41,18 +42,29 @@ export interface ObjectTextProperties {
     readonly field: string;
     /** What shows while the text is empty, such as Add a description…. */
     readonly placeholder: string;
+    /** The log position to show the text at, read-only, the live text when absent. */
+    readonly at?: LogPosition | undefined;
+    /** Whether people only read the text, as a preview shows it. */
+    readonly readonly?: boolean;
 }
 
-/** Edit an object's text field in place with the blocks and marks its schema allows, live. */
+/** Edit an object's text field in place, live, or show it read-only as it stood at a position. */
 export function ObjectText(properties: ObjectTextProperties): JSX.Element {
     // follow the one object's text, which a new object renders anew
-    const { object, id, field } = untrack(() => ({
+    const { object, id, field, at } = untrack(() => ({
         object: properties.object,
         id: properties.id,
         field: properties.field,
+        at: properties.at,
     }));
-    const text = useTextField(object, id, field, { scope: () => properties.scope });
+
+    // read it live, else as it stood
+    const text = useTextField(object, id, field, {
+        scope: () => properties.scope,
+        ...(at === undefined ? {} : { at }),
+    });
     const locale = useLocale();
+    const isReadonly = () => at !== undefined || properties.readonly === true;
     const label = object.field(field)?.label ?? field;
 
     return (
@@ -66,20 +78,23 @@ export function ObjectText(properties: ObjectTextProperties): JSX.Element {
                     <TextEditorContent
                         aria-label={locale().capitalize(locale().render(label))}
                         placeholder={properties.placeholder}
+                        readonly={isReadonly()}
                     />
 
-                    {/* Menus, bubble and handle */}
-                    <TextEditorMenu
-                        trigger="/"
-                        aria-label={locale().render(t.context("title")`Blocks`)}
-                    >
-                        <TextEditorMenuBlocks />
-                    </TextEditorMenu>
-                    <ObjectTextMentions id={id} />
-                    <TextEditorBubble>
-                        <TextEditorBubbleActions />
-                    </TextEditorBubble>
-                    <TextEditorHandle />
+                    {/* Menus, bubble and handle, for editing */}
+                    <Show when={!isReadonly()}>
+                        <TextEditorMenu
+                            trigger="/"
+                            aria-label={locale().render(t.context("title")`Blocks`)}
+                        >
+                            <TextEditorMenuBlocks />
+                        </TextEditorMenu>
+                        <ObjectTextMentions id={id} />
+                        <TextEditorBubble>
+                            <TextEditorBubbleActions />
+                        </TextEditorBubble>
+                        <TextEditorHandle />
+                    </Show>
                 </TextEditor>
             )}
         </Show>
