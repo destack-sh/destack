@@ -11,7 +11,7 @@ import {
     swatch,
     weight,
 } from "@destack/theme/tokens.stylex";
-import { icons } from "../icon/icons.stylex.ts";
+import { icons, weights } from "../icon/icons.stylex.ts";
 import { ground } from "./ground.stylex.ts";
 import { media } from "@destack/style/media.stylex";
 import {
@@ -37,7 +37,6 @@ import { BoundaryFailure } from "../boundary/index.ts";
 import { Button, type ButtonProperties } from "../button/index.ts";
 import { Hint, Tooltip, TooltipContent, TooltipTrigger } from "../tooltip/index.ts";
 import { Popover, PopoverContent, PopoverTrigger } from "../popover/index.ts";
-import { StatusMark } from "../status/index.ts";
 import {
     type ElementProperties,
     mergeProperties,
@@ -51,8 +50,18 @@ const PILL_WIDTH = space[2];
 /** The height of the app: its host's size container, as a sidebar beside the rail takes. */
 const VIEWPORT_HEIGHT = "100cqh";
 
-/** The size of a tile's status: a mark with room around it, as large as the count. */
+/** The size of a tile's badge: a mark with room around it, as large as the count. */
 const STATUS_SIZE = `calc(${icon.base} + ${space[1]})`;
+
+/** The size of a tile's status dot, small beside its tile as a presence dot is. */
+const DOT_SIZE = space[3];
+
+/** The breathing of a status dot while work is under way. */
+const breathe = style.keyframes({
+    "0%": { opacity: 1 },
+    "50%": { opacity: 0.35 },
+    "100%": { opacity: 1 },
+});
 
 /** The width of a tile's status panels: room for a task's name, its value and its bar. */
 const PANEL_WIDTH = `calc(8 * ${size[3]})`;
@@ -78,6 +87,9 @@ const cells = style.create({
 
 /** The cells in the order marks fill them. */
 const CELL_ORDER = [cells.topStart, cells.bottomStart, cells.bottomEnd];
+
+/** The share of a filled tile its drawing spans: 24 of a 40 pixel tile, as tiles on phones draw. */
+const FACE_SHARE = 0.6;
 
 /** The styles of a rail and its places. */
 const styles = style.create({
@@ -170,6 +182,13 @@ const styles = style.create({
             transitionTimingFunction: motion.easingStandard,
         },
     },
+    // fill the tile with its hue
+    filled: (background: string, foreground: string) => ({
+        backgroundColor: background,
+        color: foreground,
+        [icons.size]: `calc(${size[3]} * ${FACE_SHARE})`,
+        [icons.weight]: weights.tile,
+    }),
     // show a short pill while anything there is unread
     waiting: {
         "::before": {
@@ -206,21 +225,31 @@ const styles = style.create({
     // sit on the tile's bottom end corner, as an app's space badge does
     status: {
         position: "absolute",
-        insetBlockEnd: `calc(-1 * ${space[1]})`,
-        insetInlineEnd: `calc(-1 * ${space[1]})`,
-        display: "inline-flex",
-        alignItems: "center",
-        justifyContent: "center",
+        insetBlockEnd: `calc(-1 * ${space[1]} / 2)`,
+        insetInlineEnd: `calc(-1 * ${space[1]} / 2)`,
         boxSizing: "border-box",
-        inlineSize: STATUS_SIZE,
-        blockSize: STATUS_SIZE,
+        inlineSize: DOT_SIZE,
+        blockSize: DOT_SIZE,
         padding: 0,
         borderWidth: 0,
         borderRadius: radius.full,
-        backgroundColor: color.background,
+        backgroundColor: color.mutedForeground,
         boxShadow: `0 0 0 ${stroke.mark} ${ground.color}`,
-        color: color.mutedForeground,
         cursor: "default",
+    },
+    // tone the dot as the status asks
+    statusWarning: {
+        backgroundColor: swatch.warningMark,
+    },
+    statusDanger: {
+        backgroundColor: swatch.destructiveMark,
+    },
+    // breathe while work is under way
+    statusWorking: {
+        animationName: breathe,
+        animationDuration: "1.6s",
+        animationIterationCount: "infinite",
+        animationTimingFunction: motion.easingStandard,
     },
     // sit on the tile's bottom end corner, ringed in the ground, as a space's status does
     badge: {
@@ -423,12 +452,24 @@ export type RailItemProperties = Omit<ButtonProperties, "isIconOnly" | "variant"
     readonly count?: number | undefined;
     /** How many things there are unread, which the short pill shows. */
     readonly unread?: number | undefined;
+    // TODO #Cleanup: take a Hue once ObjectAppearance.color is one
+    /** The hue the tile fills with, such as its app's, else none. */
+    readonly color?: SwatchName | undefined;
 };
 
 /** Render a place of a rail as its mark, named in a hint beside the rail and marked while shown. */
 export function RailItem(properties: RailItemProperties): JSX.Element {
     // render a link for an address, else a button
-    const rest = omit(properties, "active", "xstyle", "href", "count", "unread", "children");
+    const rest = omit(
+        properties,
+        "active",
+        "xstyle",
+        "href",
+        "count",
+        "unread",
+        "color",
+        "children",
+    );
     const countId = createUniqueId();
     const isCounted = () => (properties.count ?? 0) > 0;
     const link =
@@ -458,6 +499,11 @@ export function RailItem(properties: RailItemProperties): JSX.Element {
                             styles.item,
                             (isCounted() || (properties.unread ?? 0) > 0) && styles.waiting,
                             properties.active === true && styles.shown,
+                            properties.color !== undefined &&
+                                styles.filled(
+                                    swatches[properties.color].solid,
+                                    swatches[properties.color].label,
+                                ),
                             properties.xstyle,
                         ]}
                     >
@@ -614,7 +660,7 @@ export type RailStatusProperties = {
     readonly children: JSX.Element;
 };
 
-/** Render a tile's statuses: the most urgent one's mark on its corner, the panels on a click. */
+/** Render a tile's statuses: the most urgent one's dot on its corner, the panels on a click. */
 export function RailStatus(properties: RailStatusProperties): JSX.Element {
     // show the status that asks for the most attention, else the first with work under way
     const urgent = () => {
@@ -636,16 +682,15 @@ export function RailStatus(properties: RailStatusProperties): JSX.Element {
                                 type="button"
                                 aria-label={urgent().content.text}
                                 data-slot="rail-status"
-                                {...style.attrs(styles.status)}
+                                {...style.attrs(
+                                    styles.status,
+                                    urgent().content.tone === "warning" && styles.statusWarning,
+                                    urgent().content.tone === "danger" && styles.statusDanger,
+                                    urgent().content.progress !== undefined && styles.statusWorking,
+                                )}
                             />
                         )}
-                    >
-                        <StatusMark
-                            icon={urgent().content.icon}
-                            tone={urgent().content.tone}
-                            progress={urgent().content.progress}
-                        />
-                    </PopoverTrigger>
+                    />
                 )}
             </Hint>
 

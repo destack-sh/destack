@@ -13,6 +13,7 @@ import {
 import { Shell, ShellContent, ShellStart } from "../shell/index.ts";
 import { ShellLayout } from "@destack/view/frame/layout";
 import { Mark } from "../mark/index.ts";
+import { sync } from "../status/sync.tsx";
 import {
     Rail,
     RailBadge,
@@ -26,6 +27,7 @@ import {
     RailList,
     RailSeparator,
     RailSkeleton,
+    RailStatus,
     RailTile,
 } from "./rail.tsx";
 import { viewInteraction } from "@destack/view/scenario";
@@ -45,13 +47,22 @@ export const railApps = defineScenario({
             </RailHeader>
             <RailContent>
                 <RailItem aria-label="Home">
-                    <Icon icon="house" />
+                    <Mark variant="tile" />
                 </RailItem>
-                <RailItem aria-label="Tasks" active>
-                    <Icon icon="square-check" />
+                <RailItem aria-label="Tasks" color="blue" active>
+                    <Icon icon="app/tasks" />
                 </RailItem>
-                <RailItem aria-label="Pages">
-                    <Icon icon="notebook" />
+                <RailItem aria-label="Pages" color="orange">
+                    <Icon icon="app/pages" />
+                </RailItem>
+                <RailItem aria-label="Canvas" color="purple">
+                    <Icon icon="app/canvas" />
+                </RailItem>
+                <RailItem aria-label="Calendar" color="red">
+                    <Icon icon="app/calendar" />
+                </RailItem>
+                <RailItem aria-label="Money" color="yellow">
+                    <Icon icon="app/finance" />
                 </RailItem>
             </RailContent>
         </Rail>
@@ -266,3 +277,65 @@ export const railHintName = defineScenario({
 function Refused(): never {
     throw Failure.error(Failure.http("FORBIDDEN", "refused"));
 }
+
+/** Describe a status as its tile shows it, toned and under way as asked. */
+function entry(text: string, tone: "warning" | "danger" | undefined, isWorking: boolean) {
+    return sync.entry(
+        {
+            text,
+            ...(tone === undefined ? {} : { tone }),
+            ...(isWorking ? { progress: "indeterminate" as const } : {}),
+        },
+        () => "Sync",
+    );
+}
+
+/** Tiles with a status dot: a warning, a failure, work under way, and the person offline. */
+export const railStatuses = defineScenario({
+    of: RailStatus,
+    name: "statuses",
+    render: () => {
+        return (
+            <Rail aria-label="Apps">
+                <RailContent>
+                    <RailTile>
+                        <RailItem aria-label="Tasks" color="blue">
+                            <Icon icon="app/tasks" />
+                        </RailItem>
+                        <RailStatus entries={[entry("Waiting for approval", "warning", false)]}>
+                            Waiting for approval
+                        </RailStatus>
+                    </RailTile>
+                    <RailTile>
+                        <RailItem aria-label="Pages" color="orange">
+                            <Icon icon="app/pages" />
+                        </RailItem>
+                        <RailStatus entries={[entry("Failed to install", "danger", false)]}>
+                            Failed to install
+                        </RailStatus>
+                    </RailTile>
+                    <RailTile>
+                        <RailItem aria-label="Canvas" color="purple">
+                            <Icon icon="app/canvas" />
+                        </RailItem>
+                        <RailStatus entries={[entry("Installing", undefined, true)]}>
+                            Installing
+                        </RailStatus>
+                    </RailTile>
+                </RailContent>
+                <RailFooter>
+                    <RailTile>
+                        <RailItem aria-label="Account">
+                            <Avatar shape="square" size="lg" color="green">
+                                <AvatarFallback>F</AvatarFallback>
+                            </Avatar>
+                        </RailItem>
+                        <RailStatus entries={[entry("Offline", "warning", false)]}>
+                            Offline
+                        </RailStatus>
+                    </RailTile>
+                </RailFooter>
+            </Rail>
+        );
+    },
+});
