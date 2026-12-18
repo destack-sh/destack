@@ -68,6 +68,11 @@ export const LIST_OPTIONS = {
         argument: "fields",
     },
     watch: { type: "boolean", description: "Follow the rows as they change" },
+    phase: {
+        type: "string",
+        description: "The lifecycle phase whose rows alone it lists: trashed, archived or template",
+        argument: "phase",
+    },
     layout: {
         type: "string",
         description: "The layout to show, one the type offers by name, such as waterfall",

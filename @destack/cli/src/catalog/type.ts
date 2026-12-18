@@ -1,7 +1,13 @@
 import type { Message } from "@destack/locale";
 import { Condition, Predicate, Table, TABLE } from "@destack/db";
 import { type ObjectConnection } from "@destack/object/client";
-import { ObjectCalendarDisplay, ObjectType, Layout, type ObjectQueryInput } from "@destack/object";
+import {
+    ObjectCalendarDisplay,
+    ObjectType,
+    Layout,
+    type ObjectQueryInput,
+    QueryPhase,
+} from "@destack/object";
 import { principal } from "@destack/access";
 import { ObjectTypeReference, Scope, type Subject } from "@destack/sync";
 import {
@@ -248,6 +254,20 @@ export class DiscoveryType {
     }
 }
 
+/** Read the lifecycle phase a list selects alone, none for the live rows. */
+function listPhase(given: string | undefined): QueryPhase | undefined {
+    // refuse a phase the engine does not select
+    const phase = QueryPhase.safeParse(given);
+    if (given !== undefined && !phase.success) {
+        throw CliError.of(
+            "USAGE_INVALID",
+            `--'phase' '${given}' is invalid: must be trashed, archived or template`,
+        );
+    }
+
+    return phase.data;
+}
+
 /** Build the command that lists a noun's rows, once or live. */
 function listCommand(noun: DiscoveryType): CommandBody {
     return {
@@ -280,7 +300,9 @@ function listCommand(noun: DiscoveryType): CommandBody {
             const where = flags.condition(options, filter);
             const orderBy = flags.order(options);
             const limit = CommandOption.count(options["limit"], "limit");
+            const phase = listPhase(CommandOption.string(options["phase"], "phase"));
             const query = {
+                ...(phase === undefined ? {} : QueryPhase.only(phase)),
                 ...(where === undefined ? {} : { where: Condition.schema.parse(where) }),
                 ...(orderBy === undefined ? {} : { orderBy }),
                 ...(limit === undefined ? {} : { limit }),
