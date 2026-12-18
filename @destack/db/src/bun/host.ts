@@ -44,7 +44,32 @@ export class BunSqliteDatabaseHost implements DatabaseCluster {
     }
 
     /** Resolve a database's reference below the root to its file's URL. */
-    readonly resolve = (reference: string): string => new URL(reference, this.root).href;
+    readonly resolve = (reference: string): string => {
+        // reject empty, absolute, backslash, NUL, query, fragment, or traversal references
+        if (
+            reference.length === 0 ||
+            reference.includes("\0") ||
+            reference.includes("\\") ||
+            reference.includes("?") ||
+            reference.includes("#") ||
+            reference.startsWith("/") ||
+            /^[a-zA-Z][a-zA-Z0-9+.-]*:/u.test(reference)
+        ) {
+            throw new RangeError(`sqlite database reference is invalid: '${reference}'`);
+        }
+
+        // verify the resolved URL stays strictly below the root directory
+        const resolved = new URL(reference, this.root);
+        if (
+            resolved.protocol !== "file:" ||
+            !resolved.href.startsWith(this.root.href) ||
+            resolved.href === this.root.href
+        ) {
+            throw new RangeError(`sqlite database reference escapes root: '${reference}'`);
+        }
+
+        return resolved.href;
+    };
 
     /** Create a scope's database as a file below the root. */
     async provision(record: ResourceRecord<typeof DatabaseKind>): Promise<{ reference: string }> {
