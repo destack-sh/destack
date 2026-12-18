@@ -286,11 +286,11 @@ test("search rich text as read", async () => {
         title: await found("plans"),
         none: await found("zzz"),
     }).toEqual({
-        heading: [["Plans", "Harbour"]],
-        acrossBlocks: [["Plans", "Harbour"]],
-        withTitle: [["Plans", "The margins 東京都庁"]],
+        heading: [["Plans", [{ text: "Harbour" }]]],
+        acrossBlocks: [["Plans", [{ text: "Harbour" }]]],
+        withTitle: [["Plans", [{ text: "The margins 東京都庁" }]]],
         joined: [],
-        han: [["Plans", "The margins 東京都庁"]],
+        han: [["Plans", [{ text: "The margins 東京都庁" }]]],
         title: [["Plans", undefined]],
         none: [],
     });
