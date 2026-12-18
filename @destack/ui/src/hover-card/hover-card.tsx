@@ -13,6 +13,7 @@ import {
     type JSX,
     omit,
     onCleanup,
+    Show,
     useContext,
     untrack,
 } from "@destack/view";
@@ -185,7 +186,7 @@ export const HoverCardContent = defineComponent({
     ): JSX.Element {
         // read the hover card and its placement
         const card = useHoverCard();
-        const rest = omit(properties, "anchor", "side", "align", "sideOffset");
+        const rest = omit(properties, "anchor", "side", "align", "sideOffset", "children");
 
         // show and hide the card as it opens and closes
         createEffect(card.isOpen, (isOpen) => untrack(() => card.sync(isOpen)));
@@ -215,6 +216,10 @@ export const HoverCardContent = defineComponent({
                     mergeProperties(hover.attributes(), {
                         id: card.id,
                         popover: "hint" as const,
+                        get children() {
+                            // mount the content only while open
+                            return <Show when={card.isOpen()}>{properties.children}</Show>;
+                        },
                         get "data-open"() {
                             return card.isOpen() ? "" : undefined;
                         },
