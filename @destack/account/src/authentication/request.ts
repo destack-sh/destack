@@ -7,7 +7,7 @@ import {
     PermissionReference,
     PermissionScope,
     WILDCARD,
-    DESCRIBE,
+    PRESENT,
 } from "@destack/access";
 import { Message } from "@destack/locale";
 import { PackageId } from "@destack/package";
@@ -158,7 +158,7 @@ export const GrantDetail = Object.assign(grantDetailSchema, {
 
             return (
                 permission !== WILDCARD &&
-                permission !== DESCRIBE &&
+                permission !== PRESENT &&
                 NORMAL_PERMISSIONS[prompt.within].some(
                     (normal) =>
                         PermissionReference.key(normal) === PermissionReference.key(permission),
