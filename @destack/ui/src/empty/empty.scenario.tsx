@@ -7,6 +7,7 @@ import {
     EmptyDescription,
     EmptyHeader,
     EmptyMedia,
+    EmptyPane,
     EmptyTitle,
 } from "./empty.tsx";
 
@@ -48,5 +49,24 @@ export const emptySearchNoResults = defineScenario({
                 <Button variant="outline">Clear the search</Button>
             </EmptyContent>
         </Empty>
+    ),
+});
+
+/** A pane with no notes, its empty state centred in it. */
+export const emptyPaneNoNotes = defineScenario({
+    of: EmptyPane,
+    name: "noNotes",
+    render: () => (
+        <EmptyPane>
+            <Empty>
+                <EmptyHeader>
+                    <EmptyMedia variant="icon">
+                        <Icon icon="notebook" />
+                    </EmptyMedia>
+                    <EmptyTitle>No notes yet</EmptyTitle>
+                    <EmptyDescription>Notes you write here show up in this list.</EmptyDescription>
+                </EmptyHeader>
+            </Empty>
+        </EmptyPane>
     ),
 });

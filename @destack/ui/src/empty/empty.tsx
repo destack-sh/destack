@@ -13,6 +13,13 @@ import {
 
 /** The styles of an empty state and its elements. */
 const styles = style.create({
+    pane: {
+        display: "grid",
+        placeItems: "center",
+        minBlockSize: "100%",
+        padding: space[6],
+        boxSizing: "border-box",
+    },
     empty: {
         display: "flex",
         flex: 1,
@@ -105,6 +112,11 @@ export interface EmptyMediaAttributes extends EmptyElementProperties {}
 /** Render what a list, search or page shows when it has nothing yet. */
 export function Empty(properties: EmptyElementProperties): JSX.Element {
     return renderElement("div", "empty", properties, styles.empty);
+}
+
+/** Render a pane an empty state fills, centred in it. */
+export function EmptyPane(properties: EmptyElementProperties): JSX.Element {
+    return renderElement("div", "empty-pane", properties, styles.pane);
 }
 
 /** Render the top of an empty state with its media, title and description. */
