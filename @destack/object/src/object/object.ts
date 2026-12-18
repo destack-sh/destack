@@ -2307,12 +2307,11 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
                 return [];
             }
             const { before, after } = value;
-            const kind =
-                before === null
-                    ? ("set" as const)
-                    : after === null
-                      ? ("cleared" as const)
-                      : ("changed" as const);
+            const kind = isBlank(before)
+                ? ("set" as const)
+                : isBlank(after)
+                  ? ("cleared" as const)
+                  : ("changed" as const);
             const message = labeled(REVISION_MESSAGES[kind], name);
 
             return message === undefined ? [] : [{ kind, message, field: name, before, after }];
@@ -6385,4 +6384,9 @@ function refuseVariable(variable: string): never {
         "DECLARATION_INVALID",
         `variable '${variable}' is invalid: a method's condition reads only its target`,
     );
+}
+
+/** Report whether a field's value holds nothing: none, an empty string or an empty list. */
+function isBlank(value: JsonValue): boolean {
+    return value === null || value === "" || (Array.isArray(value) && value.length === 0);
 }
