@@ -2845,6 +2845,48 @@ test("refuse a live query outside the grant, following the others", async () => 
     ]);
 });
 
+test("search only the types the grant lists", async () => {
+    const simulation = testSimulation({ seed: 1, start: Date.UTC(2026, 9, 1) });
+    const { connection, database, environment } = await serveNotes({ simulation });
+
+    // grant an installation alice's notes but not the listing of edits, and search as it
+    const installation = principal.installation.reference(spaceId, "installation-a");
+    await new TestAccess(database, environment).replicateGrant(
+        principal.user.reference("universe", users.alice),
+        installation,
+        [{ permission: notebook.permission("read") }, { permission: note.permission("read") }],
+    );
+    const storage = await TestDatabase.create(DeviceReplica.tables({ notebook, note, edit }), {
+        environment,
+        dialect: "sqlite",
+    });
+    onTestFinished(() => storage.close());
+    await DeviceReplica.migrate(storage.database, spaceId, { notebook, note, edit });
+    const client = await DeviceReplica.open({
+        environment,
+        database: storage.database,
+        objects: { notebook, note, edit },
+        scope: spaceId,
+        caller: principal.user.reference("universe", users.alice),
+        remote: connection(users.alice, [installation]),
+    });
+    const tasks = new TaskGroup();
+    tasks.run((signal) => client.$run(signal));
+    onTestFinished(async () => {
+        await tasks.close();
+    });
+    onTestFinished(() => client.$close());
+
+    // write a note
+    await simulation.wait(client.note.create({ title: "Ideas" }).predicted);
+
+    // find the note only, as the grant does not list edits
+    const found = client.$search("", { types: [note, edit], limit: 10 });
+    onTestFinished(() => found.close());
+    const { hits } = await simulation.wait(found.read());
+    expect([...new Set(hits.map((hit) => hit.reference.type))]).toEqual(["note"]);
+});
+
 test("back off after dropped connections", async () => {
     const simulation = testSimulation({ seed: 1, start: Date.UTC(2026, 9, 1) });
     const { connection, clock, environment } = await serveNotes({ simulation });

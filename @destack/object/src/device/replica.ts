@@ -1661,33 +1661,65 @@ export class DeviceReplica<
 
     /** Search the objects of some types live, the best and newest first, all for an empty text. */
     $search(text: string, options: SearchOptions): Subscription<SearchResult> {
-        // search the scope's types when the options give none
-        const resolved = {
-            ...options,
-            types:
+        return Subscription.defer(async () => {
+            // search the given types, else the scope's, that the caller may list
+            const types = await this.#listable(
                 options.types ??
-                this.$objects.value.filter((type) => type.isSearchableIn(this.$scope)),
-        };
-        const local = this.#localSearch(text, resolved);
+                    this.$objects.value.filter((type) => type.isSearchableIn(this.$scope)),
+            );
+            const resolved = { ...options, types };
+            const local = this.#localSearch(text, resolved);
 
-        // log how the scope searches
-        const status = this.#connections.connection.value.status;
-        const isLocal =
-            options.types?.length === 0 || resolved.where !== undefined || status !== "online";
-        this.#instruments.log.debug("destack.client.search", {
-            "destack.scope.id": this.$scope,
-            "destack.search.types": resolved.types.length,
-            "destack.connection.status": status,
-            "destack.search.server": !isLocal,
+            // log how the scope searches
+            const status = this.#connections.connection.value.status;
+            const isLocal =
+                options.types?.length === 0 || resolved.where !== undefined || status !== "online";
+            this.#instruments.log.debug("destack.client.search", {
+                "destack.scope.id": this.$scope,
+                "destack.search.types": types.length,
+                "destack.connection.status": status,
+                "destack.search.server": !isLocal,
+            });
+
+            // search locally only for an empty type list, a condition, or without the server
+            if (isLocal) {
+                return local;
+            }
+
+            // merge the server's hits across the space with the local ones
+            return this.#hybridSearch(local, text, options);
         });
+    }
 
-        // search locally only for an empty type list, a condition, or without the server
-        if (isLocal) {
-            return local;
+    /** Read the types among some whose listing the caller's grant gives, as its home decides. */
+    async #listable(types: readonly ObjectType[]): Promise<readonly ObjectType[]> {
+        // list every type for a caller without a grant
+        const caller = await this.$store.callerContext(this.$scope, this.$database);
+        if (caller.grants.length === 0) {
+            return types;
         }
 
-        // merge the server's hits across the space with the local ones
-        return this.#hybridSearch(local, text, options);
+        // decide a grant over the caller's access rows
+        await this.#access();
+        const { access } = await this.$store.authorize(
+            Transaction.reading(this.$database),
+            this.$scope,
+            caller,
+        );
+        const listable = types.filter(
+            (type) => type.listing === undefined || access.isGrantable(type.listing),
+        );
+
+        // log the types the grant leaves out
+        const refused = types.filter((type) => !listable.includes(type));
+        if (refused.length > 0) {
+            this.#instruments.log.debug("destack.search.refused", {
+                "destack.scope.id": this.$scope,
+                "destack.object.types": refused.map((type) => type.key).join(" "),
+            });
+        }
+
+        return listable;
     }
 
     /** Present objects by reference live, projecting local types and streaming foreign ones. */
