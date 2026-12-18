@@ -121,6 +121,23 @@ test("resolve a place's address", async () => {
     ]);
 });
 
+test("refuse a publisher closed while it locates", async () => {
+    // place notes, then close a publisher of it before it locates the space
+    const opened = await openNotes();
+    await using fixture = opened.fixture;
+    const directory = new Directory(fixture.database.snapshot());
+    const publisher = directory.publisher(
+        opened.spaceId,
+        async (request) => request,
+        fixture.environment,
+    );
+    const described = publisher.describe(opened.spaceId);
+    publisher[Symbol.dispose]();
+
+    // refuse to connect, leaving no connection open
+    await expect(described).rejects.toThrow(new Error("the publisher closed"));
+});
+
 test("list placements to readers", async () => {
     // store a space of an account, and an outsider with a machine of their own account
     await using fixture = await TestAccount.open();

@@ -240,6 +240,7 @@ export class Directory<View extends Pick<Snapshot, "read"> = Snapshot> {
         let currentLapsesAt: number | null = null;
         const tasks = new TaskGroup();
         let following = new AbortController();
+        const closing = new AbortController();
         const connection = new Observable<ObjectConnectionState>(ObjectConnectionState.connecting);
         const readVersions = (): readonly number[] | undefined => {
             commits.listen();
@@ -249,6 +250,9 @@ export class Directory<View extends Pick<Snapshot, "read"> = Snapshot> {
                 : undefined;
         };
         const connect = (located: PlacementEndpoint) => {
+            // refuse once closed
+            closing.signal.throwIfAborted();
+
             // reuse the connection to the space's machine, else open one
             const mounted = `${SpaceMount.url(located.url, spaceId)}${PackageMount.path(packageId)}`;
             const url = ObjectConnection.url(mounted);
@@ -263,7 +267,7 @@ export class Directory<View extends Pick<Snapshot, "read"> = Snapshot> {
             return current;
         };
         const whenPlaced = (signal: AbortSignal) =>
-            this.waitPlaced(spaceId, environment.clock, signal);
+            this.waitPlaced(spaceId, environment.clock, AbortSignal.any([signal, closing.signal]));
         const ensure = async (): Promise<ObjectConnection> => {
             // reuse the open connection while neither placements nor endpoints committed and the endpoint still answers
             const now = environment.clock.now();
@@ -331,10 +335,11 @@ export class Directory<View extends Pick<Snapshot, "read"> = Snapshot> {
             declarations: async (target, build, kind, signal) =>
                 (await ensure()).declarations(target, build, kind, signal),
             types: async (target, types, signal) => (await ensure()).types(target, types, signal),
-            // close the connection to where the space is
+            // close the publisher and its connection
             [Symbol.dispose]: () => {
+                closing.abort(new Error("the publisher closed"));
                 tasks.close().catch(reportError);
-                current?.close("the directory closed");
+                current?.close("the publisher closed");
             },
         };
     }
