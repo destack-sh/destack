@@ -6,6 +6,7 @@ import {
     AuthenticationAssurance,
     Caller,
     intersection,
+    Elevation,
     PermissionReference,
     principal,
     relation,
@@ -124,6 +125,11 @@ export const approval = defineObject(
 
             return await next();
         },
+        comment: async (context, next) => {
+            Approval.requireDecider(context);
+
+            return await next();
+        },
     },
 });
 
@@ -154,12 +160,12 @@ export const Approval = {
             return;
         }
 
-        // refuse an approver below the level, or authenticated before the age allows
-        const isStale =
-            stepUp.maxAge !== undefined &&
-            assurance !== undefined &&
-            now - assurance.authenticatedAt >= stepUp.maxAge;
-        if (assurance === undefined || assurance.level < stepUp.assurance || isStale) {
+        // refuse an approver who does not meet the step-up elevation
+        const requirement = {
+            assurance: stepUp.assurance,
+            maxAge: stepUp.maxAge ?? Number.POSITIVE_INFINITY,
+        };
+        if (!Elevation.meets(requirement, assurance, now)) {
             throw AccessError.of(
                 "ASSURANCE_UNAUTHENTICATED",
                 "authentication required: authentication assurance is too low",
