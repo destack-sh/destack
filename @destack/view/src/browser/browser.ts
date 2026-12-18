@@ -8,23 +8,17 @@ import "../styles/styles.ts";
 import { Catalog, Locale, Localization, SOURCE_LOCALE } from "@destack/locale";
 import { present, Version } from "@destack/schema";
 import { OriginPath, PackageId } from "@destack/package";
-import { ChannelReplica } from "@destack/object/client/browser";
-import type { DeviceElection } from "@destack/object/client/election";
-import { Scope, type Subject } from "@destack/sync";
+import type { ChannelReplica } from "@destack/object/client/browser";
+import { Scope } from "@destack/sync";
 import { principal } from "@destack/access";
-import {
-    type Endpoint,
-    ObjectConnection,
-    type ObjectReplica,
-    type ObjectStoreDescription,
-} from "@destack/object/client";
+import { type Endpoint, ObjectConnection, type ObjectReplica } from "@destack/object/client";
 import { LineExporter } from "@destack/environment/line";
 import { startTelemetry } from "@destack/telemetry/browser";
 import { OtlpExporter, type OtlpSend } from "@destack/telemetry/otlp";
 import { TelemetryMeterProvider } from "@destack/telemetry/sdk";
 import { CONTEXT_SCOPES, LOG_PARAMETER, type ViewContext } from "../declare/context.ts";
 import { PageDevice } from "./device.ts";
-import { ScopePath } from "@destack/object";
+import { ObjectDescription, type ObjectType, ScopePath } from "@destack/object";
 import { user } from "@destack/account/object";
 import type { View } from "../declare/view.ts";
 import { type ViewAttach, ViewHost, ViewModule, type ViewMount } from "../page/context.ts";
@@ -44,54 +38,73 @@ import { IconSpriteDocument } from "../page/sprite.ts";
 import { Language } from "../page/locale.ts";
 import { ViewPerson } from "../scope/person.ts";
 
-/** A view mounted on a page, with its device's tabs and its connections. */
+/** The scopes opened for a mounted view over its page device. */
+interface MountedScopes {
+    /** The context scopes' replicas, by scope identifier. */
+    readonly scopes: Map<string, ChannelReplica>;
+    /** Open another scope over the device while a caller needs it. */
+    readonly open: ViewMount["open"];
+    /** Describe the space's store once for the window. */
+    readonly describe: ViewMount["describe"];
+    /** Reconnect the device's sockets. */
+    readonly reconnect: () => Promise<void>;
+    /** Settles once every context scope's access replica and the person's profile are ready. */
+    readonly ready: Promise<void>;
+    /** Close the scopes this mount opened. */
+    readonly close: () => Promise<void>;
+}
+
+/** A view mounted on a page, with its device's scopes and its connections. */
 class BrowserMount {
     /** The mount the view renders with. */
     readonly mount: ViewMount;
-    /** The device's tabs, once open. */
-    readonly tabs: ReturnType<typeof openTabs>;
+    /** The device's scopes, once opened. */
+    readonly scopes: Promise<MountedScopes>;
     /** The connections, by path. */
     readonly #connections: Map<string, ObjectConnection>;
-    /** The election of the device's leading worker. */
-    readonly #election: DeviceElection;
+    /** The page device this mount runs on. */
+    readonly #device: PageDevice;
+    /** Whether this mount owns the device and closes it on unmount. */
+    readonly #isOwner: boolean;
 
     /** Create a page's mount. */
     constructor(
         mounted: ViewMount,
-        tabs: ReturnType<typeof openTabs>,
+        scopes: Promise<MountedScopes>,
         connections: Map<string, ObjectConnection>,
-        election: DeviceElection,
+        device: PageDevice,
+        isOwner: boolean,
     ) {
-        // keep the mount, its tabs and what closes with it
+        // keep the mount, its scopes and what closes with it
         this.mount = mounted;
-        this.tabs = tabs;
+        this.scopes = scopes;
         this.#connections = connections;
-        this.#election = election;
+        this.#device = device;
+        this.#isOwner = isOwner;
     }
 
     /** Open a view's mount until the signal aborts. */
     static open(
         module: ViewModule,
         device: PageDevice,
+        context: ViewContext,
         authorization: PageAuthorization,
         host: ViewHost | null,
+        isOwner: boolean,
         signal: AbortSignal,
         environment: Environment<"workers" | BrowserCapability>,
     ): BrowserMount {
-        // take the page's device
+        // open the view's scopes over the page's device
         const { view } = module;
-        const { context } = device;
-
-        // open the tabs
         const { root, session } = authorization;
         const instruments = TelemetryScope.of(import.meta.destack.package, environment.telemetry);
-        const tabs = instruments.span("destack.page.tabs", {}, () =>
-            openTabs(view, device, environment),
+        const scopes = instruments.span("destack.page.tabs", {}, () =>
+            BrowserMount.#openScopes(view, device, context, environment),
         );
         const [clients, setClients] = createSignal<ReadonlyMap<string, ObjectReplica>>(new Map(), {
             ownedWrite: true,
         });
-        tabs.then((opened) => setClients(opened.tabs)).catch(reportError);
+        scopes.then((opened) => setClients(opened.scopes)).catch(reportError);
 
         // call the view's origin
         const call = (path: string): Endpoint => ({
@@ -123,32 +136,160 @@ class BrowserMount {
             return connection;
         };
 
-        // take or open the scope's tab
+        // take or open the scope's replica
         const mounted: ViewMount = {
             context,
             clients,
             open: async (scope, closing) => {
-                const opened = await tabs;
+                const opened = await scopes;
 
-                return opened.tabs.get(scope) ?? (await opened.open(scope, closing));
+                return opened.scopes.get(scope) ?? (await opened.open(scope, closing));
             },
-            describe: async () => await (await tabs).describe(),
+            describe: async () => await (await scopes).describe(),
             packages: mountPackages(view.packages, context.space, call),
             origin: call,
             consent: (refusal) => authorization.request(refusal),
             connect,
             signal,
             host,
-            attach: (url, page, attaching) =>
-                attach(url, page, device.subject, attaching, environment),
+            attach: (url, page, attaching) => attach(url, page, device, attaching, environment),
         };
 
-        return new BrowserMount(mounted, tabs, connections, device.election);
+        return new BrowserMount(mounted, scopes, connections, device, isOwner);
     }
 
-    /** Attach a page's actions to the mount's person now, and to its scopes once its tabs open. */
-    async follow(actions: ActionRegistry, signal: AbortSignal): ReturnType<typeof openTabs> {
-        // attach the person and space before the page renders, opening scopes once the tabs open
+    /** Open each scope a view's context needs over the page's device. */
+    static async #openScopes(
+        view: View,
+        device: PageDevice,
+        context: ViewContext,
+        environment: Environment<"workers" | BrowserCapability>,
+    ): Promise<MountedScopes> {
+        // list the roles each context scope plays for the view
+        const subject = await device.subject;
+        const roles = new Map<string, DeviceRole[]>(
+            DeviceRole.played(subject).includes("user") ? [[context.user.id, ["user"]]] : [],
+        );
+        for (const name of CONTEXT_SCOPES) {
+            const scope = context[name];
+            const role = name === "account" ? "account" : "space";
+            if (scope !== undefined && view.isOpening(name)) {
+                roles.set(scope, [...(roles.get(scope) ?? []), role]);
+            }
+        }
+
+        // ask the browser to keep the device's database under storage pressure
+        const instruments = TelemetryScope.of(import.meta.destack.package, environment.telemetry);
+        environment.storage
+            .persist()
+            .then((isPersisted) =>
+                instruments.log.info("destack.device.persisted", {
+                    "destack.storage.persisted": isPersisted,
+                }),
+            )
+            .catch((error: unknown) => globalThis.reportError(error));
+
+        // trace each scope's access readiness without blocking local-first reads
+        const traced = (replica: ChannelReplica) => {
+            const ready = instruments.span(
+                "destack.tab.ready",
+                { "destack.scope.id": replica.$scope },
+                () => replica.$ready,
+            );
+
+            return { replica, ready };
+        };
+
+        // play the device's part on every scope once the browser has a device
+        const everywhere: DeviceRole[] = subject === undefined ? [] : ["device"];
+
+        // open the first scope through the window's single device channel, and each other scope over it
+        const [[first, played] = [context.space, []], ...rest] = [...roles];
+        const firstOpened = device.open(
+            first,
+            DeviceRole.objects(view.objects, [...played, ...everywhere]),
+            subject,
+            environment,
+        );
+        const base = firstOpened.replica;
+        const owned: ChannelReplica[] = firstOpened.isBase ? [] : [base];
+        const openScope = (scope: string, plays: readonly DeviceRole[]) => {
+            const replica = base.$at(
+                scope,
+                DeviceRole.objects(view.objects, [...plays, ...everywhere]),
+            );
+            owned.push(replica);
+
+            return traced(replica);
+        };
+
+        // open another scope once while any component asks, closing it when the last stops
+        const dynamic = new Map<string, { readonly replica: ChannelReplica; count: number }>();
+        const open: ViewMount["open"] = async (scope, signal) => {
+            // reuse an already-open dynamic scope, incrementing its caller count
+            let entry = dynamic.get(scope);
+            if (entry === undefined) {
+                const plays: DeviceRole[] = scope === Scope.universe.id ? ["universe"] : ["space"];
+                const replica = base.$at(
+                    scope,
+                    DeviceRole.objects(view.objects, [...plays, ...everywhere]),
+                );
+                void traced(replica).ready.catch(() => undefined);
+                entry = { replica, count: 0 };
+                dynamic.set(scope, entry);
+            }
+            entry.count += 1;
+
+            // release this caller's reference on abort, closing the replica when none remain
+            const current = entry;
+            signal.addEventListener(
+                "abort",
+                () => {
+                    current.count -= 1;
+                    if (current.count === 0 && dynamic.get(scope) === current) {
+                        dynamic.delete(scope);
+                        current.replica.$close().catch(reportError);
+                    }
+                },
+                { once: true },
+            );
+
+            // return immediately: reads serve from local OPFS and stream reactively
+            return current.replica;
+        };
+
+        // open the context's scopes, each in the roles it plays
+        const opened = [
+            ...(roles.size === 0 ? [] : [{ scope: first, ...traced(base) }]),
+            ...rest.map(([scope, plays]) => ({ scope, ...openScope(scope, plays) })),
+        ];
+        const scopes = new Map(opened.map(({ scope, replica }) => [scope, replica] as const));
+
+        // track readiness for telemetry and startup failure propagation
+        const userReplica = opened.find(({ scope }) => scope === context.user.id)?.replica;
+        const person =
+            userReplica === undefined ? [] : [new ViewPerson(context.user.id).follow(userReplica)];
+        const ready = Promise.all([...opened.map((each) => each.ready), ...person]).then(() => {});
+
+        return {
+            scopes,
+            open,
+            describe: async () => await device.describe(context.space, base),
+            reconnect: () => base.$reconnect(),
+            ready,
+            close: async () => {
+                await Promise.all([
+                    ...owned.map((replica) => replica.$close()),
+                    ...[...dynamic.values()].map((entry) => entry.replica.$close()),
+                ]);
+                dynamic.clear();
+            },
+        };
+    }
+
+    /** Attach a page's actions to the mount's person now, and to its scopes once opened. */
+    async follow(actions: ActionRegistry, signal: AbortSignal): Promise<MountedScopes> {
+        // attach the person and space before the page renders, opening scopes once opened
         const { context } = this.mount;
         const page = {
             scope: context.space,
@@ -159,25 +300,27 @@ class BrowserMount {
             {
                 ...page,
                 clients: new Map(),
-                open: async (scope, closing) => await (await this.tabs).open(scope, closing),
+                open: async (scope, closing) => await (await this.scopes).open(scope, closing),
             },
             signal,
         );
 
-        // attach the clients once the tabs open
-        const opened = await this.tabs;
-        actions.attach({ ...page, clients: opened.tabs, open: opened.open }, signal);
+        // attach the clients once the scopes open
+        const opened = await this.scopes;
+        actions.attach({ ...page, clients: opened.scopes, open: opened.open }, signal);
 
         return opened;
     }
 
-    /** Close the connections, tabs and election. */
+    /** Close the connections, scopes and device when owned. */
     async close(): Promise<void> {
         for (const connection of this.#connections.values()) {
             connection.close("the browser closed");
         }
-        await (await this.tabs).close();
-        await this.#election.close();
+        await (await this.scopes).close();
+        if (this.#isOwner) {
+            await this.#device.close();
+        }
     }
 }
 
@@ -185,7 +328,7 @@ class BrowserMount {
 async function attach(
     url: string,
     page: Parameters<ViewAttach>[1],
-    subject: Promise<Subject | undefined>,
+    parentDevice: PageDevice,
     signal: AbortSignal,
     environment: Environment<"workers" | BrowserCapability>,
 ): Promise<void> {
@@ -199,24 +342,56 @@ async function attach(
         throw new TypeError(`page module '${url}' is invalid: must export a view of this runtime`);
     }
 
-    // open the mount
+    // reuse the window's device when sharing the same grant, else host inside the user's running worker
     const { view, declared } = module;
     const { context, root, host } = page;
-    const opened = BrowserMount.open(
-        module,
-        PageDevice.start(
+    const isShared = parentDevice.sharesGrant(context, page.session);
+    let device: PageDevice;
+    let releaseDevice: (() => Promise<void>) | undefined;
+    if (isShared) {
+        device = parentDevice;
+    } else if (context.user.id === parentDevice.context.user.id) {
+        const types = view.objects.map((object) => object.typeReference);
+        const descriptions = describeTypes(view.objects);
+        const hosted = parentDevice.acquireHosted(
+            context,
+            { root, session: page.session },
+            types,
+            descriptions,
+            environment,
+        );
+        device = hosted.device;
+        releaseDevice = hosted.release;
+    } else {
+        device = PageDevice.start(
             module.worker,
             context,
             { root, session: page.session },
-            subject,
+            parentDevice.subject,
             environment,
-        ),
+        );
+        releaseDevice = () => device.close();
+    }
+    const opened = BrowserMount.open(
+        module,
+        device,
+        context,
         new PageAuthorization(root, page.session, environment),
         host,
+        false,
         signal,
         environment,
     );
-    signal.addEventListener("abort", () => void opened.close(), { once: true });
+    signal.addEventListener(
+        "abort",
+        () => {
+            opened
+                .close()
+                .then(() => releaseDevice?.())
+                .catch(reportError);
+        },
+        { once: true },
+    );
 
     // run its actions in its own registry, attached before it renders
     const { consent } = opened.mount;
@@ -261,9 +436,13 @@ async function attach(
         actions.offer(action);
     }
 
-    // follow its scopes once its tabs open
+    // let the view render and stream queries without blocking on access readiness
     const { ready } = await attaching;
-    await ready;
+    ready.catch((error: unknown) => {
+        if (!signal.aborted) {
+            reportError(error);
+        }
+    });
 }
 
 /** Mount a view with its package's theme and actions once its scopes' objects are open. */
@@ -320,27 +499,29 @@ export async function mount(
             const opened = BrowserMount.open(
                 module,
                 device,
+                context,
                 new PageAuthorization(root, null, environment),
                 ViewHost.read(new URL(navigation.currentEntry.url)),
+                true,
                 stopping.signal,
                 environment,
             );
 
-            // send through a tab once they open, else to the origin, failing the exports once they cannot open
+            // send through a scope replica once they open, else to the origin, failing the exports once they cannot open
             const target = {
                 endpoint: `${context.base}${OriginPath.telemetry}`,
                 isKeepalive: () => document.visibilityState === "hidden",
                 fetch: (request: Request) => network.fetch(request),
                 environment: browser,
             };
-            opened.tabs.then(
-                ({ tabs }) => {
-                    const tab = tabs.values().next().value;
+            opened.scopes.then(
+                ({ scopes }) => {
+                    const replica = scopes.values().next().value;
                     sending.resolve(
-                        tab === undefined
+                        replica === undefined
                             ? (signal, body, abort) =>
                                   OtlpExporter.post(target, signal, body, abort)
-                            : async (signal, body) => await tab.$export(signal, body),
+                            : async (signal, body) => await replica.$export(signal, body),
                     );
                 },
                 (error: unknown) => sending.reject(error),
@@ -485,7 +666,7 @@ async function fetchCatalogs(
 
 /** Localize a person's page again on each change of their language or time zone. */
 async function relocalize(
-    attaching: ReturnType<typeof openTabs>,
+    attaching: Promise<MountedScopes>,
     context: ViewContext,
     root: string,
     owner: PackageId,
@@ -498,10 +679,10 @@ async function relocalize(
         return;
     }
 
-    // follow the person's own scope once the tabs open
-    const { tabs, open } = await attaching;
+    // follow the person's own scope once opened
+    const { scopes, open } = await attaching;
     const person = user.identifier(context.user.id);
-    const own = tabs.get(person) ?? (await open(person, signal));
+    const own = scopes.get(person) ?? (await open(person, signal));
 
     // fetch each new language's catalogs and localize the page in it
     for await (const language of Language.follow(own, person, context, signal)) {
@@ -510,107 +691,25 @@ async function relocalize(
     }
 }
 
-/** Open a tab for each scope a view's context opens over the person's device, and others later. */
-async function openTabs(
-    view: View,
-    device: PageDevice,
-    environment: Environment<"workers" | BrowserCapability>,
-): Promise<{
-    readonly tabs: Map<string, ChannelReplica>;
-    readonly open: ViewMount["open"];
-    readonly describe: ViewMount["describe"];
-    readonly reconnect: () => Promise<void>;
-    readonly ready: Promise<void>;
-    readonly close: () => Promise<void>;
-}> {
-    // follow a person's own settings and profile, and list the parts each scope plays for the view
-    const { context } = device;
-    const subject = await device.subject;
-    const roles = new Map<string, DeviceRole[]>(
-        DeviceRole.played(subject).includes("user") ? [[context.user.id, ["user"]]] : [],
-    );
-    for (const name of CONTEXT_SCOPES) {
-        const scope = context[name];
-        const role = name === "account" ? "account" : "space";
-        if (scope !== undefined && view.isOpening(name)) {
-            roles.set(scope, [...(roles.get(scope) ?? []), role]);
+/** Describe a view's object types and every type they reference, for local device registration. */
+function describeTypes(objects: readonly ObjectType[]): ObjectDescription[] {
+    // collect each object type and its transitive references once
+    const seen = new Map<string, ObjectDescription>();
+    const pending = [...objects];
+    let current = pending.pop();
+    while (current !== undefined) {
+        const description = ObjectDescription.of(current);
+        const key = ObjectDescription.key(description);
+        if (!seen.has(key)) {
+            seen.set(key, description);
+            pending.push(
+                ...current.referenced,
+                ...current.ancestors,
+                ...current.attachments.map((attachment) => attachment.object),
+            );
         }
+        current = pending.pop();
     }
 
-    // ask the browser to keep the device's database under storage pressure, as it holds unsynced changes
-    const instruments = TelemetryScope.of(import.meta.destack.package, environment.telemetry);
-    environment.storage
-        .persist()
-        .then((isPersisted) =>
-            instruments.log.info("destack.device.persisted", {
-                "destack.storage.persisted": isPersisted,
-            }),
-        )
-        .catch((error: unknown) => globalThis.reportError(error));
-
-    // open a scope's tab over the device, usable at once as its sends wait for the device, ready once its access replica holds the scope's chain
-    const traced = (tab: ChannelReplica) => {
-        const ready = instruments.span(
-            "destack.tab.ready",
-            { "destack.scope.id": tab.$scope },
-            () => tab.$ready,
-        );
-
-        return { tab, ready };
-    };
-
-    // play the device's part on every tab once the browser has a device
-    const everywhere: DeviceRole[] = subject === undefined ? [] : ["device"];
-
-    // join the device's channel once, through the first context scope's tab or the space's, and open each other scope over it
-    const [[first, played] = [context.space, []], ...rest] = [...roles];
-    const base = ChannelReplica.open({
-        name: device.name,
-        election: device.election,
-        objects: DeviceRole.objects(view.objects, [...played, ...everywhere]),
-        scope: first,
-        caller: context.user,
-        ...(subject === undefined ? {} : { device: subject }),
-        environment,
-    });
-    const openTab = (scope: string, plays: readonly DeviceRole[]) =>
-        traced(base.$at(scope, DeviceRole.objects(view.objects, [...plays, ...everywhere])));
-
-    // open another scope while a component asks, closing its tab once it stops
-    const open = async (scope: string, signal: AbortSignal) => {
-        // open the universe with its shared types, else another space of the person
-        const plays: DeviceRole[] = scope === Scope.universe.id ? ["universe"] : ["space"];
-        const { tab, ready } = openTab(scope, plays);
-        signal.addEventListener("abort", () => void tab.$close(), { once: true });
-
-        // return it once ready
-        await ready;
-
-        return tab;
-    };
-
-    // open the context's scopes, each in the parts it plays
-    const opened = [
-        ...(roles.size === 0 ? [] : [{ scope: first, ...traced(base) }]),
-        ...rest.map(([scope, plays]) => ({ scope, ...openTab(scope, plays) })),
-    ];
-    const tabs = new Map(opened.map(({ scope, tab }) => [scope, tab] as const));
-
-    // be ready once every tab and the person's profile and settings are
-    const tab = opened.find(({ scope }) => scope === context.user.id)?.tab;
-    const person = tab === undefined ? [] : [new ViewPerson(context.user.id).follow(tab)];
-    const ready = Promise.all([...opened.map((each) => each.ready), ...person]).then(() => {});
-
-    // describe the space's store once for every reader
-    let description: Promise<ObjectStoreDescription> | undefined;
-    const described = () => (description ??= base.$describe(context.space));
-
-    return {
-        tabs,
-        open,
-        describe: async () => await described(),
-        reconnect: () => base.$reconnect(),
-        ready,
-        close: () => base.$close(),
-    };
+    return [...seen.values()];
 }
