@@ -309,6 +309,17 @@ test("close marks while streaming", () => {
     ]);
 });
 
+test("escape underscores only at a word's edge", () => {
+    // read words with every underscore escaped, then write them anew
+    const read = Markdown.parse("snake\\_case \\_a a\\_ _b\\_c_");
+    const written = Markdown.stringify(read);
+
+    expect({ written, again: Markdown.parse(written) }).toEqual({
+        written: "snake_case \\_a a\\_ _b_c_",
+        again: read,
+    });
+});
+
 test("hide unfinished marks", () => {
     // read a sentence character by character
     const text = "Use **bold**, *italics*, `code`, ~~gone~~ and [a link](https://example.com).";
