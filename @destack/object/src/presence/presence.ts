@@ -39,11 +39,11 @@ export const presence = defineObject(
         },
         access: {
             permissions: {
-                read: through("parent", "present"),
-                write: intersection(relation("principal"), through("parent", "present")),
+                read: through("parent", "join"),
+                write: intersection(relation("principal"), through("parent", "join")),
             },
         },
-        traits: [nested({ in: "any", add: "present" })],
+        traits: [nested({ in: "any", add: "join" })],
     },
     (method) => ({
         /** Show where the caller's writer is on the object. */

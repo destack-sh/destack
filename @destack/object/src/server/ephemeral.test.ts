@@ -57,11 +57,11 @@ const presence = defineObject(
         },
         access: {
             permissions: {
-                read: through("parent", "present"),
-                write: intersection(relation("member"), through("parent", "present")),
+                read: through("parent", "join"),
+                write: intersection(relation("member"), through("parent", "join")),
             },
         },
-        traits: [nested({ in: "any", add: "present" })],
+        traits: [nested({ in: "any", add: "join" })],
     },
     (method) => ({
         create: method.create(),
