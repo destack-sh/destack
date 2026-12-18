@@ -392,7 +392,11 @@ export const installation = defineObject(
             reserved: ["replicate", "run"],
         },
         traits: [
-            presentable({ title: "title", icon: true }),
+            presentable({
+                title: "title",
+                icon: true,
+                properties: ["current", "desired", "status", "trust", "kind", "parent"],
+            }),
             controlled({
                 approval: true,
                 conditions: [DEPLOY_CONDITION, PLAN_CONDITION],
