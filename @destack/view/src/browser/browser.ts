@@ -18,7 +18,7 @@ import { OtlpExporter, type OtlpSend } from "@destack/telemetry/otlp";
 import { TelemetryMeterProvider } from "@destack/telemetry/sdk";
 import { CONTEXT_SCOPES, LOG_PARAMETER, type ViewContext } from "../declare/context.ts";
 import { PageDevice } from "./device.ts";
-import { ObjectDescription, type ObjectType, ScopePath } from "@destack/object";
+import { ObjectDescription, ObjectType, ScopePath } from "@destack/object";
 import { user } from "@destack/account/object";
 import type { View } from "../declare/view.ts";
 import { type ViewAttach, ViewHost, ViewModule, type ViewMount } from "../page/context.ts";
@@ -715,23 +715,8 @@ async function relocalize(
 
 /** Describe a view's object types and every type they reference, for local device registration. */
 function describeTypes(objects: readonly ObjectType[]): ObjectDescription[] {
-    // collect each object type and its transitive references once
-    const seen = new Map<string, ObjectDescription>();
-    const pending = [...objects];
-    let current = pending.pop();
-    while (current !== undefined) {
-        const description = ObjectDescription.of(current);
-        const key = ObjectDescription.key(description);
-        if (!seen.has(key)) {
-            seen.set(key, description);
-            pending.push(
-                ...current.referenced,
-                ...current.ancestors,
-                ...current.attachments.map((attachment) => attachment.object),
-            );
-        }
-        current = pending.pop();
-    }
-
-    return [...seen.values()];
+    // describe each object type and the types it refers to
+    return [...objects, ...ObjectType.dependencies(objects)].map((type) =>
+        ObjectDescription.of(type),
+    );
 }

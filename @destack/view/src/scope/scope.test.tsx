@@ -7,17 +7,11 @@ import { IconLibrary, IconSprite } from "@destack/icon";
 import { argument, Localization, plural, SOURCE_LOCALE, t } from "@destack/locale";
 import { none, principal, relation } from "@destack/access";
 import { TestDatabase } from "@destack/db/test";
-import {
-    defineObject,
-    field,
-    ObjectDescription,
-    ObjectError,
-    type ObjectType,
-} from "@destack/object";
+import { defineObject, field, ObjectDescription, ObjectError, ObjectType } from "@destack/object";
 import { ObjectRemote, type ObjectReplica, type Subscription } from "@destack/object/client";
 import { DeviceReplica, type DeviceClient } from "@destack/object/device";
 import { Digest, present, schema } from "@destack/schema";
-import { type ObjectReference, ObjectTypeReference, Scope } from "@destack/sync";
+import { type ObjectReference, Scope } from "@destack/sync";
 import { expect, onTestFinished, test, vi } from "@destack/test";
 import { renderView } from "../page/mount.ts";
 import { Errored, For, Show } from "../solid/flow.ts";
@@ -874,19 +868,7 @@ test("switch to an object whose reader holds another of its group", async () => 
 
 /** Describe types and every type they reach, as a home answers for the types it serves. */
 function described(types: readonly ObjectType[]): ObjectDescription[] {
-    // walk the types it reaches, each once
-    const reached = new Map<string, ObjectType>();
-    const pending = [...types];
-    for (let each = pending.pop(); each !== undefined; each = pending.pop()) {
-        const key = ObjectTypeReference.key(each.typeReference);
-        if (!reached.has(key)) {
-            reached.set(key, each);
-            pending.push(...each.referenced, ...each.ancestors);
-            pending.push(...each.attachments.map((attachment) => attachment.object));
-        }
-    }
-
-    return [...reached.values()].map((each) => ObjectDescription.of(each));
+    return [...types, ...ObjectType.dependencies(types)].map((each) => ObjectDescription.of(each));
 }
 
 /** Show a referenced card's title, else that it is missing. */
