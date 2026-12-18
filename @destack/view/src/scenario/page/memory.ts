@@ -905,12 +905,8 @@ export class MemorySpace {
 
     /** Add the object types of a package to a running home. */
     async #serve(home: ObjectStore, objects: readonly ObjectType[]): Promise<void> {
-        // add the tables of the package to the database
+        // build the server of the package
         const served = nth(MemorySpace.#packages(objects), 0);
-        const declared = ObjectStore.declare([served], []);
-        await home.database.migrate(declared.tables, { scope: MemorySpace.space });
-
-        // add the server of the package
         const server: PackageServer = {
             kind: "builtin",
             implementation: implementPackage(served, {}),
@@ -918,7 +914,15 @@ export class MemorySpace {
             // NOTE #Incomplete: a fixture app runs with its types' build only, since its image lives at its own origin
             dependencies: async () => [],
         };
-        home.apply([...home.servers, server], home.isolates);
+
+        // migrate to the tables of every served package, as migrate plans the whole set
+        const servers = [...home.servers, server];
+        const packages = servers.map((each) => each.implementation.package);
+        const declared = ObjectStore.declare(packages, [account.table, space.table]);
+        await home.database.migrate(declared.tables, { scope: MemorySpace.space });
+
+        // serve the package
+        home.apply(servers, home.isolates);
     }
 
     /** Open the person's replica of a scope once, keeping it as the scope's. */
