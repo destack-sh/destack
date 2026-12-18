@@ -2,6 +2,7 @@ import {
     and,
     eq,
     isNotNull,
+    isNull,
     inArray,
     Key,
     or,
@@ -596,6 +597,7 @@ export class ReplicaSet {
                       eq(replicaSubscription.subjectType, caller.type),
                       eq(replicaSubscription.subjectScope, caller.scope),
                       eq(replicaSubscription.subjectId, caller.id),
+                      isNull(replicaSubscription.subjectRelation),
                   );
 
         return or(isReader, isCaller);
