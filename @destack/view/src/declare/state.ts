@@ -130,9 +130,10 @@ export const ViewState = {
         ) {
             return "outdated";
         }
-        // the app's build or frame format is too old
+        // the app's build, frame or store format is too old
         else if (
             failure.reason === "FRAME_FORMAT_UNSUPPORTED" ||
+            failure.reason === "STORE_FORMAT_UNSUPPORTED" ||
             failure.reason === "BUNDLE_UNSUPPORTED"
         ) {
             return "unsupported";
