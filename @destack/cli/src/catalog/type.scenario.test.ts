@@ -173,6 +173,7 @@ test("call cards from the command line", async () => {
     const unknown = await download("photo");
     const cleared = await line(terminal, ["card", made.id, "update", "--cover", "null", "--json"]);
     const without = await download();
+    const typo = await line(terminal, ["card", made.id, "updat", "--json"]);
     const { signature, parts, ...cover } = made.cover;
 
     // print the root's help, and the help of the cards' commands
@@ -207,6 +208,7 @@ test("call cards from the command line", async () => {
         cleared: schema.looseObject({ cover: schema.json() }).parse(JSON.parse(cleared.output))
             .cover,
         without: without.error,
+        typo: typo.error,
         missing: (await send("--cover", "/none.png")).error,
         folder: (await send("--cover", directory)).error,
         wrong: (await send("--cover", text)).error,
@@ -266,6 +268,11 @@ test("call cards from the command line", async () => {
         unknown: failure("BAD_REQUEST", "file 'photo' is invalid: 'card' has 'cover'"),
         cleared: null,
         without: failure("BAD_REQUEST", `card '${made.id}' is invalid: missing file for 'cover'`),
+        // suggest the method a typo after an id is near
+        typo: failure(
+            "BAD_REQUEST",
+            `unknown command destack card ${made.id} updat: did you mean destack card ${made.id} update?`,
+        ),
         missing: failure("BAD_REQUEST", "--'cover' file '/none.png' is invalid: does not exist"),
         folder: failure("BAD_REQUEST", `--'cover' file '${directory}' is invalid: not a file`),
         wrong: failure(

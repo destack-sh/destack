@@ -285,9 +285,12 @@ export class CommandTree {
             if (name.startsWith("-")) {
                 break;
             }
-            // take a word no subcommand matches as an argument of a command that runs
+            // take a word no subcommand matches as an argument of a command that takes one
             const child = await this.child(command, name);
-            if (child === undefined && command.run !== undefined) {
+            const isTaken =
+                command.run !== undefined &&
+                ((command.arguments?.length ?? 0) > 0 || command.rest !== undefined);
+            if (child === undefined && isTaken) {
                 break;
             }
             // refuse it otherwise, with why or what the person may mean
