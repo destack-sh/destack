@@ -153,6 +153,8 @@ export type TextEditorContentProperties = Omit<
 > & {
     /** The placeholder of an empty text. */
     readonly placeholder?: string;
+    /** Whether people only read the text, as an earlier version shows it, as on a textarea. */
+    readonly readonly?: boolean;
 };
 
 /** Render a text's lines for editing. */
@@ -627,7 +629,7 @@ export function TextEditorContent(properties: TextEditorContentProperties): JSX.
     // render the rich text for editing
     return (
         <Text
-            {...omit(properties, "placeholder", "xstyle")}
+            {...omit(properties, "placeholder", "readonly", "xstyle")}
             blocks={editor.blocks()}
             editing={editing}
             isOpen={(block) => editor.isOpen(block)}
@@ -639,8 +641,9 @@ export function TextEditorContent(properties: TextEditorContentProperties): JSX.
                 )
             }
             ref={editor.setContent}
-            contenteditable="true"
+            contenteditable={properties.readonly === true ? "false" : "true"}
             role="textbox"
+            aria-readonly={properties.readonly === true ? "true" : undefined}
             aria-multiline={editor.text.schema.isLine ? "false" : "true"}
             xstyle={[
                 styles.content,
