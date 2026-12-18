@@ -346,6 +346,16 @@ test("hide and update objects", async () => {
         ),
     ).toEqual(["CONFLICT", "REVISION_CONFLICT", "cannot update task: its revision changed"]);
 
+    // leave the revision of an update that changes nothing
+    const unchanged = await execute("update", {
+        id: created.id,
+        requestId: RequestId.create(environment),
+        revision: updated.revision,
+        title: "Ship the plan",
+        estimate: 3,
+    });
+    expect([unchanged.title, unchanged.revision]).toEqual(["Ship the plan", 2]);
+
     // store a sensitive field in the database, out of every row a caller reads and its schema
     await database.transaction(
         async (transaction) =>
@@ -360,8 +370,13 @@ test("hide and update objects", async () => {
         false,
     ]);
 
-    // audit each change once
-    expect(await events()).toEqual(["task.create", "task.update", "task.update CONFLICT"]);
+    // audit each call once
+    expect(await events()).toEqual([
+        "task.create",
+        "task.update",
+        "task.update CONFLICT",
+        "task.update",
+    ]);
 });
 
 test("share and narrow agents", async () => {
@@ -646,7 +661,7 @@ test("guard fields and run transitions once", async () => {
         id: created.id,
         requestId: RequestId.create(environment),
         revision: 2,
-        title: "Ship the plan",
+        title: "Ship the plan today",
     });
     expect([edited.revision, "estimate" in edited]).toEqual([3, false]);
     expect(

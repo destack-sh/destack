@@ -422,9 +422,9 @@ function targeted(context: MethodCall): TargetedCall {
 
 /** Stamp the owner's next revision when edits changed its text, answering their undo. */
 async function revise(context: TargetedCall, inverse: TextEdit[]): Promise<Undo> {
-    // stamp the revision, time and author as an update of no fields does
+    // stamp the revision, time and author
     if (inverse.length > 0) {
-        await context.update({});
+        await context.touch();
     }
 
     return { inverse };

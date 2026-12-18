@@ -1137,6 +1137,19 @@ export class MethodCall<
             this.object.numbering === undefined
                 ? {}
                 : await Numbered.changed(this.object, this.target, changes, this);
+
+        // leave a target the changes match as it is, without a revision
+        const definition = this.object.table[TABLE];
+        const current = this.#current();
+        const given = Object.entries(definition.row({ ...changes, ...numbered }));
+        const isSame = given.every(([property, value]) => {
+            const column = present(definition.columns[property], `column '${property}'`);
+
+            return column.equals(current[property], value);
+        });
+        if (isSame) {
+            return this.#record(definition.record(current));
+        }
         const revised = this.revised({ ...changes, ...numbered });
 
         // require the grant to allow the written row
@@ -1153,6 +1166,13 @@ export class MethodCall<
         const row = await this.#patch(revised);
 
         return this.#record(row);
+    }
+
+    /** Stamp the target's next revision, time and author without changing its fields. */
+    async touch<Recorded extends Table>(
+        this: MethodCall<{ readonly table: Recorded }, unknown>,
+    ): Promise<SelectRecord<Recorded>> {
+        return this.#record(await this.#patch(this.revised({})));
     }
 
     /** Read a written record as callers see it, complete. */
