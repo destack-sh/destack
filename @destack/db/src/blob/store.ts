@@ -239,6 +239,11 @@ export class BlobStore<Storage extends BlobStorage = BlobStorage> implements Con
         offset: number,
         length: number,
     ): AsyncIterable<Uint8Array> {
+        // reject negative or non-finite slice bounds that would read outside the blob
+        if (!Number.isFinite(offset) || offset < 0 || Number.isNaN(length) || length < 0) {
+            throw new RangeError(`blob slice range is invalid: offset ${offset}, length ${length}`);
+        }
+
         // read the range from its pack
         const end = Math.min(placement.size, offset + length);
         const bytes = Math.max(0, end - offset);
