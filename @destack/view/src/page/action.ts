@@ -77,7 +77,14 @@ const PRESSED = "button, a[href], summary";
 const CHOICES = 200;
 
 /** The kinds of input a menu takes in place, as a day or in a field. */
-const ENTER_KINDS: ReadonlySet<ActionType["kind"]> = new Set(["date", "text", "number", "url"]);
+const ENTER_KINDS: ReadonlySet<ActionType["kind"]> = new Set([
+    "date",
+    "text",
+    "number",
+    "url",
+    "email",
+    "phone",
+]);
 
 /** The elements that run actions where the person was before they reached them. */
 const RUNNERS = "[data-action], [role=menu], [role=dialog]";
@@ -606,6 +613,17 @@ export class ActionRegistry {
         return this.#resolve(action, element, JsonValue.object(given)).asked;
     }
 
+    /** Read the one input a menu asks for, none where it asks for several. */
+    single<Inputs extends ActionInputs>(
+        action: Action<Inputs>,
+        element: Element | null,
+        given: Partial<ValuesOf<Inputs>> = {},
+    ): ActionInput | undefined {
+        const [first, ...others] = this.asked(action, element, given);
+
+        return others.length === 0 ? first : undefined;
+    }
+
     /** Describe an action as a menu lists it at an element, undefined where it does not run. */
     entry<Inputs extends ActionInputs>(
         action: Action<Inputs>,
@@ -656,8 +674,7 @@ export class ActionRegistry {
         given: Partial<ValuesOf<Inputs>>,
     ): MenuEntryState {
         // read the one input left, and whether what it turns on is on
-        const [input, ...others] = this.asked(action, element, given);
-        const single = others.length === 0 ? input : undefined;
+        const single = this.single(action, element, given);
         const isOn = this.isOn(action, element);
 
         // pick a listed input from its choices
@@ -743,13 +760,29 @@ export class ActionRegistry {
         return (
             kind === "object" ||
             kind === "choice" ||
+            kind === "variant" ||
             kind === "person" ||
             this.#chosen(key, element)?.handler.choices !== undefined
         );
     }
 
+    /** List the values a person picks an input from, as a task of the page. */
+    choices(
+        action: Action,
+        input: ActionInput,
+        element: Element | null,
+        text: string,
+        localization: Localization,
+    ): Promise<readonly Choice[]> {
+        // list them at once off a page, else as a task the page waits on
+        const list = () => this.#choices(action, input, element, text, localization);
+        const environment = this.#environment;
+
+        return environment === undefined ? list() : environment.scheduler.task(list);
+    }
+
     /** List the values a person picks an input from, those a text finds where it has words. */
-    async choices(
+    async #choices(
         action: Action,
         input: ActionInput,
         element: Element | null,
@@ -801,6 +834,15 @@ export class ActionRegistry {
                         this.accepts(action, element, { [input.name]: each.value }),
                 )
                 .map((each) => Choice.of(each, localization));
+        }
+        // else a variant's kinds, each the value of its tag
+        else if (taken.kind === "variant") {
+            return taken.kinds
+                .filter((each) => Choice.isOffered(each))
+                .map((each) => ({
+                    ...Choice.of(each, localization),
+                    value: { [taken.tag]: each.value },
+                }));
         }
         // else the people who may read the object
         else if (taken.kind === "person") {
