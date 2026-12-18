@@ -1,3 +1,4 @@
+import { Caller } from "@destack/access";
 import { type Channel, Condition, LogPosition } from "@destack/db";
 import { type Environment, Telemetry, abortable, TaskGroup } from "@destack/environment";
 import { Failure } from "@destack/error";
@@ -82,6 +83,7 @@ const Send = schema.discriminatedUnion("verb", [
     }),
     schema.object({ verb: schema.literal("reconnect") }),
     schema.object({ verb: schema.literal("describe"), scope: schema.string() }),
+    schema.object({ verb: schema.literal("caller"), scope: schema.string() }),
     schema.object({
         verb: schema.literal("declarations"),
         scope: schema.string(),
@@ -572,6 +574,16 @@ export class ObjectChannel implements ObjectRemote {
         );
 
         return StoreDescription.parse(answer);
+    }
+
+    /** Read the caller the store the node reaches verified. */
+    async caller(scope: string, signal?: AbortSignal): Promise<Caller> {
+        const answer = await this.#send(
+            { verb: "caller", scope },
+            signal === undefined ? {} : { signal },
+        );
+
+        return Caller.schema.parse(answer);
     }
 
     /** Read a build's declarations of a kind at the store the node reaches. */
@@ -1871,6 +1883,7 @@ export class ObjectChannel implements ObjectRemote {
                     | "broadcast"
                     | "reconnect"
                     | "describe"
+                    | "caller"
                     | "declarations"
                     | "types"
                     | "search";
@@ -1907,6 +1920,10 @@ export class ObjectChannel implements ObjectRemote {
         // describe the store
         else if (send.verb === "describe") {
             return schema.json().parse(await remote.describe(send.scope));
+        }
+        // read the verified caller
+        else if (send.verb === "caller") {
+            return schema.json().parse(await remote.caller(send.scope));
         }
         // read a build's declarations
         else if (send.verb === "declarations") {

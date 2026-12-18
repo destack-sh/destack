@@ -237,6 +237,8 @@ export interface ObjectRemote extends sync.Publisher {
     readonly reconnect: () => Promise<void>;
     /** Describe the store serving a scope: the packages it serves, with their builds. */
     readonly describe: (scope: string, signal?: AbortSignal) => Promise<StoreDescription>;
+    /** Read the caller the store serving a scope verified for this remote, as its checks see it. */
+    readonly caller: (scope: string, signal?: AbortSignal) => Promise<Caller>;
     /** Read a build's declarations of a kind at the store serving a scope. */
     readonly declarations: (
         scope: string,
@@ -274,6 +276,7 @@ export const ObjectRemote = {
             broadcast: refuse,
             reconnect: async () => {},
             describe: refuse,
+            caller: refuse,
             declarations: refuse,
             types: refuse,
         };
@@ -308,6 +311,7 @@ export const ObjectRemote = {
             broadcast: never,
             reconnect: never,
             describe: never,
+            caller: never,
             declarations: never,
             types: never,
         };

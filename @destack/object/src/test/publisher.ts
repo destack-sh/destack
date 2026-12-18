@@ -42,6 +42,7 @@ export const TestRemote = {
             broadcast: writes.broadcast ?? TestRemote.refused("events"),
             reconnect: async () => {},
             describe: TestRemote.refused("descriptions"),
+            caller: TestRemote.refused("callers"),
             declarations: TestRemote.refused("descriptions"),
             types: TestRemote.refused("descriptions"),
         };

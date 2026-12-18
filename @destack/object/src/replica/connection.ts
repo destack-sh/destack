@@ -1,3 +1,4 @@
+import { Caller } from "@destack/access";
 import { ObjectStorePath } from "../declare/store.ts";
 import { ScopePath } from "../declare/mount.ts";
 import { TelemetryScope } from "@destack/telemetry";
@@ -65,7 +66,7 @@ import { ObjectFileClient } from "../file/client.ts";
 import type { SearchRequest, SearchResult } from "../client/search.ts";
 
 /** The format of a store's connection, offered and selected as a WebSocket subprotocol. */
-export const STORE_FORMAT = new Format("@destack/object", "store", { current: 9, oldest: 9 });
+export const STORE_FORMAT = new Format("@destack/object", "store", { current: 10, oldest: 10 });
 
 /** The text frame a client probes its socket's liveness with, which the server's host answers. */
 export const CONNECTION_PING = "ping";
@@ -400,6 +401,18 @@ export class ObjectConnection implements ObjectRemote {
         }
 
         return described.description;
+    }
+
+    /** Read the caller the store serving a scope verified for this connection. */
+    async caller(scope: string, signal?: AbortSignal): Promise<Caller> {
+        // read it at another scope's home
+        if (this.scope !== undefined && scope !== this.scope) {
+            return await this.home(scope).caller(scope, signal);
+        }
+
+        return await this.#call((store) =>
+            store.caller({}, signal === undefined ? {} : { signal }),
+        );
     }
 
     /** Read a build's declarations of a kind at the store serving a scope. */

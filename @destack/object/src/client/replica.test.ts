@@ -447,7 +447,9 @@ test("send enclosing writes home", async () => {
         predicted,
         replicated,
         home: await homeTheme(served.homeDatabase, id),
-        writes: served.writes.filter((write) => !write.endsWith("/store/stream")),
+        writes: served.writes.filter(
+            (write) => !write.endsWith("/store/stream") && !write.endsWith("/store/caller"),
+        ),
         failures: failures(),
     }).toEqual({
         predicted: "dark",
@@ -477,7 +479,9 @@ test("push an unfollowed write without a watermark read", async () => {
     // expect one push and no watermark read
     expect({
         home: await homeTheme(served.homeDatabase, created.id),
-        writes: served.writes.filter((write) => !write.endsWith("/store/stream")),
+        writes: served.writes.filter(
+            (write) => !write.endsWith("/store/stream") && !write.endsWith("/store/caller"),
+        ),
         failures: failures(),
     }).toEqual({ home: "serif", writes: ["home /store/push"], failures: [] });
 });
@@ -880,7 +884,9 @@ test("send undo of enclosing writes home", async () => {
     expect({
         home: await homeTheme(served.homeDatabase, id),
         replicated: Valued.parse(await client.$row(client.$database, preference, id)).value,
-        writes: served.writes.filter((write) => !write.endsWith("/store/stream")),
+        writes: served.writes.filter(
+            (write) => !write.endsWith("/store/stream") && !write.endsWith("/store/caller"),
+        ),
         failures: failures(),
     }).toEqual({
         home: "light",
@@ -2059,6 +2065,30 @@ test("decide group checks on the device", async () => {
     expect(device.errors).toEqual([]);
 });
 
+test("decide checks on the device under the caller's grant", async () => {
+    const { connect, openDevice, database, environment } = await serveNotes();
+    const alice = connect(users.alice);
+    const research = await alice.notebook.create({ spaceId, name: "Research" });
+
+    // grant a frame of alice's only read on notebooks
+    const app = principal.client.reference(Scope.universe.id, "notes-frame");
+    await new TestAccess(database, environment).replicateGrant(
+        principal.user.reference(Scope.universe.id, users.alice),
+        app,
+        [{ permission: notebook.permission("read"), scope: spaceId }],
+    );
+
+    // allow on the frame's device only what the grant allows, as its home decides
+    const device = await openDevice(users.alice, undefined, { actors: [app] });
+    device.online();
+    const checks = async () => [
+        await device.client.$check(notebook, research.id, "read"),
+        await device.client.$check(notebook, research.id, "write"),
+    ];
+    await device.waitFor(checks, [true, false]);
+    expect(device.errors).toEqual([]);
+});
+
 test("resume a stream under its access", async () => {
     // run in a world of its own
     const simulation = testSimulation();
@@ -2715,6 +2745,7 @@ test("fail the live queries of a refused follow", async () => {
         broadcast: (scope, object, event, signer) => alice.broadcast(scope, object, event, signer),
         reconnect: () => alice.reconnect(),
         describe: (scope, signal) => alice.describe(scope, signal),
+        caller: (scope, signal) => alice.caller(scope, signal),
         declarations: (scope, build, kind, signal) =>
             alice.declarations(scope, build, kind, signal),
         types: (scope, types, signal) => alice.types(scope, types, signal),
@@ -2840,6 +2871,7 @@ test("back off after dropped connections", async () => {
         broadcast: (scope, object, event, signer) => alice.broadcast(scope, object, event, signer),
         reconnect: () => alice.reconnect(),
         describe: (scope, signal) => alice.describe(scope, signal),
+        caller: (scope, signal) => alice.caller(scope, signal),
         declarations: (scope, build, kind, signal) =>
             alice.declarations(scope, build, kind, signal),
         types: (scope, types, signal) => alice.types(scope, types, signal),
@@ -2942,6 +2974,7 @@ test.for([
         broadcast: (scope, object, event, signer) => alice.broadcast(scope, object, event, signer),
         reconnect: () => alice.reconnect(),
         describe: (scope, signal) => alice.describe(scope, signal),
+        caller: (scope, signal) => alice.caller(scope, signal),
         declarations: (scope, build, kind, signal) =>
             alice.declarations(scope, build, kind, signal),
         types: (scope, types, signal) => alice.types(scope, types, signal),
