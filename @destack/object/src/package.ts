@@ -24,7 +24,8 @@ import { draft } from "./draft/draft.ts";
 export default definePackage({
     title: t.context("title")`Objects`,
     description: t`Declare object types with access, methods and sync, and call them from anywhere.`,
-    icon: "box",
+    icon: "app/object",
+    color: "brown",
     objects: [
         call,
         role,
