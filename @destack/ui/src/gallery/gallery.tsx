@@ -68,9 +68,16 @@ const styles = style.create({
         overflow: "hidden",
         borderRadius: radius[3],
         backgroundColor: color.muted,
-        // edge it with a hairline, so a light photo or plate keeps its shape on the page
-        outline: `${stroke.border} solid ${color.border}`,
-        outlineOffset: `calc(-1 * ${stroke.border})`,
+        // edge it with a hairline over its content, so a light photo or plate keeps its shape
+        "::after": {
+            content: "''",
+            position: "absolute",
+            inset: 0,
+            zIndex: 1,
+            borderRadius: "inherit",
+            boxShadow: `inset 0 0 0 ${stroke.border} ${color.border}`,
+            pointerEvents: "none",
+        },
     },
     ratio: (ratio: number) => ({
         aspectRatio: ratio,
@@ -109,6 +116,7 @@ const styles = style.create({
         display: "grid",
         flexGrow: 1,
         minHeight: 0,
+        overflow: "hidden",
         placeItems: "center",
         color: color.mutedForeground,
         fontSize: size[4],
@@ -117,7 +125,9 @@ const styles = style.create({
         overflow: "hidden",
         paddingBlock: space[2],
         paddingInline: space[3],
-        borderBlockStart: `${stroke.border} solid ${color.border}`,
+        borderBlockStartWidth: stroke.border,
+        borderBlockStartStyle: "solid",
+        borderBlockStartColor: color.border,
         backgroundColor: color.background,
         color: color.foreground,
         textOverflow: "ellipsis",
