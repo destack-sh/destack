@@ -1,7 +1,7 @@
 import { t } from "@destack/locale";
 import { type FindResult, type ObjectType, type revision, type TextSpan } from "@destack/object";
 import { present } from "@destack/schema";
-import { comment } from "@destack/social/object";
+import { comment } from "@destack/object";
 import type { ObjectReference } from "@destack/sync";
 import { For, type JSX, Match, Switch, useLocale } from "@destack/view";
 import {

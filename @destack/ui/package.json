@@ -212,7 +212,6 @@
         "@destack/package": "workspace:*",
         "@destack/scenario": "workspace:*",
         "@destack/setting": "workspace:*",
-        "@destack/social": "workspace:*",
         "@destack/schema": "workspace:*",
         "@destack/style": "workspace:*",
         "@destack/sync": "workspace:*",

@@ -1,6 +1,6 @@
 import { argument, plural, t } from "@destack/locale";
 import { Place, tag, tagging, customizable, tracked } from "@destack/object";
-import { comment } from "@destack/social/object";
+import { comment } from "@destack/object";
 import { present } from "@destack/schema";
 import * as style from "@destack/style";
 import { type ObjectReference, ObjectTypeReference } from "@destack/sync";

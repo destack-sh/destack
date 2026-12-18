@@ -1,9 +1,8 @@
 import { principal, through } from "@destack/access";
 import { argument, plural, t } from "@destack/locale";
-import { defineObject, field, revision, tracked } from "@destack/object";
+import { comment, defineObject, field, reaction, revision, tracked } from "@destack/object";
 import { defineScenario } from "@destack/scenario";
 import { schema } from "@destack/schema";
-import { comment, reaction } from "@destack/social/object";
 import { type JSX, Show, useClient, useQuery } from "@destack/view";
 import { defineView } from "@destack/view/declare";
 import { viewInteraction } from "@destack/view/scenario";

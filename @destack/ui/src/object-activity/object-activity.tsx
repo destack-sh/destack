@@ -1,6 +1,6 @@
 import { t } from "@destack/locale";
 import { revision, type ObjectRow, type ObjectType } from "@destack/object";
-import { comment } from "@destack/social/object";
+import { comment } from "@destack/object";
 import {
     createMemo,
     type JSX,
