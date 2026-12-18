@@ -462,9 +462,11 @@ export class Deployment {
         plan: (typeof PLANS)[keyof typeof PLANS],
         products: readonly Product[],
     ): Promise<void> {
-        // find the plan's product by its name's message
+        // find the plan's product by its name's message, which a product named in text lacks
         const { prices, productFeatures, ...fields } = plan;
-        const found = products.find((each) => each.name.id === plan.name.id);
+        const found = products.find(
+            (each) => typeof each.name !== "string" && each.name.id === plan.name.id,
+        );
         const product =
             found === undefined
                 ? await finance.product.create({ spaceId: space, ...fields, account: owner })
