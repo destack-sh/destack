@@ -162,7 +162,7 @@ export function ActionPalette(properties: ActionPaletteProperties): JSX.Element 
         return choices.map((choice) => ({
             id: JSON.stringify(choice.value),
             title: choice.title,
-            ...(choice.excerpt === undefined ? {} : { subtitle: choice.excerpt }),
+            ...(choice.excerpt === undefined ? {} : { excerpt: choice.excerpt }),
             icon: () => <ChoiceIcon choice={choice} />,
             actions: [
                 {

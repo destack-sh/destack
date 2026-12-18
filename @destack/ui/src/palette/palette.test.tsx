@@ -39,3 +39,46 @@ test("open many entries with a few runs of each scope", () => {
         hot: profiler.hot(3),
     }).toEqual({ entries: 450, hot: [] });
 });
+
+test("show an excerpt with its inline nodes", () => {
+    const root: PalettePage = {
+        id: "root",
+        title: "Commands",
+        groups: [
+            {
+                id: "objects",
+                title: "Objects",
+                items: () => [
+                    {
+                        id: "page-1",
+                        title: "Launch",
+                        excerpt: [
+                            { text: "Formula " },
+                            { node: { type: "math", value: "x" } },
+                            { text: " in the plan" },
+                        ],
+                        actions: [{ id: "open", title: "Open", run: () => undefined }],
+                    },
+                ],
+            },
+        ],
+    };
+    stubPopovers();
+    const { container } = render(() => (
+        <CommandPalette
+            uses={[]}
+            onUsesChange={() => undefined}
+            root={root}
+            open
+            onOpenChange={() => undefined}
+        />
+    ));
+    flush();
+
+    // show the formula between the text spans
+    const option = container.ownerDocument.querySelector("[role=option]");
+    expect({
+        text: option?.textContent,
+        formulas: option?.querySelectorAll(".katex, math").length,
+    }).toEqual({ text: "LaunchFormula x in the plan", formulas: 1 });
+});
