@@ -116,13 +116,31 @@ export class Health {
         return status === "up" ? undefined : this.#refusal(status, reason);
     }
 
-    /** Describe the refusal a status gives, with a wait only while the server starts. */
+    /** Describe the refusal a status gives, with the wait it states. */
     #refusal(status: Exclude<HealthStatus, "up">, detail: string): Error {
+        const wait = Health.#wait(status);
+
         return ObjectError.of(
             "SERVER_UNAVAILABLE",
             `server '${this.name}' is unavailable: ${status}: ${detail}`,
-            status === "starting" ? { retryAfter: STARTING_RETRY_MILLISECONDS } : {},
+            wait === undefined ? {} : { retryAfter: wait },
         );
+    }
+
+    /** Read when to ask again: later while starting, at once while draining, absent otherwise. */
+    static #wait(status: Exclude<HealthStatus, "up">): number | undefined {
+        // retry a starting server later
+        if (status === "starting") {
+            return STARTING_RETRY_MILLISECONDS;
+        }
+        // retry a draining server at once, at its next placement
+        else if (status === "draining") {
+            return 0;
+        }
+        // state no wait for a server that is down or stopped
+        else {
+            return undefined;
+        }
     }
 
     /** Poll a server's probe until it is up or a deadline passes. */
@@ -214,13 +232,14 @@ export class Health {
         const ready = isLiveness ? status !== "stopped" : status === "up";
         const body = ready ? "ok\n" : `${status}: ${reason}\n`;
 
-        // answer a server still starting with when to ask again, as its refusals do
+        // answer a server not ready with when to ask again, as its refusals do
         const headers = new Headers({
             "content-type": "text/plain; charset=utf-8",
             "cache-control": "no-store",
         });
-        if (!ready && status === "starting") {
-            HttpServer.retryAfter(headers, STARTING_RETRY_MILLISECONDS);
+        const wait = status === "up" ? undefined : Health.#wait(status);
+        if (!ready && wait !== undefined) {
+            HttpServer.retryAfter(headers, wait);
         }
 
         return new Response(isHead ? null : body, { status: ready ? 200 : 503, headers });
