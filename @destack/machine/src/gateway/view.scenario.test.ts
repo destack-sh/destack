@@ -188,7 +188,7 @@ test("launch a view", async () => {
         ],
         document: 200,
         context: {
-            installation: installation.id,
+            installation: { id: installation.id, name: installation.name },
             space: spaceId,
             account: owner.account,
             address: `@${owner.handle}`,

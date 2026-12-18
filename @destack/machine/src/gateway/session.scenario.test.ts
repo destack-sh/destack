@@ -302,7 +302,7 @@ test("serve notes' origin by session", async () => {
         unopened: [
             200,
             {
-                installation: installation.id,
+                installation: { id: installation.id, name: installation.name },
                 space: spaceId,
                 account: computer.world.owner.account,
                 address: `@${computer.world.owner.handle}`,
