@@ -350,6 +350,29 @@ test("list the requests again when a follower changes beside another change", as
     ).toEqual(["touched"]);
 });
 
+test("drop the followers of a type the store no longer follows", async () => {
+    // follow the people as a client, beside a type an earlier build followed
+    const world = testSimulation().environment("test");
+    const { store, database } = await serveHome(world);
+    const subscriber = present(store.subscriber, "the store's subscriber");
+    const dropped = { ...PEOPLE, queries: [{ ...person.query({}), object: "pet" }] };
+    await store.follow("client", [PEOPLE, dropped]);
+
+    // run the store once, which drops the earlier build's followers
+    const stopping = new AbortController();
+    const running = store.run(stopping.signal).catch(() => {});
+    await store.idle();
+    stopping.abort();
+    await running;
+
+    // expect the people followed, and the dropped type's row gone
+    const followers = await store.followers();
+    await subscriber.subscriptions(database.snapshot());
+    expect(
+        followers.map((each) => [each.follower, each.queries.map((query) => query.object)]),
+    ).toEqual([["client", ["person"]]]);
+});
+
 test("push a long outbox", async () => {
     const { connect, openDevice } = await serveNotes();
     const alice = connect(users.alice);
