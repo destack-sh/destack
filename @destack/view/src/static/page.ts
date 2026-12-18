@@ -1,6 +1,4 @@
 import type { BrowserEnvironment } from "@destack/environment/browser";
-import { LineExporter, LOG_LEVEL_VARIABLE } from "@destack/environment/line";
-import { Version } from "@destack/schema";
 import "../styles/styles.ts";
 import type { Localization } from "@destack/locale";
 import type { Theme } from "@destack/theme";
@@ -11,7 +9,6 @@ import { createComponent, createEffect, lazy, NoHydration } from "solid-js";
 import type { JSX } from "@solidjs/web";
 import type { LazyComponent, View } from "../declare/view.ts";
 import type { ViewMount } from "../page/context.ts";
-import { LOG_PARAMETER } from "../declare/context.ts";
 import { ActionRegistry } from "../page/action.ts";
 import { ViewContent, ViewRoot, type ViewRootProperties } from "../page/mount.ts";
 import { useDisplay, useTheme } from "../page/theme.ts";
@@ -41,21 +38,6 @@ export class ViewPage {
         );
         this.theme = themeOf(declared.theme);
         this.icons = new IconLibrary(declared.icons);
-    }
-
-    /** Make a page's console log at its address's level, a release's only when its address asks. */
-    static log(release: string, address: URL): LineExporter | undefined {
-        // stay quiet in a release unless its address asks
-        const level = address.searchParams.get(LOG_PARAMETER) ?? undefined;
-        if (Version.isRelease(release) && level === undefined) {
-            return undefined;
-        }
-
-        // print every record from that level, info by default
-        return new LineExporter(
-            LineExporter.console,
-            LineExporter.options({ [LOG_LEVEL_VARIABLE]: level }),
-        );
     }
 
     /** Load the view's code and the shell's. */

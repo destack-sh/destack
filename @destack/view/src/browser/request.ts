@@ -72,6 +72,8 @@ export const DeviceRequest = schema.object({
     session: schema.string().min(1).nullable(),
     /** The image of the build a released page runs from, null for source. */
     build: Digest.nullable(),
+    /** The lowest level the page's address asks its console to log, null for none. */
+    log: schema.string().min(1).nullable(),
 });
 /** What a page's tab asks its device worker for. */
 export type DeviceRequest = schema.Infer<typeof DeviceRequest>;

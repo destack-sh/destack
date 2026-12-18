@@ -21,8 +21,8 @@ import { ActionRegistry } from "../page/action.ts";
 import { ViewRoot, type ViewRootProperties } from "../page/mount.ts";
 import { type IslandProperties, IslandSlot } from "./island.tsx";
 import { INTERACTIVE_MARK } from "./mark.ts";
-import { ViewPage } from "./page.ts";
 import { TELEMETRY_META } from "../declare/render.ts";
+import { LOG_PARAMETER } from "../declare/context.ts";
 import { IconSpriteDocument } from "../page/sprite.ts";
 
 /** The telemetry a page starts, exporting to the origin serving it. */
@@ -149,10 +149,8 @@ function startPageTelemetry(
     const endpoint = document.querySelector<HTMLMetaElement>(
         `meta[name="${TELEMETRY_META}"]`,
     )?.content;
-    const local = ViewPage.log(
-        view.package.version,
-        new URL(environment.navigation.currentEntry.url),
-    );
+    const address = new URL(environment.navigation.currentEntry.url);
+    const local = LineExporter.at(view.package.version, address.searchParams.get(LOG_PARAMETER));
 
     // export to the endpoint beside the console log, else only print to the console log, if any
     const options =

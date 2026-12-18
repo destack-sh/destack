@@ -22,7 +22,7 @@ import { LineExporter } from "@destack/environment/line";
 import { startTelemetry } from "@destack/telemetry/browser";
 import { OtlpExporter, type OtlpSend } from "@destack/telemetry/otlp";
 import { TelemetryMeterProvider } from "@destack/telemetry/sdk";
-import { CONTEXT_SCOPES, type ViewContext } from "../declare/context.ts";
+import { CONTEXT_SCOPES, LOG_PARAMETER, type ViewContext } from "../declare/context.ts";
 import { PageDevice } from "./device.ts";
 import { ScopePath } from "@destack/object";
 import { account, space, user } from "@destack/account/object";
@@ -287,8 +287,9 @@ export async function mount(
         LineExporter.reportToConsole,
     );
 
-    // print the page's records to its console in development, as a server prints to its log
-    const local = ViewPage.log(release, new URL(navigation.currentEntry.url));
+    // print the page's records to its console from its address's level
+    const address = new URL(navigation.currentEntry.url);
+    const local = LineExporter.at(release, address.searchParams.get(LOG_PARAMETER));
     const telemetry = await startTelemetry(
         exporter.options(
             { name: view.package.name, version: release },

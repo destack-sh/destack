@@ -8,6 +8,7 @@ import { schema } from "@destack/schema";
 import type { Subject } from "@destack/sync";
 import { CONTEXT_ELEMENT, ViewContext } from "../declare/context.ts";
 import { ViewError } from "../error/error.ts";
+import { LOG_PARAMETER } from "../declare/context.ts";
 import { DeviceRequest } from "./request.ts";
 
 export { BrowserEnvironment } from "@destack/environment/browser";
@@ -45,8 +46,9 @@ export class PageDevice {
         subject: Promise<Subject | undefined>,
         environment: Environment<"workers" | BrowserCapability>,
     ): PageDevice {
-        // ask for the person's device of the installation
+        // ask for the person's device of the installation, at the page's log level
         const name = `${context.installation}.${context.user.id}`;
+        const address = new URL(environment.navigation.currentEntry.url);
         const request = subject.then((device) =>
             schema.jsonObject().parse(
                 DeviceRequest.parse({
@@ -56,6 +58,7 @@ export class PageDevice {
                     root: authorization.root,
                     session: authorization.session,
                     build: context.build,
+                    log: address.searchParams.get(LOG_PARAMETER),
                 }),
             ),
         );

@@ -46,10 +46,8 @@ export function serveDevice(
                 LineExporter.reportToConsole,
             );
 
-            // print the device's records to its console too in development, as a page does
-            const local = Version.isRelease(source.version)
-                ? undefined
-                : new LineExporter(LineExporter.console);
+            // print the device's records from its page's level
+            const local = LineExporter.at(source.version, request.log);
             const telemetry = await startWorkerTelemetry(
                 exporter.options(source, {
                     local,
