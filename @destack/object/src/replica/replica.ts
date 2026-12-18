@@ -120,6 +120,8 @@ export const ObjectTypeEntry = Object.assign(
         levels: schema.array(schema.string().min(1)),
         /** Whether a key of its own addresses an object, beside its identifier. */
         isKeyed: schema.boolean(),
+        /** Whether people see its objects by a title and an icon, as the types they work with. */
+        isPresentable: schema.boolean(),
     }),
     {
         /** Describe a type's entry. */
@@ -133,6 +135,7 @@ export const ObjectTypeEntry = Object.assign(
                 identity: type.identity,
                 levels: scopes.map((scope) => (typeof scope === "string" ? scope : scope.name)),
                 isKeyed: type.keyed !== undefined,
+                isPresentable: type.definition.presentable !== undefined,
             };
         },
     },
