@@ -24,3 +24,6 @@ export const TRACE_VARIABLE = "DESTACK_TEST_TRACE";
 
 /** The variable naming the space a run plays view scenarios in, as JSON, in memory when absent. */
 export const SPACE_VARIABLE = "DESTACK_TEST_SPACE";
+
+/** The variable listing explicitly filtered test files, comma separated, all files when absent. */
+export const FILES_VARIABLE = "DESTACK_TEST_FILES";

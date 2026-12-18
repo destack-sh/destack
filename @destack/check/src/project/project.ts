@@ -213,7 +213,7 @@ export class Project {
             options.isProfiling !== true &&
             options.tiers?.includes("bench") !== true;
         if (!isRecorded) {
-            return await this.#run(options, hasNode, undefined);
+            return await this.#run(options, hasNode, undefined, (options.files?.length ?? 0) > 0);
         }
 
         // run the selected files, then record their durations and setup time once the whole run passed
@@ -231,7 +231,12 @@ export class Project {
         );
         try {
             const started = this.environment.clock.now();
-            const code = await this.#run({ ...options, files: selected }, hasNode, directory);
+            const code = await this.#run(
+                { ...options, files: selected },
+                hasNode,
+                directory,
+                named.length > 0,
+            );
             if (code === 0) {
                 const { durations, firstStarted } = await this.#passes(directory);
                 const setup =
@@ -272,6 +277,7 @@ export class Project {
         options: TestOptions,
         hasNode: boolean,
         results: string | undefined,
+        isFiltered: boolean,
     ): Promise<number> {
         // find Vitest, the plan's configuration and the preload among the toolchain's packages
         const from = checkPackageDirectory();
@@ -292,6 +298,7 @@ export class Project {
             options,
             "bun",
             results === undefined ? undefined : join(results, "bun.json"),
+            isFiltered,
         );
         const node = hasNode
             ? await this.#vitest(
@@ -302,6 +309,7 @@ export class Project {
                   options,
                   "node",
                   results === undefined ? undefined : join(results, "node.json"),
+                  isFiltered,
               )
             : 0;
 
@@ -387,10 +395,12 @@ export class Project {
         options: TestOptions,
         runtime: "bun" | "node",
         results: string | undefined,
+        isFiltered: boolean,
     ): Promise<number> {
         // run the selected targets on up to four workers, naming the results file the configuration writes
         const { process } = this.environment;
         const {
+            FILES_VARIABLE,
             MATRIX_VARIABLE,
             OBSERVE_VARIABLE,
             PROFILE_VARIABLE,
@@ -443,6 +453,13 @@ export class Project {
                 ...(options.matrix === undefined || options.matrix.length === 0
                     ? {}
                     : { [MATRIX_VARIABLE]: options.matrix.join(";") }),
+                ...(options.mode !== "open" && isFiltered && (options.files?.length ?? 0) > 0
+                    ? {
+                          [FILES_VARIABLE]: (options.files ?? [])
+                              .map((file) => this.#file(file))
+                              .join(","),
+                      }
+                    : {}),
             },
             stdout: "inherit",
             stderr: "inherit",

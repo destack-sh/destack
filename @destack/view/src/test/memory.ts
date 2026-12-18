@@ -20,7 +20,7 @@ import {
 } from "@destack/package/manifest";
 import { Digest, present, schema } from "@destack/schema";
 import type { TestProject } from "@destack/test";
-import { OPEN_VARIABLE } from "@destack/test";
+import { FILES_VARIABLE, OPEN_VARIABLE } from "@destack/test";
 import { Watchdog } from "@destack/test/config";
 import { testHost } from "@destack/test/host";
 import { chromium } from "playwright";
@@ -78,6 +78,8 @@ export default async function setup(project: TestProject): Promise<() => Promise
     // serve the linked bundle for every run so open scenarios match releases and avoid per-file request bursts
     const host = testHost();
     const isOpen = host.process.variables[OPEN_VARIABLE] === "1";
+    const filters = isOpen ? undefined : host.process.variables[FILES_VARIABLE];
+    const scenarios = filters === undefined || filters === "" ? undefined : filters.split(",");
     const workspaces = new ScenarioWorkspace(compilers, (phase) => Watchdog.note(project, phase));
     const server = await ScenarioServer.open(
         project.config.root,
@@ -85,6 +87,8 @@ export default async function setup(project: TestProject): Promise<() => Promise
         compilers,
         isOpen,
         workspaces,
+        isOpen,
+        scenarios,
     );
 
     // start fixture apps once the package builds, lazily on first request unless open interactively
@@ -272,6 +276,10 @@ export class ScenarioServer {
     readonly #store: Awaited<ReturnType<typeof testStore>>;
     /** Shared workspaces and progress hook for the run. */
     readonly #workspaces: ScenarioWorkspace;
+    /** Whether to keep the compiler's warm Vite bundle across rebuilds. */
+    readonly #isWarm: boolean;
+    /** Relative scenario files to include in the scenario page, all scenarios when absent. */
+    readonly #scenarios: readonly string[] | undefined;
     /** The latest build, or why it failed. */
     #build: ScenarioBuild | Error | undefined;
     /** An in-flight initial build, coalesced across concurrent requests. */
@@ -283,12 +291,16 @@ export class ScenarioServer {
         installation: string,
         store: Awaited<ReturnType<typeof testStore>>,
         workspaces: ScenarioWorkspace,
+        isWarm: boolean,
+        scenarios: readonly string[] | undefined,
     ) {
         // keep its name in a space, its directory, and its builds' store and workspaces
         this.installation = installation;
         this.#root = root;
         this.#store = store;
         this.#workspaces = workspaces;
+        this.#isWarm = isWarm;
+        this.#scenarios = scenarios;
     }
 
     /** Report whether this server has completed at least one build. */
@@ -380,6 +392,8 @@ export class ScenarioServer {
         compilers: CompilerPool,
         isEager = false,
         workspaces: ScenarioWorkspace = new ScenarioWorkspace(compilers),
+        isWarm = false,
+        scenarios?: readonly string[],
     ): Promise<ScenarioServer> {
         // call it by its package's local name
         const { files } = testHost();
@@ -387,7 +401,7 @@ export class ScenarioServer {
             JSON.parse(await files.readTextFile(join(root, "package.json"))),
         );
         const installation = PackageName.split(manifest.name).local;
-        const page = new ScenarioServer(root, installation, store, workspaces);
+        const page = new ScenarioServer(root, installation, store, workspaces, isWarm, scenarios);
         if (isEager) {
             await page.rebuild();
         }
@@ -436,10 +450,21 @@ export class ScenarioServer {
             const opened = await this.#workspaces.open(this.#root);
             const workspace = await opened.package(this.#root, "development");
             const available = outputsOf(workspace.root.packageJson);
+            const isLibrary = workspace.root.packageJson.definition.role !== "app";
             const outputs =
-                available["browser"] === undefined ? available : { browser: available["browser"] };
+                available["browser"] === undefined
+                    ? available
+                    : {
+                          browser: isLibrary
+                              ? { ...available["browser"], entries: {} }
+                              : available["browser"],
+                      };
             note("build");
-            const reader = await workspace.build({ outputs });
+            const reader = await workspace.build({
+                outputs,
+                ...(this.#isWarm ? { isWarm: true } : {}),
+                ...(this.#scenarios === undefined ? {} : { scenarios: this.#scenarios }),
+            });
             const stored = await store.image(
                 await workspace.image(await reader.digest(), {}, "none"),
             );
