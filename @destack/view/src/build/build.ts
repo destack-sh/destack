@@ -54,11 +54,8 @@ const DEVICE_MODULE = `${GENERATED}device`;
 /** The generated module running a server output's view workload. */
 const WORKLOAD_MODULE = `${GENERATED}workload`;
 
-/** The entrypoint of the device module, which the device worker imports. */
+/** The entrypoint of the device module, loaded directly as the device worker. */
 const DEVICE_ENTRYPOINT = "./device";
-
-/** The generated module starting the device worker, which loads the device module. */
-const WORKER_MODULE = `${GENERATED}worker`;
 
 /** The generated module of a browser output's scenario page, showing one scenario. */
 const SCENARIO_MODULE = `${GENERATED}scenario`;
@@ -595,9 +592,7 @@ export function entryPlugin(views: readonly LocatedView[], compilation: ViewPack
                     (entry) => `\0${ViewEntry.module(entry.name)}` === id,
                 );
                 const isServer = options?.ssr === true;
-                if (id === `\0${WORKER_MODULE}`) {
-                    return workerModule();
-                } else if (id === `\0${WORKLOAD_MODULE}`) {
+                if (id === `\0${WORKLOAD_MODULE}`) {
                     return workloadModule(
                         locate(compilation).filter((entry) => isServed(entry, compilation)),
                         compilation,
@@ -717,19 +712,6 @@ function scenarioModule(
     ].join("\n");
 }
 
-/** Write the device worker's start: load the device module, then serve the tab's request. */
-function workerModule(): string {
-    // tell the tab why the device did not load or serve, in BrowserDevice.failed's form, which cannot load before it
-    return [
-        `const failed = (error) => self.postMessage({ kind: "failed", message: error instanceof Error ? \`\${error.name}: \${error.message}\` : String(error) });`,
-        `const started = performance.timeOrigin;`,
-        `const loading = import(new URL(self.location.href).searchParams.get("entry")).then((device) => ({ device, loaded: performance.timeOrigin + performance.now() }));`,
-        `loading.catch(failed);`,
-        `self.addEventListener("message", (event) => loading.then(({ device, loaded }) => device.serve(self, event.data, { start: started, end: loaded }), failed), { once: true });`,
-        ``,
-    ].join("\n");
-}
-
 /** Write the package's device module, serving every object type of the packages its views open. */
 function deviceModule(views: readonly LocatedView[], compilation: ViewPackage): string {
     const { imports, served } = packageObjects(views, compilation);
@@ -739,8 +721,14 @@ function deviceModule(views: readonly LocatedView[], compilation: ViewPackage): 
         PackageModule.import(compilation.package.id),
         ...imports,
         ``,
+        `const loaded = performance.timeOrigin + performance.now();`,
+        ``,
         `export function serve(scope, request, loading) {`,
         `    return serveDevice([${served.join(", ")}], scope, request, ${PackageModule.binding}, loading, BrowserEnvironment.system);`,
+        `}`,
+        ``,
+        `if (typeof self !== "undefined" && typeof document === "undefined" && "addEventListener" in self) {`,
+        `    self.addEventListener("message", (event) => void serve(self, event.data, { start: performance.timeOrigin, end: loaded }), { once: true });`,
         `}`,
         ``,
     ].join("\n");
@@ -818,17 +806,11 @@ function viewModule(view: LocatedView, compilation: ViewPackage, declared: strin
     ].join("\n");
 }
 
-/** Write the lines binding `worker` to the URL of the package's device worker. */
+/** Write the lines binding `worker` to the URL of the package's device module. */
 function workerLines(): string[] {
-    const worker = JSON.stringify(`${WORKER_MODULE}?worker&url`);
     const entry = JSON.stringify(`${DEVICE_ENTRYPOINT}.js`);
 
-    return [
-        `import workerModule from ${worker};`,
-        ``,
-        `const worker = new URL(workerModule, import.meta.url);`,
-        `worker.searchParams.set("entry", new URL(${entry}, import.meta.url).href);`,
-    ];
+    return [`const worker = new URL(${entry}, import.meta.url);`];
 }
 
 /** Write a view's entry: rendering its pages on the server, or mounting or hydrating it. */
@@ -863,18 +845,22 @@ function entryModule(
             ``,
         ].join("\n");
     }
-    // start the page's device before loading the view
+    // start the device worker immediately before loading the view's modules in parallel
     else if (view.render.mode !== "static") {
         const module = JSON.stringify(ViewEntry.module(view.name));
 
         return [
-            baseline,
             ...stylesheets,
-            `import { BrowserEnvironment, PageDevice } from "${VIEW_PACKAGE}/browser/device";`,
             ...workerLines(),
             ``,
-            `const device = PageDevice.read(worker, BrowserEnvironment.system);`,
-            `const [{ mount }, { view }] = await Promise.all([import("${VIEW_PACKAGE}/browser"), import(${module})]);`,
+            `const preloaded = new Worker(worker, { type: "module" });`,
+            `const [, { BrowserEnvironment, PageDevice }, { mount }, { view }] = await Promise.all([`,
+            `    import("${VIEW_PACKAGE}/baseline"),`,
+            `    import("${VIEW_PACKAGE}/browser/device"),`,
+            `    import("${VIEW_PACKAGE}/browser"),`,
+            `    import(${module}),`,
+            `]);`,
+            `const device = PageDevice.read(worker, BrowserEnvironment.system, preloaded);`,
             `await mount(view, device, BrowserEnvironment.system);`,
             ``,
         ].join("\n");
