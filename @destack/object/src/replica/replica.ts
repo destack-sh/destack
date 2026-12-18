@@ -165,6 +165,15 @@ export const PackageImplementationDescription = schema.object({
     types: schema.array(ObjectTypeEntry),
     /** The object types it declares actions on, omitted only by legacy descriptions. */
     actions: schema.array(ObjectTypeReference).exactOptional(),
+    /** The declaration kinds its build contains, omitted only by legacy descriptions. */
+    kinds: schema
+        .array(
+            schema.object({
+                kindPackageId: PackageId,
+                kind: schema.string(),
+            }),
+        )
+        .exactOptional(),
 });
 /** A package a store serves. */
 export type PackageImplementationDescription = schema.Infer<

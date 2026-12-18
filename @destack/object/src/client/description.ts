@@ -103,9 +103,20 @@ export class ObjectStoreDescription {
         implementation: PackageImplementationDescription,
         kind: Kind<Description>,
     ): Promise<graph.Declaration<schema.Output<Description>>[]> {
-        // read each build's declarations of each kind once
-        const { build } = implementation;
+        // skip builds whose description lists no declarations of this kind
+        const { build, kinds } = implementation;
         const { identity } = kind;
+        if (
+            kinds !== undefined &&
+            !kinds.some(
+                (entry) =>
+                    entry.kindPackageId === identity.kindPackageId && entry.kind === identity.kind,
+            )
+        ) {
+            return [];
+        }
+
+        // read each build's declarations of each kind once
         const key = `${build} ${Kind.key(identity.kindPackageId, identity.kind)}`;
         let read = this.#builds.get(key);
         if (read === undefined) {

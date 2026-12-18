@@ -1223,6 +1223,7 @@ test("describe a view-only installation", async () => {
         build: await installed.build.digest(),
         types: [],
         actions: [],
+        kinds: [{ kind: "view", kindPackageId: VIEW_PACKAGE }],
     });
 });
 
