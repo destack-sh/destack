@@ -203,9 +203,10 @@ export class PostgresPool {
         await this.#span("create", name, () =>
             this.run(environment, async (sql) => {
                 // create it from the pristine template in the byte collation, another creator winning alike
+                const quoted = quoteDatabaseIdentifier(name);
                 try {
                     await sql.unsafe(
-                        `CREATE DATABASE "${name}" TEMPLATE template0 ENCODING 'UTF8' LOCALE_PROVIDER libc LOCALE '${COLLATION}'`,
+                        `CREATE DATABASE ${quoted} TEMPLATE template0 ENCODING 'UTF8' LOCALE_PROVIDER libc LOCALE '${COLLATION}'`,
                     );
                 } catch (error) {
                     const code = errorCode(error);
@@ -227,7 +228,8 @@ export class PostgresPool {
     ): Promise<void> {
         await this.#span("drop", name, () =>
             this.run(environment, async (sql) => {
-                await sql.unsafe(`DROP DATABASE IF EXISTS "${name}" WITH (FORCE)`);
+                const quoted = quoteDatabaseIdentifier(name);
+                await sql.unsafe(`DROP DATABASE IF EXISTS ${quoted} WITH (FORCE)`);
             }),
         );
     }
@@ -241,8 +243,10 @@ export class PostgresPool {
         await this.#span("clone", target, () =>
             this.run(environment, async (sql) => {
                 // drop any existing target, clone from template, and apply session defaults
-                await sql.unsafe(`DROP DATABASE IF EXISTS "${target}" WITH (FORCE)`);
-                await sql.unsafe(`CREATE DATABASE "${target}" TEMPLATE "${source}"`);
+                const quotedTarget = quoteDatabaseIdentifier(target);
+                const quotedSource = quoteDatabaseIdentifier(source);
+                await sql.unsafe(`DROP DATABASE IF EXISTS ${quotedTarget} WITH (FORCE)`);
+                await sql.unsafe(`CREATE DATABASE ${quotedTarget} TEMPLATE ${quotedSource}`);
                 await PostgresPool.#applyDefaults(sql, target);
             }),
         );
@@ -287,9 +291,10 @@ export class PostgresPool {
             const settings = read?.settings ?? [];
 
             // set each one missing
+            const quoted = quoteDatabaseIdentifier(name);
             for (const { name: setting, value, shown } of SESSION_DEFAULTS) {
                 if (!settings.includes(`${setting}=${shown}`)) {
-                    await transaction.unsafe(`ALTER DATABASE "${name}" SET ${setting} = ${value}`);
+                    await transaction.unsafe(`ALTER DATABASE ${quoted} SET ${setting} = ${value}`);
                 }
             }
         });
@@ -429,6 +434,15 @@ export class PostgresPool {
             waiter(sql);
         }
     }
+}
+
+/** Validate and double-quote a PostgreSQL database identifier. */
+function quoteDatabaseIdentifier(name: string): string {
+    if (name.length === 0 || name.length > 63 || name.includes("\0")) {
+        throw new RangeError(`database identifier is invalid: '${name}'`);
+    }
+
+    return `"${name.replaceAll('"', '""')}"`;
 }
 
 /** Name a pool by its server's host, port and database, leaving out its credentials. */
