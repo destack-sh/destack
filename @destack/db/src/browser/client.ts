@@ -237,6 +237,11 @@ export class WasmClient extends WasmQuery implements SqliteImageClient {
         return new WasmClient(database, environment);
     }
 
+    /** Preload the realm's SQLite WASM runtime before opening a database file. */
+    static preload(environment: DatabaseEnvironment): void {
+        WasmClient.#sqlite(environment).catch(() => undefined);
+    }
+
     /** Open a file of the origin's private file system, which one worker holds at a time. */
     static async opfs(name: string, environment: DatabaseEnvironment): Promise<WasmClient> {
         // load the runtime, then take the database's pool of access handles, each step in its span
