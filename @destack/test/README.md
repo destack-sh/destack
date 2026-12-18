@@ -355,7 +355,7 @@ A test opens its world with the `open` of a fixture, and acts through its method
 - `TestUniverse`: a universe in the test's process.
 - `TestComputer`: a machine and its device in a simulated world.
 - `TestSpace`: a space on a machine.
-- `TestSocial`: a space with a package installed, here social, and its client.
+- `TestActivity`: a space with a package installed, here articles with comments, and its clients.
 - `TestStripe`: a fake outside service, here Stripe.
 
 ### Identifiers
