@@ -347,6 +347,9 @@ type CommandPlacement = "inline" | "dialog" | "window";
 /** Where the nearest command sits. */
 const CommandPlacementContext = createContext<CommandPlacement>("inline");
 
+/** Where a nested command sits. */
+const CommandHostContext = createContext<CommandPlacement>("inline");
+
 /** A page a command shows in place of its root, such as the people an assignment picks from. */
 export interface CommandPageEntry {
     /** The page's name, which its `CommandPage` shows under. */
@@ -510,7 +513,7 @@ export function Command(properties: CommandProperties): JSX.Element {
             untrack(() => command.restart());
         }
     });
-    const placement = useContext(CommandPlacementContext);
+    const placement = useContext(CommandHostContext);
     const isDialog = placement !== "inline";
     const list = new ListBoxState({
         autocomplete,
@@ -539,12 +542,17 @@ export function Command(properties: CommandProperties): JSX.Element {
         <CommandContext value={command}>
             <AutocompleteContext value={autocomplete}>
                 <ListBoxContext value={list}>
-                    {renderElement("div", "command", rest, () => [
-                        typography.text.chrome,
-                        styles.command,
-                        isDialog && dialogStyles.command,
-                        placement === "window" && windowStyles.command,
-                    ])}
+                    {/* Inline placement for nested commands */}
+                    <CommandPlacementContext value={placement}>
+                        <CommandHostContext value="inline">
+                            {renderElement("div", "command", rest, () => [
+                                typography.text.chrome,
+                                styles.command,
+                                isDialog && dialogStyles.command,
+                                placement === "window" && windowStyles.command,
+                            ])}
+                        </CommandHostContext>
+                    </CommandPlacementContext>
                 </ListBoxContext>
             </AutocompleteContext>
         </CommandContext>
@@ -812,9 +820,9 @@ export const CommandDialog = defineComponent({
                     title={properties.title}
                     description={properties.description}
                 >
-                    <CommandPlacementContext value="dialog">
+                    <CommandHostContext value="dialog">
                         <Command {...command} />
-                    </CommandPlacementContext>
+                    </CommandHostContext>
                 </CommandDialogContent>
             </Dialog>
         );
@@ -886,13 +894,13 @@ export function CommandWindow(
     onCleanup(() => window.removeEventListener("focus", focusSearch));
 
     return (
-        <CommandPlacementContext value="window">
+        <CommandHostContext value="window">
             <Command
                 {...rest}
                 ref={(created: HTMLElement) => void (element = created)}
                 onKeyDown={close}
             />
-        </CommandPlacementContext>
+        </CommandHostContext>
     );
 }
 
