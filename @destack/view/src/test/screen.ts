@@ -177,6 +177,22 @@ export class BrowserScreen {
         }, TEST_GLOBAL);
     }
 
+    /** Wait for work, failing at once on the page's next error, such as a framed page's failure. */
+    async #untilError(work: Promise<unknown>): Promise<void> {
+        // stop waiting at the page's first error
+        const { promise: thrown, resolve } = Promise.withResolvers<void>();
+        const onError = () => resolve();
+        this.page.on("pageerror", onError);
+        try {
+            // silence the work's later failure, as the page's error fails the step
+            work.catch(() => undefined);
+            await Promise.race([work, thrown]);
+        } finally {
+            this.page.off("pageerror", onError);
+        }
+        this.#requireErrorless();
+    }
+
     /** Take one input step as a person would, then let the page settle and fail on its errors. */
     async act(step: Step): Promise<void> {
         // send the input, then let the page settle and fail on its errors
@@ -209,7 +225,13 @@ export class BrowserScreen {
         const frames = [this.page.mainFrame(), ...this.#framed()];
         const found = await Promise.all(
             frames.map(async (frame) => this.#call(frame, "screen", "faults", [])),
-        );
+        ).catch((error: unknown) => {
+            // refuse the page's error first, as it tells why a frame cannot answer
+            this.#requireErrorless();
+            throw error;
+        });
+
+        // refuse the faults
         const faults = found.flatMap((each) => schema.array(schema.string()).parse(each));
         if (faults.length > 0) {
             throw new TypeError(`the page shows faults '${faults.join("', '")}'`);
@@ -343,10 +365,12 @@ export class BrowserScreen {
         const { span } = this.#telemetry;
         const page = { "destack.test.frame": "" };
         await span("destack.test.screen.settle", page, async () =>
-            this.call("screen", "settle").catch(async (error: unknown) => {
-                await this.requireClean();
-                throw error;
-            }),
+            this.#untilError(
+                this.call("screen", "settle").catch(async (error: unknown) => {
+                    await this.requireClean();
+                    throw error;
+                }),
+            ),
         );
 
         // settle every framed scenario page in parallel, by its frame's title
@@ -360,7 +384,7 @@ export class BrowserScreen {
                         { "destack.test.frame": title },
                         async () => {
                             if (!this.#readyFrames.has(frame)) {
-                                await BrowserScreen.ready(frame);
+                                await this.#untilError(BrowserScreen.ready(frame));
                                 this.#readyFrames.add(frame);
                             }
                             await this.#call(frame, "screen", "settle", []);

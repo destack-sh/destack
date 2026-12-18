@@ -553,9 +553,18 @@ export class ScenarioPage {
         // expose the page to the driver
         TestGlobal.expose("page", page);
 
+        // open the address's scenario, telling a framing page when it cannot
+        await page.#open(url, space).catch((error: unknown) => {
+            space?.fail(error);
+            throw error;
+        });
+    }
+
+    /** Open the scenario an address names, else the first of its view, else the first one. */
+    async #open(url: URL, space: MemoryPort | null): Promise<void> {
         // read the address, its scenario else the first of its view, else the first scenario
         const view = url.searchParams.get(VIEW_PARAMETER);
-        const names = Object.keys(library);
+        const names = Object.keys(this.library);
         const entry = view === null ? names[0] : names.find((name) => name.startsWith(`${view}.`));
         const name =
             url.searchParams.get("name") ??
@@ -566,7 +575,7 @@ export class ScenarioPage {
         const address = ScenarioAddress.read(url, name);
 
         // play the start on the page for a person, unless a test's driver or the framing page plays it
-        await page.show(
+        await this.show(
             space === null ? address : { ...address, globals: space.globals, start: "driver" },
         );
     }
@@ -757,6 +766,9 @@ export class ScenarioPage {
             },
             socket: (url, protocols) => synthetic.memory().machine.socket(url, protocols),
             find: async (type, text) => await synthetic.memory().find(type, text),
+            fail: (message) => {
+                globalThis.reportError(new Error(`a framed page failed: ${message}`));
+            },
         };
         TestGlobal.expose("screen", synthetic.screen);
 
