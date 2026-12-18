@@ -3,6 +3,7 @@ import { Failure } from "@destack/error";
 import { type Message, t } from "@destack/locale";
 import { GrantDenial, InstallationName } from "@destack/object";
 import { schema } from "@destack/schema";
+import type { TelemetryScope } from "@destack/telemetry";
 import { isServer } from "../solid/component.ts";
 
 /** The states a page shows when its view cannot draw. */
@@ -70,6 +71,27 @@ export const ViewState = {
         const failure = Failure.of(error);
         if (!isServer && ViewState.of(failure) === "failed") {
             globalThis.reportError(error);
+        }
+
+        return failure;
+    },
+
+    /** Record a view's failure: capture an unexpected one, and log any other with its state. */
+    record(error: unknown, telemetry: TelemetryScope): Failure {
+        // read its state
+        const failure = Failure.of(error);
+        const state = ViewState.of(failure);
+
+        // capture an unexpected failure
+        if (state === "failed") {
+            telemetry.captureException(error);
+        }
+        // log any other with its state
+        else {
+            telemetry.log.info("destack.view.failed", {
+                "destack.view.state": state,
+                ...Failure.attributes(failure),
+            });
         }
 
         return failure;
