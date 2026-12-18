@@ -30,7 +30,9 @@ const styles = style.create({
         marginInlineStart: space.rowInset,
     },
     // line the text up with the text of rows, after the icon or at their inset
+    //  and fill the row, so an empty editable title keeps its room
     title: {
+        flexGrow: 1,
         minWidth: 0,
         margin: 0,
         paddingInlineEnd: space[2],
