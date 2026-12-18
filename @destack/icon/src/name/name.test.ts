@@ -49,7 +49,7 @@ test("describe names by their shape, apart from the catalog", () => {
                 anyOf: [
                     {
                         type: "string",
-                        pattern: "^(?:(?:fill|app|color)\\/)?[a-z0-9]+(?:-[a-z0-9]+)*$",
+                        pattern: "^(?:(?:fill|app)\\/)?[a-z0-9]+(?:-[a-z0-9]+)*$",
                     },
                     {
                         type: "object",

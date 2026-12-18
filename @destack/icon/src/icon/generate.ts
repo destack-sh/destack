@@ -15,8 +15,8 @@ async function generate(files: FileSystem): Promise<void> {
     const core = await IconTier.read("core", files);
     const app = await IconTier.read("app", files);
 
-    // write the outlines, fills, app icons and colour icons as one sheet each
-    const sheets = { core: core.outlines, fill: core.fills, app: app.outlines, color: app.colors };
+    // write the outlines, fills and app icons as one sheet each
+    const sheets = { core: core.outlines, fill: core.fills, app: app.outlines };
     await files.mkdir(join(SOURCE, "sheet"), { recursive: true });
     for (const [sheet, drawings] of Object.entries(sheets)) {
         await files.writeTextFile(join(SOURCE, "sheet", `${sheet}.ts`), IconTier.sheet(drawings));

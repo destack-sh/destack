@@ -5,17 +5,14 @@ import type { IconName, IconReference } from "../name/name.ts";
 const SOURCE_ROOT =
     '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">';
 
-/** The root element of a colour source: fills of their own on the 24 grid. */
-const COLOR_ROOT = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">';
-
 /** The closing tag every icon source file ends with. */
 const SOURCE_END = "</svg>\n";
 
 /** The opening of each shape element, which takes the non-scaling stroke. */
 const SHAPE = /<(?:path|circle|ellipse|rect|line|polyline|polygon)\b/gu;
 
-/** A sheet of named icons: core icons, filled versions, app icons, or colour versions. */
-export const IconSheetName = schema.enum(["core", "fill", "app", "color"]);
+/** A sheet of named icons: core icons, filled versions, or app icons. */
+export const IconSheetName = schema.enum(["core", "fill", "app"]);
 /** A sheet of named icons. */
 export type IconSheetName = schema.Infer<typeof IconSheetName>;
 
@@ -33,11 +30,6 @@ export const IconDrawing = Object.assign(DRAWING, {
     /** Read an icon source's drawing, its stroke width left to the icon's size. */
     read(source: string): IconDrawing {
         return IconDrawing.draw(IconDrawing.strip(source));
-    },
-
-    /** Read a colour source's drawing, its strokes scaling with the icon. */
-    readColor(source: string): IconDrawing {
-        return { body: unwrap(source, COLOR_ROOT) };
     },
 
     /** Strip an icon source to its body on one line, refusing another root or a stroke width. */

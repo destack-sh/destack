@@ -19,21 +19,17 @@ export class IconTier {
     readonly outlines: ReadonlyMap<string, IconDrawing>;
     /** The filled version of each icon with one, by name in name order. */
     readonly fills: ReadonlyMap<string, IconDrawing>;
-    /** The colour version of each app icon, by name in name order, none for core icons. */
-    readonly colors: ReadonlyMap<string, IconDrawing>;
 
     /** Create a tier from its drawn icons. */
     constructor(
         name: IconTierName,
         outlines: ReadonlyMap<string, IconDrawing>,
         fills: ReadonlyMap<string, IconDrawing>,
-        colors: ReadonlyMap<string, IconDrawing>,
     ) {
         // take the tier and its drawings
         this.name = name;
         this.outlines = outlines;
         this.fills = fills;
-        this.colors = colors;
     }
 
     /** Read a tier's sources, vendored marks and rules, and draw each icon. */
@@ -127,25 +123,7 @@ export class IconTier {
             }
         }
 
-        // read each app icon's colour version, refusing one without the other
-        const colors = new Map<string, IconDrawing>();
-        if (name === "app") {
-            const directory = join(SOURCE, name, "color");
-            for (const icon of outlines.keys()) {
-                const path = join(directory, `${icon}.svg`);
-                if (!(await files.exists(path))) {
-                    throw new TypeError(`app icon '${icon}' has no colour version`);
-                }
-                colors.set(icon, IconDrawing.readColor(await files.readTextFile(path)));
-            }
-            for (const entry of await files.readDirectory(directory)) {
-                if (!outlines.has(entry.name.slice(0, -".svg".length))) {
-                    throw new TypeError(`colour version '${entry.name}' has no app icon`);
-                }
-            }
-        }
-
-        return new IconTier(name, outlines, fills, colors);
+        return new IconTier(name, outlines, fills);
     }
 
     /** Write the module listing the tier's names, filled and app icons by their sheet's prefix. */
@@ -154,24 +132,17 @@ export class IconTier {
         const outlines = [...this.outlines.keys()];
         const fills = [...this.fills.keys()].map((name) => `fill/${name}`);
 
-        // list the core outlines and fills, or the app icons and their colour versions
+        // list the core outlines and fills, or the app icons
         return this.name === "core"
             ? [
                   nameList("ICON_NAMES", "Every core icon's name", outlines),
                   nameList("FILL_ICON_NAMES", "Every filled core icon's name", fills),
               ].join("\n")
-            : [
-                  nameList(
-                      "APP_ICON_NAMES",
-                      "Every app icon's name",
-                      outlines.map((name) => `app/${name}`),
-                  ),
-                  nameList(
-                      "COLOR_ICON_NAMES",
-                      "Every colour app icon's name",
-                      [...this.colors.keys()].map((name) => `color/${name}`),
-                  ),
-              ].join("\n");
+            : nameList(
+                  "APP_ICON_NAMES",
+                  "Every app icon's name",
+                  outlines.map((name) => `app/${name}`),
+              );
     }
 
     /** Write the module of a sheet: its drawings as SVG symbols by name, one per line. */
