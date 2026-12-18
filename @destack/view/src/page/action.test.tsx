@@ -1091,6 +1091,24 @@ async function openPage() {
     return { actions, cards, clients: [first, second] as const, state };
 }
 
+test("title a lone target and count several", async () => {
+    // select two cards in one part, and one in another
+    const { actions, cards } = await openPage();
+    const apples = present(cards[0], "the first card");
+    const bread = present(cards[1], "the second card");
+    const [both, one] = [document.createElement("section"), document.createElement("section")];
+    document.body.append(both, one);
+    onTestFinished(() => [both, one].forEach((each) => each.remove()));
+    actions.place(() => new Place().with(selected(card), [apples, bread]), both);
+    actions.place(() => new Place().with(selected(card), [apples]), one);
+    const localization = Localization.of("en", [], { timeZone: "UTC" });
+
+    expect([
+        await actions.targetTitle(finish, both, localization),
+        await actions.targetTitle(finish, one, localization),
+    ]).toEqual(["2 cards", "Apples"]);
+});
+
 test("call across spaces", async () => {
     // select a card of each board in a part of the page
     const { actions, cards, clients, state } = await openPage();
