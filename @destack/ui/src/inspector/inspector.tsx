@@ -91,7 +91,7 @@ export function useInspected(view: View): Accessor<readonly (readonly ObjectRefe
     };
 }
 
-/** Render the selection's header: its one object, else how many it holds. */
+/** Render the selection's header: its one object, else how many it holds, nothing while empty. */
 export function InspectorHeader(): JSX.Element {
     // read the selected objects, the first of which titles the header alone
     const locale = useLocale();
