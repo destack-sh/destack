@@ -1,3 +1,4 @@
+import { ViewState } from "../declare/state.ts";
 import type { JSX } from "@solidjs/web";
 import { creating, ObjectType, Place } from "@destack/object";
 import { canonicalize, present, type schema } from "@destack/schema";
@@ -250,12 +251,18 @@ function followShell<State extends schema.Object>(
             // title the view's start by its app, as the shell presents it
             const found = object();
             const app = shell.app();
-            if (found === undefined && app !== null && route() === view.start()) {
+            if (route().types.length === 0 && app !== null && route() === view.start()) {
                 return { title: app.title, icon: null, object: null };
             }
             // title another route without an object by its own title
-            else if (found === undefined) {
+            else if (route().types.length === 0) {
                 return { title: route().title(localization()), icon: null, object: null };
+            }
+            // title a missing object as its route's content shows it
+            else if (found === undefined) {
+                const { title } = ViewState.describe("not-found");
+
+                return { title: localization().render(title), icon: null, object: null };
             }
             // present the object as its type does
             else {
