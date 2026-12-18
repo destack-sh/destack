@@ -525,18 +525,25 @@ export class FrameRegistry {
         );
     }
 
-    /** Deduplicate a mounted view's token exchange and head lookup by target URL. */
-    mount(url: string, load: () => Promise<FrameShown>): Promise<FrameShown> {
-        // return an in-flight or resolved mount for this URL, clearing on failure
-        const existing = this.#mounts.get(url);
+    /** Deduplicate a mounted view's token exchange and head lookup by key. */
+    mount(key: string, load: () => Promise<FrameShown>, isFresh = false): Promise<FrameShown> {
+        // drop any cached entry on an explicit retry
+        if (isFresh) {
+            this.#mounts.delete(key);
+        }
+
+        // return an in-flight or resolved mount for this key, clearing on failure
+        const existing = this.#mounts.get(key);
         if (existing !== undefined) {
             return existing;
         }
         const loading = load().catch((error: unknown) => {
-            this.#mounts.delete(url);
+            if (this.#mounts.get(key) === loading) {
+                this.#mounts.delete(key);
+            }
             throw error;
         });
-        this.#mounts.set(url, loading);
+        this.#mounts.set(key, loading);
 
         return loading;
     }

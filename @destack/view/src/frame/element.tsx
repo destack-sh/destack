@@ -246,7 +246,7 @@ function useView(
         const opening: Promise<Shown> =
             address instanceof URL
                 ? Promise.resolve({ kind: "frame", location: address.href })
-                : show(mount(), frames, address, installation, network, loadSignal);
+                : show(mount(), frames, address, installation, reason, network, loadSignal);
         opening.then(
             (opened) => {
                 // add the host, category and panel
@@ -319,6 +319,7 @@ async function show(
     frames: FrameRegistry,
     address: Address,
     installation: FrameInstallation | undefined,
+    reason: FrameLoad,
     network: Environment["network"],
     signal: AbortSignal,
 ): Promise<Shown> {
@@ -348,14 +349,20 @@ async function show(
         return { kind: "frame", location: at };
     }
 
-    // use a server-preloaded mount head when the document embedded one for this route
-    const embedded = readEmbeddedMount(at);
+    // use a server-preloaded mount head only on initial load when the document embedded one
+    const embedded = reason === "start" ? readEmbeddedMount(at) : undefined;
     if (embedded !== undefined) {
         return { kind: "mount", location: at, session: embedded.session, head: embedded.head };
     }
 
-    // deduplicate concurrent or repeated token exchanges for the same mounted view URL
-    return await frames.mount(at, () => exchangeMount(mount, at, context.build, network, signal));
+    // deduplicate concurrent or repeated token exchanges per URL and revision
+    const key = `${at}\0${installation?.revision ?? ""}`;
+
+    return await frames.mount(
+        key,
+        () => exchangeMount(mount, at, context.build, network, signal),
+        reason === "retry",
+    );
 }
 
 /** Exchange the page's session for a sibling app's mount head in one round-trip when supported. */
@@ -422,7 +429,11 @@ function readEmbeddedMount(location: string): EmbeddedMount | undefined {
     const embedded = EmbeddedMount.parse(JSON.parse(element.textContent));
     const expected = new URL(location);
     const actual = new URL(embedded.location);
-    if (actual.origin !== expected.origin || actual.pathname !== expected.pathname) {
+    if (
+        actual.origin !== expected.origin ||
+        actual.pathname !== expected.pathname ||
+        actual.search !== expected.search
+    ) {
         return undefined;
     }
 
