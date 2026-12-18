@@ -241,8 +241,11 @@ test("write each revision as lines of its labeled fields", async () => {
         relation: "editor",
         subject: principal.user.reference("universe", users.bob),
     });
+    await at(90 * MINUTE);
+    await call(page, "update", { id: created.id, body: "notes" });
 
-    // write a creation as its event, each labeled field as a line, and a share as an edit
+    // write a creation as its event, each labeled field as a line, and a share as an edit,
+    //  an empty value as none
     const listed = await call(revision, "list", {});
     const lines = listed.items
         .toSorted((left, right) => left.startedAt - right.startedAt)
@@ -261,9 +264,10 @@ test("write each revision as lines of its labeled fields", async () => {
         [{ kind: "create" }],
         [
             { kind: "changed", field: "title", before: "Plan", after: "Roadmap" },
-            { kind: "changed", field: "body", before: "draft", after: "" },
+            { kind: "cleared", field: "body", before: "draft", after: "" },
         ],
         [{ kind: "update" }],
+        [{ kind: "set", field: "body", before: "", after: "notes" }],
     ]);
 });
 

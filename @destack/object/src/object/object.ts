@@ -149,7 +149,7 @@ import {
 import {
     EPHEMERAL_PUBLICATION,
     EXTERNAL_PUBLICATION,
-    DURABLE_PUBLICATION,
+    QUERIES_PUBLICATION,
     type ObjectPublication,
     type ObjectQueryInput,
 } from "../replica/replica.ts";
@@ -1275,7 +1275,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         }
         // durable objects, events and local objects, each from the store serving them
         else {
-            return DURABLE_PUBLICATION;
+            return QUERIES_PUBLICATION;
         }
     }
 
@@ -2307,12 +2307,11 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
                 return [];
             }
             const { before, after } = value;
-            const kind =
-                before === null
-                    ? ("set" as const)
-                    : after === null
-                      ? ("cleared" as const)
-                      : ("changed" as const);
+            const kind = isBlank(before)
+                ? ("set" as const)
+                : isBlank(after)
+                  ? ("cleared" as const)
+                  : ("changed" as const);
             const message = labeled(REVISION_MESSAGES[kind], name);
 
             return message === undefined ? [] : [{ kind, message, field: name, before, after }];
@@ -4490,25 +4489,11 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
 
     /** Whether a search of a scope finds the objects when it names no types. */
     isSearchableIn(scope: string): boolean {
-        // leave out unsearchable types and extensions
-        if (!this.isSearchable || this.isExtension) {
-            return false;
-        }
-        // find the universe's global objects
-        else if (scope === Scope.universe.id) {
-            return this.isGlobal;
-        }
-        // find a scope's own objects, by the scope type in its identifier
-        else {
-            const policies = ObjectScope.policies(this.scope);
-            const kind = Identifier.prefix(schema.anyIdentifier().parse(scope));
-
-            return (
-                !this.isGlobal &&
-                (policies.length === 0 ||
-                    policies.some((policy) => policy.definition.name === kind))
-            );
-        }
+        return (
+            this.isSearchable &&
+            !this.isExtension &&
+            this.isGlobal === (scope === Scope.universe.id)
+        );
     }
 
     /** Whether the objects' own table searches their text, as a searchable type's does. */
@@ -6399,4 +6384,9 @@ function refuseVariable(variable: string): never {
         "DECLARATION_INVALID",
         `variable '${variable}' is invalid: a method's condition reads only its target`,
     );
+}
+
+/** Report whether a field's value holds nothing: none, an empty string or an empty list. */
+function isBlank(value: JsonValue): boolean {
+    return value === null || value === "" || (Array.isArray(value) && value.length === 0);
 }
