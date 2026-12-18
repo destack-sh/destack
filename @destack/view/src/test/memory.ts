@@ -37,6 +37,9 @@ import { ViewError } from "../error/error.ts";
 import { CallError } from "@destack/object";
 import { Failure } from "@destack/error";
 
+/** The session a scenario page answers token exchanges with. */
+const SCENARIO_SESSION = "scenario";
+
 /** The caching of a module with its build in its address: a year, never revalidated. */
 const IMMUTABLE = "public, max-age=31536000, immutable";
 
@@ -500,6 +503,10 @@ export class ScenarioServer {
         // answer the document
         if (pathname === OriginPath.scenario) {
             return PageHead.document(build.context, build.head, null);
+        }
+        // frame every view
+        else if (pathname === OriginPath.token) {
+            return Response.json({ access_token: SCENARIO_SESSION, mount_blocked: true });
         }
         // answer the package module a bundle leaves to its installation
         else if (
