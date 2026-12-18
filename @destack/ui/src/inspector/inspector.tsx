@@ -4,7 +4,7 @@ import { comment } from "@destack/object";
 import { present } from "@destack/schema";
 import * as style from "@destack/style";
 import { type ObjectReference, ObjectTypeReference } from "@destack/sync";
-import { space } from "@destack/theme/tokens.stylex";
+import { color, space } from "@destack/theme/tokens.stylex";
 import type { View } from "@destack/view/declare";
 import {
     type Accessor,
@@ -45,6 +45,11 @@ import { ObjectTitleInput } from "../object-header/index.ts";
 
 /** The styles of an inspector. */
 const styles = style.create({
+    // line a lone add button's icon up with the labels, as a property's
+    add: {
+        marginInlineStart: `calc(-1 * ${space[2]})`,
+        color: color.mutedForeground,
+    },
     inspector: {
         display: "flex",
         flexDirection: "column",
@@ -312,7 +317,8 @@ function InspectorTags(properties: { readonly object: LookupObject }): JSX.Eleme
                     variant="ghost"
                     size="sm"
                     icon="plus"
-                    isIconOnly
+                    isIconOnly={taggings().length > 0}
+                    xstyle={taggings().length === 0 && styles.add}
                 />
             </Cluster>
         </ObjectProperties>
