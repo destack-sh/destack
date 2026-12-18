@@ -426,19 +426,19 @@ test("move a space between computers", async () => {
         async () => (await abandoned()) === "BUCKET_NOT_FOUND",
     );
 
-    // rejoin the source computer to the relay, waiting for its tunnel
+    // rejoin the source computer, waiting for its tunnel
     const universe = world.universe.storage.database;
-    const published = async () => {
-        const [row] = await universe
-            .select({ updatedAt: accountObject.endpoint.table.updatedAt })
-            .from(accountObject.endpoint.table)
-            .where(eq(accountObject.endpoint.table.parentId, source.computer.machine.id));
-
-        return row?.updatedAt;
-    };
-    const before = await published();
+    const opened = () =>
+        world.telemetry
+            .records()
+            .filter(
+                (record) =>
+                    record.event === "destack.tunnel.opened" &&
+                    record.attributes["destack.machine.id"] === source.computer.machine.id,
+            ).length;
+    const before = opened();
     network.heal(source.node, relay.computer.node);
-    await source.computer.waitUntil(universe, async () => (await published()) !== before);
+    await world.simulation.until(async () => opened() > before);
     const cancelled = await call("/cancelled");
 
     // move it again once the caller can capture it
