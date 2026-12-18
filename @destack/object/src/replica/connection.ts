@@ -542,10 +542,15 @@ export class ObjectConnection implements ObjectRemote {
 
     /** Open the sockets anew at their next calls, as the caller's session is now. */
     async reconnect(): Promise<void> {
-        this.close("the session changed");
+        // drop the sockets, then the homes' and signers'
+        this.#shared.reconnect("the session changed");
+        this.#moved?.reconnect("the session changed");
+        for (const connection of [...this.#homes.values(), ...this.#signers.values()]) {
+            await connection.reconnect();
+        }
     }
 
-    /** Close the sockets and the homes' and signers' connections, failing their calls as lost. */
+    /** Close the sockets and the homes' and signers' connections for good, failing their calls. */
     close(reason: string): void {
         this.#shared.close(reason);
         this.#moved?.close(reason);
@@ -638,6 +643,8 @@ class ObjectConnectionSocket {
     readonly #outage: Outage;
     /** Whether the outage was reported. */
     #isReported = false;
+    /** Why the socket closed for good, refusing any later opening, absent while it serves. */
+    #closed: string | undefined;
 
     /** Prepare a socket opening where located, calling and tracing the procedures through it. */
     constructor(options: ObjectConnectionOptions, locate: () => Promise<string>) {
@@ -754,11 +761,33 @@ class ObjectConnectionSocket {
         return `${parsed.origin}${parsed.pathname}`;
     }
 
-    /** Close the socket for a reason the other end reads, failing its calls and follows as lost. */
+    /** Close the socket for good, for a reason the other end reads, failing its calls. */
     close(reason: string): void {
+        this.#closed = reason;
+        this.#drop(reason);
+    }
+
+    /** Close the socket for a reason the other end reads, opening one anew at the next call. */
+    reconnect(reason: string): void {
+        this.#drop(reason);
+    }
+
+    /** Close the socket open now for a reason the other end reads. */
+    #drop(reason: string): void {
         this.#live?.close(WebSocketClosure.normal, reason);
         this.#live = undefined;
         this.#opened = undefined;
+    }
+
+    /** Refuse an opening once the socket closed for good. */
+    #refuseClosed(): void {
+        // refuse with the reason it closed
+        if (this.#closed !== undefined) {
+            throw SyncError.of(
+                "CONNECTION_UNAVAILABLE",
+                `connection is unavailable: closed as '${this.#closed}'`,
+            );
+        }
     }
 
     /** Read the socket open now, opening one once the last closed. */
@@ -770,7 +799,12 @@ class ObjectConnectionSocket {
             opening.then(
                 (opened) => this.#change(ObjectConnectionState.online, opened.url),
                 (error: unknown) => {
-                    this.#change(ObjectConnectionState.offline(error), undefined);
+                    // report a failed opening of a socket still serving
+                    if (this.#closed === undefined) {
+                        this.#change(ObjectConnectionState.offline(error), undefined);
+                    }
+
+                    // forget the failed opening, unless another took its place
                     if (this.#opened === opening) {
                         this.#opened = undefined;
                     }
@@ -791,6 +825,7 @@ class ObjectConnectionSocket {
     /** Open a socket with a fresh credential, settling once it opens. */
     async #open(): Promise<Opened> {
         // open where the store is now, offering its protocol and the caller's bearer token
+        this.#refuseClosed();
         const { environment } = this.#options;
         const located = await this.#locate();
         const token = await this.#token(located).catch((error: unknown) => {
@@ -816,6 +851,9 @@ class ObjectConnectionSocket {
             this.#options.websocket ??
             ((url: string, offered: readonly string[]) =>
                 environment.network.websocket(url, offered));
+
+        // refuse a socket once the connection closed during the waits above
+        this.#refuseClosed();
         const socket = websocket(located, protocols);
         this.#live = socket;
 
