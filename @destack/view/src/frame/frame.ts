@@ -14,6 +14,7 @@ import type { LocationState } from "../location/location.ts";
 import type { Log } from "@destack/telemetry";
 import { FrameChannel, type FrameHandlers } from "./channel.ts";
 import { FrameMenu } from "./menu.ts";
+import type { PageHead } from "../declare/render.ts";
 import { ViewState } from "../declare/state.ts";
 import type {
     FrameAction,
@@ -467,6 +468,16 @@ export class Frame {
     }
 }
 
+/** How a frame element shows a view: framed in an iframe, or mounted with its head and session. */
+export type FrameShown =
+    | { readonly kind: "frame"; readonly location: string }
+    | {
+          readonly kind: "mount";
+          readonly location: string;
+          readonly session: string;
+          readonly head: PageHead;
+      };
+
 /** The frames a view shows its apps in, while each is on the page. */
 export class FrameRegistry {
     /** The frames, in the order they came. */
@@ -478,6 +489,8 @@ export class FrameRegistry {
     readonly #actions: ActionRegistry;
     /** The view's previewed setting values, which each frame shows too. */
     readonly #preview: SettingPreview;
+    /** The mounted views resolved for this page, deduplicated by target URL. */
+    readonly #mounts = new Map<string, Promise<FrameShown>>();
 
     /** Create a registry without frames, forwarding the view's keybindings and previews. */
     constructor(actions: ActionRegistry, preview: SettingPreview) {
@@ -510,6 +523,29 @@ export class FrameRegistry {
             () => this.#change((frames) => frames.filter((each) => each !== frame)),
             { once: true },
         );
+    }
+
+    /** Deduplicate a mounted view's token exchange and head lookup by key. */
+    mount(key: string, load: () => Promise<FrameShown>, isFresh = false): Promise<FrameShown> {
+        // drop any cached entry on an explicit retry
+        if (isFresh) {
+            this.#mounts.delete(key);
+        }
+
+        // return an in-flight or resolved mount for this key, clearing on failure
+        const existing = this.#mounts.get(key);
+        if (existing !== undefined) {
+            return existing;
+        }
+        const loading = load().catch((error: unknown) => {
+            if (this.#mounts.get(key) === loading) {
+                this.#mounts.delete(key);
+            }
+            throw error;
+        });
+        this.#mounts.set(key, loading);
+
+        return loading;
     }
 }
 
