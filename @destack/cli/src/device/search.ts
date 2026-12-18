@@ -1,3 +1,4 @@
+import { Markdown } from "@destack/object/markdown";
 import type { SearchRequest, SearchResult } from "@destack/object/client";
 import { canonicalize, present } from "@destack/schema";
 import type { Clock } from "@destack/environment";
@@ -184,7 +185,9 @@ export const SpaceSearch = {
             const label = `${terminal.style("dim", hit.reference.type)}  ${terminal.style("bold", title)}  ${terminal.style("dim", hit.reference.id)}`;
             lines.push(label);
             if (hit.excerpt !== undefined) {
-                lines.push(`  ${terminal.style("dim", hit.excerpt)}`);
+                lines.push(
+                    `  ${terminal.style("dim", Markdown.inline(hit.excerpt, undefined, "text"))}`,
+                );
             }
         }
 
