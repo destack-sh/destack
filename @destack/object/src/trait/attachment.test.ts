@@ -186,12 +186,12 @@ const task = defineObject(
     (method) => ({ create: method.create({ permission: "read" }) }),
 );
 
-/** A reader's private favorite mark, one per object. */
-const favorite = defineObject(
+/** A reader's private mark, one per object, as a favorite. */
+const mark = defineObject(
     {
-        name: "favorite",
-        plural: "favorites",
-        title: t`${plural(argument("count"), { one: "favorite", other: "favorites" })}`,
+        name: "mark",
+        plural: "marks",
+        title: t`${plural(argument("count"), { one: "mark", other: "marks" })}`,
         scope: space,
         fields: { reader: field.reference(principal.user).caller() },
         constraints: {
@@ -222,7 +222,7 @@ const board = defineObject(
         title: t`${plural(argument("count"), { one: "board", other: "boards" })}`,
         scope: space,
         fields: { owner: field.reference(principal.user).caller() },
-        attachments: [favorite.attach({ by: "read" })],
+        attachments: [mark.attach({ by: "read" })],
         access: {
             relations: { viewer: { subjects: [user] } },
             permissions: {
@@ -423,8 +423,8 @@ test("attach across packages", async () => {
     ]);
 });
 
-test("keep favorites private", async () => {
-    const { call, host, as } = await serveObjects({ favorite, board });
+test("keep marks private", async () => {
+    const { call, host, as } = await serveObjects({ mark, board });
 
     // let the owner and a viewer each mark the board, once
     const plans = await call(board, "create", {});
@@ -433,22 +433,22 @@ test("keep favorites private", async () => {
         relation: "viewer",
         subject: principal.user.reference("universe", users.bob),
     });
-    const mine = await call(favorite, "create", host(board, plans.id));
-    expect(await refusal(call(favorite, "create", host(board, plans.id)))).toEqual([
+    const mine = await call(mark, "create", host(board, plans.id));
+    expect(await refusal(call(mark, "create", host(board, plans.id)))).toEqual([
         "CONFLICT",
         "OBJECT_EXISTS",
-        "'favorite' with the same 'parent and reader' already exists",
+        "'mark' with the same 'parent and reader' already exists",
     ]);
     as(users.bob);
-    const theirs = await call(favorite, "create", host(board, plans.id));
+    const theirs = await call(mark, "create", host(board, plans.id));
 
     // show each reader only their mark, and refuse one to a reader of nothing
-    const listed = async () => (await call(favorite, "list", {})).items.map((item) => item.id);
+    const listed = async () => (await call(mark, "list", {})).items.map((item) => item.id);
     expect(await listed()).toEqual([theirs.id]);
     as(users.alice);
     expect(await listed()).toEqual([mine.id]);
     as(users.carol);
-    expect(await refusal(call(favorite, "create", host(board, plans.id)))).toEqual([
+    expect(await refusal(call(mark, "create", host(board, plans.id)))).toEqual([
         "NOT_FOUND",
         "OBJECT_NOT_FOUND",
         `board '${plans.id}' not found`,
