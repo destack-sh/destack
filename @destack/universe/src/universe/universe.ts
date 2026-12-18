@@ -27,8 +27,7 @@ import { Entitlement } from "@destack/finance/object";
 import type { EntitlementUse } from "@destack/account/server";
 import registryPackage from "@destack/registry/package";
 import { Release, packageObject } from "@destack/registry/object";
-import { favorite, review } from "@destack/social/object";
-import socialPackage from "@destack/social/package";
+import { favorite, review } from "@destack/object";
 import { RegistryError } from "@destack/registry/error";
 import { RemoteBuildStore } from "@destack/build/store";
 import { NPM_PREFIX_HEADER } from "@destack/registry/npm";
@@ -143,7 +142,7 @@ export interface ReleaseRegistry {
 export const UNIVERSE_PACKAGES = [objectPackage, accountPackage, settingPackage, universePackage];
 
 /** The packages whose followed objects the universe answers reads of: its catalogue. */
-const UNIVERSE_CATALOGUE = [registryPackage, socialPackage];
+const UNIVERSE_CATALOGUE = [registryPackage];
 
 /** The objects the universe follows: entitlements, public packages, reviews and stars. */
 const UNIVERSE_FOLLOWS = [...Entitlement.objects, packageObject, review, favorite];
