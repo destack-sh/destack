@@ -59,6 +59,9 @@ export function ActionButton<Inputs extends ActionInputs>(
     const title = () => actions.title(properties.action, locale(), properties.given);
     const keys = () => actions.shortcut(properties.action, properties.given);
     const isAlone = () => properties.isIconOnly === true;
+
+    // show the given icon, else the action's own where the button shows only its icon
+    const icon = () => properties.icon ?? (isAlone() ? properties.action.icon : undefined);
     const [button, setButton] = createSignal<Element | undefined>(undefined, { ownedWrite: true });
     const place = () => {
         // find where a press would run it
@@ -136,7 +139,7 @@ export function ActionButton<Inputs extends ActionInputs>(
                         aria-disabled={isDisabled() ? "true" : undefined}
                         onClick={run}
                     >
-                        <Show when={properties.icon}>{(icon) => <Icon icon={icon()} />}</Show>
+                        <Show when={icon()}>{(shown) => <Icon icon={shown()} />}</Show>
                         <Show when={!isAlone()}>{contentOr(properties, () => title())}</Show>
                     </Button>
                 )}
