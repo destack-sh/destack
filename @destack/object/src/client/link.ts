@@ -49,7 +49,9 @@ export const ObjectTransport = {
         options: ClientOptions,
         environment: Environment,
     ): ObjectTransport {
-        const procedure = procedureCall(target, options, environment);
+        // build the HTTP procedure caller on first call
+        let call: ReturnType<typeof procedureCall> | undefined;
+        const procedure = () => (call ??= procedureCall(target, options, environment));
         const writerId = RequestId.create(environment);
 
         return {
@@ -64,13 +66,13 @@ export const ObjectTransport = {
                 // refuse a call without its scope
                 object.readScope(name, input);
 
-                return procedure([object.key, name], { ...named, ...input });
+                return procedure()([object.key, name], { ...named, ...input });
             },
             ask: (object, name, input, asked) => {
                 // refuse a call without its scope
                 object.readScope(name, input);
 
-                return procedure([object.key, name], input, asked);
+                return procedure()([object.key, name], input, asked);
             },
         };
     },
