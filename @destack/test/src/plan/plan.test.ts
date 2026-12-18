@@ -73,6 +73,10 @@ test("play view scenarios in a browser only to screenshot or open them", () => {
         TestPlan.view({ isOpen: false, isMatrix: false, observe: [] }),
         TestPlan.view({ isOpen: false, isMatrix: false, observe: ["markup.html"] }),
         TestPlan.view({ isOpen: false, isMatrix: false, observe: ["screenshot.png"] }),
+        TestPlan.view({ isOpen: false, isMatrix: false, observe: ["video.gif"] }),
+        TestPlan.view({ isOpen: false, isMatrix: false, observe: ["video.mp4"] }),
+        TestPlan.view({ isOpen: false, isMatrix: false, observe: ["video.webm"] }),
+        TestPlan.view({ isOpen: false, isMatrix: false, observe: ["trace.zip"] }),
         TestPlan.view({ isOpen: false, isMatrix: true, observe: [] }),
         TestPlan.view({ isOpen: true, isMatrix: false, observe: [] }),
     ];
@@ -86,6 +90,10 @@ test("play view scenarios in a browser only to screenshot or open them", () => {
     expect(placed).toEqual([
         ["scenario:dom:sqlite", "bench:dom:sqlite"],
         ["scenario:dom:sqlite", "bench:dom:sqlite"],
+        ["scenario:browser:sqlite", "bench:browser:sqlite"],
+        ["scenario:browser:sqlite", "bench:browser:sqlite"],
+        ["scenario:browser:sqlite", "bench:browser:sqlite"],
+        ["scenario:browser:sqlite", "bench:browser:sqlite"],
         ["scenario:browser:sqlite", "bench:browser:sqlite"],
         ["scenario:browser:sqlite", "bench:browser:sqlite"],
         ["scenario:browser:sqlite", "bench:browser:sqlite"],

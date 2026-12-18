@@ -119,6 +119,15 @@ const SUFFIXES: readonly TestSuffix[] = [
     { suffix: /\.test\.ts$/u, tier: "unit", kind: "bun", isBenched: false },
 ];
 
+/** Observations that require a real Chromium browser rather than happy-dom. */
+const BROWSER_OBSERVATIONS = new Set([
+    "screenshot.png",
+    "video.webm",
+    "video.mp4",
+    "video.gif",
+    "trace.zip",
+]);
+
 /** Every target of a package's tests, derived from its files and its definition. */
 export class TestPlan {
     /** The package's directory. */
@@ -142,7 +151,9 @@ export class TestPlan {
         readonly isMatrix: boolean;
         readonly observe: readonly string[];
     }): TestView {
-        return run.isOpen || run.isMatrix || run.observe.includes("screenshot.png")
+        return run.isOpen ||
+            run.isMatrix ||
+            run.observe.some((name) => BROWSER_OBSERVATIONS.has(name))
             ? "browser"
             : "dom";
     }

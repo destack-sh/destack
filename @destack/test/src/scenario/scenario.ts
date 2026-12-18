@@ -135,6 +135,8 @@ export interface DriverType<Step = unknown, Observation = unknown, Instance = un
     readonly isBridged: boolean;
     /** The observations it saves to files, by file name such as `markup.html`. */
     readonly files: Readonly<Record<string, Observation>>;
+    /** Run-level recording files captured across all steps and saved on driver close. */
+    readonly recordings?: readonly string[];
     /** Prepare driver resources once before checked scenarios run, outside test timeouts. */
     readonly prepare?: () => Promise<void>;
     /** Start a driver on a scenario in a world at its start, within its test, none for a build. */
@@ -196,9 +198,14 @@ export const Driver = {
         return testHost().process.variables[PROFILE_VARIABLE] === "1";
     },
 
-    /** Write a file of a scenario's run below the package, a data URL as its bytes. */
-    async save(scenario: Scenario, name: string, value: JsonValue): Promise<string> {
-        // write below the scenario's directory, and its matrix cell's within it
+    /** List the observation names the run requested via `--observe`. */
+    observed(): string[] {
+        return Watch.listed();
+    },
+
+    /** Resolve and create the parent directory for a scenario artifact file. */
+    async artifactPath(scenario: Scenario, name: string): Promise<string> {
+        // place artifacts under the scenario's directory, and its matrix cell's within it
         const { files, process } = testHost();
         const cell = Matrix.listed().cellOf(scenario);
         const directory = join(
@@ -208,7 +215,15 @@ export const Driver = {
             ...(cell === undefined ? [] : [cell.name]),
         );
         await files.mkdir(directory, { recursive: true });
-        const path = join(directory, name);
+
+        return join(directory, name);
+    },
+
+    /** Write a file of a scenario's run below the package, a data URL as its bytes. */
+    async save(scenario: Scenario, name: string, value: JsonValue): Promise<string> {
+        // write below the scenario's directory, and its matrix cell's within it
+        const { files } = testHost();
+        const path = await Driver.artifactPath(scenario, name);
 
         // write a data URL's bytes, a string as text, anything else as JSON
         const data = typeof value === "string" ? DATA_URL.exec(value) : null;
@@ -335,13 +350,15 @@ export const Driver = {
             readonly until?: number;
             /** The observations the driver saves to files, by file name. */
             readonly files: Readonly<Record<string, unknown>>;
+            /** Run-level recording files captured by the driver outside per-step observations. */
+            readonly recordings?: readonly string[];
             /** The milliseconds each take of a step may take. */
             readonly limit: number;
         },
     ): Promise<Playthrough> {
         // take each step up to the last asked for, measuring operations and checking observations
         const { process } = testHost();
-        const { tier, until, files } = options;
+        const { tier, until, files, recordings = [] } = options;
         const resolved = resolve(scenario, tier);
         const when = resolved.when.slice(0, until);
         const then = until === undefined ? resolved.then : [];
@@ -350,7 +367,7 @@ export const Driver = {
         const failures: string[] = [];
         const measurements: Measurement[] = [];
         const fingerprints: number[] = [];
-        const watched = new Watch(Watch.listed(), files);
+        const watched = new Watch(Watch.listed(), files, recordings);
         await watched.read(driver, scenario, 0);
         let cost = await Driver.cost(driver);
         let ending: "complete" | "broken" | "halted" = "complete";
@@ -674,6 +691,7 @@ async function play(
     const played = await Driver.play(driver, scenario, {
         tier: "scenario",
         files: type.files,
+        ...(type.recordings === undefined ? {} : { recordings: type.recordings }),
         limit: STEP_LIMIT,
     });
     if (played.failures.length > 0) {
@@ -701,6 +719,7 @@ async function playthrough(
     const played = await Driver.play(driver, scenario, {
         tier,
         files: type.files,
+        ...(type.recordings === undefined ? {} : { recordings: type.recordings }),
         limit: STEP_LIMIT,
     });
     // write a failed or traced cell's world trace under the cell's test, as cells run side by side
@@ -1121,13 +1140,20 @@ class Watch {
     readonly #names: readonly string[];
     /** The observations the driver saves to files, by file name. */
     readonly #files: Readonly<Record<string, unknown>>;
+    /** Run-level recording files handled by the driver itself. */
+    readonly #recordings: ReadonlySet<string>;
     /** The last value of each, as JSON. */
     readonly #last = new Map<string, string>();
 
     /** Watch some observations by file name, among the files the driver saves. */
-    constructor(names: readonly string[], files: Readonly<Record<string, unknown>>) {
+    constructor(
+        names: readonly string[],
+        files: Readonly<Record<string, unknown>>,
+        recordings: readonly string[] = [],
+    ) {
         this.#names = names;
         this.#files = files;
+        this.#recordings = new Set(recordings);
     }
 
     /** List the observations the run asks for. */
@@ -1141,6 +1167,10 @@ class Watch {
     async read(driver: Driver, scenario: Scenario, step: number): Promise<void> {
         const { process } = testHost();
         for (const name of this.#names) {
+            // run-level recordings are finalized when the driver closes
+            if (this.#recordings.has(name)) {
+                continue;
+            }
             // skip a file the driver does not save, telling so before the first step
             const isFile = name.includes(".");
             if (isFile && !Object.hasOwn(this.#files, name)) {

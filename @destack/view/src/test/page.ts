@@ -1,3 +1,4 @@
+import { join } from "node:path";
 import type { Simulation, SimulationStep } from "@destack/environment/simulation";
 import { Reference, Scenario, type SetStep } from "@destack/scenario";
 import { OriginPath } from "@destack/package";
@@ -54,6 +55,12 @@ const STEP_TRACING = [
 
 /** The microseconds between a start profile's samples: V8's default, for a start of seconds. */
 const START_SAMPLING = 1000;
+
+/** The recording files captured across a scenario run on request. */
+const RECORDINGS = ["video.webm", "video.mp4", "video.gif", "trace.zip"] as const;
+
+/** A recording file name supported by the browser view driver. */
+type RecordingName = (typeof RECORDINGS)[number];
 
 /** A memory page's telemetry, as OTLP/JSON: the spans it ended, its records and its metrics. */
 const PageTelemetry = schema.object({
@@ -112,6 +119,8 @@ export class BrowserViewDriver implements Driver<Step, Observation> {
         "document.html": { document: {} },
         "screenshot.png": { screenshot: {} },
     };
+    /** The run-level recordings captured across all steps and saved on driver close. */
+    static readonly recordings = RECORDINGS;
 
     /** Warm the scenario server's build once before checked scenarios run. */
     static async prepare(): Promise<void> {
@@ -185,10 +194,11 @@ export class BrowserViewDriver implements Driver<Step, Observation> {
         const { clock } = testHost();
         const opened = clock.now();
         const host = inject("host");
+        const recordings = BrowserViewDriver.#recordings();
         const tab =
             host.kind === "memory"
-                ? await ScenarioTab.show(scenario, simulation, host, testContext)
-                : await ScenarioTab.space(scenario, host, testContext);
+                ? await ScenarioTab.show(scenario, simulation, host, testContext, recordings)
+                : await ScenarioTab.space(scenario, host, testContext, recordings);
         const load = present(tab.load, "the tab's load");
         const telemetry = TelemetryScope.of(import.meta.destack.package, simulation.telemetry);
         const screen = new BrowserScreen(
@@ -237,7 +247,7 @@ export class BrowserViewDriver implements Driver<Step, Observation> {
     /** Give the tab back for the next scenario. */
     async [Symbol.asyncDispose](): Promise<void> {
         this.#tab.page.off("load", this.#reloaded);
-        await this.#tab.release();
+        await this.#tab.release(this.#scenario);
     }
 
     /** Stop a step past its limit. */
@@ -366,6 +376,13 @@ export class BrowserViewDriver implements Driver<Step, Observation> {
     fingerprint(): number {
         return this.simulation.fingerprint;
     }
+
+    /** List the run-level recording names asked for via `--observe`. */
+    static #recordings(): RecordingName[] {
+        const observed = new Set(Driver.observed());
+
+        return RECORDINGS.filter((name) => observed.has(name));
+    }
 }
 
 /** A tab of the run's Chromium, showing scenario after scenario on the scenario page. */
@@ -396,6 +413,10 @@ class ScenarioTab {
     name: string;
     /** Whether it goes back to the idle tabs once its scenario ends. */
     readonly isReused: boolean;
+    /** The run-level recordings active on this tab. */
+    readonly recordings: readonly RecordingName[];
+    /** The temporary directory Playwright writes raw video into, if recording video. */
+    readonly videoDirectory: string | undefined;
 
     /** Set up a tab over an open page. */
     private constructor(
@@ -411,6 +432,8 @@ class ScenarioTab {
             | "errors"
             | "name"
             | "isReused"
+            | "recordings"
+            | "videoDirectory"
         >,
     ) {
         // set the page, its connection, time, pointer and errors, and the scenario it shows
@@ -424,6 +447,8 @@ class ScenarioTab {
         this.errors = fields.errors;
         this.name = fields.name;
         this.isReused = fields.isReused;
+        this.recordings = fields.recordings;
+        this.videoDirectory = fields.videoDirectory;
     }
 
     /** Show a scenario on an idle tab, else on a new one, its time paused at the world's. */
@@ -432,13 +457,15 @@ class ScenarioTab {
         simulation: Simulation,
         host: Extract<ScenarioHost, { readonly kind: "memory" }>,
         testContext: TestContext | undefined,
+        recordings: readonly RecordingName[],
     ): Promise<ScenarioTab> {
         // take an idle tab, else open one, rendering at the world's time unless a bench plays in real time
         const kind = scenario.globals?.pointer ?? "mouse";
         const time: ScreenTime = inject("tier") === "bench" ? "real" : "paused";
+        const isReused = recordings.length === 0;
         const tab =
-            ScenarioTab.#idle.get(kind)?.pop() ??
-            (await ScenarioTab.#open(scenario.name, kind, time, host, true));
+            (isReused ? ScenarioTab.#idle.get(kind)?.pop() : undefined) ??
+            (await ScenarioTab.#open(scenario.name, kind, time, host, isReused, recordings));
         tab.name = scenario.name;
         tab.errors.length = 0;
 
@@ -522,6 +549,7 @@ class ScenarioTab {
         scenario: Scenario<unknown, Step | SimulationStep, Observation, Globals, JSX.Element>,
         host: Extract<ScenarioHost, { readonly kind: "space" }>,
         testContext: TestContext | undefined,
+        recordings: readonly RecordingName[],
     ): Promise<ScenarioTab> {
         // refuse a scenario of anything but a view, which alone has a page in a space
         if (!(scenario.of instanceof View)) {
@@ -530,7 +558,7 @@ class ScenarioTab {
 
         // open the view at the universe, which sends the page on to its installation's origin
         const kind = scenario.globals?.pointer ?? "mouse";
-        const tab = await ScenarioTab.#open(scenario.name, kind, "real", host, false);
+        const tab = await ScenarioTab.#open(scenario.name, kind, "real", host, false, recordings);
         BrowserScreen.trace(tab.page, tab.debugger, scenario.name, testContext);
         const path = ViewPath.join(ViewDescription.root(scenario.of.name, scenario.of), "/");
         const address = ViewAddress.of({
@@ -552,9 +580,17 @@ class ScenarioTab {
         time: ScreenTime,
         host: ScenarioHost,
         isReused: boolean,
+        recordings: readonly RecordingName[],
     ): Promise<ScenarioTab> {
         // open a page in a context of its own, as each context's clock is its own
-        const context = await ScenarioTab.#context(kind, host);
+        const hasVideo = recordings.some((recording) => recording.startsWith("video."));
+        const videoDirectory = hasVideo
+            ? await testHost().files.makeTemporaryDirectory("destack-video-")
+            : undefined;
+        const context = await ScenarioTab.#context(kind, host, videoDirectory);
+        if (recordings.includes("trace.zip")) {
+            await context.tracing.start({ screenshots: true, snapshots: true });
+        }
         const browser = present(context.browser(), "the context's browser");
         const page = await context.newPage();
 
@@ -580,19 +616,28 @@ class ScenarioTab {
             errors,
             name,
             isReused,
+            recordings,
+            videoDirectory,
         });
 
         return tab;
     }
 
     /** Open a context with clipboard access, signed in for a space. */
-    static async #context(kind: PointerKind, host: ScenarioHost): Promise<BrowserContext> {
+    static async #context(
+        kind: PointerKind,
+        host: ScenarioHost,
+        videoDirectory: string | undefined,
+    ): Promise<BrowserContext> {
         // connect, then open the context with the pointer and the person's storage
         const browser = await chromium.connect(host.endpoint);
         const context = await browser.newContext({
             viewport: VIEWPORT,
             hasTouch: kind === "touch",
             permissions: ["clipboard-read", "clipboard-write"],
+            ...(videoDirectory === undefined
+                ? {}
+                : { recordVideo: { dir: videoDirectory, size: VIEWPORT } }),
             ...(host.kind === "space" ? { storageState: host.storage } : {}),
         });
         if (host.kind === "space") {
@@ -686,9 +731,17 @@ class ScenarioTab {
     }
 
     /** Give the tab back for the next scenario, closing one its scenario left with errors. */
-    async release(): Promise<void> {
+    async release(scenario: Scenario): Promise<void> {
+        // save any active recordings, always closing the browser afterward
+        if (this.recordings.length > 0) {
+            try {
+                await this.#saveRecordings(scenario);
+            } finally {
+                await this.browser.close();
+            }
+        }
         // keep a clean tab for the next scenario, its pointer back at the corner where a new tab's starts
-        if (this.isReused && this.errors.length === 0 && !this.page.isClosed()) {
+        else if (this.isReused && this.errors.length === 0 && !this.page.isClosed()) {
             await this.pointer.move({ x: 0, y: 0 });
             const idle = ScenarioTab.#idle.get(this.kind) ?? [];
             idle.push(this);
@@ -698,6 +751,108 @@ class ScenarioTab {
         else {
             await this.browser.close();
         }
+    }
+
+    /** Save active trace and video recordings for the completed scenario. */
+    async #saveRecordings(scenario: Scenario): Promise<void> {
+        const context = this.page.context();
+
+        // stop and save Playwright trace before closing the context
+        if (this.recordings.includes("trace.zip")) {
+            const tracePath = await Driver.artifactPath(scenario, "trace.zip");
+            await context.tracing.stop({ path: tracePath });
+            Driver.report(scenario, `trace ${tracePath}`, testHost().clock.now());
+        }
+
+        // flush the video by closing page and context, then save and transcode active formats
+        if (this.videoDirectory !== undefined) {
+            const video = this.page.video();
+            try {
+                // close page and context so Playwright flushes the WebM file
+                if (!this.page.isClosed()) {
+                    await this.page.close();
+                }
+                await context.close();
+                if (video === null) {
+                    throw new Error("playwright video recording is missing on closed page");
+                }
+
+                // save the raw WebM, either directly as an artifact or as a transcode input
+                const webmPath = this.recordings.includes("video.webm")
+                    ? await Driver.artifactPath(scenario, "video.webm")
+                    : join(this.videoDirectory, "recording.webm");
+                await video.saveAs(webmPath);
+                if (this.recordings.includes("video.webm")) {
+                    Driver.report(scenario, `video ${webmPath}`, testHost().clock.now());
+                }
+
+                // transcode to MP4 and GIF when asked
+                if (this.recordings.includes("video.mp4")) {
+                    const mp4Path = await Driver.artifactPath(scenario, "video.mp4");
+                    await transcodeVideo(webmPath, mp4Path, "mp4");
+                    Driver.report(scenario, `video ${mp4Path}`, testHost().clock.now());
+                }
+                if (this.recordings.includes("video.gif")) {
+                    const gifPath = await Driver.artifactPath(scenario, "video.gif");
+                    await transcodeVideo(webmPath, gifPath, "gif");
+                    Driver.report(scenario, `video ${gifPath}`, testHost().clock.now());
+                }
+            } finally {
+                await testHost().files.remove(this.videoDirectory, {
+                    recursive: true,
+                    force: true,
+                });
+            }
+        }
+    }
+}
+
+/** Transcode a recorded WebM video into MP4 or GIF using ffmpeg. */
+async function transcodeVideo(
+    inputPath: string,
+    outputPath: string,
+    format: "mp4" | "gif",
+): Promise<void> {
+    // build ffmpeg command for crisp playback
+    const command =
+        format === "mp4"
+            ? [
+                  "ffmpeg",
+                  "-y",
+                  "-i",
+                  inputPath,
+                  "-c:v",
+                  "libx264",
+                  "-pix_fmt",
+                  "yuv420p",
+                  "-movflags",
+                  "+faststart",
+                  outputPath,
+              ]
+            : [
+                  "ffmpeg",
+                  "-y",
+                  "-i",
+                  inputPath,
+                  "-vf",
+                  "fps=15,split[s0][s1];[s0]palettegen[p];[s1][p]paletteuse",
+                  outputPath,
+              ];
+
+    // run ffmpeg through the host environment, failing loudly if missing or if transcoding fails
+    const child = testHost().process.spawn(command, {
+        stdout: "ignore",
+        stderr: "pipe",
+    });
+    const [code, stderr] = await Promise.all([
+        child.exited,
+        child.stderr === undefined ? "" : new Response(child.stderr).text(),
+    ]);
+    if (code !== 0) {
+        const detail = stderr.trim();
+        throw new Error(
+            `ffmpeg failed converting '${inputPath}' to '${format}' with code '${String(code)}': ${detail}`,
+        );
     }
 }
 
