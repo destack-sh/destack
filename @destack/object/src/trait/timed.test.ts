@@ -51,6 +51,28 @@ test("read periods by an end and by a duration", () => {
     });
 });
 
+test("write periods back by an end and by a duration", () => {
+    const requests = present(request.timed, "the request times");
+    const queries = present(query.timed, "the query times");
+    const period = { start: 10, end: 25 };
+
+    // write the fields each type's period takes, a duration in its own unit, and read them back
+    expect({
+        inputs: [requests.inputs, queries.inputs],
+        byEnd: requests.values(period),
+        byDuration: queries.values(period),
+        back: queries.period(queries.values(period)),
+    }).toEqual({
+        inputs: [
+            ["start", "end"],
+            ["start", "length"],
+        ],
+        byEnd: { start: 10, end: 25 },
+        byDuration: { start: 10, length: 15_000 },
+        back: period,
+    });
+});
+
 test("place timed objects on one axis", () => {
     // span the closed ones, and none when every one is open
     const times = present(request.timed, "the request times");
@@ -77,7 +99,7 @@ test("place timed objects on one axis", () => {
 test("mark failures and the critical path", () => {
     // a request whose read runs first and whose write, then its commit, sets the end
     const times = present(request.timed, "the request times");
-    const tree = { kind: "tree", id: "id", parent: "parent" } as const;
+    const nesting = { id: "id", parent: "parent" };
     const rows = [
         { id: "request", parent: null, start: 0, end: 100, status: "ok" },
         { id: "read", parent: "request", start: 5, end: 30, status: "ok" },
@@ -86,7 +108,7 @@ test("mark failures and the critical path", () => {
         { id: "commit", parent: "write", start: 80, end: 94, status: "ok" },
         { id: "log", parent: "write", start: 45, end: 50, status: "ok" },
     ];
-    const critical = times.critical(tree, rows);
+    const critical = times.critical(nesting, rows);
 
     expect({
         outcomes: rows.map((row) => [row.id, request.outcome(row)]),

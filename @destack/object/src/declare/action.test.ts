@@ -45,7 +45,15 @@ import type { CallInput } from "../method/index.ts";
 import type { ConditionOf } from "../query/index.ts";
 import type { ObjectType } from "../object/index.ts";
 import { definePackage } from "./package.ts";
-import { archivable, controlled, nested, presentable, templated, trashable } from "../index.ts";
+import {
+    archivable,
+    controlled,
+    nested,
+    orderable,
+    presentable,
+    templated,
+    trashable,
+} from "../index.ts";
 
 /** The declaring package. */
 const notes = PackageVersion.parse({
@@ -367,6 +375,54 @@ test("find a type's creation", () => {
     expect(titled.creation()?.name).toBe(Action.nameOf(titled, "define"));
     expect(untitled.creation()).toBeUndefined();
     expect(hidden.creation()).toBeUndefined();
+});
+
+test("find a type's movement", () => {
+    // declare a type its ordering moves, and one without a move
+    const shape = {
+        title: t`${plural(argument("count"), { one: "card", other: "cards" })}`,
+        scope: device,
+        fields: { title: field.string(schema.string()) },
+    };
+    const ordered = defineObject(
+        { name: "card", plural: "cards", ...shape, traits: [orderable({ move: "write" })] },
+        () => ({}),
+    );
+    const plain = defineObject({ name: "plain", plural: "plains", ...shape }, () => ({}));
+
+    // offer the ordering's move, and none for the type that does not move
+    expect(ordered.movement()?.name).toBe(Action.nameOf(ordered, "move"));
+    expect(plain.movement()).toBeUndefined();
+});
+
+test("find the update taking several inputs", () => {
+    // declare one update of the title alone, and one of the title and the due date
+    const shape = {
+        title: t`${plural(argument("count"), { one: "card", other: "cards" })}`,
+        scope: device,
+        fields: {
+            title: field.string(schema.string()).labeled(t`title`),
+            due: field
+                .date()
+                .optional()
+                .labeled(t`due`),
+        },
+    };
+    const card = defineObject({ name: "card", plural: "cards", ...shape }, (method) => ({
+        rename: method.update({ fields: ["title"] }),
+        plan: method.update({ fields: ["title", "due"] }),
+    }));
+
+    // take the first update with every input, and none where no update takes them all
+    expect({
+        title: card.updater(["title"])?.name,
+        both: card.updater(["title", "due"])?.name,
+        none: card.updater(["title", "missing"]),
+    }).toEqual({
+        title: Action.nameOf(card, "rename"),
+        both: Action.nameOf(card, "plan"),
+        none: undefined,
+    });
 });
 
 test("give places what objects start with", () => {

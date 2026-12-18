@@ -11,7 +11,7 @@ import { space } from "../test/space.ts";
 import { ObjectDisplay } from "./display.ts";
 import { Layout } from "../presentation/layout.ts";
 import { ObjectCalendarDisplay } from "./calendar.ts";
-import { ObjectTreeDisplay } from "./tree.ts";
+import { ObjectNesting } from "./nesting.ts";
 import { ObjectError } from "../error/error.ts";
 
 /** The source locale, which renders a message title as written. */
@@ -88,7 +88,6 @@ test("offer displays", () => {
     expect(task.displays).toEqual([
         { kind: "table" },
         { kind: "list" },
-        { kind: "tree", id: "id", parent: "parent" },
         { kind: "board" },
         { kind: "calendar", by: "dueAt" },
         { kind: "calendar", by: "dueOn" },
@@ -246,7 +245,7 @@ test("nest rows by key and by reference", () => {
         { id: "c", parent: "missing" },
         { id: "d", parent: task.reference("space-1", "a") },
     ];
-    const placed = ObjectTreeDisplay.nest({ kind: "tree", id: "id", parent: "parent" }, rows);
+    const placed = ObjectNesting.nest({ id: "id", parent: "parent" }, rows);
 
     expect(placed.map((each) => [each.row["id"], each.isLast])).toEqual([
         ["a", []],
