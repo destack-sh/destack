@@ -8,11 +8,6 @@
             "locations": ["src/value-field/design.scenario.tsx", "src/value-field/typography.tsx"],
             "translation": "Grösse"
         },
-        "1i41c2w3ppc5x": {
-            "source": "Create \"{$p0}\"",
-            "locations": ["src/combobox/combobox.tsx"],
-            "translation": "«{$p0}» erstellen"
-        },
         "1o6pdeuzb5fwk": {
             "source": "{$p0} is larger than {$p1}",
             "locations": ["src/file-item/limits.ts"],

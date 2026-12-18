@@ -266,7 +266,7 @@ export const comboboxCreateFromText = defineScenario({
             fill: { role: "combobox", name: "Tags" },
             value: "summer",
             then: [
-                { texts: { role: "option" }, is: ['Create "summer"'] },
+                { texts: { role: "option" }, is: ["Create 'summer'"] },
                 { texts: { css: "[data-slot=combobox-chip]" }, is: ["travel"] },
             ],
         },

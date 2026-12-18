@@ -1,6 +1,6 @@
 import { contentOr, renderElement, type Render } from "../render/index.ts";
 import { Icon } from "@destack/ui/icon";
-import { type Direction, t } from "@destack/locale";
+import { argument, type Direction, t } from "@destack/locale";
 import * as style from "@destack/style";
 import { surface } from "@destack/theme/surface";
 import { media } from "@destack/style/media.stylex";
@@ -802,7 +802,7 @@ export function ComboboxChipRemove(
 
 /** Render an option that creates one from the typed text while no item has that text. */
 export function ComboboxCreate(properties: {
-    /** The option's text for the typed text, `Create "…"` by default. */
+    /** The option's text for the typed text, `Create '…'` by default. */
     readonly children?: (text: string) => JSX.Element;
 }): JSX.Element {
     // offer the option while the typed text matches no item
@@ -819,7 +819,10 @@ export function ComboboxCreate(properties: {
                 keywords={[typed()]}
                 onSelect={(created) => combobox.properties.onCreate?.(created)}
             >
-                {properties.children?.(typed()) ?? locale().render(t`Create "${typed()}"`)}
+                {properties.children?.(typed()) ??
+                    locale().render(t.context("action")`Create '${argument("title")}'`, {
+                        title: typed(),
+                    })}
             </ListBoxItem>
         </Show>
     );
