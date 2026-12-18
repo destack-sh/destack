@@ -80,7 +80,10 @@ export const TELEMETRY_META = "destack-telemetry";
 /** The placeholder in a prerendered page's head where its host injects the page's head. */
 export const HEAD_PLACEHOLDER = "<!--destack:head-->";
 
-/** What a page's head links: its entry, stylesheets, preloads, telemetry endpoint and context. */
+/** The element holding a server-preloaded mount head for the page's initial route. */
+export const MOUNT_ELEMENT = "destack-mount";
+
+/** What a page's head links: entry, styles, preloads, imports, telemetry and context. */
 const pageHead = schema.object({
     /** The module the page loads. */
     script: schema.string().min(1),
@@ -88,23 +91,33 @@ const pageHead = schema.object({
     stylesheets: schema.array(schema.string()).readonly(),
     /** The modules the page preloads beside its entry. */
     preloads: schema.array(schema.string()).readonly(),
+    /** The import map remapping host shim URLs directly to host chunks, absent when none. */
+    imports: schema.record(schema.string(), schema.string()).exactOptional(),
     /** The path the origin serving the page takes its telemetry at, absent where it takes none. */
     telemetry: schema.string().exactOptional(),
     /** What the host gives a client view, absent on a static page. */
     context: ViewContext.exactOptional(),
 });
-/** What a page's head links: its entry, stylesheets, preloads, telemetry endpoint and context. */
+/** What a page's head links: entry, styles, preloads, imports, telemetry and context. */
 export const PageHead = Object.assign(pageHead, {
-    /** Write the links of a head's telemetry endpoint, stylesheets, preloads and entry. */
+    /** Write the head's telemetry, stylesheets, import map, entry script and preloads. */
     links(head: Omit<PageHead, "context">): string {
+        const importmap =
+            head.imports === undefined || Object.keys(head.imports).length === 0
+                ? []
+                : [
+                      `<script type="importmap">${JSON.stringify({ imports: head.imports }).replaceAll("<", "\\u003c")}</script>`,
+                  ];
+
         return [
             ...(head.telemetry === undefined
                 ? []
                 : [`<meta name="${TELEMETRY_META}" content="${escape(head.telemetry)}">`]),
             ...head.stylesheets.map((href) => `<link rel="stylesheet" href="${escape(href)}">`),
-            ...head.preloads.map((href) => `<link rel="modulepreload" href="${escape(href)}">`),
+            ...importmap,
             `<script>${FRAME_SCRIPT}</script>`,
             `<script type="module" src="${escape(head.script)}" async></script>`,
+            ...head.preloads.map((href) => `<link rel="modulepreload" href="${escape(href)}">`),
         ].join("");
     },
 
@@ -128,9 +141,33 @@ export const PageHead = Object.assign(pageHead, {
     },
 
     /** Write an app's document, prerendering links to the origins below a domain, if any. */
-    document(context: ViewContext, head: Omit<PageHead, "context">, domain: URL | null): Response {
-        // escape the context for its script element, and link the head
+    document(
+        context: ViewContext,
+        head: Omit<PageHead, "context">,
+        domain: URL | null,
+        embedded?: EmbeddedMount,
+    ): Response {
+        // merge any embedded child mount's import map and preloads into the document's head
+        const mergedImports =
+            head.imports === undefined && embedded?.head.imports === undefined
+                ? undefined
+                : { ...head.imports, ...embedded?.head.imports };
+        const mergedPreloads =
+            embedded === undefined
+                ? head.preloads
+                : [...new Set([...head.preloads, embedded.head.script, ...embedded.head.preloads])];
+        const linkedHead = {
+            ...head,
+            preloads: mergedPreloads,
+            ...(mergedImports === undefined ? {} : { imports: mergedImports }),
+        };
+
+        // escape the context and optional embedded mount for their script elements
         const json = JSON.stringify(ViewContext.parse(context)).replaceAll("<", "\\u003c");
+        const mount =
+            embedded === undefined
+                ? ""
+                : `\n<script type="application/json" id="${MOUNT_ELEMENT}">${JSON.stringify(EmbeddedMount.parse(embedded)).replaceAll("<", "\\u003c")}</script>`;
         const html = `<!doctype html>
 <html>
 <head>
@@ -138,9 +175,9 @@ export const PageHead = Object.assign(pageHead, {
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
 <link rel="icon" href="data:,">
-<script type="application/json" id="${CONTEXT_ELEMENT}">${json}</script>
+<script type="application/json" id="${CONTEXT_ELEMENT}">${json}</script>${mount}
 ${domain === null ? "" : PageHead.speculation(domain)}
-${PageHead.links(head)}
+${PageHead.links(linkedHead)}
 </head>
 <body></body>
 </html>
@@ -156,6 +193,18 @@ ${PageHead.links(head)}
 });
 /** What a page's head links. */
 export type PageHead = schema.Infer<typeof pageHead>;
+
+/** A mounted child view's session and head embedded in its host page's initial HTML. */
+export const EmbeddedMount = schema.object({
+    /** The target URL of the mounted view. */
+    location: schema.url(),
+    /** The bearer session token authorizing the mounted view. */
+    session: schema.string().min(1),
+    /** The mounted view's head. */
+    head: PageHead,
+});
+/** A mounted child view's session and head embedded in its host page's initial HTML. */
+export type EmbeddedMount = schema.Infer<typeof EmbeddedMount>;
 
 /** A host's request for a static view's page. */
 export const RenderRequest = schema.object({
