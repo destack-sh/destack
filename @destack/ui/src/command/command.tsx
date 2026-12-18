@@ -84,9 +84,6 @@ const DIALOG_ICON = `calc(5 * ${space[1]})`;
 /** The widest a small command dialog grows, 480px. */
 const DIALOG_SMALL_WIDTH = `calc(2 / 3 * ${width.palette})`;
 
-/** The widest a command dialog grows beside a detail, 960px. */
-const DIALOG_DETAIL_WIDTH = `calc(4 / 3 * ${width.palette})`;
-
 /** The viewport height a command dialog's search, footer and offsets take. */
 const DIALOG_CHROME = `(2 * ${dialogs.top} + 2 * ${size[4]})`;
 
@@ -105,10 +102,7 @@ const styles = style.create({
         // open and close at once, as a palette opened many times a day should
         transitionDuration: "0s",
         "::backdrop": { transitionDuration: "0s" },
-        width: {
-            default: `min(100% - 2 * ${space[4]}, ${DIALOG_WIDTH})`,
-            ':has([data-slot="command-detail"])': `min(100% - 2 * ${space[4]}, ${DIALOG_DETAIL_WIDTH})`,
-        },
+        width: `min(100% - 2 * ${space[4]}, ${DIALOG_WIDTH})`,
         padding: 0,
         gap: 0,
         overflow: "hidden",
