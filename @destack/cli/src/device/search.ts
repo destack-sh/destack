@@ -1,7 +1,6 @@
 import { Markdown } from "@destack/object/markdown";
 import type { SearchRequest, SearchResult } from "@destack/object/client";
-import { canonicalize, present } from "@destack/schema";
-import type { Clock } from "@destack/environment";
+import { present } from "@destack/schema";
 import type { CommandBody } from "../command/command.ts";
 import type { Terminal } from "../terminal/index.ts";
 import { PlacementEndpoint } from "@destack/account/object";
@@ -10,10 +9,7 @@ import objectPackage from "@destack/object/package";
 /** Default maximum hits shown by `destack search`. */
 const DEFAULT_LIMIT = 20;
 
-/** Polling interval for `destack search --watch`, in milliseconds. */
-const WATCH_INTERVAL_MILLISECONDS = 500;
-
-/** Search objects across the active space, optionally watching for live updates. */
+/** Search objects across the active space. */
 export const searchCommand: CommandBody = {
     isJson: true,
     arguments: [{ name: "query", default: "" }],
@@ -44,10 +40,6 @@ export const searchCommand: CommandBody = {
         },
         deleted: {
             description: "Include trashed objects",
-            type: "boolean",
-        },
-        watch: {
-            description: "Stream updated search results until interrupted",
             type: "boolean",
         },
     },
@@ -95,118 +87,59 @@ export const searchCommand: CommandBody = {
             ...(options["facets"] === true ? { facets: true } : {}),
         };
 
-        // stream distinct updates when --watch is set
-        if (options["watch"] === true) {
-            const controller = new AbortController();
-            using subscription = context.environment.process.on("SIGINT", () => controller.abort());
-            void subscription;
-            try {
-                for await (const result of SpaceSearch.watch(
-                    (input, signal) => connection.search(input, signal),
-                    query,
-                    context.environment.clock,
-                    controller.signal,
-                )) {
-                    await context.terminal.print(
-                        json
-                            ? JSON.stringify(result)
-                            : SpaceSearch.render(result, context.terminal),
-                    );
-                }
-            } finally {
-                controller.abort();
-            }
-
-            return;
-        }
-
         // run a single search and print the result
         const result = await connection.search(query);
         await context.terminal.print(
-            json ? JSON.stringify(result) : SpaceSearch.render(result, context.terminal),
+            json ? JSON.stringify(result) : render(result, context.terminal),
         );
     },
 };
 
-/** Space search helpers shared between `destack search` and tests. */
-export const SpaceSearch = {
-    /** Yield each distinct search result until aborted, polling on `clock`. */
-    async *watch(
-        execute: (query: SearchRequest, signal: AbortSignal) => Promise<SearchResult>,
-        query: SearchRequest,
-        clock: Pick<Clock, "sleep">,
-        signal: AbortSignal,
-        intervalMilliseconds: number = WATCH_INTERVAL_MILLISECONDS,
-    ): AsyncGenerator<SearchResult> {
-        // yield initial result and any subsequent result whose canonical payload changes
-        let previous: string | undefined;
-        while (!signal.aborted) {
-            const result = await execute(query, signal);
-            const serialized = canonicalize(result);
-            if (serialized !== previous) {
-                previous = serialized;
-                yield result;
-            }
-            if (signal.aborted) {
-                return;
-            }
-            try {
-                await clock.sleep(intervalMilliseconds, signal);
-            } catch (error) {
-                if (signal.aborted && error === signal.reason) {
-                    return;
-                }
-                throw error;
-            }
-        }
-    },
-
-    /** Render a search result as concise terminal lines. */
-    render(result: SearchResult, terminal: Pick<Terminal, "style">): string {
-        // show a correction notice when typos were fixed
-        const lines: string[] = [];
-        if (result.isCorrected) {
-            lines.push(terminal.style("dim", `Showing results for "${result.text}"`));
-        }
-        if (result.hits.length === 0) {
-            lines.push(terminal.style("dim", "No matches."));
-
-            return lines.join("\n");
-        }
-
-        // format each hit with its type, title/id, and optional excerpt
-        for (const hit of result.hits) {
-            const title =
-                typeof hit.row["title"] === "string"
-                    ? hit.row["title"]
-                    : typeof hit.row["name"] === "string"
-                      ? hit.row["name"]
-                      : hit.reference.id;
-            const label = `${terminal.style("dim", hit.reference.type)}  ${terminal.style("bold", title)}  ${terminal.style("dim", hit.reference.id)}`;
-            lines.push(label);
-            if (hit.excerpt !== undefined) {
-                lines.push(
-                    `  ${terminal.style("dim", Markdown.inline(hit.excerpt, undefined, "text"))}`,
-                );
-            }
-        }
-
-        // append facet summary when requested
-        if (result.facets !== undefined) {
-            const typeFacets = result.facets["type"];
-            if (typeFacets !== undefined) {
-                const summary = Object.entries(typeFacets)
-                    .map(([name, count]) => `${name} (${count})`)
-                    .join(" · ");
-                if (summary !== "") {
-                    lines.push(terminal.style("dim", summary));
-                }
-            }
-        }
+/** Render a search result as concise terminal lines. */
+export function render(result: SearchResult, terminal: Pick<Terminal, "style">): string {
+    // show a correction notice when typos were fixed
+    const lines: string[] = [];
+    if (result.isCorrected) {
+        lines.push(terminal.style("dim", `Showing results for "${result.text}"`));
+    }
+    if (result.hits.length === 0) {
+        lines.push(terminal.style("dim", "No matches."));
 
         return lines.join("\n");
-    },
-};
+    }
+
+    // format each hit with its type, title/id, and optional excerpt
+    for (const hit of result.hits) {
+        const title =
+            typeof hit.row["title"] === "string"
+                ? hit.row["title"]
+                : typeof hit.row["name"] === "string"
+                  ? hit.row["name"]
+                  : hit.reference.id;
+        const label = `${terminal.style("dim", hit.reference.type)}  ${terminal.style("bold", title)}  ${terminal.style("dim", hit.reference.id)}`;
+        lines.push(label);
+        if (hit.excerpt !== undefined) {
+            lines.push(
+                `  ${terminal.style("dim", Markdown.inline(hit.excerpt, undefined, "text"))}`,
+            );
+        }
+    }
+
+    // append facet summary when requested
+    if (result.facets !== undefined) {
+        const typeFacets = result.facets["type"];
+        if (typeFacets !== undefined) {
+            const summary = Object.entries(typeFacets)
+                .map(([name, count]) => `${name} (${count})`)
+                .join(" · ");
+            if (summary !== "") {
+                lines.push(terminal.style("dim", summary));
+            }
+        }
+    }
+
+    return lines.join("\n");
+}
 
 /** Parse comma-separated type names from `--type`. */
 function parseTypeNames(raw: string | undefined): Set<string> | undefined {
