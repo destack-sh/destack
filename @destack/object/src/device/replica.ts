@@ -5,7 +5,7 @@ import type { ActionContext } from "../declare/template.ts";
 import { ObjectReplica } from "../client/replica.ts";
 import { TextSpan } from "../sequence/index.ts";
 import { textChunkTable } from "../text/table.ts";
-import { ObjectReference, type Item, Subject, RequestId } from "@destack/sync";
+import { ObjectReference, type Item, Subject, RequestId, SyncError } from "@destack/sync";
 import { ObjectDescription, ObjectTypePool } from "../object/description.ts";
 import { TelemetryScope } from "@destack/telemetry";
 import { ObjectError } from "../error/error.ts";
@@ -60,7 +60,8 @@ import {
 } from "../replica/remote.ts";
 import type { ObjectConnection } from "../replica/connection.ts";
 import { Replay } from "../audit/replay.ts";
-import { accessTables, decisionTables } from "@destack/access";
+import { accessTables, Caller, decisionTables } from "@destack/access";
+import { replicaCaller } from "../replica/caller.ts";
 import { Observable } from "../client/observable.ts";
 import {
     Backoff,
@@ -253,7 +254,7 @@ export class DeviceReplica<
     /** The types the clients over this client's store declared. */
     readonly #pool: ObjectTypePool;
     /** Stop failing the open queries on the store's refusals and the connection's lasting ones. */
-    readonly #stopRefusals: () => void;
+    readonly #stopListening: () => void;
     /** The environment the client runs in: its clock, network and randomness. */
     readonly $environment: Environment;
     /** Aborts outcome waits, lookups and watches on close. */
@@ -272,8 +273,8 @@ export class DeviceReplica<
     #refusal = new FollowRefusal();
     /** The remote's refusal of the connection for good, which fails replicated types' follows. */
     #connectionRefusal = new FollowRefusal();
-    /** Settles once the replica has the caller's access rows. */
-    #accessed: Promise<void> | undefined;
+    /** The wait for the verified caller and the caller's access rows. */
+    #accessWait: Promise<void> | undefined;
     /** The open followed queries. */
     readonly #subscriptions = new Set<StorageFollow>();
     /** The unfollows of closed queries still under way. */
@@ -340,9 +341,21 @@ export class DeviceReplica<
                 this.#connectionRefusal = this.#connectionRefusal.refuse(refusal);
             }
         });
-        this.#stopRefusals = () => {
+
+        // write the verified caller again whenever the remote comes online
+        const stopCallerWrites = this.#remote.connection.listen((state) => {
+            if (state.status === "online") {
+                this.#writeCaller().catch((error: unknown) => {
+                    if (!Failure.isAbort(error)) {
+                        globalThis.reportError(error);
+                    }
+                });
+            }
+        });
+        this.#stopListening = () => {
             stopReplays();
             stopConnection();
+            stopCallerWrites();
         };
 
         // publish the store's sync at each change of its connection, outbox and pending queries
@@ -1157,7 +1170,7 @@ export class DeviceReplica<
     async $close(): Promise<void> {
         // stop the scope's queries, closing the outbox when the client owns the store
         this.#closing.abort(new DOMException("the client closed", "AbortError"));
-        this.#stopRefusals();
+        this.#stopListening();
         await Promise.all([
             this.#queries.close(),
             ...(this.#base === undefined ? [this.#outbox.close(), this.#connections.close()] : []),
@@ -2369,12 +2382,63 @@ export class DeviceReplica<
         }
     }
 
-    /** Wait until the replica has the caller's access rows. */
-    #access(): Promise<void> {
-        const isAccessed = async () => (await this.$access.position(this.$database)) !== undefined;
-        this.#accessed ??= this.$database.log.waitUntil(isAccessed, this.#closing.signal);
+    /** Write the caller the scope's home verified for this device. */
+    async #writeCaller(): Promise<void> {
+        const verified = await this.#remote.caller(this.$scope, this.#closing.signal);
+        const caller = Caller.schema.parse(verified);
+        await this.$database.transaction(async (transaction) => {
+            await transaction
+                .insert(replicaCaller)
+                .values({ scope: this.$scope, caller })
+                .onConflictDoUpdate({ target: replicaCaller.scope, set: { caller } });
+        });
+    }
 
-        return this.#accessed;
+    /** Wait until a verified caller is written, asking the home while the remote is online. */
+    async #requireCaller(): Promise<void> {
+        const signal = this.#closing.signal;
+        while (!signal.aborted) {
+            // take a caller written before, as an offline start does
+            const [recorded] = await this.$database
+                .select()
+                .from(replicaCaller)
+                .where(eq(replicaCaller.scope, this.$scope));
+            if (recorded !== undefined) {
+                return;
+            }
+
+            // ask the home, waiting for the remote once the connection is unavailable
+            try {
+                await this.#writeCaller();
+            } catch (error) {
+                if (!SyncError.is(error, "CONNECTION_UNAVAILABLE")) {
+                    throw error;
+                }
+                await this.#remote.connection.until((state) => state.status === "online", signal);
+            }
+        }
+        signal.throwIfAborted();
+    }
+
+    /** Wait until the replica has the caller's access rows and the caller its home verified. */
+    #access(): Promise<void> {
+        // wait once for the recorded caller and the access rows
+        if (this.#accessWait === undefined) {
+            const isAccessed = async () =>
+                (await this.$access.position(this.$database)) !== undefined;
+            const accessed = (async () => {
+                await this.#requireCaller();
+                await this.$database.log.waitUntil(isAccessed, this.#closing.signal);
+            })();
+            this.#accessWait = accessed;
+
+            // forget a failed wait, so the next check asks again
+            accessed.catch(() => {
+                this.#accessWait = undefined;
+            });
+        }
+
+        return this.#accessWait;
     }
 
     /** Watch an aggregate query's groups through the local feed until aborted. */

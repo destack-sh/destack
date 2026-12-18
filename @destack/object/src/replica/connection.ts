@@ -1,3 +1,4 @@
+import { Caller } from "@destack/access";
 import { ObjectStorePath } from "../declare/store.ts";
 import { ScopePath } from "../declare/mount.ts";
 import { TelemetryScope } from "@destack/telemetry";
@@ -402,6 +403,17 @@ export class ObjectConnection implements ObjectRemote {
         return described.description;
     }
 
+    /**
+     * Read the caller this connection's store verified, which decides every scope it serves.
+     *
+     * Remotes pick a connection by the scope, and a connection ignores it.
+     */
+    async caller(_scope: string, signal?: AbortSignal): Promise<Caller> {
+        return await this.#call((store) =>
+            store.caller({}, signal === undefined ? {} : { signal }),
+        );
+    }
+
     /** Read a build's declarations of a kind at the store serving a scope. */
     async declarations(
         scope: string,
@@ -643,8 +655,8 @@ class ObjectConnectionSocket {
     readonly #outage: Outage;
     /** Whether the outage was reported. */
     #isReported = false;
-    /** Why the socket closed for good, refusing any later opening, absent while it serves. */
-    #closed: string | undefined;
+    /** Why the socket closed for good, absent while it serves. */
+    #closure: string | undefined;
 
     /** Prepare a socket opening where located, calling and tracing the procedures through it. */
     constructor(options: ObjectConnectionOptions, locate: () => Promise<string>) {
@@ -763,7 +775,7 @@ class ObjectConnectionSocket {
 
     /** Close the socket for good, for a reason the other end reads, failing its calls. */
     close(reason: string): void {
-        this.#closed = reason;
+        this.#closure = reason;
         this.#drop(reason);
     }
 
@@ -779,13 +791,13 @@ class ObjectConnectionSocket {
         this.#opened = undefined;
     }
 
-    /** Refuse an opening once the socket closed for good. */
-    #refuseClosed(): void {
+    /** Require the socket open, refusing an opening once it closed for good. */
+    #requireOpen(): void {
         // refuse with the reason it closed
-        if (this.#closed !== undefined) {
+        if (this.#closure !== undefined) {
             throw SyncError.of(
                 "CONNECTION_UNAVAILABLE",
-                `connection is unavailable: closed as '${this.#closed}'`,
+                `connection is unavailable: closed as '${this.#closure}'`,
             );
         }
     }
@@ -800,7 +812,7 @@ class ObjectConnectionSocket {
                 (opened) => this.#change(ObjectConnectionState.online, opened.url),
                 (error: unknown) => {
                     // report a failed opening of a socket still serving
-                    if (this.#closed === undefined) {
+                    if (this.#closure === undefined) {
                         this.#change(ObjectConnectionState.offline(error), undefined);
                     }
 
@@ -825,7 +837,7 @@ class ObjectConnectionSocket {
     /** Open a socket with a fresh credential, settling once it opens. */
     async #open(): Promise<Opened> {
         // open where the store is now, offering its protocol and the caller's bearer token
-        this.#refuseClosed();
+        this.#requireOpen();
         const { environment } = this.#options;
         const located = await this.#locate();
         const token = await this.#token(located).catch((error: unknown) => {
@@ -853,7 +865,7 @@ class ObjectConnectionSocket {
                 environment.network.websocket(url, offered));
 
         // refuse a socket once the connection closed during the waits above
-        this.#refuseClosed();
+        this.#requireOpen();
         const socket = websocket(located, protocols);
         this.#live = socket;
 

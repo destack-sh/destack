@@ -1,5 +1,6 @@
 import { canonicalize, Digest, schema } from "@destack/schema";
 import { Failure } from "@destack/error";
+import { Caller } from "@destack/access";
 import { DeclarationName, graph, PackageVersion, PackageId } from "@destack/package";
 import { InstallationName } from "../installation/name.ts";
 import { Location, ViewPage } from "../address/address.ts";
@@ -456,6 +457,14 @@ export const objectStoreProcedures = {
                 }),
             ]),
         ),
+    caller: Procedure.of({
+        package: DEFINING_PACKAGE,
+        authentication: "public",
+        permission: "rows",
+        audit: false,
+    })
+        .input(schema.object({}))
+        .output(Caller.schema),
     types: Procedure.of({
         package: DEFINING_PACKAGE,
         authentication: "public",

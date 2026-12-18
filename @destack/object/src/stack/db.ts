@@ -11,6 +11,7 @@ import { settlement } from "../method/settlement.ts";
 import { claimReservation } from "../claim/reservation.ts";
 import { shapeFollower } from "../replica/follower.ts";
 import { replicaRequest } from "../replica/request.ts";
+import { replicaCaller } from "../replica/caller.ts";
 import type { Package } from "../declare/package.ts";
 import { ObjectType } from "../object/object.ts";
 
@@ -21,6 +22,7 @@ export const STORE_TABLES: readonly Table[] = [
     ...CONTROL_TABLES,
     shapeFollower,
     replicaRequest,
+    replicaCaller,
 ];
 
 /** A method store's tables: its own, settlements, claims and rate limits. */

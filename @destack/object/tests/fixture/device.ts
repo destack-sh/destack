@@ -64,9 +64,15 @@ export async function serveNotes(
     const openDevice = (
         user: Identifier<"user">,
         queried?: readonly (typeof notebook | typeof note | typeof edit)[],
-        device: Omit<DeviceOptions, "environment"> = {},
+        {
+            actors = [],
+            ...device
+        }: Omit<DeviceOptions, "environment"> & {
+            /** The actors the user's grants delegate to, none by default. */
+            readonly actors?: readonly Subject[];
+        } = {},
     ) =>
-        Device.open(user, connection(user), queried, {
+        Device.open(user, connection(user, actors), queried, {
             ...device,
             environment: objects.environment,
         });

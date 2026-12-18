@@ -126,6 +126,7 @@ import * as dataflow from "@destack/sync/dataflow";
 import { Shape, type RowBinding, type RowShape } from "../replica/shape.ts";
 import { shapeFollower, STORE_FOLLOWER } from "../replica/follower.ts";
 import { replicaRequest } from "../replica/request.ts";
+import { replicaCaller } from "../replica/caller.ts";
 import {
     ACCESS_PUBLICATION,
     DURABLE_PUBLICATION,
@@ -1865,7 +1866,7 @@ export class ObjectStore {
         );
     }
 
-    /** Read the principal's access in a scope with the groups its access replica vouches for. */
+    /** Read the caller's access in a scope: as its home verified it, with its replica's groups. */
     async callerContext(
         scope: string,
         database: DatabaseConnection = this.database,
@@ -1894,7 +1895,14 @@ export class ObjectStore {
         }
         const groups = subjects.filter((subject) => !Subject.same(subject, this.principal));
 
-        return AccessContext.of({ ...Caller.of(this.principal), groups }, this.clock.now());
+        // decide as the caller the scope's home verified, else as the principal itself
+        const [verified] = await database
+            .select()
+            .from(replicaCaller)
+            .where(eq(replicaCaller.scope, scope));
+        const caller = verified?.caller ?? Caller.of(this.principal);
+
+        return AccessContext.of({ ...caller, groups }, this.clock.now());
     }
 
     /** Stream the pages of a stream that opens later. */
@@ -1985,6 +1993,12 @@ export class ObjectStore {
             reconnect: async () => {},
             // NOTE #Suspicious: answers any scope as this store's own, refusing none it does not serve
             describe: () => trace(["describe"], () => this.describe()),
+            caller: () =>
+                trace(["caller"], async () => {
+                    const { subject, actors, grants, permissions } = caller;
+
+                    return { ...Caller.of(subject), actors, grants, permissions };
+                }),
             declarations: (_scope, build, kind) =>
                 trace(["declarations"], () => this.declarations(build, kind)),
             types: (_scope, types) => trace(["types"], async () => this.types(types)),
@@ -2612,6 +2626,11 @@ export class ObjectStore {
 
                 return {};
             }),
+            caller: store.caller.handler(
+                // answer the caller this request verified, an anonymous one without
+                async ({ context }) =>
+                    Caller.schema.parse(context.authentication?.caller ?? Caller.anonymous()),
+            ),
             describe: store.describe.handler(async ({ input, context }) => {
                 // describe the packages, a protocol's alone to a caller connected through it, unless unchanged
                 const described = await this.describe(this.#protocol(context));
