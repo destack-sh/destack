@@ -427,16 +427,37 @@ function paintSky(
     // read the size in CSS pixels
     const { width, height } = size;
 
-    // read any CSS colour into OKLab by painting it, and write OKLab back as CSS
+    // read any CSS colour into OKLab, and write OKLab back as CSS
+    let sampleContext: CanvasRenderingContext2D | null | undefined;
     const lab = (colour: string) => {
-        // paint the colour and read its pixel back as linear light
-        context.clearRect(0, 0, 1, 1);
-        context.fillStyle = colour;
-        context.fillRect(0, 0, 1, 1);
-        const [redLight = 0, greenLight = 0, blueLight = 0] = [
-            ...context.getImageData(0, 0, 1, 1).data,
-        ]
-            .slice(0, 3)
+        // match numeric rgb() or rgba() channels
+        const channels =
+            /^rgba?\(\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)(?:\s*,\s*[\d.]+)?\s*\)$/u.exec(
+                colour,
+            );
+        let bytes: readonly number[];
+        // parse rgb() and rgba() directly
+        if (channels !== null) {
+            bytes = [Number(channels[1]), Number(channels[2]), Number(channels[3])];
+        }
+        // sample any other CSS colour on a 1x1 software canvas
+        else {
+            const reader =
+                sampleContext ??
+                (sampleContext =
+                    typeof document === "undefined"
+                        ? null
+                        : Object.assign(document.createElement("canvas"), {
+                              width: 1,
+                              height: 1,
+                          }).getContext("2d", { willReadFrequently: true })) ??
+                context;
+            reader.clearRect(0, 0, 1, 1);
+            reader.fillStyle = colour;
+            reader.fillRect(0, 0, 1, 1);
+            bytes = [...reader.getImageData(0, 0, 1, 1).data].slice(0, 3);
+        }
+        const [redLight = 0, greenLight = 0, blueLight = 0] = bytes
             .map((byte) => byte / 255)
             .map((channel) =>
                 channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4,
