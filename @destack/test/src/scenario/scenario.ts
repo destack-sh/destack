@@ -19,15 +19,8 @@ import { Session } from "node:inspector/promises";
 import { OtlpExport } from "@destack/telemetry/otlp";
 import { TelemetryScope } from "@destack/telemetry";
 import { isDeepStrictEqual } from "node:util";
-import {
-    afterAll,
-    beforeAll,
-    expect,
-    inject,
-    onTestFinished,
-    test,
-    type TestContext,
-} from "vitest";
+import { afterAll, beforeAll, expect, onTestFinished, test, type TestContext } from "vitest";
+import { inject } from "../project/inject.ts";
 import { testHost } from "../host/index.ts";
 import {
     exportWorld,
