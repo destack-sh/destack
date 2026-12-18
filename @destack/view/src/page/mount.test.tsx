@@ -8,11 +8,12 @@ import type { BrowserEnvironment } from "@destack/environment/browser";
 import { argument, type LocaleTag, Localization, plural, SOURCE_LOCALE, t } from "@destack/locale";
 import { principal } from "@destack/access";
 import { Scope } from "@destack/sync";
-import { expect, test } from "@destack/test";
+import { expect, onTestFinished, test } from "@destack/test";
 import { ViewContext } from "../declare/context.ts";
+import { ViewState } from "../declare/state.ts";
 import { useNow } from "./now.ts";
 import { mountPackages, usePackage } from "./view.ts";
-import { definePackage } from "@destack/object";
+import { CallError, definePackage } from "@destack/object";
 import { defineObject, method } from "@destack/object";
 import { none } from "@destack/access";
 import { PackageVersion } from "@destack/package";
@@ -336,6 +337,48 @@ test("retry a failed view", async () => {
     await changed(container, () => container.textContent === "Ready", RENDER_MILLISECONDS);
 
     expect([failed, container.textContent]).toEqual(["SERVICE_UNAVAILABLE", "Ready"]);
+});
+
+test("show an older store format unreported", async () => {
+    // read a value the store refuses once released, as an older app's query is
+    const { promise: arriving, reject } = Promise.withResolvers<string>();
+    const Refused = (): JSX.Element => {
+        const value = createMemo(async () => await arriving);
+
+        return <p>{value()}</p>;
+    };
+    const refused = defineView({
+        name: "refused",
+        title: t`Refused`,
+        component: async () => ({ default: Refused }),
+    });
+
+    // count reported failures, swapping the global for this test alone
+    const reported: unknown[] = [];
+    const report = globalThis.reportError;
+    globalThis.reportError = (error) => reported.push(error);
+    onTestFinished(() => {
+        globalThis.reportError = report;
+    });
+
+    // draw it, then refuse its read
+    await refused.preload();
+    const { container } = render(() => <ViewContent view={refused} />);
+    const refusal = new CallError("NOT_IMPLEMENTED", {
+        reason: "STORE_FORMAT_UNSUPPORTED",
+        domain: "@destack/object",
+        message: "format 'destack.object.store.8' is not supported",
+    });
+    reject(refusal);
+    await changed(container, () => container.querySelector("button") !== null, RENDER_MILLISECONDS);
+
+    // expect the failure part with the unsupported state the kit words, and no report
+    const state = ViewState.of(Failure.of(refusal));
+    expect([container.textContent, state, reported]).toEqual([
+        "NOT_IMPLEMENTED",
+        "unsupported",
+        [],
+    ]);
 });
 
 test("hold the place while pending", async () => {
