@@ -908,14 +908,7 @@ export class ReplicaSet {
     ): Promise<boolean> {
         // refuse to wait on a replica whose follow failed
         for (const { name, scope } of replicas) {
-            const marked = this.marked(name, scope);
-            if (marked !== undefined && "failure" in marked) {
-                throw SyncError.of(
-                    "REPLICA_UNAVAILABLE",
-                    `replica '${name}' of '${scope}' is unavailable: its follow failed`,
-                    { cause: Failure.error(marked.failure) },
-                );
-            }
+            this.requireFollowed(name, scope);
         }
 
         // require each replica of the position's log to reach it
@@ -1021,8 +1014,23 @@ export class ReplicaSet {
         }
     }
 
-    /** Report whether a database's replica of a scope is a complete snapshot, as informers sync. */
+    /** Refuse a replica whose follow failed. */
+    requireFollowed(name: string, scope: string): void {
+        const marked = this.marked(name, scope);
+        if (marked !== undefined && "failure" in marked) {
+            throw SyncError.of(
+                "REPLICA_UNAVAILABLE",
+                `replica '${name}' of '${scope}' is unavailable: its follow failed`,
+                { cause: Failure.error(marked.failure) },
+            );
+        }
+    }
+
+    /** Report whether a scope's replica is a complete snapshot, refusing a failed follow. */
     async isSynced(name: string, scope: string): Promise<boolean> {
+        // refuse a replica whose follow failed
+        this.requireFollowed(name, scope);
+
         const record = await this.find(name, scope);
 
         return record !== undefined && ReplicaRecord.origin(record) !== undefined;
