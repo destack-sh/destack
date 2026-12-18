@@ -1,12 +1,7 @@
 import { t } from "@destack/locale";
-import {
-    type FindResult,
-    type ObjectType,
-    RICH_TEXT,
-    type revision,
-    TextSchema,
-    type TextSpan,
-} from "@destack/object";
+import { type FindResult, type ObjectType, type revision, type TextSpan } from "@destack/object";
+import { present } from "@destack/schema";
+import { comment } from "@destack/social/object";
 import type { ObjectReference } from "@destack/sync";
 import { For, type JSX, Match, Switch, useLocale } from "@destack/view";
 import {
@@ -31,9 +26,8 @@ import {
     ActivityTime,
 } from "./activity.tsx";
 
-// TODO #Cleanup: derive it from social's comment.body field, as the kit does not read social
 /** The rich text a comment's body holds, as the comment type declares it. */
-const COMMENT_TEXT = TextSchema.of(...RICH_TEXT);
+const COMMENT_TEXT = present(comment.fields["body"]?.textSchema, "the comment body's text");
 
 /** The name of a comment composer's text in its form. */
 const COMMENT_FIELD = "comment";
@@ -103,7 +97,7 @@ export function ActivityTimeline(properties: {
                 <Switch>
                     {/* Comment */}
                     <Match when={ActivityEntry.comment(entry())}>
-                        {(comment) => <ActivityComment comment={comment()} />}
+                        {(row) => <ActivityComment comment={row()} />}
                     </Match>
 
                     {/* Session of changes */}
@@ -158,11 +152,14 @@ export function ActivitySession(properties: {
     readonly session: ActivitySessionRow;
 }): JSX.Element {
     return (
-        <For each={properties.object.lines(properties.session)}>
+        <For
+            each={properties.object.lines(properties.session)}
+            keyed={(line) => ("field" in line ? line.field : line.kind)}
+        >
             {(line) => (
                 <ActivityItem condensed>
                     <ActivityBadge>
-                        <ActivityChangeIcon object={properties.object} line={line} />
+                        <ActivityChangeIcon object={properties.object} line={line()} />
                     </ActivityBadge>
                     <ActivityBody>
                         <ActivityLine>
@@ -170,7 +167,7 @@ export function ActivitySession(properties: {
                                 <ObjectAvatar reference={properties.session.caller} size="sm" />
                                 <ObjectTitle reference={properties.session.caller} />
                             </ActivityActor>
-                            <ActivityChange object={properties.object} line={line} />
+                            <ActivityChange object={properties.object} line={line()} />
                             <ActivityTime>
                                 <RelativeTime value={properties.session.endedAt} />
                             </ActivityTime>
