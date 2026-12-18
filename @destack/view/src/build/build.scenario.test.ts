@@ -430,7 +430,7 @@ test("generate a view's mount", async () => {
         { packageId: owner.id, name: "archive", description: action("archive", owner) },
     ];
     // take the package from its release module wherever the mount names it
-    const mounted = JSON.stringify({ actions, icons: [badge], theme: ocean }).replaceAll(
+    const mounted = JSON.stringify({ app: null, actions, icons: [badge], theme: ocean }).replaceAll(
         JSON.stringify(owner),
         "__destackPackage",
     );

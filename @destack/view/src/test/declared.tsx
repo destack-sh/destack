@@ -27,4 +27,4 @@ export function TestStates(properties: { readonly children: JSX.Element }): JSX.
 }
 
 /** The declarations of a test page. */
-export const TEST_DECLARED: PageDeclarations = { actions: [], icons: [] };
+export const TEST_DECLARED: PageDeclarations = { app: null, actions: [], icons: [] };

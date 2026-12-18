@@ -507,12 +507,21 @@ export function entryPlugin(views: readonly LocatedView[], compilation: ViewPack
                   ];
         });
 
+    // read the app the package presents, none for a library
+    const presented = own.find((declaration) =>
+        PACKAGE_KIND.is(declaration.kind, declaration.package.id),
+    );
+    const description =
+        presented === undefined ? undefined : PACKAGE_KIND.description.parse(presented.description);
+    const app =
+        description === undefined ? null : { title: description.title, icon: description.icon };
+
     // read the icons the package and its dependencies declare
     const icons = compilation.declarations
         .filter((declaration) => ICON_KIND.is(declaration.kind, declaration.package.id))
         .map((declaration) => IconDescription.parse(declaration.description));
     const declared = PackageModule.write(
-        { actions, icons, ...(theme === undefined ? {} : { theme }) },
+        { app, actions, icons, ...(theme === undefined ? {} : { theme }) },
         compilation.package,
     );
     const generated = new RegExp(`^\\0${RegExp.escape(GENERATED)}`, "u");

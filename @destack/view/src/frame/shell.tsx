@@ -476,6 +476,14 @@ export function useShell(): Shell | null {
     return useContext(ShellContext);
 }
 
+/** The app as the person sees it around the view, from its shell or its scenario, null unknown. */
+export const AppContext = createContext<Accessor<FrameApp | null>>(() => null);
+
+/** Read the app as the person sees it around the view, null while unknown. */
+export function useApp(): Accessor<FrameApp | null> {
+    return useContext(AppContext);
+}
+
 /** Read the page hosting the view, the same on the server and in the browser, null for none. */
 export function useHost(): ViewHost | null {
     return untrack(useMount()).host;
@@ -501,21 +509,26 @@ export function ShellRoot(properties: {
     connect(shell, host, signal);
     onSettled(() => shell.showContent());
 
-    // give the app the shell's navigation, and tell the shell a failure
+    // give the app the shell's presentation and navigation, and tell the shell a failure
     return createComponent(ShellContext, {
         value: shell,
         get children() {
-            return createComponent(EnvironmentContext, {
-                value: { ...environment, navigation: shell.navigation },
+            return createComponent(AppContext, {
+                value: shell.app,
                 get children() {
-                    return createComponent(Errored, {
-                        fallback: (thrown: () => unknown) => {
-                            shell.fail(ViewState.report(thrown()));
-
-                            return null;
-                        },
+                    return createComponent(EnvironmentContext, {
+                        value: { ...environment, navigation: shell.navigation },
                         get children() {
-                            return properties.children;
+                            return createComponent(Errored, {
+                                fallback: (thrown: () => unknown) => {
+                                    shell.fail(ViewState.report(thrown()));
+
+                                    return null;
+                                },
+                                get children() {
+                                    return properties.children;
+                                },
+                            });
                         },
                     });
                 },

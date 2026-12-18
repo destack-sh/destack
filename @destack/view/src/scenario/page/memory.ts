@@ -87,7 +87,8 @@ import { useDisplay, useTheme } from "../../page/theme.ts";
 import { Language } from "../../page/locale.ts";
 import { ViewPerson } from "../../scope/person.ts";
 import { ViewRoot } from "../../page/mount.ts";
-import { mountPackages } from "../../page/view.ts";
+import { mountPackages, type PageApp } from "../../page/view.ts";
+import { AppContext } from "../../frame/shell.tsx";
 import type { Endpoint } from "@destack/object/client";
 import { IconSpriteContext } from "../../declare/icon.ts";
 import { type ActionRegistry, useActions } from "../../page/action.ts";
@@ -119,6 +120,8 @@ export interface MemoryViewProperties {
     readonly calls: readonly CallStep[];
     /** The actions its package declares, offered on the types it opens. */
     readonly actions: readonly ActionDeclaration[];
+    /** The app the view's package presents, null for a library. */
+    readonly app: PageApp | null;
     /** Where the view opens, its root and its default state for what is left out. */
     readonly location: Partial<ViewProperties<schema.Object>>;
     /** Render a part of the view in its place, in the view's world, the whole view when absent. */
@@ -634,7 +637,19 @@ export class MemorySpace {
 
         // load the view's code, as a browser does before it renders
         await view.preload();
-        const component = () => createComponent(ViewContent, { view });
+        // present the app as a fresh installation does
+        const { app } = properties;
+        const presented = () =>
+            app === null
+                ? null
+                : { title: localization().render(app.title), icon: { icon: app.icon } };
+        const component = () =>
+            createComponent(AppContext, {
+                value: presented,
+                get children() {
+                    return createComponent(ViewContent, { view });
+                },
+            });
 
         return {
             component,
