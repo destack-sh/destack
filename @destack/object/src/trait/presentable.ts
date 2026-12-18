@@ -11,6 +11,7 @@ import { ObjectFileLimits, ObjectFile } from "../file/file.ts";
 import { TextList } from "../field/list.ts";
 import { Condition, type OpenCondition } from "@destack/db";
 import { Layout } from "../presentation/layout.ts";
+import { GLYPHS, Glyph } from "../presentation/glyph.ts";
 
 /** The options a type's presentation takes. */
 const PRESENTABLE_OPTIONS: ReadonlySet<string> = new Set<keyof PresentableOptions>([
@@ -27,33 +28,13 @@ const PRESENTABLE_OPTIONS: ReadonlySet<string> = new Set<keyof PresentableOption
 /** The fields an object is titled by when its type names none, the first one it has. */
 const TITLE_FIELDS = ["title", "name"] as const;
 
-/** The longest emoji in UTF-16 code units: 15, the longest RGI sequence. */
-const EMOJI_LENGTH = 15;
-
 /** The fields a presented type stores each object's icon, color and cover in. */
 export const PresentableField = { icon: "icon", color: "color", cover: "cover" } as const;
-
-/** The kinds of glyph: an emoji or an icon set's icon. */
-const CHOICES = [
-    schema.object({
-        /** The emoji. */
-        emoji: schema.emoji().max(EMOJI_LENGTH),
-    }),
-    schema.object({
-        /** The icon's name in the icon set. */
-        icon: IconName,
-    }),
-] as const;
-
-/** A mark from text or an icon set: an emoji or a set's icon, which needs no file. */
-export const Glyph = schema.union([...CHOICES]).meta({ id: "object.glyph", title: "Icon" });
-/** A mark from text or an icon set. */
-export type Glyph = schema.Infer<typeof Glyph>;
 
 /** An object's icon: a glyph or an image. */
 export const Icon = schema
     .union([
-        ...CHOICES,
+        ...GLYPHS,
         schema.object({
             /** The image. */
             file: ObjectFile,
