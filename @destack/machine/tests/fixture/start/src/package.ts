@@ -10,6 +10,7 @@ export default definePackage({
     title: t`Start`,
     description: t`Open the start page.`,
     icon: "house",
+    color: "gray",
     capabilities: [
         {
             name: "main",
