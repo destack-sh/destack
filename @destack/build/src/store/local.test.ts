@@ -541,7 +541,7 @@ test("pull partial layers whole", async () => {
     await layered.pull(distributor, root, "all");
     const notes = await (await distributor.contents(release)).file("docs/notes.txt");
     expect([shipped, await read()]).toEqual([
-        `package file 'docs/notes.txt' not found: blob '${notes.digest}' is missing`,
+        `file 'docs/notes.txt' of build '${release}' of '@example/answer' not found: blob '${notes.digest}' is missing`,
         "kept",
     ]);
 });
