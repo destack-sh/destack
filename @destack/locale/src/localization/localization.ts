@@ -190,8 +190,18 @@ export const Localization = {
             (options?: Intl.RelativeTimeFormatOptions) =>
                 new Intl.RelativeTimeFormat(tag, { numeric: "auto", ...options }),
         );
-        const graphemes = new Intl.Segmenter(tag, { granularity: "grapheme" });
-        const languages = new Intl.DisplayNames(tag, { type: "language", fallback: "code" });
+        let graphemeSegmenter: Intl.Segmenter | undefined;
+        const graphemes = (): Intl.Segmenter => {
+            graphemeSegmenter ??= new Intl.Segmenter(tag, { granularity: "grapheme" });
+
+            return graphemeSegmenter;
+        };
+        let languageNames: Intl.DisplayNames | undefined;
+        const languages = (): Intl.DisplayNames => {
+            languageNames ??= new Intl.DisplayNames(tag, { type: "language", fallback: "code" });
+
+            return languageNames;
+        };
         const zones = cached(
             (options?: { readonly timeZone: TimeZone }) =>
                 new Intl.DateTimeFormat(tag, { ...options, timeZoneName: "longGeneric" }),
@@ -251,7 +261,7 @@ export const Localization = {
                 // show a person's text as written, and capitalize a phrase that starts a message
                 typeof message === "string"
                     ? message
-                    : write(message, supplied, (text) => capitalize(text, tag, graphemes)),
+                    : write(message, supplied, (text) => capitalize(text, tag, graphemes())),
             renderToParts: (message) => {
                 // read the nearest translation with every argument a place, and the message's own values as text
                 const [compiled, , text] = translate(message, chain, source, translations, compile);
@@ -300,8 +310,8 @@ export const Localization = {
             relative: (time, now, { style = "long", precision = "second" } = {}) =>
                 relative(time, now, relatives({ style }), precision),
             duration: (milliseconds) => duration(milliseconds, numbers),
-            capitalize: (text) => capitalize(text, tag, graphemes),
-            language: (language) => present(languages.of(language), `language '${language}'`),
+            capitalize: (text) => capitalize(text, tag, graphemes()),
+            language: (language) => present(languages().of(language), `language '${language}'`),
             zone: (zone) => {
                 // read the zone's name under its current rules
                 const parts = zones({ timeZone: zone }).formatToParts(ZONE_RULES);
