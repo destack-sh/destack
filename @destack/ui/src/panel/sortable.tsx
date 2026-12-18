@@ -50,8 +50,8 @@ class PanelMenuOrder {
     readonly #setEntries: (
         change: (entries: readonly PanelMenuSortableEntry[]) => PanelMenuSortableEntry[],
     ) => void;
-    /** The entries' names in the person's order, the ones they did not place after as declared. */
-    readonly ordered: Accessor<readonly string[]>;
+    /** The entries in the person's order, the ones they did not place after as declared. */
+    readonly list: Accessor<readonly PanelMenuSortableEntry[]>;
 
     /** Create the order of a person's sidebar, which entries join as they render. */
     constructor(sidebar: Accessor<Sidebar>, store: (sidebar: Sidebar) => void) {
@@ -65,17 +65,17 @@ class PanelMenuOrder {
         });
         this.entries = entries;
         this.#setEntries = (change) => void setEntries(change);
-        this.ordered = createMemo(() => {
+        this.list = createMemo(() => {
             // rank the placed ones by the person's order, the rest after them as declared
             const { order } = this.#sidebar();
-            const names = this.entries().map((entry) => entry.name);
-            const rank = (name: string) => {
-                const placed = order.indexOf(name);
+            const declared = this.entries();
+            const rank = (entry: PanelMenuSortableEntry) => {
+                const placed = order.indexOf(entry.name);
 
-                return placed === -1 ? order.length + names.indexOf(name) : placed;
+                return placed === -1 ? order.length + declared.indexOf(entry) : placed;
             };
 
-            return names.toSorted((left, right) => rank(left) - rank(right));
+            return declared.toSorted((left, right) => rank(left) - rank(right));
         });
     }
 
@@ -90,7 +90,7 @@ class PanelMenuOrder {
         // pair each entry's node with its name, in the person's order
         const named = (node: Node) =>
             node instanceof HTMLElement ? node.dataset["entry"] : undefined;
-        const ordered = this.ordered();
+        const ordered = this.list().map((entry) => entry.name);
         const entries = nodes
             .flatMap((node) => {
                 const name = named(node);
@@ -117,7 +117,9 @@ class PanelMenuOrder {
     /** Store a person's move of an entry, between the entries it lands between. */
     move(move: SortableMove): void {
         // place it after the one before it, else before the one after it, else last
-        const names = this.ordered().filter((name) => name !== move.id);
+        const names = this.list()
+            .map((entry) => entry.name)
+            .filter((name) => name !== move.id);
         const index = PanelMenuOrder.#index(names, move);
         const order = names.toSpliced(index, 0, move.id);
 
@@ -190,7 +192,7 @@ export function PanelMenuSortable(properties: {
                     <ContextMenuLabel>
                         {locale().render(t.context("title")`Show in sidebar`)}
                     </ContextMenuLabel>
-                    <For each={order.entries()}>
+                    <For each={order.list()}>
                         {(entry) => (
                             <ContextMenuCheckboxItem
                                 checked={!order.isHidden(entry.name)}

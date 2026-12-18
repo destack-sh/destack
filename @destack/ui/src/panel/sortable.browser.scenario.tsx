@@ -112,5 +112,17 @@ export const panelMenuSortableOrder = defineScenario({
             position: { x: 40, y: 4 },
         },
         { pointerUp: {}, then: [{ texts: ENTRIES, is: ["Inbox", "Trash", "Notes"] }] },
+
+        // list them in the menu in the same order
+        {
+            click: { role: "link", name: "Inbox", within: NAVIGATION },
+            button: "secondary",
+            then: [
+                {
+                    texts: { role: "menuitemcheckbox", within: NAVIGATION },
+                    is: ["Inbox", "Trash", "Notes"],
+                },
+            ],
+        },
     ],
 });
