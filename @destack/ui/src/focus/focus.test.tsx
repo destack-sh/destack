@@ -346,6 +346,52 @@ test("focus the element", () => {
     });
 });
 
+test("leave the focus as the collection closes in the same change", () => {
+    // close the collection once Link is chosen, before the buttons take the focus
+    const focus = createToolbar("horizontal");
+    rooted(() =>
+        createEffect(
+            () => focus.active(),
+            (active) => {
+                if (active === "Link") {
+                    focus.leave();
+                }
+            },
+        ),
+    );
+    const { container } = render(() => (
+        <div role="toolbar" onFocusOut={(event) => focus.focusOut(event)}>
+            {TOOLS.map((tool) => {
+                let element: HTMLButtonElement | undefined;
+                focus.bind(
+                    () => tool.name,
+                    () => element,
+                );
+
+                return (
+                    <button
+                        ref={(button) => (element = button)}
+                        onFocus={() => focus.enter(tool.name)}
+                    >
+                        {tool.name}
+                    </button>
+                );
+            })}
+        </div>
+    ));
+
+    // choose Link from Bold, which closes the collection
+    container.querySelector("button")?.focus();
+    flush();
+    focus.focus("Link");
+    flush();
+
+    expect({
+        focused: document.activeElement?.textContent,
+        isFocused: focus.isFocused(),
+    }).toEqual({ focused: "Bold", isFocused: false });
+});
+
 test("lay out sections as rows", () => {
     const grid = rooted(() => {
         const cells = new Collection<string>({
