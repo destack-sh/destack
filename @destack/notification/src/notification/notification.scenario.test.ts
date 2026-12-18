@@ -15,6 +15,9 @@ import { Account, account, space } from "@destack/account/object";
 import { subjectContext } from "@destack/object/test";
 import { decrypt } from "@destack/message/test";
 
+/** A pause past the documents' ten-minute revision session, so the next edit starts a revision. */
+const SESSION_GAP = 11 * 60_000;
+
 test("coalesce notifications", async () => {
     await using fixture = await TestNotification.open();
     const plan = await fixture.call(
@@ -254,6 +257,7 @@ test("notify by subscription reason", async () => {
         );
     }
     await fixture.call("alice", remark(scope, plan.id, ", a look?", [fixture.subject("bob")]));
+    await fixture.reach(fixture.clock.now() + SESSION_GAP);
     await fixture.call(
         "carol",
         subscription.call("create", { ...scope, ...documentParent(plan.id) }),
@@ -479,6 +483,7 @@ test("push review requests", async () => {
             reviewer: fixture.subject("bob"),
         }),
     );
+    await fixture.reach(fixture.clock.now() + SESSION_GAP);
     await fixture.call(
         "alice",
         document.call("update", { ...fixture.scope, id: plan.id, title: "Rewrote the intro" }),

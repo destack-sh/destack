@@ -40,8 +40,8 @@ export function implementNotice(server: NotificationServer): typeof notice {
         controllers: [
             {
                 name: "notify",
-                // notify of each revision
-                reads: [{ table: revision.table, fields: ["endedAt", "fields"] }],
+                // notify of each change to a revision
+                reads: [{ table: revision.table, fields: ["changes"] }],
                 by: ["revisionId"],
                 for: { table: revision.table, column: "id" },
                 reconcile: async (reconciliation) => {
@@ -252,8 +252,8 @@ async function notify(
             }),
         );
 
-        // subscribe the named people and withdraw stale notices
-        const kept = new Set(recipients.map((entry) => Subject.key(entry.owner)));
+        // subscribe the named people and withdraw the notices of people no longer addressed
+        const kept = new Set(others.map((entry) => Subject.key(entry.owner)));
         const dropped = notified.filter((each) => !kept.has(Subject.key(each.recipient)));
         const calls = [
             ...declared
