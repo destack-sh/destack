@@ -1,7 +1,7 @@
 import { installation } from "@destack/installation/object";
 import { through, union } from "@destack/access";
 import { machine, space } from "@destack/account/object";
-import { defineObject, field } from "@destack/object";
+import { defineObject, field, timed } from "@destack/object";
 import { schema } from "@destack/schema";
 import {
     AttributeKey,
@@ -58,7 +58,7 @@ export const span = defineObject(
             delivery: "at-most-once",
             subject: "person",
         },
-        timed: { start: "time", duration: "duration" },
+        traits: [timed({ start: "time", duration: "duration" })],
         fields: {
             /** The span, as 16 hexadecimal digits. */
             span: field.string(),
