@@ -36,6 +36,7 @@ import { ObjectLookup } from "../scope/lookup.ts";
 import { StatusContext, StatusRegistry } from "../status/status.ts";
 import {
     ObjectLookupContext,
+    useTelemetry,
     ViewErroredContext,
     ViewLoadingContext,
     type ViewMount,
@@ -185,6 +186,7 @@ export function ViewBoundary(properties: {
     // wait in the kit's wait part, none outside the kit
     const loading = useContext(ViewLoadingContext);
     const failed = useContext(ViewErroredContext);
+    const telemetry = useTelemetry();
     const waiting = () =>
         createComponent(Loading, {
             get fallback() {
@@ -202,7 +204,10 @@ export function ViewBoundary(properties: {
 
     return createComponent(Errored, {
         fallback: (thrown: () => unknown, reset: () => void) =>
-            createComponent(failed, { failure: ViewState.report(thrown()), retry: reset }),
+            createComponent(failed, {
+                failure: ViewState.record(thrown(), telemetry),
+                retry: reset,
+            }),
         get children() {
             return waiting();
         },
