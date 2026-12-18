@@ -1,11 +1,12 @@
 import type { ActionContext } from "../declare/template.ts";
-import type { Extras } from "@destack/db";
+import { type Extras, type LogPosition, Table } from "@destack/db";
 import type { Environment } from "@destack/environment";
 import {
     type JsonObject,
-    type JsonValue,
+    JsonValue,
     mapValues,
     present,
+    schema,
     type TimeScale,
 } from "@destack/schema";
 import type * as sync from "@destack/sync";
@@ -37,6 +38,12 @@ import type { Observable } from "./observable.ts";
 import type { ObjectConnection } from "../replica/connection.ts";
 import type { ObjectConnectionState } from "../replica/remote.ts";
 import type { Upload, UploadInput, UploadSource } from "../file/client.ts";
+
+/** One page of a list read at a log position, and the cursor to the next. */
+const LIST_PAGE = schema.looseObject({
+    items: schema.array(schema.record(schema.string(), schema.json())),
+    cursor: schema.string().nullable(),
+});
 
 /** One group of an aggregate's objects: its fields' values as rows store them, and its measures. */
 export type ObjectAggregateGroup<Options extends sync.Aggregate = sync.Aggregate> = {
@@ -111,6 +118,47 @@ export const ObjectSource = {
         };
 
         return { call: refuse, ask: refuse, upload: ObjectSource.refuseUpload(where) };
+    },
+
+    /** Read through a source's home as the log stood at a position, refusing every call. */
+    at(source: ObjectSource, at: LogPosition): ObjectSource {
+        // read every page of the home's list at the position
+        const find: ObjectSource["find"] = async (object, query) => {
+            // ask for each page after the last
+            const rows: FindResult[] = [];
+            let cursor: string | null = null;
+            do {
+                const after = cursor === null ? {} : { cursor };
+                const input = JsonValue.object(JsonValue.of({ ...query, ...after, at }));
+                const page = LIST_PAGE.parse(await source.ask(object, "list", input));
+
+                // decode each row's columns, its relations and rollups read as the list answers them
+                rows.push(
+                    ...page.items.map((item) => ({ ...item, ...Table.decode(object.table, item) })),
+                );
+                cursor = page.cursor;
+            } while (cursor !== null);
+
+            return rows;
+        };
+
+        return {
+            connection: source.connection,
+            rows: (object, query) => Subscription.once(find(object, query), at),
+            results: (object) => ObjectSource.refuseAggregate(object),
+            find,
+            get: async (object, query) => await find(object, query),
+            measure: (object) => ObjectSource.refuseAggregate(object),
+            ...ObjectSource.readOnly("a past version"),
+        };
+    },
+
+    /** Refuse an aggregate, which the home's list does not read at a log position. */
+    refuseAggregate(object: ObjectType): never {
+        throw ObjectError.of(
+            "METHOD_INVALID",
+            `aggregate of '${object.name}' is invalid: no aggregates at a log position`,
+        );
     },
 
     /** Refuse every upload, for a source no store's files reach, such as a replica's. */

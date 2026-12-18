@@ -327,6 +327,30 @@ export const Subscription = {
         }
     },
 
+    /** Answer one value read at a log position, which never changes. */
+    once<Value>(value: Promise<Value>, position: db.LogPosition): Subscription<Value> {
+        // leave the read's failure to its readers
+        let current: QuerySnapshot<Value> | undefined;
+        const read = value.then(
+            (settled) => (current = { value: settled, position, isComplete: true }),
+        );
+        read.catch(() => undefined);
+
+        return {
+            ready: read.then(() => undefined),
+            read: async () => (await read).value,
+            latest: () => current,
+            async *watch(signal) {
+                // yield the value, then wait until aborted
+                yield await read;
+                await new Promise((resolve) => {
+                    signal.addEventListener("abort", resolve, { once: true });
+                });
+            },
+            close: async () => undefined,
+        };
+    },
+
     /** Follow a subscription that opens later, once its opening resolves. */
     defer<Value>(open: () => Promise<Subscription<Value>>): Subscription<Value> {
         // open it once, leaving its failure to its readers
