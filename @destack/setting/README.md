@@ -43,6 +43,7 @@ const notesPackage = definePackage({
     title: t`Notes`,
     description: t`Keep notes.`,
     icon: "sticky-note",
+    color: "yellow",
     mounts: [notes],
 });
 
