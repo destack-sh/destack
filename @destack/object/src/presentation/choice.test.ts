@@ -62,7 +62,7 @@ test("read a search's hit with the title of its type", () => {
         moment: { now: 0, timeZone: "UTC" },
     };
     const source = Localization.of(SOURCE_LOCALE, [], { timeZone: "UTC" });
-    const hit = { reference, row, relevance: 1, excerpt: "Oat milk" };
+    const hit = { reference, row, relevance: 1, excerpt: [{ text: "Oat milk" }] };
 
     expect(Choice.hit(note, hit, context, source)).toEqual({
         value: reference,
@@ -72,7 +72,7 @@ test("read a search's hit with the title of its type", () => {
         description: undefined,
         card: {},
         isUntitled: false,
-        excerpt: "Oat milk",
+        excerpt: [{ text: "Oat milk" }],
         typeTitle: "Note",
     });
 });

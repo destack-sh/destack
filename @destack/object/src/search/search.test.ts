@@ -3,7 +3,7 @@ import { principal, relation, DESCRIBE } from "@destack/access";
 import { TestAccess } from "@destack/access/test";
 import { defineDatabase } from "@destack/db";
 import { TestDatabase } from "@destack/db/test";
-import { schema } from "@destack/schema";
+import { present, schema } from "@destack/schema";
 import { RequestId, Scope } from "@destack/sync";
 import { testCallKey } from "@destack/object/test";
 import { expect, onTestFinished, test } from "@destack/test";
@@ -210,8 +210,8 @@ test("search across presentable types with access control, text edits, typo corr
             .toSorted((left, right) => left.localeCompare(right)),
     ).toEqual(["Architecture roadmap", "Verify deployment"]);
     const pageHit = aliceHits.hits.find((hit) => hit.reference.type === "page");
-    // read whitespace and nodes as one space
-    expect(pageHit?.excerpt).toBe("Intro Zero-downtime deployment with guide.");
+    // cut the matched line, reading typed U+FFFC characters as spaces
+    expect(pageHit?.excerpt).toEqual([{ text: "Zero-downtime deployment with guide." }]);
 
     // quoted phrases match contiguous words only
     const phraseHit = await store.search(alice, spaceId, '"zero-downtime deployment"', {
@@ -664,4 +664,53 @@ test("search a scope's stored types without extensions or the universe's", () =>
     expect(
         types.filter((type) => type.isSearchableIn(Scope.universe.id)).map(({ name }) => name),
     ).toEqual(["deck"]);
+});
+
+test("rebuild an older document once a store declares its type", async () => {
+    // serve tasks, and create one
+    const world = testSimulation().environment("test");
+    const storage = await TestDatabase.create(
+        defineDatabase({
+            name: "search",
+            ...tablesOf({
+                packages: [objectPackage, { objects: { task }, tables: [] }],
+                follows: [],
+                tables: [],
+            }),
+        }),
+        { environment: world, isMigrated: true },
+    );
+    onTestFinished(() => storage.close());
+    await openSpace(storage.database, world, spaceId);
+    const store = await ObjectStore.memory(space.reference(Scope.universe.id, spaceId), {
+        chain: async () => undefined,
+        environment: world,
+        principal: spacePrincipal(spaceId),
+        servers: serversOf([task]),
+        callKey: testCallKey,
+        events: await testEvents(storage.database, world),
+        origin: { package: task.package },
+    });
+    const alice = userContext(users.alice, spaceId, { environment: world }).access();
+    await store.mutate(alice, {
+        id: RequestId.create(world),
+        calls: [task.call("create", { spaceId, title: "Venue", summary: "Book the venue soon" })],
+    });
+
+    // project its document, then write it as an older rule did, with a node character
+    await store.search(alice, spaceId, "venue", { limit: 10 });
+    const [document] = await storage.database
+        .snapshot()
+        .read(searchDocumentTable)
+        .findMany({ where: { type: "task" } });
+    const older = { ...present(document, "the task's document"), body: "Book the venue￼ soon" };
+    await storage.database.transaction((transaction) =>
+        transaction.upsert(searchDocumentTable, [older]),
+    );
+
+    // declare the type again, as a starting store does
+    store.apply(serversOf([task]), store.isolates);
+    const found = await store.search(alice, spaceId, "venue soon", { limit: 10 });
+
+    expect(found.hits.map((hit) => hit.excerpt)).toEqual([[{ text: "Book the venue soon" }]]);
 });

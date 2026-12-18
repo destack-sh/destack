@@ -2,6 +2,7 @@ import type { JsonCondition } from "@destack/db";
 import { schema } from "@destack/schema";
 import { ObjectReference, ObjectTypeReference } from "@destack/sync";
 import type { ObjectType } from "../object/object.ts";
+import { TextSpan } from "../sequence/mark.ts";
 
 /** What a search looks for. */
 export interface SearchOptions {
@@ -126,8 +127,8 @@ export const Hit = schema.object({
     row: schema.jsonObject(),
     /** How relevant it is, as `Search.relevance` scores it. */
     relevance: schema.number(),
-    /** The passage of its long text the search matched, absent where none did. */
-    excerpt: schema.string().exactOptional(),
+    /** The passage of its long text the search matched, its nodes kept, absent where none did. */
+    excerpt: schema.array(TextSpan).exactOptional(),
 });
 /** An object a search finds. */
 export type Hit = schema.Infer<typeof Hit>;

@@ -9,19 +9,13 @@ import type { Authorization } from "../server/authorization.ts";
 import { SearchProjector, type SearchDocument } from "./projector.ts";
 import { Presentation } from "../trait/presentable.ts";
 import { searchDocumentTable } from "./table.ts";
-import { NODE_CHARACTER } from "../sequence/element.ts";
+import { TextSpan } from "../sequence/mark.ts";
 
 /** Maximum candidate windows scanned when ACL post-filtering underfills. */
 const MAX_WINDOWS = 4;
 
 /** Maximum authorized matches tallied when computing facet counts. */
 const FACET_CAP = 500;
-
-/** The runs of whitespace and node characters an excerpt reads as one space. */
-const BREAKS = new RegExp(`[\\s${NODE_CHARACTER}]+`, "gu");
-
-/** Maximum characters shown in a search hit excerpt. */
-const EXCERPT_LENGTH = 160;
 
 /** Matches a word containing a digit, which typo correction preserves verbatim. */
 const DIGIT = /\d/u;
@@ -258,7 +252,7 @@ export class SearchIndex {
                 // add the hit, without excerpt or weight for a DESCRIBE result
                 if (hits.length < limit && match.row !== undefined) {
                     const excerpt =
-                        match.access === "read" ? excerptOf(document, parsed.words) : undefined;
+                        match.access === "read" ? excerptOf(document, parsed) : undefined;
                     const weight = match.access === "read" ? score : (parsed.score(shown) ?? 0);
                     hits.push({
                         reference: match.type.reference(document.scope, document.objectId),
@@ -527,33 +521,16 @@ function incrementFacet(
     counts[dimension] = bucket;
 }
 
-/** Extract a short contextual excerpt around the first matched word in a document. */
-function excerptOf(document: SearchDocument, words: readonly string[]): string | undefined {
-    // prefer body text, falling back to subtitle when body is empty
-    const text = document.body !== "" ? document.body : document.subtitle;
-
-    // read whitespace and nodes as single spaces
-    const source = text.replaceAll(BREAKS, " ").trim();
-    if (source === "" || words.length === 0) {
-        return undefined;
+/** Cut the passage of a document a search matches, its body first, else its subtitle. */
+function excerptOf(document: SearchDocument, search: Search): TextSpan[] | undefined {
+    // cut the body, reading its nodes back
+    const body = search.excerpt(document.body);
+    if (body !== undefined) {
+        return TextSpan.excerpt(body, document.nodes);
     }
 
-    // center the excerpt around the earliest matched word
-    const lower = source.toLowerCase();
-    let best = -1;
-    for (const word of words) {
-        const position = lower.indexOf(word.toLowerCase());
-        if (position !== -1 && (best === -1 || position < best)) {
-            best = position;
-        }
-    }
-    if (best === -1) {
-        return undefined;
-    }
-    const start = Math.max(0, best - 40);
-    const end = Math.min(source.length, start + EXCERPT_LENGTH);
-    const prefix = start > 0 ? "…" : "";
-    const suffix = end < source.length ? "…" : "";
+    // cut the subtitle instead
+    const subtitle = search.excerpt(document.subtitle);
 
-    return `${prefix}${source.slice(start, end)}${suffix}`;
+    return subtitle === undefined ? undefined : TextSpan.excerpt(subtitle, []);
 }

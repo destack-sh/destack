@@ -1,6 +1,7 @@
-import { type JsonValue, schema } from "@destack/schema";
+import type { Excerpt } from "@destack/db";
+import { type JsonValue, present, schema } from "@destack/schema";
 import { TextAnchor } from "./anchor.ts";
-import { NODE_CHARACTER, TextNode } from "./element.ts";
+import { NODE_CHARACTER, TextNode, type TextInlineNode } from "./element.ts";
 
 /** A mark's type and value over a range of a text, such as bold, a link or a highlight. */
 export type TextMark = {
@@ -66,5 +67,35 @@ export const TextSpan = Object.assign(TextSpanSchema, {
     /** Read spans as plain text, with U+FFFC for each node. */
     plain(spans: readonly TextSpan[]): string {
         return spans.map((span) => ("text" in span ? span.text : NODE_CHARACTER)).join("");
+    },
+
+    /** Read spans as lines: a block node as a line break, an inline node as U+FFFC. */
+    lines(spans: readonly TextSpan[]): string {
+        return spans
+            .map((span) => ("text" in span ? TextNode.typed(span.text) : TextNode.line(span.node)))
+            .join("");
+    },
+
+    /** Read the inline nodes of spans in order. */
+    nodes(spans: readonly TextSpan[]): TextInlineNode[] {
+        return spans.flatMap((span) =>
+            "node" in span && !TextNode.isBlock(span.node) ? [span.node] : [],
+        );
+    },
+
+    /** Read an excerpt as spans, each U+FFFC as the next of a text's inline nodes. */
+    excerpt(excerpt: Excerpt, nodes: readonly TextInlineNode[]): TextSpan[] {
+        // split the passage at its nodes, keeping the text between them
+        const [first = "", ...rest] = excerpt.text.split(NODE_CHARACTER);
+        const spans: TextSpan[] = first === "" ? [] : [{ text: first }];
+        for (const [index, text] of rest.entries()) {
+            const node = present(nodes[excerpt.nodes + index], "an excerpt's inline node");
+            spans.push({ node });
+            if (text !== "") {
+                spans.push({ text });
+            }
+        }
+
+        return spans;
     },
 });

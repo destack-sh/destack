@@ -1,5 +1,6 @@
 import { defineTable, identifier, index, integer, json, text } from "@destack/db";
 import { schema } from "@destack/schema";
+import { TextNode } from "../sequence/element.ts";
 
 /** One searchable object projected into the space-wide full-text index. */
 export const searchDocumentTable = defineTable(
@@ -21,6 +22,8 @@ export const searchDocumentTable = defineTable(
         subtitle: text("subtitle").notNull().default(""),
         /** The indexed body text (weight C: searchable fields, text chunks and properties). */
         body: text("body").notNull().default(""),
+        /** The inline nodes of the body in order, one for each U+FFFC in it. */
+        nodes: json("nodes", schema.array(TextNode)).notNull().default([]),
         /** Canonical subject identifier of the object's creator or owner, absent when untracked. */
         creator: text("creator"),
         /** Immediate parent object identifier for nested or contained objects, absent at root. */

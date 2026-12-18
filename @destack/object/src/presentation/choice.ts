@@ -7,6 +7,7 @@ import type { ObjectReference } from "@destack/sync";
 import type { Hit } from "../client/search.ts";
 import type { ObjectType } from "../object/object.ts";
 import type { FieldChoice } from "../field/choice.ts";
+import type { TextSpan } from "../sequence/mark.ts";
 import type { Field } from "../field/field.ts";
 import type { Icon } from "../trait/presentable.ts";
 import type { ObjectGroup, Layout } from "./layout.ts";
@@ -23,8 +24,8 @@ export interface Choice {
     readonly color?: SwatchName | undefined;
     /** One sentence on when to choose it, none without one. */
     readonly description?: string | undefined;
-    /** The passage a search matched, none without one. */
-    readonly excerpt?: string | undefined;
+    /** The passage a search matched, its nodes kept, none without one. */
+    readonly excerpt?: readonly TextSpan[] | undefined;
     /** The title of the type a search found, such as Note. */
     readonly typeTitle?: string | undefined;
     /** The values an object's card shows by field name, none for a plain value. */
@@ -48,7 +49,7 @@ export const Choice = {
             isSameIcon(one.icon, other.icon) &&
             one.color === other.color &&
             one.description === other.description &&
-            one.excerpt === other.excerpt &&
+            canonicalize(one.excerpt ?? null) === canonicalize(other.excerpt ?? null) &&
             one.typeTitle === other.typeTitle &&
             canonicalize(one.card ?? null) === canonicalize(other.card ?? null) &&
             one.isUntitled === other.isUntitled
