@@ -1,8 +1,11 @@
-import { OBSERVE } from "solid-js";
+import { type DiagnosticSubject, OBSERVE } from "solid-js";
 import { attribution, type ChangeRecord } from "solid-js/attribution";
 
 /** The characters of a node's code a report shows, enough to find it in the source. */
 export const SOURCE_LENGTH = 400;
+
+/** The components around a node a diagnostic shows, the nearest ones, enough to find its part. */
+export const PLACE_DEPTH = 4;
 
 /** The latest runs a recording tells apart, many times the runs of one flush. */
 const RUNS = 2000;
@@ -109,8 +112,12 @@ export class ScopeProfiler {
                 const readers = [...new Set(linked(scope.node, "_subs", "_sub", "_nextSub"))];
                 const reads = linked(scope.node, "_deps", "_dep", "_nextDep");
                 const churn = [...scope.churn].map(([read, count]) => `${read} ${String(count)}×`);
+                const place = (OBSERVE?.ownerPath(scope.node) ?? [])
+                    .filter((name) => name.startsWith("<"))
+                    .slice(-PLACE_DEPTH);
                 const phrases = [
                     `${String(runs)} runs of ${scope.name}`,
+                    ...(place.length === 0 ? [] : [`in ${place.join(" › ")}`]),
                     ...(readers.length === 0 ? [] : [`read by ${readers.join(", ")}`]),
                     ...(reads.length === 0 ? [] : [`reading ${reads.join(", ")}`]),
                     ...(churn.length === 0 ? [] : [`with ${churn.join(", ")}`]),
@@ -151,7 +158,7 @@ interface ScopeProfile {
     /** The scope's name. */
     readonly name: string;
     /** Solid's live node of the scope. */
-    readonly node: object;
+    readonly node: DiagnosticSubject;
     /** The real times of its latest re-runs. */
     readonly times: number[];
     /** The changes under its latest re-run. */

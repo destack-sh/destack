@@ -2,7 +2,7 @@ import type { Clock } from "@destack/environment";
 import { type JsonValue, schema } from "@destack/schema";
 import { computeAccessibleName, getRole, isDisabled, isInaccessible } from "dom-accessibility-api";
 import { OBSERVE } from "solid-js";
-import { ScopeProfiler, SOURCE_LENGTH } from "./profiler.ts";
+import { PLACE_DEPTH, ScopeProfiler, SOURCE_LENGTH } from "./profiler.ts";
 import type { Locator } from "../locator.ts";
 import { OBSERVED_STATES, type Observation } from "../observation.ts";
 
@@ -45,9 +45,6 @@ const WAIT_TIMEOUT = 5000;
 
 /** The characters of a loading frame's text a refused settle shows, enough to tell its screen. */
 const TEXT_LENGTH = 80;
-
-/** The components around a node a diagnostic shows, the nearest ones, enough to find its part. */
-const PLACE_DEPTH = 4;
 
 /** The elements a person types in or presses, besides hidden ones. */
 const CONTROLS =
