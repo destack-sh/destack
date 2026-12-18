@@ -774,6 +774,12 @@
             "locations": ["src/method/message.ts"],
             "translation": "heeft {$objects} verplaatst"
         },
+        "2kdjm2xxlha7u": {
+            "source": "editor",
+            "context": "label",
+            "locations": ["src/trait/record.ts"],
+            "translation": "bewerker"
+        },
         "2kf3uwlkc4wzm": {
             "source": [
                 ".input {$count :number}",
@@ -1153,6 +1159,12 @@
             "context": "action",
             "locations": ["src/trait/provisioned.ts"],
             "translation": "Specificeren"
+        },
+        "3kh4blb7tq2qg": {
+            "source": "author",
+            "context": "label",
+            "locations": ["src/trait/record.ts"],
+            "translation": "auteur"
         },
         "3lb31w0wwap9v": {
             "source": "Remove link",

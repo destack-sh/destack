@@ -10,6 +10,7 @@ import {
     text,
 } from "@destack/db";
 import { eventColumns } from "@destack/event";
+import { t } from "@destack/locale";
 import { LabelMap } from "@destack/resource";
 import { present } from "@destack/schema";
 import { type FieldColumn, field } from "../field/field.ts";
@@ -19,9 +20,17 @@ import type { TraitBehavior } from "./trait.ts";
 /** Who created a record and who last changed it, absent for the platform's writes. */
 const RECORD_FIELDS = {
     /** The subject whose call created the record. */
-    createdBy: field.subject().optional().readOnly(),
+    createdBy: field
+        .subject()
+        .optional()
+        .readOnly()
+        .labeled(t.context("label")`author`),
     /** The subject whose call last changed the record. */
-    updatedBy: field.subject().optional().readOnly(),
+    updatedBy: field
+        .subject()
+        .optional()
+        .readOnly()
+        .labeled(t.context("label")`editor`),
 };
 
 /** Declare the columns every record has. */
