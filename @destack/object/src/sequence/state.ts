@@ -392,6 +392,7 @@ export class TextState {
 
     /** Find the offset where a line's text ends. */
     end(index: number): number {
+        // NOTE #Cleanup: start takes a line, end an index, and one form would read better
         const next = this.current()[index + 1];
 
         return next === undefined ? this.length() : this.start(next) - 1;
