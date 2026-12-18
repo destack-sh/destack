@@ -9,7 +9,8 @@ import { MachineError } from "./error/error.ts";
 export default definePackage({
     title: t.context("title")`Machine`,
     description: t`Run a machine: serve the spaces placed on it with their modules (buckets, vaults, connections, messages, observability, audit), route their installations' calls and store their builds.`,
-    icon: "cpu",
+    icon: "app/machine",
+    color: "gray",
     objects: [computer, checkout],
     // answer the machines serving a followed installation's space from its development server
     mounts: [
