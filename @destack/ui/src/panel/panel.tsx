@@ -467,6 +467,7 @@ export function PanelMenuActionButton<Inputs extends ActionInputs>(
             : {
                   action: properties.action,
                   element: actions.placeOf(properties.action, element),
+                  trigger: element,
                   given: properties.given,
                   isFollowed: false,
               };

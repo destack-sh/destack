@@ -76,6 +76,7 @@ export function ActionButton<Inputs extends ActionInputs>(
     const own = useAction(() => ({
         action: properties.action,
         element: place(),
+        trigger: button() ?? null,
         given: properties.given,
         isFollowed: false,
     }));

@@ -323,17 +323,23 @@ test("toast a failed action", async () => {
     });
 });
 
-test("run nothing after cancel", async () => {
+/** Read the popover a form shows in. */
+function surface(): Element | null | undefined {
+    return document.querySelector("form")?.closest("[data-slot=popover-content]");
+}
+
+test("run nothing after cancel, the form standing beside its button", async () => {
     // cancel the form, then open it again
+    stubPopovers();
     const { container, ran } = drawNote();
     await pressButton(container, "Rename");
-    const dialog = document.querySelector("form")?.closest("dialog");
+    const opened = surface();
     [...document.querySelectorAll("button")].find((each) => each.textContent === "Cancel")?.click();
     await wait(0);
     flush();
-    const closed = dialog?.open;
+    const closed = opened?.hasAttribute("data-open");
     await pressButton(container, "Rename");
-    const isOpen = document.querySelector("form")?.closest("dialog")?.open;
+    const isOpen = surface()?.hasAttribute("data-open");
 
     expect({ ran, closed, isOpen }).toEqual({ ran: [], closed: false, isOpen: true });
 });

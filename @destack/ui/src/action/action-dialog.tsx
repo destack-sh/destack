@@ -84,7 +84,15 @@ import { FieldGroup } from "../field/index.ts";
 import { useFieldState } from "../field/state.ts";
 import { OpenContext } from "../layer/index.ts";
 import { Label } from "../label/index.ts";
-import { Popover, PopoverContent, PopoverTrigger } from "../popover/index.ts";
+import {
+    Popover,
+    PopoverClose,
+    PopoverContent,
+    PopoverFooter,
+    PopoverHeader,
+    PopoverTitle,
+    PopoverTrigger,
+} from "../popover/index.ts";
 import { Switch } from "../switch/index.ts";
 import {
     FilesContext,
@@ -110,6 +118,10 @@ const KEPT_VALUES = schema.record(schema.string(), schema.json());
 const styles = style.create({
     beside: {
         padding: 0,
+    },
+    // fit a form beside its trigger
+    anchored: {
+        width: "20rem",
     },
     // show a choice's digit on the highlighted one and under the pointer
     digit: {
@@ -364,11 +376,12 @@ function ActionPick(properties: {
         />
     );
 
-    // stand beside the button that asked
-    if (element instanceof HTMLButtonElement) {
+    // stand beside the control the person pressed
+    const { anchor } = question;
+    if (anchor !== null) {
         return (
             <Popover open={properties.prompt.isOpen()} onOpenChange={close}>
-                <PopoverContent anchor={element} align="start" xstyle={styles.beside}>
+                <PopoverContent anchor={anchor} align="start" xstyle={styles.beside}>
                     <Command aria-label={title()} {...start}>
                         {list()}
                     </Command>
@@ -691,78 +704,94 @@ function ActionForm(properties: {
     const files =
         type === undefined ? null : { collection: useClient({ type }).type, object: null };
 
-    return (
-        <Dialog
-            open={properties.prompt.isOpen()}
-            onOpenChange={(isOpen) => {
-                if (!isOpen) {
-                    answer(undefined);
+    // answer in a form, its last row taking the parts of the surface around it
+    const body = (Footer: typeof DialogFooter, Close: typeof DialogClose): JSX.Element => (
+        <Form
+            form={form}
+            xstyle={styles.form}
+            onKeyDown={(event) => {
+                // answer by the command key and Enter, from any field
+                if (actions.keyboard().matches("mod+enter", event) && !event.isComposing) {
+                    event.preventDefault();
+                    submit();
                 }
             }}
         >
+            {/* Inputs, which send files where the action keeps them */}
+            <FilesContext value={files}>
+                <Show
+                    when={isCreation}
+                    fallback={
+                        <ActionFields
+                            prompt={properties.prompt}
+                            inputs={inputs}
+                            values={values}
+                            onValueChange={give}
+                        />
+                    }
+                >
+                    <ActionCreation
+                        prompt={properties.prompt}
+                        inputs={inputs}
+                        values={values}
+                        onValueChange={give}
+                    />
+                </Show>
+            </FilesContext>
+
+            {/* Create more and answer, or cancel and answer */}
+            <Footer>
+                <Show
+                    when={isCreation}
+                    fallback={
+                        <Close
+                            render={(attributes) => <Button {...attributes} variant="outline" />}
+                        >
+                            {locale().render(t.context("action")`Cancel`)}
+                        </Close>
+                    }
+                >
+                    <Label xstyle={styles.more}>
+                        <Switch size="sm" checked={isMore()} onCheckedChange={setMore} />
+                        {locale().render(t.context("label")`Create more`)}
+                    </Label>
+                </Show>
+                <FormSubmit disabled={!isComplete()}>{locale().render(action.title)}</FormSubmit>
+            </Footer>
+        </Form>
+    );
+
+    // cancel once the surface closes
+    const close = (isOpen: boolean): void => {
+        if (!isOpen) {
+            answer(undefined);
+        }
+    };
+
+    // stand beside the control the person pressed, a new object's composer in the middle
+    const { anchor } = question;
+    if (anchor !== null && !isCreation) {
+        return (
+            <Popover open={properties.prompt.isOpen()} onOpenChange={close}>
+                <PopoverContent anchor={anchor} align="start" xstyle={styles.anchored}>
+                    <PopoverHeader>
+                        <PopoverTitle>{locale().render(action.title)}</PopoverTitle>
+                    </PopoverHeader>
+                    {body(PopoverFooter, PopoverClose)}
+                </PopoverContent>
+            </Popover>
+        );
+    }
+
+    return (
+        <Dialog open={properties.prompt.isOpen()} onOpenChange={close}>
             <DialogContent>
                 <DialogHeader>
                     <DialogTitle xstyle={isCreation && [typography.text.sm, styles.kicker]}>
                         {locale().render(action.title)}
                     </DialogTitle>
                 </DialogHeader>
-                <Form
-                    form={form}
-                    xstyle={styles.form}
-                    onKeyDown={(event) => {
-                        // answer by the command key and Enter, from any field
-                        if (actions.keyboard().matches("mod+enter", event) && !event.isComposing) {
-                            event.preventDefault();
-                            submit();
-                        }
-                    }}
-                >
-                    {/* Inputs, which send files where the action keeps them */}
-                    <FilesContext value={files}>
-                        <Show
-                            when={isCreation}
-                            fallback={
-                                <ActionFields
-                                    prompt={properties.prompt}
-                                    inputs={inputs}
-                                    values={values}
-                                    onValueChange={give}
-                                />
-                            }
-                        >
-                            <ActionCreation
-                                prompt={properties.prompt}
-                                inputs={inputs}
-                                values={values}
-                                onValueChange={give}
-                            />
-                        </Show>
-                    </FilesContext>
-
-                    {/* Create more and answer, or cancel and answer */}
-                    <DialogFooter>
-                        <Show
-                            when={isCreation}
-                            fallback={
-                                <DialogClose
-                                    render={(attributes) => (
-                                        <Button {...attributes} variant="outline" />
-                                    )}
-                                >
-                                    {locale().render(t.context("action")`Cancel`)}
-                                </DialogClose>
-                            }
-                        >
-                            <Label xstyle={styles.more}>
-                                <Switch size="sm" checked={isMore()} onCheckedChange={setMore} />
-                                {locale().render(t.context("label")`Create more`)}
-                            </Label>
-                        </Show>
-                        <FormSubmit disabled={!isComplete()}>
-                            {locale().render(action.title)}
-                        </FormSubmit>
-                    </DialogFooter>
-                </Form>
+                {body(DialogFooter, DialogClose)}
             </DialogContent>
         </Dialog>
     );
