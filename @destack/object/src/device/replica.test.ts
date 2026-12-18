@@ -591,6 +591,60 @@ test("fail follows once the remote refuses the connection for good", async () =>
     await Promise.all([open.close(), later.close()]);
 });
 
+test("describe a hit of a type the device lacks", async () => {
+    const { connect, connection, database, environment } = await serveNotes();
+    const alice = connect(users.alice);
+    const research = await alice.notebook.create({ spaceId, name: "Research" });
+    await alice.note.create({ spaceId, parent: { id: research.id }, title: "Research plan" });
+
+    // grant a frame the notes, and the notebooks without list
+    const app = principal.client.reference(Scope.universe.id, "notes-frame");
+    await new TestAccess(database, environment).replicateGrant(
+        principal.user.reference(Scope.universe.id, users.alice),
+        app,
+        [
+            { permission: notebook.permission("read"), scope: spaceId },
+            { permission: note.permission("list"), scope: spaceId },
+            { permission: note.permission("read"), scope: spaceId },
+        ],
+    );
+
+    // follow only the notes on the frame's device
+    const storage = await TestDatabase.create([], { environment, dialect: "sqlite" });
+    onTestFinished(() => storage.close());
+    await DeviceReplica.migrate(storage.database, spaceId, { note });
+    const client = await DeviceReplica.open({
+        environment,
+        database: storage.database,
+        objects: { note },
+        scope: spaceId,
+        caller: principal.user.reference("universe", users.alice),
+        remote: connection(users.alice, [app]),
+    });
+    onTestFinished(() => client.$close());
+    const tasks = new TaskGroup();
+    onTestFinished(() => tasks.close());
+    tasks.run((signal) => client.$follow(signal));
+
+    // search a text that only the home finds
+    await expect.poll(() => client.$sync.value.connection.status).toBe("online");
+    const found = async () => {
+        const searched = client.$search("research", { limit: 5 });
+        const { hits } = await searched.read();
+        await searched.close();
+
+        return hits.map((hit) => hit.reference.type).toSorted();
+    };
+    await expect.poll(found).toEqual(["notebook"]);
+
+    // expect a described notebook hit, no notebook rows and no refusal
+    expect([
+        client.$objects.value.map((object) => object.name).toSorted(),
+        await storage.database.select({ id: notebook.table.id }).from(notebook.table),
+        worldTelemetry(environment).exceptions(),
+    ]).toEqual([["note", "notebook"], [], []]);
+});
+
 test("open another scope over a party", async () => {
     // open the space's tab, and a second tab of it over the first one's party
     const simulation = testSimulation();

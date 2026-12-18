@@ -4490,11 +4490,25 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
 
     /** Whether a search of a scope finds the objects when it names no types. */
     isSearchableIn(scope: string): boolean {
-        return (
-            this.isSearchable &&
-            !this.isExtension &&
-            this.isGlobal === (scope === Scope.universe.id)
-        );
+        // leave out unsearchable types and extensions
+        if (!this.isSearchable || this.isExtension) {
+            return false;
+        }
+        // find the universe's global objects
+        else if (scope === Scope.universe.id) {
+            return this.isGlobal;
+        }
+        // find a scope's own objects, by the scope type in its identifier
+        else {
+            const policies = ObjectScope.policies(this.scope);
+            const kind = Identifier.prefix(schema.anyIdentifier().parse(scope));
+
+            return (
+                !this.isGlobal &&
+                (policies.length === 0 ||
+                    policies.some((policy) => policy.definition.name === kind))
+            );
+        }
     }
 
     /** Whether the objects' own table searches their text, as a searchable type's does. */
