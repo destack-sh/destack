@@ -606,7 +606,7 @@ test("forward stack calls at a scope's path to its primary", async () => {
         );
 
     // reach the universe's store for the owner, and refuse todo calling as itself
-    expect([await call({ ...Exchange.ask(person) }), await call({})]).toEqual([
+    expect([await call({ ...Exchange.write(person) }), await call({})]).toEqual([
         [404, `NOT_FOUND: OBJECT_NOT_FOUND: file 'avatar' of user '${owner.id}' not found`],
         "FORBIDDEN: SUBJECT_DENIED: scope 'universe' is forbidden: an installation cannot call it as itself",
     ]);
