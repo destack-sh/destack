@@ -5,4 +5,5 @@ export const testIdentity = {
     title: t`Test`,
     description: t`Declare what a test needs.`,
     icon: "box",
+    color: "gray",
 } as const;

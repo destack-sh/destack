@@ -1,4 +1,5 @@
 import { IconName } from "@destack/icon/name";
+import { Hue } from "@destack/style";
 import { Message } from "@destack/locale";
 import { ReasonDescription } from "@destack/error";
 import { schema, Version } from "@destack/schema";
@@ -130,6 +131,8 @@ const packageDescription = schema.object({
     description: Message,
     /** The icon its app's tile draws. */
     icon: IconName,
+    /** The hue its app's tile draws on. */
+    color: Hue,
     /** The oldest caller release the package serves, every release when absent. */
     since: Version.exactOptional(),
     /** The object types it serves with its code's phases, by route name. */

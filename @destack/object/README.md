@@ -56,6 +56,7 @@ const tasks = definePackage({
     title: t`Tasks`,
     description: t`Track tasks in projects.`,
     icon: "square-check",
+    color: "blue",
     objects: [project, task],
 });
 
@@ -441,6 +442,7 @@ const sales = definePackage({
     title: t`Sales`,
     description: t`Track deals.`,
     icon: "handshake",
+    color: "green",
     objects: [deal, property],
 });
 declare const client: ObjectClient<ObjectsOf<typeof sales>>;
@@ -1162,6 +1164,7 @@ const tasks = definePackage({
     title: t`Tasks`,
     description: t`Track tasks in projects.`,
     icon: "square-check",
+    color: "blue",
     objects: [project, task],
 });
 ```
