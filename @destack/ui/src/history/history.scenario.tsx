@@ -2,6 +2,7 @@ import { none } from "@destack/access";
 import { argument, plural, t } from "@destack/locale";
 import { defineObject, field, tracked } from "@destack/object";
 import { defineScenario } from "@destack/scenario";
+import { viewInteraction } from "@destack/view/scenario";
 import { schema } from "@destack/schema";
 import { Scope } from "@destack/sync";
 import { History, HistoryContent, HistoryList, HistorySidebar, HistoryTitle } from "./history.tsx";
@@ -26,6 +27,7 @@ const note = defineObject(
 /** A note's history, closed until its action opens it. */
 export const historyNote = defineScenario({
     of: History,
+    interaction: viewInteraction,
     name: "note",
     render: () => (
         <History
