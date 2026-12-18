@@ -22,16 +22,26 @@ export const CallFrame = {
             : new Request(url, { headers: new Headers(head["p"]["h"]) });
     },
 
-    /** Authorize a call frame with a token taken for it alone, as a gateway signs each call. */
-    async authorize(frame: string, token: () => Promise<string>): Promise<string> {
-        // leave any frame but a call, taking no token for it
-        if (callHead(frame) === undefined) {
+    /** Rewrite a call frame's headers by its call below a socket's URL. */
+    async rewrite(
+        frame: string,
+        url: string,
+        edit: (headers: Headers, call: Request) => Promise<void>,
+    ): Promise<string> {
+        // leave any frame but a call
+        const head = callHead(frame);
+        if (head === undefined) {
             return frame;
         }
-        const taken = await token();
 
-        return rewriteCall(frame, (headers) => {
-            headers.set("authorization", `Bearer ${taken}`);
+        // edit the call's headers
+        const payload = head["p"];
+        const headers = new Headers(payload["h"]);
+        await edit(headers, new Request(url, { headers: new Headers(headers) }));
+
+        return JSON.stringify({
+            ...head,
+            ["p"]: { ...payload, ["h"]: Object.fromEntries(headers) },
         });
     },
 
