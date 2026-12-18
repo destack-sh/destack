@@ -20,7 +20,7 @@ const CHUNK_FILE = /^(?<digest>[0-9a-f]{64})\.js(?<map>\.map)?$/u;
 export const BUNDLE_FORMAT = new Format("@destack/build", "bundle", { current: 3, oldest: 2 });
 
 /** The cache key of linked bundles, raised when linking or Rolldown changes what a link writes. */
-export const LINK_CACHE_KEY = 20;
+export const LINK_CACHE_KEY = 17;
 
 /** The runtimes whose code links into bundles. */
 export const BUNDLE_RUNTIMES = ["browser", "workerd"] as const;
@@ -606,7 +606,20 @@ export class BuildBundle {
                   ? chunk?.code
                   : chunk?.map;
 
-        return blob === undefined ? undefined : this.#file(path, blob);
+        // return absent when the path is outside this bundle
+        if (blob === undefined) {
+            return undefined;
+        }
+
+        // rewrite a bound chunk's host module imports to their host chunk paths directly
+        if (this.host !== undefined && chunk !== undefined && named?.["map"] === undefined) {
+            const specifiers = [...(chunk.hostImports ?? []), ...(chunk.dynamicHostImports ?? [])];
+            if (specifiers.length > 0) {
+                return this.#boundChunk(path, blob, specifiers);
+            }
+        }
+
+        return this.#file(path, blob);
     }
 
     /** Write the module that re-exports an export at its host path, absent for none. */
@@ -635,6 +648,26 @@ export class BuildBundle {
         }
 
         return await this.#blob(blob);
+    }
+
+    /** Rewrite a bound chunk's host module specifiers to their host chunk paths. */
+    async #boundChunk(
+        path: string,
+        blob: Digest,
+        specifiers: readonly string[],
+    ): Promise<Uint8Array<ArrayBuffer>> {
+        // substitute each host specifier with its host chunk path, keeping relative URLs uniform
+        const bytes = await this.#file(path, blob);
+        const host = this.#host();
+        let code = new TextDecoder().decode(bytes);
+        for (const specifier of new Set(specifiers)) {
+            const exported = present(host.exports.get(specifier), `host export '${specifier}'`);
+            const from = `./${BuildBundle.hostModule(specifier)}`;
+            const to = `./${exported.chunk}.js`;
+            code = code.replaceAll(`"${from}"`, `"${to}"`).replaceAll(`'${from}'`, `'${to}'`);
+        }
+
+        return new TextEncoder().encode(code);
     }
 
     /** Read a chunk's code. */
