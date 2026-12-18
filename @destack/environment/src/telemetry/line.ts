@@ -97,17 +97,24 @@ export class LineExporter {
     telemetry(
         clock: Clock,
         context: ContextManager,
-        processors: readonly SpanProcessor[] = [],
-        readers: readonly MetricReader[] = [],
+        {
+            spans = [],
+            metrics = [],
+            logs = [],
+        }: {
+            readonly spans?: readonly SpanProcessor[];
+            readonly metrics?: readonly MetricReader[];
+            readonly logs?: readonly LogRecordProcessor[];
+        } = {},
     ): Telemetry {
         return {
             ...Telemetry.none(clock, context),
-            tracers: new TracerProvider({ spanProcessors: [this.spans, ...processors] }),
-            loggers: new LoggerProvider({ processors: [this.processor] }),
-            meters: new MeterProvider({ readers: [...readers] }),
+            tracers: new TracerProvider({ spanProcessors: [this.spans, ...spans] }),
+            loggers: new LoggerProvider({ processors: [this.processor, ...logs] }),
+            meters: new MeterProvider({ readers: [...metrics] }),
             // write the spans another process ended, such as a compiler's, as lines too
-            ingestSpans: (spans) => {
-                for (const span of spans) {
+            ingestSpans: (ended) => {
+                for (const span of ended) {
                     this.spans.onEnd(span);
                 }
             },
