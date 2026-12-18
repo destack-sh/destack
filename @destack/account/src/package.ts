@@ -43,7 +43,8 @@ import { OAUTH_PATH } from "./address/address.ts";
 export default definePackage({
     title: t.context("title")`Accounts`,
     description: t`Sign people and machines in, and manage their accounts, organizations and spaces.`,
-    icon: "circle-user",
+    icon: "app/account",
+    color: "blue",
     objects: [
         user,
         session,
