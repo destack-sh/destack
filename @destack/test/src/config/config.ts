@@ -237,30 +237,42 @@ class Watchdog {
         await clock.sleep(USAGE_INTERVAL);
         const after = await this.#workerTimes();
 
-        // describe each worker that ran through both readings
-        const used = [...after].flatMap(([id, seconds]) => {
+        // describe the CPU of each worker in both readings
+        const used = [...after].flatMap(([id, times]) => {
             const earlier = before.get(id);
 
-            return earlier === undefined ? [] : [`worker ${id} used ${seconds - earlier} s`];
+            return earlier === undefined
+                ? []
+                : [
+                      `worker ${id} used ${times.own - earlier.own} s, ` +
+                          `its child processes ${times.children - earlier.children} s`,
+                  ];
         });
 
         return `CPU over the last ${USAGE_INTERVAL / 1000} s: ${used.join(", ")}`;
     }
 
-    /** Read the CPU seconds each worker used so far, by process id. */
-    async #workerTimes(): Promise<Map<number, number>> {
-        // list every process with its parent and CPU time
+    /** Read the CPU seconds each worker and its child processes used so far, by process id. */
+    async #workerTimes(): Promise<Map<number, WorkerTimes>> {
+        // list each process with its parent and CPU time
         const { process } = this.#environment;
-        const listed = await process.run(["ps", "-A", "-o", "pid=,ppid=,time="]);
+        const listed = await process.run(["ps", "axS", "-o", "pid=,ppid=,time="]);
         const lines = new TextDecoder().decode(listed.stdout).trim().split("\n");
+        const rows = lines.map((line) => ProcessRow.parse(line));
 
-        // keep this process's children
-        const times = new Map<number, number>();
-        for (const line of lines) {
-            const [id, parent, time] = line.trim().split(/\s+/u);
-            if (Number(parent) === process.id && id !== undefined && time !== undefined) {
-                times.set(Number(id), cpuSeconds(time));
+        // index the processes by parent
+        const children = Map.groupBy(rows, (row) => row.parent);
+
+        // sum each worker's descendants, walking down from it
+        const times = new Map<number, WorkerTimes>();
+        for (const worker of children.get(process.id) ?? []) {
+            const stack = [...(children.get(worker.id) ?? [])];
+            let below = 0;
+            for (let row = stack.pop(); row !== undefined; row = stack.pop()) {
+                below += row.seconds;
+                stack.push(...(children.get(row.id) ?? []));
             }
+            times.set(worker.id, { own: worker.seconds, children: below });
         }
 
         return times;
@@ -299,6 +311,43 @@ interface TestFile {
     readonly queuedAt: number;
     /** The modules the server had transformed when its setup began. */
     readonly transformed: number;
+}
+
+/** The CPU seconds a worker and its child processes used. */
+interface WorkerTimes {
+    /** The worker's own seconds. */
+    readonly own: number;
+    /** The seconds of every process below it. */
+    readonly children: number;
+}
+
+/** A process `ps` lists, with its CPU seconds. */
+class ProcessRow {
+    /** The process id. */
+    readonly id: number;
+    /** The parent's process id. */
+    readonly parent: number;
+    /** The CPU seconds it and its exited children used. */
+    readonly seconds: number;
+
+    /** Make a row from its fields. */
+    constructor(id: number, parent: number, seconds: number) {
+        this.id = id;
+        this.parent = parent;
+        this.seconds = seconds;
+    }
+
+    /** Read one `pid ppid time` line, refusing any other shape. */
+    static parse(line: string): ProcessRow {
+        // split the line, refusing a malformed one
+        const fields = line.trim().split(/\s+/u);
+        const [id, parent, time] = fields;
+        if (fields.length !== 3 || id === undefined || parent === undefined || time === undefined) {
+            throw new TypeError(`ps line '${line}' is not a pid, parent and time`);
+        }
+
+        return new ProcessRow(Number(id), Number(parent), cpuSeconds(time));
+    }
 }
 
 /** Read a `ps` CPU time, `[DD-][HH:]MM:SS[.CC]`, in whole seconds. */
