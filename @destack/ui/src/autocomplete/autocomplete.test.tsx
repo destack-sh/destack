@@ -58,6 +58,27 @@ test("match items by search", () => {
     });
 });
 
+test("rank items by search", () => {
+    // list blocks by title and keywords, one matching only inside a keyword
+    const blocks = [
+        { title: "Text", keywords: ["paragraph"] },
+        { title: "Quote", keywords: ["blockquote"] },
+        { title: "Heading 1", keywords: ["h1"] },
+        { title: "Toggle heading 1", keywords: ["h1", "collapse"] },
+    ];
+    const rank = (search: string, filter?: null) =>
+        createAutocomplete({ defaultValue: search, ...(filter === null ? { filter } : {}) })
+            .rank(blocks, (block) => [block.title, ...block.keywords])
+            .map((block) => block.title);
+
+    // put word starts before matches inside a word, and keep every item without a search or filter
+    expect({ heading: rank("h"), empty: rank(""), unfiltered: rank("h", null) }).toEqual({
+        heading: ["Heading 1", "Toggle heading 1", "Text"],
+        empty: ["Text", "Quote", "Heading 1", "Toggle heading 1"],
+        unfiltered: ["Text", "Quote", "Heading 1", "Toggle heading 1"],
+    });
+});
+
 test("read no words without a search", () => {
     // match against an empty search and an unfiltered one
     const reads: string[] = [];

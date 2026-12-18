@@ -146,6 +146,11 @@ export class AutocompleteState {
         return this.#properties.filter !== null && !this.search().isEmpty;
     }
 
+    /** List the items the search matches, the best first, or all in order while none filters. */
+    rank<Item>(items: readonly Item[], textsOf: (item: Item) => readonly string[]): Item[] {
+        return this.isFiltering() ? this.search().rank(items, textsOf) : [...items];
+    }
+
     /** Report whether an item matches the search, reading its words only while a search filters. */
     matches(value: () => string, keywords: () => readonly string[]): boolean {
         // show every item without a search or filtering
