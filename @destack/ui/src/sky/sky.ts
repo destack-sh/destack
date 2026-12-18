@@ -712,28 +712,30 @@ function paintSky(
     }
 
     // dot each star above the horizon by its magnitude, the brightest a little larger and tinted
-    const tints = ["#b4cdff", "#e2e9ff", "#fff8ea", "#ffdcb4", "#ffbf96"];
-    for (let index = 0; index < sky.stars.length; index += 4) {
-        const place = fromEquator(sky.stars[index] ?? 0, sky.stars[index + 1] ?? 0);
-        const at = place.altitude > 0 && stars > 0 ? project(place) : undefined;
-        if (at !== undefined) {
-            const magnitude = sky.stars[index + 2] ?? 0;
-            const ink =
-                magnitude < 1.5 ? (tints[sky.stars[index + 3] ?? 2] ?? "#fff8ea") : "#fff8ea";
-            context.globalAlpha =
-                stars *
-                Math.min(1, Math.max(0.35, 1.15 - 0.25 * magnitude)) *
-                ease(0, 4 * radians, place.altitude);
-            context.fillStyle = ink;
-            context.beginPath();
-            context.arc(
-                at.x,
-                at.y,
-                Math.min(1.9, Math.max(0.7, 1.9 - 0.35 * magnitude)),
-                0,
-                Math.PI * 2,
-            );
-            context.fill();
+    if (stars > 0) {
+        const tints = ["#b4cdff", "#e2e9ff", "#fff8ea", "#ffdcb4", "#ffbf96"];
+        for (let index = 0; index < sky.stars.length; index += 4) {
+            const place = fromEquator(sky.stars[index] ?? 0, sky.stars[index + 1] ?? 0);
+            const at = place.altitude > 0 ? project(place) : undefined;
+            if (at !== undefined) {
+                const magnitude = sky.stars[index + 2] ?? 0;
+                const ink =
+                    magnitude < 1.5 ? (tints[sky.stars[index + 3] ?? 2] ?? "#fff8ea") : "#fff8ea";
+                context.globalAlpha =
+                    stars *
+                    Math.min(1, Math.max(0.35, 1.15 - 0.25 * magnitude)) *
+                    ease(0, 4 * radians, place.altitude);
+                context.fillStyle = ink;
+                context.beginPath();
+                context.arc(
+                    at.x,
+                    at.y,
+                    Math.min(1.9, Math.max(0.7, 1.9 - 0.35 * magnitude)),
+                    0,
+                    Math.PI * 2,
+                );
+                context.fill();
+            }
         }
     }
 
@@ -787,16 +789,21 @@ function paintSky(
         throw new TypeError("the sky's grain needs a 2d canvas");
     }
     const grain = tileContext.createImageData(grainSide, grainSide);
+    const pixels = grain.data;
     let seed = 1;
-    const random = () => {
-        seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
-
-        return seed / 4294967296;
-    };
-    for (let at = 0; at < grain.data.length; at += 4) {
+    for (let at = 0; at < pixels.length; at += 4) {
         // sum three draws for a bell curve around mid grey, lighter and darker alike
-        const value = Math.round(((random() + random() + random()) / 3) * 255);
-        grain.data.set([value, value, value, 255], at);
+        seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+        const first = seed / 4294967296;
+        seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+        const second = seed / 4294967296;
+        seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+        const third = seed / 4294967296;
+        const value = Math.round(((first + second + third) / 3) * 255);
+        pixels[at] = value;
+        pixels[at + 1] = value;
+        pixels[at + 2] = value;
+        pixels[at + 3] = 255;
     }
     tileContext.putImageData(grain, 0, 0);
 
