@@ -10,7 +10,6 @@ import {
     ObjectTableDisplay,
     TextSpan,
 } from "@destack/object";
-import { TABLE } from "@destack/db";
 import { account, space, user } from "@destack/account/object";
 import { t } from "@destack/locale";
 import { installation } from "@destack/installation/object";
@@ -310,8 +309,8 @@ export class Frame {
 
         return (
             display.fields ??
-            [...(title === undefined ? [] : [title]), ...shown, "id"].filter((column) =>
-                Object.hasOwn(type.table[TABLE].columns, column),
+            [...(title === undefined ? [] : [title]), ...shown, "id"].filter(
+                (column) => column === "id" || Object.hasOwn(type.fields, column),
             )
         );
     }
