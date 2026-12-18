@@ -28,7 +28,7 @@ const styles = style.create({
         inlineSize: "1.25em",
         blockSize: "1.25em",
         padding: 0,
-        border: "none",
+        borderWidth: 0,
         borderRadius: radius[1],
         background: "none",
         color: color.mutedForeground,

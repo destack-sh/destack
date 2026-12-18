@@ -32,7 +32,7 @@ const styles = style.create({
     // the icon button that opens the icon picker
     calloutButton: {
         padding: 0,
-        border: "none",
+        borderWidth: 0,
         borderRadius: radius[1],
         background: {
             default: "none",

@@ -31,7 +31,7 @@ const styles = style.create({
         width: "100%",
         paddingBlock: `calc(${space[1]} / 2)`,
         paddingInline: space[2],
-        border: "none",
+        borderWidth: 0,
         borderRadius: radius[2],
         backgroundColor: {
             default: "transparent",
