@@ -1,6 +1,6 @@
 import { SQL, sql, type SQLWrapper } from "../sql/index.ts";
 import { assertNever } from "../error/error.ts";
-import { Digest, schema, type Identifier, type JsonValue } from "@destack/schema";
+import { Digest, schema, type Identifier, JsonValue } from "@destack/schema";
 import type { Dialect } from "../dialect/dialect.ts";
 import type { Condition } from "../query/condition.ts";
 
@@ -129,6 +129,21 @@ export class Column<
     /** Report whether a column's values are their JSON form and parameter. */
     static isPlain(column: Column): boolean {
         return PLAIN_KINDS.has(column.definition.kind);
+    }
+
+    /** Report whether two of the column's values encode to the same JSON. */
+    equals(left: ColumnValue | undefined, right: ColumnValue | undefined): boolean {
+        return left === right || JsonValue.equals(this.#json(left), this.#json(right));
+    }
+
+    /** Encode a value as JSON, passing plain scalars through. */
+    #json(value: ColumnValue | undefined): JsonValue | undefined {
+        const isScalar =
+            typeof value === "string" || typeof value === "number" || typeof value === "boolean";
+
+        return value === undefined || value === null || (Column.isPlain(this) && isScalar)
+            ? value
+            : this.definition.toJson(value);
     }
 
     /** Report whether null is a value the column stores: JSON null in a NOT NULL JSON column. */
