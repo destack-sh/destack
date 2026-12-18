@@ -684,11 +684,16 @@ export class Origin {
             installation: targetName,
             path: `${targetUrl.pathname}${targetUrl.search}`,
         };
-        const claims = await this.#grant(view, this.#session(page, visitor), visitor).catch(
-            () => undefined,
-        );
-        if (claims === undefined) {
-            return undefined;
+        let claims;
+        try {
+            claims = await this.#grant(view, this.#session(page, visitor), visitor);
+        } catch (error: unknown) {
+            // skip embedding when access is refused, rethrowing unexpected internal failures
+            const { code } = Failure.of(error);
+            if (code === "UNAUTHORIZED" || code === "FORBIDDEN" || code === "NOT_FOUND") {
+                return undefined;
+            }
+            throw error;
         }
         const [session, head] = await Promise.all([
             this.#sign(claims),
@@ -735,7 +740,7 @@ export class Origin {
             this.#views.head(image, shown.render.module, base),
         ]);
         const context: ViewContext = {
-            installation: target.id,
+            installation: { id: target.id, name: target.name },
             space: this.#space.id,
             account: space.scope,
             address: SpaceAddress.of({ space: space.name, handle: owner.handle }),
