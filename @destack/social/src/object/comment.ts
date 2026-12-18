@@ -15,6 +15,7 @@ import {
     TextSelection,
     TextSpan,
     tracked,
+    presentable,
 } from "@destack/object";
 import { present, schema } from "@destack/schema";
 import { SocialError } from "../error/index.ts";
@@ -81,6 +82,7 @@ export const comment = defineObject(
         traits: [
             tracked({ by: "read" }),
             nested({ in: "any", add: "comment", on: { trait: "authored", by: "read" } }),
+            presentable({ card: ["parent", "author", "body"] }),
         ],
     },
     (method) => ({
