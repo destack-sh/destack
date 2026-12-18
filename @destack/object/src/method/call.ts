@@ -2007,14 +2007,30 @@ export class MethodCall<
         const sourceId = RowRevision.parse(source).id;
         const plan: Copy[] = [{ type, source, sourceId, id, parent }];
 
-        // plan the children whose types copy, from the source's own phases
+        // plan the children whose types copy, scoped and filtered by read authorization
         const isTemplate = type.lifecycle.phase(source, this.now) === "template";
         const phases = isTemplate ? TEMPLATE_PHASES : LIVE_PHASES;
         for (const child of this.objects.filter((each) => each.nestsIn(type) && each.isCopyable)) {
             const where = {
-                AND: [{ parent: child.parentOf(type, sourceId) }, child.lifecycle.where(phases)],
+                AND: [
+                    child.in(this.scope),
+                    { parent: child.parentOf(type, sourceId) },
+                    child.lifecycle.where(phases),
+                ],
             };
-            const children = await this.read<Table>(child.table).findMany({ where });
+            const matched = await this.read<Table>(child.table).findMany({ where });
+            const table = child.table[TABLE];
+            const rows = matched.map((record) => table.row(record));
+            const children =
+                this.isPredicted || child.reading === undefined
+                    ? matched
+                    : await this.authorization
+                          .filter(child, child.reading, rows)
+                          .then(({ rows: kept }) => {
+                              const allowed = new Set(kept.map((row) => row["id"]));
+
+                              return matched.filter((record) => allowed.has(record["id"]));
+                          });
             for (const each of children) {
                 const childId = await this.deriveId(child.identity);
                 plan.push(
@@ -2033,9 +2049,12 @@ export class MethodCall<
         overrides: JsonObject,
         ids: ReadonlyMap<string, string>,
     ): Promise<Select<Table>> {
-        // read the source's declared fields without state fields, and its texts
+        // redact guarded and sensitive fields before copying values and texts
         const { type, source, sourceId, id, parent } = copy;
-        const json = Table.json(type.table, source);
+        const visible = this.isPredicted
+            ? source
+            : ((await this.authorization.redact(type, [source])).rows[0] ?? source);
+        const json = Table.json(type.table, visible);
         const names = Object.keys(type.definition.source.fields ?? {}).filter((name) =>
             type.created.includes(name),
         );
