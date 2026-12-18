@@ -1116,12 +1116,14 @@ test("refuse a build without outputs", async () => {
 });
 
 test("observe Ready per generation", async () => {
-    // deploy notes, then bump its generation
+    // deploy notes, then suspend and enable it
     const { fixture } = await openSpace(TestRuntime);
     const { database } = fixture;
     const notes = await installNotes(fixture);
     await fixture.simulation.idle();
     const first = await readInstalled(database, notes.id);
+    await installations(fixture).update({ scope: ids.space, id: notes.id, status: "suspended" });
+    await fixture.simulation.idle();
     await installations(fixture).update({ scope: ids.space, id: notes.id, status: "enabled" });
 
     // deploy it again
@@ -1140,7 +1142,7 @@ test("observe Ready per generation", async () => {
         ],
         ready: [
             [first.generation, null, ""],
-            [first.generation + 1, null, ""],
+            [first.generation + 2, null, ""],
         ],
     });
 });

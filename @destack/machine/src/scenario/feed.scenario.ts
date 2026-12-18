@@ -288,7 +288,7 @@ export const typePage = defineScenario({
 /** The members, their devices and the drags. */
 const SHAPE_PARAMETERS = { members: 2, devices: 2, moves: 60, drags: 3 };
 
-/** Share a design file with a shape. */
+/** Share a design file with a shape off its drop spots. */
 const SHAPE_SHARED = [
     { call: "file.create", as: "owner", input: { name: "Design" }, bind: "file" },
     {
@@ -297,7 +297,12 @@ const SHAPE_SHARED = [
         input: { id: "$file", relation: "member", subject: "@member{n}" },
         times: "{members}",
     },
-    { call: "shape.create", as: "owner", input: { parent: { id: "$file" } }, bind: "shape" },
+    {
+        call: "shape.create",
+        as: "owner",
+        input: { parent: { id: "$file" }, x: -1, y: -1 },
+        bind: "shape",
+    },
 ] as const;
 
 /** Drag the shape for a second at 60 moves. */
