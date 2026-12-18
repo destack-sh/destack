@@ -2,7 +2,7 @@ import { present, type schema } from "@destack/schema";
 import type { ObjectReference } from "@destack/sync";
 import { ObjectPath } from "../declare/address.ts";
 import type { RouteParameters, View } from "../declare/view.ts";
-import { FramePlacement } from "../frame/method.ts";
+import { FramePlacement } from "../frame/placement.ts";
 import { useShell } from "../frame/shell.tsx";
 import { useMount } from "../page/context.ts";
 import { ViewError } from "../error/error.ts";
