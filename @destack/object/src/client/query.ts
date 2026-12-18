@@ -327,6 +327,24 @@ export const Subscription = {
         }
     },
 
+    /** Follow a subscription that opens later, once its opening resolves. */
+    defer<Value>(open: () => Promise<Subscription<Value>>): Subscription<Value> {
+        // open it once, leaving its failure to its readers
+        let current: Subscription<Value> | undefined;
+        const opening = open().then((live) => (current = live));
+        opening.catch(() => undefined);
+
+        return {
+            ready: opening.then(async (live) => await live.ready),
+            read: async () => await (await opening).read(),
+            latest: () => current?.latest(),
+            async *watch(signal) {
+                yield* (await opening).watch(signal);
+            },
+            close: async () => await (await opening).close(),
+        };
+    },
+
     /** Follow a subscription, and another that opens while a value of the first is nothing. */
     either<Value>(
         live: Subscription<Value>,
