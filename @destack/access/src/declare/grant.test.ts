@@ -191,3 +191,28 @@ test("approve space and person permissions", () => {
         user: { space: [task] },
     });
 });
+
+test("keep every condition of one permission", () => {
+    // ask for settings under two conditions, beside drafts and the wildcard
+    const draft = { packageId: NOTES, type: "draft", name: "read" };
+    const setting = { packageId: NOTES, type: "setting", name: "write" };
+    const own = { "package-id": { placeholder: "package" } };
+    const placed = { installation: { placeholder: "installation" } };
+    const set = PermissionSet.parse({
+        home: [{ permission: setting, where: own }, draft, { permission: setting, where: placed }],
+        space: "*",
+    });
+
+    expect({
+        setting: PermissionSet.only(set, setting),
+        missing: PermissionSet.only(set, { ...draft, name: "write" }),
+    }).toEqual({
+        setting: {
+            home: [
+                { permission: setting, where: own },
+                { permission: setting, where: placed },
+            ],
+        },
+        missing: {},
+    });
+});

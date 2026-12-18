@@ -81,6 +81,24 @@ export const PermissionSet = Object.assign(permissionSetSchema, {
         });
     },
 
+    /** Read a set's entries of one permission, with every condition, in each scope asking it. */
+    only(set: PermissionSet, permission: PermissionReference): PermissionSet {
+        // match an entry of the permission, DESCRIBE never
+        const key = PermissionReference.key(permission);
+        const isAsked = (each: SetPermission) =>
+            each !== DESCRIBE && PermissionReference.key(PermissionSet.permission(each)) === key;
+
+        return Object.fromEntries(
+            PermissionScope.options.flatMap((scope) => {
+                // read the scope's entries of the permission, none of a wildcard
+                const listed = set[scope] ?? [];
+                const entries = (listed === WILDCARD ? [] : listed).filter(isAsked);
+
+                return entries.length === 0 ? [] : [[scope, entries]];
+            }),
+        );
+    },
+
     /** Read a set entry's key, including its condition. */
     key(entry: SetPermission): string {
         // key DESCRIBE
