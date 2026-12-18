@@ -1,4 +1,7 @@
-import { canonicalize, type JsonValue, nth, present } from "@destack/schema";
+import { JsonValue, nth, present } from "@destack/schema";
+
+/** Shared empty list returned by range-filtered run lookups with no matches. */
+const EMPTY_RUNS: readonly TextRun[] = [];
 import type { TextAnchor } from "./anchor.ts";
 import { NODE_CHARACTER, type TextElement, type TextRun, TextNode } from "./element.ts";
 import { isPairHalf, type TextEdit, TextChange } from "./edit.ts";
@@ -46,7 +49,9 @@ export class TextSequence {
     /** The marks, in the order the store applied them, predicted ones last. */
     readonly marks: readonly TextMark[];
     /** The runs indexed by run name with their offset bounds, built lazily for chunk lookups. */
-    #runsByName: Map<string, { readonly runs: TextRun[]; min: number; max: number }> | undefined;
+    #runsByName:
+        | Map<string, { readonly runs: TextRun[]; sorted?: TextRun[]; min: number; max: number }>
+        | undefined;
 
     /** The visible elements, a node counting as one. */
     get length(): number {
@@ -64,13 +69,13 @@ export class TextSequence {
         this.marks = marks;
     }
 
-    /** Read the pieces of one run in sequence order, skipping when outside an offset range. */
+    /** Read the pieces of one run, or only those overlapping an offset range sorted by start. */
     runsOf(name: string, min?: number, max?: number): readonly TextRun[] {
         // index the sequence's runs and offset bounds once on first lookup
         if (this.#runsByName === undefined) {
             const indexed = new Map<
                 string,
-                { readonly runs: TextRun[]; min: number; max: number }
+                { readonly runs: TextRun[]; sorted?: TextRun[]; min: number; max: number }
             >();
             for (const piece of this.runs) {
                 const start = piece.start;
@@ -93,13 +98,40 @@ export class TextSequence {
         }
         const entry = this.#runsByName.get(name);
         if (entry === undefined) {
-            return [];
-        }
-        if (min !== undefined && max !== undefined && (entry.min >= max || entry.max <= min)) {
-            return [];
+            return EMPTY_RUNS;
+        } else if (min === undefined || max === undefined) {
+            return entry.runs;
+        } else if (entry.min >= max || entry.max <= min) {
+            return EMPTY_RUNS;
         }
 
-        return entry.runs;
+        // sort the run's disjoint pieces by offset once and binary-search the overlapping stretch
+        entry.sorted ??=
+            entry.runs.length <= 1
+                ? entry.runs
+                : entry.runs.toSorted((left, right) => left.start - right.start);
+        const sorted = entry.sorted;
+        let low = 0;
+        let high = sorted.length;
+        while (low < high) {
+            const middle = (low + high) >>> 1;
+            const piece = nth(sorted, middle);
+            if (piece.start + TextSequence.length(piece) <= min) {
+                low = middle + 1;
+            } else {
+                high = middle;
+            }
+        }
+        const matched: TextRun[] = [];
+        for (let index = low; index < sorted.length; index += 1) {
+            const piece = nth(sorted, index);
+            if (piece.start >= max) {
+                break;
+            }
+            matched.push(piece);
+        }
+
+        return matched.length === 0 ? EMPTY_RUNS : matched;
     }
 
     /** Read the visible text, with U+FFFC for each node. */
@@ -194,7 +226,7 @@ export class TextSequence {
                 old !== undefined &&
                 "node" in old.piece &&
                 "node" in segment.piece &&
-                canonicalize(old.piece.node) !== canonicalize(segment.piece.node)
+                !JsonValue.equals(old.piece.node, segment.piece.node)
             ) {
                 nodes.push({ set: segment.first, node: old.piece.node });
             }
@@ -482,7 +514,7 @@ export class TextSequence {
                                       : piece.text.slice(from - piece.start, to - piece.start),
                           };
                 segments.push({
-                    key: `${piece.run}:${String(from)}`,
+                    key: `${piece.run}\0${String(from)}`,
                     first: { run: piece.run, offset: from },
                     last: { run: piece.run, offset: to - 1 },
                     piece: part,
@@ -698,11 +730,10 @@ export class TextSequence {
             for (let index = 0; index <= target.length; index++) {
                 const wanted = target[index]?.marks[type] ?? null;
                 const had = now[index]?.marks[type] ?? null;
-                const isDifferent =
-                    index < target.length && canonicalize(wanted) !== canonicalize(had);
+                const isDifferent = index < target.length && !JsonValue.equals(wanted, had);
                 if (
                     opened !== undefined &&
-                    (!isDifferent || canonicalize(wanted) !== canonicalize(opened.value))
+                    (!isDifferent || !JsonValue.equals(wanted, opened.value))
                 ) {
                     const range = next.range(opened.from, index, declared);
                     const id = `${run}.${marks.length + 1}`;
@@ -1444,7 +1475,7 @@ export class TextSequence {
                 one === other ||
                 (typeof one === "object" &&
                     typeof other === "object" &&
-                    canonicalize(one) === canonicalize(other))
+                    JsonValue.equals(one, other))
             );
         });
     }
@@ -1658,11 +1689,7 @@ function elementsOf(spans: readonly TextSpan[]): SpanElement[] {
 
 /** Tell whether two elements are the same character or node, whatever their marks. */
 function isSameElement(left: SpanElement | undefined, right: SpanElement | undefined): boolean {
-    return (
-        left !== undefined &&
-        right !== undefined &&
-        canonicalize(left.value) === canonicalize(right.value)
-    );
+    return left !== undefined && right !== undefined && JsonValue.equals(left.value, right.value);
 }
 
 /** Join elements into what an insertion writes: each stretch of characters, and each node. */

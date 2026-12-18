@@ -287,23 +287,41 @@ export class TextRope {
     #split(
         edit: Extract<TextEdit, { readonly delete: unknown } | { readonly restore: unknown }>,
     ): ReadonlyMap<number, TextEdit> {
-        // collect only the chunk placements overlapping each target piece
+        // group each run's target pieces into sorted, merged offset intervals
         const pieces = "delete" in edit ? edit.delete : edit.restore;
-        const ranges = new Map<string, { min: number; max: number }>();
+        const ranges = new Map<string, { start: number; end: number }[]>();
         for (const piece of pieces) {
             const start = piece.start;
             const end = start + TextSequence.length(piece);
-            const current = ranges.get(piece.run);
-            if (current === undefined) {
-                ranges.set(piece.run, { min: start, max: end });
+            if (start >= end) {
+                continue;
+            }
+            const listed = ranges.get(piece.run);
+            if (listed === undefined) {
+                ranges.set(piece.run, [{ start, end }]);
             } else {
-                if (start < current.min) {
-                    current.min = start;
-                }
-                if (end > current.max) {
-                    current.max = end;
+                listed.push({ start, end });
+            }
+        }
+
+        // coalesce overlapping or adjacent intervals so wide gaps are skipped
+        for (const [run, listed] of ranges) {
+            if (listed.length <= 1) {
+                continue;
+            }
+            listed.sort((left, right) => left.start - right.start);
+            const merged: { start: number; end: number }[] = [];
+            for (const interval of listed) {
+                const previous = merged.at(-1);
+                if (previous !== undefined && interval.start <= previous.end) {
+                    if (interval.end > previous.end) {
+                        previous.end = interval.end;
+                    }
+                } else {
+                    merged.push({ start: interval.start, end: interval.end });
                 }
             }
+            ranges.set(run, merged);
         }
         const placed = this.#placements(ranges);
         const parts = new Map<number, TextRun[]>();
@@ -314,7 +332,7 @@ export class TextRope {
             for (let index = TextRope.#before(placements, from); from < end; index += 1) {
                 // take the piece's stretch in this chunk
                 const placement = placements[index];
-                if (placement === undefined || from >= placement.end) {
+                if (placement === undefined || from < placement.start || from >= placement.end) {
                     throw TextRope.#missing({ run: piece.run, offset: from });
                 }
                 const to = Math.min(end, placement.end);
@@ -335,19 +353,28 @@ export class TextRope {
         );
     }
 
-    /** List each requested run's placements overlapping its target offset range. */
+    /** List each requested run's placements intersecting its disjoint sorted offset intervals. */
     #placements(
-        ranges: ReadonlyMap<string, { readonly min: number; readonly max: number }>,
+        ranges: ReadonlyMap<string, readonly { readonly start: number; readonly end: number }[]>,
     ): ReadonlyMap<string, readonly Placement[]> {
-        // collect only placements that intersect each requested run's range
+        // collect clipped placements per interval, stopping once the full interval is covered
         const placements = new Map<string, Placement[]>();
-        for (const [run, { min, max }] of ranges) {
+        for (const [run, intervals] of ranges) {
             const listed: Placement[] = [];
-            for (const [chunk, sequence] of this.chunks.entries()) {
-                for (const piece of sequence.runsOf(run, min, max)) {
-                    const end = piece.start + TextSequence.length(piece);
-                    if (piece.start < max && end > min) {
-                        listed.push({ start: piece.start, end, chunk });
+            for (const interval of intervals) {
+                let remaining = interval.end - interval.start;
+                for (let chunk = 0; chunk < this.chunks.length && remaining > 0; chunk += 1) {
+                    const sequence = nth(this.chunks, chunk);
+                    for (const piece of sequence.runsOf(run, interval.start, interval.end)) {
+                        const start = Math.max(piece.start, interval.start);
+                        const end = Math.min(
+                            piece.start + TextSequence.length(piece),
+                            interval.end,
+                        );
+                        if (start < end) {
+                            listed.push({ start, end, chunk });
+                            remaining -= end - start;
+                        }
                     }
                 }
             }
@@ -421,6 +448,9 @@ export class TextRope {
 
     /** Build one chunk of a laid out text with the marks starting in it. */
     static #chunk(sequence: TextSequence, runs: TextRun[], isFirst: boolean): TextSequence {
+        if (sequence.marks.length === 0) {
+            return new TextSequence(runs, []);
+        }
         const marks = sequence.marks.filter(({ start }) =>
             "edge" in start
                 ? isFirst
@@ -481,9 +511,14 @@ export class TextRope {
 
     /** Split a section's runs into even groups of at most a chunk's characters. */
     static #fill(runs: readonly TextRun[]): [TextRun[], ...TextRun[][]] {
-        // split a text longer than a chunk evenly into partly full chunks
+        // keep a section that fits in one chunk without scanning for split points
         const total = runs.reduce((sum, piece) => sum + TextRope.#characters(piece), 0);
-        const count = total <= CHUNK_CHARACTERS ? 1 : Math.ceil(total / FILL_CHARACTERS);
+        if (total <= CHUNK_CHARACTERS) {
+            return [[...runs]];
+        }
+
+        // split a text longer than a chunk evenly into partly full chunks
+        const count = Math.ceil(total / FILL_CHARACTERS);
         const capacity = Math.ceil(total / count);
 
         // split the pieces at each group's end
