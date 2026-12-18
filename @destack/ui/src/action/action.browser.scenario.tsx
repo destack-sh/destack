@@ -32,7 +32,10 @@ export const actionDuplicate = defineScenario({
     from: actionNotes,
     parameters: {},
     when: [{ click: { role: "button", name: "Duplicate Incidents" } }],
-    then: [{ texts: { css: "[data-title]" }, is: ["Deploys", "Incidents", "Incidents"] }],
+    then: [
+        { texts: { css: "[data-title]" }, is: ["Deploys", "Incidents", "Incidents"] },
+        { logs: { name: "destack.action.started" }, count: 1 },
+    ],
 });
 
 /** Open a new note under the route's top, its title first and its template as a chip. */
