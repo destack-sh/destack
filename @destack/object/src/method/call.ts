@@ -81,6 +81,7 @@ import type { Shape } from "../replica/shape.ts";
 import { EventView } from "../query/event.ts";
 import type { Execution } from "./execution.ts";
 import type { Authorization } from "../server/authorization.ts";
+import { STARTING_RETRY_MILLISECONDS } from "../server/health.ts";
 import { BranchWrite } from "../branch/write.ts";
 import { Numbered } from "../trait/numbered.ts";
 import { Replay } from "../audit/replay.ts";
@@ -1061,6 +1062,21 @@ export class MethodCall<
         }
 
         return parent;
+    }
+
+    /** Read a type of the store, refusing one it does not serve yet as a starting store. */
+    requireType(reference: ObjectTypeReference): ObjectType {
+        // NOTE #Robustness: a type no installed package declares also waits here, retrying for good
+        const type = this.type(reference);
+        if (type === undefined) {
+            throw ObjectError.of(
+                "SERVER_UNAVAILABLE",
+                `server '${reference.packageId}' is unavailable: the store does not serve its ${reference.type} yet`,
+                { retryAfter: STARTING_RETRY_MILLISECONDS },
+            );
+        }
+
+        return type;
     }
 
     /** Follow a shape for a time in a prepare, unavailable until its rows are here. */
