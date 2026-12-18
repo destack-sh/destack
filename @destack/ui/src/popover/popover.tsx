@@ -124,6 +124,13 @@ const styles = style.create({
         gap: space[1],
         marginBlockEnd: { default: space[3], ":last-child": 0 },
     },
+    footer: {
+        display: "flex",
+        flexWrap: "wrap",
+        justifyContent: "flex-end",
+        gap: space[2],
+        marginBlockStart: space[3],
+    },
     title: {
         fontWeight: weight.medium,
     },
@@ -934,6 +941,11 @@ export function PopoverClose(properties: PopoverTriggerProperties): JSX.Element 
 /** Render the top of a popover with its title and description. */
 export function PopoverHeader(properties: PopoverElementProperties<HTMLDivElement>): JSX.Element {
     return renderElement("div", "popover-header", properties, styles.header);
+}
+
+/** Render the bottom row of a popover with its actions. */
+export function PopoverFooter(properties: PopoverElementProperties<HTMLDivElement>): JSX.Element {
+    return renderElement("div", "popover-footer", properties, styles.footer);
 }
 
 /** Render the title that labels its popover. */
