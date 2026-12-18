@@ -17,10 +17,10 @@ import type { BuildStore } from "../store/store.ts";
 const CHUNK_FILE = /^(?<digest>[0-9a-f]{64})\.js(?<map>\.map)?$/u;
 
 /** The format of a bundle's manifest, raised when its shape changes. */
-export const BUNDLE_FORMAT = new Format("@destack/build", "bundle", { current: 2, oldest: 2 });
+export const BUNDLE_FORMAT = new Format("@destack/build", "bundle", { current: 3, oldest: 2 });
 
 /** The cache key of linked bundles, raised when linking or Rolldown changes what a link writes. */
-export const LINK_CACHE_KEY = 16;
+export const LINK_CACHE_KEY = 20;
 
 /** The runtimes whose code links into bundles. */
 export const BUNDLE_RUNTIMES = ["browser", "workerd"] as const;
@@ -87,6 +87,8 @@ export const BuildBundleManifest = schema.object({
             map: Digest.nullable(),
             imports: schema.array(Digest),
             dynamicImports: schema.array(Digest),
+            hostImports: schema.array(schema.string()).exactOptional(),
+            dynamicHostImports: schema.array(schema.string()).exactOptional(),
             assets: schema.array(schema.string()),
         }),
     ),
@@ -219,6 +221,8 @@ export class BuildBundle {
                     map: each.map ?? undefined,
                     imports: each.imports.map(key),
                     dynamicImports: each.dynamicImports.map(key),
+                    hostImports: each.hostImports,
+                    dynamicHostImports: each.dynamicHostImports,
                     assets: each.assets,
                 },
             ]),
@@ -701,7 +705,7 @@ export class BuildBundle {
         }
     }
 
-    /** Read a page's head below a base: its entry, preloads and stylesheets at their addresses. */
+    /** Read a page's head below a base: its entry, preloads, stylesheets and host import map. */
     head(
         key: string,
         base: string,
@@ -709,26 +713,41 @@ export class BuildBundle {
         readonly script: string;
         readonly preloads: readonly string[];
         readonly stylesheets: readonly string[];
+        readonly imports?: Readonly<Record<string, string>>;
     } {
         // read the export's chunk and the chunks and host modules it imports statically
         const exported = present(this.exports.get(key), `export '${key}' of '${this.digest}'`);
-        const reached = this.#imported(exported.chunk, "static");
+        const { chunks: reached } = this.#reach(exported.chunk, "static");
+        const { host: allHost } = this.#reach(exported.chunk, "all");
         const chunk = (digest: Digest) => BuildBundle.pathname(`${digest}.js`, base);
-        const hosted = [...this.imports.keys()].map((specifier) =>
-            BuildBundle.pathname(BuildBundle.hostModule(specifier), base),
-        );
+
+        // map each reached host shim path directly to its host chunk for browser import maps
+        const imports =
+            allHost.size === 0
+                ? undefined
+                : Object.fromEntries(
+                      [...allHost].map((specifier) => {
+                          const target = present(
+                              this.#host().exports.get(specifier),
+                              `host export '${specifier}'`,
+                          );
+
+                          return [
+                              BuildBundle.pathname(BuildBundle.hostModule(specifier), base),
+                              chunk(target.chunk),
+                          ] as const;
+                      }),
+                  );
 
         return {
             script: chunk(exported.chunk),
-            preloads: [
-                ...[...reached.keys()]
-                    .filter((digest) => digest !== exported.chunk)
-                    .map((digest) => chunk(digest)),
-                ...hosted,
-            ],
-            stylesheets: [...exported.stylesheets, ...this.#hostStylesheets()].map((path) =>
+            preloads: [...reached.keys()]
+                .filter((digest) => digest !== exported.chunk)
+                .map((digest) => chunk(digest)),
+            stylesheets: [...exported.stylesheets, ...this.#hostStylesheets(allHost)].map((path) =>
                 BuildBundle.pathname(path, base),
             ),
+            ...(imports === undefined ? {} : { imports }),
         };
     }
 
@@ -736,13 +755,14 @@ export class BuildBundle {
     loads(key: string): string[] {
         // take the export's chunks with their assets, its stylesheets and assets
         const exported = present(this.exports.get(key), `export '${key}' of '${this.digest}'`);
-        const chunks = [...this.#imported(exported.chunk, "all")].flatMap(([digest, bundle]) => [
+        const { chunks: reached, host: reachedHost } = this.#reach(exported.chunk, "all");
+        const chunks = [...reached].flatMap(([digest, bundle]) => [
             `${digest}.js`,
             ...present(bundle.chunks.get(digest), `chunk '${digest}'`).assets,
         ]);
 
         // add the host modules, and the stylesheets and assets of the exports they load
-        const host = [...this.imports.keys()].flatMap((specifier) => {
+        const host = [...reachedHost].flatMap((specifier) => {
             const each = present(this.#host().exports.get(specifier), `host export '${specifier}'`);
 
             return [BuildBundle.hostModule(specifier), ...each.stylesheets, ...each.assets];
@@ -755,13 +775,14 @@ export class BuildBundle {
     async modules(key: string): Promise<Map<string, string>> {
         // read the code of each chunk the export imports, from its bundle
         const exported = present(this.exports.get(key), `export '${key}' of '${this.digest}'`);
+        const { chunks: reached, host: reachedHost } = this.#reach(exported.chunk, "all");
         const modules = new Map<string, string>();
-        for (const [digest, bundle] of this.#imported(exported.chunk, "all")) {
+        for (const [digest, bundle] of reached) {
             modules.set(`${digest}.js`, await bundle.code(digest));
         }
 
         // write each host module beside them
-        for (const specifier of this.imports.keys()) {
+        for (const specifier of reachedHost) {
             const path = BuildBundle.hostModule(specifier);
             modules.set(path, present(this.#host().#hostModule(path), `host module '${path}'`));
         }
@@ -779,9 +800,9 @@ export class BuildBundle {
         return present(this.host, `the host of bundle '${this.digest}'`);
     }
 
-    /** List the stylesheets of the host's exports this bundle imports. */
-    #hostStylesheets(): string[] {
-        const stylesheets = [...this.imports.keys()].flatMap(
+    /** List the stylesheets of the host's exports reached by an export. */
+    #hostStylesheets(specifiers: Iterable<string>): string[] {
+        const stylesheets = [...specifiers].flatMap(
             (specifier) =>
                 present(this.#host().exports.get(specifier), `host export '${specifier}'`)
                     .stylesheets,
@@ -790,10 +811,15 @@ export class BuildBundle {
         return [...new Set(stylesheets)];
     }
 
-    /** List a chunk and the chunks it imports, each with its bundle, the host's after its own. */
-    #imported(chunk: Digest, imports: "static" | "all"): Map<Digest, BuildBundle> {
-        // follow the recorded imports once per chunk
+    /** List a chunk, its reached chunks and host specifiers, the host's chunks after its own. */
+    #reach(
+        chunk: Digest,
+        imports: "static" | "all",
+    ): { readonly chunks: Map<Digest, BuildBundle>; readonly host: Set<string> } {
+        // follow the recorded own imports and host imports once per chunk
         const reached = new Map<Digest, BuildBundle>([[chunk, this]]);
+        const hostSpecifiers = new Set<string>();
+        let hasRecordedHostImports = true;
         for (const [digest] of reached) {
             const recorded = present(this.chunks.get(digest), `chunk '${digest}'`);
             const targets =
@@ -803,18 +829,36 @@ export class BuildBundle {
             for (const target of targets) {
                 reached.set(target, this);
             }
+            if (recorded.hostImports === undefined) {
+                hasRecordedHostImports = false;
+            } else {
+                const hosted =
+                    imports === "all"
+                        ? [...recorded.hostImports, ...(recorded.dynamicHostImports ?? [])]
+                        : recorded.hostImports;
+                for (const specifier of hosted) {
+                    hostSpecifiers.add(specifier);
+                }
+            }
+        }
+
+        // fall back to all bundle host imports for legacy v2 manifests without per-chunk host imports
+        if (!hasRecordedHostImports) {
+            for (const specifier of this.imports.keys()) {
+                hostSpecifiers.add(specifier);
+            }
         }
 
         // add the chunks of each host export it imports
-        for (const specifier of this.imports.keys()) {
+        for (const specifier of hostSpecifiers) {
             const host = this.#host();
             const exported = present(host.exports.get(specifier), `host export '${specifier}'`);
-            for (const [digest, bundle] of host.#imported(exported.chunk, imports)) {
+            for (const [digest, bundle] of host.#reach(exported.chunk, imports).chunks) {
                 reached.set(digest, bundle);
             }
         }
 
-        return reached;
+        return { chunks: reached, host: hostSpecifiers };
     }
 
     /** Cache the bundle under a link key, retaining its blobs, which are stored already. */
@@ -914,7 +958,7 @@ export class BuildBundle {
                         path !== undefined && own.has(path)
                             ? { path }
                             : isHosted(specifier)
-                              ? { host: BuildBundle.hostModule(specifier) }
+                              ? { host: BuildBundle.hostModule(specifier), specifier }
                               : undefined;
                     const isStatic =
                         imported.type === "static" || imported.type === "reexport-star";
@@ -991,7 +1035,7 @@ export class BuildBundle {
                 JSON.stringify(`./${pathOf(span)}`),
             );
 
-            // record the own chunks it imports, statically and dynamically, once each
+            // record the own chunks and host specifiers it imports, statically and dynamically, once each
             const imported = (load: Span["load"]) => [
                 ...new Set(
                     each.spans.flatMap((span) =>
@@ -1006,6 +1050,13 @@ export class BuildBundle {
                     ),
                 ),
             ];
+            const hosted = (load: Span["load"]) => [
+                ...new Set(
+                    each.spans.flatMap((span) =>
+                        span.load === load && "host" in span.target ? [span.target.specifier] : [],
+                    ),
+                ),
+            ];
             const comment =
                 each.file.map === undefined ? "" : `//# sourceMappingURL=${digest}.js.map\n`;
             digested.set(each.file.fileName, {
@@ -1014,6 +1065,8 @@ export class BuildBundle {
                 map: each.file.map,
                 imports: imported("static"),
                 dynamicImports: imported("dynamic"),
+                hostImports: hosted("static"),
+                dynamicHostImports: hosted("dynamic"),
                 assets: [...new Set(each.assets)].toSorted(),
             });
         }
@@ -1036,6 +1089,12 @@ export class BuildBundle {
                         map: each.map ?? null,
                         imports: [...each.imports],
                         dynamicImports: [...each.dynamicImports],
+                        ...(each.hostImports === undefined
+                            ? {}
+                            : { hostImports: [...each.hostImports] }),
+                        ...(each.dynamicHostImports === undefined
+                            ? {}
+                            : { dynamicHostImports: [...each.dynamicHostImports] }),
                         assets: [...each.assets],
                     },
                 ]),
@@ -1069,6 +1128,10 @@ export interface Chunk<Value extends string> {
     readonly imports: readonly Digest[];
     /** The chunks of its bundle it imports dynamically. */
     readonly dynamicImports: readonly Digest[];
+    /** The host specifiers it imports statically, absent in legacy v2 manifests. */
+    readonly hostImports?: readonly string[] | undefined;
+    /** The host specifiers it imports dynamically, absent in legacy v2 manifests. */
+    readonly dynamicHostImports?: readonly string[] | undefined;
     /** The bundle paths of the files its code loads by URL: copied files and published assets. */
     readonly assets: readonly string[];
 }
@@ -1095,8 +1158,10 @@ interface Span {
     readonly isQuoted: boolean;
     /** How the chunk loads its target: a static or dynamic import, or a file URL. */
     readonly load: "static" | "dynamic" | "url";
-    /** The imported chunk, or the bundle path of the host module. */
-    readonly target: { readonly path: string } | { readonly host: string };
+    /** The imported chunk, or the bundle path and specifier of the host module. */
+    readonly target:
+        | { readonly path: string }
+        | { readonly host: string; readonly specifier: string };
 }
 
 /** Replace each span's specifier. */

@@ -284,9 +284,9 @@ test("digest the bundle's manifest beside its format", async () => {
     await using simulation = testSimulation();
     const { crypto } = simulation.environment("test");
     expect(await BUNDLE_FORMAT.describe(toJsonShape(BuildBundleManifest), crypto)).toEqual({
-        format: "destack.build.bundle/2",
+        format: "destack.build.bundle/3",
         oldest: 2,
-        digest: "c6c639faaa3c777c6a5d313f8a60edef5d5ae84313bad2050991eb968b54cf08",
+        digest: "07295ae4cc9baee655d62ac9969a0fbf8f68289c4aaef57466475a9aa484a3e7",
     });
 });
 
@@ -820,7 +820,7 @@ test("refuse bundles of another link or format as unsupported", async () => {
         [
             "NOT_IMPLEMENTED",
             "BUNDLE_UNSUPPORTED",
-            `bundle '${old.digest}' is not supported: its format 'destack.build.bundle/1' is outside 'destack.build.bundle/2'`,
+            `bundle '${old.digest}' is not supported: its format 'destack.build.bundle/1' is outside 'destack.build.bundle/3'`,
         ],
     ]);
 });
@@ -1020,9 +1020,9 @@ test("serve an app's page over the platform", async () => {
     const linked = unbound.bind(base);
     const head = linked.head("@example/app", "/base");
 
-    // expect the app's chunk, preloads and stylesheet at their addresses below the base
+    // expect the app's chunk, preloads, import map and stylesheet at their addresses below the base
     const view = found(base.exports, "@example/view");
-    const reactive = found(base.exports, "@example/reactive");
+    const viewImports = found(base.chunks, view.chunk).imports;
     const entry = found(linked.exports, "@example/app").chunk;
     const stylesheet = present(view.stylesheets[0], "the view's stylesheet");
     const content = await linked.content();
@@ -1035,11 +1035,11 @@ test("serve an app's page over the platform", async () => {
     }).toEqual({
         head: {
             script: `/base/.destack/chunk/${entry}.js`,
-            preloads: [
-                ...[view.chunk, reactive.chunk].map((each) => `/base/.destack/chunk/${each}.js`),
-                "/base/.destack/chunk/host/@example/view.js",
-            ],
+            preloads: [view.chunk, ...viewImports].map((each) => `/base/.destack/chunk/${each}.js`),
             stylesheets: [BuildBundle.pathname(stylesheet, "/base")],
+            imports: {
+                "/base/.destack/chunk/host/@example/view.js": `/base/.destack/chunk/${view.chunk}.js`,
+            },
         },
         code: found(content.chunks, entry).code,
         map: found(content.chunks, entry).map,
