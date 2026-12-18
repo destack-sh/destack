@@ -57,10 +57,10 @@ export const KIND_MESSAGES: Readonly<
         event: t`restored ${argument("objects")}`,
     },
     purge: {
-        question: t`Delete ${argument("objects")} for good?`,
-        success: t`${argument("objects")} deleted for good`,
-        failure: t`Could not delete ${argument("objects")} for good`,
-        event: t`deleted ${argument("objects")} for good`,
+        question: t`Delete ${argument("objects")} forever?`,
+        success: t`${argument("objects")} deleted forever`,
+        failure: t`Could not delete ${argument("objects")} forever`,
+        event: t`deleted ${argument("objects")} forever`,
     },
     archive: {
         question: t`Archive ${argument("objects")}?`,

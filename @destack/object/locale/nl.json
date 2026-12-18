@@ -8,6 +8,12 @@
             "locations": ["src/dictionary/term.ts"],
             "translation": "Voorgesteld"
         },
+        "10flypmtpbhs": {
+            "source": "deleted",
+            "context": "label",
+            "locations": ["src/object/object.ts"],
+            "translation": "verwijderd"
+        },
         "10kuzsucjannj": {
             "source": "{$objects} removed",
             "locations": ["src/method/message.ts"],
@@ -367,6 +373,12 @@
             "locations": ["src/display/display.ts"],
             "translation": "Tabel"
         },
+        "1rm60rzemmqr1": {
+            "source": "Delete forever",
+            "context": "action",
+            "locations": ["src/object/object.ts"],
+            "translation": "Definitief verwijderen"
+        },
         "1ro49ygt15d9d": {
             "source": "Could not restore {$objects}",
             "locations": ["src/method/message.ts"],
@@ -465,6 +477,11 @@
             "locations": ["src/filter/comparison.ts"],
             "translation": "is een van"
         },
+        "1x9n3555lig8j": {
+            "source": "Could not delete {$objects} forever",
+            "locations": ["src/method/message.ts"],
+            "translation": "{$objects} kon niet definitief worden verwijderd"
+        },
         "1xfvaziqhayu5": {
             "source": "Grant access to {$objects}?",
             "locations": ["src/method/message.ts"],
@@ -530,6 +547,11 @@
             "context": "option",
             "locations": ["src/filter/comparison.ts"],
             "translation": "is na"
+        },
+        "24d1q87qkivzm": {
+            "source": "This was deleted forever.",
+            "locations": ["src/error/error.ts"],
+            "translation": "Dit is definitief verwijderd."
         },
         "24depsfnwwvio": {
             "source": "Could not grant access to {$objects}",
@@ -800,11 +822,6 @@
             ],
             "translation": "Verwijderen"
         },
-        "2o1d146uekh6s": {
-            "source": "Delete for good",
-            "locations": ["src/object/object.ts"],
-            "translation": "Definitief verwijderen"
-        },
         "2oembkerp001y": {
             "source": "the last 7 days",
             "locations": ["src/filter/comparison.ts"],
@@ -1048,11 +1065,6 @@
             "locations": ["src/trait/suspendable.ts"],
             "translation": "opgeschort"
         },
-        "3f1o4o8z40t1e": {
-            "source": "{$objects} deleted for good",
-            "locations": ["src/method/message.ts"],
-            "translation": "{$objects} definitief verwijderd"
-        },
         "3fggkahcyi79c": {
             "source": "is none of",
             "locations": ["src/filter/comparison.ts"],
@@ -1204,16 +1216,16 @@
             "locations": ["src/error/error.ts"],
             "translation": "Die naam is al in gebruik. Kies een andere."
         },
-        "3sny7y855hi14": {
-            "source": "deleted {$objects} for good",
-            "locations": ["src/method/message.ts"],
-            "translation": "heeft {$objects} definitief verwijderd"
-        },
         "3t99dpup2y5do": {
             "source": "Move",
             "context": "action",
             "locations": ["src/trait/move.ts"],
             "translation": "Verplaatsen"
+        },
+        "3tl32j56kg6zo": {
+            "source": "Delete {$objects} forever?",
+            "locations": ["src/method/message.ts"],
+            "translation": "{$objects} definitief verwijderen?"
         },
         "3u7p40gpq6vv4": {
             "source": "Someone else changed this at the same time. Try again.",
@@ -1369,11 +1381,6 @@
             "locations": ["src/property/property.ts"],
             "translation": "Datum"
         },
-        "dwxbqdnf87v8": {
-            "source": "Could not delete {$objects} for good",
-            "locations": ["src/method/message.ts"],
-            "translation": "{$objects} kon niet definitief worden verwijderd"
-        },
         "dzg26x9wlc2h": {
             "source": [
                 ".input {$count :number}",
@@ -1395,6 +1402,11 @@
             "locations": ["src/method/message.ts"],
             "translation": "{$action}: klaar"
         },
+        "gafkf4pvvfy1": {
+            "source": "{$objects} deleted forever",
+            "locations": ["src/method/message.ts"],
+            "translation": "{$objects} definitief verwijderd"
+        },
         "gpyfrher8if8": {
             "source": "Select",
             "context": "option",
@@ -1415,11 +1427,6 @@
             "source": "Edit {$objects}?",
             "locations": ["src/method/message.ts"],
             "translation": "{$objects} bewerken?"
-        },
-        "gxrwxv7c6ng1": {
-            "source": "This was deleted for good.",
-            "locations": ["src/error/error.ts"],
-            "translation": "Dit is definitief verwijderd."
         },
         "h4zk3redbp5h": {
             "source": "URL",
@@ -1517,16 +1524,16 @@
             "locations": ["src/trait/verifiable.ts"],
             "translation": "geverifieerd tot"
         },
-        "qz47a5a3puc1": {
-            "source": "Delete {$objects} for good?",
-            "locations": ["src/method/message.ts"],
-            "translation": "{$objects} definitief verwijderen?"
-        },
         "s1ius4ccl8o2": {
             "source": "Replace text",
             "context": "action",
             "locations": ["src/trait/text.ts"],
             "translation": "Tekst vervangen"
+        },
+        "s6s2zs1zm3h3": {
+            "source": "deleted {$objects} forever",
+            "locations": ["src/method/message.ts"],
+            "translation": "heeft {$objects} definitief verwijderd"
         },
         "sckwlb7f97ww": {
             "source": "verified by",

@@ -8,6 +8,12 @@
             "locations": ["src/dictionary/term.ts"],
             "translation": "Propostos"
         },
+        "10flypmtpbhs": {
+            "source": "deleted",
+            "context": "label",
+            "locations": ["src/object/object.ts"],
+            "translation": "eliminado"
+        },
         "10kuzsucjannj": {
             "source": "{$objects} removed",
             "locations": ["src/method/message.ts"],
@@ -367,6 +373,12 @@
             "locations": ["src/display/display.ts"],
             "translation": "Tabela"
         },
+        "1rm60rzemmqr1": {
+            "source": "Delete forever",
+            "context": "action",
+            "locations": ["src/object/object.ts"],
+            "translation": "Eliminar definitivamente"
+        },
         "1ro49ygt15d9d": {
             "source": "Could not restore {$objects}",
             "locations": ["src/method/message.ts"],
@@ -465,6 +477,11 @@
             "locations": ["src/filter/comparison.ts"],
             "translation": "é um de"
         },
+        "1x9n3555lig8j": {
+            "source": "Could not delete {$objects} forever",
+            "locations": ["src/method/message.ts"],
+            "translation": "Não foi possível eliminar {$objects} definitivamente"
+        },
         "1xfvaziqhayu5": {
             "source": "Grant access to {$objects}?",
             "locations": ["src/method/message.ts"],
@@ -530,6 +547,11 @@
             "context": "option",
             "locations": ["src/filter/comparison.ts"],
             "translation": "é depois de"
+        },
+        "24d1q87qkivzm": {
+            "source": "This was deleted forever.",
+            "locations": ["src/error/error.ts"],
+            "translation": "Isto foi excluído para sempre."
         },
         "24depsfnwwvio": {
             "source": "Could not grant access to {$objects}",
@@ -800,11 +822,6 @@
             ],
             "translation": "Eliminar"
         },
-        "2o1d146uekh6s": {
-            "source": "Delete for good",
-            "locations": ["src/object/object.ts"],
-            "translation": "Eliminar definitivamente"
-        },
         "2oembkerp001y": {
             "source": "the last 7 days",
             "locations": ["src/filter/comparison.ts"],
@@ -1048,11 +1065,6 @@
             "locations": ["src/trait/suspendable.ts"],
             "translation": "suspenso"
         },
-        "3f1o4o8z40t1e": {
-            "source": "{$objects} deleted for good",
-            "locations": ["src/method/message.ts"],
-            "translation": "Eliminado definitivamente: {$objects}"
-        },
         "3fggkahcyi79c": {
             "source": "is none of",
             "locations": ["src/filter/comparison.ts"],
@@ -1204,16 +1216,16 @@
             "locations": ["src/error/error.ts"],
             "translation": "Esse nome já está em uso. Escolha outro."
         },
-        "3sny7y855hi14": {
-            "source": "deleted {$objects} for good",
-            "locations": ["src/method/message.ts"],
-            "translation": "eliminou {$objects} definitivamente"
-        },
         "3t99dpup2y5do": {
             "source": "Move",
             "context": "action",
             "locations": ["src/trait/move.ts"],
             "translation": "Mover"
+        },
+        "3tl32j56kg6zo": {
+            "source": "Delete {$objects} forever?",
+            "locations": ["src/method/message.ts"],
+            "translation": "Eliminar {$objects} definitivamente?"
         },
         "3u7p40gpq6vv4": {
             "source": "Someone else changed this at the same time. Try again.",
@@ -1369,11 +1381,6 @@
             "locations": ["src/property/property.ts"],
             "translation": "Data"
         },
-        "dwxbqdnf87v8": {
-            "source": "Could not delete {$objects} for good",
-            "locations": ["src/method/message.ts"],
-            "translation": "Não foi possível eliminar {$objects} definitivamente"
-        },
         "dzg26x9wlc2h": {
             "source": [
                 ".input {$count :number}",
@@ -1395,6 +1402,11 @@
             "locations": ["src/method/message.ts"],
             "translation": "{$action}: feito"
         },
+        "gafkf4pvvfy1": {
+            "source": "{$objects} deleted forever",
+            "locations": ["src/method/message.ts"],
+            "translation": "Eliminado definitivamente: {$objects}"
+        },
         "gpyfrher8if8": {
             "source": "Select",
             "context": "option",
@@ -1415,11 +1427,6 @@
             "source": "Edit {$objects}?",
             "locations": ["src/method/message.ts"],
             "translation": "Editar {$objects}?"
-        },
-        "gxrwxv7c6ng1": {
-            "source": "This was deleted for good.",
-            "locations": ["src/error/error.ts"],
-            "translation": "Isto foi excluído para sempre."
         },
         "h4zk3redbp5h": {
             "source": "URL",
@@ -1517,16 +1524,16 @@
             "locations": ["src/trait/verifiable.ts"],
             "translation": "verificado até"
         },
-        "qz47a5a3puc1": {
-            "source": "Delete {$objects} for good?",
-            "locations": ["src/method/message.ts"],
-            "translation": "Eliminar {$objects} definitivamente?"
-        },
         "s1ius4ccl8o2": {
             "source": "Replace text",
             "context": "action",
             "locations": ["src/trait/text.ts"],
             "translation": "Substituir texto"
+        },
+        "s6s2zs1zm3h3": {
+            "source": "deleted {$objects} forever",
+            "locations": ["src/method/message.ts"],
+            "translation": "eliminou {$objects} definitivamente"
         },
         "sckwlb7f97ww": {
             "source": "verified by",
