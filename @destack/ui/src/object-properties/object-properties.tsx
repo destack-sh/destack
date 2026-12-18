@@ -1,13 +1,22 @@
-import { t } from "@destack/locale";
+import { type Message, type NumberFormat, t } from "@destack/locale";
 import {
+    type Action,
     type ActionInput,
+    type ActionInputs,
+    type Choice,
+    type Field,
     type ObjectRow,
     type ObjectType,
     Property,
+    property,
     PropertyField,
+    type ValuesOf,
+    type ValueType,
 } from "@destack/object";
-import { type JsonValue, MergePatch, present } from "@destack/schema";
+import { type JsonValue, MergePatch, present, schema } from "@destack/schema";
 import * as style from "@destack/style";
+import { media } from "@destack/style/media.stylex";
+import { HUES, SwatchName } from "@destack/style";
 import { text } from "@destack/theme/text";
 import { color, radius, size, space, stroke, weight } from "@destack/theme/tokens.stylex";
 import {
@@ -22,21 +31,40 @@ import {
     Show,
     useActions,
     useContext,
-    useEnvironment,
     useLocale,
+    untrack,
     useSetting,
 } from "@destack/view";
 import { sections } from "@destack/view/setting";
-import { ActionButton, ActionSelect } from "../action/index.ts";
-import { MenuChoiceCreate } from "../menu/index.ts";
+import { ActionSelect } from "../action/index.ts";
+import { Autocomplete } from "../autocomplete/index.ts";
+import { Button } from "../button/index.ts";
+import { ChoiceIcon } from "../choice-icon/index.ts";
+import {
+    DropdownMenu,
+    DropdownMenuContent,
+    DropdownMenuItem,
+    DropdownMenuMedia,
+    DropdownMenuRadioGroup,
+    DropdownMenuRadioItem,
+    DropdownMenuSeparator,
+    DropdownMenuSub,
+    DropdownMenuSubContent,
+    DropdownMenuSubTrigger,
+    DropdownMenuTrigger,
+} from "../dropdown-menu/index.ts";
+import { Input } from "../input/index.ts";
+import { Editable, EditableInput } from "../editable/index.ts";
+import { Icon } from "../icon/index.ts";
+import { MenuActionInput, MenuChoiceCreate } from "../menu/index.ts";
 import {
     Collapsible,
     CollapsibleContent,
     CollapsibleIndicator,
     CollapsibleTrigger,
 } from "../collapsible/index.ts";
-import { addOption, addProperty } from "./actions.ts";
-import { type ElementProperties, renderElement } from "../render/index.ts";
+import { addProperty } from "./actions.ts";
+import { type ElementProperties, mergeProperties, renderElement } from "../render/index.ts";
 import {
     ObjectFieldValue,
     Shared,
@@ -57,6 +85,52 @@ const INLINE_KINDS: ReadonlySet<string> = new Set([
 
 /** The kinds of values that take a row of their own under their label, as their members need it. */
 const BLOCK_KINDS: ReadonlySet<string> = new Set(["json", "struct", "variant"]);
+
+/** The formats people pick for a number property, each with a number it writes as a sample. */
+const NUMBER_FORMATS = [
+    { key: "number", title: t.context("option")`Number`, format: null, sample: 1234.5 },
+    {
+        key: "percent",
+        title: t.context("option")`Percent`,
+        format: { style: "percent" },
+        sample: 0.25,
+    },
+    {
+        key: "USD",
+        title: t.context("option")`US dollar`,
+        format: { style: "currency", currency: "USD" },
+        sample: 1234.5,
+    },
+    {
+        key: "EUR",
+        title: t.context("option")`Euro`,
+        format: { style: "currency", currency: "EUR" },
+        sample: 1234.5,
+    },
+    {
+        key: "GBP",
+        title: t.context("option")`Pound sterling`,
+        format: { style: "currency", currency: "GBP" },
+        sample: 1234.5,
+    },
+    {
+        key: "CHF",
+        title: t.context("option")`Swiss franc`,
+        format: { style: "currency", currency: "CHF" },
+        sample: 1234.5,
+    },
+    {
+        key: "JPY",
+        title: t.context("option")`Japanese yen`,
+        format: { style: "currency", currency: "JPY" },
+        sample: 1234,
+    },
+] as const satisfies readonly {
+    readonly key: string;
+    readonly title: Message;
+    readonly format: NumberFormat | null;
+    readonly sample: number;
+}[];
 
 /** The styles of an object's properties. */
 const styles = style.create({
@@ -93,6 +167,37 @@ const styles = style.create({
     label: {
         color: color.mutedForeground,
     },
+    // set a format's sample at the end of its item, quieter than its title
+    sample: {
+        marginInlineStart: "auto",
+        paddingInlineStart: space[4],
+        color: color.mutedForeground,
+        fontVariantNumeric: "tabular-nums",
+    },
+    // set an option's title across its menu, inset like its items
+    optionTitle: {
+        display: "grid",
+        padding: space[1],
+    },
+    // set a custom property's name as a quiet button, lit as it opens its menu
+    name: {
+        all: "unset",
+        boxSizing: "border-box",
+        maxInlineSize: "100%",
+        overflow: "hidden",
+        textOverflow: "ellipsis",
+        whiteSpace: "nowrap",
+        paddingInline: space[1],
+        marginInline: `calc(-1 * ${space[1]})`,
+        borderRadius: radius[2],
+        color: color.mutedForeground,
+        backgroundColor: {
+            default: "transparent",
+            ":hover": { default: null, [media.hover]: color.muted },
+            ":focus-visible": color.muted,
+            ":is([aria-expanded=true])": color.muted,
+        },
+    },
     // set a structure as a section across the row, a line above it, as design tools set them
     section: {
         gridColumn: "1 / -1",
@@ -119,10 +224,11 @@ const styles = style.create({
         paddingBlockEnd: space[2],
     },
     // a small control drawn as a pill across the value column, as dense property lists draw a value
+    //  its value starting where a shown one starts, inside its border
     value: {
         minWidth: 0,
-        paddingInlineStart: space[2],
-        paddingInlineEnd: space[3],
+        paddingInlineStart: `calc(${space[2]} - ${stroke.border})`,
+        paddingInlineEnd: `calc(${space[3]} - ${stroke.border})`,
         borderRadius: radius.full,
         fontWeight: weight.regular,
         justifySelf: "stretch",
@@ -154,6 +260,17 @@ const styles = style.create({
 /** The identifier of the title of the nearest group of properties, which labels the group. */
 const TitleContext = createContext<string | undefined>(undefined);
 
+/** The property a group last added, whose name opens to rename it. */
+interface Added {
+    /** The property's key, none before one is added. */
+    readonly key: () => string | undefined;
+    /** Take the key of the property just added. */
+    readonly set: (key: string) => void;
+}
+
+/** The property its group last added. */
+const AddedContext = createContext<Added | undefined>(undefined);
+
 /** The properties of a part of an object's properties, its native element's attributes included. */
 export type ObjectPropertiesElementProperties<Element extends HTMLElement = HTMLElement> = Omit<
     JSX.HTMLAttributes<Element>,
@@ -163,20 +280,24 @@ export type ObjectPropertiesElementProperties<Element extends HTMLElement = HTML
 
 /** Render a group of an object's properties, labelled by its title. */
 export function ObjectProperties(properties: ObjectPropertiesElementProperties): JSX.Element {
-    // set the text of chrome, as its controls'
+    // set the text of chrome, as its controls', and follow the property it adds
     const id = createUniqueId();
+    const [key, set] = createSignal<string | undefined>(undefined);
+    const added: Added = { key, set: (next) => set(next) };
 
     return (
         <TitleContext value={id}>
-            {renderElement(
-                "section",
-                "object-properties",
-                properties,
-                [text.chrome, styles.group],
-                {
-                    "aria-labelledby": id,
-                },
-            )}
+            <AddedContext value={added}>
+                {renderElement(
+                    "section",
+                    "object-properties",
+                    properties,
+                    [text.chrome, styles.group],
+                    {
+                        "aria-labelledby": id,
+                    },
+                )}
+            </AddedContext>
         </TitleContext>
     );
 }
@@ -452,67 +573,278 @@ export interface ObjectCustomPropertiesProperties {
 /** Render the properties people add to a type in the space, each label and pill setting it. */
 export function ObjectCustomProperties(properties: ObjectCustomPropertiesProperties): JSX.Element {
     // follow the type's active properties in the space, by key
-    const locale = useLocale();
     const catalog = new LayoutCatalog(properties.object);
-
-    // read the actions and randomness
-    const actions = useActions();
-    const { random } = useEnvironment();
     const keyed = () =>
         Object.entries(catalog.active()).map(([name, field]) => ({
             key: Property.keyOf(name),
             field,
         }));
+    const keys = () => keyed().map((each) => each.key);
 
     return (
         <For each={keyed()} keyed={(each) => each.key}>
-            {(each) => {
-                // add options on the row, running the action where it stands
-                const adding = handle(addOption, {
-                    run: async ({ values }) => {
-                        const { field } = catalog.property(values.key);
-                        const added = PropertyField.addOption(field, values.title, random);
-                        await catalog.updateProperty(values.key, added).predicted;
-                    },
-                });
-                let row: HTMLElement | undefined;
-                const create = async (title: string) => {
-                    const element = present(row, `the row of property '${each().key}'`);
-                    await actions.run(addOption, element, { key: each().key, title });
-                };
-
-                // build the property's setter once per row, as each read of a property runs its expression again
-                const setter = createMemo(() =>
-                    properties.object.propertySetter(each().key, each().field),
-                );
-                const select = () => (
-                    <ActionSelect
-                        size="sm"
-                        action={setter()}
-                        placeholder={locale().render(t.context("action")`Set`)}
-                        icon={each().field.icon ?? valueIcon(each().field.valueType)}
-                        xstyle={styles.value}
-                    />
-                );
-
-                return (
-                    <PropertyRow
-                        reference={(element) => {
-                            row = element;
-                            adding(element);
-                        }}
-                        label={locale().render(
-                            present(each().field.label, `property '${each().key}'`),
-                        )}
-                    >
-                        {/* Value, a select's search creating options */}
-                        <Show when={each().field.choices !== undefined} fallback={select()}>
-                            <MenuChoiceCreate onCreate={create}>{select()}</MenuChoiceCreate>
-                        </Show>
-                    </PropertyRow>
-                );
-            }}
+            {(each) => (
+                <ObjectCustomProperty
+                    object={properties.object}
+                    catalog={catalog}
+                    key={each().key}
+                    field={each().field}
+                    keys={keys()}
+                />
+            )}
         </For>
+    );
+}
+
+/** Render one property people added: its name opening its menu, and its value. */
+function ObjectCustomProperty(properties: {
+    /** The type whose objects it sets. */
+    readonly object: ObjectType;
+    /** The type's layouts and properties in the space. */
+    readonly catalog: LayoutCatalog;
+    /** The property's key. */
+    readonly key: string;
+    /** The property's field. */
+    readonly field: Field;
+    /** The keys of the type's active properties, in order. */
+    readonly keys: readonly string[];
+}): JSX.Element {
+    // start the property's own methods on it from its row, showing where they fail
+    const locale = useLocale();
+    const actions = useActions();
+    let row: HTMLElement | undefined;
+    const start = <Inputs extends ActionInputs>(
+        action: Action<Inputs>,
+        values: Partial<ValuesOf<Inputs>>,
+    ) => {
+        const { scope, id } = properties.catalog.property(properties.key);
+        const element = present(row, `the row of property '${properties.key}'`);
+        actions.start(action, element, {
+            ...action.on([property.reference(scope, id)]),
+            ...values,
+        });
+    };
+
+    // move it after the property before its new place, none at the top
+    const position = () => properties.keys.indexOf(properties.key);
+    const shift = (offset: -1 | 1) => {
+        const before = properties.keys[offset === -1 ? position() - 2 : position() + 1];
+        const after = before === undefined ? null : properties.catalog.property(before).id;
+        start(property.action("move"), { after });
+    };
+
+    // write a number's values in a format, keeping its other calls
+    const reformat = (format: NumberFormat | null) => {
+        const { field } = properties.catalog.property(properties.key);
+        start(property.action("update"), { field: PropertyField.format(field, format) });
+    };
+
+    // list a select's options by key, the archived ones left out
+    const options = () =>
+        (properties.field.choices ?? []).flatMap((choice) =>
+            choice.archivedAt === undefined
+                ? [
+                      {
+                          key: schema.string().parse(choice.value),
+                          choice: properties.field.choice(choice.value, locale()),
+                      },
+                  ]
+                : [],
+        );
+
+    // move an option before the one after its new place, none at the end
+    const shiftOption = (key: string, offset: -1 | 1) => {
+        // read the option it then stands before
+        const keys = options().map((option) => option.key);
+        const index = keys.indexOf(key);
+        const before = keys[offset === -1 ? index - 1 : index + 2] ?? null;
+        start(property.action("moveOption"), { key, before });
+    };
+
+    // open the name for renaming, at once for the property just added
+    const added = useContext(AddedContext);
+    const [isRenamed, setRenamed] = createSignal(untrack(() => added?.key() === properties.key));
+    const name = () =>
+        locale().render(present(properties.field.label, `property '${properties.key}'`));
+
+    // build the property's setter once, as each read of a property runs its expression again
+    const setter = createMemo(() =>
+        properties.object.propertySetter(properties.key, properties.field),
+    );
+    const select = () => (
+        <ActionSelect
+            size="sm"
+            action={setter()}
+            placeholder={locale().render(t.context("action")`Set`)}
+            icon={properties.field.icon ?? valueIcon(properties.field.valueType)}
+            xstyle={styles.value}
+        />
+    );
+
+    return (
+        <PropertyRow
+            reference={(element) => {
+                row = element;
+            }}
+            label={
+                <Show
+                    when={isRenamed()}
+                    fallback={
+                        <DropdownMenu>
+                            {/* Name that opens the property's menu */}
+                            <DropdownMenuTrigger
+                                render={(attributes) => (
+                                    <button
+                                        {...mergeProperties(attributes, {
+                                            type: "button" as const,
+                                        })}
+                                        {...style.attrs(styles.name)}
+                                    />
+                                )}
+                            >
+                                {name()}
+                            </DropdownMenuTrigger>
+
+                            <DropdownMenuContent align="start">
+                                {/* Rename and move */}
+                                <DropdownMenuItem onSelect={() => setRenamed(true)}>
+                                    {locale().render(t.context("action")`Rename`)}
+                                </DropdownMenuItem>
+                                <DropdownMenuItem
+                                    disabled={position() === 0}
+                                    onSelect={() => shift(-1)}
+                                >
+                                    {locale().render(t.context("action")`Move up`)}
+                                </DropdownMenuItem>
+                                <DropdownMenuItem
+                                    disabled={position() === properties.keys.length - 1}
+                                    onSelect={() => shift(1)}
+                                >
+                                    {locale().render(t.context("action")`Move down`)}
+                                </DropdownMenuItem>
+
+                                {/* Format of a number */}
+                                <Show when={properties.field.valueType.kind === "number"}>
+                                    <ObjectPropertyFormat
+                                        type={properties.field.valueType}
+                                        onFormat={reformat}
+                                    />
+                                </Show>
+
+                                {/* Options of a select, each with its look */}
+                                <Show when={options().length > 0}>
+                                    <DropdownMenuSeparator />
+                                    <For each={options()}>
+                                        {(option, index) => (
+                                            <ObjectPropertyOption
+                                                option={option.choice}
+                                                isFirst={index() === 0}
+                                                isLast={index() === options().length - 1}
+                                                onChange={(look) =>
+                                                    start(property.action("setOption"), {
+                                                        key: option.key,
+                                                        ...look,
+                                                    })
+                                                }
+                                                onMove={(offset) => shiftOption(option.key, offset)}
+                                                onArchive={() =>
+                                                    start(property.action("archiveOption"), {
+                                                        key: option.key,
+                                                    })
+                                                }
+                                            />
+                                        )}
+                                    </For>
+                                </Show>
+
+                                {/* Archive */}
+                                <DropdownMenuSeparator />
+                                <DropdownMenuItem
+                                    onSelect={() => start(property.action("archive"), {})}
+                                >
+                                    {locale().render(property.action("archive").title)}
+                                </DropdownMenuItem>
+                            </DropdownMenuContent>
+                        </DropdownMenu>
+                    }
+                >
+                    {/* Name being renamed */}
+                    <Editable
+                        required
+                        defaultEdit
+                        selectOnFocus
+                        value={name()}
+                        onEditChange={setRenamed}
+                        onValueCommitted={(renamed) =>
+                            start(property.action("update"), { name: renamed })
+                        }
+                    >
+                        <EditableInput
+                            aria-label={locale().capitalize(
+                                locale().render(
+                                    present(property.fields.name.label, "the name's label"),
+                                ),
+                            )}
+                        />
+                    </Editable>
+                </Show>
+            }
+        >
+            {/* Value, a select's search creating options */}
+            <Show when={properties.field.choices !== undefined} fallback={select()}>
+                <MenuChoiceCreate
+                    onCreate={async (title) => start(property.action("addOption"), { title })}
+                >
+                    {select()}
+                </MenuChoiceCreate>
+            </Show>
+        </PropertyRow>
+    );
+}
+
+/** Render a number property's formats as a submenu, each with a sample it writes. */
+function ObjectPropertyFormat(properties: {
+    /** The number's value type, with its format. */
+    readonly type: ValueType;
+    /** Write the values in a format, plainly for none. */
+    readonly onFormat: (format: NumberFormat | null) => void;
+}): JSX.Element {
+    // read the format's key, empty for a format the list lacks
+    const locale = useLocale();
+    const picked = () => {
+        const written = JSON.stringify(
+            properties.type.kind === "number" ? (properties.type.format ?? null) : null,
+        );
+
+        return (
+            NUMBER_FORMATS.find((format) => JSON.stringify(format.format) === written)?.key ?? ""
+        );
+    };
+    const pick = (key: string) => {
+        const format = NUMBER_FORMATS.find((each) => each.key === key);
+        properties.onFormat(present(format, `the format '${key}'`).format);
+    };
+
+    return (
+        <DropdownMenuSub>
+            <DropdownMenuSubTrigger>
+                {locale().render(t.context("label")`Format`)}
+            </DropdownMenuSubTrigger>
+            <DropdownMenuSubContent>
+                <DropdownMenuRadioGroup value={picked()} onValueChange={pick}>
+                    <For each={NUMBER_FORMATS}>
+                        {(format) => (
+                            <DropdownMenuRadioItem value={format.key}>
+                                {locale().render(format.title)}
+                                <span {...style.attrs(styles.sample)}>
+                                    {locale().number(format.sample, format.format ?? undefined)}
+                                </span>
+                            </DropdownMenuRadioItem>
+                        )}
+                    </For>
+                </DropdownMenuRadioGroup>
+            </DropdownMenuSubContent>
+        </DropdownMenuSub>
     );
 }
 
@@ -522,26 +854,143 @@ export interface ObjectPropertyAddProperties {
     readonly object: ObjectType;
 }
 
-/** Render the button adding a property to a type in the space, by the name and type people give. */
+/** Render the menu adding a property to a type in the space, by the type people pick. */
 export function ObjectPropertyAdd(properties: ObjectPropertyAddProperties): JSX.Element {
-    // add the property where the button stands, with the builder calls of its type
+    // add the property where the menu stands, named after its type until renamed
     const catalog = new LayoutCatalog(properties.object);
-    const { random } = useEnvironment();
+    const locale = useLocale();
+    const added = useContext(AddedContext);
     const adding = handle(addProperty, {
         run: async ({ values }) => {
-            await catalog.addProperty(values.name, PropertyField.of(values.type, random));
+            // read the names taken, so the new one stands apart
+            const taken = Object.values(catalog.properties()).map((field) =>
+                locale().render(present(field.label, "a property's name")),
+            );
+
+            // name it after its type, then add it
+            const name = Property.name(values.type, taken, locale());
+            const key = await catalog.addProperty(name, PropertyField.of(values.type)).predicted;
+
+            // open its name to rename it
+            added?.set(key);
         },
     });
 
     return (
-        <ActionButton
-            ref={adding}
-            action={addProperty}
-            icon="plus"
-            variant="ghost"
-            size="sm"
-            xstyle={styles.add}
-        />
+        <Autocomplete filter={null}>
+            <DropdownMenu>
+                {/* Button that opens the types */}
+                <DropdownMenuTrigger
+                    render={(attributes) => (
+                        <Button
+                            {...mergeProperties(attributes, {
+                                variant: "ghost" as const,
+                                size: "sm" as const,
+                                "data-action": addProperty.name,
+                                ref: adding,
+                            })}
+                            xstyle={styles.add}
+                        />
+                    )}
+                >
+                    <Icon icon="plus" />
+                    {locale().render(addProperty.title)}
+                </DropdownMenuTrigger>
+
+                {/* Types to pick from */}
+                <DropdownMenuContent align="start">
+                    <MenuActionInput action={addProperty} />
+                </DropdownMenuContent>
+            </DropdownMenu>
+        </Autocomplete>
+    );
+}
+
+/** Render an option of a select as a submenu: its title, its color, moving and archiving it. */
+function ObjectPropertyOption(properties: {
+    /** The option. */
+    readonly option: Choice;
+    /** Whether it comes first, so it moves only down. */
+    readonly isFirst: boolean;
+    /** Whether it comes last, so it moves only up. */
+    readonly isLast: boolean;
+    /** Change its title or color. */
+    readonly onChange: (look: { readonly title?: string; readonly color?: SwatchName }) => void;
+    /** Move it up or down by one. */
+    readonly onMove: (offset: -1 | 1) => void;
+    /** Archive it. */
+    readonly onArchive: () => void;
+}): JSX.Element {
+    // retitle it on Enter, unless empty
+    const locale = useLocale();
+    const retitle = (event: KeyboardEvent & { readonly currentTarget: HTMLInputElement }) => {
+        const title = event.currentTarget.value.trim();
+        if (event.key === "Enter" && title !== "") {
+            event.preventDefault();
+            properties.onChange({ title });
+        }
+    };
+
+    return (
+        <DropdownMenuSub>
+            {/* Option as it shows */}
+            <DropdownMenuSubTrigger>
+                <DropdownMenuMedia>
+                    <ChoiceIcon choice={properties.option} />
+                </DropdownMenuMedia>
+                {properties.option.title}
+            </DropdownMenuSubTrigger>
+
+            <DropdownMenuSubContent>
+                {/* Title */}
+                <div {...style.attrs(styles.optionTitle)}>
+                    <Input
+                        size="sm"
+                        aria-label={locale().render(t.context("label")`Title`)}
+                        value={properties.option.title}
+                        onKeyDown={retitle}
+                    />
+                </div>
+                <DropdownMenuSeparator />
+
+                {/* Colors */}
+                <DropdownMenuRadioGroup
+                    value={properties.option.color}
+                    onValueChange={(picked) =>
+                        properties.onChange({ color: SwatchName.parse(picked) })
+                    }
+                >
+                    <For each={HUES}>
+                        {(hue) => (
+                            <DropdownMenuRadioItem value={hue}>
+                                <DropdownMenuMedia>
+                                    <ChoiceIcon choice={{ value: hue, title: hue, color: hue }} />
+                                </DropdownMenuMedia>
+                                {locale().render(SwatchName.choices[hue].title)}
+                            </DropdownMenuRadioItem>
+                        )}
+                    </For>
+                </DropdownMenuRadioGroup>
+                <DropdownMenuSeparator />
+
+                {/* Move and archive */}
+                <DropdownMenuItem
+                    disabled={properties.isFirst}
+                    onSelect={() => properties.onMove(-1)}
+                >
+                    {locale().render(t.context("action")`Move up`)}
+                </DropdownMenuItem>
+                <DropdownMenuItem
+                    disabled={properties.isLast}
+                    onSelect={() => properties.onMove(1)}
+                >
+                    {locale().render(t.context("action")`Move down`)}
+                </DropdownMenuItem>
+                <DropdownMenuItem onSelect={properties.onArchive}>
+                    {locale().render(t.context("action")`Archive`)}
+                </DropdownMenuItem>
+            </DropdownMenuSubContent>
+        </DropdownMenuSub>
     );
 }
 
