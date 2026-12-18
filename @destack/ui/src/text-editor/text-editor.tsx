@@ -33,6 +33,7 @@ import {
     addColumnBefore,
     addRowAbove,
     addRowBelow,
+    checkTodo,
     colorBackground,
     colorText,
     removeBlock,
@@ -819,6 +820,10 @@ function actionsOf(editor: TextEditorState, locale: Localization): ((element: El
             isEnabled: isLines,
             accepts: ({ direction }) => direction !== "left" && direction !== "right",
             run: ({ values }) => void editor.state.move(values.direction === "up" ? -1 : 1),
+        }),
+        handle(checkTodo, {
+            run: () => editor.state.check(),
+            isEnabled: () => isLines() && editor.state.todos().length > 0,
         }),
         handle(indentLine, { run: () => void editor.state.indent(1), isEnabled: isIndented }),
         handle(outdentLine, { run: () => void editor.state.indent(-1), isEnabled: isIndented }),
