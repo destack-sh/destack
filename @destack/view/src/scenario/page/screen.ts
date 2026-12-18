@@ -1,5 +1,5 @@
 import type { Clock } from "@destack/environment";
-import type { JsonValue } from "@destack/schema";
+import { type JsonValue, schema } from "@destack/schema";
 import { computeAccessibleName, getRole, isDisabled, isInaccessible } from "dom-accessibility-api";
 import { OBSERVE } from "solid-js";
 import { ScopeProfiler, SOURCE_LENGTH } from "./profiler.ts";
@@ -11,6 +11,18 @@ export const TEST_GLOBAL = "destackTest";
 
 /** An object of a page that a browser's driver calls through the test global. */
 export type TestTarget = "screen" | "synthetic" | "telemetry" | "page";
+
+/** A page's telemetry, as OTLP/JSON: the spans it ended, its records and its metrics. */
+export const PageTelemetry = schema.object({
+    /** The spans, a traces request. */
+    traces: schema.json(),
+    /** The records, a logs request. */
+    logs: schema.json(),
+    /** The metrics, a metrics request. */
+    metrics: schema.json(),
+});
+/** A page's telemetry, as OTLP/JSON. */
+export type PageTelemetry = schema.Infer<typeof PageTelemetry>;
 
 /** The page's test global, which a browser's driver calls into. */
 export const TestGlobal = {

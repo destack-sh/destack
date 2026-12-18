@@ -25,7 +25,7 @@ import { palette } from "../../page/action.ts";
 import { KeyboardDriver } from "./keyboard.ts";
 import { type Action } from "@destack/object";
 import { Shortcut } from "@destack/locale";
-import { Screen, TestGlobal } from "./screen.ts";
+import { PageTelemetry, Screen, TEST_GLOBAL, TestGlobal } from "./screen.ts";
 import { PointerDriver } from "./pointer.ts";
 import { type Frame, renderScenario } from "./frame.ts";
 import type { PageDeclarations } from "../../page/view.ts";
@@ -491,11 +491,22 @@ export class ScenarioPage {
         const logs = new LogBuffer();
         const reader = new ManualReader();
         TestGlobal.expose("telemetry", {
-            take: async () => ({
-                traces: spans.take().body,
-                logs: logs.take().body,
-                metrics: OtlpExport.metrics((await reader.collect()).resourceMetrics).body,
-            }),
+            take: async () => {
+                // take the page's own, then each framed page's spans and records
+                const framed = await takeFramed();
+
+                return {
+                    traces: OtlpExport.traces([
+                        ...spans.take().spans(),
+                        ...framed.flatMap((each) => new OtlpExport("traces", each.traces).spans()),
+                    ]).body,
+                    logs: OtlpExport.logs([
+                        ...logs.take().records(),
+                        ...framed.flatMap((each) => new OtlpExport("logs", each.logs).records()),
+                    ]).body,
+                    metrics: OtlpExport.metrics((await reader.collect()).resourceMetrics).body,
+                };
+            },
         });
         const telemetry = exporter.telemetry(system.clock, system.telemetry.context, {
             spans: [spans],
@@ -505,10 +516,26 @@ export class ScenarioPage {
         const environment = Environment.instrument(system, telemetry);
 
         // log the page's uncaught errors and unhandled rejections
-        const { captureException } = TelemetryScope.of(import.meta.destack.package, telemetry);
+        const { captureException, log } = TelemetryScope.of(import.meta.destack.package, telemetry);
         const window = globalThis.window;
         window.addEventListener("error", (event) => captureException(event.error ?? event.message));
         window.addEventListener("unhandledrejection", (event) => captureException(event.reason));
+
+        // log each move of the focus with the code that moved it, as focus events run inside the call
+        window.addEventListener(
+            "focusin",
+            (event) => {
+                const target = event.target instanceof Element ? event.target : null;
+                log.info("destack.test.focus", {
+                    "destack.focus.slot":
+                        target?.closest("[data-slot]")?.getAttribute("data-slot") ?? "page",
+                    "destack.focus.tag": target?.tagName.toLowerCase() ?? "",
+                    "url.full": system.navigation.currentEntry.url,
+                    "code.stacktrace": new Error("focus moved").stack ?? "",
+                });
+            },
+            { capture: true },
+        );
 
         // fetch every catalog the page's builds serve
         const context = readContext();
@@ -878,4 +905,35 @@ function release(event: FocusEvent): void {
     if (event.target instanceof HTMLElement) {
         event.target.blur();
     }
+}
+
+/** Take the spans and records of each framed page on this origin, through its own test global. */
+async function takeFramed(): Promise<readonly PageTelemetry[]> {
+    // read each same-origin frame's telemetry target, which takes its own frames in turn
+    const takes = [...document.querySelectorAll("iframe")].flatMap((frame) => {
+        // read the frame's test global, none on another origin
+        const window = frame.contentDocument === null ? null : frame.contentWindow;
+        const target: unknown = window === null ? undefined : Reflect.get(window, TEST_GLOBAL);
+
+        // find its telemetry's take, none on a page without one
+        const telemetry: unknown =
+            typeof target === "object" && target !== null
+                ? Reflect.get(target, "telemetry")
+                : undefined;
+        const take: unknown =
+            typeof telemetry === "object" && telemetry !== null
+                ? Reflect.get(telemetry, "take")
+                : undefined;
+
+        return typeof take === "function"
+            ? [(): unknown => Reflect.apply(take, telemetry, [])]
+            : [];
+    });
+
+    // take each as JSON, as the driver reads the page's own
+    const taken = await Promise.all(
+        takes.map(async (take): Promise<unknown> => JSON.parse(JSON.stringify(await take()))),
+    );
+
+    return taken.map((each) => PageTelemetry.parse(each));
 }

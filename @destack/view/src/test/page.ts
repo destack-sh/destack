@@ -19,7 +19,7 @@ import {
     type Page,
     type Response,
 } from "playwright";
-import { TEST_GLOBAL } from "../scenario/page/screen.ts";
+import { PageTelemetry, TEST_GLOBAL } from "../scenario/page/screen.ts";
 import { ScenarioAddress } from "../scenario/page/address.ts";
 import { type ActionMode, type ScreenTime, TIME_PARAMETER } from "../scenario/page/page.ts";
 import { LOG_PARAMETER } from "../declare/context.ts";
@@ -80,13 +80,6 @@ interface StepFrame {
     /** Raw PNG screenshot bytes captured after the step settled. */
     readonly screenshot: Uint8Array;
 }
-
-/** A memory page's telemetry, as OTLP/JSON: the spans it ended, its records and its metrics. */
-const PageTelemetry = schema.object({
-    traces: schema.json(),
-    logs: schema.json(),
-    metrics: schema.json(),
-});
 
 /** Where a run plays its view scenarios: the package's scenario page, or a space. */
 export type ScenarioHost =
