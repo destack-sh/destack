@@ -53,7 +53,7 @@ export async function hydrateIslands(
 
     // run the keys of the actions its islands share, the view's over each action's own
     const closing = new AbortController();
-    const actions = new ActionRegistry({ keys: view.keys });
+    const actions = new ActionRegistry({ keys: view.keys, environment: rendered });
     actions.listen(closing.signal);
 
     // hydrate each root in document order by the id the server rendered it under, its children kept in its slot

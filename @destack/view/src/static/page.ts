@@ -122,6 +122,7 @@ export class ViewPage {
             actions: new ActionRegistry({
                 keys: this.view.keys,
                 errors: this.view.errors,
+                environment,
             }),
             localization: () => localization,
             environment,
