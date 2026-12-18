@@ -2623,7 +2623,12 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
 
     /** Decide whether another type shares this one's table, such as another build's copy. */
     same(other: ObjectType | "any" | undefined): boolean {
-        return other instanceof ObjectType && other.sqlName === this.sqlName;
+        return (
+            other === this ||
+            (other instanceof ObjectType &&
+                other.name === this.name &&
+                other.package.id === this.package.id)
+        );
     }
 
     /** Decide whether the type copies a declared one, sharing its table, methods and policy. */
