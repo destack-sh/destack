@@ -69,6 +69,7 @@ function recording(calls: [string, JsonObject][]): ObjectRemote {
         broadcast: never,
         reconnect: never,
         describe: never,
+        caller: never,
         declarations: never,
         types: never,
         search: never,
