@@ -83,6 +83,8 @@ export interface InputProperties<Value> {
     readonly label?: string | undefined;
     /** What the input is called where no label shows. */
     readonly "aria-label": string | undefined;
+    /** The id of the element labelling the input, none where its name or field labels it. */
+    readonly "aria-labelledby"?: string | undefined;
     /** The id of the element describing the value, none without one. */
     readonly "aria-describedby"?: string | undefined;
     /** Whether it takes no input. */
@@ -134,6 +136,7 @@ export function ChoiceInput(
                         xstyle={styles.control}
                         size={fieldSize}
                         aria-label={properties["aria-label"]}
+                        aria-labelledby={properties["aria-labelledby"]}
                         aria-describedby={properties["aria-describedby"]}
                         required={properties.required}
                         disabled={properties.disabled}

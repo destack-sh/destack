@@ -6,7 +6,7 @@ import { FieldGroup } from "../field/field.tsx";
 import { ValueSet } from "./group.tsx";
 import { ChoiceIcon } from "../choice-icon/index.ts";
 import { ValueLine } from "./line.tsx";
-import { useFieldSize } from "../field/index.ts";
+import { useFieldSize, useFieldState } from "../field/index.ts";
 import { ToggleGroup, ToggleGroupItem } from "../toggle-group/index.ts";
 import { ChoiceInput, keyOf, type Mixed, SEGMENTS } from "./input.tsx";
 import { ValueField, ValueInput, type ValueInputProperties } from "./value-field.tsx";
@@ -37,6 +37,10 @@ export function VariantInput(
     const value = (): JsonObject => objectOf(properties.value);
     const kind = () =>
         properties.type.kinds.find((each) => each.value === value()[properties.type.tag]);
+    // name the kind by the field's label where the variant has no name of its own
+    const field = useFieldState();
+    const isFieldNamed = () =>
+        properties.label === undefined && properties["aria-label"] === undefined;
     const choose = (next: JsonValue | undefined): void =>
         properties.onValueChange(next === undefined ? undefined : { [properties.type.tag]: next });
 
@@ -45,6 +49,12 @@ export function VariantInput(
             {/* Kind */}
             <FieldGroup columns={1}>
                 <KindInput
+                    aria-label={
+                        properties.label === undefined
+                            ? properties["aria-label"]
+                            : locale().render(t.context("label")`Kind`)
+                    }
+                    aria-labelledby={isFieldNamed() ? field?.labelId : undefined}
                     kinds={properties.type.kinds.map((each) => Choice.of(each, locale()))}
                     value={kind()?.value}
                     isMixed={properties.mixed === true}
@@ -71,6 +81,10 @@ export function VariantInput(
 
 /** Render the kind of a variant: a few side by side by icon and title, more in a select. */
 function KindInput(properties: {
+    /** The picker's name: the variant's own, or a kind within a set's legend. */
+    readonly "aria-label": string | undefined;
+    /** The id of the field's label naming the picker, where the variant has no name of its own. */
+    readonly "aria-labelledby": string | undefined;
     /** The kinds, as choices. */
     readonly kinds: readonly Choice[];
     /** The kind given, none while none is. */
@@ -82,9 +96,7 @@ function KindInput(properties: {
     /** Handle another kind being chosen. */
     readonly onValueChange: (value: JsonValue | undefined) => void;
 }): JSX.Element {
-    // name the picker, and find a kind by its key
-    const locale = useLocale();
-    const label = (): string => locale().render(t.context("label")`Kind`);
+    // find a kind by its key
     const choose = (key: string): void =>
         properties.onValueChange(properties.kinds.find((each) => keyOf(each.value) === key)?.value);
 
@@ -93,7 +105,8 @@ function KindInput(properties: {
             when={properties.kinds.length <= SEGMENTS}
             fallback={
                 <ChoiceInput
-                    aria-label={label()}
+                    aria-label={properties["aria-label"]}
+                    aria-labelledby={properties["aria-labelledby"]}
                     required
                     disabled={properties.disabled}
                     choices={properties.kinds}
@@ -106,7 +119,7 @@ function KindInput(properties: {
             <ToggleGroup
                 variant="segmented"
                 size={useFieldSize()}
-                aria-label={label()}
+                aria-label={properties["aria-label"]}
                 disabled={properties.disabled === true}
                 value={keyOf(properties.value)}
                 disallowEmptySelection
