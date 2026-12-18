@@ -116,7 +116,7 @@ test directory *arguments:
 
 # build the workspace packages and fixture images into the shared build store once
 warm:
-    @cd "{{justfile_directory()}}/@destack/machine" && bun --preload @destack/package/bun/preload -e 'import { TestDistribution } from "./src/computer/test/distribution.ts"; await TestDistribution.warm();'
+    @cd "{{justfile_directory()}}/@destack/machine" && bun --conditions=development --preload @destack/package/bun/preload src/computer/test/warm.ts
 
 # bench every package's scenarios --count times in one run, then print the medians
 bench *arguments:

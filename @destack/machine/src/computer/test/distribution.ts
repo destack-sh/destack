@@ -260,9 +260,34 @@ export class TestDistribution implements ReleaseRegistry, AsyncDisposable {
     }
 
     /** Build the workspace packages and fixture images into the shared build store once. */
-    static async warm(): Promise<void> {
-        // build the current workspace and fixtures, then evict stale commits' builds
-        await TestDistribution.#build({});
+    /** Warm the build store, layer, and test images once before CI shards fan out. */
+    static async warm(
+        setup?: (project: TestProject) => Promise<() => Promise<void>>,
+    ): Promise<void> {
+        // warm the full setup (build, layer, space images, and scenario images) when given
+        if (setup !== undefined) {
+            const root = fileURLToPath(new URL("../../../", import.meta.url));
+            const provided: Record<string, unknown> = {
+                targets: { database: "sqlite" },
+                tier: "scenario",
+            };
+            const project = {
+                config: { root },
+                provide: (key: string, value: unknown) => {
+                    provided[key] = value;
+                },
+                getProvidedContext: () => provided,
+            };
+            // oxlint-disable-next-line typescript/consistent-type-assertions, typescript/no-unsafe-type-assertion -- warm project satisfies TestDistribution.setup's context reads
+            const release = await setup(project as unknown as TestProject);
+            await release();
+        }
+        // otherwise warm only the distribution's package builds and layer
+        else {
+            await TestDistribution.#build({});
+        }
+
+        // evict stale commits' builds so the cached store stays bounded
         const host = testHost();
         await LocalBuildStore.collect(await LocalBuildStore.userRoot(host), host, {
             maxBytes: WARM_MAX_BYTES,
