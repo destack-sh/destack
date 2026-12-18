@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+    <g transform="translate(0.398 -0.086) scale(0.967)">
+        <path d="M4 13.25H10.5A1 1 0 0 1 11.5 14.25V18.75A1 1 0 0 1 10.5 19.75H4A1 1 0 0 1 3 18.75V14.25A1 1 0 0 1 4 13.25ZM13.5 13.25H20A1 1 0 0 1 21 14.25V18.75A1 1 0 0 1 20 19.75H13.5A1 1 0 0 1 12.5 18.75V14.25A1 1 0 0 1 13.5 13.25Z"/>
+        <path d="M8.5 4.5H15.5A1.25 1.25 0 0 1 16.75 5.75V10.5A1.25 1.25 0 0 1 15.5 11.75H8.5A1.25 1.25 0 0 1 7.25 10.5V5.75A1.25 1.25 0 0 1 8.5 4.5Z" fill="currentColor" stroke="none"/>
+    </g>
+</svg>
