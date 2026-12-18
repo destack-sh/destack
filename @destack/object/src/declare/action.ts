@@ -180,6 +180,11 @@ export class Action<Inputs extends ActionInputs = ActionInputs> {
         );
     }
 
+    /** Whether it takes what it runs on out of view. */
+    get isRemoval(): boolean {
+        return this.isDestructive || (this.call?.isRemoval ?? false);
+    }
+
     /** The word for the action on its object, as a command line writes it. */
     get verb(): string {
         return Casing.kebab(this.name.slice(this.name.lastIndexOf(".") + 1));
