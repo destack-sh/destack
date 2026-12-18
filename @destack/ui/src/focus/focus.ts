@@ -230,10 +230,11 @@ export class Focus<Key> {
         createEffect(
             () => this.mode === "roving" && this.isActive(key()) && this.isFocused(),
             (isTaking) => {
-                // focus the element unless it already has the focus
+                // focus the element unless it has the focus or the collection lost it
                 untrack(() => {
                     const target = element();
-                    if (isTaking && target !== undefined && target !== document.activeElement) {
+                    const isFocusing = isTaking && latest(this.isFocused);
+                    if (isFocusing && target !== undefined && target !== document.activeElement) {
                         target.focus();
                     }
                 });
