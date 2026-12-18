@@ -430,6 +430,39 @@ function paintSky(
     // read any CSS colour into OKLab, and write OKLab back as CSS
     let sampleContext: CanvasRenderingContext2D | null | undefined;
     const lab = (colour: string) => {
+        // parse oklab() directly
+        const oklab =
+            /^oklab\(\s*(-?[\d.]+)(%?)\s+(-?[\d.]+)\s+(-?[\d.]+)(?:\s*\/\s*[\d.%]+)?\s*\)$/u.exec(
+                colour,
+            );
+        if (oklab !== null) {
+            const lightness = oklab[2] === "%" ? Number(oklab[1]) / 100 : Number(oklab[1]);
+
+            return [lightness, Number(oklab[3]), Number(oklab[4])] as const;
+        }
+
+        // convert oklch() directly to OKLab
+        const oklch =
+            /^oklch\(\s*(-?[\d.]+)(%?)\s+([\d.]+)\s+(-?[\d.]+|none)(deg|rad|grad|turn)?(?:\s*\/\s*[\d.%]+)?\s*\)$/u.exec(
+                colour,
+            );
+        if (oklch !== null) {
+            const lightness = oklch[2] === "%" ? Number(oklch[1]) / 100 : Number(oklch[1]);
+            const chroma = Number(oklch[3]);
+            const rawHue = oklch[4] === "none" ? 0 : Number(oklch[4]);
+            const unit = oklch[5];
+            const radians =
+                unit === "rad"
+                    ? rawHue
+                    : unit === "turn"
+                      ? rawHue * Math.PI * 2
+                      : unit === "grad"
+                        ? (rawHue * Math.PI) / 200
+                        : (rawHue * Math.PI) / 180;
+
+            return [lightness, chroma * Math.cos(radians), chroma * Math.sin(radians)] as const;
+        }
+
         // match numeric rgb() or rgba() channels
         const channels =
             /^rgba?\(\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)(?:\s*,\s*[\d.]+)?\s*\)$/u.exec(
