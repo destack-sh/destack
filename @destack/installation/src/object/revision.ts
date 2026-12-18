@@ -2,7 +2,7 @@ import { Installation, installation } from "./installation.ts";
 import { none } from "@destack/access";
 import { type SelectRecord } from "@destack/db";
 import type { DatabaseConnection, Snapshot } from "@destack/db/database";
-import { defineObject, field, type ObjectOf } from "@destack/object";
+import { defineObject, field, type ObjectOf, presentable } from "@destack/object";
 import { PackageId, PackageBuild } from "@destack/package";
 import type { BuildReader } from "@destack/package/manifest";
 import { Digest, type DigestCrypto, Identifier, schema, type Uuid, Version } from "@destack/schema";
@@ -65,6 +65,7 @@ export const installationRevision = defineObject(
         access: {
             permissions: { read: none(), create: none() },
         },
+        traits: [presentable({ title: "release" })],
     },
     (method) => ({
         create: method.create({
