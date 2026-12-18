@@ -63,8 +63,8 @@ export function VariantInput(
                 />
             </FieldGroup>
 
-            {/* Its members */}
-            <Show when={kind()}>
+            {/* Its members, where the kind has any */}
+            <Show when={kind()?.members.length === 0 ? undefined : kind()}>
                 {(chosen) => (
                     <MembersInput
                         members={chosen().members}
