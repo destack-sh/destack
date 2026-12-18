@@ -1,13 +1,15 @@
 import { defineConsts, defineVars } from "@destack/style";
 
-/** The size of the icons inside an element, which rows, tabs and menus set to the theme's. */
+/** The size and weight of the icons inside an element, which rows, tabs, menus and tiles set. */
 export const icons = defineVars({
     /** The icons' font size, 1em of the text around them unless a container sets one. */
     size: "1em",
+    /** The icons' stroke width on the 24 grid, the sources' 1.5 (`@destack/icon` SOURCE_ROOT). */
+    weight: "1.5",
 });
 
-/** The stroke widths of icons, the same for every icon set. */
-export const strokes = defineConsts({
-    /** The sources' 1.5 on the 24 grid (`@destack/icon` SOURCE_ROOT), scaled to the icon's size. */
-    icon: "calc(1em * 1.5 / 24)",
+/** The stroke widths icons take on the 24 grid where a container sets one. */
+export const weights = defineConsts({
+    /** A drawing on a filled tile: a step above the sources' 1.5, as glyphs on shapes take. */
+    tile: "1.75",
 });
