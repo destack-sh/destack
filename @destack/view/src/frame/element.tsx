@@ -69,16 +69,22 @@ export interface FrameElementProperties {
     readonly category: ViewCategory;
     /** The panel of the view the element opens, its routes when absent. */
     readonly panel?: string;
-    /** The revision the installation serves; a change opens the view again. */
-    readonly revision?: string | undefined;
-    /** Whether the space lets the view run in the page, else in its own frame. */
-    readonly trust: "trusted" | "untrusted";
+    /** The installation the address names, absent for the page's own installation. */
+    readonly installation?: FrameInstallation;
     /** The element's accessible name. */
     readonly title: string;
     /** The app as the shell sees it. */
     readonly frame: Frame;
     /** Styles beside the element's own. */
     readonly xstyle?: style.Styles;
+}
+
+/** Another installation as a frame shows it. */
+export interface FrameInstallation {
+    /** Whether the space lets its views run in the page, else in their own frame. */
+    readonly trust: "trusted" | "untrusted";
+    /** The revision it serves; a change opens the view again. */
+    readonly revision: string | undefined;
 }
 
 /** Show an installation's view: mounted in the page when the space trusts it, else framed. */
@@ -226,21 +232,21 @@ function useView(
 
         // log the load and its reason
         const address = untrack(() => properties.address);
-        const trust = untrack(() => properties.trust);
+        const installation = untrack(() => properties.installation);
         log.info("destack.frame.loading", {
             "destack.frame.title": untrack(() => properties.title),
             "destack.frame.category": untrack(() => properties.category),
             "destack.frame.panel": untrack(() => properties.panel) ?? "",
             "destack.frame.reason": reason,
-            "destack.frame.revision": untrack(() => properties.revision) ?? "",
-            "destack.frame.trust": trust,
+            "destack.frame.revision": installation?.revision ?? "",
+            "destack.frame.trust": installation?.trust ?? "own",
         });
 
         // show the view, else its refusal
         const opening: Promise<Shown> =
             address instanceof URL
                 ? Promise.resolve({ kind: "frame", location: address.href })
-                : show(mount(), address, trust, network, loadSignal);
+                : show(mount(), address, installation, network, loadSignal);
         opening.then(
             (opened) => {
                 // add the host, category and panel
@@ -267,9 +273,14 @@ function useView(
     };
 
     // open it first, then again only when revision or trust actually changes
-    let last: { readonly revision: string | undefined; readonly trust: string } | undefined;
+    let last:
+        | { readonly revision: string | undefined; readonly trust: string | undefined }
+        | undefined;
     createEffect(
-        () => ({ revision: properties.revision, trust: properties.trust }),
+        () => ({
+            revision: properties.installation?.revision,
+            trust: properties.installation?.trust,
+        }),
         (next) => {
             // open it the first time
             const previous = last;
@@ -306,7 +317,7 @@ function useView(
 async function show(
     mount: ViewMount,
     address: Address,
-    trust: FrameElementProperties["trust"],
+    installation: FrameInstallation | undefined,
     network: Environment["network"],
     signal: AbortSignal,
 ): Promise<Shown> {
@@ -325,8 +336,14 @@ async function show(
     const origin = InstallationOrigin.sibling(new URL(mount.origin("/").url), page.installation);
     const at = new URL(page.path, origin).href;
 
+    // mount the page's own installation, else require another's trust
+    const isOwn = page.installation === context.installation.name;
+    if (!isOwn && installation === undefined) {
+        throw new TypeError(`a frame of installation '${page.installation}' requires its trust`);
+    }
+
     // frame an untrusted view of the page's space
-    if (trust === "untrusted") {
+    if (!isOwn && installation?.trust === "untrusted") {
         return { kind: "frame", location: at };
     }
 
