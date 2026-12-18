@@ -90,9 +90,10 @@ async function notify(
 
     // read its type
     const source = { ...session.parent, scope: call.scope };
-    const type = call.objects.find((object) => object.policy.is(source));
+    const type = call.type(source);
 
     // ask a caller to wait for a starting store
+    // NOTE #Robustness: a type no package declares any more also waits here, retrying for good
     if (type === undefined) {
         throw ObjectError.of(
             "SERVER_UNAVAILABLE",
@@ -257,7 +258,7 @@ async function notify(
                 : { declared: [] };
         const joined = await Promise.all(
             declared.map(async (holder) => {
-                const held = call.objects.find((object) => object.policy.is(holder));
+                const held = call.type(holder);
 
                 return (
                     held !== undefined &&
@@ -319,11 +320,8 @@ async function readHost(
     const { parent: reference } = Table.record(type.table, row);
     const parent = ObjectReference.parse(Object.assign({ scope: call.scope }, reference));
 
-    // read the host's type, then its row
-    const host = present(
-        call.objects.find((object) => object.policy.is(parent)),
-        `the type of host '${parent.type}'`,
-    );
+    // read the host's type in the space, then its row
+    const host = present(call.type(parent), `the type of host '${parent.type}'`);
     const hosted = present(
         await call.read(host.table).findFirst({ where: { id: parent.id } }),
         `the host '${parent.id}'`,

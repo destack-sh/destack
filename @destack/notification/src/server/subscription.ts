@@ -13,10 +13,7 @@ export function implementSubscription(): typeof subscription {
                 const parent = call.requireParent();
                 const { input } = call;
                 const owner = Subject.parse(input["owner"]);
-                const host = present(
-                    call.objects.find((object) => object.policy.is(parent)),
-                    `the type of ${parent.type} ${parent.id}`,
-                );
+                const host = present(call.type(parent), `the type of ${parent.type} ${parent.id}`);
                 if (!(await call.permits(owner, host.permission("read"), parent))) {
                     throw NotificationError.of(
                         "RECIPIENT_DENIED",
