@@ -887,6 +887,9 @@ function methodCommand(noun: DiscoveryType, method: string, id: string | undefin
             const written = await methodInput(noun, flags, options, remote, context);
             const input = id === undefined ? written : { ...written, id };
 
+            // refuse an input that lacks a required one before calling
+            flags.require(method, input);
+
             // take the texts the type's replace writes
             const kind = noun.type.method(method).kind;
             const isText = (field: string) => noun.type.fields[field]?.textSchema !== undefined;

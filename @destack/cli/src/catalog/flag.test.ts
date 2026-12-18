@@ -343,6 +343,18 @@ test("read days as dates", async () => {
     ]);
 });
 
+test("refuse a call without its required inputs", async () => {
+    const flags = FlagSet.input(card, "create");
+
+    expect([
+        await refusal(() => flags.require("create", {})),
+        flags.require("create", { title: "Plans" }),
+    ]).toEqual([
+        ["BAD_REQUEST", "USAGE_INVALID", "usage is invalid: missing '--title'"],
+        undefined,
+    ]);
+});
+
 test("take a subject flag", async () => {
     const flags = FlagSet.input(card, "create");
     const filter = flags.filter("user-1", NOW, "UTC");
