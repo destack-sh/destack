@@ -114,8 +114,13 @@ export const Tracked = {
                 const target: Row = context.target;
                 const earlier = context.object.table[TABLE].encodeRecord(row);
                 const current = context.object.table[TABLE].encodeRecord(target);
+                const guarded = new Set(context.object.guarded);
+                const sensitive = new Set(context.object.sensitive);
                 const changes = Object.fromEntries(
                     context.object.written.flatMap((name) => {
+                        if (guarded.has(name) || sensitive.has(name)) {
+                            return [];
+                        }
                         const value = earlier[name];
 
                         return value === undefined || Step.same(value, current[name])
@@ -215,8 +220,11 @@ export const Tracked = {
         content: Content,
         snapshot: Snapshot,
     ): Promise<boolean> {
-        // read the owner's contents then and now, by identifier
-        const where = { [content.reference]: { id: context.id } };
+        // read the owner's scoped contents then and now, by identifier
+        const where = {
+            ...content.type.in(context.scope),
+            [content.reference]: { id: context.id },
+        };
         const table = content.type.table;
         const earlier = await snapshot.read(table).findMany({ where });
         const current = await context.transaction.read(table).findMany({ where });
