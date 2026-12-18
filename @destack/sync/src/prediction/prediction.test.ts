@@ -243,6 +243,46 @@ test("keep a prediction until every replica of its tables reflects it", async ()
     });
 });
 
+test("keep a confirmed prediction until another replica of its tables reflects it", async () => {
+    const simulation = testSimulation({ seed: 1, start: START });
+    const client = await open({
+        simulation,
+        tables: [note, ...replicaTables, ...predictionTables],
+    });
+    const prediction = predicting([note]);
+    const notes = new Replica({ name: "notes", scope: "inbox", tables: [note] });
+    const queries = new Replica({ name: "queries", scope: "inbox", tables: [note] });
+    const predicted = async () =>
+        (await client.select({ id: mutation.id }).from(mutation)).map((row) => row.id);
+    await replicate(notes, client, [page(1, [], { reset: true })], prediction);
+    await replicate(queries, client, [page(1, [], { reset: true })], prediction);
+
+    // predict a note, executed at sequence 2
+    const input = { id: "a", title: "Local" };
+    await prediction.predict(client, IDS[0], "tab-1", async (transaction) => {
+        const calls = [{ type: NOTE_TYPE, method: "create", release: RELEASE, edition: 1, input }];
+        await predict(transaction, { id: IDS[0], calls });
+
+        return { kind: "add", calls, result: undefined };
+    });
+    await client.transaction(
+        (transaction) =>
+            prediction.acknowledge(transaction, IDS[0], { log: LOG, epoch: EPOCH, sequence: 2 }),
+        { constraints: "deferred" },
+    );
+
+    // keep it past one replica's confirming page while the other lags
+    await replicate(notes, client, [page(2, [{ id: "a", title: "Local" }])], prediction);
+    const lagging = await predicted();
+
+    // drop it once the other replica reflects it too
+    await replicate(queries, client, [page(2, [{ id: "a", title: "Local" }])], prediction);
+    expect({ lagging, reflected: await predicted() }).toEqual({
+        lagging: [IDS[0]],
+        reflected: [],
+    });
+});
+
 test("drop a prediction past a replica of its tables on another log", async () => {
     const simulation = testSimulation({ seed: 1, start: START });
     const client = await open({
