@@ -305,6 +305,12 @@
             "locations": ["src/setting/display.ts"],
             "translation": "Claro"
         },
+        "32tzkibm3lcgy": {
+            "source": "app",
+            "context": "label",
+            "locations": ["src/scope/search.ts"],
+            "translation": "app"
+        },
         "3ch9gihenslde": {
             "source": "Keyboard",
             "context": "title",
@@ -544,6 +550,12 @@
             "context": "option",
             "locations": ["src/setting/display.ts"],
             "translation": "Padrão"
+        },
+        "sp0tmc65t24f": {
+            "source": "type",
+            "context": "label",
+            "locations": ["src/scope/search.ts"],
+            "translation": "tipo"
         },
         "sxn2evt28295": {
             "source": "Extra large",

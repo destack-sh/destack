@@ -1,14 +1,15 @@
 import { type Localization, t } from "@destack/locale";
-import { Choice, type ObjectType } from "@destack/object";
+import { ActionInput, Choice, FilterField, type ObjectType, RECORD_TIMES } from "@destack/object";
 import {
     Subscription,
     type ObjectReplica,
     Observable,
+    type SearchFacets,
     type SearchOptions,
     type SearchResult,
 } from "@destack/object/client";
 import { type JsonCondition, Search } from "@destack/db";
-import { zip } from "@destack/schema";
+import { type JsonValue, zip } from "@destack/schema";
 import { useContext } from "solid-js";
 import { ActionRegistryContext } from "../page/context.ts";
 import { useLocale } from "../page/locale.ts";
@@ -36,7 +37,22 @@ export interface SearchState {
     readonly choices: Accessor<readonly Choice[] | undefined>;
     /** Whether a newer text's answer is on its way, the last one shown meanwhile. */
     readonly isPending: Accessor<boolean>;
+    /** The counts of what it found by dimension and value, summed over its scopes. */
+    readonly facets: Accessor<SearchFacets | undefined>;
+    /** The types it finds: the given ones, else every one its scopes search. */
+    readonly types: Accessor<readonly ObjectType[]>;
+    /** The filters a person narrows it by: app, type, author, times, and a lone type's own. */
+    readonly filters: Accessor<readonly FilterField[]>;
+    /** Count what it found with a filter's value. */
+    readonly count: (name: string, value: JsonValue) => number | undefined;
 }
+
+/** The facet that counts each search column's values. */
+const FACETS: Readonly<Record<string, string>> = {
+    packageId: "app",
+    type: "type",
+    createdBy: "creator",
+};
 
 /** Search objects as a person types, of one scope or all of the view, correcting typos. */
 export function useSearch(
@@ -149,6 +165,13 @@ export function useSearch(
         });
     });
 
+    // read the types the searched scopes know
+    const searchable = () => {
+        const known = actions.clients().flatMap((replica) => replica.$objects.value);
+
+        return (options.types ?? known).filter((type) => type.isSearchable);
+    };
+
     return {
         text: () => result()?.text,
         isCorrected: () => result()?.isCorrected ?? false,
@@ -172,6 +195,67 @@ export function useSearch(
             return found.choices.filter((choice) => search.score([choice.title]) !== undefined);
         },
         isPending: () => isPending(() => result()),
+        facets: () => result()?.facets,
+        types: searchable,
+        filters: () => {
+            // read the searched types by app
+            const apps = [...new Map(searchable().map((type) => [type.package.id, type])).values()];
+
+            // filter by app, type and author, then by the times every record has
+            const app = new ActionInput({
+                name: "packageId",
+                label: t.context("label")`app`,
+                presence: "optional",
+                type: {
+                    kind: "choice",
+                    choices: apps.map((type) => ({
+                        value: type.package.id,
+                        title: type.package.name,
+                    })),
+                    machine: undefined,
+                },
+            });
+            const type = new ActionInput({
+                name: "type",
+                label: t.context("label")`type`,
+                presence: "optional",
+                type: {
+                    kind: "choice",
+                    choices: searchable().map((each) => ({
+                        value: each.name,
+                        title: locale().render(each.title, { count: 1 }),
+                        ...(each.definition.icon === undefined
+                            ? {}
+                            : { icon: each.definition.icon }),
+                    })),
+                    machine: undefined,
+                },
+            });
+            const author = searchable()
+                .map((each) => each.fields["createdBy"]?.actionInput("createdBy", "optional"))
+                .find((input) => input !== undefined);
+            const shared = [
+                app,
+                type,
+                ...(author === undefined ? [] : [author]),
+                ...RECORD_TIMES,
+            ].map((input) => new FilterField(input));
+
+            // add a lone type's own filters
+            const [lone, ...others] = searchable();
+
+            return lone === undefined || others.length > 0
+                ? shared
+                : [...shared, ...lone.filters()];
+        },
+        count: (name, value) => {
+            // count a subject by its identifier
+            const facet = result()?.facets?.[FACETS[name] ?? name];
+            const key =
+                typeof value === "object" && value !== null && "id" in value ? value["id"] : value;
+
+            return typeof key === "string" ? facet?.[key] : undefined;
+        },
     };
 }
 
@@ -185,6 +269,8 @@ interface Listing {
     readonly isCorrected: boolean;
     /** The choices. */
     readonly choices: readonly Choice[];
+    /** The counts of what it found by dimension and value, summed over its scopes. */
+    readonly facets: SearchFacets | undefined;
 }
 
 /** A search followed on one replica. */
@@ -235,5 +321,27 @@ function listing(
             Choice.hit(replica.$type(hit.reference), hit, replica.$context(), locale),
         );
 
-    return { typed, text: best?.text ?? typed, isCorrected: best?.isCorrected ?? false, choices };
+    // sum the facet counts of the results by that text
+    const counted = found.filter((each) => each.text === best?.text && each.facets !== undefined);
+    const facets =
+        counted.length === 0
+            ? undefined
+            : counted.reduce<Record<string, Record<string, number>>>((sum, { facets: each }) => {
+                  for (const [dimension, values] of Object.entries(each ?? {})) {
+                      const bucket = (sum[dimension] ??= {});
+                      for (const [value, count] of Object.entries(values)) {
+                          bucket[value] = (bucket[value] ?? 0) + count;
+                      }
+                  }
+
+                  return sum;
+              }, {});
+
+    return {
+        typed,
+        text: best?.text ?? typed,
+        isCorrected: best?.isCorrected ?? false,
+        choices,
+        facets,
+    };
 }
