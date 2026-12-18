@@ -211,6 +211,11 @@ export class SimulatedTelemetry implements Telemetry {
         this.#ingest(spans, this.meters);
     }
 
+    /** Take another process's emitted records into the readback. */
+    emit(records: readonly ReadableLogRecord[]): void {
+        this.#logs.export([...records], () => {});
+    }
+
     /** Receive a process's cumulative metrics, replacing the ones it sent before. */
     receive(process: string, metrics: readonly ResourceMetrics[]): void {
         this.#received.set(process, metrics);
