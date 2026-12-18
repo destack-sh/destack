@@ -4,6 +4,7 @@ import { swatches } from "@destack/theme/swatch";
 import { state } from "@destack/theme/state";
 import { text } from "@destack/theme/text";
 import { color, font, radius, shadow, space, stroke, swatch } from "@destack/theme/tokens.stylex";
+import { autofocus } from "@destack/view/primitives/focus";
 import { TOOLS, useTool } from "./action.ts";
 import { Ink } from "./ink.ts";
 import {
@@ -553,7 +554,9 @@ export function CanvasViewport(properties: CanvasElementProperties): JSX.Element
     };
 
     return renderElement("div", "canvas-viewport", properties, placed, {
-        ref: (created: HTMLElement) => (element = created),
+        // take the focus so tool keys work
+        ref: [(created: HTMLElement) => (element = created), autofocus()],
+        autofocus: true,
         tabindex: 0,
         get "aria-label"() {
             return locale().render(t.context("label")`Canvas`);
