@@ -137,7 +137,10 @@ test("show and leave a presence", async () => {
             sprite: new IconSprite(new IconLibrary([]), new IconSpriteDocument(document)),
             mount: ViewMount.detached({
                 context: ViewContext.parse({
-                    installation: { id: "installation-01996ab0-0000-7000-8000-000000000006", name: "social" },
+                    installation: {
+                        id: "installation-01996ab0-0000-7000-8000-000000000006",
+                        name: "social",
+                    },
                     space: SPACE,
                     account: "account-01996ab0-0000-7000-8000-000000000002",
                     address: "@example",
