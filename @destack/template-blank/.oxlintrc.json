@@ -189,7 +189,6 @@
                 "@destack/schema": "builtin",
                 "@destack/setting": "builtin",
                 "@destack/shader": "library",
-                "@destack/social": "builtin",
                 "@destack/style": "library",
                 "@destack/sync": "builtin",
                 "@destack/telemetry": "builtin",
