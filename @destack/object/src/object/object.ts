@@ -432,12 +432,6 @@ const SET_TYPES: ReadonlySet<FieldType> = new Set([
     "variant",
 ]);
 
-/** A method's input as JSON Schema: an object with its properties and the required ones. */
-const METHOD_INPUT = schema.looseObject({
-    properties: schema.record(schema.string(), schema.json()).exactOptional(),
-    required: schema.array(schema.string()).exactOptional(),
-});
-
 /** The verb an action's variable of an object prepares calls by, beside the object's fields. */
 const PREPARE = "prepare";
 
@@ -1038,6 +1032,8 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
     #leaves: Readonly<Record<string, Field>> | undefined;
     /** How the objects are deleted, archived, expired and templated, built on first use. */
     #lifecycle: ObjectLifecycle<Configuration["permissions"]> | undefined;
+    /** Action inputs derived by method name, cached on first use. */
+    readonly #inputs = new Map<string, readonly ActionInput[]>();
     /** The values built once from the declaration, which implementations share. */
     private cache: ObjectCache<ObjectType<Configuration>> = ObjectCache.empty();
     /** Whether the authored members and traits were validated, which copies inherit. */
@@ -2672,9 +2668,20 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
 
     /** List the inputs a method takes from a person, a reference's columns as one. */
     inputs(this: ObjectType, method: string): ActionInput[] {
-        // read the method's input as callers write it
-        const input = toJsonSchema(this.input(method));
-        const { properties = {}, required = [] } = METHOD_INPUT.parse(input);
+        // reuse inputs once derived for this method
+        const existing = this.#inputs.get(method);
+        if (existing !== undefined) {
+            return [...existing];
+        }
+
+        // read the method's input shape
+        const input = this.input(method);
+        if (!(input instanceof schema.Object)) {
+            this.#inputs.set(method, []);
+
+            return [];
+        }
+        const { shape } = input;
 
         // leave out the target, the scope, what calls fill, and a reference's further columns
         const route = this.route.field;
@@ -2686,9 +2693,10 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         const { kind, key, inputFields = {} } = this.method(method);
         const written = WRITING_KINDS.has(kind) || key !== undefined ? this.fields : {};
         const fields = { ...written, ...inputFields };
-        const names = Object.keys(properties).filter((name) => !left.has(name));
+        const names = Object.keys(shape).filter((name) => !left.has(name));
 
-        return names.map((name) => {
+        // map each remaining property to its action input and store the result
+        const inputs = names.map((name) => {
             // take the input of the field it writes, a creation's template, else its schema
             const field = fields[name];
             // leave copied values, places and moved fields to the method
@@ -2696,7 +2704,9 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
                 kind === "copy" ||
                 Orderable.inputs.includes(name) ||
                 (kind === "move" && field !== undefined && name !== "parent");
-            const presence = required.includes(name) ? "required" : isLeft ? "default" : "optional";
+            const property = shape[name];
+            const isRequired = property !== undefined && !schema.isOptional(property);
+            const presence = isRequired ? "required" : isLeft ? "default" : "optional";
             // take a creation's template as the trait does
             if (
                 name === "template" &&
@@ -2707,7 +2717,12 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
             }
             // take another input by its schema, a place input labeled as the trait does
             else if (field === undefined) {
-                const taken = ActionInput.ofSchema(name, properties[name] ?? {}, presence);
+                const raw =
+                    property === undefined
+                        ? undefined
+                        : toJsonSchema(schema.object({ [name]: property })).properties?.[name];
+                const described = raw === undefined ? {} : JsonValue.object(raw);
+                const taken = ActionInput.ofSchema(name, described, presence);
                 const label = Orderable.labels[name];
 
                 return label === undefined ? taken : taken.labeled(label);
@@ -2718,6 +2733,9 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
 
             return kind === "create" && !isLeft ? taken : taken.withoutDefault();
         });
+        this.#inputs.set(method, inputs);
+
+        return [...inputs];
     }
 
     /** Read how an object of the type looks from its row: its title in a locale, icon and color. */
