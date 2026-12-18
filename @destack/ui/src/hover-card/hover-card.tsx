@@ -17,7 +17,7 @@ import {
     untrack,
 } from "@destack/view";
 import { Hover } from "../interaction/index.ts";
-import { HoverPopover } from "../popover/index.ts";
+import { HoverPopover } from "../popover/state.ts";
 import { type Anchor, Position, PositionAnchor, ANCHOR_PROPERTIES } from "../position/index.ts";
 import {
     stateOf,

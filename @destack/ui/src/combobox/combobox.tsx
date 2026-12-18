@@ -26,7 +26,7 @@ import {
     useEnvironment,
     useLocale,
 } from "@destack/view";
-import { OverlayFailure } from "../boundary/index.ts";
+import { OverlayFailure } from "../overlay-failure/index.ts";
 import { AutocompleteContext, AutocompleteState } from "../autocomplete/index.ts";
 import { Badge } from "../badge/index.ts";
 import { CollectionBuilder } from "../collection/index.ts";

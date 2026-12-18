@@ -90,6 +90,7 @@
         "./navigation-menu": "./src/navigation-menu/index.ts",
         "./otp-field": "./src/otp-field/index.ts",
         "./overflow": "./src/overflow/index.ts",
+        "./overlay-failure": "./src/overlay-failure/index.ts",
         "./page": "./src/page/index.ts",
         "./peek": "./src/peek/index.ts",
         "./pagination": "./src/pagination/index.ts",

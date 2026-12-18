@@ -5783,7 +5783,7 @@
             "context": "action",
             "locations": [
                 "src/action/action.ts",
-                "src/boundary/boundary.tsx",
+                "src/overlay-failure/overlay-failure.tsx",
                 "src/player/player.tsx",
                 "src/view-state/view-state.tsx"
             ],

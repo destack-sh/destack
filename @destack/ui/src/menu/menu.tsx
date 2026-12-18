@@ -43,7 +43,7 @@ import {
     useEnvironment,
     useLocale,
 } from "@destack/view";
-import { OverlayFailure } from "../boundary/index.ts";
+import { OverlayFailure } from "../overlay-failure/index.ts";
 import { canonicalize, type JsonValue, PlainDate, present } from "@destack/schema";
 import { Timeout } from "@destack/view/primitives/timer";
 import { Hover, type HoverEvent, SafePolygon } from "../interaction/index.ts";

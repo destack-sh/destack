@@ -2,7 +2,8 @@ import { Failure } from "@destack/error";
 import { expect, test } from "@destack/test";
 import { Errored, Boundary, type JSX } from "@destack/view";
 import { render } from "@destack/view/test";
-import { BoundaryFailure, OverlayFailure } from "./index.ts";
+import { BoundaryFailure } from "./index.ts";
+import { OverlayFailure } from "../overlay-failure/index.ts";
 
 /** Fail with a failure of a code, as a refused call does. */
 function Refused(properties: { readonly code: "FORBIDDEN" | "UNAUTHORIZED" }): never {

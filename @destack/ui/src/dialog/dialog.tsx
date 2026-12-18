@@ -28,7 +28,7 @@ import {
     useContext,
     useLocale,
 } from "@destack/view";
-import { OverlayFailure } from "../boundary/index.ts";
+import { OverlayFailure } from "../overlay-failure/index.ts";
 import { Button } from "../button/index.ts";
 import {
     stateOf,

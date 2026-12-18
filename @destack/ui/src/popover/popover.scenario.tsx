@@ -17,7 +17,7 @@ import {
     PopoverTitle,
     PopoverTrigger,
     PopoverViewport,
-} from "./popover.tsx";
+} from "./index.ts";
 import { viewInteraction } from "@destack/view/scenario";
 
 /** The people of a list. */
