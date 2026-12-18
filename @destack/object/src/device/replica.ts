@@ -1668,20 +1668,25 @@ export class DeviceReplica<
                 options.types ??
                 this.$objects.value.filter((type) => type.isSearchableIn(this.$scope)),
         };
-
-        // build the live local/predicted subscription first
         const local = this.#localSearch(text, resolved);
 
+        // log how the scope searches
+        const status = this.#connections.connection.value.status;
+        const isLocal =
+            options.types?.length === 0 || resolved.where !== undefined || status !== "online";
+        this.#instruments.log.debug("destack.client.search", {
+            "destack.scope.id": this.$scope,
+            "destack.search.types": resolved.types.length,
+            "destack.connection.status": status,
+            "destack.search.server": !isLocal,
+        });
+
         // search locally only for an empty type list, a condition, or without the server
-        if (
-            options.types?.length === 0 ||
-            resolved.where !== undefined ||
-            this.#connections.connection.value.status !== "online"
-        ) {
+        if (isLocal) {
             return local;
         }
 
-        // merge full-space server search_document hits with instant local/predicted hits
+        // merge the server's hits across the space with the local ones
         return this.#hybridSearch(local, text, options);
     }
 
@@ -1943,31 +1948,56 @@ export class DeviceReplica<
         const aborting = new AbortController();
         const request = SearchRequest.of(this.$scope, text, options);
         let remoteResult: SearchResult | undefined;
-        const remoteReady = this.#remote.search(request, aborting.signal).then(
-            async (result) => {
-                // declare the hit types the device lacks, as a view declares another app's types
-                await this.$declare(
-                    result.hits.map(({ reference: { packageId, type } }) => ({ packageId, type })),
-                );
-                remoteResult = result;
-            },
-            // end quietly only once closed, failing the search otherwise
-            (error: unknown) => {
-                if (!aborting.signal.aborted) {
-                    throw error;
-                }
-            },
-        );
+        const remoteReady = this.#instruments
+            .span(
+                "destack.client.search.remote",
+                { "destack.scope.id": this.$scope },
+                async (span) => {
+                    // ask the server for its hits
+                    const result = await this.#remote.search(request, aborting.signal);
+                    span.setAttribute("destack.search.hits", result.hits.length);
+
+                    // declare the hit types the device lacks, as a view declares another app's types
+                    await this.$declare(
+                        result.hits.map(({ reference: { packageId, type } }) => ({
+                            packageId,
+                            type,
+                        })),
+                    );
+
+                    return result;
+                },
+            )
+            .then(
+                (result) => {
+                    remoteResult = result;
+                },
+                // end quietly only once closed, failing the search otherwise
+                (error: unknown) => {
+                    if (!aborting.signal.aborted) {
+                        throw error;
+                    }
+                },
+            );
         // let reads and watches take a failure, leaving none unhandled without them
         remoteReady.catch(() => undefined);
 
         return {
             ready: local.ready,
-            read: async () => {
-                const [localValue] = await Promise.all([local.read(), remoteReady]);
+            read: async () =>
+                await this.#instruments.span(
+                    "destack.client.search.read",
+                    { "destack.scope.id": this.$scope },
+                    async (span) => {
+                        // merge the local hits with the server's
+                        const [localValue] = await Promise.all([local.read(), remoteReady]);
+                        const merged = mergeSearchResults(localValue, remoteResult, options.limit);
+                        span.setAttribute("destack.search.local", localValue.hits.length);
+                        span.setAttribute("destack.search.hits", merged.hits.length);
 
-                return mergeSearchResults(localValue, remoteResult, options.limit);
-            },
+                        return merged;
+                    },
+                ),
             latest: () => {
                 const current = local.latest();
                 if (current === undefined) {
