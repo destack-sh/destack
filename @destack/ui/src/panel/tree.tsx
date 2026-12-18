@@ -32,7 +32,6 @@ import {
     TreeItem,
     TreeItemActions,
     TreeItemGroup,
-    TreeItemGuide,
     TreeItemIcon,
     TreeItemRow,
     TreeItemTitle,
@@ -308,7 +307,6 @@ export function PanelMenuTree(properties: {
                             ref={(created: HTMLElement) => void elements.set(identifier, created)}
                             xstyle={[styles.row, shown() === row().id && styles.shown]}
                         >
-                            <TreeItemGuide />
                             <TreeItemIcon>
                                 <ChoiceIcon choice={{ value: row().id, ...appearance(row()) }} />
                             </TreeItemIcon>
