@@ -311,6 +311,11 @@
             "locations": ["src/setting/group.ts"],
             "translation": "Toetsenbord"
         },
+        "3f3097skvq0xl": {
+            "source": "{$title}",
+            "locations": ["src/scope/catalog.ts"],
+            "translation": "{$title}"
+        },
         "3hc4umwzadxcy": {
             "source": "Nothing here",
             "context": "title",

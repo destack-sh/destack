@@ -13,7 +13,8 @@ import {
     type PropertyField,
 } from "@destack/object";
 import type { FindResult } from "@destack/object";
-import type { Random } from "@destack/environment";
+import { Random } from "@destack/environment";
+import { argument, t } from "@destack/locale";
 import { type ObjectClient, type ObjectQuery, Submission } from "@destack/object/client";
 import { type Identifier, present, schema } from "@destack/schema";
 import { ObjectTypeReference } from "@destack/sync";
@@ -23,6 +24,12 @@ import { useEnvironment, useView } from "../page/context.ts";
 import { type QueryAccessor, useClient, useQuery } from "./query.ts";
 import { type SettingState, useSetting } from "./scope.ts";
 import { useOutlet } from "../location/outlet.tsx";
+
+/** The letters a saved layout's name draws from, as a layout name allows. */
+const LAYOUT_NAME_ALPHABET = "abcdefghijklmnopqrstuvwxyz0123456789";
+
+/** The letters a saved layout's name draws: 36^8 names, far past a type's few dozen layouts. */
+const LAYOUT_NAME_LETTERS = 8;
 
 /** A layout the space saved, as its queries find it. */
 type LayoutRow = FindResult<typeof layout, typeof layout>;
@@ -164,11 +171,30 @@ export class LayoutCatalog {
         );
     }
 
-    /** Save a layout under a new name and title for everyone in the space. */
-    save(next: Layout): Submission<unknown> {
-        const { name, ...stored } = next;
+    /** Save a layout as the person sees it under a new title, then drop their own. */
+    saveAs(name: string, title: string): Submission<string> {
+        // draw a name of its own, and title it with the person's text
+        const letters = Array.from(
+            { length: LAYOUT_NAME_LETTERS },
+            () => LAYOUT_NAME_ALPHABET[Random.int(this.#random, LAYOUT_NAME_ALPHABET.length)],
+        );
+        const next = `l${letters.join("")}`;
+        const { name: _name, ...shown } = this.layout(name);
+        const titled = { ...shown, title: { ...t`${argument("title")}`, values: { title } } };
 
-        return this.#client.layout.create({ of: this.type.typeReference, name, layout: stored });
+        // save it, and drop the person's own of the layout it came from
+        const saved = this.#client.layout.create({
+            of: this.type.typeReference,
+            name: next,
+            layout: titled,
+        });
+        const reset = this.reset(name);
+
+        // answer the new name once the home took both
+        return new Submission(
+            Promise.all([saved.predicted, reset.predicted]).then(() => next),
+            Promise.all([saved, reset]).then(() => next),
+        );
     }
 
     /** Add a property to the type's objects in the space, under a key of its own. */
