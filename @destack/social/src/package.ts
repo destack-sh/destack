@@ -7,7 +7,8 @@ import { comment, favorite, presence, reaction, review } from "./object/index.ts
 export default definePackage({
     title: t.context("title")`Social`,
     description: t`Attach comments, reactions, favorites, reviews and presence to any object, notifying mentioned and participating principals.`,
-    icon: "messages-square",
+    icon: "app/social",
+    color: "green",
     objects: [comment, reaction, favorite, review, presence],
     errors: SocialError,
 });
