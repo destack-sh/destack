@@ -45,6 +45,8 @@ export class PageDevice {
     readonly #descriptions = new Map<string, Promise<ObjectStoreDescription>>();
     /** The hosted child installation devices shared by mounted views in this window, by name. */
     readonly #hosted = new Map<string, { readonly device: PageDevice; count: number }>();
+    /** Terminate a pre-started worker if another tab already led the device election. */
+    readonly #discardPreloaded: () => void;
 
     /** Stand with a context, the device's name, session, election and browser subject. */
     private constructor(
@@ -53,6 +55,7 @@ export class PageDevice {
         session: string | null,
         election: DeviceElection,
         subject: Promise<Subject | undefined>,
+        discardPreloaded: () => void = () => undefined,
     ) {
         // set the device's fields
         this.context = context;
@@ -60,12 +63,13 @@ export class PageDevice {
         this.session = session;
         this.election = election;
         this.subject = subject;
+        this.#discardPreloaded = discardPreloaded;
     }
 
     /** Whether an attached view in this window shares this device and its grant. */
     sharesGrant(context: ViewContext, session: string | null): boolean {
         return (
-            `${context.installation}.${context.user.id}` === this.name &&
+            `${context.installation.id}.${context.user.id}` === this.name &&
             (this.session === null || session === this.session)
         );
     }
@@ -93,6 +97,10 @@ export class PageDevice {
             environment,
         });
         this.#base = base;
+        void base.$ready.then(
+            () => this.#discardPreloaded(),
+            () => undefined,
+        );
         void this.describe(this.context.space, base).catch(() => undefined);
 
         return { replica: base, isBase: true };
@@ -107,7 +115,7 @@ export class PageDevice {
         environment: Environment<"workers" | BrowserCapability>,
     ): { readonly device: PageDevice; readonly release: () => Promise<void> } {
         // share one hosted device per installation across every mounted view in this window
-        const name = `${context.installation}.${context.user.id}`;
+        const name = `${context.installation.id}.${context.user.id}`;
         let entry = this.#hosted.get(name);
         if (entry === undefined) {
             const device = PageDevice.host(
@@ -160,11 +168,12 @@ export class PageDevice {
         this.#hosted.clear();
         await Promise.all(children.map((each) => each.device.close()));
 
-        // close the base channel before ending the election
+        // close the base channel before ending the election and terminating any unused worker
         if (this.#base !== undefined) {
             await this.#base.$close();
         }
         await this.election.close();
+        this.#discardPreloaded();
     }
 
     /** Host a mounted app's device inside the window's already-running user worker. */
@@ -177,7 +186,7 @@ export class PageDevice {
         environment: Environment<"workers" | BrowserCapability>,
     ): PageDevice {
         // build the installation's device request with its own grant session
-        const name = `${context.installation}.${context.user.id}`;
+        const name = `${context.installation.id}.${context.user.id}`;
         const request = subject.then((device) =>
             schema.jsonObject().parse(
                 DeviceRequest.parse({
@@ -276,15 +285,35 @@ export class PageDevice {
             ),
         );
 
+        // adopt a pre-started worker if this tab leads, else terminate it once another tab serves
+        let unused = preloaded;
+        const takePreloaded = () => {
+            const adopted = unused;
+            unused = undefined;
+
+            return adopted;
+        };
+        const discardPreloaded = () => {
+            unused?.terminate();
+            unused = undefined;
+        };
+
         // lead the device
         const election = DeviceElection.start(
             name,
             context.build,
-            DeviceElection.worker(worker, name, request, environment, preloaded),
+            DeviceElection.worker(worker, name, request, environment, takePreloaded),
             environment,
         );
 
-        return new PageDevice(context, name, authorization.session, election, subject);
+        return new PageDevice(
+            context,
+            name,
+            authorization.session,
+            election,
+            subject,
+            discardPreloaded,
+        );
     }
 
     /** Start the device of the page's context. */
