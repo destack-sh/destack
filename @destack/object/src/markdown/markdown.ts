@@ -69,6 +69,15 @@ export const Markdown = {
     ): string {
         return new BlockWriter(label, form).lines(blocks).join("\n");
     },
+
+    /** Write spans as one line of Markdown, mentions in a form. */
+    inline(
+        spans: readonly TextSpan[],
+        label: (subject: Subject) => string = (subject) => subject.id,
+        form: MentionForm = "link",
+    ): string {
+        return Writer.write(spans, label, form);
+    },
 };
 
 /** Write blocks as Markdown lines, each mention by its label in a form. */
