@@ -15,7 +15,8 @@ import { t } from "@destack/locale";
 export default definePackage({
     title: t.context("title")`Notifications`,
     description: t`Declare notifications, notify recipients, watch objects and deliver them as messages.`,
-    icon: "bell",
+    icon: "app/notification",
+    color: "red",
     objects: [notice, subscription, notification, summary, receipt],
     capabilities: [
         {
