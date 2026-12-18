@@ -784,7 +784,7 @@ export class Compiler implements AsyncDisposable {
             const response = await scheduler.run(() => this.#send(request), { isLong: true });
 
             // take the spans the compiler ended into this telemetry
-            telemetry.ingest(new OtlpExport("traces", response.traces).spans());
+            telemetry.ingestSpans(new OtlpExport("traces", response.traces).spans());
 
             return resultOf(response);
         } finally {
