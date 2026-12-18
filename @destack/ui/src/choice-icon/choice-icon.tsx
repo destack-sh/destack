@@ -18,6 +18,15 @@ const styles = style.create({
     hue: (fill: string) => ({
         color: fill,
     }),
+    // fill an icon's square, so a dot lines up with icons beside it
+    slot: {
+        display: "inline-grid",
+        placeItems: "center",
+        flexShrink: 0,
+        width: "1em",
+        height: "1em",
+        fontSize: icons.size,
+    },
     dot: (fill: string) => ({
         width: icon.dot,
         height: icon.dot,
@@ -68,7 +77,11 @@ export function ChoiceIcon(properties: {
             when={glyph()}
             fallback={
                 <Show when={tint()}>
-                    {(fill) => <span aria-hidden="true" {...style.attrs(styles.dot(fill()))} />}
+                    {(fill) => (
+                        <span aria-hidden="true" {...style.attrs(styles.slot)}>
+                            <span {...style.attrs(styles.dot(fill()))} />
+                        </span>
+                    )}
                 </Show>
             }
         >
