@@ -1427,7 +1427,7 @@ export class Origin {
         const scope = ScopePrimary.scopeOf(url);
         const { visitor } = page;
         const subject = visitor.kind === "person" ? visitor : { subject: ANONYMOUS, grants: [] };
-        const primary = await this.#gateway.primary(scope, this.#actor(page), subject, {});
+        const primary = await this.#gateway.primary(scope, this.#actor(page), () => subject, {});
 
         return primary.forward(request, url);
     }

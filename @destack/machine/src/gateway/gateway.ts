@@ -1144,7 +1144,7 @@ export class Gateway {
     /** Resolve an address an installation calls, and send the call as it or its subject. */
     async #send(caller: EgressCaller, address: string, sent: Request): Promise<Response> {
         // take off the exchange the call asks for
-        const asked = Exchange.asking(sent);
+        const asked = Exchange.read(sent);
         const unasked = new Headers(sent.headers);
         Exchange.remove(unasked);
         const call = copyRequest(sent, { headers: unasked });
@@ -1156,16 +1156,14 @@ export class Gateway {
         const scoped =
             address === installationPackage.name ? ScopePath.parse(url.pathname) : undefined;
         if (scoped !== undefined) {
-            // refuse an installation calling a scope's primary as itself
-            if (asked === undefined) {
-                throw MachineError.of(
-                    "SUBJECT_DENIED",
-                    `scope '${scoped.scope}' is forbidden: an installation cannot call it as itself`,
-                );
-            }
-            const primary = await this.primary(scoped.scope, acting, asked, confinement);
+            const primary = await this.primary(
+                scoped.scope,
+                acting,
+                (request) => Exchange.read(request),
+                confinement,
+            );
 
-            return await primary.forward(call, url);
+            return await primary.forward(sent, url);
         }
 
         // resolve the address for the path called below it
@@ -1442,11 +1440,11 @@ export class Gateway {
         };
     }
 
-    /** Find a scope's primary as a visitor: its confined store and a send that signs as them. */
+    /** Find a scope's primary: its store and a send signing each call as its subject. */
     async primary(
         scope: string,
         acting: Subject,
-        visitor: ExchangeSubject,
+        subject: (call: Request) => ExchangeSubject | undefined,
         confinement: Pick<ExchangeTarget, "access">,
     ): Promise<ScopePrimary> {
         // call a space's stack at the machine serving it, else the account package at the universe
@@ -1469,9 +1467,9 @@ export class Gateway {
                       home: { kind: "space" as const, origin: new URL(located).origin },
                   };
 
-        // send as the visitor, exchanging a person's token per package called
+        // send each call as its subject, exchanging a person's token per package called
         return new ScopePrimary({ scope, ...reached }, async (sent, audience) => {
-            // serve this machine's own hosts in process, vouching for a person at each call
+            // serve this machine's own hosts in process, vouching for each call's subject
             const target = {
                 audience,
                 ...(spaceId.success ? { scope: spaceId.data } : {}),
@@ -1479,35 +1477,61 @@ export class Gateway {
             };
             const isOwn = new URL(sent.url).origin === new URL(machine.origin).origin;
             if (isOwn) {
-                return machine.serve(sent, async () => await this.vouch(acting, visitor, target));
+                return machine.serve(sent, async (call) => {
+                    return await this.vouch(acting, Gateway.#subject(scope, subject(call)), target);
+                });
             }
 
-            // take a person's token for the request and for each call of a socket
-            const token = Caller.isAnonymous(visitor)
-                ? undefined
-                : () => this.exchange(acting, visitor, target);
+            // forward a socket, signing each of its calls as its subject
+            if (WebSocketUpgrade.of(sent) !== undefined) {
+                const bridge = present(machine.bridge, "the machine's socket bridge");
+
+                return bridge.forward(sent, (frame) =>
+                    CallFrame.rewrite(frame, sent.url, async (headers, call) => {
+                        const asked = Gateway.#subject(scope, subject(call));
+                        await this.#authorize(headers, acting, asked, target);
+                    }),
+                );
+            }
+
+            // send a request as its subject
             const headers = new Headers(sent.headers);
+            await this.#authorize(headers, acting, Gateway.#subject(scope, subject(sent)), target);
 
-            // attach the person's bearer token
-            if (token !== undefined) {
-                headers.set("authorization", `Bearer ${await token()}`);
-            }
-            // confine an anonymous visitor to reads when asked
-            else if (confinement.access === "read") {
-                headers.set(ACCESS_HEADER, "read");
-            }
-            const forwarded = new Request(sent, { headers });
-
-            // forward a socket, signing each of its calls anew, else send the request
-            if (WebSocketUpgrade.of(forwarded) === undefined) {
-                return machine.send(forwarded);
-            }
-            const bridge = present(machine.bridge, "the machine's socket bridge");
-
-            return token === undefined
-                ? bridge.forward(forwarded)
-                : bridge.forward(forwarded, (frame) => CallFrame.authorize(frame, token));
+            return machine.send(new Request(sent, { headers }));
         });
+    }
+
+    /** Sign a call's headers as its subject. */
+    async #authorize(
+        headers: Headers,
+        acting: Subject,
+        asked: ExchangeSubject,
+        target: ExchangeTarget,
+    ): Promise<void> {
+        // take off the exchange the call asks for
+        Exchange.remove(headers);
+
+        // sign as a person with their exchanged token
+        if (!Caller.isAnonymous(asked)) {
+            headers.set("authorization", `Bearer ${await this.exchange(acting, asked, target)}`);
+        }
+        // confine an anonymous visitor to reads when asked
+        else if (target.access === "read") {
+            headers.set(ACCESS_HEADER, "read");
+        }
+    }
+
+    /** Read whom a call to a scope acts for. */
+    static #subject(scope: string, asked: ExchangeSubject | undefined): ExchangeSubject {
+        if (asked === undefined) {
+            throw MachineError.of(
+                "SUBJECT_DENIED",
+                `scope '${scope}' is forbidden: an installation cannot call it as itself`,
+            );
+        }
+
+        return asked;
     }
 
     /** Exchange an installation's token for a subject's under its grant to it, at the universe. */
