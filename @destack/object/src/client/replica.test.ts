@@ -1,4 +1,5 @@
 import { Call, ReplicaSet, RequestId, Scope, type Page, SyncError } from "@destack/sync";
+import { Failure } from "@destack/error";
 import { worldTelemetry } from "../test/world.ts";
 import {
     testSimulation,
@@ -26,6 +27,7 @@ import { defineDatabase, eq, Expression, Table } from "@destack/db";
 import { ControlLoop, type DatabaseConnection } from "@destack/db/database";
 import { Duration, Identifier, present, schema, nth } from "@destack/schema";
 import { QUERY_TTL } from "../replica/shape.ts";
+import { QueriesParameters } from "../replica/replica.ts";
 import { definePackage } from "@destack/object";
 import { ObjectCollection, Subscription } from "@destack/object/client";
 import { Feed } from "@destack/sync/dataflow";
@@ -2678,6 +2680,91 @@ function openElection(
 
     return election;
 }
+
+test("fail the live queries of a refused follow", async () => {
+    const simulation = testSimulation({ seed: 1, start: Date.UTC(2026, 9, 1) });
+    const { connection, environment } = await serveNotes({ simulation });
+    const alice = connection(users.alice);
+
+    // refuse every stream that lists notes, as a grant without their list does
+    //  (the notes fixture declares no list method, so a real grant cannot refuse here)
+    const grant = "grant-00000000-0000-7000-8000-000000000001";
+    const message = `'list' on note in '${spaceId}' is forbidden: outside grant '${grant}'`;
+    const remote: ObjectRemote = {
+        connection: alice.connection,
+        stream: (subscription, signal) => {
+            const { queries = {} } = QueriesParameters.parse(subscription.parameters);
+            if (Object.values(queries).some((query) => query.object === note.name)) {
+                throw ObjectError.of("GRANT_DENIED", message, {
+                    data: {
+                        permission: note.permission("list"),
+                        scope: spaceId,
+                        objectId: null,
+                        grant,
+                    },
+                });
+            }
+
+            return alice.stream(subscription, signal);
+        },
+        request: (subscription) => alice.request(subscription),
+        push: (home, push, signal) => alice.push(home, push, signal),
+        apply: (subscription, pages, signer) => alice.apply(subscription, pages, signer),
+        call: (scope, call, signer) => alice.call(scope, call, signer),
+        search: (request, signal) => alice.search(request, signal),
+        broadcast: (scope, object, event, signer) => alice.broadcast(scope, object, event, signer),
+        reconnect: () => alice.reconnect(),
+        describe: (scope, signal) => alice.describe(scope, signal),
+        declarations: (scope, build, kind, signal) =>
+            alice.declarations(scope, build, kind, signal),
+        types: (scope, types, signal) => alice.types(scope, types, signal),
+    };
+
+    // open a client following notebooks and notes
+    const storage = await TestDatabase.create(DeviceReplica.tables({ notebook, note }), {
+        environment,
+        dialect: "sqlite",
+    });
+    onTestFinished(() => storage.close());
+    await DeviceReplica.migrate(storage.database, spaceId, { notebook, note });
+    const client = await DeviceReplica.open({
+        environment,
+        database: storage.database,
+        objects: { notebook, note },
+        scope: spaceId,
+        caller: principal.user.reference("universe", users.alice),
+        remote,
+    });
+    const tasks = new TaskGroup();
+    tasks.run((signal) => client.$run(signal));
+    onTestFinished(async () => {
+        await tasks.close();
+    });
+    const notebooks = client.notebook.findMany().subscribe();
+    const notes = client.note.findMany().subscribe();
+    onTestFinished(() => notebooks.close());
+    onTestFinished(() => notes.close());
+
+    // expect both queries failed with the follow's refusal, which telemetry captured
+    const outcomes = await simulation.wait(Promise.allSettled([notes.ready, notebooks.ready]));
+    const unavailable = `replica 'queries' of '${spaceId}' is unavailable: its follow failed`;
+    expect([
+        outcomes.map((each) =>
+            each.status === "fulfilled"
+                ? "ready"
+                : Failure.causes(each.reason).map((error) => error.message),
+        ),
+        worldTelemetry(environment)
+            .take()
+            .map((captured) => captured.message),
+    ]).toEqual([
+        [
+            [unavailable, message],
+            [unavailable, message],
+        ],
+        [message],
+    ]);
+});
 
 test("back off after dropped connections", async () => {
     const simulation = testSimulation({ seed: 1, start: Date.UTC(2026, 9, 1) });
