@@ -1,6 +1,9 @@
+import { AccessError } from "@destack/access";
 import { schema } from "@destack/schema";
+import { Subject } from "@destack/sync";
 
 import { MethodBuilder } from "../method/builder.ts";
+import type { MethodCall } from "../method/call.ts";
 import type { ObjectOf } from "../object/object.ts";
 import { Claim, Claimant, ClaimOwner, ClaimRefusal, claimTable } from "./claim.ts";
 import { t } from "@destack/locale";
@@ -26,8 +29,9 @@ export const claimMethods = {
             output: ClaimRefusal,
         })
         .replace(async (call) => {
-            // reserve the free names in a transaction of the store's database
+            // require the caller to be the claim owner or the store itself
             const { request, ...claimant } = call.input;
+            requireClaimOwner(call, claimant.owner);
             const { store, transaction } = call.execution;
             const refused = await transaction.database.transaction((reserving) =>
                 Claim.reserve(reserving, claimant, request, call.now, store.environment),
@@ -46,8 +50,9 @@ export const claimMethods = {
             output: schema.object({}),
         })
         .replace(async (call) => {
-            // settle the names the committed write has
+            // require the caller to be the claim owner or the store itself
             const { request, ...claimant } = call.input;
+            requireClaimOwner(call, claimant.owner);
             const { database } = call.execution.transaction;
             await database.transaction((confirming) =>
                 Claim.confirm(confirming, claimant, request),
@@ -66,8 +71,9 @@ export const claimMethods = {
             output: schema.object({}),
         })
         .replace(async (call) => {
-            // release the names the failed write reserved
+            // require the caller to be the claim owner or the store itself
             const { request, ...object } = call.input;
+            requireClaimOwner(call, object.owner);
             const { database } = call.execution.transaction;
             await database.transaction((releasing) => Claim.release(releasing, object, request));
 
@@ -84,7 +90,8 @@ export const claimMethods = {
             output: ClaimRefusal,
         })
         .replace(async (call) => {
-            // replace the names, refusing those others claim
+            // require the caller to be the claim owner or the store itself
+            requireClaimOwner(call, call.input.owner);
             const { store, transaction } = call.execution;
             const refused = await transaction.database.transaction((replacing) =>
                 Claim.replace(replacing, call.input, store.environment),
@@ -111,3 +118,19 @@ export type ClaimType = ObjectOf<{
     readonly table: typeof claimTable;
     readonly methods: typeof claimMethods;
 }>;
+
+/** Require the caller to act for the claimed owner scope or the claim store itself. */
+function requireClaimOwner(call: Pick<MethodCall, "caller" | "execution">, owner: string): void {
+    const { subject } = call.caller;
+    const isOwner =
+        subject !== undefined &&
+        (Subject.same(subject, call.execution.store.principal) ||
+            subject.id === owner ||
+            subject.scope === owner);
+    if (!isOwner) {
+        throw AccessError.of(
+            "AUTHORITY_DENIED",
+            `authority is forbidden: caller cannot claim names for owner '${owner}'`,
+        );
+    }
+}
