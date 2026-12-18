@@ -3633,13 +3633,27 @@ function mergeSearchResults(
     }
     for (const hit of remoteHits) {
         const key = sync.ObjectReference.key(hit.reference);
-        if (!byReference.has(key)) {
+        const own = byReference.get(key);
+
+        // add a hit only the server finds
+        if (own === undefined) {
             byReference.set(key, hit);
+        }
+        // take the server's excerpt where the device has none
+        else if (own.excerpt === undefined && hit.excerpt !== undefined) {
+            byReference.set(key, { ...own, excerpt: hit.excerpt });
         }
     }
     const merged = [...byReference.values()]
-        .toSorted((left, right) => right.relevance - left.relevance)
-        .slice(0, limit);
+        .toSorted((left, right) =>
+            options.sort === "edited"
+                ? editedOf(right) - editedOf(left)
+                : right.relevance - left.relevance,
+        )
+        .slice(0, options.limit);
+
+    // count by the server's whole index for its text, else by the device's own matches
+    const facets = remote.text === text ? (remote.facets ?? local.facets) : local.facets;
 
     return {
         text,
