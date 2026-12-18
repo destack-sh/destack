@@ -471,11 +471,19 @@ export class ScenarioServer {
                               : available["browser"],
                       };
             note("build");
-            const reader = await workspace.build({
-                outputs,
-                ...(this.#isWarm ? { isWarm: true } : {}),
-                ...(this.#scenarios === undefined ? {} : { scenarios: this.#scenarios }),
-            });
+            const heartbeat = clock.setInterval(() => note("build"), 15_000);
+            let reader: BuildReader;
+            try {
+                reader = await workspace.build({
+                    outputs,
+                    ...(this.#isWarm ? { isWarm: true } : {}),
+                    ...(isLibrary && this.#scenarios !== undefined
+                        ? { scenarios: this.#scenarios }
+                        : {}),
+                });
+            } finally {
+                clock.clearInterval(heartbeat);
+            }
             const stored = await store.image(
                 await workspace.image(await reader.digest(), {}, "none"),
             );
