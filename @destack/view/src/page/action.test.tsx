@@ -491,6 +491,7 @@ test("describe actions as menu entries at an element", () => {
                 icon: "circle",
                 shortcut: actions.shortcut(step) ?? null,
                 isDestructive: false,
+                isRemoval: false,
                 state: {
                     kind: "pick",
                     input: present(direction, "the direction").describe(),
@@ -503,6 +504,7 @@ test("describe actions as menu entries at an element", () => {
                 icon: "circle",
                 shortcut: null,
                 isDestructive: false,
+                isRemoval: false,
                 state: { kind: "enter", input: present(date, "the day").describe() },
             },
             {
@@ -511,6 +513,7 @@ test("describe actions as menu entries at an element", () => {
                 icon: "circle",
                 shortcut: null,
                 isDestructive: false,
+                isRemoval: false,
                 state: { kind: "check", isOn: true },
             },
             {
@@ -519,6 +522,7 @@ test("describe actions as menu entries at an element", () => {
                 icon: "circle",
                 shortcut: null,
                 isDestructive: true,
+                isRemoval: true,
                 state: { kind: "run" },
             },
         ],

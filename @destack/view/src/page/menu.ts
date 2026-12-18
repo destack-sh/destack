@@ -57,8 +57,10 @@ export const MenuEntry = schema.object({
     icon: IconName.nullable(),
     /** The key combination running it, null for none. */
     shortcut: Shortcut.nullable(),
-    /** Whether it removes what it runs on. */
+    /** Whether it removes what it runs on for good, which a person confirms first. */
     isDestructive: schema.boolean(),
+    /** Whether it takes what it runs on out of view, as a delete, a trash or an archive does. */
+    isRemoval: schema.boolean(),
     /** What the menu does with it. */
     state: MenuEntryState,
 });
