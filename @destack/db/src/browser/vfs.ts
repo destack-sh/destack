@@ -4,8 +4,8 @@ import { type Environment, SpanPath } from "@destack/environment";
 /** The milliseconds in a second, as span totals count seconds. */
 const MILLISECONDS = 1000;
 
-/** The largest contiguous run passed in one `xWrite` below, keeping single writes within 64 KB. */
-const MAX_RUN_BYTES = 65_536;
+/** The largest contiguous run passed in one `xWrite` below, keeping single writes within 512 KB. */
+const MAX_RUN_BYTES = 524_288;
 
 /** The members of a VFS the buffered VFS passes to the VFS below as they are. */
 const VFS_MEMBERS = [
@@ -64,7 +64,7 @@ interface WriteBuffer {
     bytes: number;
 }
 
-/** A VFS over another that buffers writes up to 64 KB and flushes contiguous runs. */
+/** A VFS over another that buffers writes up to 512 KB and flushes contiguous runs. */
 export class BufferedVfs {
     /** The name SQLite opens databases under. */
     readonly name: string;
