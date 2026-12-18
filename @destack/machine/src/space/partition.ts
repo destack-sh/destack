@@ -935,8 +935,8 @@ export class SpacePartition {
         return Object.fromEntries(resolved);
     }
 
-    /** Report whether an image is pulled for what the space's machine runs. */
-    async isPulled(image: Digest): Promise<boolean> {
+    /** Report whether the space's machine loads an image from here. */
+    async isLoadable(image: Digest): Promise<boolean> {
         const root = { kind: "image", digest: image } as const;
 
         return (await this.builds.storeOf(root, this.machine.targets)) !== undefined;
@@ -2840,12 +2840,12 @@ export class SpacePartition {
         const open = async (packageId: PackageId, image: Digest) => {
             // open the root of an image the machine keeps whole, as a pull may need this start to serve
             if (source === "machine") {
-                const isPulled = await this.isPulled(image);
-                if (!isPulled) {
+                const isLoadable = await this.isLoadable(image);
+                if (!isLoadable) {
                     unavailable.push(image);
                 }
 
-                return isPulled ? await this.builds.root(image) : undefined;
+                return isLoadable ? await this.builds.root(image) : undefined;
             }
             // pull an image
             else {

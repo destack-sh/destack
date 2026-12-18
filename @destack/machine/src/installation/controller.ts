@@ -240,7 +240,8 @@ export class InstallationController {
         const isUnserved =
             image !== undefined && revision !== undefined && target.current?.id !== revision.id;
         await this.#span("establish", async () => {
-            const images = isUnserved && (await this.#options.space.isPulled(image)) ? [image] : [];
+            const images =
+                isUnserved && (await this.#options.space.isLoadable(image)) ? [image] : [];
             await InstallationController.#establishImages(call, images, this.#options);
         });
 
@@ -656,7 +657,7 @@ export class InstallationController {
         }
 
         // plan an installation whose release or channel build is not pulled on this machine yet
-        if (!(await served.isPulled(image))) {
+        if (!(await served.isLoadable(image))) {
             return row.source.kind === "release" || row.source.kind === "channel";
         }
 
@@ -724,7 +725,7 @@ export class InstallationController {
         for (let index = 0; index < missing.length; index += 1) {
             const current = nth(missing, index);
             const shipped = distribution.release(current.package.id);
-            if (shipped === undefined || !(await served.isPulled(shipped.image))) {
+            if (shipped === undefined || !(await served.isLoadable(shipped.image))) {
                 continue;
             }
             const dependencies = await InstallationTarget.dependencies(shipped.image, served);
@@ -1112,7 +1113,7 @@ export class InstallationController {
             return ["deleted"];
         } else if (applied === null) {
             return ["unapplied"];
-        } else if (!(await served.isPulled(applied.image.digest))) {
+        } else if (!(await served.isLoadable(applied.image.digest))) {
             return ["unpulled"];
         } else if (!Installation.isApplied(row)) {
             return ["generation"];
@@ -1633,7 +1634,7 @@ export class InstallationController {
         }
 
         // wait for a pull of a build this machine lacks
-        if (!(await this.#options.space.isPulled(image))) {
+        if (!(await this.#options.space.isLoadable(image))) {
             await call.observe(
                 installation,
                 target,

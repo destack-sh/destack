@@ -56,7 +56,7 @@ export interface RevisionOptions {
         | "pull"
         | "read"
         | "exchange"
-        | "isPulled"
+        | "isLoadable"
         | "author"
         | "runner"
         | "requested"
@@ -373,7 +373,7 @@ export class InstallationTarget {
         const chosen = selected ?? targeted;
 
         // choose none without a build, or with one whose image the machine lacks
-        if (chosen === undefined || !(await this.space.isPulled(chosen.image))) {
+        if (chosen === undefined || !(await this.space.isLoadable(chosen.image))) {
             return undefined;
         }
 
@@ -413,7 +413,7 @@ export class InstallationTarget {
         const shipped = this.isDistribution
             ? this.space.machine.cache.require(packageId)
             : undefined;
-        if (shipped !== undefined && (await this.space.isPulled(shipped.image))) {
+        if (shipped !== undefined && (await this.space.isLoadable(shipped.image))) {
             return undefined;
         }
 
@@ -430,7 +430,7 @@ export class InstallationTarget {
             followed !== undefined &&
             current?.source.kind === "release" &&
             current.source.version === followed &&
-            (await this.space.isPulled(current.source.image))
+            (await this.space.isLoadable(current.source.image))
         ) {
             return undefined;
         }
@@ -684,7 +684,7 @@ async function selectBuild(
         if (source?.kind === "release" && current !== undefined && Build.image(current) === image) {
             return { image, source, build: current.id };
         }
-        if (!(await options.space.isPulled(image))) {
+        if (!(await options.space.isLoadable(image))) {
             return undefined;
         }
         const root = (await options.space.builds.image(image)).root;

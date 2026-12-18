@@ -887,9 +887,9 @@ test("serve a pinned release after a platform update drops its image, pulling it
     const { instance } = await updated.machine.space(space);
     expect({
         isLayered: builds.layer.image(image) !== undefined,
-        isPulled: await builds.isPulled({ kind: "image", digest: image }, targets),
+        isLoadable: await builds.isLoadable({ kind: "image", digest: image }, targets),
         isServed: instance.packages.some((each) => each.id === boardPackage.id),
-    }).toEqual({ isLayered: false, isPulled: true, isServed: true });
+    }).toEqual({ isLayered: false, isLoadable: true, isServed: true });
 });
 
 test("refuse mutations past a stale access replica lag", async () => {
