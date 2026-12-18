@@ -34,8 +34,29 @@ const card = defineObject({
     traits: [presentable({ title: "headline", color: true })],
 });
 
+/** A remark without a title, its card a person and rich text. */
+const remark = defineObject({
+    name: "remark",
+    plural: "remarks",
+    title: t`${plural(argument("count"), { one: "remark", other: "remarks" })}`,
+    scope: space,
+    fields: {
+        /** Who wrote the remark. */
+        writer: field.subject(),
+        /** The remark's text. */
+        text: field.text(RICH_TEXT),
+    },
+    traits: [presentable({ card: ["writer", "text"] })],
+});
+
 test("order a type's fields", () => {
-    expect(Frame.columns(card, { kind: "table" })).toEqual(["headline", "author", "body", "id"]);
+    expect([
+        Frame.columns(card, { kind: "table" }),
+        Frame.columns(remark, { kind: "table" }),
+    ]).toEqual([
+        ["headline", "author", "body", "id"],
+        ["writer", "text", "id"],
+    ]);
 });
 
 /** Issues moving from todo through started to done, with an estimate and a due time. */
