@@ -4,7 +4,15 @@ import { type ObjectConnection } from "@destack/object/client";
 import { ObjectCalendarDisplay, ObjectType, Layout, type ObjectQueryInput } from "@destack/object";
 import { principal } from "@destack/access";
 import { ObjectTypeReference, Scope, type Subject } from "@destack/sync";
-import { type JsonObject, JsonValue, present, schema, type TimeScale, Uuid } from "@destack/schema";
+import {
+    Identifier,
+    type JsonObject,
+    JsonValue,
+    present,
+    schema,
+    type TimeScale,
+    Uuid,
+} from "@destack/schema";
 import {
     type Command,
     type CommandBody,
@@ -1116,7 +1124,22 @@ async function methodInput(
     const people = await flags.address(checked, (named) => context.subject(named));
     const texts = await flags.mention(checked, (word) => mentionOf(word, context));
     const scope = present(remote.scope, `the scope '${noun.name}' acts in`);
-    const objects = flags.refer(checked, scope);
+    const discovery = await context.discovery();
+    const objects = flags.refer(checked, scope, (id) => {
+        // type an identifier by the noun listing its prefix
+        const parsed = schema.anyIdentifier().safeParse(id);
+        const listed = parsed.success
+            ? discovery.identity(Identifier.prefix(parsed.data))
+            : undefined;
+        if (listed === undefined) {
+            throw CliError.of(
+                "USAGE_INVALID",
+                `'${id}' is invalid: pass the identifier of an object a noun lists`,
+            );
+        }
+
+        return { packageId: listed.entry.packageId, type: listed.entry.type };
+    });
 
     // write the files over the input at their places
     const input = { ...flags.input(checked, given, filter), ...people, ...texts, ...objects };
