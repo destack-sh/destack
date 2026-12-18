@@ -487,6 +487,33 @@ test("fail calls of a refused socket", async () => {
     });
 });
 
+test("refuse an older store format", async () => {
+    // connect alice offering the format before the current one, as an older app does
+    const served = await serveNotes();
+    const websocket = served.websocket(users.alice);
+    const older = `${STORE_FORMAT.stem}.${String(STORE_FORMAT.oldest - 1)}`;
+    const connection = ObjectConnection.open({
+        scope: spaceId,
+        url: TEST_CONNECTION_URL,
+        authorize: served.authorize(users.alice),
+        websocket: (url, protocols) =>
+            websocket(
+                url,
+                protocols.map((protocol) => (protocol === STORE_FORMAT.token ? older : protocol)),
+            ),
+        environment: served.environment,
+    });
+
+    // fail the call with a lasting refusal, not as an unavailable connection
+    const refused = await refusal(connection.store.watermark({ scope: spaceId, homes: [] }));
+    connection.close("the test finished");
+    expect(refused).toEqual([
+        "NOT_IMPLEMENTED",
+        "STORE_FORMAT_UNSUPPORTED",
+        `format '${older}' is not supported: this reads '${STORE_FORMAT.token}' to '${STORE_FORMAT.token}'`,
+    ]);
+});
+
 test("refuse pushes outside the scope", async () => {
     // connect alice through an address confined to the notes' space, as a page's primary connects
     const served = await serveNotes();
