@@ -89,7 +89,7 @@ export class Envelope {
     async keyring(keyset: string, environment: KeyringEnvironment): Promise<LocalKeyring> {
         return this.#kms === undefined
             ? LocalKeyring.read(keyset, environment)
-            : this.#kms.client.unseal(keyset, this.owner, environment);
+            : this.#kms.client.unseal(keyset, this.owner, environment, this.#kms.keyId);
     }
 
     /** Open a sealed secret as text: kept in the clear locally, a KMS ciphertext else. */

@@ -129,9 +129,18 @@ export class AwsKms {
         sealed: string,
         owner: string,
         environment: KeyringEnvironment,
+        expectedKeyId?: string,
     ): Promise<LocalKeyring> {
-        // decrypt every version under the keyset's key and the owner's context
+        // verify the sealed keyset matches the expected KMS key before calling KMS
         const keys = parse(sealed);
+        if (expectedKeyId !== undefined && keys.keyId !== expectedKeyId) {
+            throw IdentityError.of(
+                "KEY_INVALID",
+                `keyset KMS key '${keys.keyId}' is invalid: expected '${expectedKeyId}'`,
+            );
+        }
+
+        // decrypt every version under the keyset's key and the owner's context
         const versions = await Promise.all(
             Object.entries(keys.keys).map(
                 async ([version, ciphertext]) =>
