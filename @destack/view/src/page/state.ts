@@ -71,15 +71,11 @@ export function useAction<Inputs extends ActionInputs>(
 
     // read the one input left
     const input = createMemo<ActionInput | undefined>(() => {
-        // take the first asked for, where it is alone
         const own = place();
-        const asked =
-            own !== undefined && isEnabled()
-                ? actions.asked(own.action, own.element, own.given)
-                : [];
-        const [first, ...others] = asked;
 
-        return others.length === 0 ? first : undefined;
+        return own !== undefined && isEnabled()
+            ? actions.single(own.action, own.element, own.given)
+            : undefined;
     });
     const isListed = createMemo(() => {
         const own = place();
