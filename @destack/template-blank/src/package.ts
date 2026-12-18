@@ -6,6 +6,7 @@ import { start } from "./view/view.ts";
 export default definePackage({
     title: t.context("title")`Template`,
     description: t`Show an empty page with Destack's mark.`,
-    icon: "file-dashed",
+    icon: "app/template",
+    color: "gray",
     views: [start],
 });
