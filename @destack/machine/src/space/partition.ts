@@ -468,7 +468,7 @@ export class SpacePartition {
                 // close the start's connections as it retires
                 const connections = new DisposableStack();
                 context.defer(() => connections.dispose());
-                const remote = this.remote(connections);
+                const remote = this.remote();
                 const rates =
                     role === "primary" ? await machine.rates() : new Map<string, string>();
                 const isMetered = rates.size > 0;
@@ -1218,15 +1218,15 @@ export class SpacePartition {
     }
 
     /** Replicate account rows: the machine's own as the machine, the rest as the space. */
-    remote(connections: DisposableStack): ObjectRemote {
-        // share the machine's universe connection, opening one per space signer
+    remote(): ObjectRemote {
+        // call the universe as each signer over the machine's socket
         const machine = this.machine.universeConnection(this.universe.origin);
         const signers = new Map<string, ObjectConnection>();
         const connect = (key: string, credential: () => Promise<Credential> | Credential) => {
-            // reuse the key's connection, else open one
+            // reuse the key's connection
             const connection =
                 signers.get(key) ??
-                this.#accounts(connections, async (request) =>
+                machine.as(async (request) =>
                     (await credential()).authorize(request, accountPackage.id, {}),
                 );
             signers.set(key, connection);
@@ -1310,11 +1310,9 @@ export class SpacePartition {
                     object,
                     event,
                 ),
-            // open the machine's and the signers' sockets anew
+            // open the shared socket anew
             reconnect: async () => {
-                for (const connection of [machine, ...signers.values()]) {
-                    await connection.reconnect();
-                }
+                await machine.reconnect();
             },
             // describe the account store as the machine
             describe: (scope, signal) => machine.describe(scope, signal),
@@ -1324,22 +1322,6 @@ export class SpacePartition {
             types: (scope, types, signal) => machine.types(scope, types, signal),
         };
     }
-    /** Connect to the universe's account store, signing each request. */
-    #accounts(
-        connections: DisposableStack,
-        authorize: (request: Request) => Promise<Request>,
-    ): ObjectConnection {
-        // open the connection, closing it with the start
-        const connection = ObjectConnection.open({
-            url: ObjectConnection.url(PackageMount.url(this.universe.origin, accountPackage.id)),
-            authorize,
-            environment: this.machine.environment,
-        });
-        connections.defer(() => connection.close("the space stopped"));
-
-        return connection;
-    }
-
     /** Open a scope's remote: the start's for the universe and the space's chain, else a home's. */
     remoteOf(start: SpacePartitionStart, scope: string): ObjectRemote {
         // follow the universe, its people and organizations, and the chains of the space and its machine through the start's remote

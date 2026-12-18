@@ -48,7 +48,7 @@ import { MemoryBuild } from "@destack/package/manifest";
 import { testIdentity, describedBuild } from "@destack/object/test";
 import { Plan } from "@destack/resource";
 import { Scope, RequestId } from "@destack/sync";
-import { expect, refusal, single, test, onTestFinished } from "@destack/test";
+import { expect, refusal, single, test } from "@destack/test";
 import type { DatabaseConnection } from "@destack/db/database";
 import { canonicalize, nth, Identifier, present, schema } from "@destack/schema";
 import { Entitlement, subscription } from "@destack/finance/object";
@@ -2374,15 +2374,13 @@ test("assign a compile's machine", async () => {
     await record(fixture.machine.id, ".");
 
     // assign only the laptop through the machine's uplink, reading the assignments from the universe's rows
-    const connections = new DisposableStack();
-    onTestFinished(() => connections.dispose());
     const spacePartition = await fixture.space;
     const projection = new SpacePlacement({
         spaceId: spacePartition.id,
         machineId: spacePartition.machine.id,
         database: spacePartition.database,
         environment: spacePartition.machine.environment,
-    }).assignment(spacePartition.remote(connections));
+    }).assignment(spacePartition.remote());
     const reconciliation = {
         key: "key",
         signal: new AbortController().signal,

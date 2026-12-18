@@ -370,9 +370,7 @@ test("call the universe for a person under an installation's grant", async () =>
     });
 
     // read them as the installation acting for the owner
-    const connections = new DisposableStack();
-    onTestFinished(() => connections.dispose());
-    const remote = (await fixture.space).remote(connections);
+    const remote = (await fixture.space).remote();
     const signer = {
         subject: owner.subject,
         actors: [notes],
