@@ -731,13 +731,16 @@ export class BlobStore<Storage extends BlobStorage = BlobStorage> implements Con
         };
     }
 
-    /** Read where the stored blobs among some digests lie, leaving out the ones the store lacks. */
-    async placements(digests: readonly Digest[]): Promise<BlobPlacement[]> {
+    /** Read where the store has blobs of some digests. */
+    async placements(
+        digests: readonly Digest[],
+        database: DatabaseConnection = this.database,
+    ): Promise<BlobPlacement[]> {
         const found: BlobPlacement[] = [];
         for (let start = 0; start < digests.length; start += BATCH_DIGESTS) {
             const batch = [...new Set(digests.slice(start, start + BATCH_DIGESTS))];
             found.push(
-                ...(await this.database
+                ...(await database
                     .select({
                         digest: blobTable.digest,
                         pack: blobTable.pack,
