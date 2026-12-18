@@ -342,31 +342,47 @@ export class BuildStore<
             return false;
         }
 
-        // require each runtime's outputs of the builds it loads, as a pull writes them
-        const loaded = new Map(
-            await Promise.all(
-                runtimes.map(async (runtime) => {
-                    const reached =
-                        image === undefined
-                            ? new Set([root.digest])
-                            : await BuildImage.loads(
-                                  image,
-                                  runtime,
-                                  (build) => this.find(build),
-                                  "export",
-                              );
+        // require each runtime's outputs of the root and of the builds it loads
+        const opened = new Map(builds.map((build, index) => [build, readers[index]]));
+        const stored = (build: Digest, runtime: Runtime) =>
+            this.#hasOutputs(
+                build,
+                present(opened.get(build), `build ${build} of image ${root.digest}`),
+                runtime,
+            );
+        const first = image?.root ?? root.digest;
+        for (const runtime of runtimes) {
+            if (!(await stored(first, runtime))) {
+                return false;
+            }
 
-                    return [runtime, reached] as const;
-                }),
-            ),
-        );
-        const held = await Promise.all(
-            builds.flatMap((build, index) =>
-                Object.entries(readers[index]?.manifest.outputs ?? {})
-                    .filter(([, output]) => loaded.get(output.runtime)?.has(build) === true)
-                    .map(([name]) => this.containsOutput(build, name)),
-            ),
-        );
+            // walk only builds whose outputs a pull wrote
+            const loaded =
+                image === undefined
+                    ? new Set([root.digest])
+                    : await BuildImage.loads(
+                          image,
+                          runtime,
+                          async (build) =>
+                              (await stored(build, runtime)) ? opened.get(build) : undefined,
+                          "export",
+                      );
+            for (const build of loaded) {
+                if (build !== first && !(await stored(build, runtime))) {
+                    return false;
+                }
+            }
+        }
+
+        return true;
+    }
+
+    /** Report whether every output of a runtime a build lists lies here. */
+    async #hasOutputs(build: Digest, reader: BuildReader, runtime: Runtime): Promise<boolean> {
+        // check each output of the runtime
+        const outputs = Object.entries(reader.manifest.outputs);
+        const named = outputs.filter(([, output]) => output.runtime === runtime);
+        const held = await Promise.all(named.map(([name]) => this.containsOutput(build, name)));
 
         return held.every(Boolean);
     }
