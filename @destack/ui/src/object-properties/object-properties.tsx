@@ -43,6 +43,7 @@ import {
     ValueField,
     ValueInput,
     ValueLine,
+    valueIcon,
 } from "../value-field/index.ts";
 
 /** The kinds of values set in place, as a pill does not set them. */
@@ -467,6 +468,7 @@ export function ObjectCustomProperties(properties: ObjectCustomPropertiesPropert
                         size="sm"
                         action={setter()}
                         placeholder={locale().render(t.context("action")`Set`)}
+                        icon={each().field.icon ?? valueIcon(each().field.valueType)}
                         xstyle={styles.value}
                     />
                 );

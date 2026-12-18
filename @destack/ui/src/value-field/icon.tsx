@@ -79,14 +79,16 @@ export type ValueIconProperties = Omit<IconProperties, "icon"> & {
 
 /** Render the icon of a kind of value, another where it is given. */
 export function ValueIcon(properties: ValueIconProperties): JSX.Element {
-    // take the given icon, else the schema's, else the kind's
-    const icon = (): IconDrawing | IconName => {
-        const { icon: given, type } = properties;
-        const schema = type.kind === "json" ? SchemaReference.root(type.schema) : null;
-
-        return given ?? (schema === null ? undefined : NAMED_ICONS[schema]) ?? ICONS[type.kind];
-    };
+    // take the given icon, else the type's
+    const icon = () => properties.icon ?? valueIcon(properties.type);
     const rest = omit(properties, "type", "icon");
 
     return <Icon {...rest} icon={icon()} />;
+}
+
+/** Read the icon of a kind of value: its schema's, else its kind's. */
+export function valueIcon(type: ValueIconProperties["type"]): IconName {
+    const schema = type.kind === "json" ? SchemaReference.root(type.schema) : null;
+
+    return (schema === null ? undefined : NAMED_ICONS[schema]) ?? ICONS[type.kind];
 }
