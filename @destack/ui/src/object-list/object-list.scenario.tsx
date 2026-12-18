@@ -176,16 +176,14 @@ const createNote = defineAction({
 function OpenedNotes(properties: { readonly notes: readonly Note[] }): JSX.Element {
     // open a note by showing its title
     const [opened, setOpened] = createSignal("");
-    const navigation: ObjectNavigation = {
-        link: () => undefined,
-        open: (reference) => {
-            const found = present(
-                properties.notes.find((each) => each.id === reference.id),
-                `the note '${reference.id}'`,
-            );
-            setOpened(found.title);
-        },
+    const open = (reference: ObjectReference) => {
+        const found = present(
+            properties.notes.find((each) => each.id === reference.id),
+            `the note '${reference.id}'`,
+        );
+        setOpened(found.title);
     };
+    const navigation: ObjectNavigation = { link: () => undefined, open, enter: open };
 
     return (
         <ObjectNavigationContext value={navigation}>

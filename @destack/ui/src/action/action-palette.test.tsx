@@ -167,6 +167,7 @@ test("find and open objects by search", async () => {
                 value={{
                     link: () => undefined,
                     open: ({ type, scope }) => void opened.push(type, scope),
+                    enter: ({ type, scope }) => void opened.push(type, scope),
                 }}
             >
                 <ActionPalette

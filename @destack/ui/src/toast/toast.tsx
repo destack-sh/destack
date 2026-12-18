@@ -410,9 +410,9 @@ export const Toaster = defineComponent({
                 const title = locale().render(result.message("failure"));
                 show({ id: result.key, type: "error", title, description, button: null });
             }
-            // open the object the person goes on to, which their own unasked creation made
+            // enter the object the person's own creation made
             else if (result.next !== null && navigation !== null) {
-                navigation.open(result.next, "here");
+                navigation.enter(result.next);
             }
             // tell a removal, offering to undo it, and leave every other change to show itself
             else if (result.run.action.call?.isRemoval === true) {

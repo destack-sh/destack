@@ -219,7 +219,7 @@ function Tree(): JSX.Element {
     );
 
     return (
-        <ObjectNavigationContext value={{ link: () => undefined, open: refuse }}>
+        <ObjectNavigationContext value={{ link: () => undefined, open: refuse, enter: refuse }}>
             <PanelMenu>
                 <PanelMenuListing view={view} type={page}>
                     <PanelMenuTree rows={rows()} />

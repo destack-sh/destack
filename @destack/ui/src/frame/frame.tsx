@@ -134,6 +134,7 @@ export function FrameRoot(properties: FrameRootProperties): JSX.Element {
                 ? undefined
                 : link(reference),
         open: (reference, placement) => link.open(reference, placement),
+        enter: (reference) => link.enter(reference),
     };
 
     return (
@@ -281,7 +282,15 @@ function FrameWindow(properties: { readonly view: View }): JSX.Element {
                 },
                 traverse: (delta) => navigation.go(delta),
                 prompt: async (question) => await actions.ask(question),
-                open: (object) => navigation.navigate(link(object).href),
+                open: (object) => {
+                    // show the object
+                    navigation.navigate(link(object).href);
+
+                    // release the panel's focus to the page
+                    if (document.activeElement instanceof HTMLIFrameElement) {
+                        document.activeElement.blur();
+                    }
+                },
                 run: (action, input) => {
                     // start the action where the person is
                     actions.start(actions.require(action), document.activeElement, input);

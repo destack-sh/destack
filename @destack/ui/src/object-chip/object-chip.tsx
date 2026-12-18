@@ -36,6 +36,8 @@ export interface ObjectNavigation {
     readonly link: (reference: ObjectReference) => LinkAttributes | undefined;
     /** Open an object's page where the placement asks. */
     readonly open: (reference: ObjectReference, placement: FramePlacement) => void;
+    /** Open an object's page here and move the focus into it, as after creating it. */
+    readonly enter: (reference: ObjectReference) => void;
 }
 
 /** The frame's object navigation, null outside a frame. */
