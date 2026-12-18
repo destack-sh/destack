@@ -1073,7 +1073,7 @@ export function CanvasToolbar(properties: CanvasElementProperties): JSX.Element 
                         })
                     }
                 >
-                    <For each={CANVAS_TOOLS}>
+                    <For each={canvas.tools()}>
                         {(tool) => {
                             // say each tool's title and its keys in a tooltip
                             const choice = TOOLS[tool];

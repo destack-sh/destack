@@ -334,6 +334,9 @@ export const CANVAS_TOOLS = [
     "frame",
 ] as const;
 
+/** The tools that only look around a canvas, the ones it offers while read only. */
+const VIEW_TOOLS: ReadonlySet<CanvasTool> = new Set(["select", "hand"]);
+
 /** What a press on the canvas does. */
 export type CanvasTool = (typeof CANVAS_TOOLS)[number];
 
@@ -360,8 +363,8 @@ export interface CanvasOptions {
     readonly shapes: readonly CanvasShape[];
     /** Create the identifier of a new shape. */
     readonly newId: () => string;
-    /** Apply one gesture's change as one write, settling once the owner shows it. */
-    readonly onShapesChange?: (change: CanvasChange) => PromiseLike<unknown>;
+    /** Apply one gesture's change as one write, the canvas read only without it. */
+    readonly onShapesChange?: ((change: CanvasChange) => PromiseLike<unknown>) | undefined;
     /** Tell the owner the shapes a person selects, as they change. */
     readonly onShapeSelect?: (identifiers: readonly string[]) => void;
 }
@@ -849,6 +852,13 @@ export class CanvasState {
         });
     }
 
+    /** List the tools the canvas offers, only the viewing ones while read only. */
+    tools(): readonly CanvasTool[] {
+        return this.options.onShapesChange === undefined
+            ? CANVAS_TOOLS.filter((tool) => VIEW_TOOLS.has(tool))
+            : CANVAS_TOOLS;
+    }
+
     /** Pick what a press does, keeping the selection. */
     use(tool: CanvasTool): void {
         this.#setTool(tool);
@@ -994,7 +1004,14 @@ export class CanvasState {
             placeItems({ targets: () => this.selection() }),
 
             // pick the tool, and leave the selection, then the tool
-            handle(useTool, { run: ({ values }) => this.use(values.tool) }),
+            handle(useTool, {
+                run: ({ values }) => {
+                    // take only a tool the canvas offers
+                    if (this.tools().includes(values.tool)) {
+                        this.use(values.tool);
+                    }
+                },
+            }),
             handle(clearSelection, {
                 isEnabled: () =>
                     untrack(this.selection).length > 0 || untrack(this.tool) !== "select",
