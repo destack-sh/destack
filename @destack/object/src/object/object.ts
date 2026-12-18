@@ -149,7 +149,7 @@ import {
 import {
     EPHEMERAL_PUBLICATION,
     EXTERNAL_PUBLICATION,
-    QUERIES_PUBLICATION,
+    DURABLE_PUBLICATION,
     type ObjectPublication,
     type ObjectQueryInput,
 } from "../replica/replica.ts";
@@ -1275,7 +1275,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         }
         // durable objects, events and local objects, each from the store serving them
         else {
-            return QUERIES_PUBLICATION;
+            return DURABLE_PUBLICATION;
         }
     }
 
@@ -1787,7 +1787,9 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
                 Object.entries(this.fields).filter(([name]) => properties.has(name)),
             ),
             tree: this.nesting,
-            hasCover: this.presentation.cover !== undefined,
+            hasCard:
+                this.presentation.cover !== undefined ||
+                (this.presentation.icon !== undefined && "field" in this.presentation.icon),
             isEvents: this.storage === "events",
             isTimed: this.definition.timed !== undefined,
         });
@@ -4489,11 +4491,25 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
 
     /** Whether a search of a scope finds the objects when it names no types. */
     isSearchableIn(scope: string): boolean {
-        return (
-            this.isSearchable &&
-            !this.isExtension &&
-            this.isGlobal === (scope === Scope.universe.id)
-        );
+        // leave out unsearchable types and extensions
+        if (!this.isSearchable || this.isExtension) {
+            return false;
+        }
+        // find the universe's global objects
+        else if (scope === Scope.universe.id) {
+            return this.isGlobal;
+        }
+        // find a scope's own objects, by the scope type in its identifier
+        else {
+            const policies = ObjectScope.policies(this.scope);
+            const kind = Identifier.prefix(schema.anyIdentifier().parse(scope));
+
+            return (
+                !this.isGlobal &&
+                (policies.length === 0 ||
+                    policies.some((policy) => policy.definition.name === kind))
+            );
+        }
     }
 
     /** Whether the objects' own table searches their text, as a searchable type's does. */
