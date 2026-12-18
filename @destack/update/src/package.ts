@@ -7,7 +7,8 @@ import { UpdateError } from "./error/error.ts";
 export default definePackage({
     title: t.context("title")`Update`,
     description: t`Update installed Destack distributions from a signed release feed.`,
-    icon: "refresh-cw",
+    icon: "app/update",
+    color: "green",
     objects: [distribution],
     actions: [checkForUpdates, restartToUpdate],
     errors: UpdateError,
