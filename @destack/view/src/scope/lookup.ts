@@ -60,6 +60,25 @@ export class ObjectLookup {
         return () => group.find(reference.id);
     }
 
+    /** Read an object by reference once, failing when it is missing. */
+    async read(reference: ObjectReference, signal: AbortSignal): Promise<LookupObject> {
+        // read the row by id in the type's scope
+        const { replica, type } = await openType(this.mount, reference, signal);
+        const where = { id: reference.id };
+        const found = await abortable(
+            replica.$collection(type).findMany({ where, with: type.extended, limit: 1 }),
+            signal,
+        );
+
+        // fail loudly on a missing object
+        const [row] = found;
+        if (row === undefined) {
+            throw ViewError.of("OBJECT_NOT_FOUND", `${reference.type} '${reference.id}' not found`);
+        }
+
+        return { type, row: objectRow(row) };
+    }
+
     /** Reference the object a path's text addresses by its id, key or number. */
     async resolve(type: ObjectType, text: string, signal: AbortSignal): Promise<ObjectReference> {
         // take an identifier as it is
@@ -103,15 +122,22 @@ export class ObjectLookup {
     }
 }
 
+/** Read the lookup of the mounted view around. */
+export function useLookup(): ObjectLookup {
+    const lookup = useContext(ObjectLookupContext);
+    if (lookup === null) {
+        throw new TypeError("an object lookup needs a mounted view around it");
+    }
+
+    return lookup;
+}
+
 /** Follow an object by its reference, read in one query with the view's others of its type. */
 export function useObject(
     reference: Accessor<ObjectReference | undefined>,
 ): Accessor<LookupObject | undefined> {
     // read the view's lookup
-    const lookup = useContext(ObjectLookupContext);
-    if (lookup === null) {
-        throw new TypeError("an object lookup needs a mounted view around it");
-    }
+    const lookup = useLookup();
 
     // read the object anew only when the reference points elsewhere, nothing without one
     const target = createMemo(reference, {
@@ -132,10 +158,7 @@ export function useObjects(
     references: Accessor<readonly ObjectReference[]>,
 ): Accessor<readonly LookupObject[]> {
     // read the view's lookup
-    const lookup = useContext(ObjectLookupContext);
-    if (lookup === null) {
-        throw new TypeError("an object lookup needs a mounted view around it");
-    }
+    const lookup = useLookup();
 
     // read each object anew only when the references point elsewhere
     const targets = createMemo(references, {
