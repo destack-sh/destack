@@ -1,5 +1,5 @@
 import { account, space, user } from "@destack/account/object";
-import { Moment } from "@destack/db";
+import { type LogPosition, Moment } from "@destack/db";
 import {
     type ActionContext,
     type MethodMessage,
@@ -55,6 +55,8 @@ const STOPPED_REASON = "its reader built it again or went";
 export interface ScopeOptions {
     /** The scope, by default the one the object type lives in for the view. */
     readonly scope?: ContextScope | Accessor<string>;
+    /** The log position the reads see, read-only and fixed, the latest when absent. */
+    readonly at?: LogPosition;
 }
 
 /** Whether a followed query is whole: pending, complete, or offline before it completed. */
@@ -293,6 +295,14 @@ export function useClient<const Objects extends Readonly<Record<string, ObjectTy
 
     // write several calls of the types as one mutation, on the one replica they share
     const mutation: MutationClient["$mutation"] = (change, run) => {
+        // refuse a mutation of a past version
+        if (options.at !== undefined) {
+            throw ViewError.of(
+                "MUTATION_INVALID",
+                "mutation is invalid: read-only at a log position",
+            );
+        }
+
         // read the replicas open now, as a call reads its one
         const nodes = untrack(() => Promise.all([...replicas.keys()].map(opened)));
         const called = nodes.then((each) => {
@@ -320,9 +330,13 @@ export function useClient<const Objects extends Readonly<Record<string, ObjectTy
         );
     };
 
+    // read at the position the options ask for, refusing every call there
+    const { at } = options;
+    const read = at === undefined ? source : ObjectSource.at(source, at);
+
     // bind each type's views for the person, in the type's scope once the view mounts
     const collections = mapValues<Objects, ObjectClient<Objects>>(objects, (object) =>
-        ObjectCollection.of(source, object, () => {
+        ObjectCollection.of(read, object, () => {
             const mount = mounted();
 
             return contextOf(mount, scopeOf(mount.context, object, options), environment);
