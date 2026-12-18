@@ -4,13 +4,8 @@ import type { Workbench } from "../workload/workbench.ts";
 import { Subscription } from "@destack/object/client";
 import { type DeviceClient } from "@destack/object/device";
 import { type Message, message } from "@destack/message/client";
-import {
-    notice,
-    type Notice,
-    Inbox,
-    notification,
-    type receipt,
-} from "@destack/notification/client";
+import { notice, type Notice, Inbox, notification } from "@destack/notification/client";
+import type { receipt } from "@destack/object";
 import { banners } from "@destack/notification/setting";
 import { deviceSetting } from "@destack/setting/object";
 import { type Identifier, present } from "@destack/schema";

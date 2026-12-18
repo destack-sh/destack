@@ -1,4 +1,5 @@
-import { type notice, Inbox, type notification, type receipt } from "@destack/notification/client";
+import { type notice, Inbox, type notification } from "@destack/notification/client";
+import type { receipt } from "@destack/object";
 import type { message } from "@destack/message/client";
 import { Subscription } from "@destack/object/client";
 import type { DeviceClient } from "@destack/object/device";
