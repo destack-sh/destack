@@ -21,8 +21,9 @@ const STATE = new Set([
 const BROWSER: ReadonlySet<string> = new Set([
     "backdrop",
     "frame",
-    "layout",
+    "object-activity",
     "object-chip",
+    "object-layout",
     "object-term",
 ]);
 

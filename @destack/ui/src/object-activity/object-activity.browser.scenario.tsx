@@ -1,0 +1,69 @@
+import { principal, through } from "@destack/access";
+import { argument, plural, t } from "@destack/locale";
+import { defineObject, field, revision, tracked } from "@destack/object";
+import { defineScenario } from "@destack/scenario";
+import { schema } from "@destack/schema";
+import { comment, reaction } from "@destack/social/object";
+import { type JSX, Show, useClient, useQuery } from "@destack/view";
+import { defineView } from "@destack/view/declare";
+import { viewInteraction } from "@destack/view/scenario";
+import { ObjectActivity } from "./object-activity.tsx";
+
+/** A note that takes comments, and whose every change stays in its history. */
+const note = defineObject(
+    {
+        name: "note",
+        plural: "notes",
+        title: t`${plural(argument("count"), { one: "note", other: "notes" })}`,
+        scope: [principal.space],
+        fields: {
+            /** What the note is about. */
+            title: field.string(schema.string().max(200)).labeled(t.context("label")`title`),
+        },
+        attachments: [comment.attach({ by: "write" })],
+        access: {
+            permissions: { read: through("scope", "read"), write: through("scope", "write") },
+        },
+        traits: [tracked({ by: "write" })],
+    },
+    (method) => ({ create: method.create(), update: method.update() }),
+);
+
+/** A view of notes, whose scenarios render one note's activity. */
+const notes = defineView({
+    name: "notes",
+    title: t.context("title")`Notes`,
+    objects: [note, comment, reaction, revision],
+    component: () => import("../../tests/fixture/root.tsx"),
+});
+
+/** A note's activity: its creation, then a comment on it, then the field to comment. */
+export const objectActivityNote = defineScenario({
+    of: notes,
+    interaction: viewInteraction,
+    name: "note",
+    parameters: {},
+    render: () => <FirstNote />,
+    when: [
+        { call: "note.create", as: "owner", input: { title: "Offsite" }, bind: "offsite" },
+        {
+            call: "comment.create",
+            as: "owner",
+            input: { parent: "$offsite.reference", body: [{ text: "Book the train" }] },
+        },
+    ],
+    then: [
+        { count: { role: "heading", name: "Activity" }, is: 1 },
+        { count: { text: "Book the train" }, is: 1 },
+        { count: { role: "textbox", name: "Comment" }, is: 1 },
+    ],
+});
+
+/** Render the first note's activity, once it exists. */
+function FirstNote(): JSX.Element {
+    // read the notes
+    const client = useClient({ note });
+    const rows = useQuery(() => client.note.findMany({}));
+
+    return <Show when={rows()[0]}>{(row) => <ObjectActivity object={note} row={row()} />}</Show>;
+}
