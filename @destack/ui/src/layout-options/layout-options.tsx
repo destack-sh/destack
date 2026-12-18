@@ -11,7 +11,15 @@ import {
 import { present, schema } from "@destack/schema";
 import * as style from "@destack/style";
 import { color, radius, size, space, text, weight } from "@destack/theme/tokens.stylex";
-import { createContext, For, type JSX, Show, useContext, useLocale } from "@destack/view";
+import {
+    createContext,
+    For,
+    type JSX,
+    type LayoutCatalog,
+    Show,
+    useContext,
+    useLocale,
+} from "@destack/view";
 import { Button } from "../button/index.ts";
 import { Field, FieldLabel, FieldSet } from "../field/index.ts";
 import type { ObjectFieldValueProperties } from "../value-field/index.ts";
@@ -609,29 +617,33 @@ export function LayoutOptionsNote(
     return renderElement("span", "layout-options-note", properties, [styles.label, styles.note]);
 }
 
-/** The properties of the note and buttons for a layout the person changed. */
-export interface LayoutOptionsChangesProperties {
-    /** Whether the person arranged the layout their own way. */
-    readonly isChanged: boolean;
-    /** Drop the person's arrangement, showing the layout as the space keeps it. */
-    readonly onReset: () => void;
-    /** Keep the person's arrangement for everyone in the space. */
-    readonly onShare: () => void;
-}
-
 /** Render, for a layout the person changed, a note and the buttons to reset or share it. */
-export function LayoutOptionsChanges(properties: LayoutOptionsChangesProperties): JSX.Element {
+export function LayoutOptionsChanges(properties: {
+    /** The layouts of the type, which keep the person's changes. */
+    readonly catalog: LayoutCatalog;
+}): JSX.Element {
+    // read the layout the options arrange
     const locale = useLocale();
+    const options = useOptions();
+    const name = () => options.layout.name;
 
     return (
-        <Show when={properties.isChanged}>
+        <Show when={properties.catalog.isArranged(name())}>
             <Separator />
             <LayoutOptionsFooter>
                 <LayoutOptionsNote>{locale().render(t`Changed by you`)}</LayoutOptionsNote>
-                <Button variant="ghost" size="sm" onClick={() => properties.onReset()}>
+                <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => void properties.catalog.reset(name())}
+                >
                     {locale().render(t.context("action")`Reset`)}
                 </Button>
-                <Button variant="outline" size="sm" onClick={() => properties.onShare()}>
+                <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => void properties.catalog.share(name())}
+                >
                     {locale().render(t.context("action")`Use for everyone`)}
                 </Button>
             </LayoutOptionsFooter>
