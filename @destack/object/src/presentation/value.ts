@@ -1,5 +1,14 @@
 import { LocaleTag, type Localization, Message } from "@destack/locale";
-import { type JsonObject, JsonValue, schema, TimeZone, toJsonSchema, Url } from "@destack/schema";
+import {
+    Email,
+    type JsonObject,
+    JsonValue,
+    Phone,
+    schema,
+    TimeZone,
+    toJsonSchema,
+    Url,
+} from "@destack/schema";
 import { ChoiceValue, FieldChoice } from "../field/choice.ts";
 import { StateMachine, type StateStage } from "../field/field.ts";
 import { TimeUnit } from "../field/unit.ts";
@@ -18,6 +27,8 @@ export type ValueType =
     | { readonly kind: "language" }
     | { readonly kind: "zone" }
     | { readonly kind: "url" }
+    | { readonly kind: "email" }
+    | { readonly kind: "phone" }
     | { readonly kind: "boolean" }
     | { readonly kind: "date" }
     | { readonly kind: "person" }
@@ -84,7 +95,9 @@ export const ValueType = {
     text(
         type: Extract<
             ValueType,
-            { readonly kind: "text" | "message" | "language" | "zone" | "url" }
+            {
+                readonly kind: "text" | "message" | "language" | "zone" | "url" | "email" | "phone";
+            }
         >,
         value: JsonValue,
         localization: Localization,
@@ -102,6 +115,14 @@ export const ValueType = {
         // write a web address as it is
         else if (type.kind === "url") {
             return Url.parse(value);
+        }
+        // write an email address as typed
+        else if (type.kind === "email") {
+            return Email.parse(value);
+        }
+        // write a phone number as typed
+        else if (type.kind === "phone") {
+            return Phone.parse(value);
         }
         // join a text's lines
         else if (type.form === "spans") {

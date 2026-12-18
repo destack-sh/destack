@@ -342,6 +342,8 @@ const TEXT_COMPARISONS: readonly Comparison[] = [
 const COMPARISONS: Readonly<Record<ValueType["kind"], readonly Comparison[]>> = {
     text: TEXT_COMPARISONS,
     url: TEXT_COMPARISONS,
+    email: TEXT_COMPARISONS,
+    phone: TEXT_COMPARISONS,
     number: NUMBER_COMPARISONS,
     duration: NUMBER_COMPARISONS,
     time: [

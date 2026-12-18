@@ -3,9 +3,11 @@ import { NumberInput } from "./number.ts";
 import { Condition, type JsonCondition } from "@destack/db";
 import { LocaleTag, type Localization, Message } from "@destack/locale";
 import {
+    Email,
     fromJsonSchema,
     type JsonObject,
     JsonValue,
+    Phone,
     PlainDate,
     present,
     schema,
@@ -41,6 +43,8 @@ const VALUE_KINDS = [
     "language",
     "zone",
     "url",
+    "email",
+    "phone",
     "number",
     "json",
     "choice",
@@ -69,6 +73,8 @@ const EXPECTED = {
     language: "a language tag",
     zone: "a time zone",
     url: "a web address",
+    email: "an email address",
+    phone: "a phone number",
     number: "a number within its limits",
     json: "a value its schema takes",
 } as const;
@@ -428,6 +434,10 @@ export class ActionInput {
             return TimeZone.safeParse(value).success;
         } else if (taken.kind === "url") {
             return Url.safeParse(value).success;
+        } else if (taken.kind === "email") {
+            return Email.safeParse(value).success;
+        } else if (taken.kind === "phone") {
+            return Phone.safeParse(value).success;
         }
         // take an object of its members, a variant's of the kind it names
         else if (taken.kind === "struct" || taken.kind === "variant") {
