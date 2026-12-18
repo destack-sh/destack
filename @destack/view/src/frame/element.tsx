@@ -9,7 +9,7 @@ import type { Address } from "@destack/object";
 import { OriginPath, type ViewCategory } from "@destack/package";
 import type { JSX } from "../solid/component.ts";
 import { ViewAddress } from "../declare/address.ts";
-import { PageHead } from "../declare/render.ts";
+import { EmbeddedMount, MOUNT_ELEMENT, PageHead } from "../declare/render.ts";
 import { ViewState } from "../declare/state.ts";
 import {
     BUILD_PARAMETER,
@@ -27,7 +27,7 @@ import {
     onCleanup,
     untrack,
 } from "../solid/reactive.ts";
-import { type Frame, useFrames } from "./frame.ts";
+import { type Frame, type FrameRegistry, useFrames } from "./frame.ts";
 
 /** The styles of a framed view: it fills its box, without the frame's own border. */
 const styles = style.create({
@@ -45,8 +45,12 @@ const styles = style.create({
     },
 });
 
-/** An app's answer to Home's token exchange: its session (RFC 8693 2.2.1). */
-const Token = schema.looseObject({ access_token: schema.string().min(1) });
+/** An app's token exchange answer: its session and optional mount head (RFC 8693). */
+const Token = schema.looseObject({
+    access_token: schema.string().min(1),
+    head: PageHead.exactOptional(),
+    mount_blocked: schema.boolean().exactOptional(),
+});
 
 /** How the element shows the view. */
 type Shown =
@@ -93,12 +97,13 @@ export function FrameElement(properties: FrameElementProperties): JSX.Element {
     const closing = new AbortController();
     onCleanup(() => closing.abort());
     const frame = untrack(() => properties.frame);
-    useFrames()().adopt(frame, closing.signal);
+    const frames = useFrames()();
+    frames.adopt(frame, closing.signal);
     const mount = useMount();
     const actions = useActions();
     const environment = useEnvironment();
     const { log } = TelemetryScope.of(import.meta.destack.package, environment.telemetry);
-    const opened = useView(properties, closing.signal, log);
+    const opened = useView(properties, frames, closing.signal, log);
     const [element, setElement] = createSignal<HTMLElement>();
 
     // attach a mounted view until the signal aborts
@@ -176,13 +181,7 @@ export function FrameElement(properties: FrameElementProperties): JSX.Element {
                                 ref={setElement}
                                 role="region"
                                 aria-label={properties.title}
-                                data-slot={frame.isShown() ? undefined : "loading"}
-                                aria-busy={frame.isShown() ? undefined : "true"}
-                                {...style.attrs([
-                                    styles.frame,
-                                    !frame.isShown() && styles.hidden,
-                                    properties.xstyle,
-                                ])}
+                                {...style.attrs([styles.frame, properties.xstyle])}
                             />
                         }
                     >
@@ -210,6 +209,7 @@ export function FrameElement(properties: FrameElementProperties): JSX.Element {
 /** Open an element's view at each revision and trust. */
 function useView(
     properties: FrameElementProperties,
+    frames: FrameRegistry,
     signal: AbortSignal,
     log: TelemetryScope["log"],
 ): {
@@ -246,7 +246,7 @@ function useView(
         const opening: Promise<Shown> =
             address instanceof URL
                 ? Promise.resolve({ kind: "frame", location: address.href })
-                : show(mount(), address, installation, network, loadSignal);
+                : show(mount(), frames, address, installation, network, loadSignal);
         opening.then(
             (opened) => {
                 // add the host, category and panel
@@ -316,6 +316,7 @@ function useView(
 /** Find how a page shows an address's view. */
 async function show(
     mount: ViewMount,
+    frames: FrameRegistry,
     address: Address,
     installation: FrameInstallation | undefined,
     network: Environment["network"],
@@ -347,7 +348,25 @@ async function show(
         return { kind: "frame", location: at };
     }
 
-    // exchange the page's session for the app's
+    // use a server-preloaded mount head when the document embedded one for this route
+    const embedded = readEmbeddedMount(at);
+    if (embedded !== undefined) {
+        return { kind: "mount", location: at, session: embedded.session, head: embedded.head };
+    }
+
+    // deduplicate concurrent or repeated token exchanges for the same mounted view URL
+    return await frames.mount(at, () => exchangeMount(mount, at, context.build, network, signal));
+}
+
+/** Exchange the page's session for a sibling app's mount head in one round-trip when supported. */
+async function exchangeMount(
+    mount: ViewMount,
+    at: string,
+    build: string,
+    network: Environment["network"],
+    signal: AbortSignal,
+): Promise<Shown> {
+    // exchange the page's session for the app's, requesting the mount head inline
     const exchange = mount.origin(OriginPath.token);
     const exchanged = await exchange.fetch(
         new Request(exchange.url, {
@@ -355,6 +374,7 @@ async function show(
             body: new URLSearchParams({
                 grant_type: "urn:ietf:params:oauth:grant-type:token-exchange",
                 resource: at,
+                [BUILD_PARAMETER]: build,
             }),
             signal,
         }),
@@ -362,11 +382,17 @@ async function show(
     if (!exchanged.ok) {
         throw Failure.error(await Failure.read(exchanged));
     }
-    const session = Token.parse(await exchanged.json()).access_token;
+    const token = Token.parse(await exchanged.json());
+    if (token.mount_blocked === true) {
+        return { kind: "frame", location: at };
+    } else if (token.head !== undefined) {
+        return { kind: "mount", location: at, session: token.access_token, head: token.head };
+    }
+    const session = token.access_token;
 
-    // ask the view's head for the page's build
+    // fall back to fetching the view's head separately for origins without inline mount heads
     const asked = new URL(at);
-    asked.searchParams.set(BUILD_PARAMETER, context.build);
+    asked.searchParams.set(BUILD_PARAMETER, build);
     const answered = await network.fetch(
         new Request(asked, {
             headers: { accept: "application/json", authorization: `Bearer ${session}` },
@@ -381,4 +407,24 @@ async function show(
     }
 
     return { kind: "mount", location: at, session, head: PageHead.parse(await answered.json()) };
+}
+
+/** Read a server-embedded mount head matching a target URL, absent when none matches. */
+function readEmbeddedMount(location: string): EmbeddedMount | undefined {
+    // read the embedded script element, ignoring non-browser environments
+    if (typeof document === "undefined") {
+        return undefined;
+    }
+    const element = document.getElementById(MOUNT_ELEMENT);
+    if (element === null) {
+        return undefined;
+    }
+    const embedded = EmbeddedMount.parse(JSON.parse(element.textContent));
+    const expected = new URL(location);
+    const actual = new URL(embedded.location);
+    if (actual.origin !== expected.origin || actual.pathname !== expected.pathname) {
+        return undefined;
+    }
+
+    return embedded;
 }
