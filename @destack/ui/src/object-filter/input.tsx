@@ -10,8 +10,8 @@ import { Icon } from "../icon/index.ts";
 import type { InputProperties } from "../input/index.ts";
 import { ListBox, ListBoxItem } from "../list-box/index.ts";
 import { Popover, PopoverAnchor, PopoverContent } from "../popover/index.ts";
-import { useFilter } from "./state.ts";
-import { FilterText, type FilterToken } from "./text.ts";
+import { useObjectFilter } from "./state.ts";
+import { ObjectFilterText, type ObjectFilterToken } from "./text.ts";
 
 /** The width of an idle field: its icon, a gap and the placeholder, at the end of a bar. */
 const IDLE_WIDTH = `calc(2 * ${size[4]} + ${space[2]})`;
@@ -91,17 +91,17 @@ const styles = style.create({
 });
 
 /** The properties of a filter's text field, the input's attributes included. */
-export type FilterInputProperties = Omit<
+export type ObjectFilterInputProperties = Omit<
     InputProperties,
     "value" | "onInput" | "onKeyDown" | "role" | "variant"
 >;
 
 /** Render the nearest filter as text a person writes, such as `status:todo -priority:low`. */
-export function FilterInput(properties: FilterInputProperties): JSX.Element {
+export function ObjectFilterInput(properties: ObjectFilterInputProperties): JSX.Element {
     // read the filter's text, the person's own while they write
-    const state = useFilter();
+    const state = useObjectFilter();
     const locale = useLocale();
-    const form = createMemo(() => new FilterText(state, locale()));
+    const form = createMemo(() => new ObjectFilterText(state, locale()));
     const label = () => properties["aria-label"] ?? locale().render(t.context("label")`Search`);
     const [draft, setDraft] = createSignal<string | undefined>(undefined, { ownedWrite: true });
     const written = () => draft() ?? form().print();
@@ -219,8 +219,8 @@ export function FilterInput(properties: FilterInputProperties): JSX.Element {
 /** Split text into its tokens and the spaces between them, each with the text it covers. */
 function segmentsOf(
     written: string,
-    tokens: readonly FilterToken[],
-): { readonly kind: FilterToken["kind"] | "space"; readonly text: string }[] {
+    tokens: readonly ObjectFilterToken[],
+): { readonly kind: ObjectFilterToken["kind"] | "space"; readonly text: string }[] {
     // take each space before a token, then the token
     let at = 0;
     const segments = tokens.flatMap((token) => {

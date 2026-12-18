@@ -10,7 +10,7 @@ import { ChoiceIcon } from "../choice-icon/index.ts";
 import { Item, ItemContent, ItemGroup, ItemMedia } from "../item/index.ts";
 import { ObjectFieldLabel } from "../object-properties/index.ts";
 import { Section, SectionHeader, SectionTitle } from "../section/index.ts";
-import { useFilter } from "./state.ts";
+import { useObjectFilter } from "./state.ts";
 
 /** The styles of a facet: its rows, icons, counts and the value it picks. */
 const styles = style.create({
@@ -33,15 +33,15 @@ const styles = style.create({
 });
 
 /** The properties of a facet. */
-export interface FilterFacetProperties {
+export interface ObjectFilterFacetProperties {
     /** The field's values, each counted. */
     readonly facet: ObjectFacet;
 }
 
 /** Render a field's values with how many objects have each, each picking itself in the filter. */
-export function FilterFacet(properties: FilterFacetProperties): JSX.Element {
+export function ObjectFilterFacet(properties: ObjectFilterFacetProperties): JSX.Element {
     // read the value the filter picks on the field, none for every value
-    const state = useFilter();
+    const state = useObjectFilter();
     const locale = useLocale();
     const name = () => properties.facet.name;
     const picked = () => {

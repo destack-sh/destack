@@ -1,7 +1,7 @@
 import { expect, test, vi } from "@destack/test";
 import { createComponent } from "solid-js";
 import { render, renderOnServer, stubPopovers } from "@destack/view/test";
-import { Composed } from "./filter.fixture.tsx";
+import { Composed } from "./object-filter.fixture.tsx";
 
 /** The server's HTML of the composed filter. */
 const { Composed: html = "" } = await renderOnServer("src/filter/filter.fixture.tsx");

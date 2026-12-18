@@ -1,7 +1,12 @@
 import type { Localization } from "@destack/locale";
 import { type Choice, Comparison } from "@destack/object";
 import type { JsonValue } from "@destack/schema";
-import type { FilterState, FilterEntry, FilterRule, FilterSet } from "./state.ts";
+import type {
+    ObjectFilterState,
+    ObjectFilterEntry,
+    ObjectFilterRule,
+    ObjectFilterSet,
+} from "./state.ts";
 
 /** The words of a filter's text: a key and its values, maybe negated, or free text. */
 const WORDS =
@@ -25,7 +30,7 @@ const EMPTY = "no";
 const PRESENT = "has";
 
 /** A span of a filter's text and what it reads as. */
-export interface FilterToken {
+export interface ObjectFilterToken {
     /** What it reads as: a field's key, an operator, a value, free text, or nothing it knows. */
     readonly kind: "key" | "operator" | "value" | "text" | "invalid";
     /** Where it starts in the text. */
@@ -35,15 +40,15 @@ export interface FilterToken {
 }
 
 /** A filter's text as read: its tokens, and its conditions, with those text does not write. */
-export interface FilterReading {
+export interface ObjectFilterReading {
     /** The tokens, in order. */
-    readonly tokens: readonly FilterToken[];
+    readonly tokens: readonly ObjectFilterToken[];
     /** The conditions. */
-    readonly root: FilterSet;
+    readonly root: ObjectFilterSet;
 }
 
 /** What completes the word at the caret: the span it replaces, and the choices. */
-export interface FilterCompletion {
+export interface ObjectFilterCompletion {
     /** Where the replaced word starts. */
     readonly start: number;
     /** Where the replaced word ends. */
@@ -53,14 +58,14 @@ export interface FilterCompletion {
 }
 
 /** A filter written as text, such as `status:todo,started -priority:low estimate:>3`. */
-export class FilterText {
+export class ObjectFilterText {
     /** The filter it reads and writes. */
-    readonly state: FilterState;
+    readonly state: ObjectFilterState;
     /** The language its values are read and written in. */
     readonly locale: Localization;
 
     /** Create the text form of a filter. */
-    constructor(state: FilterState, locale: Localization) {
+    constructor(state: ObjectFilterState, locale: Localization) {
         this.state = state;
         this.locale = locale;
     }
@@ -75,10 +80,10 @@ export class FilterText {
     }
 
     /** Read text as the filter's conditions, its sets and others left as they are. */
-    read(text: string): FilterReading {
+    read(text: string): ObjectFilterReading {
         // read each word as a rule, and the free text as one search
-        const tokens: FilterToken[] = [];
-        const rules: FilterRule[] = [];
+        const tokens: ObjectFilterToken[] = [];
+        const rules: ObjectFilterRule[] = [];
         const free: string[] = [];
         for (const match of text.matchAll(WORDS)) {
             const start = match.index;
@@ -130,7 +135,7 @@ export class FilterText {
         // search the free text as the type searches its objects
         const searched = this.#search(free.join(" "));
         const others = this.state.root().items.filter((item) => item.kind !== "rule");
-        const items: FilterEntry[] = [
+        const items: ObjectFilterEntry[] = [
             ...others,
             ...rules,
             ...(searched === undefined ? [] : [searched]),
@@ -140,7 +145,7 @@ export class FilterText {
     }
 
     /** List what completes the word at the caret: a field's key, or a value of its key. */
-    complete(text: string, caret: number): FilterCompletion {
+    complete(text: string, caret: number): ObjectFilterCompletion {
         // find the word the caret is in
         const before = text.slice(0, caret);
         const start = before.search(/\S*$/u);
@@ -197,7 +202,7 @@ export class FilterText {
     }
 
     /** Print a rule as a word, none for a comparison text does not write. */
-    #printRule(rule: FilterRule): string | undefined {
+    #printRule(rule: ObjectFilterRule): string | undefined {
         // read the comparison the rule takes beside the field's first
         const comparisons = this.state.comparisons(rule.field);
         const [first] = comparisons;
@@ -242,7 +247,7 @@ export class FilterText {
     }
 
     /** Read a key and its values as a rule, none for a word that reads as no rule. */
-    #readWord(key: string, isNegated: boolean, written: string): FilterRule | undefined {
+    #readWord(key: string, isNegated: boolean, written: string): ObjectFilterRule | undefined {
         // read a field without a value, or with any value
         if (key === EMPTY || key === PRESENT) {
             const comparison = key === EMPTY ? "is-empty" : "is-present";
@@ -309,7 +314,7 @@ export class FilterText {
     }
 
     /** Build a rule whose comparison writes its values, or one without values yet. */
-    #rule(field: string, name: string, values: readonly JsonValue[]): FilterRule | undefined {
+    #rule(field: string, name: string, values: readonly JsonValue[]): ObjectFilterRule | undefined {
         // find the comparison by its name
         const comparison: Comparison | undefined = this.state
             .comparisons(field)
@@ -325,7 +330,7 @@ export class FilterText {
     }
 
     /** Build the rule searching free text as the type searches, none without either. */
-    #search(text: string): FilterRule | undefined {
+    #search(text: string): ObjectFilterRule | undefined {
         const filter = this.state.textFilter();
 
         return filter === undefined || text === ""

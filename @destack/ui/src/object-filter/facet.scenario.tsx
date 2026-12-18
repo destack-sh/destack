@@ -4,8 +4,8 @@ import { defineObject, field, ObjectFacet, type Layout } from "@destack/object";
 import { defineScenario } from "@destack/scenario";
 import { viewInteraction } from "@destack/view/scenario";
 import { createSignal } from "@destack/view";
-import { FilterFacet } from "./facet.tsx";
-import { Filter } from "./filter.tsx";
+import { ObjectFilterFacet } from "./facet.tsx";
+import { ObjectFilter } from "./object-filter.tsx";
 
 /** A note, which moves from an idea to a draft to done. */
 const note = defineObject({
@@ -42,8 +42,8 @@ const FACET = new ObjectFacet(note, LAYOUT, "stage", [
 ]);
 
 /** The notes counted by stage, picking the done ones in the filter, then every note again. */
-export const filterFacetPickStages = defineScenario({
-    of: FilterFacet,
+export const objectFilterFacetPickStages = defineScenario({
+    of: ObjectFilterFacet,
     interaction: viewInteraction,
     name: "pickStages",
     layout: "padded",
@@ -52,10 +52,10 @@ export const filterFacetPickStages = defineScenario({
         const [where, setWhere] = createSignal<JsonCondition>({}, { ownedWrite: true });
 
         return (
-            <Filter filters={note.filters()} value={where()} onValueChange={setWhere}>
-                <FilterFacet facet={FACET} />
+            <ObjectFilter filters={note.filters()} value={where()} onValueChange={setWhere}>
+                <ObjectFilterFacet facet={FACET} />
                 <output>{JSON.stringify(where())}</output>
-            </Filter>
+            </ObjectFilter>
         );
     },
     when: [

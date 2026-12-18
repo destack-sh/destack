@@ -1,12 +1,6 @@
 import { Condition, type JsonCondition, Moment, Predicate } from "@destack/db";
 import { type Localization, t } from "@destack/locale";
-import {
-    type ActionType,
-    Choice,
-    Comparison,
-    type ObjectFilter,
-    TIME_SPANS,
-} from "@destack/object";
+import { type ActionType, Choice, Comparison, type FilterField, TIME_SPANS } from "@destack/object";
 import type { JsonValue } from "@destack/schema";
 import { ObjectReference } from "@destack/sync";
 import {
@@ -26,13 +20,13 @@ const EMPTY = "is-empty";
 const COMBINING: ReadonlySet<string> = new Set(["AND", "OR", "NOT"]);
 
 /** Find the objects a person picks for an object filter's value, by what they type. */
-export type FilterSearch = (
+export type ObjectFilterSearch = (
     type: Extract<ActionType, { readonly kind: "object" }>,
     text: string,
 ) => Promise<readonly Choice[]>;
 
 /** A condition on one field, as far as a person gave it. */
-export interface FilterRule {
+export interface ObjectFilterRule {
     /** What tells it from others. */
     readonly id: number;
     /** What it is. */
@@ -46,7 +40,7 @@ export interface FilterRule {
 }
 
 /** Conditions that all hold, or of which any does. */
-export interface FilterSet {
+export interface ObjectFilterSet {
     /** What tells it from others. */
     readonly id: number;
     /** What it is. */
@@ -54,11 +48,11 @@ export interface FilterSet {
     /** Whether all hold, or any does. */
     readonly match: "AND" | "OR";
     /** The conditions. */
-    readonly items: readonly FilterEntry[];
+    readonly items: readonly ObjectFilterEntry[];
 }
 
 /** A condition no field's comparison writes, kept as it is. */
-export interface FilterOther {
+export interface ObjectFilterOther {
     /** What tells it from others. */
     readonly id: number;
     /** What it is. */
@@ -68,12 +62,12 @@ export interface FilterOther {
 }
 
 /** One condition of a filter. */
-export type FilterEntry = FilterRule | FilterSet | FilterOther;
+export type ObjectFilterEntry = ObjectFilterRule | ObjectFilterSet | ObjectFilterOther;
 
 /** The condition a filter edits. */
-export interface FilterOptions {
+export interface ObjectFilterOptions {
     /** The fields a person filters by, as their type lists them. */
-    readonly filters: readonly ObjectFilter[];
+    readonly filters: readonly FilterField[];
     /** The values a person picks from for some filters, by name, such as the people of a space. */
     readonly choices?: Readonly<Record<string, readonly Choice[]>> | undefined;
     /** Count what has a value of a filter, shown beside it. */
@@ -87,21 +81,26 @@ export interface FilterOptions {
 }
 
 /** The conditions of a filter, which its parts edit. */
-export class FilterState {
+export class ObjectFilterState {
     /** The conditions, those a person has not finished included. */
-    readonly root: Accessor<FilterSet>;
+    readonly root: Accessor<ObjectFilterSet>;
     /** The options. */
-    readonly #options: FilterOptions;
+    readonly #options: ObjectFilterOptions;
     /** The condition. */
     readonly #value: Accessor<JsonCondition>;
     /** Replace the condition. */
     readonly #setValue: (value: JsonCondition) => void;
     /** The conditions as edited, and the condition they were written as. */
-    readonly #draft: Accessor<{ readonly root: FilterSet; readonly written: string } | undefined>;
+    readonly #draft: Accessor<
+        { readonly root: ObjectFilterSet; readonly written: string } | undefined
+    >;
     /** Replace the conditions as edited. */
-    readonly #setDraft: (draft: { readonly root: FilterSet; readonly written: string }) => void;
+    readonly #setDraft: (draft: {
+        readonly root: ObjectFilterSet;
+        readonly written: string;
+    }) => void;
     /** Find the objects a person picks for an object filter, none without a page. */
-    readonly #search: FilterSearch | undefined;
+    readonly #search: ObjectFilterSearch | undefined;
     /** The objects found for each object filter, by name. */
     readonly #found: Accessor<Readonly<Record<string, readonly Choice[]>>>;
     /** Replace the objects found for an object filter. */
@@ -116,7 +115,7 @@ export class FilterState {
     #last = 0;
 
     /** Edit a condition, finding the objects of object filters through a search. */
-    constructor(options: FilterOptions, search?: FilterSearch) {
+    constructor(options: ObjectFilterOptions, search?: ObjectFilterSearch) {
         // follow the controlled condition or the filter's own
         this.#options = options;
         this.#search = search;
@@ -141,7 +140,7 @@ export class FilterState {
         this.#value = value;
         this.#setValue = setValue;
         const [draft, setDraft] = createSignal<
-            { readonly root: FilterSet; readonly written: string } | undefined
+            { readonly root: ObjectFilterSet; readonly written: string } | undefined
         >(undefined, { ownedWrite: true });
         this.#draft = draft;
         this.#setDraft = (next) => setDraft(next);
@@ -158,17 +157,17 @@ export class FilterState {
     }
 
     /** Read the fields a person filters by. */
-    filters(): readonly ObjectFilter[] {
+    filters(): readonly FilterField[] {
         return this.#options.filters;
     }
 
     /** Read a filter by its name, undefined for one a person does not filter by. */
-    filter(name: string): ObjectFilter | undefined {
+    filter(name: string): FilterField | undefined {
         return this.#options.filters.find((each) => each.input.name === name);
     }
 
     /** Read the filter that searches the objects' text, undefined for a type without one. */
-    textFilter(): ObjectFilter | undefined {
+    textFilter(): FilterField | undefined {
         return this.#options.filters.find((each) => each.comparisons.includes(Comparison.search));
     }
 
@@ -214,7 +213,7 @@ export class FilterState {
         const where = type.where === undefined ? named : { AND: [type.where, named] };
         this.#search?.({ ...type, where }, "")
             .then((choices) => {
-                this.#setResolved(name, FilterState.#identified(choices));
+                this.#setResolved(name, ObjectFilterState.#identified(choices));
             })
             .catch(reportError);
     }
@@ -261,7 +260,7 @@ export class FilterState {
         this.#search?.(type, text)
             .then((choices) => {
                 if (this.#searches.get(name) === search) {
-                    this.#setFound(name, FilterState.#identified(choices));
+                    this.#setFound(name, ObjectFilterState.#identified(choices));
                 }
             })
             .catch(reportError);
@@ -282,7 +281,7 @@ export class FilterState {
     }
 
     /** Find how a rule compares. */
-    comparison(rule: FilterRule): Comparison | undefined {
+    comparison(rule: ObjectFilterRule): Comparison | undefined {
         return this.comparisons(rule.field).find(({ name }) => name === rule.comparison);
     }
 
@@ -329,7 +328,7 @@ export class FilterState {
     }
 
     /** Change a condition's comparison, its values kept where they fit. */
-    compare(rule: FilterRule, comparison: Comparison): void {
+    compare(rule: ObjectFilterRule, comparison: Comparison): void {
         const before = this.comparison(rule);
         const values =
             before?.arity === comparison.arity ||
@@ -340,12 +339,12 @@ export class FilterState {
     }
 
     /** Set what a condition compares with. */
-    set(rule: FilterRule, values: readonly JsonValue[]): void {
+    set(rule: ObjectFilterRule, values: readonly JsonValue[]): void {
         this.edit(replace(this.root(), { ...rule, values }));
     }
 
     /** Set whether all of a set's conditions hold, or any does. */
-    match(set: FilterSet, match: FilterSet["match"]): void {
+    match(set: ObjectFilterSet, match: ObjectFilterSet["match"]): void {
         this.edit(replace(this.root(), { ...set, match }));
     }
 
@@ -377,9 +376,12 @@ export class FilterState {
     pick(name: string, value: JsonValue | undefined): void {
         // take the other conditions, without the field's own rule
         const root = this.root();
-        const others: FilterSet =
+        const others: ObjectFilterSet =
             root.match === "AND"
-                ? { ...root, items: root.items.filter((item) => !FilterState.#isOn(item, name)) }
+                ? {
+                      ...root,
+                      items: root.items.filter((item) => !ObjectFilterState.#isOn(item, name)),
+                  }
                 : { id: this.next(), kind: "set", match: "AND", items: [root] };
         if (value === undefined) {
             this.edit(others);
@@ -407,28 +409,33 @@ export class FilterState {
         const root = this.root();
         const others =
             root.match === "AND"
-                ? { ...root, items: root.items.filter((item) => !FilterState.#isOn(item, name)) }
+                ? {
+                      ...root,
+                      items: root.items.filter((item) => !ObjectFilterState.#isOn(item, name)),
+                  }
                 : root;
 
         return this.#write(others) ?? {};
     }
 
     /** Find a field's own rule beside the other conditions, none inside sets of any. */
-    #facet(name: string): FilterRule | undefined {
+    #facet(name: string): ObjectFilterRule | undefined {
         const root = this.root();
 
         return root.match === "AND"
-            ? root.items.find((item): item is FilterRule => FilterState.#isOn(item, name))
+            ? root.items.find((item): item is ObjectFilterRule =>
+                  ObjectFilterState.#isOn(item, name),
+              )
             : undefined;
     }
 
     /** Report whether an entry is a rule on a field. */
-    static #isOn(entry: FilterEntry, name: string): boolean {
+    static #isOn(entry: ObjectFilterEntry, name: string): boolean {
         return entry.kind === "rule" && entry.field === name;
     }
 
     /** Keep the conditions as edited, and give the condition they write. */
-    edit(root: FilterSet): void {
+    edit(root: ObjectFilterSet): void {
         // give the condition where it changes
         const where: JsonCondition = this.#write(root) ?? {};
         const written = JSON.stringify(where);
@@ -439,7 +446,7 @@ export class FilterState {
     }
 
     /** Write an entry as a condition, undefined for one a person has not finished. */
-    #write(entry: FilterEntry): JsonCondition | undefined {
+    #write(entry: ObjectFilterEntry): JsonCondition | undefined {
         // write a field's comparison, and what is kept as it is
         if (entry.kind === "rule") {
             const comparison = this.comparison(entry)?.write(entry.values);
@@ -459,7 +466,7 @@ export class FilterState {
     }
 
     /** Read a condition as the entries it has. */
-    #read(where: JsonCondition): FilterSet {
+    #read(where: JsonCondition): ObjectFilterSet {
         const entries = this.#entries(where);
         const [first] = entries;
 
@@ -469,8 +476,8 @@ export class FilterState {
     }
 
     /** Read a condition's entries: its sets, its fields' comparisons, and what else it has. */
-    #entries(where: JsonCondition): readonly FilterEntry[] {
-        return Object.entries(where).flatMap(([name, entry]): FilterEntry[] => {
+    #entries(where: JsonCondition): readonly ObjectFilterEntry[] {
+        return Object.entries(where).flatMap(([name, entry]): ObjectFilterEntry[] => {
             // read the conditions of a set
             if ((name === "AND" || name === "OR") && Array.isArray(entry)) {
                 const conditions: readonly unknown[] = entry;
@@ -487,14 +494,14 @@ export class FilterState {
     }
 
     /** Read one condition of a set, as a set of its own where it has several entries. */
-    #member(where: JsonCondition): readonly FilterEntry[] {
+    #member(where: JsonCondition): readonly ObjectFilterEntry[] {
         const items = this.#entries(where);
 
         return items.length > 1 ? [{ id: this.next(), kind: "set", match: "AND", items }] : items;
     }
 
     /** Read the comparisons of a field. */
-    #comparisons(field: string, entry: JsonCondition[string]): FilterEntry[] {
+    #comparisons(field: string, entry: JsonCondition[string]): ObjectFilterEntry[] {
         // read it whole, as what one operator writes
         const whole = this.#rule(field, entry);
         if (whole !== undefined) {
@@ -513,7 +520,7 @@ export class FilterState {
     }
 
     /** Read a comparison as a rule, undefined where no operator of its field writes it. */
-    #rule(field: string, entry: JsonCondition[string]): FilterRule | undefined {
+    #rule(field: string, entry: JsonCondition[string]): ObjectFilterRule | undefined {
         if (isConditions(entry)) {
             return undefined;
         }
@@ -547,7 +554,7 @@ function isConditions(entry: JsonCondition[string]): entry is readonly JsonCondi
 }
 
 /** Append an entry to a set. */
-function append(set: FilterSet, id: number, entry: FilterEntry): FilterSet {
+function append(set: ObjectFilterSet, id: number, entry: ObjectFilterEntry): ObjectFilterSet {
     return set.id === id
         ? { ...set, items: [...set.items, entry] }
         : {
@@ -559,7 +566,7 @@ function append(set: FilterSet, id: number, entry: FilterEntry): FilterSet {
 }
 
 /** Replace an entry by another with its id. */
-function replace(set: FilterSet, entry: FilterEntry): FilterSet {
+function replace(set: ObjectFilterSet, entry: ObjectFilterEntry): ObjectFilterSet {
     if (set.id === entry.id && entry.kind === "set") {
         return entry;
     }
@@ -573,7 +580,7 @@ function replace(set: FilterSet, entry: FilterEntry): FilterSet {
 }
 
 /** Drop an entry. */
-function drop(set: FilterSet, id: number): FilterSet {
+function drop(set: ObjectFilterSet, id: number): ObjectFilterSet {
     return {
         ...set,
         items: set.items
@@ -613,11 +620,11 @@ export function matchesFilter(
 }
 
 /** The filter of the nearest root, null outside one. */
-export const FilterContext = createContext<FilterState | null>(null);
+export const ObjectFilterContext = createContext<ObjectFilterState | null>(null);
 
 /** Read the filter of the nearest root, refusing a part outside one. */
-export function useFilter(): FilterState {
-    const state = useContext(FilterContext);
+export function useObjectFilter(): ObjectFilterState {
+    const state = useContext(ObjectFilterContext);
     if (state === null) {
         throw new TypeError("a part of a filter needs a filter around it");
     }

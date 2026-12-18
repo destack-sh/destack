@@ -1,17 +1,17 @@
 import type { JsonCondition } from "@destack/db";
 import { Locale, Localization, type Message, t } from "@destack/locale";
-import { ActionInput, type ActionType, ObjectFilter } from "@destack/object";
+import { ActionInput, type ActionType, FilterField } from "@destack/object";
 import { present } from "@destack/schema";
 import { expect, test } from "@destack/test";
 import { createSignal, flush } from "@destack/view";
 import { render, stubPopovers } from "@destack/view/test";
 import {
-    Filter,
-    FilterState,
-    type FilterSet,
+    ObjectFilter,
+    ObjectFilterState,
+    type ObjectFilterSet,
     matchesFilter,
-    FilterGroup,
-    FilterMenu,
+    ObjectFilterGroup,
+    ObjectFilterMenu,
 } from "./index.ts";
 
 /** The states of a task. */
@@ -38,7 +38,7 @@ const FILTERS = [
 ];
 
 /** List a set's rules: each field, its operator and its values, sets as lists. */
-function rulesOf(set: FilterSet): unknown[] {
+function rulesOf(set: ObjectFilterSet): unknown[] {
     return set.items.map((item) =>
         item.kind === "rule"
             ? [item.field, item.comparison, ...item.values]
@@ -53,7 +53,7 @@ const ENGLISH = Localization.of(Locale.parse("en"), [], { timeZone: "UTC" });
 
 /** Read a condition's rules: each field, its operator and its values, sets as lists. */
 function read(where: JsonCondition): unknown {
-    const root = new FilterState({ filters: FILTERS, value: where }).root();
+    const root = new ObjectFilterState({ filters: FILTERS, value: where }).root();
 
     return root.match === "OR" ? { OR: rulesOf(root) } : rulesOf(root);
 }
@@ -100,7 +100,7 @@ test("read written conditions", () => {
 test("write edited conditions", () => {
     const given: JsonCondition[] = [];
     const [where, setWhere] = createSignal<JsonCondition>({ author: { name: "Ada" } });
-    const filter = new FilterState({
+    const filter = new ObjectFilterState({
         filters: FILTERS,
         get value() {
             return where();
@@ -157,7 +157,7 @@ test("read back every comparison it writes", () => {
         isPinned: [true],
     };
     const lost = FILTERS.map(({ input }) => input.name).flatMap((field) => {
-        const filter = new FilterState({ filters: FILTERS });
+        const filter = new ObjectFilterState({ filters: FILTERS });
 
         return filter.comparisons(field).flatMap((comparison) => {
             const given = field === "due" && comparison.arity === "one" ? [5] : values[field];
@@ -180,7 +180,7 @@ test("read back every comparison it writes", () => {
 
 test("match rows like the engine", () => {
     const moment = { now: Date.UTC(2026, 10, 25, 12), timeZone: "UTC" };
-    const filter = new FilterState({ filters: FILTERS });
+    const filter = new ObjectFilterState({ filters: FILTERS });
     const within = present(filter.comparisons("due")[0], "within");
     const due = (span: string): JsonCondition => ({ due: present(within.write([span]), span) });
     const row = { title: "Book", state: "open", due: Date.UTC(2026, 10, 26, 8) };
@@ -200,7 +200,7 @@ test("show conditions in words", () => {
     stubPopovers();
     const given: JsonCondition[] = [];
     const { container } = render(() => (
-        <Filter
+        <ObjectFilter
             filters={FILTERS}
             defaultValue={{ state: { in: ["open", "done"] }, estimate: { gte: 2 } }}
             onValueChange={(where) => void given.push(where)}
@@ -234,16 +234,16 @@ test("group conditions", () => {
     stubPopovers();
     const given: JsonCondition[] = [];
     const { container } = render(() => (
-        <Filter
+        <ObjectFilter
             filters={FILTERS}
             defaultValue={{
                 AND: [{ estimate: 2 }, { OR: [{ state: "open" }, { isPinned: true }] }],
             }}
             onValueChange={(where) => void given.push(where)}
         >
-            <FilterGroup />
-            <FilterMenu />
-        </Filter>
+            <ObjectFilterGroup />
+            <ObjectFilterMenu />
+        </ObjectFilter>
     ));
     const [root] = container.querySelectorAll("[data-slot=filter-group]");
     const words = [...(root?.querySelectorAll("[data-slot=filter-match]") ?? [])].map(
@@ -265,7 +265,7 @@ test("pick one value of a field as a facet", () => {
     const [where, setWhere] = createSignal<JsonCondition>({
         AND: [{ estimate: 2 }, { state: { in: ["open", "done"] } }],
     });
-    const filter = new FilterState({
+    const filter = new ObjectFilterState({
         filters: FILTERS,
         get value() {
             return where();
@@ -303,7 +303,7 @@ test("pick one value of a field as a facet", () => {
 });
 
 test("read only what a pick writes as picked", () => {
-    const filter = new FilterState({
+    const filter = new ObjectFilterState({
         filters: FILTERS,
         defaultValue: { state: { OR: [{ ne: "done" }, { isNull: true }] } },
     });
@@ -320,7 +320,7 @@ test("read only what a pick writes as picked", () => {
 });
 
 test("pick a value beside conditions of which any holds", () => {
-    const filter = new FilterState({
+    const filter = new ObjectFilterState({
         filters: FILTERS,
         defaultValue: { OR: [{ state: "open" }, { estimate: 2 }] },
     });
@@ -344,7 +344,7 @@ test("pick a value beside conditions of which any holds", () => {
 });
 
 test("offer spans and choices", () => {
-    const filter = new FilterState({ filters: FILTERS });
+    const filter = new ObjectFilterState({ filters: FILTERS });
     const id = filter.add("state", ["done"]);
     flush();
     const set = filter.addSet();
@@ -385,7 +385,7 @@ test("resolve the objects a condition names", async () => {
         under: undefined,
         initial: undefined,
     });
-    const filter = new FilterState(
+    const filter = new ObjectFilterState(
         { filters: [person], defaultValue: { owner: { id: "ada" } } },
         async (value) => {
             searched.push(value.where);
@@ -406,6 +406,6 @@ test("resolve the objects a condition names", async () => {
 });
 
 /** Filter a task's field by what it holds. */
-function filterOf(name: string, label: Message, type: ActionType): ObjectFilter {
-    return new ObjectFilter(new ActionInput({ name, label, presence: "optional", type }));
+function filterOf(name: string, label: Message, type: ActionType): FilterField {
+    return new FilterField(new ActionInput({ name, label, presence: "optional", type }));
 }

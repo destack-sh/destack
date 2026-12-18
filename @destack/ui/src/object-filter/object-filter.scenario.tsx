@@ -1,6 +1,6 @@
 import * as style from "@destack/style";
 import { type Message, t } from "@destack/locale";
-import { ActionInput, type ActionType, Comparison, ObjectFilter } from "@destack/object";
+import { ActionInput, type ActionType, Comparison, FilterField } from "@destack/object";
 import { Condition, type JsonCondition, Moment, now } from "@destack/db";
 import { defineScenario } from "@destack/scenario";
 import { space } from "@destack/theme/tokens.stylex";
@@ -8,27 +8,27 @@ import { createSignal, For, type JSX, useEnvironment } from "@destack/view";
 import { Cluster } from "../cluster/index.ts";
 import { Item, ItemContent, ItemTitle } from "../item/index.ts";
 import { matchesFilter } from "./state.ts";
-import { FilterInput } from "./input.tsx";
+import { ObjectFilterInput } from "./input.tsx";
 import { Header, HeaderActions, HeaderTitle } from "../header/index.ts";
 import {
-    Filter,
-    FilterBar,
-    FilterClear,
-    FilterField,
-    FilterItem,
-    FilterGroup,
-    FilterList,
-    FilterMatch,
-    FilterMenu,
-    FilterAdd,
-    FilterRemove,
-    FilterValue,
-    FilterValueContent,
-    FilterValueIcons,
-    FilterValueTrigger,
-    FilterValueWords,
-    useFilterValue,
-} from "./filter.tsx";
+    ObjectFilter,
+    ObjectFilterBar,
+    ObjectFilterClear,
+    ObjectFilterField,
+    ObjectFilterItem,
+    ObjectFilterGroup,
+    ObjectFilterList,
+    ObjectFilterMatch,
+    ObjectFilterMenu,
+    ObjectFilterAdd,
+    ObjectFilterRemove,
+    ObjectFilterValue,
+    ObjectFilterValueContent,
+    ObjectFilterValueIcons,
+    ObjectFilterValueTrigger,
+    ObjectFilterValueWords,
+    useObjectFilterValue,
+} from "./object-filter.tsx";
 import { viewInteraction } from "@destack/view/scenario";
 
 /** The styles of the examples. */
@@ -138,8 +138,8 @@ function tasksAround(today: number) {
 }
 
 /** Tasks narrowed by what a person filters by, as a query would be. */
-export const filterTasks = defineScenario({
-    of: Filter,
+export const objectFilterTasks = defineScenario({
+    of: ObjectFilter,
     name: "tasks",
     layout: "padded",
     render: () => {
@@ -153,7 +153,7 @@ export const filterTasks = defineScenario({
 
         return (
             <div {...style.attrs(styles.page)}>
-                <Filter
+                <ObjectFilter
                     filters={FILTERS}
                     choices={CHOICES}
                     value={where()}
@@ -177,13 +177,13 @@ export const filterTasks = defineScenario({
 });
 
 /** Tasks whose type searches their text, filtered by a field or searched from one menu. */
-export const filterSearch = defineScenario({
-    of: Filter,
+export const objectFilterSearch = defineScenario({
+    of: ObjectFilter,
     name: "search",
     layout: "padded",
     render: () => {
         const [where, setWhere] = createSignal<JsonCondition>({ state: { in: ["open"] } });
-        const search = new ObjectFilter(
+        const search = new FilterField(
             new ActionInput({
                 name: "search",
                 label: t.context("label")`Text`,
@@ -195,7 +195,7 @@ export const filterSearch = defineScenario({
 
         return (
             <div {...style.attrs(styles.page)}>
-                <Filter
+                <ObjectFilter
                     filters={[...FILTERS, search]}
                     choices={CHOICES}
                     value={where()}
@@ -208,8 +208,8 @@ export const filterSearch = defineScenario({
 });
 
 /** Tasks filtered by text a person writes, its conditions as chips, the matches counted. */
-export const filterText = defineScenario({
-    of: FilterInput,
+export const objectFilterText = defineScenario({
+    of: ObjectFilterInput,
     name: "text",
     layout: "padded",
     render: () => {
@@ -224,21 +224,21 @@ export const filterText = defineScenario({
 
         return (
             <div {...style.attrs(styles.page)}>
-                <Filter
+                <ObjectFilter
                     filters={FILTERS}
                     choices={CHOICES}
                     value={where()}
                     onValueChange={setWhere}
                 >
-                    <FilterInput
+                    <ObjectFilterInput
                         aria-label="Filter"
                         placeholder="Filter by status:open, -assignee:Ada, estimate:>2"
                     />
-                    <FilterBar>
-                        <FilterList />
-                        <FilterClear />
-                    </FilterBar>
-                </Filter>
+                    <ObjectFilterBar>
+                        <ObjectFilterList />
+                        <ObjectFilterClear />
+                    </ObjectFilterBar>
+                </ObjectFilter>
                 <output>
                     {shown().length} of {tasks.length} tasks
                 </output>
@@ -248,8 +248,8 @@ export const filterText = defineScenario({
 });
 
 /** A list's header with the filter's button, and its conditions in a row under it. */
-export const filterBarTasks = defineScenario({
-    of: FilterBar,
+export const objectFilterBarTasks = defineScenario({
+    of: ObjectFilterBar,
     name: "tasks",
     render: () => {
         const [where, setWhere] = createSignal<JsonCondition>({
@@ -257,30 +257,35 @@ export const filterBarTasks = defineScenario({
         });
 
         return (
-            <Filter filters={FILTERS} choices={CHOICES} value={where()} onValueChange={setWhere}>
+            <ObjectFilter
+                filters={FILTERS}
+                choices={CHOICES}
+                value={where()}
+                onValueChange={setWhere}
+            >
                 <Header>
                     <HeaderTitle>Tasks</HeaderTitle>
                     <HeaderActions>
-                        <FilterAdd />
+                        <ObjectFilterAdd />
                     </HeaderActions>
                 </Header>
-                <FilterBar>
-                    <FilterList />
-                    <FilterMatch />
-                    <FilterClear />
-                </FilterBar>
-            </Filter>
+                <ObjectFilterBar>
+                    <ObjectFilterList />
+                    <ObjectFilterMatch />
+                    <ObjectFilterClear />
+                </ObjectFilterBar>
+            </ObjectFilter>
         );
     },
 });
 
 /** Conditions of every kind, with a set of which any holds. */
-export const filterSets = defineScenario({
-    of: FilterList,
+export const objectFilterSets = defineScenario({
+    of: ObjectFilterList,
     name: "sets",
     layout: "padded",
     render: (properties) => (
-        <Filter
+        <ObjectFilter
             filters={FILTERS}
             choices={CHOICES}
             defaultValue={{
@@ -294,75 +299,75 @@ export const filterSets = defineScenario({
             }}
         >
             <Cluster space="2" align="center">
-                <FilterList {...properties} />
-                <FilterAdd groups />
-                <FilterMatch />
-                <FilterClear />
+                <ObjectFilterList {...properties} />
+                <ObjectFilterAdd groups />
+                <ObjectFilterMatch />
+                <ObjectFilterClear />
             </Cluster>
-        </Filter>
+        </ObjectFilter>
     ),
 });
 
 /** Conditions below each other with how they combine, and all of them under one button. */
-export const filterBuilder = defineScenario({
-    of: FilterGroup,
+export const objectFilterBuilder = defineScenario({
+    of: ObjectFilterGroup,
     name: "builder",
     layout: "padded",
     render: () => (
         <div {...style.attrs(styles.page)}>
-            <Filter filters={FILTERS} choices={CHOICES} defaultValue={NESTED}>
-                <FilterGroup />
-            </Filter>
-            <Filter filters={FILTERS} choices={CHOICES} defaultValue={NESTED}>
-                <FilterMenu />
-            </Filter>
+            <ObjectFilter filters={FILTERS} choices={CHOICES} defaultValue={NESTED}>
+                <ObjectFilterGroup />
+            </ObjectFilter>
+            <ObjectFilter filters={FILTERS} choices={CHOICES} defaultValue={NESTED}>
+                <ObjectFilterMenu />
+            </ObjectFilter>
         </div>
     ),
 });
 
 /** Conditions laid out by an app, without their comparison. */
-export const filterParts = defineScenario({
-    of: FilterItem,
+export const objectFilterParts = defineScenario({
+    of: ObjectFilterItem,
     name: "parts",
     layout: "padded",
     render: () => (
-        <Filter
+        <ObjectFilter
             filters={FILTERS}
             choices={CHOICES}
             defaultValue={{ state: "open", assignee: "Ada" }}
         >
             <Cluster space="2" align="center">
-                <FilterAdd variant="outline">Narrow</FilterAdd>
-                <FilterList>
+                <ObjectFilterAdd variant="outline">Narrow</ObjectFilterAdd>
+                <ObjectFilterList>
                     {() => (
-                        <FilterItem>
-                            <FilterValue>
-                                <FilterValueTrigger>
-                                    <FilterValueIcons />
-                                    <FilterValueWords>
+                        <ObjectFilterItem>
+                            <ObjectFilterValue>
+                                <ObjectFilterValueTrigger>
+                                    <ObjectFilterValueIcons />
+                                    <ObjectFilterValueWords>
                                         <OrWords />
-                                    </FilterValueWords>
-                                </FilterValueTrigger>
-                                <FilterValueContent />
-                            </FilterValue>
-                            <FilterField />
-                            <FilterRemove />
-                        </FilterItem>
+                                    </ObjectFilterValueWords>
+                                </ObjectFilterValueTrigger>
+                                <ObjectFilterValueContent />
+                            </ObjectFilterValue>
+                            <ObjectFilterField />
+                            <ObjectFilterRemove />
+                        </ObjectFilterItem>
                     )}
-                </FilterList>
+                </ObjectFilterList>
             </Cluster>
-        </Filter>
+        </ObjectFilter>
     ),
 });
 
 /** Filter a task's field by what it holds. */
-function filterOf(name: string, label: Message, type: ActionType): ObjectFilter {
-    return new ObjectFilter(new ActionInput({ name, label, presence: "optional", type }));
+function filterOf(name: string, label: Message, type: ActionType): FilterField {
+    return new FilterField(new ActionInput({ name, label, presence: "optional", type }));
 }
 
 /** Write a condition's values joined by "or", in bold. */
 function OrWords(): JSX.Element {
-    const rule = useFilterValue();
+    const rule = useObjectFilterValue();
 
     return <b>{rule().values.map(String).join(" or ")}</b>;
 }
@@ -371,11 +376,11 @@ function OrWords(): JSX.Element {
 const values = { css: "[data-slot=filter-value]" };
 
 /** Add a value by its name, then a text by its field, and remove both by the keyboard. */
-export const filterAddAndRemoveByKeyboard = defineScenario({
-    of: Filter,
+export const objectFilterAddAndRemoveByKeyboard = defineScenario({
+    of: ObjectFilter,
     interaction: viewInteraction,
     name: "addAndRemoveByKeyboard",
-    from: filterTasks,
+    from: objectFilterTasks,
     parameters: {},
     when: [
         { press: "f", then: [{ focused: {}, is: "Filter by…" }] },
@@ -406,11 +411,11 @@ export const filterAddAndRemoveByKeyboard = defineScenario({
 });
 
 /** Search the tasks' text from the filter's menu, the search kept in view under the matches. */
-export const filterSearchText = defineScenario({
-    of: Filter,
+export const objectFilterSearchText = defineScenario({
+    of: ObjectFilter,
     interaction: viewInteraction,
     name: "searchText",
-    from: filterSearch,
+    from: objectFilterSearch,
     parameters: {},
     when: [
         { press: "f", then: [{ focused: {}, is: "Search or filter…" }] },
