@@ -166,7 +166,7 @@ export class Recording {
                         (severity === undefined || record.severityText === severity) &&
                         matches(
                             selector,
-                            undefined,
+                            record.eventName,
                             hostOf(record.resource.attributes),
                             record.attributes,
                         ),
@@ -234,7 +234,7 @@ export class Recording {
                     !declared.some((selector) =>
                         matches(
                             selector,
-                            undefined,
+                            record.eventName,
                             hostOf(record.resource.attributes),
                             record.attributes,
                         ),
