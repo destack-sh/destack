@@ -3,7 +3,9 @@ import { mapValues } from "@destack/schema";
 import { TABLE, type Table } from "../table/table.ts";
 import type { Row } from "../table/row.ts";
 import type { Column, ColumnValue } from "../table/column.ts";
+import type { ColumnCipher } from "../database/encryption.ts";
 import type { Dialect } from "../dialect/dialect.ts";
+import { decodeColumn, decodeValue } from "./selection.ts";
 import type { DatabaseConnection } from "../database/connection.ts";
 import { DatabaseError } from "../error/error.ts";
 import { Expression } from "../expression/expression.ts";
@@ -47,12 +49,6 @@ interface Parent {
     readonly name: string;
     /** The column. */
     readonly column: Column;
-}
-
-/** A selected value's decoder, as columns and SQL expressions decode. */
-interface Decoder<Value> {
-    /** Decode a driver value. */
-    readonly decode: (value: unknown, dialect: Dialect) => Value;
 }
 
 /** Relational reads of a schema's named tables. */
@@ -209,11 +205,12 @@ class Level {
     /** Read the level's rows, one statement per batch of parent values below a root. */
     async select(connection: DatabaseConnection, link: Link | undefined): Promise<Read[]> {
         // read a root's rows in one statement
-        const dialect = connection.dialect;
+        const { dialect } = connection;
+        const { cipher } = connection.state;
         if (link === undefined) {
             const rows = await connection.values(this.statement(undefined));
 
-            return rows.map((values) => this.decode(values, undefined, dialect));
+            return rows.map((values) => this.decode(values, undefined, dialect, cipher));
         }
 
         // read the rows of each batch of parents
@@ -222,7 +219,7 @@ class Level {
         for (const values of batches([...link.values.values()], BATCH)) {
             const rows = await connection.values(this.statement({ join, values }));
             for (const row of rows) {
-                reads.push(this.decode(row, join, dialect));
+                reads.push(this.decode(row, join, dialect, cipher));
             }
         }
 
@@ -264,12 +261,17 @@ class Level {
     }
 
     /** Decode one selected row: its columns, its extras after them, and its parent value last. */
-    decode(values: readonly unknown[], join: Join | undefined, dialect: Dialect): Read {
-        // decode the columns in selection order
+    decode(
+        values: readonly unknown[],
+        join: Join | undefined,
+        dialect: Dialect,
+        cipher: ColumnCipher | undefined,
+    ): Read {
+        // decode the columns in selection order, decrypting sensitive values
         const columns: Record<string, ColumnValue> = {};
         let index = 0;
         for (const [name, column] of this.#columns) {
-            columns[name] = decoded(column.definition, values[index], dialect);
+            columns[name] = decodeColumn(column.definition, values[index], dialect, cipher);
             index += 1;
         }
 
@@ -277,7 +279,7 @@ class Level {
         const row: Record<string, unknown> =
             this.#extras.length === 0 && !this.#hasIncludes ? columns : { ...columns };
         for (const [name, value] of this.#extras) {
-            row[name] = decoded(value, values[index], dialect);
+            row[name] = decodeValue(value, values[index], dialect, cipher);
             index += 1;
         }
 
@@ -539,11 +541,6 @@ function project(
         (isPicked ? selection[name] === true : selection[name] !== false);
 
     return Object.fromEntries(Object.entries(row).filter(([name]) => isRetained(name)));
-}
-
-/** Decode a selected driver value, null as missing. */
-function decoded<Value>(decoder: Decoder<Value>, value: unknown, dialect: Dialect): Value | null {
-    return value === null ? null : decoder.decode(value, dialect);
 }
 
 /** Name a value in JSON form, as parents and their rows match. */

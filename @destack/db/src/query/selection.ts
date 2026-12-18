@@ -1,6 +1,6 @@
 import { Alias, SQL, sql } from "../sql/index.ts";
 import { mapValues } from "@destack/schema";
-import { Column, type ColumnDefinition, type ValueOf } from "../table/column.ts";
+import { Column, type ColumnDefinition, type ColumnValue, type ValueOf } from "../table/column.ts";
 import { type Select, TABLE, Table } from "../table/table.ts";
 import type { Dialect } from "../dialect/dialect.ts";
 import { ColumnCipher, ENCRYPTED_DIALECT } from "../database/encryption.ts";
@@ -179,30 +179,43 @@ function isMissingGroup(
     );
 }
 
-/** Decode one selected driver value by its column's or fragment's decoder, decrypting it. */
-function decodeValue(
-    field: Column | SQL | Alias,
+/** Decode one selected column value by its definition, decrypting sensitive columns. */
+export function decodeColumn(
+    definition: ColumnDefinition,
     value: unknown,
     dialect: Dialect,
     cipher: ColumnCipher | undefined,
-): unknown {
-    // read the column definition decoding the value: a column's, or a fragment's mapped to one
-    const decoder = field instanceof Column ? field.definition : field.getSQL().decoder;
-    const definition = typeof decoder === "object" ? decoder : undefined;
+): ColumnValue {
     if (value === undefined) {
         throw new TypeError("the database driver returned fewer values than the query selects");
     } else if (value === null) {
         return null;
     }
     // decrypt an encrypted column's value
-    else if (definition?.encryption !== undefined) {
+    else if (definition.encryption !== undefined) {
         return definition.decode(
             ColumnCipher.require(cipher, { definition }).decrypt(value, definition.name),
             ENCRYPTED_DIALECT,
         );
-    } else if (definition !== undefined) {
-        return definition.decode(value, dialect);
     }
 
-    return field.getSQL().decode(value, dialect);
+    return definition.decode(value, dialect);
+}
+
+/** Decode one selected driver value by its column's or fragment's decoder, decrypting it. */
+export function decodeValue(
+    field: Column | SQL | Alias,
+    value: unknown,
+    dialect: Dialect,
+    cipher: ColumnCipher | undefined,
+): unknown {
+    // delegate column definitions to decodeColumn, else decode raw SQL fragments
+    const decoder = field instanceof Column ? field.definition : field.getSQL().decoder;
+    if (typeof decoder === "object") {
+        return decodeColumn(decoder, value, dialect, cipher);
+    } else if (value === undefined) {
+        throw new TypeError("the database driver returned fewer values than the query selects");
+    }
+
+    return value === null ? null : field.getSQL().decode(value, dialect);
 }
