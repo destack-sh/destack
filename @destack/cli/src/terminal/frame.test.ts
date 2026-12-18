@@ -10,6 +10,7 @@ import {
     RICH_TEXT,
     type ObjectDisplay,
     type Layout,
+    timed,
 } from "@destack/object";
 import { schema } from "@destack/schema";
 import { expect, test } from "@destack/test";
@@ -311,8 +312,7 @@ const step = defineObject({
         time: field.time(),
         duration: field.duration("microsecond"),
     },
-    presentable: { title: "name" },
-    timed: { start: "time", duration: "duration" },
+    traits: [timed({ start: "time", duration: "duration" }), presentable({ title: "name" })],
 });
 
 /** A call's steps: the request, its read and its write, the write still running. */
@@ -410,7 +410,7 @@ const record = defineObject({
         attributes: field.json(schema.record(schema.string(), schema.json())),
         data: field.json(schema.object({})),
     },
-    presentable: { title: "name" },
+    traits: [presentable({ title: "name" })],
 });
 
 /** A save's records, newest first as a feed reads them: a sync, its serve and a failed link. */
