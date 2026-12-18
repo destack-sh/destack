@@ -7,9 +7,14 @@ import { Loading } from "../solid/loading.ts";
 import type { Localization } from "@destack/locale";
 import { DEFAULT_DISPLAY, type Display, Theme } from "@destack/theme";
 import { destackTheme } from "@destack/theme/declare";
-import { type Accessor, createMemo, useContext } from "solid-js";
+import { type Accessor, createMemo, onCleanup, useContext } from "solid-js";
+import { Subscription } from "@destack/object/client";
+import type { schema } from "@destack/schema";
+import type { Setting } from "@destack/setting";
+import { type SettingChain, setting, SettingValue } from "@destack/setting/object";
 import { keybindings, sources } from "../palette/setting.ts";
-import { useSetting } from "../scope/scope.ts";
+import { ViewContext } from "../declare/context.ts";
+import { useReplica } from "../scope/replica.ts";
 import {
     accent,
     appearance,
@@ -37,6 +42,7 @@ import { StatusContext, StatusRegistry } from "../status/status.ts";
 import {
     ObjectLookupContext,
     useTelemetry,
+    useView,
     ViewErroredContext,
     ViewLoadingContext,
     type ViewMount,
@@ -122,43 +128,95 @@ export function ViewRoot(properties: ViewRootProperties): JSX.Element {
     });
 }
 
+/** The person settings read for every mounted view's style and palette. */
+const PERSON_SETTINGS = [
+    theme.reference,
+    appearance.reference,
+    accent.reference,
+    contrast.reference,
+    density.reference,
+    motion.reference,
+    textSize.reference,
+    typeface.reference,
+    keybindings.reference,
+    sources.reference,
+] as const;
+
 /** Read the person's theme and display, and run their key combinations for the package. */
 function usePersonStyle(version: PackageVersion): readonly [Accessor<Theme>, Accessor<Display>] {
+    // follow all person style and palette settings through one shared query
+    const view = useView();
+    const selection = createMemo(() => {
+        const context = view();
+
+        return {
+            scope: ViewContext.scope(context, "user"),
+            space: context.space,
+            installation: context.installation.id,
+        };
+    });
+    const replica = useReplica(setting, { scope: () => selection().scope });
+    const chain = createMemo<SettingChain>(() => {
+        // follow the person's style and palette settings until the scope changes or unmounts
+        const stopping = new AbortController();
+        onCleanup(() => stopping.abort());
+        const at = { scope: selection().scope };
+
+        return (async function* () {
+            const live = SettingValue.values(
+                await replica().replica,
+                PERSON_SETTINGS,
+                at,
+            ).subscribe();
+            try {
+                yield* Subscription.values(live, stopping.signal);
+            } finally {
+                await live.close();
+            }
+        })();
+    });
+    const read = <Value extends schema.Schema>(
+        declared: Setting<Value>,
+    ): Accessor<schema.Infer<Value>> =>
+        createMemo(() => {
+            const { chain: scopes, values, device } = chain();
+
+            return declared.resolve(selection(), values, scopes, device).value;
+        });
+
     // show the person their own theme, else Destack's, each value as the page previews it
     const preview = useSettingPreview();
-    const setting = preview.of(theme, useSetting(theme)[0]);
+    const ownTheme = preview.of(theme, read(theme));
     const current = createMemo(() => {
-        const own = setting();
+        const own = ownTheme();
 
         return own === null ? destackTheme : new Theme(own);
     });
 
-    // read each display setting
-    const values = {
-        appearance: preview.of(appearance, useSetting(appearance)[0]),
-        accent: preview.of(accent, useSetting(accent)[0]),
-        contrast: preview.of(contrast, useSetting(contrast)[0]),
-        density: preview.of(density, useSetting(density)[0]),
-        motion: preview.of(motion, useSetting(motion)[0]),
-        textSize: preview.of(textSize, useSetting(textSize)[0]),
-        typeface: preview.of(typeface, useSetting(typeface)[0]),
+    // read each display setting with live previews
+    const previewed = {
+        appearance: preview.of(appearance, read(appearance)),
+        accent: preview.of(accent, read(accent)),
+        contrast: preview.of(contrast, read(contrast)),
+        density: preview.of(density, read(density)),
+        motion: preview.of(motion, read(motion)),
+        textSize: preview.of(textSize, read(textSize)),
+        typeface: preview.of(typeface, read(typeface)),
     };
     const display = createMemo(() => ({
-        appearance: values.appearance(),
-        accent: values.accent(),
-        contrast: values.contrast(),
-        density: values.density(),
-        motion: values.motion(),
-        textSize: values.textSize(),
-        typeface: values.typeface(),
+        appearance: previewed.appearance(),
+        accent: previewed.accent(),
+        contrast: previewed.contrast(),
+        density: previewed.density(),
+        motion: previewed.motion(),
+        textSize: previewed.textSize(),
+        typeface: previewed.typeface(),
     }));
 
     // run the person's key combinations, and the package's actions while they offer them
     const actions = useActions();
-    const [bindings] = useSetting(keybindings);
-    const [offers] = useSetting(sources);
-    actions.setShortcuts(bindings);
-    actions.setOffered(() => offers()[version.id] !== false);
+    actions.setShortcuts(read(keybindings));
+    actions.setOffered(() => read(sources)()[version.id] !== false);
 
     return [current, display];
 }
