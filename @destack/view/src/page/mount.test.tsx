@@ -47,7 +47,7 @@ const CLOSE = String.fromCodePoint(0x2069);
 
 /** What a host gives a view a visitor opens in a test. */
 const CONTEXT = ViewContext.parse({
-    installation: "installation-01996ab0-0000-7000-8000-00000000f001",
+    installation: { id: "installation-01996ab0-0000-7000-8000-00000000f001", name: "home" },
     space: "space-01996ab0-0000-7000-8000-00000000f002",
     account: "account-01996ab0-0000-7000-8000-00000000f003",
     address: "@example",

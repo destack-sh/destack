@@ -13,6 +13,7 @@ import {
     Account,
     account,
     claim,
+    HOME_INSTALLATION,
     Region,
     type RegionDefinition,
     Space,
@@ -592,7 +593,7 @@ export class MemorySpace {
         // place the person in the space
         const { view } = properties;
         const context: ViewContext = {
-            installation: MemorySpace.installation,
+            installation: { id: MemorySpace.installation, name: HOME_INSTALLATION },
             space: MemorySpace.space,
             account: MemorySpace.#account,
             address: SCENARIO_ADDRESS,

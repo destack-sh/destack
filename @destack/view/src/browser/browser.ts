@@ -152,7 +152,7 @@ class BrowserMount {
         const { context } = this.mount;
         const page = {
             scope: context.space,
-            installation: context.installation,
+            installation: context.installation.id,
             person: context.user,
         };
         actions.attach(

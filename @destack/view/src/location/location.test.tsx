@@ -77,7 +77,10 @@ function show(
             sprite: new IconSprite(new IconLibrary([]), new IconSpriteDocument(document)),
             mount: ViewMount.detached({
                 context: ViewContext.parse({
-                    installation: "installation-01996ab0-0000-7000-8000-000000000003",
+                    installation: {
+                        id: "installation-01996ab0-0000-7000-8000-000000000003",
+                        name: "home",
+                    },
                     space: "space-01996ab0-0000-7000-8000-000000000005",
                     account: "account-01996ab0-0000-7000-8000-000000000002",
                     address: "@example",

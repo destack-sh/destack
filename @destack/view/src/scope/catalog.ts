@@ -16,7 +16,7 @@ import type { FindResult } from "@destack/object";
 import { Random } from "@destack/environment";
 import { argument, t } from "@destack/locale";
 import { type ObjectClient, type ObjectQuery, Submission } from "@destack/object/client";
-import { type Identifier, present, schema } from "@destack/schema";
+import { type Identifier, present } from "@destack/schema";
 import { ObjectTypeReference } from "@destack/sync";
 import { type Accessor, createMemo, createSignal } from "../solid/reactive.ts";
 import { arrangements } from "../setting/arrangement.ts";
@@ -92,7 +92,7 @@ export class LayoutCatalog {
         this.#arrangements = kept;
         this.#set = set;
         const context = useView();
-        this.#installation = () => schema.identifier("installation").parse(context().installation);
+        this.#installation = () => context().installation.id;
 
         // list the layouts as the person sees them
         this.layouts = createMemo(() => {

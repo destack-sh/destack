@@ -46,7 +46,7 @@ export class PageDevice {
         environment: Environment<"workers" | BrowserCapability>,
     ): PageDevice {
         // ask for the person's device of the installation, at the page's log level
-        const name = `${context.installation}.${context.user.id}`;
+        const name = `${context.installation.id}.${context.user.id}`;
         const address = new URL(environment.navigation.currentEntry.url);
         const request = subject.then((device) =>
             schema.jsonObject().parse(

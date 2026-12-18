@@ -13,7 +13,7 @@ function unreached(): never {
 export function framedMount(panel: string | null): ViewMount {
     return ViewMount.detached({
         context: ViewContext.parse({
-            installation: "installation-01996ab0-0000-7000-8000-00000000f009",
+            installation: { id: "installation-01996ab0-0000-7000-8000-00000000f009", name: "home" },
             space: "space-01996ab0-0000-7000-8000-00000000f002",
             account: "account-01996ab0-0000-7000-8000-00000000f008",
             address: "@example",

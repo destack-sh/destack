@@ -64,7 +64,7 @@ test("keep a draft after a pause", async () => {
             sprite: new IconSprite(new IconLibrary([]), new IconSpriteDocument(document)),
             mount: ViewMount.detached({
                 context: ViewContext.parse({
-                    installation: INSTALLATION,
+                    installation: { id: INSTALLATION, name: "home" },
                     space: "space-01996ab0-0000-7000-8000-000000000005",
                     account: "account-01996ab0-0000-7000-8000-000000000002",
                     address: "@example",

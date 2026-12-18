@@ -24,7 +24,7 @@ export interface DraftState {
 export function useDraft(key: Accessor<string>): DraftState {
     // follow the draft under the key in the person's own scope
     const view = useView();
-    const installation = () => schema.identifier("installation").parse(view().installation);
+    const installation = () => view().installation.id;
     const client = useClient({ draft }, { scope: () => view().user.id });
     const found = useQuery(() =>
         client.draft.findMany({ where: { installation: installation(), key: key() }, limit: 1 }),

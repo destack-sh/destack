@@ -71,7 +71,8 @@ export function useSetting<Value extends schema.Schema>(
         }
         // select the person's or the space's setting
         else {
-            const { space, installation } = context;
+            const { space } = context;
+            const installation = context.installation.id;
             const selection =
                 kind === "user"
                     ? { scope: ViewContext.scope(context, "user"), space, installation, ...placed }
@@ -88,7 +89,8 @@ export function useSetting<Value extends schema.Schema>(
         // resolve a visitor's user setting from its default
         const context = view();
         if (kind === "user" && !principal.user.is(context.user)) {
-            const { space, installation } = context;
+            const { space } = context;
+            const installation = context.installation.id;
 
             return declared.resolve({ scope: null, space, installation, ...placed }, [], []);
         }

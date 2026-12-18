@@ -94,7 +94,7 @@ const SPACE_ID = schema.identifier("space").parse("space-01996ab0-0000-7000-8000
 
 /** The view context the tests mount. */
 const CONTEXT = ViewContext.parse({
-    installation: "installation-01996ab0-0000-7000-8000-00000000f00c",
+    installation: { id: "installation-01996ab0-0000-7000-8000-00000000f00c", name: "home" },
     space: SPACE_ID,
     account: "account-01996ab0-0000-7000-8000-000000000002",
     address: "@example",
@@ -1192,7 +1192,10 @@ test("show a setting's value and move it", async () => {
                 context: ViewContext.parse({
                     ...CONTEXT,
                     space: "space-01996ab0-0000-7000-8000-000000000005",
-                    installation: "installation-01996ab0-0000-7000-8000-000000000006",
+                    installation: {
+                        ...CONTEXT.installation,
+                        id: "installation-01996ab0-0000-7000-8000-000000000006",
+                    },
                 }),
                 clients: () => new Map([[CONTEXT.user.id, client]]),
                 signal: new AbortController().signal,

@@ -371,7 +371,7 @@ export class ScenarioServer {
                 "the package's scenario page",
             );
             const context = {
-                installation: INSTALLATION,
+                installation: { id: INSTALLATION, name: "home" },
                 space: SPACE,
                 account: ACCOUNT,
                 address: SCENARIO_ADDRESS,

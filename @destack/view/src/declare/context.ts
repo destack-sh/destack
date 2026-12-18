@@ -1,6 +1,7 @@
 import { principal } from "@destack/access";
 import { SpaceAddress } from "@destack/account/address";
 import { DeclarationName } from "@destack/package";
+import { InstallationName } from "@destack/object";
 import { LocaleTag } from "@destack/locale";
 import { Digest, schema, TimeZone } from "@destack/schema";
 import { Subject } from "@destack/sync";
@@ -48,7 +49,12 @@ export type ContextScope = (typeof CONTEXT_SCOPES)[number];
 /** What the host gives a view: where and for whom it runs. */
 const viewContext = schema.object({
     /** The installation serving the view. */
-    installation: schema.identifier("installation"),
+    installation: schema.object({
+        /** The installation's id. */
+        id: schema.identifier("installation"),
+        /** The installation's name, as view addresses use it. */
+        name: InstallationName,
+    }),
     /** The space of the installation. */
     space: schema.identifier("space"),
     /** The account of the space. */

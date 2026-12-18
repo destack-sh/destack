@@ -396,7 +396,7 @@ function contextOf(
     return {
         subject: { packageId, type, scope: home, id },
         scope,
-        installation,
+        installation: installation.id,
         moment: Moment.of(environment),
     };
 }

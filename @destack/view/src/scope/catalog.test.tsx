@@ -138,7 +138,10 @@ test("list declared, saved and arranged layouts, sharing and resetting them", as
             sprite: new IconSprite(new IconLibrary([]), new IconSpriteDocument(document)),
             mount: ViewMount.detached({
                 context: ViewContext.parse({
-                    installation: "installation-01996ab0-0000-7000-8000-000000000013",
+                    installation: {
+                        id: "installation-01996ab0-0000-7000-8000-000000000013",
+                        name: "home",
+                    },
                     space: SPACE_ID,
                     account: "account-01996ab0-0000-7000-8000-000000000014",
                     address: "@example",

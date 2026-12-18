@@ -15,7 +15,7 @@ const ORIGIN = "https://notes--personal--florian.localhost";
 
 /** What a host gives a view mounted in a test. */
 const CONTEXT = ViewContext.parse({
-    installation: "installation-01996ab0-0000-7000-8000-00000000f001",
+    installation: { id: "installation-01996ab0-0000-7000-8000-00000000f001", name: "home" },
     space: "space-01996ab0-0000-7000-8000-00000000f002",
     account: "account-01996ab0-0000-7000-8000-00000000f003",
     address: "@example",
