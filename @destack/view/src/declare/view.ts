@@ -536,7 +536,7 @@ export const ViewQuery = Object.assign(viewQuery, {
     },
 
     /** Write the state as a query's texts, leaving out its absent values. */
-    write(query: ViewQuery): Record<string, string> {
+    write(query: ViewQueryChange): Record<string, string> {
         return Object.fromEntries(
             Object.entries(query).filter(
                 (entry): entry is [string, string] => entry[1] !== undefined,
@@ -546,6 +546,9 @@ export const ViewQuery = Object.assign(viewQuery, {
 });
 /** The state every view's address keeps in its query, beside the view's own. */
 export type ViewQuery = schema.Output<typeof viewQuery>;
+
+/** A change to the state in a view's query, each key given as undefined cleared. */
+export type ViewQueryChange = { readonly [Key in keyof ViewQuery]?: ViewQuery[Key] | undefined };
 
 /** Where a view opens: a path below it and some of its own state. */
 export type ViewProperties<State extends schema.Object> = schema.Output<View<State>["properties"]>;

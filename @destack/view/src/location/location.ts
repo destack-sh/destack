@@ -7,6 +7,7 @@ import { type Accessor, createMemo, createSignal, onCleanup, untrack } from "sol
 import { ViewPath, ViewRoute } from "@destack/package/manifest";
 import {
     ViewQuery,
+    type ViewQueryChange,
     type Route,
     type RouteArguments,
     type RouteParameters,
@@ -68,7 +69,7 @@ export type ViewDestination<State extends schema.Object, Declared extends RouteP
     /** The state to change, over the current state on the same route, else over its defaults. */
     readonly state?: Partial<schema.Output<State>>;
     /** The state every view keeps to change, over the current one on the same route. */
-    readonly query?: ViewQuery;
+    readonly query?: ViewQueryChange;
 } & (
     | {
           /** The route, the current one when absent. */
