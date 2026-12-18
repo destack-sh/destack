@@ -2150,14 +2150,25 @@ export class ActionRegistry {
         return predicted;
     }
 
-    /** Tell the person a call succeeded, once the frame showing it paints. */
+    /** Tell the person a call succeeded once the frame showing it paints, as a task of the page. */
     async #succeed(
         change: ActionChange,
         run: ActionRun,
         next: ObjectReference | null,
     ): Promise<void> {
-        await this.#environment?.display.frame();
-        this.#reports.at(-1)?.({ ...change, kind: "succeeded", run, next });
+        // tell it at once off a page
+        const report = () => this.#reports.at(-1)?.({ ...change, kind: "succeeded", run, next });
+        const environment = this.#environment;
+        if (environment === undefined) {
+            report();
+        }
+        // else tell it once the frame paints
+        else {
+            await environment.scheduler.task(async () => {
+                await environment.display.frame();
+                report();
+            });
+        }
     }
 
     /** Tell the person a change failed, and report a failure nothing declares. */
