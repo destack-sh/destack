@@ -1041,10 +1041,7 @@ test("serve an app's page over the platform", async () => {
                 "/base/.destack/chunk/host/@example/view.js": `/base/.destack/chunk/${view.chunk}.js`,
             },
         },
-        code: found(content.chunks, entry).code.replaceAll(
-            "./host/@example/view.js",
-            `./${view.chunk}.js`,
-        ),
+        code: found(content.chunks, entry).code,
         map: found(content.chunks, entry).map,
         stylesheet: [undefined, ".view { color: red; }\n"],
         other: undefined,
