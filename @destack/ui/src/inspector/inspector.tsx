@@ -33,9 +33,8 @@ import {
     ObjectProperties,
     ObjectPropertiesTitle,
     ObjectPropertiesValues,
-    ObjectProperty,
     ObjectPropertyAdd,
-    ObjectPropertyLine,
+    ObjectPropertyLines,
 } from "../object-properties/index.ts";
 import { ObjectTags } from "../object-tags/index.ts";
 import { ObjectActivity } from "../object-activity/index.ts";
@@ -247,10 +246,9 @@ export function InspectorPanel(properties: { readonly view: View }): JSX.Element
 function InspectorPropertiesValues(properties: {
     readonly objects: readonly LookupObject[];
 }): JSX.Element {
-    // read the objects' one type, and its lines anew only when the type changes, then their rows
+    // read the objects' one type, then their rows
     const locale = useLocale();
     const type = createMemo(() => present(properties.objects[0], "an inspected object").type);
-    const lines = createMemo(() => ObjectProperty.lines(type(), type().properties));
     const rows = () => properties.objects.map((object) => object.row);
 
     return (
@@ -259,9 +257,7 @@ function InspectorPropertiesValues(properties: {
                 {locale().render(t.context("title")`Properties`)}
             </ObjectPropertiesTitle>
             <ObjectPropertiesValues>
-                <For each={lines()}>
-                    {(names) => <ObjectPropertyLine object={type()} rows={rows()} names={names} />}
-                </For>
+                <ObjectPropertyLines object={type()} rows={rows()} />
                 <Show when={type().has(customizable) ? type() : undefined} keyed>
                     {(custom) => <ObjectCustomProperties object={custom} />}
                 </Show>

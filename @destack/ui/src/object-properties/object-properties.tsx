@@ -340,6 +340,28 @@ function ObjectPropertyInput(
     );
 }
 
+/** Render the properties a type declares, a line each. */
+export function ObjectPropertyLines(
+    properties: Omit<ObjectPropertyProperties, "name">,
+): JSX.Element {
+    // split the declared properties anew only when the type changes
+    const lines = createMemo(() =>
+        ObjectProperty.lines(properties.object, properties.object.properties),
+    );
+
+    return (
+        <For each={lines()}>
+            {(names) => (
+                <ObjectPropertyLine
+                    object={properties.object}
+                    rows={properties.rows}
+                    names={names}
+                />
+            )}
+        </For>
+    );
+}
+
 /** The properties of a line of an object's properties. */
 export interface ObjectPropertyLineProperties {
     /** The type whose fields it shows, set on the objects its place gives. */
