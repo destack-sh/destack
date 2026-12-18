@@ -68,6 +68,9 @@ const HIGHLIGHT_UNDER = 80;
 /** The percent of its swatch's fill a highlight shows in its own place, faint over text. */
 const HIGHLIGHT_OVER = 30;
 
+/** The widths where the centred 360 pixel toolbar covers the 132 pixel zoom, with 16 pixel gaps. */
+const NARROW_QUERY = "@container canvas (max-width: 42rem)";
+
 /** The layer a stroke draws on: beneath every shape, or in its own place. */
 type InkLayer = "under" | "over";
 
@@ -111,6 +114,8 @@ const FILLS = {
 /** The styles of a canvas and its parts. */
 const styles = style.create({
     canvas: {
+        containerName: "canvas",
+        containerType: "inline-size",
         position: "relative",
         overflow: "hidden",
         inlineSize: "100%",
@@ -353,10 +358,12 @@ const styles = style.create({
         backgroundColor: color.popover,
         boxShadow: shadow.overlay,
     },
+    // centre the toolbar, else end it where the centre would cover the zoom
     bottom: {
         insetBlockEnd: space[4],
-        insetInlineStart: "50%",
-        transform: "translateX(-50%)",
+        insetInlineStart: { default: "50%", [NARROW_QUERY]: "auto" },
+        insetInlineEnd: { default: "auto", [NARROW_QUERY]: space[4] },
+        transform: { default: "translateX(-50%)", [NARROW_QUERY]: "none" },
     },
     corner: {
         insetBlockEnd: space[4],
@@ -1007,18 +1014,19 @@ export function CanvasSelection(): JSX.Element {
             </Show>
 
             {/* Lines the moved shapes snap to */}
-            <For each={canvas.guides()}>
+            <For each={canvas.guides()} keyed={(guide) => `${guide.axis} ${String(guide.at)}`}>
                 {(guide) => {
                     const at = () => {
                         // place the line on screen, a pixel across
+                        const { axis, from, to } = guide();
                         const { zoom, x, y } = canvas.camera();
-                        const position = guide.at * zoom + (guide.axis === "x" ? x : y);
-                        const from = guide.from * zoom + (guide.axis === "x" ? y : x);
-                        const length = (guide.to - guide.from) * zoom;
+                        const position = guide().at * zoom + (axis === "x" ? x : y);
+                        const start = from * zoom + (axis === "x" ? y : x);
+                        const length = (to - from) * zoom;
 
-                        return guide.axis === "x"
-                            ? styles.guide(pixels(position), pixels(from), "1px", pixels(length))
-                            : styles.guide(pixels(from), pixels(position), pixels(length), "1px");
+                        return axis === "x"
+                            ? styles.guide(pixels(position), pixels(start), "1px", pixels(length))
+                            : styles.guide(pixels(start), pixels(position), pixels(length), "1px");
                     };
 
                     return <div data-slot="canvas-guide" {...style.attrs(at())} />;
