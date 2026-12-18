@@ -707,13 +707,27 @@ function compileCompare(
     }
 }
 
+/** Minimum candidate count before `compileOneOf` switches from linear scan to a Set. */
+const ONE_OF_SET_THRESHOLD = 4;
+
 /** Compile a match of listed values: nothing for an empty list, unknown for a missing value. */
 function compileOneOf(
     predicate: Extract<Predicate, { readonly kind: "oneOf" }>,
     table?: Table,
 ): Match {
+    // decode the candidate values and build a Set when they are homogeneous primitives
     const name = predicate.name;
     const values = predicate.values.map((value) => decode(table, name, value));
+    const isPrimitiveList =
+        values.length >= ONE_OF_SET_THRESHOLD &&
+        values.every(
+            (entry) =>
+                typeof entry === "string" ||
+                typeof entry === "number" ||
+                typeof entry === "boolean" ||
+                typeof entry === "bigint",
+        );
+    const lookup = isPrimitiveList ? new Set<unknown>(values) : undefined;
 
     return (binding) => {
         // match nothing for an empty list and unknown for a missing value
@@ -722,6 +736,11 @@ function compileOneOf(
             return false;
         } else if (value === null || value === undefined) {
             return undefined;
+        }
+
+        // use O(1) Set lookup when candidates are homogeneous primitives
+        if (lookup !== undefined) {
+            return lookup.has(value);
         }
 
         return values.some((entry) => Order.values(value, entry) === 0);
