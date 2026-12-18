@@ -197,7 +197,7 @@ export class SimulatedTelemetry implements Telemetry {
             context: this.context,
             clock: this.clock,
             monotonic: this.monotonic,
-            ingest: (spans) => this.#ingest(spans, providers.meters),
+            ingestSpans: (spans) => this.#ingest(spans, providers.meters),
             untraced: (work) => this.untraced(work),
             isTraced: () => this.isTraced(),
         };
@@ -207,7 +207,7 @@ export class SimulatedTelemetry implements Telemetry {
     }
 
     /** Take another process's ended spans into the readback, recording their durations. */
-    ingest(spans: readonly ReadableSpan[]): void {
+    ingestSpans(spans: readonly ReadableSpan[]): void {
         this.#ingest(spans, this.meters);
     }
 

@@ -106,7 +106,7 @@ export class LineExporter {
             loggers: new LoggerProvider({ processors: [this.processor] }),
             meters: new MeterProvider({ readers: [...readers] }),
             // write the spans another process ended, such as a compiler's, as lines too
-            ingest: (spans) => {
+            ingestSpans: (spans) => {
                 for (const span of spans) {
                     this.spans.onEnd(span);
                 }
