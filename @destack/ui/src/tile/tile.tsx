@@ -2,8 +2,10 @@ import * as style from "@destack/style";
 import { media } from "@destack/style/media.stylex";
 import { text } from "@destack/theme/text";
 import { color, radius, size, space } from "@destack/theme/tokens.stylex";
-import { type IconSky, TILE_SCALE } from "@destack/icon";
+import type { SwatchName } from "@destack/style";
+import { swatches } from "@destack/theme/swatch";
 import { type JSX, omit } from "@destack/view";
+import { icons, weights } from "../icon/icons.stylex.ts";
 import { type ElementProperties, renderElement } from "../render/index.ts";
 
 /** The width of a tile: its media, with room for a title of about twelve characters. */
@@ -42,10 +44,11 @@ const styles = style.create({
         color: color.foreground,
         fontSize: ICON_SIZE,
     },
-    // set a colour icon on its sky, the sky showing around it
-    sky: (gradient: string) => ({
-        backgroundImage: gradient,
-        fontSize: `calc(${MEDIA_SIZE} * ${String(TILE_SCALE)})`,
+    // fill the plate with its hue
+    filled: (background: string, foreground: string) => ({
+        backgroundColor: background,
+        color: foreground,
+        [icons.weight]: weights.tile,
     }),
     title: {
         maxInlineSize: "100%",
@@ -71,21 +74,19 @@ export function Tile(properties: TileProperties): JSX.Element {
     return renderElement("a", "tile", properties, styles.tile);
 }
 
-/** Render a tile's icon on its plate. */
-export function TileMedia(properties: TileElementProperties<HTMLSpanElement>): JSX.Element {
-    return renderElement("span", "tile-media", properties, styles.media);
-}
+/** The properties of a tile's media: its element's, and the hue its plate fills with. */
+export type TileMediaProperties = TileElementProperties<HTMLSpanElement> & {
+    // TODO #Cleanup: take a Hue once ObjectAppearance.color is one
+    /** The hue the plate fills with, such as its app's, else none. */
+    readonly color?: SwatchName | undefined;
+};
 
-/** Render a tile's colour icon on its sky. */
-export function TileSky(
-    properties: TileElementProperties<HTMLSpanElement> & {
-        /** The sky. */
-        readonly sky: IconSky;
-    },
-): JSX.Element {
-    return renderElement("span", "tile-sky", omit(properties, "sky"), () => [
+/** Render a tile's icon on its plate, filled with its hue. */
+export function TileMedia(properties: TileMediaProperties): JSX.Element {
+    return renderElement("span", "tile-media", omit(properties, "color"), () => [
         styles.media,
-        styles.sky(properties.sky.gradient),
+        properties.color !== undefined &&
+            styles.filled(swatches[properties.color].solid, swatches[properties.color].label),
     ]);
 }
 
