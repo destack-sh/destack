@@ -11,8 +11,11 @@ const EXCERPT_LENGTH = 132;
 /** A stretch of a line an excerpt is cut from, to a space where there is one. */
 const STRETCH = /.{1,400}(?:\s|$)|.{1,400}/gu;
 
-/** What ends a line of a text: a line break, or the character that stands for a block or node. */
-const LINE_END = /[\n\ufffc]+/u;
+/** What ends a line of a text: a line break. */
+const LINE_END = /\n+/u;
+
+/** The character for an inline node in a line, U+FFFC. */
+const NODE = "\ufffc";
 
 /** The lengths from which a word may have one typo, and two, as Algolia allows them. */
 const TYPOS = [4, 8];
@@ -41,6 +44,14 @@ export type SearchRange = readonly [start: number, end: number];
 
 /** Matches quoted phrases inside a search string. */
 const QUOTED_PHRASE = /"([^"]+)"/gu;
+
+/** A passage cut from a text, and the nodes of the text before it. */
+export interface Excerpt {
+    /** The passage, an inline node in it as U+FFFC. */
+    readonly text: string;
+    /** The count of inline nodes before the passage, the index of its first node. */
+    readonly nodes: number;
+}
 
 /** What someone searches for, matched alike in SQLite, PostgreSQL and memory. */
 export class Search {
@@ -201,20 +212,28 @@ export class Search {
     }
 
     /** Cut the passage around the first match of a text, undefined for none. */
-    excerpt(text: string, length: number = EXCERPT_LENGTH): string | undefined {
+    excerpt(text: string, length: number = EXCERPT_LENGTH): Excerpt | undefined {
+        // count the nodes before each stretch
+        const stretches: { readonly text: string; readonly nodes: number }[] = [];
+        let nodes = 0;
+        for (const line of text.split(LINE_END)) {
+            for (const stretch of line.replace(/\s+/gu, " ").trim().match(STRETCH) ?? []) {
+                stretches.push({ text: stretch, nodes });
+                nodes += stretch.split(NODE).length - 1;
+            }
+        }
+
         // take the first of the stretches with the most tokens, each quick to fold
-        const stretches = text
-            .split(LINE_END)
-            .flatMap((line) => line.replace(/\s+/gu, " ").trim().match(STRETCH) ?? []);
         const counts = stretches.map((stretch) => {
-            const folded = Tokenizer.line(stretch);
+            const folded = Tokenizer.line(stretch.text);
 
             return this.tokens.filter((token) => folded.includes(startOf(token))).length;
         });
         const most = Math.max(0, ...counts);
-        const line = most === 0 ? undefined : stretches[counts.indexOf(most)]?.trim();
+        const stretch = most === 0 ? undefined : stretches[counts.indexOf(most)];
+        const line = stretch?.text.trim();
         const [first] = line === undefined ? [] : this.ranges(line);
-        if (line === undefined || first === undefined) {
+        if (stretch === undefined || line === undefined || first === undefined) {
             return undefined;
         }
 
@@ -226,7 +245,11 @@ export class Search {
         const last = line.slice(first[1], full).lastIndexOf(" ");
         const end = full >= line.length || last === -1 ? full : first[1] + last;
 
-        return `${start === 0 ? "" : "…"}${line.slice(start, end)}${end >= line.length ? "" : "…"}`;
+        // count the nodes before the cut
+        const passage = `${start === 0 ? "" : "…"}${line.slice(start, end)}${end >= line.length ? "" : "…"}`;
+        const skipped = line.slice(0, start).split(NODE).length - 1;
+
+        return { text: passage, nodes: stretch.nodes + skipped };
     }
 
     /** Score how well one text matches alone, 0 where a token starts none of its words. */
