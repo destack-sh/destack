@@ -452,7 +452,6 @@ export type RailItemProperties = Omit<ButtonProperties, "isIconOnly" | "variant"
     readonly count?: number | undefined;
     /** How many things there are unread, which the short pill shows. */
     readonly unread?: number | undefined;
-    // TODO #Cleanup: take a Hue once ObjectAppearance.color is one
     /** The hue the tile fills with, such as its app's, else none. */
     readonly color?: SwatchName | undefined;
 };

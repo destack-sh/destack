@@ -76,7 +76,6 @@ export function Tile(properties: TileProperties): JSX.Element {
 
 /** The properties of a tile's media: its element's, and the hue its plate fills with. */
 export type TileMediaProperties = TileElementProperties<HTMLSpanElement> & {
-    // TODO #Cleanup: take a Hue once ObjectAppearance.color is one
     /** The hue the plate fills with, such as its app's, else none. */
     readonly color?: SwatchName | undefined;
 };
