@@ -169,13 +169,9 @@ const styles = style.create({
         height: space[4],
     },
     menuSub: { display: "flex", flexDirection: "column", gap: space[1] },
-    // draw the line under the parent's icon, starting the children's icons under its title
+    // start the children's icons under the parent's title
     menuNest: {
-        marginInlineStart: `calc(${space.rowInset} + ${icon.base} / 2)`,
-        paddingInlineStart: `calc(${icon.base} / 2 + ${space.rowGap} - ${stroke.border} - ${space.rowInset})`,
-        borderInlineStartStyle: "solid",
-        borderInlineStartWidth: stroke.border,
-        borderInlineStartColor: color.border,
+        paddingInlineStart: `calc(${icon.base} + ${space.rowGap})`,
     },
 });
 
