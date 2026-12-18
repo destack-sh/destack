@@ -46,8 +46,23 @@ export type BucketOutcome =
 export const Bucket = {
     /** Take tokens of a key when its rate and burst allow. */
     async take(database: DatabaseConnection, request: BucketRequest): Promise<BucketOutcome> {
-        // refuse more tokens at once than the burst ever allows
+        // refuse non-finite or non-positive rate, burst, token, or clock inputs
         const { name, key, rate, burst, tokens = 1, now } = request;
+        if (
+            !Number.isFinite(rate.every) ||
+            rate.every <= 0 ||
+            !Number.isFinite(rate.count) ||
+            rate.count <= 0 ||
+            !Number.isFinite(burst) ||
+            burst <= 0 ||
+            !Number.isFinite(tokens) ||
+            tokens <= 0 ||
+            !Number.isFinite(now)
+        ) {
+            throw new RangeError(
+                `bucket parameters of limit '${name}' must be finite and positive`,
+            );
+        }
         if (tokens > burst) {
             throw new RangeError(
                 `'${tokens}' tokens exceed the burst of '${burst}' of limit '${name}'`,

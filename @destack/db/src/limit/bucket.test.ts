@@ -59,3 +59,22 @@ test("refuse beyond the burst", async () => {
         new RangeError("'4' tokens exceed the burst of '3' of limit 'note.create'"),
     );
 });
+
+test("refuse non-positive or non-finite bucket parameters", async () => {
+    const database = await open();
+
+    // reject negative tokens, zero burst, and non-finite rate or clock
+    await expect(Bucket.take(database, { ...LIMIT, tokens: -1, now: TEST_START })).rejects.toThrow(
+        RangeError,
+    );
+    await expect(Bucket.take(database, { ...LIMIT, burst: 0, now: TEST_START })).rejects.toThrow(
+        RangeError,
+    );
+    await expect(
+        Bucket.take(database, {
+            ...LIMIT,
+            rate: { count: Number.NaN, every: 100 },
+            now: TEST_START,
+        }),
+    ).rejects.toThrow(RangeError);
+});
