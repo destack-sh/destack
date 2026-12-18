@@ -1,4 +1,4 @@
-import type { FrameQuestion } from "../frame/method.ts";
+import type { FrameQuestion, FrameRect } from "../frame/method.ts";
 import { AccessError, principal } from "@destack/access";
 import { OAuthError } from "@destack/account/authentication";
 import { TaskGroup } from "@destack/environment";
@@ -226,6 +226,8 @@ export interface ActionQuestion {
     readonly asked: readonly ActionInput[];
     /** Where the person was. */
     readonly element: Element | null;
+    /** The box of the control the person pressed, in the page's viewport, null from a key. */
+    readonly anchor: FrameRect | null;
     /** Whether it asks again once the last answer ran, as forms creating more do. */
     readonly isAgain: boolean;
 }
@@ -1447,12 +1449,13 @@ export class ActionRegistry {
             ),
         );
 
-        // prompt where the person last was
+        // prompt where the person last was, beside the control they pressed
         const answer = await this.answer({
             action,
             values: question.values,
             asked,
             element: this.last(),
+            anchor: question.anchor,
             isAgain: question.isAgain,
         });
 
@@ -1813,13 +1816,14 @@ export class ActionRegistry {
         );
     }
 
-    /** Run an action as a person does, showing them where it fails. */
+    /** Run an action as a person does from a control, showing them where it fails. */
     start<Inputs extends ActionInputs>(
         action: Action<Inputs>,
         element: Element | null,
         given: Partial<ValuesOf<Inputs>> = {},
+        trigger: Element | null = null,
     ): void {
-        void this.run(action, element, given).catch((error: unknown) =>
+        void this.run(action, element, given, trigger).catch((error: unknown) =>
             this.fail(ActionRegistry.change(action, JsonValue.object(given), null), error),
         );
     }
@@ -1836,8 +1840,9 @@ export class ActionRegistry {
         action: Action<Inputs>,
         element: Element | null,
         given: Partial<ValuesOf<Inputs>> = {},
+        trigger: Element | null = null,
     ): Promise<readonly unknown[] | undefined> {
-        return this.#run(action, element, JsonValue.object(given), "missing");
+        return this.#run(action, element, JsonValue.object(given), "missing", trigger);
     }
 
     /** Run an action where a person is, asking again after an answer that creates more. */
@@ -1846,6 +1851,7 @@ export class ActionRegistry {
         element: Element | null,
         given: JsonObject,
         asking: Asking,
+        trigger: Element | null,
     ): Promise<readonly unknown[] | undefined> {
         // find the handler the element chooses, else the client calling the method
         const key = DeclarationReference.key(action.reference);
@@ -1894,6 +1900,7 @@ export class ActionRegistry {
                   values,
                   asked,
                   element,
+                  anchor: trigger === null ? null : ActionRegistry.#box(trigger),
                   isAgain: asking === "again",
               })
             : { values: {}, again: null };
@@ -1938,7 +1945,7 @@ export class ActionRegistry {
             // ask again at the same place from the values the person goes on with, as when creating more
             const { again } = answer;
             if (again !== null) {
-                void this.#run(action, element, { ...given, ...again }, "again").catch(
+                void this.#run(action, element, { ...given, ...again }, "again", trigger).catch(
                     (error: unknown) =>
                         this.fail(ActionRegistry.change(action, again, null), error),
                 );
@@ -2243,6 +2250,13 @@ export class ActionRegistry {
             key: `action-${action.package.id}/${action.name}`,
             message: (which) => action.message(which, values, title),
         };
+    }
+
+    /** Read the box of the control a person pressed, in its page's viewport. */
+    static #box(trigger: Element): FrameRect {
+        const { x, y, width, height } = trigger.getBoundingClientRect();
+
+        return { x, y, width, height };
     }
 
     /** Read the title of a call's one target before it changes, null for several or none. */

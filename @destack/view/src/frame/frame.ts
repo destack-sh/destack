@@ -228,7 +228,11 @@ export class Frame {
                 }
             },
             "failure.show": (failure: Failure) => this.fail(failure, log),
-            "action.prompt": (question: FrameQuestion) => this.#shell.prompt(question),
+            "action.prompt": (question: FrameQuestion) =>
+                this.#shell.prompt({
+                    ...question,
+                    anchor: question.anchor === null ? null : this.#toWindow(question.anchor),
+                }),
             "actions.read": async () => await this.#shell.actions(),
             "action.start": ({ action }: { readonly action: DeclarationReference }) =>
                 this.#shell.start(action),
@@ -240,7 +244,7 @@ export class Frame {
 
                 // draw the menu at the box in the window until the person closes it
                 const closed = Promise.withResolvers<null>();
-                const menu = new FrameMenu(this.#window(anchor), overlay.entries, channel, () => {
+                const menu = new FrameMenu(this.#toWindow(anchor), overlay.entries, channel, () => {
                     // return focus to the app while no later menu replaced it
                     if (untrack(this.menu) === menu) {
                         this.#set.menu(null);
@@ -259,8 +263,8 @@ export class Frame {
         };
     }
 
-    /** Move a box from the app's viewport to the window's, a mounted app sharing the window. */
-    #window(anchor: FrameRect): FrameRect {
+    /** Move a box from the app's viewport into the window's. */
+    #toWindow(anchor: FrameRect): FrameRect {
         // offset a framed document by its element's content box
         const element = present(this.#element, "the element of an app opening a menu");
         if (!(element instanceof HTMLIFrameElement)) {
@@ -272,6 +276,22 @@ export class Frame {
             ...anchor,
             x: anchor.x + box.left + element.clientLeft,
             y: anchor.y + box.top + element.clientTop,
+        };
+    }
+
+    /** Move a box from the window's viewport into the app's. */
+    #toApp(anchor: FrameRect): FrameRect {
+        // offset a framed document by its element's content box
+        const element = present(this.#element, "the element of an app asked to prompt");
+        if (!(element instanceof HTMLIFrameElement)) {
+            return anchor;
+        }
+        const box = element.getBoundingClientRect();
+
+        return {
+            ...anchor,
+            x: anchor.x - box.left - element.clientLeft,
+            y: anchor.y - box.top - element.clientTop,
         };
     }
 
@@ -377,8 +397,9 @@ export class Frame {
     /** Prompt the person in the app for an action's inputs, null once they cancel. */
     async prompt(question: FrameQuestion): Promise<ActionAnswer | null> {
         const channel = await this.#channel.promise;
+        const anchor = question.anchor === null ? null : this.#toApp(question.anchor);
 
-        return channel.request("action.prompt", question);
+        return channel.request("action.prompt", { ...question, anchor });
     }
 
     /** Move focus into the app's first or last element, once the app shows. */

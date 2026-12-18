@@ -77,6 +77,7 @@ const QUESTION: FrameQuestion = {
     action: { packageId: TASK.packageId, name: "write" },
     values: {},
     asked: ["title"],
+    anchor: null,
     isAgain: false,
 };
 
@@ -287,18 +288,26 @@ test("follow what a frame's own app says, and do what it asks of the shell", asy
         });
 });
 
-test("prompt across the frame both ways", async () => {
-    // prompt from the app, then from the shell, the app cancelling
+test("prompt across the frame both ways, its trigger's box moving with it", async () => {
+    // set the frame at a known place in the window
     const { element, frame, shell, closing } = frameApp();
+    vi.spyOn(element, "getBoundingClientRect").mockReturnValue(new DOMRect(100, 40, 400, 300));
     const app = connect(element.contentWindow, APP_ORIGIN, closing.signal);
-    const answered = await app.channel.request("action.prompt", QUESTION);
-    const cancelled = await frame.prompt(QUESTION);
 
+    // prompt from the app beside a trigger, then from the shell, the app cancelling
+    const asked = { ...QUESTION, anchor: { x: 10, y: 20, width: 30, height: 8 } };
+    const answered = await app.channel.request("action.prompt", asked);
+    const cancelled = await frame.prompt({
+        ...QUESTION,
+        anchor: { x: 110, y: 60, width: 30, height: 8 },
+    });
+
+    // move the box into the window going out, and into the app coming in
     expect({ answered, cancelled, shell: shell.prompted, app: app.called.prompted }).toEqual({
         answered: ANSWER,
         cancelled: null,
-        shell: [QUESTION],
-        app: [QUESTION],
+        shell: [{ ...QUESTION, anchor: { x: 110, y: 60, width: 30, height: 8 } }],
+        app: [{ ...QUESTION, anchor: { x: 10, y: 20, width: 30, height: 8 } }],
     });
 });
 

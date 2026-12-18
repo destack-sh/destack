@@ -176,6 +176,7 @@ export class Shell {
                     action: question.action.reference,
                     values: question.values,
                     asked: question.asked.map((input) => input.name),
+                    anchor: question.anchor,
                     isAgain: question.isAgain,
                 });
 
