@@ -690,9 +690,12 @@ function ActionForm(properties: {
     const values = (): JsonObject => form.values();
     const give = (name: string, value: JsonValue | undefined) => form.field(name).set(value);
     const isComplete = () =>
-        inputs.every(
-            ({ name, presence }) => presence !== "required" || values()[name] !== undefined,
-        );
+        inputs.every((input) => {
+            // require each required input, and only values its input takes
+            const value = values()[input.name];
+
+            return value === undefined ? input.presence !== "required" : input.takes(value);
+        });
     const submit = () => {
         if (isComplete()) {
             form.submit();
@@ -704,7 +707,7 @@ function ActionForm(properties: {
     const files =
         type === undefined ? null : { collection: useClient({ type }).type, object: null };
 
-    // answer in a form, its last row taking the parts of the surface around it
+    // answer in a form, with the footer and close of the surface around it
     const body = (Footer: typeof DialogFooter, Close: typeof DialogClose): JSX.Element => (
         <Form
             form={form}
@@ -768,7 +771,7 @@ function ActionForm(properties: {
         }
     };
 
-    // stand beside the control the person pressed, a new object's composer in the middle
+    // stand beside the control the person pressed, except a new object's composer
     const { anchor } = question;
     if (anchor !== null && !isCreation) {
         return (
