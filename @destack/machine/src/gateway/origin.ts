@@ -514,6 +514,10 @@ export class Origin {
             if (grant === undefined && failure.code === "FORBIDDEN") {
                 return answer({ error: "access_denied", error_description: failure.reason });
             }
+            // pass an abort on, as the machine or the caller stopped
+            else if (Failure.isAbort(error)) {
+                throw error;
+            }
             // record any other failure, and return it without its reason
             else if (grant === undefined) {
                 const { telemetry } = this.#space.machine.environment;
