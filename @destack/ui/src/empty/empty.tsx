@@ -21,6 +21,8 @@ const styles = style.create({
         justifyContent: "center",
         gap: space[6],
         minWidth: 0,
+        minBlockSize: "100%",
+        boxSizing: "border-box",
         padding: `clamp(${space[6]}, 6cqi, ${space[9]})`,
         borderRadius: radius[4],
         textAlign: "center",
