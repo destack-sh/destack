@@ -1,23 +1,34 @@
-import type { ObjectRow, ObjectType } from "@destack/object";
+import { LocalTextBuffer, type ObjectRow, type ObjectType, TextSchema } from "@destack/object";
 import { type JsonValue, present, schema } from "@destack/schema";
 import {
     ActionRegistry,
-    createSignal,
+    createEffect,
     type JSX,
+    onSettled,
     untrack,
     useActions,
     useAppearance,
     useLocale,
 } from "@destack/view";
 import * as style from "@destack/style";
+import { isFocusFree } from "@destack/view/primitives/focus";
 import { color } from "@destack/theme/tokens.stylex";
-import { Editable, EditableInput, EditablePreview } from "../editable/index.ts";
+import { TextEditor, TextEditorContent } from "../text-editor/index.ts";
 
 /** The styles of an object's title. */
 const styles = style.create({
     // gray a title that reads untitled, as an empty value's placeholder is
     untitled: {
         color: color.mutedForeground,
+    },
+
+    // write the title in its heading's type
+    content: {
+        fontFamily: "inherit",
+        fontSize: "inherit",
+        fontWeight: "inherit",
+        lineHeight: "inherit",
+        letterSpacing: "inherit",
     },
 });
 
@@ -27,13 +38,11 @@ export interface ObjectTitleInputProperties {
     readonly object: ObjectType;
     /** The object. */
     readonly row: ObjectRow;
-    /** The element that takes the focus as Enter keeps the title, the title by default. */
-    readonly finalFocus?: () => HTMLElement | undefined;
-    /** Whether it starts editing unless a field has the focus, as a new page's title does. */
-    readonly defaultEdit?: boolean;
+    /** Whether it takes the focus once shown, unless a field has it, as a new page's title does. */
+    readonly autofocus?: boolean;
 }
 
-/** Render an object's title, set in place when a field titles it, untitled while empty. */
+/** Render an object's title, edited in place when a field titles it, untitled while empty. */
 export function ObjectTitleInput(properties: ObjectTitleInputProperties): JSX.Element {
     // read the text field titling it, which stays for the title's lifetime, none for a reference
     const object = untrack(() => properties.object);
@@ -47,13 +56,11 @@ export function ObjectTitleInput(properties: ObjectTitleInputProperties): JSX.El
 
     // write the field through its action where the title is, and report a failed write
     const actions = useActions();
-    const [element, setElement] = createSignal<HTMLElement | undefined>(undefined, {
-        ownedWrite: true,
-    });
-    const write = async (name: string, value: JsonValue): Promise<void> => {
+    let element: HTMLElement | undefined;
+    const write = (name: string, value: JsonValue): void => {
         const setter = object.setter(name);
-        await actions
-            .run(setter, element() ?? null, { [name]: value })
+        actions
+            .run(setter, element ?? null, { [name]: value })
             .catch((error: unknown) =>
                 actions.fail(ActionRegistry.change(setter, { [name]: value }, null), error),
             );
@@ -68,27 +75,82 @@ export function ObjectTitleInput(properties: ObjectTitleInputProperties): JSX.El
         return <span {...style.attrs(shown().isUntitled && styles.untitled)}>{shown().title}</span>;
     }
 
-    // write an optional field cleared to none, and put back a required one left empty
+    // edit the stored title as one line, the page's other editors before and after it
     const { name } = titled;
     const { label, required, isDefault } = titled.field;
     const stored = () => schema.string().nullish().parse(properties.row[name]) ?? "";
-    const commit = (value: string) => write(name, !required && value === "" ? null : value);
+    const text = new LocalTextBuffer(TextSchema.of());
+    const draft = () => text.read().read().text();
+    untrack(() => text.replace(stored()));
+    const isEditing = () => {
+        return element?.contains(element.ownerDocument.activeElement) === true;
+    };
 
-    // edit the title in place
+    // follow the stored title while the person is not editing it
+    createEffect(stored, (value) => {
+        if (!isEditing() && draft() !== value) {
+            text.replace(value);
+        }
+    });
+
+    // write the draft as the focus leaves
+    const commit = () => {
+        const value = draft().trim();
+
+        // put back a required title left empty
+        if (value === "" && required && !isDefault) {
+            text.replace(stored());
+        }
+        // write a changed one, an optional one cleared to none
+        else if (value !== stored()) {
+            write(name, !required && value === "" ? null : value);
+        }
+    };
+
+    // leave the title on Enter or Escape
+    const press = (event: KeyboardEvent & { readonly currentTarget: HTMLElement }) => {
+        const content = event.currentTarget.querySelector<HTMLElement>("[contenteditable]");
+        const isInside = event.currentTarget.contains(
+            event.currentTarget.ownerDocument.activeElement,
+        );
+
+        // leave on Enter
+        if (event.key === "Enter" && isInside) {
+            event.preventDefault();
+            content?.blur();
+        }
+        // put the title back and leave on Escape
+        else if (event.key === "Escape" && isInside) {
+            text.replace(stored());
+            content?.blur();
+        }
+    };
+
+    // take the focus once shown when asked, unless a field already has it
+    const isAutofocused = untrack(() => properties.autofocus === true);
+    onSettled(() => {
+        const content = element?.querySelector<HTMLElement>("[contenteditable]");
+        if (isAutofocused && content !== undefined && content !== null && isFocusFree(content)) {
+            content.focus();
+        }
+    });
+
     return (
-        <Editable
-            ref={setElement}
-            finalFocus={() => properties.finalFocus?.()}
-            required={required && !isDefault}
-            placeholder={shown().title}
-            value={stored()}
-            defaultEdit={properties.defaultEdit === true}
-            onValueCommitted={commit}
+        <div
+            ref={(wrapper) => (element = wrapper)}
+            data-slot="object-title"
+            onFocusOut={commit}
+            onKeyDown={press}
         >
-            <EditablePreview />
-            <EditableInput
-                aria-label={locale().capitalize(locale().render(present(label, `field ${name}`)))}
-            />
-        </Editable>
+            <TextEditor text={text} kinds={[]} marks={[]}>
+                <TextEditorContent
+                    aria-label={locale().capitalize(
+                        locale().render(present(label, `field ${name}`)),
+                    )}
+                    placeholder={shown().title}
+                    xstyle={styles.content}
+                />
+            </TextEditor>
+        </div>
     );
 }

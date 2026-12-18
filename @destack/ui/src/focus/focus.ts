@@ -106,7 +106,7 @@ export class Focus<Key> {
                         : one.kind === other.kind,
             },
         );
-        const [isFocused, setFocusedWithin] = createSignal(false);
+        const [isFocused, setFocusedWithin] = createSignal(false, { name: "focus within" });
         this.prefix = createUniqueId();
         this.mode = options.mode;
         this.isFocused = isFocused;
@@ -238,6 +238,7 @@ export class Focus<Key> {
                     }
                 });
             },
+            { name: "focus take" },
         );
     }
 

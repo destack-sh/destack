@@ -1,4 +1,5 @@
 import * as style from "@destack/style";
+import { TextEditorGroup } from "../text-editor/group.tsx";
 import { text } from "@destack/theme/text";
 import { color, icon, radius, space, stroke, width } from "@destack/theme/tokens.stylex";
 import { createSignal, type JSX, omit } from "@destack/view";
@@ -152,7 +153,7 @@ export const PageMain = defineComponent({
             typeof PAGE_MAIN_PROPERTIES
         >,
     ): JSX.Element {
-        // share the scrolling element with the lists inside
+        // share the scrolling element with the lists inside, and group the page's text editors
         const [scroller, setScroller] = createSignal<HTMLElement | undefined>(undefined, {
             ownedWrite: true,
         });
@@ -161,17 +162,19 @@ export const PageMain = defineComponent({
         return (
             <div data-slot="page-main" ref={setScroller} {...style.attrs(styles.main)}>
                 <ScrollerContext value={scroller}>
-                    {renderElement(
-                        "div",
-                        "page-column",
-                        rest,
-                        () => [styles.column, properties.width === "form" && styles.form],
-                        {
-                            get "data-width"() {
-                                return properties.width;
+                    <TextEditorGroup>
+                        {renderElement(
+                            "div",
+                            "page-column",
+                            rest,
+                            () => [styles.column, properties.width === "form" && styles.form],
+                            {
+                                get "data-width"() {
+                                    return properties.width;
+                                },
                             },
-                        },
-                    )}
+                        )}
+                    </TextEditorGroup>
                 </ScrollerContext>
             </div>
         );
