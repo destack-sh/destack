@@ -245,7 +245,9 @@ test("show a chosen tab", async () => {
         </Tabs>
     ));
     const before = shownIn(container);
-    const items = [...container.querySelectorAll<HTMLElement>("[role=menuitem]")];
+    container.querySelector<HTMLElement>("[data-slot=overflow-menu-trigger]")?.click();
+    flush();
+    const items = [...document.querySelectorAll<HTMLElement>("[role=menuitem]")];
     items.find((item) => item.textContent === "d")?.click();
     flush();
     await frame();
@@ -287,9 +289,12 @@ test("render a menu of one's own", () => {
         </Letters>
     ));
     flush();
+    const trigger = container.querySelector<HTMLElement>("[data-slot=overflow-menu-trigger]");
+    trigger?.click();
+    flush();
 
     expect({
-        trigger: container.querySelector("[data-slot=overflow-menu-trigger]")?.textContent,
-        content: container.querySelector("[data-slot=overflow-menu-content]")?.textContent,
+        trigger: trigger?.textContent,
+        content: document.querySelector("[data-slot=overflow-menu-content]")?.textContent,
     }).toEqual({ trigger: "all", content: "bc" });
 });

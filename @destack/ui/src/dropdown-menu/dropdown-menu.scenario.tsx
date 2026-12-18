@@ -39,11 +39,18 @@ export const dropdownMenuOpen = defineScenario({
     when: [{ set: { defaultOpen: true } }],
 });
 
+/** A closed note actions menu, its Duplicate disabled. */
+export const dropdownMenuClosed = defineScenario({
+    of: DropdownMenu,
+    name: "closed",
+    render: (properties) => <NoteMenu {...properties} duplicate={{ disabled: true }} />,
+});
+
 /** A note's actions, duplicating it unavailable. */
 export const dropdownMenuItemDisabled = defineScenario({
     of: DropdownMenuItem,
     name: "disabled",
-    render: (properties) => <NoteMenu duplicate={properties} />,
+    render: (properties) => <NoteMenu defaultOpen duplicate={properties} />,
     when: [{ set: { disabled: true } }],
 });
 
@@ -189,7 +196,7 @@ export const dropdownMenuMoveThroughItems = defineScenario({
     of: DropdownMenu,
     interaction: viewInteraction,
     name: "moveThroughItems",
-    from: dropdownMenuItemDisabled,
+    from: dropdownMenuClosed,
     parameters: {},
     when: [
         {
@@ -279,7 +286,7 @@ export const dropdownMenuCloseOnEscape = defineScenario({
     of: DropdownMenu,
     interaction: viewInteraction,
     name: "closeOnEscape",
-    from: dropdownMenuItemDisabled,
+    from: dropdownMenuClosed,
     parameters: {},
     when: [
         {
@@ -314,7 +321,7 @@ export const dropdownMenuChooseWithEnter = defineScenario({
     of: DropdownMenu,
     interaction: viewInteraction,
     name: "chooseWithEnter",
-    from: dropdownMenuItemDisabled,
+    from: dropdownMenuClosed,
     parameters: {},
     when: [
         {
@@ -345,7 +352,7 @@ export const dropdownMenuEnterAndLeaveSubmenu = defineScenario({
     of: DropdownMenu,
     interaction: viewInteraction,
     name: "enterAndLeaveSubmenu",
-    from: dropdownMenuItemDisabled,
+    from: dropdownMenuClosed,
     parameters: {},
     when: [
         {
@@ -432,7 +439,7 @@ export const dropdownMenuLeaveUnavailableOptions = defineScenario({
     of: DropdownMenu,
     interaction: viewInteraction,
     name: "leaveUnavailableOptions",
-    from: dropdownMenuItemDisabled,
+    from: dropdownMenuClosed,
     parameters: {},
     when: [
         { click: { role: "button", name: "Note" } },
