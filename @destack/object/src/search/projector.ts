@@ -11,6 +11,7 @@ import type { DatabaseConnection, LogCursor } from "@destack/db/database";
 import type { Clock } from "@destack/environment";
 import { JsonValue } from "@destack/schema";
 import type { ObjectType } from "../object/object.ts";
+import { TextNode, type TextInlineNode } from "../sequence/element.ts";
 import { textChunkTable } from "../text/table.ts";
 import { searchDocumentId, searchDocumentTable } from "./table.ts";
 
@@ -565,7 +566,7 @@ function buildDocument(
     const subtitleField = presentable?.subtitle;
     const titleSegments: string[] = [];
     const keyText = textOf(row["key"]);
-    const titleText = readFieldText(object, row, chunks, titleField);
+    const titleText = readFieldText(object, row, chunks, titleField).text;
     if (titleText !== "") {
         titleSegments.push(titleText);
     }
@@ -577,7 +578,7 @@ function buildDocument(
     // extract subtitle and labels for weight B
     const subtitleSegments: string[] = [];
     if (subtitleField !== undefined) {
-        const subtitleText = readFieldText(object, row, chunks, subtitleField);
+        const subtitleText = readFieldText(object, row, chunks, subtitleField).text;
         if (subtitleText !== "") {
             subtitleSegments.push(subtitleText);
         }
@@ -590,6 +591,7 @@ function buildDocument(
 
     // collect remaining searchable fields and text chunks into weight C body
     const bodySections: string[] = [];
+    const nodes: TextInlineNode[] = [];
     const seenFields = new Set<string>([titleField]);
     if (subtitleField !== undefined) {
         seenFields.add(subtitleField);
@@ -600,9 +602,10 @@ function buildDocument(
             continue;
         }
         seenFields.add(fieldName);
-        const valueText = readFieldText(object, row, chunks, fieldName);
-        if (valueText !== "") {
-            bodySections.push(valueText);
+        const value = readFieldText(object, row, chunks, fieldName);
+        if (value.text !== "") {
+            bodySections.push(value.text);
+            nodes.push(...value.nodes);
         }
     }
     const rawBody = bodySections.join("\n");
@@ -642,6 +645,7 @@ function buildDocument(
         title,
         subtitle,
         body,
+        nodes,
         creator,
         parent,
         facets,
@@ -672,15 +676,33 @@ function readFieldText(
     row: Row,
     chunks: readonly RecordImage<typeof textChunkTable>[],
     fieldName: string,
-): string {
-    if (object.text.includes(fieldName)) {
-        return chunks
-            .filter((chunk) => chunk.field === fieldName)
-            .map((chunk) => chunk.text)
-            .join("");
+): { readonly text: string; readonly nodes: readonly TextInlineNode[] } {
+    // read a plain field's value
+    if (!object.text.includes(fieldName)) {
+        return { text: textOf(row[fieldName]), nodes: [] };
     }
 
-    return textOf(row[fieldName]);
+    // read a long text's runs as lines
+    const runs = chunks.filter((chunk) => chunk.field === fieldName).flatMap((chunk) => chunk.runs);
+    let text = "";
+    const nodes: TextInlineNode[] = [];
+    for (const run of runs) {
+        // read live characters
+        if ("text" in run) {
+            text += typeof run.text === "string" ? TextNode.escape(run.text) : "";
+        }
+        // read a block node as a line break
+        else if (TextNode.isBlock(run.node)) {
+            text += TextNode.line(run.node);
+        }
+        // read an inline node as U+FFFC, and collect it
+        else {
+            text += TextNode.line(run.node);
+            nodes.push(run.node);
+        }
+    }
+
+    return { text, nodes };
 }
 
 /** Extract searchable plain text from a row column value. */
@@ -710,6 +732,7 @@ function sameDocument(left: SearchDocument, right: SearchDocument): boolean {
         left.title === right.title &&
         left.subtitle === right.subtitle &&
         left.body === right.body &&
+        JsonValue.equals(left.nodes, right.nodes) &&
         left.creator === right.creator &&
         left.parent === right.parent &&
         left.updatedAt === right.updatedAt &&

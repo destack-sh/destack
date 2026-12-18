@@ -3363,13 +3363,17 @@ function changedOf(type: ObjectType): Expression {
 }
 
 /** Cut the passage of an object's searched long texts a search matches, absent without one. */
-function excerptOf(type: ObjectType, search: Search, row: JsonObject): string | undefined {
-    return type.text
-        .filter((name) => type.search?.text.includes(name) === true)
-        .map((name) =>
-            search.excerpt(TextSpan.plain(schema.array(TextSpan).parse(row[name] ?? []))),
-        )
-        .find((excerpt) => excerpt !== undefined);
+function excerptOf(type: ObjectType, search: Search, row: JsonObject): TextSpan[] | undefined {
+    for (const name of type.text.filter((each) => type.search?.text.includes(each) === true)) {
+        // cut the matched line with its nodes
+        const spans = schema.array(TextSpan).parse(row[name] ?? []);
+        const excerpt = search.excerpt(TextSpan.lines(spans));
+        if (excerpt !== undefined) {
+            return TextSpan.excerpt(excerpt, TextSpan.nodes(spans));
+        }
+    }
+
+    return undefined;
 }
 
 /** Merge local/predicted hits with server `search_document` hits, local winning on conflict. */

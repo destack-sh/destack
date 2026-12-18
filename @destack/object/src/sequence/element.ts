@@ -89,6 +89,16 @@ export const TextNode = Object.assign(TextNodeSchema, {
     isBlock(node: TextNode): node is TextBlockNode {
         return "depth" in node;
     },
+
+    /** Read a node in a line: a block node as a line break, an inline node as U+FFFC. */
+    line(node: TextNode): string {
+        return TextNode.isBlock(node) ? "\n" : NODE_CHARACTER;
+    },
+
+    /** Read characters for a line, a literal U+FFFC as a space. */
+    escape(text: string): string {
+        return text.replaceAll(NODE_CHARACTER, " ");
+    },
 });
 
 /** Consecutive elements of one run in sequence order. */
