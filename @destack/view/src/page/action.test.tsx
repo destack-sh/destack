@@ -1220,6 +1220,7 @@ test("go on to a creation of the person's own, never to one made inside a questi
         action: titled.action("create").reference,
         asked: ["title"],
         values: {},
+        anchor: null,
         isAgain: false,
     });
     await expect.poll(() => told.length).toBe(4);

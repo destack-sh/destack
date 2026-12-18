@@ -13,7 +13,7 @@ import { StatusEntry } from "../status/status.ts";
 import { ActionEntry } from "../palette/entry.ts";
 
 /** The format of the protocol both sides of a frame speak. */
-export const FRAME_FORMAT = new Format("@destack/view", "frame", { current: 11, oldest: 11 });
+export const FRAME_FORMAT = new Format("@destack/view", "frame", { current: 12, oldest: 12 });
 
 /** A side of a frame: the framed app, or the shell around it. */
 export type FrameSide = "frame" | "shell";
@@ -64,6 +64,20 @@ export const FrameEntry = schema.object({
 /** An entry of a framed app's history, as its shell keeps it. */
 export type FrameEntry = schema.Infer<typeof FrameEntry>;
 
+/** A box in a frame's own viewport, in CSS pixels, a point being a box without size. */
+export const FrameRect = schema.object({
+    /** The left edge. */
+    x: schema.number(),
+    /** The top edge. */
+    y: schema.number(),
+    /** The width. */
+    width: schema.number().min(0),
+    /** The height. */
+    height: schema.number().min(0),
+});
+/** A box in a frame's own viewport. */
+export type FrameRect = schema.Infer<typeof FrameRect>;
+
 /** A question for the person before an action runs, as frames send it. */
 export const FrameQuestion = schema.object({
     /** The action. */
@@ -72,6 +86,8 @@ export const FrameQuestion = schema.object({
     values: schema.jsonObject(),
     /** The names of the inputs the person still gives. */
     asked: schema.array(schema.string().min(1)),
+    /** The box of the control the person pressed, in the asking frame's viewport, null for none. */
+    anchor: FrameRect.nullable(),
     /** Whether it asks again once the last answer ran, as forms creating more do. */
     isAgain: schema.boolean(),
 });
@@ -172,20 +188,6 @@ export const FrameAction = schema.object({
 });
 /** An action a framed app runs where the person is. */
 export type FrameAction = schema.Infer<typeof FrameAction>;
-
-/** A box in a frame's own viewport, in CSS pixels, a point being a box without size. */
-export const FrameRect = schema.object({
-    /** The left edge. */
-    x: schema.number(),
-    /** The top edge. */
-    y: schema.number(),
-    /** The width. */
-    width: schema.number().min(0),
-    /** The height. */
-    height: schema.number().min(0),
-});
-/** A box in a frame's own viewport. */
-export type FrameRect = schema.Infer<typeof FrameRect>;
 
 /** A surface a framed app asks its shell to draw over the window, anchored in the app. */
 export const FrameOverlay = schema.union([

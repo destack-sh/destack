@@ -228,7 +228,11 @@ export class Frame {
                 }
             },
             "failure.show": (failure: Failure) => this.fail(failure, log),
-            "action.prompt": (question: FrameQuestion) => this.#shell.prompt(question),
+            "action.prompt": (question: FrameQuestion) =>
+                this.#shell.prompt({
+                    ...question,
+                    anchor: question.anchor === null ? null : this.#window(question.anchor),
+                }),
             "actions.read": async () => await this.#shell.actions(),
             "action.start": ({ action }: { readonly action: DeclarationReference }) =>
                 this.#shell.start(action),
@@ -273,6 +277,26 @@ export class Frame {
             x: anchor.x + box.left + element.clientLeft,
             y: anchor.y + box.top + element.clientTop,
         };
+    }
+
+    /** Move a box from the window's viewport into the app's, a mounted app sharing the window. */
+    #inside(anchor: FrameRect): FrameRect {
+        const element = present(this.#element, "the element of an app asked to prompt");
+
+        // offset a framed document by its element's content box
+        if (element instanceof HTMLIFrameElement) {
+            const box = element.getBoundingClientRect();
+
+            return {
+                ...anchor,
+                x: anchor.x - box.left - element.clientLeft,
+                y: anchor.y - box.top - element.clientTop,
+            };
+        }
+        // share the window with a mounted app
+        else {
+            return anchor;
+        }
     }
 
     /** Load a failed app again. */
@@ -377,8 +401,9 @@ export class Frame {
     /** Prompt the person in the app for an action's inputs, null once they cancel. */
     async prompt(question: FrameQuestion): Promise<ActionAnswer | null> {
         const channel = await this.#channel.promise;
+        const anchor = question.anchor === null ? null : this.#inside(question.anchor);
 
-        return channel.request("action.prompt", question);
+        return channel.request("action.prompt", { ...question, anchor });
     }
 
     /** Move focus into the app's first or last element, once the app shows. */

@@ -326,11 +326,12 @@ export class ActionRegistry {
     ): () => void;
     /** Give a place to the actions in an element, else the whole page, until it stops. */
     place(at: PlaceAt, element?: Element): () => void;
-    /** Run an action as a person does, showing them where it fails. */
+    /** Run an action as a person does from a control, showing them where it fails. */
     start<Inputs extends ActionInputs>(
         action: Action<Inputs>,
         element: Element | null,
         given: Partial<ValuesOf<Inputs>> = {},
+        trigger: Element | null = null,
     ): void;
     /**
      * Run an action where a person is, asking for what neither places nor the given values supply.
@@ -344,6 +345,7 @@ export class ActionRegistry {
         action: Action<Inputs>,
         element: Element | null,
         given: Partial<ValuesOf<Inputs>> = {},
+        trigger: Element | null = null,
     ): Promise<readonly unknown[] | undefined>;
     /** Report whether an action runs: handled at the focus, else calling a type the page opens. */
     has(action: Action, focus: Element | null): boolean;

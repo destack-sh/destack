@@ -17,6 +17,8 @@ export interface ActionPlace<Inputs extends ActionInputs = ActionInputs> {
     readonly action: Action<Inputs>;
     /** Where it runs. */
     readonly element: Element | null;
+    /** The control the person presses to run it, which its questions stand beside. */
+    readonly trigger?: Element | null | undefined;
     /** The values given, the rest from where it runs. */
     readonly given?: Partial<ValuesOf<Inputs>> | undefined;
     /** Whether its choices and values are followed, as they are by default. */
@@ -226,13 +228,14 @@ export function useAction<Inputs extends ActionInputs>(
             // give the input's value beside those given
             const picked: Record<string, JsonValue> =
                 value === undefined || asked === undefined ? {} : { [asked.name]: value };
-            actions.start(own.action, own.element, {
+            const given = {
                 ...own.given,
                 ...mapValues<Record<string, JsonValue>, Partial<ValuesOf<Inputs>>>(
                     picked,
                     (each) => each,
                 ),
-            });
+            };
+            actions.start(own.action, own.element, given, own.trigger ?? null);
         },
     };
 }

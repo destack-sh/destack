@@ -336,12 +336,14 @@ test("prompt in the shell from a framed panel, running the action with the answe
     await actions.run(write, null);
 
     expect({ prompted, written }).toEqual({
-        prompted: [{ action: write.reference, values: {}, asked: ["title"], isAgain: false }],
+        prompted: [
+            { action: write.reference, values: {}, asked: ["title"], anchor: null, isAgain: false },
+        ],
         written: [{ title: "Plan" }],
     });
 });
 
-test("answer the shell's prompt through the page's own", async () => {
+test("answer the shell's prompt through the page's own, beside its trigger", async () => {
     // prompt for a title the page answers
     const actions = new ActionRegistry();
     actions.offer(write);
@@ -356,6 +358,7 @@ test("answer the shell's prompt through the page's own", async () => {
         action: write.reference,
         values: { title: "Draft" },
         asked: ["title"],
+        anchor: { x: 10, y: 20, width: 30, height: 8 },
         isAgain: true,
     });
 
@@ -367,6 +370,7 @@ test("answer the shell's prompt through the page's own", async () => {
                 values: { title: "Draft" },
                 asked: write.inputs,
                 element: null,
+                anchor: { x: 10, y: 20, width: 30, height: 8 },
                 isAgain: true,
             },
         ],
