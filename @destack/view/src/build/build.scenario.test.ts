@@ -445,16 +445,20 @@ test("generate a view's mount", async () => {
     ]).toEqual([
         ["./view/main", "./view/main/module", "./device"],
         [
-            'import "@destack/view/baseline";',
             'import "virtual:stylex.css";',
-            'import { BrowserEnvironment, PageDevice } from "@destack/view/browser/device";',
             'import workerModule from "virtual:@destack/view/worker?worker&url";',
             ``,
             `const worker = new URL(workerModule, import.meta.url);`,
             `worker.searchParams.set("entry", new URL("./device.js", import.meta.url).href);`,
             ``,
-            `const device = PageDevice.read(worker, BrowserEnvironment.system);`,
-            `const [{ mount }, { view }] = await Promise.all([import("@destack/view/browser"), import("virtual:@destack/view/view/main/module")]);`,
+            `const preloaded = new Worker(worker, { type: "module" });`,
+            `const [, { BrowserEnvironment, PageDevice }, { mount }, { view }] = await Promise.all([`,
+            `    import("@destack/view/baseline"),`,
+            `    import("@destack/view/browser/device"),`,
+            `    import("@destack/view/browser"),`,
+            `    import("virtual:@destack/view/view/main/module"),`,
+            `]);`,
+            `const device = PageDevice.read(worker, BrowserEnvironment.system, preloaded);`,
             `await mount(view, device, BrowserEnvironment.system);`,
             ``,
         ],
@@ -616,7 +620,7 @@ test("serve views live", async () => {
     await files.writeTextFile(path, `${text}\n`);
     await updated.promise;
 
-    // expect the component refreshable, the entry's four imports loaded, and one update after the connection
+    // expect the component refreshable, the entry's two static imports loaded, and one update after the connection
     expect({
         isRefreshable: component.includes("import.meta.hot"),
         loaded,
@@ -628,7 +632,7 @@ test("serve views live", async () => {
     }).toEqual({
         isRefreshable: true,
         loaded: imports.map(() => 200),
-        imports: 4,
+        imports: 2,
         messages: [
             ["connected", undefined],
             ["update", [["js-update", "/src/view/app.tsx"]]],

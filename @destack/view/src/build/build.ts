@@ -863,18 +863,22 @@ function entryModule(
             ``,
         ].join("\n");
     }
-    // start the page's device before loading the view
+    // start the device worker immediately before loading the view's modules in parallel
     else if (view.render.mode !== "static") {
         const module = JSON.stringify(ViewEntry.module(view.name));
 
         return [
-            baseline,
             ...stylesheets,
-            `import { BrowserEnvironment, PageDevice } from "${VIEW_PACKAGE}/browser/device";`,
             ...workerLines(),
             ``,
-            `const device = PageDevice.read(worker, BrowserEnvironment.system);`,
-            `const [{ mount }, { view }] = await Promise.all([import("${VIEW_PACKAGE}/browser"), import(${module})]);`,
+            `const preloaded = new Worker(worker, { type: "module" });`,
+            `const [, { BrowserEnvironment, PageDevice }, { mount }, { view }] = await Promise.all([`,
+            `    import("${VIEW_PACKAGE}/baseline"),`,
+            `    import("${VIEW_PACKAGE}/browser/device"),`,
+            `    import("${VIEW_PACKAGE}/browser"),`,
+            `    import(${module}),`,
+            `]);`,
+            `const device = PageDevice.read(worker, BrowserEnvironment.system, preloaded);`,
             `await mount(view, device, BrowserEnvironment.system);`,
             ``,
         ].join("\n");
