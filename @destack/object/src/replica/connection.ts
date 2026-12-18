@@ -403,13 +403,12 @@ export class ObjectConnection implements ObjectRemote {
         return described.description;
     }
 
-    /** Read the caller the store serving a scope verified for this connection. */
-    async caller(scope: string, signal?: AbortSignal): Promise<Caller> {
-        // read it at another scope's home
-        if (this.scope !== undefined && scope !== this.scope) {
-            return await this.home(scope).caller(scope, signal);
-        }
-
+    /**
+     * Read the caller this connection's store verified, which decides every scope it serves.
+     *
+     * Remotes pick a connection by the scope, and a connection ignores it.
+     */
+    async caller(_scope: string, signal?: AbortSignal): Promise<Caller> {
         return await this.#call((store) =>
             store.caller({}, signal === undefined ? {} : { signal }),
         );
