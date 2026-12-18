@@ -224,8 +224,15 @@ export function TextEditorMenuBlocks(): JSX.Element {
     const editor = useTextEditor();
     const locale = useLocale();
 
+    // list the kinds best match first, as the search ranks them by title and keywords
+    const kinds = () =>
+        menu.typeahead.autocomplete.rank(editor.kinds, (block) => [
+            locale().render(block.title),
+            ...block.keywords,
+        ]);
+
     return (
-        <For each={editor.kinds}>
+        <For each={kinds()}>
             {(block) => (
                 <ListBoxItem
                     value={block.id}
