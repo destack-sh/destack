@@ -22,7 +22,7 @@ import {
     PermissionReference,
     PermissionSet,
     principal,
-    DESCRIBE,
+    PRESENT,
 } from "@destack/access";
 import {
     type MethodCall,
@@ -356,7 +356,7 @@ async function requested(
         [...context.objects, ...options.known],
     );
 
-    // refuse a permission in a scope its type never reads through, except the wildcard and DESCRIBE
+    // refuse a permission in a scope its type never reads through, except the wildcard and PRESENT
     const kinds = new Map<string, ObjectTypeReference>([
         [target.scope, principal.space.typeReference],
         [homed.id, principal.space.typeReference],
@@ -366,7 +366,7 @@ async function requested(
     const scoped = permissions.flatMap(({ entry, within }) => {
         const { permission, scope } = entry;
 
-        return permission === WILDCARD || permission === DESCRIBE || scope === undefined
+        return permission === WILDCARD || permission === PRESENT || scope === undefined
             ? []
             : [{ permission, scope, within }];
     });
