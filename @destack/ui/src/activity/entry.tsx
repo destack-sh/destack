@@ -147,7 +147,7 @@ export function ActivityCommentBody(properties: {
 }): JSX.Element {
     return (
         <ActivityText>
-            <Text blocks={COMMENT_TEXT.nest(properties.body)} />
+            <Text blocks={COMMENT_TEXT.nest(properties.body)} size="sm" />
         </ActivityText>
     );
 }
