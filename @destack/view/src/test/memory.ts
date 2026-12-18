@@ -21,6 +21,7 @@ import {
 import { Digest, present, schema } from "@destack/schema";
 import type { TestProject } from "@destack/test";
 import { OPEN_VARIABLE } from "@destack/test";
+import { Watchdog } from "@destack/test/config";
 import { testHost } from "@destack/test/host";
 import { chromium } from "playwright";
 import {
@@ -77,19 +78,32 @@ export default async function setup(project: TestProject): Promise<() => Promise
     // serve the linked bundle for every run so open scenarios match releases and avoid per-file request bursts
     const host = testHost();
     const isOpen = host.process.variables[OPEN_VARIABLE] === "1";
-    const server = await ScenarioServer.open(project.config.root, store, compilers, isOpen);
+    const workspaces = new ScenarioWorkspace(compilers, (phase) => Watchdog.note(project, phase));
+    const server = await ScenarioServer.open(
+        project.config.root,
+        store,
+        compilers,
+        isOpen,
+        workspaces,
+    );
 
     // start fixture apps once the package builds, lazily on first request unless open interactively
     const apps = new Map<string, ScenarioServer>();
     const appServers: ScenarioServer[] = [];
     let prepared: Promise<void> | undefined;
     const prepare = async (): Promise<void> => {
-        prepared ??= openFixtures(server, apps, appServers, store, compilers, isOpen).catch(
-            (error: unknown) => {
-                prepared = undefined;
-                throw error;
-            },
-        );
+        prepared ??= openFixtures(
+            server,
+            apps,
+            appServers,
+            store,
+            compilers,
+            isOpen,
+            workspaces,
+        ).catch((error: unknown) => {
+            prepared = undefined;
+            throw error;
+        });
 
         return await prepared;
     };
@@ -97,12 +111,13 @@ export default async function setup(project: TestProject): Promise<() => Promise
         await prepare();
     }
     project.onTestsRerun(async () => {
-        // rebuild only if the run already built the page
+        // drop cached workspaces so reruns pick up edits, then rebuild built servers in parallel
         if (prepared !== undefined) {
-            await server.rebuild();
-            for (const app of appServers) {
-                await app.rebuild();
-            }
+            workspaces.reset();
+            await Promise.all([
+                server.rebuild(),
+                ...appServers.filter((app) => app.isBuilt).map((app) => app.rebuild()),
+            ]);
         }
     });
 
@@ -120,6 +135,11 @@ export default async function setup(project: TestProject): Promise<() => Promise
         const isBuilt = app !== undefined || label === ScenarioServer.label(server.installation);
         if (!isBuilt && ViewState.navigation(request) === "frame") {
             return refuse(request, label, host.telemetry);
+        }
+
+        // build a fixture app lazily on its first request
+        if (app !== undefined) {
+            await app.ensure();
         }
 
         // send a frame of a view to its scenario, the package's own and a fixture app's alike
@@ -193,6 +213,55 @@ interface ScenarioBuild {
     readonly bundle: BuildBundle;
 }
 
+/** Shared resolver, opened workspaces, and progress hook across scenario servers of one run. */
+class ScenarioWorkspace {
+    /** The compilers workspaces build on. */
+    readonly #compilers: CompilerPool;
+    /** The progress callback, absent outside a watchdog-tracked run. */
+    readonly #onProgress: ((phase: string) => void) | undefined;
+    /** The cached host resolver. */
+    #resolver: Promise<Resolver> | undefined;
+    /** Opened workspaces for the current build wave, reused across sibling fixture apps. */
+    readonly #opened: Workspace[] = [];
+
+    /** Share workspaces across scenario servers of one run. */
+    constructor(compilers: CompilerPool, onProgress?: (phase: string) => void) {
+        this.#compilers = compilers;
+        this.#onProgress = onProgress;
+    }
+
+    /** Open the workspace owning a package directory, reusing one opened for its root. */
+    async open(root: string): Promise<Workspace> {
+        // reuse an already-opened workspace whose root encloses this package
+        const existing = this.#opened.find(
+            (workspace) =>
+                root === workspace.directory || root.startsWith(`${workspace.directory}/`),
+        );
+        if (existing !== undefined) {
+            return existing;
+        }
+
+        // open a fresh workspace with the shared host resolver
+        this.#resolver ??= Resolver.host(testHost().files, import.meta.destack.package.version);
+        const opened = await Workspace.open(root, this.#compilers, {
+            resolver: await this.#resolver,
+        });
+        this.#opened.push(opened);
+
+        return opened;
+    }
+
+    /** Drop cached workspaces before a rerun so source edits re-read cleanly. */
+    reset(): void {
+        this.#opened.length = 0;
+    }
+
+    /** Report a build phase to the run's watchdog. */
+    note(phase: string): void {
+        this.#onProgress?.(phase);
+    }
+}
+
 /** A package's scenario page, built on each change. */
 export class ScenarioServer {
     /** The installation name the package's app takes in a space: its local name. */
@@ -201,23 +270,30 @@ export class ScenarioServer {
     readonly #root: string;
     /** The store the builds live in. */
     readonly #store: Awaited<ReturnType<typeof testStore>>;
-    /** The compilers the builds run on. */
-    readonly #compilers: CompilerPool;
+    /** Shared workspaces and progress hook for the run. */
+    readonly #workspaces: ScenarioWorkspace;
     /** The latest build, or why it failed. */
     #build: ScenarioBuild | Error | undefined;
+    /** An in-flight initial build, coalesced across concurrent requests. */
+    #building: Promise<void> | undefined;
 
-    /** Serve a package over its builds' store and compilers. */
+    /** Serve a package over its builds' store and workspaces. */
     private constructor(
         root: string,
         installation: string,
         store: Awaited<ReturnType<typeof testStore>>,
-        compilers: CompilerPool,
+        workspaces: ScenarioWorkspace,
     ) {
-        // keep its name in a space, its directory, and its builds' store and compilers
+        // keep its name in a space, its directory, and its builds' store and workspaces
         this.installation = installation;
         this.#root = root;
         this.#store = store;
-        this.#compilers = compilers;
+        this.#workspaces = workspaces;
+    }
+
+    /** Report whether this server has completed at least one build. */
+    get isBuilt(): boolean {
+        return this.#build !== undefined;
     }
 
     /** List the directories of the fixture apps in the build. */
@@ -303,6 +379,7 @@ export class ScenarioServer {
         store: Awaited<ReturnType<typeof testStore>>,
         compilers: CompilerPool,
         isEager = false,
+        workspaces: ScenarioWorkspace = new ScenarioWorkspace(compilers),
     ): Promise<ScenarioServer> {
         // call it by its package's local name
         const { files } = testHost();
@@ -310,12 +387,24 @@ export class ScenarioServer {
             JSON.parse(await files.readTextFile(join(root, "package.json"))),
         );
         const installation = PackageName.split(manifest.name).local;
-        const page = new ScenarioServer(root, installation, store, compilers);
+        const page = new ScenarioServer(root, installation, store, workspaces);
         if (isEager) {
             await page.rebuild();
         }
 
         return page;
+    }
+
+    /** Build once on demand, coalescing concurrent callers. */
+    async ensure(): Promise<void> {
+        if (this.#build !== undefined) {
+            return;
+        }
+        this.#building ??= this.rebuild().finally(() => {
+            this.#building = undefined;
+        });
+
+        await this.#building;
     }
 
     /** Build the package again and serve that build, else its failure until the next build. */
@@ -342,27 +431,28 @@ export class ScenarioServer {
             const { clock, process } = testHost();
             const started = clock.now();
             const store = this.#store;
-            const resolver = await Resolver.host(
-                testHost().files,
-                import.meta.destack.package.version,
-            );
-            const opened = await Workspace.open(this.#root, this.#compilers, { resolver });
+            const note = (phase: string) => this.#workspaces.note(`${this.installation}:${phase}`);
+            note("workspace");
+            const opened = await this.#workspaces.open(this.#root);
             const workspace = await opened.package(this.#root, "development");
             const available = outputsOf(workspace.root.packageJson);
             const outputs =
                 available["browser"] === undefined ? available : { browser: available["browser"] };
+            note("build");
             const reader = await workspace.build({ outputs });
             const stored = await store.image(
                 await workspace.image(await reader.digest(), {}, "none"),
             );
 
             // link the builtins the image leaves to its host
+            note("host");
             const host = await workspace.host({});
             const image = await host.link(stored, (digest) => store.get(digest));
             const imageDigest = await store.putImage(image);
             const built = clock.now();
 
             // resolve the package's imported builds
+            note("resolution");
             const base = `${OriginPath.build}/`;
             const map = await BuildImage.imports(image, "browser", base, (digest) =>
                 store.contents(digest),
@@ -392,12 +482,10 @@ export class ScenarioServer {
             } satisfies ViewContext;
 
             // link the page's bundle, preloads and stylesheets
+            note("bundle");
             const resolved = clock.now();
-            const bundle = await new BuildLinker(store, "development").link(
-                "browser",
-                [imageDigest],
-                "static",
-            );
+            const linker = new BuildLinker(store, "development");
+            const bundle = await linkScenario(linker, store, image, imageDigest, reader.manifest);
             const head = await this.#head(imageDigest, page, bundle);
             const siteView = ViewDescription.site(reader.manifest.outputs, undefined);
             const siteHead =
@@ -414,6 +502,7 @@ export class ScenarioServer {
             const linked = clock.now();
 
             // index the public files, build assets and static site
+            note("assets");
             const files = StaticHost.publicFiles(reader.manifest, await reader.files());
             const builds = new Set([image.root, ...ImportMap.builds(map, base)]);
             const assets = await AssetIndex.of(
@@ -424,6 +513,7 @@ export class ScenarioServer {
             const site = await StaticHost.open(reader.manifest, files, undefined, async (file) =>
                 reader.load(file.path),
             );
+            note("done");
             const build = {
                 reader,
                 image,
@@ -474,8 +564,8 @@ export class ScenarioServer {
 
     /** Answer a file of the page's bundle, unchanging under its digest. */
     async #chunk(path: string, bundle: BuildBundle): Promise<Response> {
-        // refuse a path outside the bundle
-        const file = bundle.file(path);
+        // refuse a path outside the bundle and its bound platform host
+        const file = bundle.file(path) ?? bundle.host?.file(path);
         if (file === undefined) {
             throw ViewError.of("VIEW_NOT_FOUND", `chunk '${path}' of the scenario page not found`);
         }
@@ -620,7 +710,7 @@ export class ScenarioServer {
     }
 }
 
-/** Build the package when lazy and open a scenario server for each fixture app it declares. */
+/** Build the package when lazy and register a scenario server for each fixture app it declares. */
 async function openFixtures(
     server: ScenarioServer,
     apps: Map<string, ScenarioServer>,
@@ -628,17 +718,28 @@ async function openFixtures(
     store: Awaited<ReturnType<typeof testStore>>,
     compilers: CompilerPool,
     isOpen: boolean,
+    workspaces: ScenarioWorkspace,
 ): Promise<void> {
     // build the root package on first lazy request
     if (!isOpen) {
         await server.rebuild();
     }
 
-    // open a scenario server for each fixture app
-    for (const directory of await server.fixtures()) {
-        const app = await ScenarioServer.open(directory, store, compilers, true);
+    // register each fixture app lazily so filtered runs never build unused fixtures
+    const directories = await server.fixtures();
+    const opened = await Promise.all(
+        directories.map((directory) =>
+            ScenarioServer.open(directory, store, compilers, false, workspaces),
+        ),
+    );
+    for (const app of opened) {
         appServers.push(app);
         apps.set(ScenarioServer.label(app.installation), app);
+    }
+
+    // build fixture apps in parallel only when open interactively
+    if (isOpen && opened.length > 0) {
+        await Promise.all(opened.map((app) => app.ensure()));
     }
 }
 
@@ -673,6 +774,68 @@ function refuse(
 /** Read the seconds from a moment of the test host's clock to another, now by default. */
 function secondsSince(started: number, ended: number = testHost().clock.now()): string {
     return ((ended - started) / MILLISECONDS_PER_SECOND).toFixed(1);
+}
+
+/** Link a scenario image: apps dynamically over their platform host, libraries statically. */
+async function linkScenario(
+    linker: BuildLinker,
+    store: Awaited<ReturnType<typeof testStore>>,
+    image: BuildImage,
+    imageDigest: Digest,
+    root: BuildManifest,
+): Promise<BuildBundle> {
+    // link non-app packages statically as their own platform
+    if (!BuildBundle.isApp(root, "browser")) {
+        return await linker.link("browser", [imageDigest], "static");
+    }
+
+    // collect the platform builds in the app's closure as independent sub-images
+    const candidates = Object.keys(image.builds).map((each) => Digest.parse(each));
+    const manifests = await Promise.all(candidates.map((digest) => store.get(digest)));
+    const platformDigests = candidates.filter((_, index) => {
+        const manifest = manifests[index];
+
+        return (
+            manifest !== undefined &&
+            BuildManifest.isPackage(manifest) &&
+            BuildBundle.isPlatform(manifest)
+        );
+    });
+    if (platformDigests.length === 0) {
+        return await linker.link("browser", [imageDigest], "static");
+    }
+
+    // store each platform build's reachable sub-image so app edits never invalidate the platform link
+    const platformImages = await Promise.all(
+        platformDigests.map((digest) => store.putImage(reachableImage(image, digest))),
+    );
+    const [platformBundle, appBundle] = await Promise.all([
+        linker.link("browser", platformImages, "static"),
+        linker.link("browser", [imageDigest], "dynamic"),
+    ]);
+
+    return appBundle.bind(platformBundle);
+}
+
+/** Extract the sub-image reachable from a root build within a larger image. */
+function reachableImage(image: BuildImage, root: Digest): BuildImage {
+    // walk the build graph from the root
+    const builds: Record<Digest, Readonly<Record<string, Digest>>> = {};
+    const pending: Digest[] = [root];
+    for (let current = pending.pop(); current !== undefined; current = pending.pop()) {
+        if (Object.hasOwn(builds, current)) {
+            continue;
+        }
+        const links = image.builds[current] ?? {};
+        builds[current] = links;
+        for (const target of Object.values(links)) {
+            if (!Object.hasOwn(builds, target)) {
+                pending.push(target);
+            }
+        }
+    }
+
+    return BuildImage.of(root, builds);
 }
 
 /** Answer a build's file with the media type the build lists for it. */
