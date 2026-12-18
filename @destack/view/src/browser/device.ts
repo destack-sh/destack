@@ -7,7 +7,7 @@ import type { ObjectStoreDescription } from "@destack/object/client";
 import { ChannelReplica } from "@destack/object/client/browser";
 import { type BrowserTabWorker, DeviceElection } from "@destack/object/client/election";
 import { OriginPath } from "@destack/package";
-import { schema } from "@destack/schema";
+import { type JsonObject, schema } from "@destack/schema";
 import { ObjectTypeReference, RequestId, type Subject } from "@destack/sync";
 import { CONTEXT_ELEMENT, LOG_PARAMETER, ViewContext } from "../declare/context.ts";
 import { ViewError } from "../error/error.ts";
@@ -184,20 +184,9 @@ export class PageDevice {
         descriptions: readonly ObjectDescription[],
         environment: Environment<"workers" | BrowserCapability>,
     ): PageDevice {
-        // build the installation's device request with its own grant session
+        // ask for the installation's device with its own grant session
         const name = `${context.installation.id}.${context.user.id}`;
-        const request = subject.then((device) =>
-            schema.jsonObject().parse(
-                DeviceRequest.parse({
-                    name,
-                    caller: context.user,
-                    ...(device === undefined ? {} : { device }),
-                    root: authorization.root,
-                    session: authorization.session,
-                    build: context.build,
-                }),
-            ),
-        );
+        const request = PageDevice.#request(context, authorization, subject, environment);
 
         // ask the user's already-running worker to host this installation's device
         const worker: BrowserTabWorker = async () => {
@@ -258,6 +247,32 @@ export class PageDevice {
         return new PageDevice(context, name, authorization.session, election, subject);
     }
 
+    /** Ask for the person's device of an installation, at the page's log level. */
+    static #request(
+        context: ViewContext,
+        authorization: { readonly root: string; readonly session: string | null },
+        subject: Promise<Subject | undefined>,
+        environment: Environment<"workers" | BrowserCapability>,
+    ): Promise<JsonObject> {
+        // read the page's log level
+        const address = new URL(environment.navigation.currentEntry.url);
+
+        // ask once the browser's device is known
+        return subject.then((device) => {
+            const request: DeviceRequest = {
+                name: `${context.installation.id}.${context.user.id}`,
+                caller: context.user,
+                ...(device === undefined ? {} : { device }),
+                root: authorization.root,
+                session: authorization.session,
+                build: context.build,
+                log: address.searchParams.get(LOG_PARAMETER),
+            };
+
+            return schema.jsonObject().parse(request);
+        });
+    }
+
     /** Start the device of a context, asking its worker once the browser's device is known. */
     static start(
         worker: URL,
@@ -267,22 +282,9 @@ export class PageDevice {
         environment: Environment<"workers" | BrowserCapability>,
         preloaded?: ReturnType<Environment<"workers">["workers"]["start"]>,
     ): PageDevice {
-        // ask for the person's device of the installation, at the page's log level
+        // ask for the person's device of the installation
         const name = `${context.installation.id}.${context.user.id}`;
-        const address = new URL(environment.navigation.currentEntry.url);
-        const request = subject.then((device) =>
-            schema.jsonObject().parse(
-                DeviceRequest.parse({
-                    name,
-                    caller: context.user,
-                    ...(device === undefined ? {} : { device }),
-                    root: authorization.root,
-                    session: authorization.session,
-                    build: context.build,
-                    log: address.searchParams.get(LOG_PARAMETER),
-                }),
-            ),
-        );
+        const request = PageDevice.#request(context, authorization, subject, environment);
 
         // adopt a pre-started worker if this tab leads, else terminate it once another tab serves
         let unused = preloaded;
