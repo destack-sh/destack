@@ -340,14 +340,20 @@ export class Shell {
         );
     }
 
-    /** Focus the app's first or last element a person tabs to. */
+    /** Focus the app's autofocus element or first element a person tabs to, else its last one. */
     #enter(edge: FrameEdge): void {
-        // focus the element at the edge, else the page itself
+        // take the page's autofocus element going forward
         const tabbable = this.tabbable();
-        const element = edge === "first" ? tabbable.at(0) : tabbable.at(-1);
+        const main = tabbable.find((element) => element.hasAttribute("autofocus"));
+
+        // focus the element at the edge, else the page
+        const element = edge === "first" ? (main ?? tabbable.at(0)) : tabbable.at(-1);
+        // focus the page without an element
         if (element === undefined) {
             window.focus();
-        } else {
+        }
+        // focus the element
+        else {
             element.focus();
         }
     }
