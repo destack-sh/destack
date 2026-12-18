@@ -1,3 +1,4 @@
+import { timed } from "../trait/timed.ts";
 import { argument, Localization, plural, SOURCE_LOCALE, t } from "@destack/locale";
 import { schema } from "@destack/schema";
 import { expect, test } from "@destack/test";
@@ -46,8 +47,10 @@ const task = defineObject({
         minutes: field.duration("millisecond"),
     },
     access: { permissions: { read: through("scope", "read"), write: through("scope", "read") } },
-    traits: [nested({ in: "self", optional: true, add: "write" })],
-    timed: { start: "startsAt", duration: "minutes" },
+    traits: [
+        nested({ in: "self", optional: true, add: "write" }),
+        timed({ start: "startsAt", duration: "minutes" }),
+    ],
 });
 
 /** Cards placed by hand within their state. */

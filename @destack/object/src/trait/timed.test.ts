@@ -1,3 +1,4 @@
+import { timed } from "./timed.ts";
 import { through } from "@destack/access";
 import { argument, plural, t } from "@destack/locale";
 import { present } from "@destack/schema";
@@ -21,7 +22,7 @@ const request = defineObject({
         parent: field.string().optional(),
     },
     access: { permissions: { read: through("scope", "read") } },
-    timed: { start: "start", end: "end" },
+    traits: [timed({ start: "start", end: "end" })],
 });
 
 /** Queries of a space, each from a start for a length in microseconds. */
@@ -32,7 +33,7 @@ const query = defineObject({
     scope: space,
     fields: { start: field.time(), length: field.duration("microsecond") },
     access: { permissions: { read: through("scope", "read") } },
-    timed: { start: "start", duration: "length" },
+    traits: [timed({ start: "start", duration: "length" })],
 });
 
 test("read periods by an end and by a duration", () => {
@@ -52,8 +53,8 @@ test("read periods by an end and by a duration", () => {
 
 test("place timed objects on one axis", () => {
     // span the closed ones, and none when every one is open
-    const timed = present(request.timed, "the request times");
-    const axis = timed.axis([
+    const times = present(request.timed, "the request times");
+    const axis = times.axis([
         { id: "x", start: 100, end: 150 },
         { id: "y", start: 150, end: 300 },
         { id: "z", start: 120, end: null },
@@ -62,7 +63,7 @@ test("place timed objects on one axis", () => {
     expect({
         window: axis?.window,
         entries: axis?.entries.map((each) => [each.row["id"], each.start, each.end]),
-        open: timed.axis([{ id: "z", start: 120, end: null }]),
+        open: times.axis([{ id: "z", start: 120, end: null }]),
     }).toEqual({
         window: { start: 100, end: 300 },
         entries: [
@@ -75,7 +76,7 @@ test("place timed objects on one axis", () => {
 
 test("mark failures and the critical path", () => {
     // a request whose read runs first and whose write, then its commit, sets the end
-    const timed = present(request.timed, "the request times");
+    const times = present(request.timed, "the request times");
     const tree = { kind: "tree", id: "id", parent: "parent" } as const;
     const rows = [
         { id: "request", parent: null, start: 0, end: 100, status: "ok" },
@@ -85,7 +86,7 @@ test("mark failures and the critical path", () => {
         { id: "commit", parent: "write", start: 80, end: 94, status: "ok" },
         { id: "log", parent: "write", start: 45, end: 50, status: "ok" },
     ];
-    const critical = timed.critical(tree, rows);
+    const critical = times.critical(tree, rows);
 
     expect({
         outcomes: rows.map((row) => [row.id, request.outcome(row)]),
@@ -113,7 +114,7 @@ test("refuse times of a field that holds none", () => {
                 scope: space,
                 fields: { title: field.string(), length: field.duration("millisecond") },
                 access: { permissions: { read: through("scope", "read") } },
-                timed: { start: "title", duration: "length" },
+                traits: [timed({ start: "title", duration: "length" })],
             }).timed,
     ).toThrow(new TypeError("note is timed by 'title', which is no time field"));
 });

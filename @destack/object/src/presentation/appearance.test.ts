@@ -1,3 +1,5 @@
+import { numbered } from "../trait/numbered.ts";
+import { presentable } from "../trait/presentable.ts";
 import { argument, Localization, plural, SOURCE_LOCALE, t } from "@destack/locale";
 import { expect, test } from "@destack/test";
 import { through } from "@destack/access";
@@ -19,7 +21,7 @@ const project = defineObject({
     scope: space,
     fields: { name: field.string(), lead: field.string().optional() },
     access: { permissions: { read: through("scope", "read"), write: through("scope", "read") } },
-    presentable: { icon: "folder" },
+    traits: [presentable({ icon: "folder" })],
 });
 
 /** Tasks in a project, with a state, a due time and a declared card. */
@@ -36,10 +38,12 @@ const task = defineObject({
         notes: field.text().optional(),
     },
     access: { permissions: { read: through("scope", "read"), write: through("scope", "read") } },
-    presentable: {
-        color: true,
-        card: ["state", "dueAt"],
-    },
+    traits: [
+        presentable({
+            color: true,
+            card: ["state", "dueAt"],
+        }),
+    ],
 });
 
 /** The open tasks on a board, as a page declares them. */
@@ -115,7 +119,7 @@ test("read the type's icon without a presented one", () => {
         access: {
             permissions: { read: through("scope", "read"), write: through("scope", "read") },
         },
-        presentable: {},
+        traits: [presentable({})],
     });
     const row = { id: "note-1", scope: "space-1", title: "Groceries" };
 
@@ -195,15 +199,17 @@ test("color by first condition", () => {
         access: {
             permissions: { read: through("scope", "read"), write: through("scope", "read") },
         },
-        presentable: {
-            color: [
-                {
-                    where: { dueAt: { lt: now.start("day") }, state: { ne: "done" } },
-                    swatch: "red",
-                },
-                { where: { state: "blocked" }, swatch: "yellow" },
-            ],
-        },
+        traits: [
+            presentable({
+                color: [
+                    {
+                        where: { dueAt: { lt: now.start("day") }, state: { ne: "done" } },
+                        swatch: "red",
+                    },
+                    { where: { state: "blocked" }, swatch: "yellow" },
+                ],
+            }),
+        ],
     });
     const yesterday = Date.UTC(2026, 10, 18, 9);
     const rows = [
@@ -261,7 +267,7 @@ test("title every type", () => {
         plural: "invoices",
         title: t`Invoices`,
         fields: { at: field.number() },
-        numbered: { prefix: "INV-" },
+        traits: [numbered({ prefix: "INV-" })],
     });
     const cycled = defineObject({
         ...base,
@@ -269,7 +275,7 @@ test("title every type", () => {
         plural: "cycles",
         title: t`${plural(argument("count"), { one: "cycle", other: "cycles" })}`,
         fields: { at: field.number() },
-        numbered: true,
+        traits: [numbered()],
     });
     const row = { id: "x1", scope: "space-1" };
 

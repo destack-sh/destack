@@ -1,3 +1,4 @@
+import { nested } from "../trait/nested.ts";
 import { testSimulation, testEvents, serversOf } from "../test/index.ts";
 import { principal, relation, DESCRIBE } from "@destack/access";
 import { TestAccess } from "@destack/access/test";
@@ -653,8 +654,7 @@ test("search the stored types that live in a scope, without extensions", () => {
         title: t`${plural(argument("count"), { one: "cover", other: "covers" })}`,
         scope: [space],
         fields: { title: field.string(schema.string()) },
-        nested: { in: page, once: true, add: "write" },
-        traits: [searchable({ text: ["title"] })],
+        traits: [searchable({ text: ["title"] }), nested({ in: page, once: true, add: "write" })],
     });
     const types = [page, cursor, cover, deck];
     const searched = (scope: string) =>

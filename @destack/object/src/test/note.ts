@@ -1,3 +1,4 @@
+import { presentable } from "../trait/presentable.ts";
 import { testIdentity } from "./index.ts";
 import { schema } from "@destack/schema";
 import { defineDatabase } from "@destack/db";
@@ -36,8 +37,7 @@ export const notebook = defineObject(
             name: field.string(schema.string().min(1).max(200)),
             noteCount: field.rollup("count", "notes", { where: { deletedAt: { isNull: true } } }),
         },
-        traits: [shareable({}), archivable({ by: "manage" })],
-        presentable: { title: "name" },
+        traits: [shareable({}), archivable({ by: "manage" }), presentable({ title: "name" })],
     },
     (method) => ({
         create: method.create({ permission: "manage" }),
