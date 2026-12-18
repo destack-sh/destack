@@ -1635,8 +1635,18 @@ export class BuildStore<
                 // pull a file no store has, then stream it from the source holding it
                 const owner = manifest.package;
                 const isPulled = this.#pullRemote !== undefined && "id" in owner;
-                if (isPulled && !(await this.#isReadable(file.digest))) {
+                let isReadable = await this.#isReadable(file.digest);
+                if (isPulled && !isReadable) {
                     await this.#pullRemote(owner.id, head.digest);
+                    isReadable = await this.#isReadable(file.digest);
+                }
+
+                // refuse a file no store has, by its build
+                if (!isReadable) {
+                    throw BuildError.of(
+                        "BLOB_NOT_FOUND",
+                        `file '${path}' of build '${head.digest}' of '${owner.name}' not found: blob '${file.digest}' is missing`,
+                    );
                 }
                 const stream = this.#stream(file);
 
