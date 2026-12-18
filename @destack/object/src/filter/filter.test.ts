@@ -86,6 +86,8 @@ test("derive filters from fields", () => {
             ],
         ],
         ["list", "object", ["is", "is-not", "is-empty", "is-present"]],
+        ["createdBy", "person", ["is", "is-not", "is-empty", "is-present"]],
+        ["updatedBy", "person", ["is", "is-not", "is-empty", "is-present"]],
         [
             "title",
             "text",
