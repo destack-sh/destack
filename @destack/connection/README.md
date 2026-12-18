@@ -30,6 +30,7 @@ const site = definePackage({
     title: t`Site`,
     description: t`Show a site's pages.`,
     icon: "globe",
+    color: "cyan",
     resources: [github],
     mounts: [repositories],
 });

@@ -14,7 +14,8 @@ const LEND_CAPABILITY = "lend";
 export default definePackage({
     title: t.context("title")`Connections`,
     description: t`Connect external accounts once, and call their APIs with credentials kept in a vault.`,
-    icon: "plug-zap",
+    icon: "app/connection",
+    color: "cyan",
     objects: [integration, connection, authorizationRequest],
     // the vault the connections keep their credentials in
     resources: [connectionVault],
