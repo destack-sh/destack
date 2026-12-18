@@ -1,6 +1,6 @@
 import type { DatabaseConnection } from "@destack/db/database";
 import type { Channel } from "@destack/db";
-import { TaskGroup, type Environment } from "@destack/environment";
+import { abortable, TaskGroup, type Environment } from "@destack/environment";
 import type { OtlpSend } from "@destack/telemetry/otlp";
 import type {} from "@destack/environment/browser";
 import type { Duration } from "@destack/schema";
@@ -47,6 +47,8 @@ export class BrowserDevice<
         readonly channel: Channel<unknown>;
         /** The object types to replicate, by key. */
         readonly objects: Objects;
+        /** Extra object types already known locally, avoiding remote type lookups. */
+        readonly known?: readonly ObjectType[];
         /** The person's scope, whose own objects the device stores. */
         readonly scope: string;
         /** The person whose tabs share the device. */
@@ -137,14 +139,17 @@ export class BrowserDevice<
 
     /** Push the tabs' writes, follow their queries and send the stored telemetry until aborted. */
     async run(signal: AbortSignal): Promise<void> {
-        // run the client, and deliver the telemetry untraced
+        // run the client, and deliver stored telemetry untraced once the client is ready
         const { telemetry } = this.client.$environment;
         const group = new TaskGroup(signal);
         group.run(async (running) => await this.client.$run(running));
-        group.run(
-            async (running) =>
-                await telemetry.untraced(() => this.client.$deliver(this.#deliver, running)),
-        );
+        group.run(async (running) => {
+            // wait for initial access readiness so old telemetry never contends with startup reads
+            await abortable(this.client.$ready, running).catch(() => undefined);
+            if (!running.aborted) {
+                await telemetry.untraced(() => this.client.$deliver(this.#deliver, running));
+            }
+        });
 
         // capture a final failure
         await group.join().catch((error: unknown) => {
