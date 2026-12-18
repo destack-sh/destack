@@ -449,7 +449,7 @@ export class GridListState<Item> {
             });
         });
         this.projection =
-            tree === undefined ? undefined : new TreeProjection(() => this.#tree() ?? []);
+            tree === undefined ? undefined : new TreeProjection(() => this.#tree() ?? [], "tree");
         this.isAnnouncing = drags?.isShared === false;
         this.droppable =
             tree === undefined || this.projection === undefined || drags === undefined

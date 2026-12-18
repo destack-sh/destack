@@ -38,6 +38,7 @@ import {
     TreeItemTitle,
     type TreeMove,
     TreeProjection,
+    type TreeNesting,
     type TreeRow,
 } from "../tree/index.ts";
 import { usePanelMenuListing } from "./listing.tsx";
@@ -90,6 +91,12 @@ export function PanelMenuTree(properties: {
     const actions = useActions();
     const appearance = useAppearance(type);
     const move = type.methods["move"] === undefined ? undefined : type.action("move");
+
+    // nest the rows when the type nests in itself, else keep them all at the top
+    const owner = type.parent?.object;
+    const nesting: TreeNesting =
+        owner !== undefined && owner !== "any" && owner.same(type) ? "tree" : "flat";
+    const parentOf = (row: ObjectRow) => (nesting === "tree" ? parentRowOf(row) : null);
 
     // group the rows by identifier and by parent, in their order
     const byId = createMemo(() => new Map(properties.rows.map((row) => [row.id, row])));
@@ -159,7 +166,7 @@ export function PanelMenuTree(properties: {
 
         return flat;
     });
-    const projection = new TreeProjection(rows);
+    const projection = new TreeProjection(rows, nesting);
 
     // move a row by the type's move
     let element: HTMLElement | undefined;
@@ -306,7 +313,8 @@ export function PanelMenuTree(properties: {
                                 <ChoiceIcon choice={{ value: row().id, ...appearance(row()) }} />
                             </TreeItemIcon>
                             <TreeItemTitle>{appearance(row()).title}</TreeItemTitle>
-                            <Show when={type.creation()}>
+                            {/* New object inside, where the rows nest */}
+                            <Show when={nesting === "tree" ? type.creation() : undefined}>
                                 {(creation) => (
                                     <TreeItemActions>
                                         <ActionButton
@@ -372,7 +380,7 @@ export function PanelMenuTree(properties: {
 }
 
 /** Read the identifier of a row's parent, null at the top. */
-function parentOf(row: ObjectRow): string | null {
+function parentRowOf(row: ObjectRow): string | null {
     const parent = row["parent"];
 
     return parent === null ? null : ObjectReference.parse(parent).id;

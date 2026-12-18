@@ -11,7 +11,7 @@ const PLAN: readonly TreeRow[] = [
 
 /** Project moves over fixed rows. */
 function projectionOf(rows: readonly TreeRow[]): TreeProjection {
-    return new TreeProjection(() => rows);
+    return new TreeProjection(() => rows, "tree");
 }
 
 test("place a moved row", () => {
@@ -163,4 +163,25 @@ test("nest under a folded row as its last child", () => {
         { min: 0, max: 1 },
         { key: "review", parent: "launch", previous: "build", next: null, heading: null },
     ]);
+});
+
+test("keep flat rows at the top", () => {
+    // move and nest rows that stay at the top: launch, review, ship
+    const rows: readonly TreeRow[] = [
+        { kind: "item", key: "launch", depth: 0, lastChild: null },
+        { kind: "item", key: "review", depth: 0, lastChild: null },
+        { kind: "item", key: "ship", depth: 0, lastChild: null },
+    ];
+    const flat = new TreeProjection(() => rows, "flat");
+
+    expect({
+        depths: flat.depths("ship", 1),
+        up: flat.step("ship", -1),
+        indent: flat.nest("review", 1),
+    }).toEqual({
+        // a row after another takes no depth below it
+        depths: { min: 0, max: 0 },
+        up: { key: "ship", parent: null, previous: "launch", next: "review", heading: null },
+        indent: undefined,
+    });
 });

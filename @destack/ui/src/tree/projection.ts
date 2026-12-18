@@ -45,14 +45,21 @@ export interface TreeDepths {
     readonly max: number;
 }
 
+/** How moved rows nest: under the rows above them, or all at the top. */
+export type TreeNesting = "tree" | "flat";
+
 /** The gaps a row moves between in a flat tree, and where it lands at each depth. */
 export class TreeProjection {
     /** The rows shown, in order. */
     readonly rows: Accessor<readonly TreeRow[]>;
 
+    /** How moved rows nest. */
+    readonly nesting: TreeNesting;
+
     /** Project moves over rows shown in order. */
-    constructor(rows: Accessor<readonly TreeRow[]>) {
+    constructor(rows: Accessor<readonly TreeRow[]>, nesting: TreeNesting) {
         this.rows = rows;
+        this.nesting = nesting;
     }
 
     /** Read the gap a moved row lands in: none inside its children, its place just below them. */
@@ -81,7 +88,7 @@ export class TreeProjection {
     depths(key: string, index: number): TreeDepths {
         // read the rows around the gap, past the moved row and its children
         const { before, after } = this.#around(key, index);
-        const max = before?.kind === "item" ? before.depth + 1 : 0;
+        const max = this.nesting === "tree" && before?.kind === "item" ? before.depth + 1 : 0;
 
         return { min: after?.kind === "item" ? after.depth : 0, max };
     }

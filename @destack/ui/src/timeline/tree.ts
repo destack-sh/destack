@@ -165,6 +165,7 @@ export class TimelineTree {
                         : (this.#children().get(node.item.key)?.at(-1)?.key ?? null),
                 })),
             ),
+            "tree",
         );
         this.collection = new Collection({
             sections: () => [{ key: "rows", items: this.rows() }],
