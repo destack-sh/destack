@@ -257,7 +257,7 @@ export function renderScenario<Of, Step, Observation, Scope, Instance>(
     const closing = new AbortController();
     const { of } = frame.scenario;
     const actions = new ActionRegistry(
-        of instanceof View ? { keys: of.keys, errors: of.errors } : {},
+        of instanceof View ? { keys: of.keys, errors: of.errors, environment } : { environment },
     );
     actions.listen(closing.signal);
 
