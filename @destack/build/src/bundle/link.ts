@@ -613,6 +613,21 @@ class BuildLink {
                     // leave a development bundle readable, unminified
                     minify: this.mode === "release",
                     sourcemap: true,
+                    // group shared browser modules per build, keeping test and worker-only modules out of shared chunks
+                    ...(this.runtime === "browser"
+                        ? {
+                              codeSplitting: {
+                                  groups: [...this.#readers.keys()].map((digest) => ({
+                                      name: `build-${digest.slice(0, 12)}`,
+                                      minShareCount: 2,
+                                      test: new RegExp(
+                                          `/${digest}/(?!.*(?:scheduler/simulated|worker/context))`,
+                                          "u",
+                                      ),
+                                  })),
+                              },
+                          }
+                        : {}),
                     entryFileNames: (chunk) =>
                         (chunk.facadeModuleId === null
                             ? undefined
