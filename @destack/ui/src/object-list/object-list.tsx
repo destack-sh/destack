@@ -7,7 +7,7 @@ import {
     ObjectGroup,
     type ObjectTotals,
     type ObjectRow,
-    ObjectTreeDisplay,
+    ObjectNesting,
     type ObjectType,
     type Layout,
     Place,
@@ -282,11 +282,9 @@ export class ObjectListState<Row extends ObjectRow> {
         const groups = createMemo(() => options.groups().flatMap((each) => each.walk()));
         this.#groups = groups;
 
-        // nest each innermost group's objects under those they are under, where the layout shows a tree
-        const tree = () =>
-            options.layout().children === "tree"
-                ? options.object.displays.find((display) => display.kind === "tree")
-                : undefined;
+        // nest each innermost group's objects under their parents, where the layout shows a tree
+        const nesting = () =>
+            options.layout().children === "tree" ? options.object.nesting : undefined;
         const nested = createMemo(
             () =>
                 new Map(
@@ -294,11 +292,11 @@ export class ObjectListState<Row extends ObjectRow> {
                         if (group.groups.length > 0) {
                             return [];
                         }
-                        const layout = tree();
+                        const each = nesting();
                         const rows =
-                            layout === undefined
+                            each === undefined
                                 ? group.rows.map((row) => ({ row, isLast: [] }))
-                                : ObjectTreeDisplay.nest(layout, group.rows);
+                                : ObjectNesting.nest(each, group.rows);
 
                         return [[group.key, rows] as const];
                     }),
@@ -386,6 +384,7 @@ export class ObjectListState<Row extends ObjectRow> {
         const isHidden = (group: ObjectGroup<Row>): boolean =>
             group.outer !== undefined &&
             (this.isCollapsed(group.outer.key) || isHidden(group.outer));
+        const listed = this.#rows;
         this.grid = new GridListState<Row>({
             sections: () =>
                 groups()
@@ -409,10 +408,15 @@ export class ObjectListState<Row extends ObjectRow> {
                     })),
             key: (row) => row.id,
             text: (row) => appearance(row).title,
-            // select several, the tab's selection showing them in its panels
+            // select several, as the tab's selection of the listed objects holds them
             selection: {
                 multiple: true,
                 behavior: "replace",
+                get value() {
+                    return selection
+                        .items()
+                        .flatMap((each) => (listed().has(each.id) ? [each.id] : []));
+                },
                 onValueChange: (ids) => selection.select(ids.map((id) => this.reference(id))),
             },
             rowHeight: ROW_HEIGHT,
@@ -427,7 +431,7 @@ export class ObjectListState<Row extends ObjectRow> {
             reference: (id) => this.reference(id),
             // show the objects as a tree's rows, where the layout shows a tree
             tree: {
-                rows: () => (tree() === undefined ? undefined : this.#treeRows(nested())),
+                rows: () => (nesting() === undefined ? undefined : this.#treeRows(nested())),
                 indent: LEVEL,
             },
             // open a row's page through the frame, none outside one
