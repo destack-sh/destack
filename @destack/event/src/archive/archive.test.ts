@@ -297,11 +297,14 @@ test("store events once", async () => {
     const changed = await refusal(store.append(reading, [measured("r4", 58, "db.bytes", 99)]));
     const late = await refusal(store.append(reading, [measured("r1", 1, "db.bytes", 99)]));
 
-    // repeat both unchanged
-    await store.append(reading, [
-        measured("r4", 58, "db.bytes", 4),
-        measured("r1", 1, "db.bytes", 1),
-    ]);
+    // repeat both unchanged in a transaction
+    await database.database.transaction(async (transaction) => {
+        await store.append(
+            reading,
+            [measured("r4", 58, "db.bytes", 4), measured("r1", 1, "db.bytes", 1)],
+            transaction,
+        );
+    });
 
     // keep each reading once, the repeated ones unchanged
     const page = await store.query(reading, { scopes: ["space-1"] });

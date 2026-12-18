@@ -200,9 +200,14 @@ export class EventArchive {
         // write their events as one segment, replacing their catalog rows together
         const read = await Promise.all(
             group.map((segment) =>
-                SegmentFile.decode(kind, scope, this.#file(segment.digest, segment.bytes), {
-                    scopes: [scope],
-                }),
+                SegmentFile.decode(
+                    kind,
+                    scope,
+                    this.#file(segment.digest, segment.bytes, this.#database),
+                    {
+                        scopes: [scope],
+                    },
+                ),
             ),
         );
         const events = EventArchive.#latest(
@@ -314,7 +319,7 @@ export class EventArchive {
         const filter = { scopes: [scope], where: { id } } as const;
         const chosen = await this.choose(kind, filter, undefined, "ascending", database);
         const events = present(
-            await this.decode(kind, chosen, filter, undefined),
+            await this.decode(kind, chosen, filter, undefined, "ascending", database),
             `the segments holding event ${id}`,
         );
 
@@ -328,9 +333,10 @@ export class EventArchive {
         filter: EventFilter,
         after: EventCursor | undefined,
         order: EventOrder = "ascending",
+        database: DatabaseConnection = this.#database,
     ): Promise<Event[] | undefined> {
         return this.#scope.span("destack.event.decode", { "destack.event.kind": kind.key }, () =>
-            this.#decode(kind, segments, filter, after, order),
+            this.#decode(kind, segments, filter, after, order, database),
         );
     }
 
@@ -341,6 +347,7 @@ export class EventArchive {
         filter: EventFilter,
         after: EventCursor | undefined,
         order: EventOrder,
+        database: DatabaseConnection,
     ): Promise<Event[] | undefined> {
         // decode each segment
         const decoding = kind.buffer === "log" ? { scopes: filter.scopes } : filter;
@@ -349,7 +356,7 @@ export class EventArchive {
                 SegmentFile.decode(
                     kind,
                     segment.scope,
-                    this.#file(segment.digest, segment.bytes),
+                    this.#file(segment.digest, segment.bytes, database),
                     decoding,
                 ).catch((error: unknown) => {
                     if (error instanceof DeletedSegment) {
@@ -467,14 +474,14 @@ export class EventArchive {
     }
 
     /** Read a segment's blob through ranged reads, placing it on the first read. */
-    #file(digest: Digest, byteLength: number): AsyncBuffer {
+    #file(digest: Digest, byteLength: number, database: DatabaseConnection): AsyncBuffer {
         let placed: Promise<BlobPlacement> | undefined;
 
         return {
             byteLength,
             slice: async (start, end = byteLength) => {
                 // read the range from where the blob lies
-                placed ??= this.#place(digest);
+                placed ??= this.#place(digest, database);
                 const placement = await placed;
                 try {
                     const data = await gathered(
@@ -484,7 +491,7 @@ export class EventArchive {
                     return data.buffer;
                 } catch (error) {
                     // fail as a deleted segment if collected meanwhile
-                    await this.#place(digest);
+                    await this.#place(digest, database);
                     throw error;
                 }
             },
@@ -492,8 +499,8 @@ export class EventArchive {
     }
 
     /** Read where a segment's blob lies, failing once a collection deleted it. */
-    async #place(digest: Digest): Promise<BlobPlacement> {
-        const [placement] = await this.#blobs.placements([digest]);
+    async #place(digest: Digest, database: DatabaseConnection): Promise<BlobPlacement> {
+        const [placement] = await this.#blobs.placements([digest], database);
         if (placement === undefined) {
             throw new DeletedSegment(digest);
         }
