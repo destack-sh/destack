@@ -1,6 +1,7 @@
 import type { JsonCondition } from "@destack/db";
 import {
     type Field,
+    Place,
     type ObjectFacet,
     type ObjectGroup,
     type ObjectRow,
@@ -16,16 +17,16 @@ import {
 } from "@destack/object";
 import type { FindResult } from "@destack/object";
 import { Random } from "@destack/environment";
-import { argument, t } from "@destack/locale";
 import { type ObjectClient, type ObjectQuery, Submission } from "@destack/object/client";
 import { type Identifier, present, type TimeScale } from "@destack/schema";
-import { ObjectTypeReference } from "@destack/sync";
-import { type Accessor, createMemo, createSignal } from "../solid/reactive.ts";
+import { ObjectReference, ObjectTypeReference } from "@destack/sync";
+import { type Accessor, createMemo, createSignal, onCleanup } from "../solid/reactive.ts";
 import { arrangements } from "../setting/arrangement.ts";
 import { useEnvironment, useView } from "../page/context.ts";
 import { type QueryAccessor, useClient, useQuery } from "./query.ts";
 import { type SettingState, useSetting } from "./scope.ts";
 import { useOutlet } from "../location/outlet.tsx";
+import { useActions } from "../page/action.ts";
 
 /** The letters a saved layout's name draws from, as a layout name allows. */
 const LAYOUT_NAME_ALPHABET = "abcdefghijklmnopqrstuvwxyz0123456789";
@@ -102,6 +103,7 @@ export class LayoutCatalog {
             const declared = type.layouts;
             const stored = this.#saved().map((row): Layout => ({
                 name: row.name,
+                title: row.title,
                 ...row.layout,
             }));
             const names = new Set(declared.map((each) => each.name));
@@ -121,6 +123,13 @@ export class LayoutCatalog {
                     : LayoutArrangement.apply(each, arrangement);
             });
         });
+    }
+
+    /** Reference the layout the space saved under a name, absent for a declared one. */
+    saved(name: string): ObjectReference | undefined {
+        const row = this.#saved().find((each) => each.name === name);
+
+        return row === undefined ? undefined : layout.reference(row.scope, row.id);
     }
 
     /** Find a layout by its name, refusing one the type lacks. */
@@ -159,16 +168,17 @@ export class LayoutCatalog {
     /** Keep a layout as the person arranged it for everyone in the space, then drop their own. */
     share(name: string): Submission<unknown> {
         // save the layout as arranged over the space's layout of its name, or as a new saved layout
-        const { name: kept, ...shown } = this.layout(name);
+        const { name: kept, title, ...shown } = this.layout(name);
         const row = this.#saved().find((each) => each.name === kept);
         const saved =
             row === undefined
                 ? this.#client.layout.create({
                       of: this.type.typeReference,
                       name: kept,
+                      title,
                       layout: shown,
                   })
-                : this.#client.layout.update({ id: row.id, layout: shown });
+                : this.#client.layout.update({ id: row.id, title, layout: shown });
 
         // drop the person's own, answered once the home took both
         const reset = this.reset(name);
@@ -187,14 +197,14 @@ export class LayoutCatalog {
             () => LAYOUT_NAME_ALPHABET[Random.int(this.#random, LAYOUT_NAME_ALPHABET.length)],
         );
         const next = `l${letters.join("")}`;
-        const { name: _name, ...shown } = this.layout(name);
-        const titled = { ...shown, title: { ...t`${argument("title")}`, values: { title } } };
+        const { name: _name, title: _title, ...shown } = this.layout(name);
 
         // save it, and drop the person's own of the layout it came from
         const saved = this.#client.layout.create({
             of: this.type.typeReference,
             name: next,
-            layout: titled,
+            title,
+            layout: shown,
         });
         const reset = this.reset(name);
 
@@ -314,6 +324,16 @@ export class LayoutQuery<Row extends ObjectRow> {
 
         // read and write the layout in the nearest outlet's address
         this.#outlet = useOutlet();
+
+        // place a saved layout as current, so the shell can star it
+        const actions = useActions();
+        onCleanup(
+            actions.place(() => {
+                const saved = this.catalog.saved(this.name());
+
+                return saved === undefined ? new Place() : Place.current(saved);
+            }),
+        );
 
         // follow the layout's groups of the objects, and their totals
         this.groups = useQuery(() =>

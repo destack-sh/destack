@@ -91,12 +91,18 @@ function Layouts() {
     const arrange = (kind: "list" | "board") =>
         void catalog.arrange({ ...catalog.layout("open"), display: { kind } });
     const properties = () => `${described(catalog.properties())} | ${described(catalog.active())}`;
+    const saved = () => {
+        const reference = catalog.saved("open");
+
+        return reference === undefined ? "" : `${reference.type}:${reference.id}`;
+    };
 
     return (
         <>
             <output>{describe()}</output>
             <samp>{stored()}</samp>
             <data>{properties()}</data>
+            <var>{saved()}</var>
             <button type="button" name="list" onClick={() => arrange("list")}>
                 List
             </button>
@@ -174,15 +180,19 @@ test("list declared, saved and arranged layouts, sharing and resetting them", as
     const output = () => element.querySelector("output")?.textContent;
     await changed(element, () => (output() ?? "") !== "", RENDER_MILLISECONDS);
     const declared = output();
+    const variable = () => element.querySelector("var")?.textContent;
+    const unsaved = variable();
 
     // save the open layout as a board by state, then show it as a list for the person
-    await space.layout.create({
+    const created = await space.layout.create({
         of: card.typeReference,
         name: "open",
-        layout: { title: t`Open`, display: { kind: "board" }, groupBy: ["state"] },
+        title: t`Open`,
+        layout: { display: { kind: "board" }, groupBy: ["state"] },
     }).predicted;
     await changed(element, () => output() !== declared, RENDER_MILLISECONDS);
     const saved = output();
+    const savedRow = variable();
     const press = async (name: string) => {
         const before = output();
         element.querySelector<HTMLButtonElement>(`button[name="${name}"]`)?.click();
@@ -225,6 +235,9 @@ test("list declared, saved and arranged layouts, sharing and resetting them", as
 
     // keep the shared list as the space's one saved layout of its name
     expect(rows).toEqual("list:state");
+
+    // reference the saved layout of the name, none while only its type declares it
+    expect([unsaved, savedRow]).toEqual(["", `layout:${created.id}`]);
 
     // follow the property live: saved layouts still read an archived one, new offers leave it out
     expect([defined, data()]).toEqual([

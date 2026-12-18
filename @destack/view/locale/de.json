@@ -317,11 +317,6 @@
             "locations": ["src/setting/group.ts"],
             "translation": "Tastatur"
         },
-        "3f3097skvq0xl": {
-            "source": "{$title}",
-            "locations": ["src/scope/catalog.ts"],
-            "translation": "{$title}"
-        },
         "3hc4umwzadxcy": {
             "source": "Nothing here",
             "context": "title",
