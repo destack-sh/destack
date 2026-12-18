@@ -33,7 +33,21 @@ test("render search results with excerpts, typo notice, facets, and watch distin
                 },
                 row: { id: "page-1", title: "Architecture roadmap" },
                 relevance: 6,
-                excerpt: "Zero-downtime deployment guide.",
+                excerpt: [
+                    { text: "Zero-downtime deployment guide by " },
+                    {
+                        node: {
+                            type: "mention",
+                            value: {
+                                packageId: PACKAGE_ID,
+                                type: "user",
+                                scope: "universe",
+                                id: "user-ada",
+                            },
+                        },
+                    },
+                    { text: "." },
+                ],
             },
         ],
         facets: { type: { page: 1 } },
@@ -43,7 +57,7 @@ test("render search results with excerpts, typo notice, facets, and watch distin
         [
             'Showing results for "deployment"',
             "page  Architecture roadmap  page-1",
-            "  Zero-downtime deployment guide.",
+            "  Zero-downtime deployment guide by @user-ada.",
             "page (1)",
         ].join("\n"),
     );
