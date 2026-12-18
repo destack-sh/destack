@@ -90,7 +90,6 @@ export const PLATFORM_PACKAGES = [
     "@destack/message",
     "@destack/notification",
     "@destack/connection",
-    "@destack/social",
     "@destack/observability",
     "@destack/forge",
     "@destack/template-blank",

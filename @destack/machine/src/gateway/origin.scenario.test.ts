@@ -15,7 +15,7 @@ import {
     Bookmark,
     ScopePath,
 } from "@destack/object";
-import { comment } from "@destack/social/object";
+import { comment } from "@destack/object";
 import { ObjectCollection, ObjectFileClient, ObjectConnection } from "@destack/object/client";
 import { eq } from "@destack/db";
 import type { TestDatabase } from "@destack/db/test";

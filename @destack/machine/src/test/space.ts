@@ -110,7 +110,7 @@ import objectDefinition from "@destack/object/destack.json" with { type: "json" 
 import settingPackage from "@destack/setting/package";
 import workflowPackage from "@destack/workflow/package";
 import { job } from "@destack/workflow";
-import { FORGE, FORGE_HOME_OPTIONS, SOCIAL, VAULT } from "./home.ts";
+import { FORGE, FORGE_HOME_OPTIONS, VAULT } from "./home.ts";
 import { reference } from "@destack/registry/object";
 import registryPackage from "@destack/registry/package";
 import { TestSpaceStorage } from "./storage.ts";
@@ -1752,7 +1752,7 @@ export class TestSpace implements AsyncDisposable, TestScope {
         return home;
     }
 
-    /** Serve an account's home, installing the vault, the forge and social once. */
+    /** Serve an account's home, installing the vault and the forge once. */
     static async #serveHome(home: TestSpace): Promise<void> {
         // serve it, then install them unless the forge is installed
         await home.serve();
@@ -1761,7 +1761,7 @@ export class TestSpace implements AsyncDisposable, TestScope {
             .read(installation.table)
             .findFirst({ where: { name: FORGE_INSTALLATION } });
         if (installed === undefined) {
-            for (const each of [VAULT, FORGE, SOCIAL]) {
+            for (const each of [VAULT, FORGE]) {
                 await home.install(each.build);
             }
         }

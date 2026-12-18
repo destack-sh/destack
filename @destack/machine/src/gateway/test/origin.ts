@@ -20,7 +20,7 @@ import {
     Address,
     ScopePath,
 } from "@destack/object";
-import { comment } from "@destack/social/object";
+import { comment } from "@destack/object";
 import { ObjectConnection } from "@destack/object/client";
 import { describeObject, describePackage } from "@destack/object/inspect";
 import { OriginPath, PackageVersion } from "@destack/package";

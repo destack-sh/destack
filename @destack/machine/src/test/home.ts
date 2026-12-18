@@ -12,8 +12,6 @@ import { gitStorage } from "@destack/installation/object";
 import { testHost } from "@destack/test/host";
 import vaultPackage from "@destack/vault/package";
 import vaultServer from "@destack/vault/server";
-import socialPackage from "@destack/social/package";
-import socialServer from "@destack/social/server";
 import { TestPackage } from "./package.ts";
 import type { TestSpaceOptions } from "./space.ts";
 
@@ -44,21 +42,12 @@ export const FORGE: TestPackage = {
     providers: [],
 };
 
-/** Comments, reviews and stars as the machine ships them, which a home's people write. */
-export const SOCIAL: TestPackage = {
-    handle: socialPackage,
-    build: await testBuild(socialPackage, testHost().crypto),
-    server: socialServer,
-    connectors: [],
-    providers: [],
-};
-
 /** The types the forge follows as its installation: the connections, its names and its callers. */
 const FORGE_FOLLOWS: readonly ObjectType[] = [connection, integration, claim, space];
 
 /** The options of a world whose platform home serves the vault, the connections and the forge. */
 export const FORGE_HOME_OPTIONS = {
-    ...TestPackage.options([VAULT, CONNECTION, FORGE, SOCIAL]),
+    ...TestPackage.options([VAULT, CONNECTION, FORGE]),
     tables: gitStorage.tables,
     // replicate the connections the forge follows as its installation, beside its names and callers
     follows: FORGE_FOLLOWS,
