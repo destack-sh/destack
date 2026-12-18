@@ -220,7 +220,7 @@ export interface ObjectRemote extends sync.Publisher {
     readonly call: (scope: string, call: sync.Call, signer?: Signer) => Promise<JsonValue>;
     /** Search a scope at its home. */
     readonly search: (request: SearchRequest, signal?: AbortSignal) => Promise<SearchResult>;
-    /** Stream object presentations by reference under DESCRIBE until aborted. */
+    /** Stream object presentations by reference under PRESENT until aborted. */
     readonly present?: (
         request: PresentRequest,
         signal?: AbortSignal,

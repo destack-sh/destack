@@ -1,4 +1,4 @@
-import { DESCRIBE, principal } from "@destack/access";
+import { PRESENT, principal } from "@destack/access";
 import { TestAccess } from "@destack/access/test";
 import { TestDatabase } from "@destack/db/test";
 import { TaskGroup } from "@destack/environment";
@@ -414,7 +414,7 @@ test("derive mention and embed links from text across fields and views", async (
     });
 });
 
-test("read backlinks and live foreign presentations through DESCRIBE", async () => {
+test("read backlinks and live foreign presentations through PRESENT", async () => {
     // serve alice's space with a page mentioning an issue
     await using objects = await TestObjectStore.open({
         packages: [workspacePackage],
@@ -442,7 +442,7 @@ test("read backlinks and live foreign presentations through DESCRIBE", async () 
         subject: principal.user.reference(Scope.universe.id, users.bob),
     });
 
-    // grant a tasks frame read on issue and link, and only DESCRIBE on pages
+    // grant a tasks frame read on issue and link, and only PRESENT on pages
     const app = principal.client.reference(Scope.universe.id, "tasks-frame");
     const grant = await new TestAccess(store.database, store.environment).replicateGrant(
         principal.user.reference(Scope.universe.id, users.alice),
@@ -450,7 +450,7 @@ test("read backlinks and live foreign presentations through DESCRIBE", async () 
         [
             { permission: issue.permission("read"), scope },
             { permission: link.permission("read"), scope },
-            { permission: DESCRIBE, scope },
+            { permission: PRESENT, scope },
         ],
     );
     const aliceFrame = userContext(users.alice, scope, {
@@ -481,7 +481,7 @@ test("read backlinks and live foreign presentations through DESCRIBE", async () 
         return null;
     };
 
-    // alice's DESCRIBE-only frame sees the backlink and presentation; Bob sees neither
+    // alice's PRESENT-only frame sees the backlink and presentation; Bob sees neither
     const frame = new TestCaller(objects, users.alice, false, [app]);
     const frameClient = frame.client(workspacePackage);
     const bob = objects.as(users.bob).client(workspacePackage);

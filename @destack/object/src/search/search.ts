@@ -1,4 +1,4 @@
-import { type AccessContext, DESCRIBE } from "@destack/access";
+import { type AccessContext, PRESENT } from "@destack/access";
 import {
     Condition,
     Expression,
@@ -52,7 +52,7 @@ interface PermittedCandidate {
     /** The candidate's live row when loaded for hit rendering, absent for facet-only tallies. */
     readonly row: Row | undefined;
     /** What the caller may see of it: the whole object, or its presentation alone. */
-    readonly access: "read" | "describe";
+    readonly access: "read" | "present";
 }
 
 /** Space-wide and type-scoped full-text search over `search_document`. */
@@ -298,11 +298,11 @@ export class SearchIndex {
                 kept === undefined ? limit - hits.length : candidates.length,
             );
             for (const { document, score } of candidates) {
-                // match a DESCRIBE result by title, key and subtitle only, and never through a filter
+                // match a PRESENT result by title, key and subtitle only, and never through a filter
                 const match = permitted.get(document.id);
                 const shown = [document.title, document.key, document.subtitle];
                 const isHidden =
-                    match?.access === "describe" &&
+                    match?.access === "present" &&
                     (isFiltered || (!parsed.isEmpty && !parsed.isIn(shown)));
                 if (match === undefined || isHidden || !matches(match.type, match.row)) {
                     continue;
@@ -314,7 +314,7 @@ export class SearchIndex {
                     tallied += 1;
                 }
 
-                // add the hit, without excerpt or weight for a DESCRIBE result
+                // add the hit, without excerpt or weight for a PRESENT result
                 if (hits.length < limit && match.row !== undefined) {
                     if (!parsed.isEmpty && parsed.isIn([document.title, document.key])) {
                         hasTitleMatch = true;
@@ -630,12 +630,12 @@ export class SearchIndex {
 
                 // project the rows it may not read onto their presentation
                 const unread = rows.filter((row) => !allowed.includes(row));
-                if (unread.length === 0 || !object.permissions.includes(DESCRIBE)) {
+                if (unread.length === 0 || !object.permissions.includes(PRESENT)) {
                     return;
                 }
                 const described = await authorization.filterAt(
                     unread,
-                    object.permission(DESCRIBE),
+                    object.permission(PRESENT),
                     snapshot,
                     scope,
                 );
@@ -646,7 +646,7 @@ export class SearchIndex {
                         permitted.set(document.id, {
                             type: object,
                             row: Presentation.describe(object.presentation, JsonValue.object(row)),
-                            access: "describe",
+                            access: "present",
                         });
                     }
                 }

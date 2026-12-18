@@ -1,7 +1,7 @@
 import { PackageId } from "@destack/package";
 import { nested } from "../trait/nested.ts";
 import { testSimulation, testEvents, serversOf } from "../test/index.ts";
-import { principal, relation, DESCRIBE } from "@destack/access";
+import { principal, relation, PRESENT } from "@destack/access";
 import { TestAccess } from "@destack/access/test";
 import { defineDatabase } from "@destack/db";
 import { TestDatabase } from "@destack/db/test";
@@ -299,7 +299,7 @@ test("search across presentable types with access control, text edits, typo corr
     expect(afterDelete.hits.map((hit) => hit.row["title"])).toEqual(["Verify deployment"]);
 });
 
-test("find DESCRIBE results by title only", async () => {
+test("find PRESENT results by title only", async () => {
     // write a page for Alice with a word only in its body
     const world = testSimulation().environment("test");
     const storage = await TestDatabase.create(
@@ -344,12 +344,12 @@ test("find DESCRIBE results by title only", async () => {
         ],
     });
 
-    // act for Alice through an app with only DESCRIBE
+    // act for Alice through an app with only PRESENT
     const app = principal.client.reference(Scope.universe.id, "client-app");
     const granted = await new TestAccess(storage.database, world).replicateGrant(
         principal.user.reference("universe", users.alice),
         app,
-        [{ permission: DESCRIBE, scope: spaceId }],
+        [{ permission: PRESENT, scope: spaceId }],
     );
     const described = userContext(users.alice, spaceId, {
         environment: world,

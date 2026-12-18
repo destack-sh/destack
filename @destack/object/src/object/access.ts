@@ -44,7 +44,7 @@ export const ObjectPolicy = {
         const permissions = ObjectPermissions.expressions(definition.permissions ?? []);
         const names = Object.keys(permissions);
 
-        // reserve DESCRIBE
+        // reserve PRESENT
         ObjectPolicy.reserve(type, definition, permissions);
 
         // build the traits' policies
@@ -75,37 +75,37 @@ export const ObjectPolicy = {
         return { permissions: Object.keys(policy.definition.permissions), policy };
     },
 
-    /** Refuse DESCRIBE in declared permissions, derivations and methods. */
+    /** Refuse PRESENT in declared permissions, derivations and methods. */
     reserve(
         type: ObjectType,
         definition: ObjectDefinition,
         permissions: Readonly<Record<string, AccessExpression>>,
     ): void {
-        // refuse DESCRIBE as a declared permission
-        const { DESCRIBE } = access;
-        if (Object.hasOwn(permissions, DESCRIBE)) {
+        // refuse PRESENT as a declared permission
+        const { PRESENT } = access;
+        if (Object.hasOwn(permissions, PRESENT)) {
             throw new TypeError(
-                `object '${definition.name}' cannot declare permission '${DESCRIBE}': only reading derives it`,
+                `object '${definition.name}' cannot declare permission '${PRESENT}': only reading derives it`,
             );
         }
 
-        // refuse a permission that derives from DESCRIBE
+        // refuse a permission that derives from PRESENT
         const deriving = Object.entries(permissions).find(([, expression]) =>
-            ObjectPolicy.derives(expression, DESCRIBE),
+            ObjectPolicy.derives(expression, PRESENT),
         );
         if (deriving !== undefined) {
             throw new TypeError(
-                `permission '${definition.name}.${deriving[0]}' cannot derive from '${DESCRIBE}': it gives nothing beyond it`,
+                `permission '${definition.name}.${deriving[0]}' cannot derive from '${PRESENT}': it gives nothing beyond it`,
             );
         }
 
-        // refuse a method bound to DESCRIBE
+        // refuse a method bound to PRESENT
         const binding = Object.entries(type.methods).find(
-            ([, method]) => method.permission === DESCRIBE,
+            ([, method]) => method.permission === PRESENT,
         );
         if (binding !== undefined) {
             throw new TypeError(
-                `method '${definition.name}.${binding[0]}' cannot take permission '${DESCRIBE}': it binds no method`,
+                `method '${definition.name}.${binding[0]}' cannot take permission '${PRESENT}': it binds no method`,
             );
         }
     },

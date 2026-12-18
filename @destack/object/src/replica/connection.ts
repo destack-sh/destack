@@ -66,7 +66,7 @@ import { ObjectFileClient } from "../file/client.ts";
 import type { SearchRequest, SearchResult } from "../client/search.ts";
 
 /** The format of a store's connection, offered and selected as a WebSocket subprotocol. */
-export const STORE_FORMAT = new Format("@destack/object", "store", { current: 10, oldest: 10 });
+export const STORE_FORMAT = new Format("@destack/object", "store", { current: 11, oldest: 11 });
 
 /** The text frame a client probes its socket's liveness with, which the server's host answers. */
 export const CONNECTION_PING = "ping";
@@ -369,7 +369,7 @@ export class ObjectConnection implements ObjectRemote {
         return this.#call((store) => store.search(request, signal === undefined ? {} : { signal }));
     }
 
-    /** Stream object presentations by reference under DESCRIBE until aborted. */
+    /** Stream object presentations by reference under PRESENT until aborted. */
     async *present(request: PresentRequest, signal?: AbortSignal): AsyncGenerator<PresentResult> {
         const stream = await this.#call((store) =>
             store.present(request, signal === undefined ? {} : { signal }),

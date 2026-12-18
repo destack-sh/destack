@@ -8,7 +8,7 @@ import {
     PermissionScope,
     PermissionSet,
     WILDCARD,
-    DESCRIBE,
+    PRESENT,
 } from "@destack/access";
 import { Version } from "@destack/schema";
 import { PackageDescription } from "../declare/description.ts";
@@ -164,13 +164,13 @@ function compareAccess(approved: GrantDeclaration, approving: GrantDeclaration):
                 : later
                       .filter((each) => !asked.has(PermissionSet.key(each)))
                       .map((each) => {
-                          // request DESCRIBE
-                          if (each === DESCRIBE) {
+                          // request PRESENT
+                          if (each === PRESENT) {
                               return {
                                   action: "grant",
-                                  target: target(WILDCARD, DESCRIBE),
+                                  target: target(WILDCARD, PRESENT),
                                   risk: "privileged",
-                                  detail: `request ${DESCRIBE} on every type${reach}`,
+                                  detail: `request ${PRESENT} on every type${reach}`,
                               };
                           }
 

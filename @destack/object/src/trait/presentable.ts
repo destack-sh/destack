@@ -1,5 +1,5 @@
 import { callableTrait, type TraitBehavior } from "./trait.ts";
-import { DESCRIBE, permission } from "@destack/access";
+import { PRESENT, permission } from "@destack/access";
 import { IconName } from "@destack/icon/name";
 import { Hue } from "@destack/style";
 import { type SchemaRegistry, type JsonValue, schema } from "@destack/schema";
@@ -426,7 +426,7 @@ export const Presentable = {
 /** Show objects with an icon, a cover and a color. */
 export const presentable = callableTrait("presentable", {}, true);
 
-/** The trait that derives DESCRIBE from read on presentable types. */
+/** The trait that derives PRESENT from read on presentable types. */
 export const presentableTrait: TraitBehavior<{ readonly reading: string }> = {
     key: "presentable",
     options: (definition) => {
@@ -443,6 +443,6 @@ export const presentableTrait: TraitBehavior<{ readonly reading: string }> = {
     columns: () => ({}),
     constraints: () => [],
     methods: () => ({}),
-    // derive DESCRIBE from the read permission
-    policy: (options) => ({ permissions: { [DESCRIBE]: permission(options.reading) } }),
+    // derive PRESENT from the read permission
+    policy: (options) => ({ permissions: { [PRESENT]: permission(options.reading) } }),
 };

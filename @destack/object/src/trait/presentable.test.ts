@@ -12,7 +12,7 @@ import { expect, onTestFinished, refusal, test } from "@destack/test";
 import type { Environment } from "@destack/environment";
 import { testCallKey } from "@destack/object/test";
 import {
-    DESCRIBE,
+    PRESENT,
     intersection,
     permission,
     principal,
@@ -200,7 +200,7 @@ test("refuse a cover patched without its focus", async () => {
     ]);
 });
 
-test("derive DESCRIBE from read", () => {
+test("derive PRESENT from read", () => {
     const card = defineObject(
         {
             name: "card",
@@ -214,14 +214,14 @@ test("derive DESCRIBE from read", () => {
         (method) => ({ get: method.get(), list: method.list() }),
     );
 
-    // derive DESCRIBE from the read permission
-    expect([card.permissions, card.policy.definition.permissions["describe"]]).toEqual([
-        ["read", "write", "describe", "list", "create", "delete"],
+    // derive PRESENT from the read permission
+    expect([card.permissions, card.policy.definition.permissions["present"]]).toEqual([
+        ["read", "write", "present", "list", "create", "delete"],
         { kind: "permission", name: "read" },
     ]);
 });
 
-test("refuse DESCRIBE in permissions, derivations and methods", () => {
+test("refuse PRESENT in permissions, derivations and methods", () => {
     const definition = {
         name: "card",
         plural: "cards",
@@ -235,39 +235,37 @@ test("refuse DESCRIBE in permissions, derivations and methods", () => {
         traits: [presentable()],
     };
 
-    // refuse each use of DESCRIBE as the policy builds
+    // refuse each use of PRESENT as the policy builds
     expect(
         () =>
             defineObject({
                 ...definition,
-                access: { permissions: { read: relation("owner"), describe: relation("owner") } },
+                access: { permissions: { read: relation("owner"), present: relation("owner") } },
             }).permissions,
     ).toThrow(
-        new TypeError(
-            "object 'card' cannot declare permission 'describe': only reading derives it",
-        ),
+        new TypeError("object 'card' cannot declare permission 'present': only reading derives it"),
     );
     expect(
         () =>
             defineObject({
                 ...presented,
-                access: { permissions: { read: relation("owner"), write: permission("describe") } },
+                access: { permissions: { read: relation("owner"), write: permission("present") } },
             }).permissions,
     ).toThrow(
         new TypeError(
-            "permission 'card.write' cannot derive from 'describe': it gives nothing beyond it",
+            "permission 'card.write' cannot derive from 'present': it gives nothing beyond it",
         ),
     );
     expect(
         () =>
             defineObject(presented, (method) => ({
-                get: { ...method.get(), permission: "describe" },
+                get: { ...method.get(), permission: "present" },
             })).permissions,
     ).toThrow(
-        new TypeError("method 'card.get' cannot take permission 'describe': it binds no method"),
+        new TypeError("method 'card.get' cannot take permission 'present': it binds no method"),
     );
 
-    // allow DESCRIBE to narrow an intersection, while refusing unions and DESCRIBE-only intersections
+    // allow PRESENT to narrow an intersection, while refusing unions and PRESENT-only intersections
     const edge = {
         ...definition,
         fields: {
@@ -281,24 +279,24 @@ test("refuse DESCRIBE in permissions, derivations and methods", () => {
             ...edge,
             access: {
                 permissions: {
-                    read: intersection(through("left", "read"), through("right", DESCRIBE)),
+                    read: intersection(through("left", "read"), through("right", PRESENT)),
                 },
             },
         }).policy.definition.permissions["read"],
-    ).toEqual(intersection(through("left", "read"), through("right", DESCRIBE)));
+    ).toEqual(intersection(through("left", "read"), through("right", PRESENT)));
     expect(
         () =>
             defineObject({
                 ...edge,
                 access: {
                     permissions: {
-                        read: intersection(through("left", DESCRIBE), through("right", DESCRIBE)),
+                        read: intersection(through("left", PRESENT), through("right", PRESENT)),
                     },
                 },
             }).permissions,
     ).toThrow(
         new TypeError(
-            "permission 'card.read' cannot derive from 'describe': it gives nothing beyond it",
+            "permission 'card.read' cannot derive from 'present': it gives nothing beyond it",
         ),
     );
     expect(
@@ -307,13 +305,13 @@ test("refuse DESCRIBE in permissions, derivations and methods", () => {
                 ...edge,
                 access: {
                     permissions: {
-                        read: union(through("left", "read"), through("right", DESCRIBE)),
+                        read: union(through("left", "read"), through("right", PRESENT)),
                     },
                 },
             }).permissions,
     ).toThrow(
         new TypeError(
-            "permission 'card.read' cannot derive from 'describe': it gives nothing beyond it",
+            "permission 'card.read' cannot derive from 'present': it gives nothing beyond it",
         ),
     );
 });

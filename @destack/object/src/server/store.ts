@@ -22,7 +22,7 @@ import type { EventStore } from "@destack/event/store";
 import {
     AccessContext,
     Attribution,
-    DESCRIBE,
+    PRESENT,
     Policy,
     Caller,
     Grant,
@@ -2037,7 +2037,7 @@ export class ObjectStore {
                 }),
             reconnect: async () => {},
             // NOTE #Suspicious: answers any scope as this store's own, refusing none it does not serve
-            describe: () => trace(["describe"], () => this.describe()),
+            describe: () => trace(["present"], () => this.describe()),
             caller: () =>
                 trace(["caller"], async () => {
                     const { subject, actors, grants, permissions } = caller;
@@ -4792,7 +4792,7 @@ export class ObjectStore {
             groups.set(key, group);
         }
 
-        // read and authorize each group with DESCRIBE, falling back to read for non-presentable types
+        // read and authorize each group with PRESENT, falling back to read for non-presentable types
         const snapshot = this.database.snapshot();
         const authorization = await this.authorize(
             Transaction.reading(this.database),
@@ -4802,8 +4802,8 @@ export class ObjectStore {
         await Promise.all(
             [...groups.values()].map(async ({ object, scope: referenceScope, entries }) => {
                 // select the weakest presentation permission the type declares
-                const permissionName = object.permissions.includes(DESCRIBE)
-                    ? DESCRIBE
+                const permissionName = object.permissions.includes(PRESENT)
+                    ? PRESENT
                     : object.permissions.includes("read")
                       ? "read"
                       : undefined;

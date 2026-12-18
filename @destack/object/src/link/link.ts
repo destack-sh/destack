@@ -1,4 +1,4 @@
-import { DESCRIBE, intersection, principal, through, union } from "@destack/access";
+import { PRESENT, intersection, principal, through, union } from "@destack/access";
 import { argument, type Message, plural, t } from "@destack/locale";
 import type { JsonObject } from "@destack/schema";
 import { refuseInput } from "../error/error.ts";
@@ -74,9 +74,9 @@ export const link = defineObject(
                 read: union(
                     intersection(
                         through("parent", "read"),
-                        union(through("target", "read"), through("target", DESCRIBE)),
+                        union(through("target", "read"), through("target", PRESENT)),
                     ),
-                    intersection(through("parent", DESCRIBE), through("target", "read")),
+                    intersection(through("parent", PRESENT), through("target", "read")),
                 ),
                 write: through("parent", "link"),
             },
