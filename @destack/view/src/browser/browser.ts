@@ -24,6 +24,7 @@ import type { View } from "../declare/view.ts";
 import { type ViewAttach, ViewHost, ViewModule, type ViewMount } from "../page/context.ts";
 import { INTERACTIVE_MARK } from "../static/mark.ts";
 import { ViewPage } from "../static/page.ts";
+import type { PersonStyle } from "../page/mount.ts";
 import { appendFaces } from "../document/font.tsx";
 import { destackFonts } from "../document/typeface.ts";
 import { recordVisits } from "./visit.ts";
@@ -93,6 +94,7 @@ class BrowserMount {
         isOwner: boolean,
         signal: AbortSignal,
         environment: Environment<"workers" | BrowserCapability>,
+        personStyle?: () => PersonStyle | undefined,
     ): BrowserMount {
         // open the view's scopes over the page's device
         const { view } = module;
@@ -152,7 +154,8 @@ class BrowserMount {
             connect,
             signal,
             host,
-            attach: (url, page, attaching) => attach(url, page, device, attaching, environment),
+            attach: (url, page, attaching) =>
+                attach(url, page, device, attaching, environment, personStyle),
         };
 
         return new BrowserMount(mounted, scopes, connections, device, isOwner);
@@ -340,6 +343,7 @@ async function attach(
     parentDevice: PageDevice,
     signal: AbortSignal,
     environment: Environment<"workers" | BrowserCapability>,
+    personStyle?: () => PersonStyle | undefined,
 ): Promise<void> {
     // import the page module
     const imported: unknown = await import(/* @vite-ignore */ url);
@@ -390,6 +394,7 @@ async function attach(
         false,
         signal,
         environment,
+        personStyle,
     );
     signal.addEventListener(
         "abort",
@@ -429,6 +434,8 @@ async function attach(
         signal,
         environment,
     ).catch(reportError);
+    const inheritedStyle =
+        context.user.id === parentDevice.context.user.id ? personStyle?.() : undefined;
     const dispose = render(
         () =>
             loaded.content(opened.mount, {
@@ -437,6 +444,7 @@ async function attach(
                 environment,
                 theme: loaded.theme,
                 sprite: new IconSprite(loaded.icons, new IconSpriteDocument(document)),
+                ...(inheritedStyle === undefined ? {} : { personStyle: inheritedStyle }),
             }),
         host.element,
     );
@@ -505,6 +513,7 @@ export async function mount(
             const origin = new URL(navigation.currentEntry.url).origin;
             const root = `${origin}${context.base}`;
             const stopping = new AbortController();
+            let windowStyle: PersonStyle | undefined;
             const opened = BrowserMount.open(
                 module,
                 device,
@@ -514,6 +523,7 @@ export async function mount(
                 true,
                 stopping.signal,
                 environment,
+                () => windowStyle,
             );
 
             // send through a scope replica once they open, else to the origin, failing the exports once they cannot open
@@ -602,6 +612,9 @@ export async function mount(
                                     environment,
                                     theme: page.theme,
                                     sprite: started.sprite,
+                                    onPersonStyle: (next) => {
+                                        windowStyle = next;
+                                    },
                                 });
                             },
                         }),

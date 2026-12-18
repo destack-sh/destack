@@ -54,13 +54,15 @@ export class ViewPage {
             ...root,
             mount,
             get children() {
-                // style the document in the shown theme and display
-                const theme = useTheme();
-                const display = useDisplay();
-                createEffect(
-                    () => ({ shown: theme(), at: display() }),
-                    ({ shown, at }) => shown.apply(document.documentElement.style, at),
-                );
+                // style the document for top-level views
+                if (mount.host?.kind !== "mount") {
+                    const theme = useTheme();
+                    const display = useDisplay();
+                    createEffect(
+                        () => ({ shown: theme(), at: display() }),
+                        ({ shown, at }) => shown.apply(document.documentElement.style, at),
+                    );
+                }
 
                 return createComponent(ViewContent, { view });
             },
@@ -116,5 +118,11 @@ export class ViewPage {
 /** What a page renders with. */
 export type ViewPageRoot = Pick<
     ViewRootProperties,
-    "actions" | "localization" | "environment" | "theme" | "sprite"
+    | "actions"
+    | "localization"
+    | "environment"
+    | "theme"
+    | "sprite"
+    | "personStyle"
+    | "onPersonStyle"
 >;

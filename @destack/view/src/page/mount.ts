@@ -49,6 +49,18 @@ import {
     ViewMountContext,
 } from "./context.ts";
 
+/** A person's theme, display and palette settings, shared across mounted views. */
+export interface PersonStyle {
+    /** The person's current theme. */
+    readonly theme: Accessor<Theme>;
+    /** The person's current display preferences. */
+    readonly display: Accessor<Display>;
+    /** The person's custom action shortcuts. */
+    readonly keybindings: Accessor<ReturnType<typeof keybindings.resolve>["value"]>;
+    /** The person's per-package action offer toggles. */
+    readonly sources: Accessor<ReturnType<typeof sources.resolve>["value"]>;
+}
+
 /** What a view's components render under, mounted in a page or prerendered as a static page. */
 export interface ViewRootProperties {
     /** The package rendering, whose telemetry the components record through. */
@@ -65,6 +77,10 @@ export interface ViewRootProperties {
     readonly sprite: IconSprite;
     /** The mounted view, absent on a static page. */
     readonly mount?: ViewMount;
+    /** The parent window's person style, reused by mounted child views. */
+    readonly personStyle?: PersonStyle;
+    /** Receive the top-level window's resolved person style for child views to reuse. */
+    readonly onPersonStyle?: (style: PersonStyle) => void;
     /** The view's components. */
     readonly children: JSX.Element;
 }
@@ -75,12 +91,33 @@ export function ViewRoot(properties: ViewRootProperties): JSX.Element {
     const telemetry = TelemetryScope.of(properties.package, properties.environment.telemetry);
     const { mount } = properties;
 
-    // show a person their own theme and display, and a visitor the package's theme in the default one
+    // show a person their own theme and display, reusing the parent window's style for mounted child views
     const isPerson = mount !== undefined && principal.user.is(mount.context.user);
     const style = () => {
-        const [current, display] = isPerson
-            ? usePersonStyle(properties.package)
-            : [() => properties.theme, () => DEFAULT_DISPLAY];
+        // resolve or inherit the person's style and palette settings
+        const inherited = properties.personStyle;
+        let current: Accessor<Theme>;
+        let display: Accessor<Display>;
+        // reuse the parent window's style for mounted child views
+        if (inherited !== undefined) {
+            const actions = useActions();
+            actions.setShortcuts(inherited.keybindings);
+            actions.setOffered(() => inherited.sources()[properties.package.id] !== false);
+            current = inherited.theme;
+            display = inherited.display;
+        }
+        // query the person's style on a top-level view
+        else if (isPerson) {
+            const own = usePersonStyle(properties.package);
+            properties.onPersonStyle?.(own);
+            current = own.theme;
+            display = own.display;
+        }
+        // fall back to the package's theme and default display for visitors
+        else {
+            current = () => properties.theme;
+            display = () => DEFAULT_DISPLAY;
+        }
 
         // create the components once the theme and display resolve
         const isReady = createMemo(() => {
@@ -143,7 +180,7 @@ const PERSON_SETTINGS = [
 ] as const;
 
 /** Read the person's theme and display, and run their key combinations for the package. */
-function usePersonStyle(version: PackageVersion): readonly [Accessor<Theme>, Accessor<Display>] {
+function usePersonStyle(version: PackageVersion): PersonStyle {
     // follow all person style and palette settings through one shared query
     const view = useView();
     const selection = createMemo(() => {
@@ -215,10 +252,12 @@ function usePersonStyle(version: PackageVersion): readonly [Accessor<Theme>, Acc
 
     // run the person's key combinations, and the package's actions while they offer them
     const actions = useActions();
-    actions.setShortcuts(read(keybindings));
-    actions.setOffered(() => read(sources)()[version.id] !== false);
+    const shortcuts = read(keybindings);
+    const offered = read(sources);
+    actions.setShortcuts(shortcuts);
+    actions.setOffered(() => offered()[version.id] !== false);
 
-    return [current, display];
+    return { theme: current, display, keybindings: shortcuts, sources: offered };
 }
 
 /** Draw a view's root inside its boundary. */
