@@ -560,14 +560,7 @@ test("open a card's context menu", async () => {
 
     expect({ titles, columns, moves: board.moves.map(moveOf) }).toEqual({
         titles: ["OpenEnter", "Move", "Move to…", "DeleteDelete"],
-        columns: [
-            "UpCtrl+Shift+↑",
-            "DownCtrl+Shift+↓",
-            "LeftCtrl+Shift+←",
-            "RightCtrl+Shift+→",
-            "todo",
-            "done",
-        ],
+        columns: ["todo", "done"],
         moves: ["c → -/done after - before -"],
     });
 });
@@ -1137,13 +1130,7 @@ test("limit the selection menu's moves", async () => {
 
     expect({ titles, columns, moves: board.moves.map(moveOf) }).toEqual({
         titles: ["Move", "Move to…", "DeleteDelete"],
-        columns: [
-            "UpCtrl+Shift+↑",
-            "DownCtrl+Shift+↓",
-            "LeftCtrl+Shift+←",
-            "RightCtrl+Shift+→",
-            "doing",
-        ],
+        columns: ["doing"],
         moves: ["a,b → -/doing after - before -"],
     });
 });
