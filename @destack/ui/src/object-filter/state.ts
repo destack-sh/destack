@@ -197,14 +197,17 @@ export class ObjectFilterState {
 
     /** Find the objects some values of an object filter name, which its choices then list. */
     resolve(name: string, values: readonly JsonValue[]): void {
-        // find only the objects of a searched filter that no choice lists yet
-        const type = this.filter(name)?.input.type;
-        const known = untrack(() => this.#objects(name));
+        // find only the objects of a searched filter that no choice lists yet, as they are now
+        const { type, known, isSearched } = untrack(() => ({
+            type: this.filter(name)?.input.type,
+            known: this.#objects(name),
+            isSearched: this.isSearched(name),
+        }));
         const missing = values.filter(
             (each): each is string =>
                 typeof each === "string" && !known.some((choice) => choice.value === each),
         );
-        if (!this.isSearched(name) || type?.kind !== "object" || missing.length === 0) {
+        if (!isSearched || type?.kind !== "object" || missing.length === 0) {
             return;
         }
 
