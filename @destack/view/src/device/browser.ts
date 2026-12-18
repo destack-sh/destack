@@ -167,9 +167,21 @@ function acceptHostedDevices(
     const port = environment.broadcast.open(`destack:${userId}:host`);
     const hosted = new Map<string, Promise<BrowserDevice>>();
     const subscription = port.on((message) => {
-        // parse the incoming host command, ignoring unrelated messages
+        // refuse a malformed host command to its sender, ignoring unrelated messages
         const parsed = HostCommand.safeParse(message);
         if (!parsed.success) {
+            // answer a host command by its id
+            const asked = schema
+                .object({ kind: schema.literal("host"), id: schema.string() })
+                .safeParse(message);
+            if (asked.success) {
+                port.send({
+                    kind: "host-failed",
+                    id: asked.data.id,
+                    message: parsed.error.message,
+                });
+            }
+
             return;
         }
         const command = parsed.data;
