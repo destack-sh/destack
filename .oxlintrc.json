@@ -466,11 +466,6 @@
                     "description": "Draw fragment shader effects in views, colored by the theme."
                 },
                 {
-                    "directory": "@destack/social",
-                    "name": "@destack/social",
-                    "description": "Attach comments, reactions, favorites, reviews and presence to any object, notifying mentioned and participating principals."
-                },
-                {
                     "directory": "@destack/style",
                     "name": "@destack/style",
                     "description": "Describe colors and styles in the formats of the web, and style components with StyleX."
@@ -700,7 +695,6 @@
                 "@destack/schema": "builtin",
                 "@destack/setting": "builtin",
                 "@destack/shader": "library",
-                "@destack/social": "builtin",
                 "@destack/style": "library",
                 "@destack/sync": "builtin",
                 "@destack/telemetry": "builtin",
