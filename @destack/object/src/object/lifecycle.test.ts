@@ -84,6 +84,31 @@ test("allow methods by phase", () => {
     ]);
 });
 
+test("list the kinds leaving each phase and lock its objects", () => {
+    // read a trashable, archivable type's phases with a row in each
+    const lifecycle = new ObjectLifecycle(
+        { trashable: { within: { days: 30 }, by: "write" }, archivable: { by: "write" } },
+        [],
+    );
+    const rows: readonly [ObjectPhase, Readonly<Record<string, unknown>>][] = [
+        ["trashed", { deletedAt: 0 }],
+        ["archived", { archivedAt: 0 }],
+        ["live", {}],
+    ];
+    const read = rows.map(([phase, row]) => ({
+        phase: lifecycle.phase(row, DAY),
+        exits: lifecycle.exits(phase),
+        isLocked: lifecycle.isLocked(row, DAY),
+    }));
+
+    // leave the trash by restore or purge and the archive by unarchive, editing only live objects
+    expect(read).toEqual([
+        { phase: "trashed", exits: ["restore", "purge"], isLocked: true },
+        { phase: "archived", exits: ["unarchive"], isLocked: true },
+        { phase: "live", exits: [], isLocked: false },
+    ]);
+});
+
 test("remove an expired object from reads and live queries", async () => {
     // serve alice's space with one voucher, followed live by her device
     await using objects = await TestObjectStore.open({
