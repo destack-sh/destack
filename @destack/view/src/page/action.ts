@@ -77,7 +77,7 @@ const PRESSED = "button, a[href], summary";
 const CHOICES = 200;
 
 /** The kinds of input a menu takes in place, as a day or in a field. */
-const ENTER_KINDS: ReadonlySet<ActionType["kind"]> = new Set(["date", "text", "number"]);
+const ENTER_KINDS: ReadonlySet<ActionType["kind"]> = new Set(["date", "text", "number", "url"]);
 
 /** The elements that run actions where the person was before they reached them. */
 const RUNNERS = "[data-action], [role=menu], [role=dialog]";
@@ -622,6 +622,7 @@ export class ActionRegistry {
             icon: action.icon ?? null,
             shortcut: this.shortcut(action, given) ?? null,
             isDestructive: action.isDestructive,
+            isRemoval: action.isRemoval,
             state: this.#state(action, element, given),
         };
     }
