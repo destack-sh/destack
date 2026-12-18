@@ -128,7 +128,9 @@ export class Column<
 
     /** Report whether a column's values are their JSON form and parameter. */
     static isPlain(column: Column): boolean {
-        return PLAIN_KINDS.has(column.definition.kind);
+        return (
+            column.definition.encryption === undefined && PLAIN_KINDS.has(column.definition.kind)
+        );
     }
 
     /** Report whether two of the column's values encode to the same JSON. */
