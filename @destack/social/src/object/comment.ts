@@ -57,6 +57,7 @@ export const comment = defineObject(
             reactionCount: field.rollup("count", "reactions"),
         },
         attachments: [reaction.attach({ by: "comment" })],
+        presentable: { card: ["parent", "author", "body"] },
         constraints: {
             thread: { kind: "index", on: ["thread"] },
             resolution: {
