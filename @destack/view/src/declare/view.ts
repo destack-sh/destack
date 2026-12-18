@@ -42,6 +42,7 @@ const PAGE_PERMISSIONS: GrantDeclaration = {
         home: [
             ...NORMAL_PERMISSIONS.home,
             { permission: setting.permission("write"), where: { "package-id": OWN_PACKAGE } },
+            { permission: setting.permission("write"), where: { installation: OWN_INSTALLATION } },
             { permission: draft.permission("read"), where: { installation: OWN_INSTALLATION } },
             { permission: draft.permission("write"), where: { installation: OWN_INSTALLATION } },
         ],
