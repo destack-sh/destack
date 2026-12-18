@@ -47,12 +47,14 @@ export class HookServer implements NonNullable<WorkloadImplementation["hook"]> {
         /** The server context of the installation the sandbox runs as. */
         readonly server: ServerContext;
     }) {
-        // run the hooks of the routed types, answering calls to them, their attachments and what they refer to
+        // run the hooks of the routed types
         const routed = options.packages
             .flatMap((served) => Object.values(served.objects))
             .filter((type) => type instanceof ObjectType);
         this.types = routed.filter((type) => Object.keys(type.hooks).length > 0);
-        this.relations = new RelationGraph(HookServer.#attached(routed));
+
+        // answer calls to them and the types they refer to
+        this.relations = new RelationGraph([...routed, ...ObjectType.dependencies(routed)]);
         this.#session = (request) => options.session(request);
         this.#server = options.server;
     }
@@ -284,20 +286,5 @@ export class HookServer implements NonNullable<WorkloadImplementation["hook"]> {
     /** Send a request to the store in a mutation's session, throwing its failure. */
     async #request(mutation: string, request: SessionRequest["request"]): Promise<JsonValue> {
         return HandlerAnswer.result(await this.#session({ mutation, request }));
-    }
-
-    /** List some types with their attachments, transitively, and the types they refer to. */
-    static #attached(types: readonly ObjectType[]): ObjectType[] {
-        // walk the attachments of each type found
-        const attached: ObjectType[] = [...types];
-        const pending = types.flatMap((type) => type.attachments.map((each) => each.object));
-        for (let type = pending.shift(); type !== undefined; type = pending.shift()) {
-            if (!attached.some((each) => each.same(type))) {
-                attached.push(type);
-                pending.push(...type.attachments.map((each) => each.object));
-            }
-        }
-
-        return [...attached, ...ObjectType.dependencies(attached)];
     }
 }
