@@ -177,6 +177,7 @@ export function ObjectChip(properties: ObjectChipProperties): JSX.Element {
     return (
         <HoverCard>
             <Boundary
+                ungranted="ask"
                 fallback={() => (
                     <ObjectChipContext value={unread("failed")}>
                         {properties.children}
