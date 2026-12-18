@@ -112,12 +112,9 @@ import { Package } from "../declare/package.ts";
 import type { ClientInspection } from "../client/inspection.ts";
 import type { MemberItem, UnionEntry, UnionOptions } from "../client/union.ts";
 import type { MutationContext, Writer } from "../client/submission.ts";
-import {
-    type Hit,
-    type SearchOptions,
-    SearchRequest,
-    type SearchResult,
-} from "../client/search.ts";
+import { type Hit, SearchOptions, SearchRequest, type SearchResult } from "../client/search.ts";
+import { SearchProjector } from "../search/projector.ts";
+import { FACET_CAP, SearchIndex } from "../search/search.ts";
 import { Submission } from "../client/submission.ts";
 import { ObjectSource, ObjectCollection, type ObjectClient } from "../client/collection.ts";
 
@@ -1679,13 +1676,12 @@ export class DeviceReplica<
                 options.types ??
                     this.$objects.value.filter((type) => type.isSearchableIn(this.$scope)),
             );
-            const resolved = { ...options, types };
+            const resolved = SearchOptions.narrow({ ...options, types });
             const local = this.#localSearch(text, resolved);
 
             // log how the scope searches
             const status = this.#connections.connection.value.status;
-            const isLocal =
-                options.types?.length === 0 || resolved.where !== undefined || status !== "online";
+            const isLocal = options.types?.length === 0 || status !== "online";
             this.#instruments.log.debug("destack.client.search", {
                 "destack.scope.id": this.$scope,
                 "destack.search.types": types.length,
@@ -1693,7 +1689,7 @@ export class DeviceReplica<
                 "destack.search.server": !isLocal,
             });
 
-            // search locally only for an empty type list, a condition, or without the server
+            // search locally only for an empty type list or without the server
             if (isLocal) {
                 return local;
             }
@@ -2045,7 +2041,7 @@ export class DeviceReplica<
                     async (span) => {
                         // merge the local hits with the server's
                         const [localValue] = await Promise.all([local.read(), remoteReady]);
-                        const merged = mergeSearchResults(localValue, remoteResult, options.limit);
+                        const merged = mergeSearchResults(localValue, remoteResult, options);
                         span.setAttribute("destack.search.local", localValue.hits.length);
                         span.setAttribute("destack.search.hits", merged.hits.length);
 
@@ -2060,7 +2056,7 @@ export class DeviceReplica<
 
                 return {
                     ...current,
-                    value: mergeSearchResults(current.value, remoteResult, options.limit),
+                    value: mergeSearchResults(current.value, remoteResult, options),
                 };
             },
             async *watch(signal) {
@@ -2106,11 +2102,7 @@ export class DeviceReplica<
                             if (latest !== undefined && remoteResult !== undefined) {
                                 yield {
                                     ...latest,
-                                    value: mergeSearchResults(
-                                        latest.value,
-                                        remoteResult,
-                                        options.limit,
-                                    ),
+                                    value: mergeSearchResults(latest.value, remoteResult, options),
                                 };
                             }
                         }
@@ -2124,11 +2116,7 @@ export class DeviceReplica<
                             pendingLocal.catch(() => undefined);
                             yield {
                                 ...latest,
-                                value: mergeSearchResults(
-                                    latest.value,
-                                    remoteResult,
-                                    options.limit,
-                                ),
+                                value: mergeSearchResults(latest.value, remoteResult, options),
                             };
                         }
                     }
@@ -2153,40 +2141,70 @@ export class DeviceReplica<
         const where = search.isEmpty ? {} : { SEARCH: search.words.join(" ") };
 
         // match text only in types with their own full text, the home finding the others by it
-        const types = search.isEmpty
+        const texted = search.isEmpty
             ? options.types
             : options.types.filter((type) => type.isTextSearched);
+
+        // match only types with the condition's fields
+        const { where: condition } = options;
+        const types =
+            condition === undefined
+                ? texted
+                : texted.filter((type) => SearchOptions.covers(type, condition));
         const members = Object.fromEntries(
             types.map((type) => [
                 type.key,
                 this.$collection(type).findMany({
-                    where: { AND: [options.where ?? {}, where] },
+                    where: { AND: [condition ?? {}, where] },
                     extras: { relevance: relevanceOf(type, search), changed: changedOf(type) },
                 }),
             ]),
         );
         const byKey = new Map(types.map((type) => [type.key, type]));
+        const isCounted = options.facets === true;
         const union = this.$union(members, {
-            orderBy: { relevance: "desc", changed: "desc" },
-            limit: options.limit,
+            orderBy:
+                options.sort === "edited"
+                    ? { changed: "desc", relevance: "desc" }
+                    : { relevance: "desc", changed: "desc" },
+            limit: isCounted ? Math.max(options.limit, FACET_CAP) : options.limit,
         });
 
-        return Subscription.map(union, (entries) => ({
-            text,
-            hits: entries.map(({ name, row: read }): Hit => {
-                // reference the object
+        return Subscription.map(union, (entries) => {
+            // read each matched object with its type
+            const matched = entries.map(({ name, row: read }) => {
                 const type = found(byKey, name);
                 const { relevance, changed: _changed, ...row } = JsonValue.object(read);
+
+                return { type, row, relevance: schema.number().parse(relevance) };
+            });
+
+            // count every match, as the server counts its documents
+            const facets: Record<string, Record<string, number>> = {};
+            if (isCounted) {
+                for (const { type, row } of matched) {
+                    SearchIndex.tally(facets, {
+                        type: type.name,
+                        packageId: type.policy.definition.packageId,
+                        ...SearchProjector.facets(type, row),
+                    });
+                }
+            }
+
+            // list the best matches, each with its excerpt
+            const hits = matched.slice(0, options.limit).map(({ type, row, relevance }): Hit => {
                 const excerpt = excerptOf(type, search, row);
 
                 return {
                     reference: type.reference(this.$scope, schema.string().parse(row["id"])),
                     row,
-                    relevance: schema.number().parse(relevance),
+                    relevance,
                     ...(excerpt === undefined ? {} : { excerpt }),
                 };
-            }),
-        }));
+            });
+
+            return { text, hits, ...(isCounted ? { facets } : {}) };
+        });
     }
 
     /** Correct a search text that finds nothing on this device, falling back to the store index. */
@@ -2230,14 +2248,11 @@ export class DeviceReplica<
         }
 
         // fall back to the server's search_document vocabulary when online
-        if (options.where === undefined && this.#connections.connection.value.status === "online") {
-            const { types, includeArchived, includeDeleted } = options;
+        if (this.#connections.connection.value.status === "online") {
             const request = SearchRequest.of(this.$scope, text, {
-                types,
+                ...options,
                 limit: 1,
                 typos: "correct",
-                ...(includeArchived === undefined ? {} : { includeArchived }),
-                ...(includeDeleted === undefined ? {} : { includeDeleted }),
             });
             const remote = await this.#remote.search(request);
             if (remote.isCorrected && remote.hits.length > 0) {
@@ -3590,11 +3605,16 @@ function excerptOf(type: ObjectType, search: Search, row: JsonObject): TextSpan[
     return undefined;
 }
 
+/** Read when a hit's object was last edited, as every record tells. */
+function editedOf(hit: Hit): number {
+    return schema.number().parse(hit.row["updatedAt"]);
+}
+
 /** Merge local/predicted hits with server `search_document` hits, local winning on conflict. */
 function mergeSearchResults(
     local: SearchResult,
     remote: SearchResult | undefined,
-    limit: number,
+    options: SearchOptions,
 ): SearchResult {
     // return local results unchanged when no remote results exist
     if (remote === undefined) {
@@ -3625,6 +3645,6 @@ function mergeSearchResults(
         text,
         isCorrected: isLocal ? local.isCorrected : remote.isCorrected,
         hits: merged,
-        ...(remote.facets === undefined ? {} : { facets: remote.facets }),
+        ...(facets === undefined ? {} : { facets }),
     };
 }

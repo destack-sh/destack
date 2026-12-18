@@ -138,7 +138,12 @@ test("present an object", async () => {
             color: { field: "color" },
             cover: { field: "cover", limits: { accept: ["image/*"] } },
         },
-        search: { text: ["name", "excerpt"], filter: ["ownerId"], sort: ["rank"] },
+        search: {
+            text: ["name", "excerpt"],
+            filter: ["ownerId"],
+            sort: ["rank"],
+            columns: ["ownerId", "rank"],
+        },
         indexes: ["board_manager", "board_ownerId", "board_rank"],
     });
 });

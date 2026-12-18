@@ -16,8 +16,11 @@ const SearchSchema = schema.object({
     /** The fields lists order by, each indexed. */
     sort: schema.array(schema.string().min(1)).readonly(),
 });
-/** The fields search ranks and lists filter and sort a type's objects by. */
-export type SearchFields = schema.Infer<typeof SearchSchema>;
+/** The fields search ranks and lists filter and sort a type's objects by, with their columns. */
+export type SearchFields = schema.Infer<typeof SearchSchema> & {
+    /** The columns of the filter and sort fields. */
+    readonly columns: readonly string[];
+};
 
 /** Where a type's searches look: its text fields' chunks, its column index and its extensions. */
 export interface SearchedText {
@@ -33,7 +36,7 @@ export interface SearchedText {
 export const Searchable = {
     /** Resolve a definition's search roles, searching property values too, absent without any. */
     of(
-        definition: Pick<ObjectDefinition, "searchable" | "customizable">,
+        definition: Pick<ObjectDefinition, "searchable" | "customizable" | "fields">,
     ): SearchFields | undefined {
         // leave a definition searching nothing or opted out
         if (definition.searchable === undefined || definition.searchable === false) {
@@ -49,7 +52,11 @@ export const Searchable = {
         });
         const properties = definition.customizable === undefined ? [] : ["properties"];
 
-        return { ...declared, text: [...declared.text, ...properties] };
+        // read the column of each filter and sort field
+        const indexed = [...new Set([...declared.filter, ...declared.sort])];
+        const columns = indexed.map((name) => definition.fields?.[name]?.key(name) ?? name);
+
+        return { ...declared, text: [...declared.text, ...properties], columns };
     },
 
     /** Expand a condition's searches: each word in a searched column or a searched text's chunk. */
@@ -69,16 +76,16 @@ export const Searchable = {
         });
     },
 
-    /** Index each filterable or sortable field once, after the objects' scope. */
+    /** Index each filter and sort column once, after the objects' scope. */
     indexes(
         options: SearchFields,
         table: string,
         columns: Readonly<Record<string, Column>>,
     ): TableConstraint[] {
         const scope = columns["scope"];
-        const indexed = [...new Set([...options.filter, ...options.sort])];
 
-        return indexed.map((name) => {
+        // index each field's column
+        return options.columns.map((name) => {
             const column = present(columns[name], `the column of ${name}`);
 
             return scope === undefined

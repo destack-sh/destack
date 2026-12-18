@@ -47,6 +47,30 @@ interface SearchTarget {
 
 /** Projects presentable and searchable objects from the commit log into `search_document`. */
 export class SearchProjector {
+    /** Read an object's creator and declared filter values, as its document counts them. */
+    static facets(
+        object: ObjectType,
+        row: Readonly<Record<string, unknown>>,
+    ): Pick<SearchDocument, "creator" | "facets"> {
+        // read the creator by its first present field
+        const creator =
+            referenceIdOf(row["createdBy"]) ??
+            referenceIdOf(row["createdById"]) ??
+            referenceIdOf(row["owner"]) ??
+            referenceIdOf(row["ownerId"]);
+
+        // read each declared filter field, a reference by its identifier
+        const facets: Record<string, JsonValue> = {};
+        for (const name of object.search?.filter ?? []) {
+            const value = row[name];
+            if (value !== undefined && value !== null) {
+                facets[name] = referenceIdOf(value) ?? JsonValue.of(value);
+            }
+        }
+
+        return { creator, facets };
+    }
+
     /** The database holding the objects and `search_document`. */
     readonly #database: DatabaseConnection;
     /** The clock used for checkpoint retention timestamps. */
@@ -604,20 +628,9 @@ function buildDocument(
     const body =
         rawBody.length > MAX_BODY_CHARACTERS ? rawBody.slice(0, MAX_BODY_CHARACTERS) : rawBody;
 
-    // extract creator, immediate parent, facets, and lifecycle timestamps
-    const creator =
-        referenceIdOf(row["createdBy"]) ??
-        referenceIdOf(row["createdById"]) ??
-        referenceIdOf(row["owner"]) ??
-        referenceIdOf(row["ownerId"]);
+    // read the creator, parent, facets and lifecycle times
+    const { creator, facets } = SearchProjector.facets(object, row);
     const parent = referenceIdOf(row["parentId"]) ?? referenceIdOf(row["parent"]);
-    const facets: Record<string, JsonValue> = {};
-    for (const facetField of ["status", "priority", "labels"]) {
-        const value = row[facetField];
-        if (value !== undefined && value !== null) {
-            facets[facetField] = JsonValue.of(value);
-        }
-    }
     const updatedAt =
         typeof row["updatedAt"] === "number"
             ? row["updatedAt"]

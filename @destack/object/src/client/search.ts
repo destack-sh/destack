@@ -1,9 +1,12 @@
-import type { JsonCondition } from "@destack/db";
-import { PackageId } from "@destack/package";
-import { schema } from "@destack/schema";
+import { Condition, type JsonCondition, TABLE } from "@destack/db";
+import { JsonValue, schema } from "@destack/schema";
 import { ObjectReference, ObjectTypeReference } from "@destack/sync";
 import type { ObjectType } from "../object/object.ts";
+import { PackageId } from "@destack/package";
 import { TextSpan } from "../sequence/mark.ts";
+
+/** The columns every object has in a search: its type's name and its app's package. */
+const OBJECT_COLUMNS: ReadonlySet<string> = new Set(["type", "packageId"]);
 
 /** Context signals that float matching hits higher in ranking. */
 export const SearchBoost = schema.object({
@@ -25,14 +28,6 @@ export interface SearchOptions {
     readonly where?: JsonCondition;
     /** What becomes of a text that finds nothing, kept as it is by default. */
     readonly typos?: "correct" | "keep";
-    /** Filter to objects created or owned by one subject identifier. */
-    readonly creator?: string;
-    /** Filter to objects directly under one parent object identifier. */
-    readonly parent?: string;
-    /** Filter to objects updated at or after this epoch millisecond timestamp. */
-    readonly updatedAfter?: number;
-    /** Filter to objects updated at or before this epoch millisecond timestamp. */
-    readonly updatedBefore?: number;
     /** Whether to include archived objects, false by default. */
     readonly includeArchived?: boolean;
     /** Whether to include trashed objects, false by default. */
@@ -43,7 +38,14 @@ export interface SearchOptions {
     readonly boost?: SearchBoost;
     /** Milliseconds to wait before issuing the remote search. */
     readonly remoteDelay?: number;
+    /** How the objects are ordered, the best match first by default. */
+    readonly sort?: SearchSort;
 }
+
+/** How a search orders what it finds: the best match first, or the last edited first. */
+export const SearchSort = schema.enum(["relevance", "edited"]);
+/** How a search orders what it finds. */
+export type SearchSort = schema.Infer<typeof SearchSort>;
 
 /** The options that read only the presentation. */
 const PRESENTED: ReadonlySet<string> = new Set<keyof SearchOptions>([
@@ -53,6 +55,7 @@ const PRESENTED: ReadonlySet<string> = new Set<keyof SearchOptions>([
     "facets",
     "boost",
     "remoteDelay",
+    "sort",
 ]);
 
 /** The options that exclude objects when false, their default. */
@@ -63,6 +66,40 @@ const EXCLUDING: ReadonlySet<string> = new Set<keyof SearchOptions>([
 
 /** The options of a search. */
 export const SearchOptions = {
+    /** Narrow the types by a condition's type and app comparisons. */
+    narrow(
+        options: SearchOptions & { readonly types: readonly ObjectType[] },
+    ): SearchOptions & { readonly types: readonly ObjectType[] } {
+        // keep options without a condition
+        const { where } = options;
+        if (where === undefined) {
+            return options;
+        }
+
+        // keep the types each comparison of an object column admits
+        const { kept, compared } = split(where);
+        const types = options.types.filter((type) =>
+            compared.every(([column, entry]) =>
+                admits(entry, column === "type" ? type.name : type.package.id),
+            ),
+        );
+        const { where: _where, ...rest } = options;
+
+        return { ...rest, types, ...(kept === undefined ? {} : { where: kept }) };
+    },
+
+    /** Split a condition into type and app comparisons and conditions on rows. */
+    split(where: JsonCondition | undefined): ReturnType<typeof split> {
+        return where === undefined ? { kept: undefined, compared: [] } : split(where);
+    },
+
+    /** Report whether a type has every field of a condition. */
+    covers(type: ObjectType, condition: JsonCondition): boolean {
+        const { columns } = type.table[TABLE];
+
+        return [...fieldsOf(condition)].every((name) => name in type.fields || name in columns);
+    },
+
     /** Report whether options filter beyond the presentation. */
     isFiltered(options: SearchOptions): boolean {
         return Object.entries(options).some(
@@ -86,14 +123,8 @@ const searchRequest = schema.object({
     limit: schema.number().int().min(1).max(200),
     /** What becomes of a text that finds nothing, kept as it is by default. */
     typos: schema.enum(["correct", "keep"]).exactOptional(),
-    /** Filter to objects created or owned by one subject identifier. */
-    creator: schema.string().min(1).exactOptional(),
-    /** Filter to objects directly under one parent object identifier. */
-    parent: schema.string().min(1).exactOptional(),
-    /** Filter to objects updated at or after this epoch millisecond timestamp. */
-    updatedAfter: schema.number().int().exactOptional(),
-    /** Filter to objects updated at or before this epoch millisecond timestamp. */
-    updatedBefore: schema.number().int().exactOptional(),
+    /** The condition the objects meet, any by default. */
+    where: Condition.schema.exactOptional(),
     /** Whether to include archived objects, false by default. */
     includeArchived: schema.boolean().exactOptional(),
     /** Whether to include trashed objects, false by default. */
@@ -102,15 +133,17 @@ const searchRequest = schema.object({
     facets: schema.boolean().exactOptional(),
     /** Context signals that boost matching hits in ranking. */
     boost: SearchBoost.exactOptional(),
+    /** How the objects are ordered, the best match first by default. */
+    sort: SearchSort.exactOptional(),
 });
 /** A search as its home runs it. */
 export type SearchRequest = schema.Infer<typeof searchRequest>;
 
 /** A search as its home runs it, and how a replica asks it. */
 export const SearchRequest = Object.assign(searchRequest, {
-    /** Ask a scope's home to search a text, each type by reference, without a condition. */
+    /** Ask a scope's home to search a text, each type by reference. */
     of(scope: string, text: string, options: SearchOptions): SearchRequest {
-        const { types, where: _where, remoteDelay: _remoteDelay, ...rest } = options;
+        const { types, remoteDelay: _remoteDelay, ...rest } = options;
 
         return {
             scope,
@@ -167,3 +200,88 @@ export const SearchResult = schema.object({
 });
 /** What a search finds. */
 export type SearchResult = schema.Infer<typeof SearchResult>;
+
+/** Split a condition's top-level comparisons of object columns from its conditions on rows. */
+function split(condition: JsonCondition): {
+    readonly kept: JsonCondition | undefined;
+    readonly compared: readonly (readonly [string, JsonValue])[];
+} {
+    // read each entry into one side
+    const kept: Record<string, JsonValue> = {};
+    const compared: (readonly [string, JsonValue])[] = [];
+    for (const [name, entry] of Object.entries(condition)) {
+        // split each conjunct the same way
+        if (name === "AND") {
+            const parts = schema.array(Condition.schema).parse(entry).map(split);
+            compared.push(...parts.flatMap((part) => part.compared));
+            const rows = parts.flatMap((part) => (part.kept === undefined ? [] : [part.kept]));
+            if (rows.length > 0) {
+                kept["AND"] = rows;
+            }
+        }
+        // take a comparison of an object column
+        else if (OBJECT_COLUMNS.has(name)) {
+            compared.push([name, JsonValue.of(entry)]);
+        }
+        // refuse an object column under OR or NOT, which no row has
+        else if (
+            (name === "OR" || name === "NOT") &&
+            [...fieldsOf({ [name]: entry })].some((field) => OBJECT_COLUMNS.has(field))
+        ) {
+            throw new TypeError(
+                `search condition is invalid: compares '${name}' of object columns`,
+            );
+        }
+        // keep every other condition on rows
+        else {
+            kept[name] = JsonValue.of(entry);
+        }
+    }
+
+    return {
+        kept: Object.keys(kept).length === 0 ? undefined : Condition.schema.parse(kept),
+        compared,
+    };
+}
+
+/** Report whether a comparison admits an object column's value. */
+function admits(entry: JsonValue, value: string): boolean {
+    // compare a plain value or list directly
+    if (typeof entry !== "object" || entry === null) {
+        return entry === value;
+    } else if (Array.isArray(entry)) {
+        return entry.includes(value);
+    }
+
+    // decide each operator
+    return Object.entries(entry).every(([operator, operand]) => {
+        const values = Array.isArray(operand) ? operand : [operand];
+        if (operator === "eq" || operator === "in") {
+            return values.includes(value);
+        } else if (operator === "ne" || operator === "notIn") {
+            return !values.includes(value);
+        } else {
+            throw new TypeError(
+                `search condition is invalid: compares an object column with '${operator}'`,
+            );
+        }
+    });
+}
+
+/** Read a condition's fields, nested ones too. */
+function fieldsOf(condition: JsonCondition): Set<string> {
+    // read nested conditions too
+    const fields = new Set<string>();
+    for (const [name, entry] of Object.entries(condition)) {
+        if (name === "AND" || name === "OR") {
+            const nested = schema.array(Condition.schema).parse(entry);
+            nested.forEach((each) => fieldsOf(each).forEach((field) => fields.add(field)));
+        } else if (name === "NOT") {
+            fieldsOf(Condition.schema.parse(entry)).forEach((field) => fields.add(field));
+        } else {
+            fields.add(name);
+        }
+    }
+
+    return fields;
+}

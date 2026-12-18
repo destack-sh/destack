@@ -356,7 +356,7 @@ const SEARCH_INPUT = new ActionInput({
 });
 
 /** The times every record has, as people sort by them. */
-const RECORD_TIMES: readonly ActionInput[] = [
+export const RECORD_TIMES: readonly ActionInput[] = [
     new ActionInput({
         name: "createdAt",
         label: t.context("label")`created`,

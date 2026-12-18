@@ -1,3 +1,4 @@
+import { PackageId } from "@destack/package";
 import { nested } from "../trait/nested.ts";
 import { testSimulation, testEvents, serversOf } from "../test/index.ts";
 import { principal, relation, DESCRIBE } from "@destack/access";
@@ -68,11 +69,15 @@ const task = defineObject(
             owner: field.reference(principal.user).caller(),
             title: field.string(),
             summary: field.string().optional(),
+            status: field.string().optional(),
         },
         access: {
             permissions: { read: relation("owner"), write: relation("owner") },
         },
-        traits: [presentable({ title: "title", subtitle: "summary" })],
+        traits: [
+            presentable({ title: "title", subtitle: "summary" }),
+            searchable({ filter: ["status"] }),
+        ],
     },
     (method) => ({
         create: method.create(),
@@ -126,6 +131,9 @@ const hiddenTask = defineObject(
         list: method.list(),
     }),
 );
+
+/** A package the store serves no objects of. */
+const OTHER_PACKAGE = PackageId.parse("package-01a20874-9902-72d2-82c8-45c26af8a821");
 
 test("search across presentable types with access control, text edits, typo correction, and opt-out", async () => {
     // set up a database and store serving page, task, and opted-out audit
@@ -209,7 +217,11 @@ test("search across presentable types with access control, text edits, typo corr
     // search across all presentable types for Alice with facets enabled
     const aliceHits = await store.search(alice, spaceId, "deployment", { limit: 10, facets: true });
     expect(aliceHits.isCorrected).toBe(false);
-    expect(aliceHits.facets).toEqual({ type: { page: 1, task: 1 } });
+    expect(aliceHits.facets).toEqual({
+        type: { page: 1, task: 1 },
+        app: { [page.policy.definition.packageId]: 2 },
+        creator: { [users.alice]: 2 },
+    });
     expect(
         aliceHits.hits
             .map((hit) => hit.reference.type)
@@ -237,12 +249,12 @@ test("search across presentable types with access control, text edits, typo corr
     // filter by canonical creator subject identifier
     const byAlice = await store.search(alice, spaceId, "deployment", {
         limit: 10,
-        creator: users.alice,
+        where: { owner: { id: users.alice } },
     });
     expect(byAlice.hits.length).toBe(2);
     const byBobAsAlice = await store.search(alice, spaceId, "deployment", {
         limit: 10,
-        creator: users.bob,
+        where: { owner: { id: users.bob } },
     });
     expect(byBobAsAlice.hits).toEqual([]);
 
@@ -360,7 +372,7 @@ test("find DESCRIBE results by title only", async () => {
     expect([
         await found("garden"),
         await found("salary"),
-        await found("garden", { creator: users.alice }),
+        await found("garden", { where: { owner: { id: users.alice } } }),
     ]).toEqual([
         [
             {
@@ -419,16 +431,19 @@ test("rank exact title above prefix, subtitle, and body while tallying full face
                 spaceId,
                 title: "Verify deployment",
                 summary: "Staging smoke tests",
+                status: "done",
             }),
             task.call("create", {
                 spaceId,
                 title: "Deployment checklist",
                 summary: "Pre-release steps",
+                status: "todo",
             }),
             task.call("create", {
                 spaceId,
                 title: "Deployment",
                 summary: "Release hub",
+                status: "todo",
             }),
         ],
     });
@@ -464,7 +479,47 @@ test("rank exact title above prefix, subtitle, and body while tallying full face
         "Deployment",
         "Deployment checklist",
     ]);
-    expect(paged.facets).toEqual({ type: { page: 2, task: 3 } });
+    expect(paged.facets).toEqual({
+        type: { page: 2, task: 3 },
+        app: { [page.policy.definition.packageId]: 5 },
+        creator: { [users.alice]: 5 },
+        status: { done: 1, todo: 2 },
+    });
+
+    // filter by a declared filter field, which narrows to the types that have it
+    const todo = await store.search(alice, spaceId, "deployment", {
+        limit: 10,
+        where: { status: "todo" },
+    });
+    expect(todo.hits.map((hit) => hit.row["title"])).toEqual([
+        "Deployment",
+        "Deployment checklist",
+    ]);
+
+    // count facets of every match a condition meets, past the page
+    const todoPage = await store.search(alice, spaceId, "deployment", {
+        limit: 1,
+        facets: true,
+        where: { status: "todo" },
+    });
+    expect(todoPage.facets).toEqual({
+        type: { task: 2 },
+        app: { [page.policy.definition.packageId]: 2 },
+        creator: { [users.alice]: 2 },
+        status: { todo: 2 },
+    });
+
+    // find the objects of the asked app alone
+    const own = await store.search(alice, spaceId, "deployment", {
+        limit: 10,
+        where: { packageId: page.policy.definition.packageId },
+    });
+    expect(own.hits).toHaveLength(5);
+    const other = await store.search(alice, spaceId, "deployment", {
+        limit: 10,
+        where: { packageId: OTHER_PACKAGE },
+    });
+    expect(other.hits).toEqual([]);
 });
 
 test("search a type the store serves after it opened", async () => {

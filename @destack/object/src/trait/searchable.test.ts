@@ -14,6 +14,7 @@ import {
     textChunkTable,
     CHUNK_CHARACTERS,
     TextSequence,
+    Searchable,
 } from "../index.ts";
 import { openSpace, space, spacePrincipal } from "../test/space.ts";
 import { userContext, users } from "../../tests/fixture/user.ts";
@@ -237,4 +238,15 @@ test("search text across chunks", async () => {
         titleAndBody: ["Quantum notes"],
         none: [],
     });
+});
+
+test("index a relation filter by its stored column", () => {
+    // filter notes by their owner and sort them by title
+    const roles = Searchable.of({
+        searchable: { filter: ["owner"], sort: ["title"] },
+        fields: note.definition.fields,
+    });
+
+    // expect the owner's identifier column beside the title's own
+    expect(roles?.columns).toEqual(["ownerId", "title"]);
 });

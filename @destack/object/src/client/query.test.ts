@@ -363,3 +363,87 @@ test("tell queries apart by type, options and remote", async () => {
     expect(others.map((other) => asked.isSame(other))).toEqual([true, false, false]);
     expect(asked.map((rows) => rows.length).isSame(asked.plain)).toBe(true);
 });
+
+test("count a search's matches beyond the hits it lists", async () => {
+    // open an offline client with three matches
+    const environment = testSimulation().environment("view");
+    const scope = schema.identifier("space").parse("space-01996ab0-0000-7000-8000-0000000000d3");
+    const owner = "user-01996ab0-0000-7000-8000-000000000003";
+    const storage = await TestDatabase.create(DeviceReplica.tables({ note, task }), {
+        environment,
+    });
+    await DeviceReplica.migrate(storage.database, scope, { note, task });
+    const client = await DeviceReplica.open({
+        environment,
+        database: storage.database,
+        objects: { note, task },
+        scope,
+        caller: principal.user.reference(Scope.universe.id, owner),
+        remote: ObjectRemote.unanswered(),
+    });
+    onTestFinished(async () => {
+        await client.$close();
+        await storage.close();
+    });
+    await client.note.create({ title: "Lemon tart" }).predicted;
+    await client.note.create({ title: "Lemon curd" }).predicted;
+    await client.task.create({ title: "Buy lemons" }).predicted;
+
+    // list one hit, counted with the others
+    const live = client.$search("lemon", { types: [note, task], limit: 1, facets: true });
+    const { hits, facets } = await live.read();
+    await live.close();
+
+    // count every match by type, app and creator
+    const app = note.policy.definition.packageId;
+    expect({ hits: hits.length, facets }).toEqual({
+        hits: 1,
+        facets: {
+            type: { note: 2, task: 1 },
+            app: { [app]: 3 },
+            creator: { [owner]: 3 },
+        },
+    });
+});
+
+test("order a search by the last edit", async () => {
+    // open an offline client with two matches
+    const simulation = testSimulation();
+    const environment = simulation.environment("view");
+    const scope = schema.identifier("space").parse("space-01996ab0-0000-7000-8000-0000000000d3");
+    const storage = await TestDatabase.create(DeviceReplica.tables({ note, task }), {
+        environment,
+    });
+    await DeviceReplica.migrate(storage.database, scope, { note, task });
+    const client = await DeviceReplica.open({
+        environment,
+        database: storage.database,
+        objects: { note, task },
+        scope,
+        caller: principal.user.reference(
+            Scope.universe.id,
+            "user-01996ab0-0000-7000-8000-000000000003",
+        ),
+        remote: ObjectRemote.unanswered(),
+    });
+    onTestFinished(async () => {
+        await client.$close();
+        await storage.close();
+    });
+    await client.note.create({ title: "Lemon" }).predicted;
+    await simulation.sleep(1000);
+    await client.note.create({ title: "Notes on the lemon harvest" }).predicted;
+    const found = async (sort: "relevance" | "edited") => {
+        const live = client.$search("lemon", { types: [note], limit: 5, sort });
+        const { hits } = await live.read();
+        await live.close();
+
+        return hits.map(({ row }) => row["title"]);
+    };
+
+    // list the closest match first
+    expect({ relevance: await found("relevance"), edited: await found("edited") }).toEqual({
+        relevance: ["Lemon", "Notes on the lemon harvest"],
+        edited: ["Notes on the lemon harvest", "Lemon"],
+    });
+});

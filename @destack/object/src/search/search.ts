@@ -1,5 +1,13 @@
 import { type AccessContext, DESCRIBE } from "@destack/access";
-import { type Condition, Expression, type Row, Search, TABLE, Table } from "@destack/db";
+import {
+    Condition,
+    Expression,
+    type JsonCondition,
+    type Row,
+    Search,
+    TABLE,
+    Table,
+} from "@destack/db";
 import type { DatabaseConnection } from "@destack/db/database";
 import type { Clock } from "@destack/environment";
 import { JsonValue } from "@destack/schema";
@@ -11,12 +19,13 @@ import { SearchProjector, type SearchDocument } from "./projector.ts";
 import { Presentation } from "../trait/presentable.ts";
 import { searchDocumentTable } from "./table.ts";
 import { TextSpan } from "../sequence/mark.ts";
+import { ObjectError } from "../error/error.ts";
 
 /** Maximum candidate windows scanned when ACL post-filtering underfills. */
 const MAX_WINDOWS = 4;
 
 /** Maximum authorized matches tallied when computing facet counts. */
-const FACET_CAP = 500;
+export const FACET_CAP = 500;
 
 /** Matches a word containing a digit, which typo correction preserves verbatim. */
 const DIGIT = /\d/u;
@@ -225,8 +234,10 @@ export class SearchIndex {
         const limit = options.limit;
         const trimmed = text.trim();
         const parsed = Search.of(trimmed);
-        const where = this.#buildWhere(scope, trimmed, parsed, options);
+        const { kept, compared } = SearchOptions.split(options.where);
+        const where = this.#buildWhere(scope, trimmed, parsed, options, compared);
         const isFiltered = SearchOptions.isFiltered(options);
+        const matches = SearchIndex.#matcher(kept);
 
         // page candidate windows with cursor pagination and authorize each matched type in batch
         const snapshot = this.#database.snapshot();
@@ -255,7 +266,7 @@ export class SearchIndex {
             >(searchDocumentTable, {
                 where,
                 orderBy:
-                    relevance === undefined
+                    relevance === undefined || options.sort === "edited"
                         ? { updatedAt: "desc" }
                         : { relevance: "desc", updatedAt: "desc" },
                 limit: windowSize,
@@ -278,12 +289,13 @@ export class SearchIndex {
                         document.body,
                     ]),
                 );
+            // read the page's rows
             const permitted = await this.#filterPermitted(
                 snapshot,
                 authorization,
                 scope,
                 candidates.map(({ document }) => document),
-                limit - hits.length,
+                kept === undefined ? limit - hits.length : candidates.length,
             );
             for (const { document, score } of candidates) {
                 // match a DESCRIBE result by title, key and subtitle only, and never through a filter
@@ -292,13 +304,13 @@ export class SearchIndex {
                 const isHidden =
                     match?.access === "describe" &&
                     (isFiltered || (!parsed.isEmpty && !parsed.isIn(shown)));
-                if (match === undefined || isHidden) {
+                if (match === undefined || isHidden || !matches(match.type, match.row)) {
                     continue;
                 }
 
                 // tally the facets of the objects it reads
                 if (match.access === "read" && tallied < facetLimit) {
-                    recordFacets(facetCounts, document);
+                    SearchIndex.tally(facetCounts, document);
                     tallied += 1;
                 }
 
@@ -371,7 +383,8 @@ export class SearchIndex {
         while (kept.length > 0) {
             const candidate = kept.join(" ");
             const parsed = Search.of(candidate);
-            const where = this.#buildWhere(scope, candidate, parsed, options);
+            const { compared } = SearchOptions.split(options.where);
+            const where = this.#buildWhere(scope, candidate, parsed, options, compared);
             const rows = await snapshot.ordered(searchDocumentTable, {
                 where,
                 orderBy: { updatedAt: "desc" },
@@ -451,12 +464,47 @@ export class SearchIndex {
         return score;
     }
 
+    /** Compile a condition for each type with its fields. */
+    static #matcher(
+        where: JsonCondition | undefined,
+    ): (type: ObjectType, row: Row | undefined) => boolean {
+        // match every row without a condition
+        if (where === undefined) {
+            return () => true;
+        }
+
+        // compile it once per type
+        const matchers = new Map<
+            string,
+            ((row: Readonly<Record<string, JsonValue | undefined>>) => boolean) | null
+        >();
+
+        return (type, row) => {
+            if (!matchers.has(type.key)) {
+                const isCovered = SearchOptions.covers(type, where);
+                matchers.set(
+                    type.key,
+                    isCovered ? Condition.matcher(where, type.table, refuseVariable) : null,
+                );
+            }
+            const matcher = matchers.get(type.key);
+
+            return (
+                matcher !== null &&
+                matcher !== undefined &&
+                row !== undefined &&
+                matcher(JsonValue.object(Table.record(type.table, row)))
+            );
+        };
+    }
+
     /** Build the `search_document` filter for one query. */
     #buildWhere(
         scope: string,
         trimmed: string,
         parsed: Search,
         options: SearchOptions,
+        compared: readonly (readonly [string, JsonValue])[],
     ): Condition<SearchDocument> {
         // combine scope, lifecycle, universal filters, optional type narrowing, and full-text match
         const clauses: Condition<SearchDocument>[] = [{ scope }];
@@ -465,18 +513,6 @@ export class SearchIndex {
         }
         if (options.includeArchived !== true) {
             clauses.push({ archivedAt: { isNull: true } });
-        }
-        if (options.creator !== undefined) {
-            clauses.push({ creator: options.creator });
-        }
-        if (options.parent !== undefined) {
-            clauses.push({ parent: options.parent });
-        }
-        if (options.updatedAfter !== undefined) {
-            clauses.push({ updatedAt: { gte: options.updatedAfter } });
-        }
-        if (options.updatedBefore !== undefined) {
-            clauses.push({ updatedAt: { lte: options.updatedBefore } });
         }
         if (options.types !== undefined && options.types.length > 0) {
             const packageIds = [
@@ -496,6 +532,11 @@ export class SearchIndex {
                     })),
                 });
             }
+        }
+
+        // compare each document's type and app as the condition asks
+        for (const [column, entry] of compared) {
+            clauses.push(Condition.schema.parse({ [column]: entry }));
         }
         if (!parsed.isEmpty) {
             clauses.push({ SEARCH: trimmed });
@@ -614,24 +655,29 @@ export class SearchIndex {
 
         return permitted;
     }
-}
 
-/** Tally a matched document's type and declared facet values into `counts`. */
-function recordFacets(
-    counts: Record<string, Record<string, number>>,
-    document: SearchDocument,
-): void {
-    // increment the object type bucket
-    incrementFacet(counts, "type", document.type);
+    /** Count an object's type, app, creator and declared filter values into `counts`. */
+    static tally(
+        counts: Record<string, Record<string, number>>,
+        document: Pick<SearchDocument, "type" | "packageId" | "creator" | "facets">,
+    ): void {
+        // increment the type, app and creator buckets
+        incrementFacet(counts, "type", document.type);
+        incrementFacet(counts, "app", document.packageId);
+        if (document.creator !== null) {
+            incrementFacet(counts, "creator", document.creator);
+        }
 
-    // increment any scalar or string-array facet properties on the document
-    for (const [dimension, value] of Object.entries(document.facets)) {
-        if (typeof value === "string" && value !== "") {
-            incrementFacet(counts, dimension, value);
-        } else if (Array.isArray(value)) {
-            for (const item of value) {
-                if (typeof item === "string" && item !== "") {
-                    incrementFacet(counts, dimension, item);
+        // count each filter value
+        for (const [dimension, value] of Object.entries(document.facets)) {
+            const values = Array.isArray(value) ? value : [value];
+            for (const item of values) {
+                if (
+                    typeof item === "string" ||
+                    typeof item === "number" ||
+                    typeof item === "boolean"
+                ) {
+                    incrementFacet(counts, dimension, String(item));
                 }
             }
         }
@@ -661,4 +707,12 @@ function excerptOf(document: SearchDocument, search: Search): TextSpan[] | undef
     const subtitle = search.excerpt(document.subtitle);
 
     return subtitle === undefined ? undefined : TextSpan.excerpt(subtitle, []);
+}
+
+/** Refuse a variable in a search's condition. */
+function refuseVariable(variable: string): never {
+    throw ObjectError.of(
+        "READ_INVALID",
+        `variable '${variable}' is invalid: a search's condition reads only its rows`,
+    );
 }

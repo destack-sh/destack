@@ -415,9 +415,9 @@ test("digest the store's connection beside its format", async () => {
 
     // compare the digest beside the tag: a changed connection takes a raised number and a new digest
     expect(await STORE_FORMAT.describe(described, crypto)).toEqual({
-        format: "destack.object.store/9",
-        oldest: 9,
-        digest: "c8baeadd058437e8c1537421a3a06531571a008758772f51fef2ec0fd78d2811",
+        format: "destack.object.store/10",
+        oldest: 10,
+        digest: "4736d988403a33924b9f022a7ca0cf41427168efb2212e5099e27195a1c0dd3c",
     });
 });
 

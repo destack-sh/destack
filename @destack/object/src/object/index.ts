@@ -13,6 +13,7 @@ export {
     defineObject,
     ObjectKey,
     ObjectType,
+    RECORD_TIMES,
     type ObjectCall,
     type ObjectOf,
     type ObjectConfiguration,

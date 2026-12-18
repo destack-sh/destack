@@ -17,7 +17,13 @@ import { type Attributes, TelemetryScope } from "@destack/telemetry";
 import { ObjectError } from "../error/error.ts";
 import { traceCalls } from "../procedure/telemetry.ts";
 import { type MutationContext, Submission, type Writer } from "../client/submission.ts";
-import { SearchBoost, type SearchOptions, SearchRequest, SearchResult } from "../client/search.ts";
+import {
+    SearchBoost,
+    type SearchOptions,
+    SearchRequest,
+    SearchResult,
+    SearchSort,
+} from "../client/search.ts";
 import { UndoEntry } from "../client/undo.ts";
 import { Method } from "../method/method.ts";
 import type { ObjectReplica } from "../client/replica.ts";
@@ -118,10 +124,7 @@ const Send = schema.discriminatedUnion("verb", [
         limit: schema.number(),
         where: Condition.schema.exactOptional(),
         typos: schema.enum(["correct", "keep"]).exactOptional(),
-        creator: schema.string().min(1).exactOptional(),
-        parent: schema.string().min(1).exactOptional(),
-        updatedAfter: schema.number().int().exactOptional(),
-        updatedBefore: schema.number().int().exactOptional(),
+        sort: SearchSort.exactOptional(),
         includeArchived: schema.boolean().exactOptional(),
         includeDeleted: schema.boolean().exactOptional(),
         facets: schema.boolean().exactOptional(),
@@ -1040,10 +1043,7 @@ export class ObjectChannel implements ObjectRemote {
             limit,
             where,
             typos,
-            creator,
-            parent,
-            updatedAfter,
-            updatedBefore,
+            sort,
             includeArchived,
             includeDeleted,
             facets,
@@ -1062,10 +1062,7 @@ export class ObjectChannel implements ObjectRemote {
             limit,
             ...(where === undefined ? {} : { where }),
             ...(typos === undefined ? {} : { typos }),
-            ...(creator === undefined ? {} : { creator }),
-            ...(parent === undefined ? {} : { parent }),
-            ...(updatedAfter === undefined ? {} : { updatedAfter }),
-            ...(updatedBefore === undefined ? {} : { updatedBefore }),
+            ...(sort === undefined ? {} : { sort }),
             ...(includeArchived === undefined ? {} : { includeArchived }),
             ...(includeDeleted === undefined ? {} : { includeDeleted }),
             ...(facets === undefined ? {} : { facets }),
