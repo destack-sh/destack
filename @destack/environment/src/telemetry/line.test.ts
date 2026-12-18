@@ -1,7 +1,7 @@
 import { AsyncLocalStorageContextManager } from "@opentelemetry/context-async-hooks";
 import { diag, DiagLogLevel, SeverityNumber, trace } from "@opentelemetry/api";
 import { present } from "@destack/schema";
-import { expect, onTestFinished, test } from "@destack/test";
+import { expect, onTestFinished, test, vi } from "@destack/test";
 import { Clock } from "../clock/clock.ts";
 import { yieldToEventLoop } from "../clock/wait.ts";
 import { recordSpanException } from "./exception.ts";
@@ -244,3 +244,34 @@ function thrown(message: string, cause?: Error): Error {
         stack: `Error: ${message}\n    at notes`,
     });
 }
+
+test("print to the console from the asked level, in a release only when asked", () => {
+    // log a development build at the info level
+    const lines = vi.spyOn(console, "log").mockImplementation(() => {});
+    onTestFinished(() => lines.mockRestore());
+    const local = present(LineExporter.at("2026.9.1-dev", "info"), "the development log");
+    const telemetry = local.telemetry(Clock.system, new AsyncLocalStorageContextManager().enable());
+    const logger = telemetry.loggers.getLogger("@example/notes");
+
+    // emit an info record and a debug record below the level
+    const time = Date.UTC(2026, 10, 18, 12, 4, 31);
+    for (const severityNumber of [SeverityNumber.INFO, SeverityNumber.DEBUG]) {
+        logger.emit({
+            eventName: "destack.page.mount",
+            timestamp: time,
+            severityNumber,
+            attributes: { "destack.view.name": "notes" },
+        });
+    }
+
+    // print the info record alone, and log a release only when a level is asked
+    expect([
+        lines.mock.calls,
+        LineExporter.at("2026.9.0", null),
+        LineExporter.at("2026.9.0", "debug") === undefined,
+    ]).toEqual([
+        [["12:04:31.000 INFO  destack.page.mount destack.view.name=notes"]],
+        undefined,
+        false,
+    ]);
+});
