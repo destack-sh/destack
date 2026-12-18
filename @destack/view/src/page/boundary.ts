@@ -6,11 +6,16 @@ import { createComponent, type JSX } from "../solid/component.ts";
 import { Errored } from "../solid/flow.ts";
 import { useTelemetry } from "./context.ts";
 
-/** The states only the whole view resolves. */
-const VIEW_STATES: ReadonlySet<ViewState> = new Set(["unauthorized", "ungranted"]);
+/** The states the whole view resolves, by whether a missing grant goes to the person. */
+const VIEW_STATES: Readonly<Record<BoundaryProperties["ungranted"], ReadonlySet<ViewState>>> = {
+    ask: new Set(["unauthorized", "ungranted"]),
+    show: new Set(["unauthorized"]),
+};
 
 /** The properties of a view's error boundary. */
 export interface BoundaryProperties {
+    /** Whether a missing grant goes to the view to ask the person, or shows in place. */
+    readonly ungranted: "ask" | "show";
     /** The part drawn in place of the failed children. */
     readonly fallback: Component<ViewErroredProperties>;
     /** The children. */
@@ -24,21 +29,13 @@ export function Boundary(properties: BoundaryProperties): JSX.Element {
     return createComponent(Errored, {
         fallback: (thrown: () => unknown, reset: () => void) => {
             // pass on the view's failures
-            const failure = Failure.of(thrown());
-            const state = ViewState.of(failure);
-            if (VIEW_STATES.has(state)) {
+            const state = ViewState.of(Failure.of(thrown()));
+            if (VIEW_STATES[properties.ungranted].has(state)) {
                 throw thrown();
             }
 
-            // report an unexpected failure, and log any other
-            if (state === "failed") {
-                telemetry.captureException(thrown());
-            } else {
-                telemetry.log.info("destack.view.failed", {
-                    "destack.view.state": state,
-                    ...Failure.attributes(failure),
-                });
-            }
+            // record the failure in place
+            const failure = ViewState.record(thrown(), telemetry);
 
             return createComponent(properties.fallback, { failure, retry: reset });
         },
