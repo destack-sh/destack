@@ -95,7 +95,7 @@ const styles = style.create({
         borderInlineStartStyle: "solid",
         borderInlineStartColor: color.border,
         gridArea: "end",
-        inlineSize: width.sidebar,
+        inlineSize: width.inspector,
         maxInlineSize: `${String(LARGEST_SHARE * 100)}cqw`,
     },
     // draw a ground under the element below its header's band, edged atop
