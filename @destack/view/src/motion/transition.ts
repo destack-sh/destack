@@ -139,10 +139,18 @@ export async function startViewTransition(
         () => undefined,
     );
 
-    // let the elements go once it ends, a failed change included
+    // skip it at the person's next press or key
+    const skip = () => transition.skipTransition();
+    const view = present(document.defaultView, "the window of a transition");
+    view.addEventListener("pointerdown", skip, { capture: true });
+    view.addEventListener("keydown", skip, { capture: true });
+
+    // let the elements and the input go once it ends, a failed change included
     try {
         await transition.finished;
     } finally {
+        view.removeEventListener("pointerdown", skip, { capture: true });
+        view.removeEventListener("keydown", skip, { capture: true });
         for (const element of [...elements, ...before.values(), ...after.values()]) {
             element.removeAttribute(MORPH);
             element.removeAttribute(GROUP);
