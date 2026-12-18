@@ -7,6 +7,7 @@ import { color, radius, space, weight, width } from "@destack/theme/tokens.style
 import { text } from "@destack/theme/text";
 import {
     type Accessor,
+    Boundary,
     createContext,
     createEffect,
     createSignal,
@@ -24,6 +25,7 @@ import {
     useEnvironment,
     useLocale,
 } from "@destack/view";
+import { OverlayFailure } from "../boundary/index.ts";
 import { transition } from "@destack/theme/motion";
 import { tabbablesIn } from "../focus/index.ts";
 import {
@@ -768,7 +770,11 @@ export const PopoverContent = defineComponent({
             setServed(false);
         });
         const children = (): JSX.Element => (
-            <Show when={isServed() || popover.state.isPresent()}>{properties.children}</Show>
+            <Show when={isServed() || popover.state.isPresent()}>
+                <Boundary ungranted="show" fallback={OverlayFailure}>
+                    {properties.children}
+                </Boundary>
+            </Show>
         );
         const modalRest = omit(rest, "tabindex");
         const label = (): string | undefined =>

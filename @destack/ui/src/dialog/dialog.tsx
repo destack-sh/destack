@@ -16,6 +16,7 @@ import {
 import * as typography from "@destack/theme/text";
 import {
     type Accessor,
+    Boundary,
     createContext,
     createEffect,
     createUniqueId,
@@ -27,6 +28,7 @@ import {
     useContext,
     useLocale,
 } from "@destack/view";
+import { OverlayFailure } from "../boundary/index.ts";
 import { Button } from "../button/index.ts";
 import {
     stateOf,
@@ -399,7 +401,9 @@ export const DialogContent = defineComponent({
                             // mount the parts only while on the page, as most dialogs stay closed
                             return (
                                 <Show when={dialog.state.isPresent()}>
-                                    {properties.children}
+                                    <Boundary ungranted="show" fallback={OverlayFailure}>
+                                        {properties.children}
+                                    </Boundary>
                                     <Show when={properties.showCloseButton}>
                                         <Button
                                             isIconOnly

@@ -18,6 +18,7 @@ import {
     flush,
     useActions,
     type Accessor,
+    Boundary,
     createMemo,
     Match,
     type MenuEntry,
@@ -42,6 +43,7 @@ import {
     useEnvironment,
     useLocale,
 } from "@destack/view";
+import { OverlayFailure } from "../boundary/index.ts";
 import { canonicalize, type JsonValue, PlainDate, present } from "@destack/schema";
 import { Timeout } from "@destack/view/primitives/timer";
 import { Hover, type HoverEvent, SafePolygon } from "../interaction/index.ts";
@@ -1100,7 +1102,11 @@ function MenuEntries(properties: {
         return () => menu.settle(false);
     });
 
-    return <>{properties.children}</>;
+    return (
+        <Boundary ungranted="show" fallback={OverlayFailure}>
+            {properties.children}
+        </Boundary>
+    );
 }
 
 /** The properties of a menu's content, its anchor and placement included. */
