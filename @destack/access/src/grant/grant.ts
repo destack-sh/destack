@@ -1,6 +1,6 @@
 import { Table, type SelectRecord } from "@destack/db";
 import { WILDCARD } from "../declare/grant.ts";
-import { Caller, type AccessContext } from "../context/context.ts";
+import { AccessContext, Caller } from "../context/context.ts";
 import { isPrincipal, principal } from "../declare/principal.ts";
 import type { Authorization } from "../authorizer/authorization.ts";
 import type { Snapshot } from "@destack/db/database";
@@ -301,8 +301,22 @@ async function write(
         );
     }
 
-    // validate each condition
-    for (const { permission, where } of input.permissions) {
+    // validate each condition and cap any carried assurance by the delegator's own
+    const callerContext = authorization.context();
+    const callerAssurance = AccessContext.assurance(callerContext);
+    for (const { permission, where, assurance } of input.permissions) {
+        if (
+            assurance !== undefined &&
+            (callerAssurance === undefined ||
+                assurance.level > callerAssurance.level ||
+                assurance.authenticatedAt > callerAssurance.authenticatedAt ||
+                assurance.authenticatedAt > callerContext.now)
+        ) {
+            throw AccessError.of(
+                "AUTHORITY_DENIED",
+                "authority is forbidden: a grant cannot carry higher or fresher assurance than its delegator",
+            );
+        }
         if (permission !== WILDCARD && where !== undefined) {
             // refuse a condition on DESCRIBE
             if (permission === DESCRIBE) {
