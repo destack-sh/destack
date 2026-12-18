@@ -402,11 +402,11 @@ async function attach(
     );
     const attaching = opened.follow(actions, signal);
 
-    // render the view in the context's language, its catalogs fetched beside its code
+    // render the view in the context's language, loading only its root component before rendering
     const loaded = new ViewPage(view, declared);
     const [catalogs] = await Promise.all([
         fetchCatalogs(context, root, view.package.id, environment),
-        view.preload(),
+        view.component.preload(),
     ]);
     const [localization, setLocalization] = createSignal(
         Localization.of(context.locale, catalogs, { timeZone: context.timeZone }),
@@ -537,10 +537,10 @@ export async function mount(
                     .catch(reportError);
             }
 
-            // read the language beside the view's code
+            // read the language beside the view's code, loading only its root component before rendering
             const [catalogs] = await Promise.all([
                 fetchCatalogs(context, root, view.package.id, environment),
-                view.preload(),
+                view.component.preload(),
             ]);
             const [localization, setLocalization] = createSignal(
                 Localization.of(context.locale, catalogs, { timeZone: context.timeZone }),
