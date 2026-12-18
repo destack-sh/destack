@@ -4,9 +4,10 @@ import { broadcastChannel, connectWasmSqlite, WasmClient } from "@destack/db/bro
 import { BrowserDevice, type DeviceWorkerScope } from "@destack/object/device/browser";
 import { ObjectConnection } from "@destack/object/client";
 import { DeviceReplica } from "@destack/object/device";
-import type { ObjectType } from "@destack/object";
+import { ObjectDescription, type ObjectType, ObjectTypePool } from "@destack/object";
 import { OriginPath, type PackageVersion } from "@destack/package";
-import { Version } from "@destack/schema";
+import { present, schema, Version } from "@destack/schema";
+import { ObjectTypeReference } from "@destack/sync";
 import { TelemetryScope } from "@destack/telemetry";
 import { LineExporter } from "@destack/environment/line";
 import { startWorkerTelemetry } from "@destack/telemetry/browser";
@@ -17,6 +18,21 @@ import { PageAuthorization } from "../browser/authorization.ts";
 
 export { BrowserEnvironment } from "@destack/environment/browser";
 
+/** A command from a mounted app on the user's host channel to run its device in this worker. */
+const HostCommand = schema.discriminatedUnion("kind", [
+    schema.object({
+        kind: schema.literal("host"),
+        id: schema.string(),
+        request: DeviceRequest,
+        types: schema.array(ObjectTypeReference),
+        descriptions: schema.array(ObjectDescription),
+    }),
+    schema.object({
+        kind: schema.literal("stop"),
+        name: schema.string(),
+    }),
+]);
+
 /** Serve a package's device from its worker, over the person's database file. */
 export function serveDevice(
     objects: readonly ObjectType[],
@@ -26,6 +42,9 @@ export function serveDevice(
     loading: { readonly start: number; readonly end: number },
     environment: Environment & Environment<"broadcast" | BrowserCapability>,
 ): Promise<void> {
+    // start loading SQLite WASM immediately while the worker shakes hands and starts telemetry
+    WasmClient.preload(environment);
+
     return BrowserDevice.start(
         scope,
         async (started) => {
@@ -112,6 +131,19 @@ export function serveDevice(
                 );
                 replica.resolve(device.client);
 
+                // accept sibling trusted apps' devices hosted inside this running user worker
+                const stopHosted = acceptHostedDevices(
+                    request.caller.id,
+                    objects,
+                    traced,
+                    instruments,
+                );
+                const close = device.close.bind(device);
+                device.close = async () => {
+                    await stopHosted();
+                    await close();
+                };
+
                 return device;
             });
 
@@ -121,5 +153,137 @@ export function serveDevice(
             return await opening;
         },
         message,
+    );
+}
+
+/** Listen on the user's host channel to run mounted sibling apps' devices inside this worker. */
+function acceptHostedDevices(
+    userId: string,
+    knownObjects: readonly ObjectType[],
+    environment: Environment & Environment<"broadcast" | BrowserCapability>,
+    instruments: TelemetryScope,
+): () => Promise<void> {
+    // open the user's host control channel and track hosted devices by installation name
+    const port = environment.broadcast.open(`destack:${userId}:host`);
+    const hosted = new Map<string, Promise<BrowserDevice>>();
+    const subscription = port.on((message) => {
+        // parse the incoming host command, ignoring unrelated messages
+        const parsed = HostCommand.safeParse(message);
+        if (!parsed.success) {
+            return;
+        }
+        const command = parsed.data;
+
+        // host a child installation's device with its own OPFS database and grant session
+        if (command.kind === "host") {
+            const { id, request, types, descriptions } = command;
+            const { name } = request;
+            let opening = hosted.get(name);
+            if (opening === undefined) {
+                opening = openHostedDevice(
+                    request,
+                    types,
+                    descriptions,
+                    knownObjects,
+                    environment,
+                    instruments,
+                );
+                hosted.set(name, opening);
+            }
+            opening.then(
+                () => port.send({ kind: "host-serving", id }),
+                (error: unknown) => {
+                    if (hosted.get(name) === opening) {
+                        hosted.delete(name);
+                    }
+                    port.send({
+                        kind: "host-failed",
+                        id,
+                        message: error instanceof Error ? error.message : String(error),
+                    });
+                },
+            );
+        }
+        // stop a hosted child device when no mounted view uses it
+        else {
+            const existing = hosted.get(command.name);
+            if (existing !== undefined) {
+                hosted.delete(command.name);
+                existing.then((device) => device.close()).catch(reportError);
+            }
+        }
+    });
+
+    // announce readiness for any host command sent while the worker was booting
+    port.send({ kind: "host-ready" });
+
+    return async () => {
+        // stop accepting commands and close every hosted child device
+        subscription[Symbol.dispose]();
+        port.close();
+        const closing = [...hosted.values()];
+        hosted.clear();
+        await Promise.all(
+            closing.map((entry) => entry.then((device) => device.close()).catch(() => undefined)),
+        );
+    };
+}
+
+/** Open a hosted child installation's device inside this worker with its own OPFS DB and grant. */
+async function openHostedDevice(
+    request: DeviceRequest,
+    types: readonly ObjectTypeReference[],
+    descriptions: readonly ObjectDescription[],
+    knownObjects: readonly ObjectType[],
+    environment: Environment & Environment<"broadcast" | BrowserCapability>,
+    instruments: TelemetryScope,
+): Promise<BrowserDevice> {
+    // reconstruct the child app's object types from the descriptions sent by the host page
+    const pool = ObjectTypePool.of(knownObjects);
+    pool.declare(descriptions.filter((each) => !pool.objects.has(ObjectDescription.key(each))));
+    const objects = types.map((reference) => {
+        const key = ObjectTypeReference.key(reference);
+
+        return present(pool.objects.get(key), `hosted object type '${key}'`);
+    });
+    const stored = DeviceRole.objects(objects, DeviceRole.played(request.device));
+
+    // open the child installation's OPFS database and migrate its tables
+    const { name } = request;
+    const authorize = async (call: Request) => PageAuthorization.authorize(call, request.session);
+    const target = {
+        endpoint: `${request.root}${OriginPath.telemetry}`,
+        fetch: async (fetched: Request) => environment.network.fetch(await authorize(fetched)),
+        environment,
+    };
+    const database = await instruments.span("destack.device.database", {}, async () =>
+        connectWasmSqlite(await WasmClient.opfs(name, environment), DeviceReplica.tables(stored), {
+            name,
+            log: "session",
+            environment,
+        }),
+    );
+    await DeviceReplica.migrate(database, request.caller.id, stored);
+
+    // serve the child installation's device on its own channel with its own grant session
+    const connection = ObjectConnection.at(request.root, request.caller.id, {
+        authorize,
+        environment,
+    });
+
+    return await instruments.span("destack.device.client", {}, () =>
+        BrowserDevice.open({
+            database,
+            channel: broadcastChannel(`destack:${name}`, environment),
+            objects: stored,
+            known: [...pool.objects.values()],
+            scope: request.caller.id,
+            caller: request.caller,
+            ...(request.device === undefined ? {} : { device: request.device }),
+            remote: connection,
+            publisher: (followed) => connection.home(followed),
+            deliver: (signal, body, abort) => OtlpExporter.post(target, signal, body, abort),
+            environment,
+        }),
     );
 }
