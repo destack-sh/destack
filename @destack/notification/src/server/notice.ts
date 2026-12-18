@@ -6,14 +6,12 @@ import {
     Chunk,
     type MethodCallOf,
     ObjectAppearance,
-    ObjectError,
     type ObjectType,
     type ResultOf,
     revision,
     textChunk,
 } from "@destack/object";
 import { Mention } from "@destack/object/markdown";
-import { STARTING_RETRY_MILLISECONDS } from "@destack/object/server";
 import { type JsonObject, present, schema } from "@destack/schema";
 import { ObjectReference, Subject } from "@destack/sync";
 import { notice, type Position } from "../object/notice.ts";
@@ -88,19 +86,9 @@ async function notify(
         return {};
     }
 
-    // read its type
+    // read its type, waiting for a starting store
     const source = { ...session.parent, scope: call.scope };
-    const type = call.type(source);
-
-    // ask a caller to wait for a starting store
-    // NOTE #Robustness: a type no package declares any more also waits here, retrying for good
-    if (type === undefined) {
-        throw ObjectError.of(
-            "SERVER_UNAVAILABLE",
-            `server '${source.packageId}' is unavailable: the store does not serve its ${source.type} yet`,
-            { retryAfter: STARTING_RETRY_MILLISECONDS },
-        );
-    }
+    const type = call.requireType(source);
     if (!type.attaches(notice)) {
         throw new TypeError(
             `object ${type.name} is invalid: it has revisions but does not take notices`,
@@ -258,12 +246,9 @@ async function notify(
                 : { declared: [] };
         const joined = await Promise.all(
             declared.map(async (holder) => {
-                const held = call.type(holder);
+                const held = call.requireType(holder);
 
-                return (
-                    held !== undefined &&
-                    (await call.permits(author, held.permission("read"), holder))
-                );
+                return await call.permits(author, held.permission("read"), holder);
             }),
         );
 
@@ -321,7 +306,7 @@ async function readHost(
     const parent = ObjectReference.parse(Object.assign({ scope: call.scope }, reference));
 
     // read the host's type in the space, then its row
-    const host = present(call.type(parent), `the type of host '${parent.type}'`);
+    const host = call.requireType(parent);
     const hosted = present(
         await call.read(host.table).findFirst({ where: { id: parent.id } }),
         `the host '${parent.id}'`,

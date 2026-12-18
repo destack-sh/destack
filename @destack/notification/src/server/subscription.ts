@@ -1,5 +1,5 @@
 import type { MethodCall } from "@destack/object";
-import { canonicalize, present } from "@destack/schema";
+import { canonicalize } from "@destack/schema";
 import { Subject } from "@destack/sync";
 import { NotificationError } from "../error/error.ts";
 import { type Subscription, subscription } from "../object/subscription.ts";
@@ -13,7 +13,7 @@ export function implementSubscription(): typeof subscription {
                 const parent = call.requireParent();
                 const { input } = call;
                 const owner = Subject.parse(input["owner"]);
-                const host = present(call.type(parent), `the type of ${parent.type} ${parent.id}`);
+                const host = call.requireType(parent);
                 if (!(await call.permits(owner, host.permission("read"), parent))) {
                     throw NotificationError.of(
                         "RECIPIENT_DENIED",
