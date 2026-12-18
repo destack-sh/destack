@@ -1993,29 +1993,34 @@ export class DeviceReplica<
         text: string,
         options: SearchOptions,
     ): Subscription<SearchResult> {
-        // search on the server in parallel, aborting cleanly on close
+        // search on the server in parallel after any debounce delay, aborting cleanly on close
         const aborting = new AbortController();
         const request = SearchRequest.of(this.$scope, text, options);
+        const delay = options.remoteDelay ?? 0;
         let remoteResult: SearchResult | undefined;
-        const remoteReady = this.#instruments
-            .span(
-                "destack.client.search.remote",
-                { "destack.scope.id": this.$scope },
-                async (span) => {
-                    // ask the server for its hits
-                    const result = await this.#remote.search(request, aborting.signal);
-                    span.setAttribute("destack.search.hits", result.hits.length);
+        const remoteReady = (
+            delay > 0 ? this.$environment.clock.sleep(delay, aborting.signal) : Promise.resolve()
+        )
+            .then(() =>
+                this.#instruments.span(
+                    "destack.client.search.remote",
+                    { "destack.scope.id": this.$scope },
+                    async (span) => {
+                        // ask the server for its hits
+                        const result = await this.#remote.search(request, aborting.signal);
+                        span.setAttribute("destack.search.hits", result.hits.length);
 
-                    // declare the hit types the device lacks, as a view declares another app's types
-                    await this.$declare(
-                        result.hits.map(({ reference: { packageId, type } }) => ({
-                            packageId,
-                            type,
-                        })),
-                    );
+                        // declare the hit types the device lacks, as a view declares another app's types
+                        await this.$declare(
+                            result.hits.map(({ reference: { packageId, type } }) => ({
+                                packageId,
+                                type,
+                            })),
+                        );
 
-                    return result;
-                },
+                        return result;
+                    },
+                ),
             )
             .then(
                 (result) => {
@@ -2059,26 +2064,76 @@ export class DeviceReplica<
                 };
             },
             async *watch(signal) {
-                // yield local updates immediately, then merge once server hits arrive
-                for await (const next of local.watch(signal)) {
-                    yield {
-                        ...next,
-                        value: mergeSearchResults(next.value, remoteResult, options.limit),
-                    };
-                    if (remoteResult === undefined) {
-                        await Promise.race([
-                            remoteReady,
-                            new Promise<void>((resolve) => {
-                                signal.addEventListener("abort", () => resolve(), { once: true });
-                            }),
+                // stream local updates as they arrive and merge the remote result once it settles
+                const iterator = local.watch(signal)[Symbol.asyncIterator]();
+                const aborted = new Promise<void>((resolve) => {
+                    // resolve immediately when already aborted
+                    if (signal.aborted) {
+                        resolve();
+                    }
+                    // wake any pending race on abort
+                    else {
+                        signal.addEventListener("abort", () => resolve(), { once: true });
+                    }
+                });
+                let latest: QuerySnapshot<SearchResult> | undefined;
+                let isRemoteDone = false;
+                const remote = remoteReady.finally(() => {
+                    isRemoteDone = true;
+                });
+                remote.catch(() => undefined);
+
+                // start the first local read and keep an aborted read handled on exit
+                let pendingLocal = iterator.next();
+                pendingLocal.catch(() => undefined);
+                try {
+                    while (!signal.aborted) {
+                        // race the next local update against the one-shot remote completion
+                        const event = await Promise.race([
+                            pendingLocal.then((result) => ({ kind: "local" as const, result })),
+                            aborted.then(() => ({ kind: "abort" as const })),
+                            ...(isRemoteDone
+                                ? []
+                                : [remote.then(() => ({ kind: "remote" as const }))]),
                         ]);
-                        if (!signal.aborted && remoteResult !== undefined) {
+
+                        // exit on abort
+                        if (event.kind === "abort") {
+                            break;
+                        }
+                        // re-emit the latest local snapshot merged with the server hits
+                        else if (event.kind === "remote") {
+                            if (latest !== undefined && remoteResult !== undefined) {
+                                yield {
+                                    ...latest,
+                                    value: mergeSearchResults(
+                                        latest.value,
+                                        remoteResult,
+                                        options.limit,
+                                    ),
+                                };
+                            }
+                        }
+                        // emit each local snapshot immediately and queue the next read
+                        else {
+                            if (event.result.done === true) {
+                                break;
+                            }
+                            latest = event.result.value;
+                            pendingLocal = iterator.next();
+                            pendingLocal.catch(() => undefined);
                             yield {
-                                ...next,
-                                value: mergeSearchResults(next.value, remoteResult, options.limit),
+                                ...latest,
+                                value: mergeSearchResults(
+                                    latest.value,
+                                    remoteResult,
+                                    options.limit,
+                                ),
                             };
                         }
                     }
+                } finally {
+                    await iterator.return?.(undefined).catch(() => undefined);
                 }
             },
             close: async () => {

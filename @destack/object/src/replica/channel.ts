@@ -17,7 +17,7 @@ import { type Attributes, TelemetryScope } from "@destack/telemetry";
 import { ObjectError } from "../error/error.ts";
 import { traceCalls } from "../procedure/telemetry.ts";
 import { type MutationContext, Submission, type Writer } from "../client/submission.ts";
-import { type SearchOptions, SearchRequest, SearchResult } from "../client/search.ts";
+import { SearchBoost, type SearchOptions, SearchRequest, SearchResult } from "../client/search.ts";
 import { UndoEntry } from "../client/undo.ts";
 import { Method } from "../method/method.ts";
 import type { ObjectReplica } from "../client/replica.ts";
@@ -118,8 +118,15 @@ const Send = schema.discriminatedUnion("verb", [
         limit: schema.number(),
         where: Condition.schema.exactOptional(),
         typos: schema.enum(["correct", "keep"]).exactOptional(),
+        creator: schema.string().min(1).exactOptional(),
+        parent: schema.string().min(1).exactOptional(),
+        updatedAfter: schema.number().int().exactOptional(),
+        updatedBefore: schema.number().int().exactOptional(),
         includeArchived: schema.boolean().exactOptional(),
         includeDeleted: schema.boolean().exactOptional(),
+        facets: schema.boolean().exactOptional(),
+        boost: SearchBoost.exactOptional(),
+        remoteDelay: schema.number().int().min(0).exactOptional(),
     }),
     schema.object({
         verb: schema.literal("mutate"),
@@ -1028,7 +1035,21 @@ export class ObjectChannel implements ObjectRemote {
         options: SearchOptions,
     ): Subscription<SearchResult> {
         // refer to each type by package and name
-        const { types, limit, where, typos, includeArchived, includeDeleted } = options;
+        const {
+            types,
+            limit,
+            where,
+            typos,
+            creator,
+            parent,
+            updatedAfter,
+            updatedBefore,
+            includeArchived,
+            includeDeleted,
+            facets,
+            boost,
+            remoteDelay,
+        } = options;
         const send: Send = {
             verb: "hits",
             scope,
@@ -1041,8 +1062,15 @@ export class ObjectChannel implements ObjectRemote {
             limit,
             ...(where === undefined ? {} : { where }),
             ...(typos === undefined ? {} : { typos }),
+            ...(creator === undefined ? {} : { creator }),
+            ...(parent === undefined ? {} : { parent }),
+            ...(updatedAfter === undefined ? {} : { updatedAfter }),
+            ...(updatedBefore === undefined ? {} : { updatedBefore }),
             ...(includeArchived === undefined ? {} : { includeArchived }),
             ...(includeDeleted === undefined ? {} : { includeDeleted }),
+            ...(facets === undefined ? {} : { facets }),
+            ...(boost === undefined ? {} : { boost }),
+            ...(remoteDelay === undefined ? {} : { remoteDelay }),
         };
 
         return this.#live(send, (value) => {
