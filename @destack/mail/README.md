@@ -26,6 +26,7 @@ const site = definePackage({
     title: t`Site`,
     description: t`Show a site's pages.`,
     icon: "globe",
+    color: "blue",
     resources: [outbound],
     mounts: [contact],
 });
