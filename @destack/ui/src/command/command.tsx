@@ -888,23 +888,21 @@ export function CommandWindow(
         }
     };
 
-    // focus its own search, unless an element in the window has the focus
+    // focus its own search
     let element: HTMLElement | undefined;
-    const focusSearch = () => {
+    const focusSearch = () =>
+        element?.querySelector<HTMLElement>('[data-slot="command-input"]')?.focus();
+
+    // take the focus on open, and the window's focus whenever nothing has it
+    onSettled(focusSearch);
+    const returned = () => {
         const active = document.activeElement;
         if (active === null || active === document.body) {
-            element?.querySelector<HTMLElement>('[data-slot="command-input"]')?.focus();
-        }
-    };
-
-    // take the window's focus into the search whenever nothing in the window has it
-    onSettled(() => {
-        if (document.hasFocus()) {
             focusSearch();
         }
-    });
-    window.addEventListener("focus", focusSearch);
-    onCleanup(() => window.removeEventListener("focus", focusSearch));
+    };
+    window.addEventListener("focus", returned);
+    onCleanup(() => window.removeEventListener("focus", returned));
 
     return (
         <CommandHostContext value="window">
