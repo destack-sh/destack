@@ -10,9 +10,8 @@ import {
 import { type JsonCondition, Search } from "@destack/db";
 import { zip } from "@destack/schema";
 import { useContext } from "solid-js";
-import { ActionRegistryContext, useEnvironment } from "../page/context.ts";
+import { ActionRegistryContext } from "../page/context.ts";
 import { useLocale } from "../page/locale.ts";
-import { debounce } from "../primitives/scheduled.ts";
 import {
     type Accessor,
     createDeferred,
@@ -22,8 +21,8 @@ import {
     onCleanup,
 } from "../solid/reactive.ts";
 
-/** How long typing pauses before a search follows it, in milliseconds: a fast typist's gap. */
-const PAUSE = 150;
+/** How long typing pauses before a remote server search follows it, in milliseconds. */
+const REMOTE_PAUSE = 100;
 
 /** What a search finds now, which lists and palettes draw. */
 export interface SearchState {
@@ -51,58 +50,65 @@ export function useSearch(
         readonly scope?: Accessor<string> | undefined;
     },
 ): SearchState {
-    // settle the first text right after mount, debounce typing pauses, and clear immediately
+    // run local search immediately on every keystroke, debouncing only the remote server RPC
     const actions = useContext(ActionRegistryContext);
     const locale = useLocale();
-    const { clock } = useEnvironment();
-    const [debounced, setDebounced] = createSignal<string | undefined>(undefined, {
+    const [active, setActive] = createSignal<
+        { readonly text: string; readonly remoteDelay: number } | undefined
+    >(undefined, {
         ownedWrite: true,
     });
-    const settle = debounce((typed: string) => setDebounced(typed), PAUSE, clock);
     let isLeading = true;
     let isDisposed = false;
     let generation = 0;
     onCleanup(() => {
         isDisposed = true;
-        settle.clear();
     });
     createEffect(text, (typed) => {
         const current = ++generation;
-        // drop any pending timer when the text clears
+        // reset to leading when the text clears
         if (typed === undefined) {
-            settle.clear();
             isLeading = true;
         }
-        // settle the leading text on a microtask to avoid synchronous effect-relay tears
+        // settle the leading text on a microtask so mount effects complete first
         else if (isLeading) {
             isLeading = false;
-            settle.clear();
             queueMicrotask(() => {
                 if (!isDisposed && generation === current) {
-                    setDebounced(typed);
+                    setActive({ text: typed, remoteDelay: 0 });
                 }
             });
         }
-        // wait out the typing pause
+        // run local search immediately on subsequent keystrokes, debouncing only the remote RPC
         else {
-            settle(typed);
+            const remoteDelay = typed.trim() === "" ? 0 : REMOTE_PAUSE;
+            setActive({ text: typed, remoteDelay });
         }
     });
-    const settled = () => (text() === undefined ? undefined : debounced());
+    const settled = () => (text() === undefined ? undefined : active());
 
     // the choices listed last, reused while they look the same
     let shown: readonly Choice[] = [];
 
-    // follow the settled text in the scopes it searches until either changes, its options with them
+    // follow the active text in the scopes it searches until either changes, its options with them
     const searched = () => {
         // read the text and the options now, as a caller's getters may change them
-        const typed = settled();
+        const current = settled();
         const { scope, types, where, ...rest } = options;
         const replicas = actions
             .clients()
             .filter((replica) => scope === undefined || replica.$scope === scope());
 
-        return typed === undefined ? undefined : { typed, replicas, types, rest, where: where?.() };
+        return current === undefined
+            ? undefined
+            : {
+                  typed: current.text,
+                  remoteDelay: rest.remoteDelay ?? current.remoteDelay,
+                  replicas,
+                  types,
+                  rest,
+                  where: where?.(),
+              };
     };
     const result = createDeferred(() => {
         // find nothing without a text
@@ -112,12 +118,13 @@ export function useSearch(
         }
 
         // search each scope for the given types it has, else for the types it searches
-        const { typed, replicas, types, rest, where: condition } = search;
+        const { typed, remoteDelay, replicas, types, rest, where: condition } = search;
         const searches = replicas.map((replica) => ({
             replica,
             live: replica.$search(typed, {
                 typos: "correct",
                 ...rest,
+                remoteDelay,
                 ...(types === undefined
                     ? {}
                     : {
