@@ -4219,6 +4219,7 @@ export class ObjectStore {
             options.alarm === undefined ? {} : { alarm: options.alarm },
         );
         await this.#dropPositions(sets);
+        await this.#dropFollowers();
         this.#settleUpdates();
 
         // run it, ending the updates once it ends
@@ -4249,6 +4250,7 @@ export class ObjectStore {
             const updated = this.#controlSets(digest, options.sets);
             loop.update(updated);
             await this.#dropPositions(updated);
+            await this.#dropFollowers();
             this.#settleUpdates();
         }
         await tasks.join();
@@ -4287,6 +4289,39 @@ export class ObjectStore {
                 await this.database.log.drop(name);
             }
         }
+    }
+
+    /** Drop the follower rows of types the store does not follow, such as an earlier build's. */
+    async #dropFollowers(): Promise<void> {
+        // find the rows of an undeclared type
+        const rows = await this.database.snapshot().read(shapeFollower).findMany();
+        const types = this.#types;
+        const isUndeclared = (query: ObjectQueryInput) =>
+            !types.some((type) => type.name === query.object && type.package.id === query.package);
+        const dropped = rows.filter((row) => ObjectStore.#queries(row.queries).some(isUndeclared));
+        if (dropped.length === 0) {
+            return;
+        }
+
+        // log the undeclared types
+        const names = dropped.flatMap((row) =>
+            ObjectStore.#queries(row.queries)
+                .filter(isUndeclared)
+                .map((query) => query.object),
+        );
+        this.instruments.log.info("destack.object.followers.dropped", {
+            "destack.object.followers.types": [...new Set(names)].toSorted(),
+        });
+
+        // delete them in one transaction
+        await this.database.transaction(async (transaction) => {
+            for (const row of dropped) {
+                await transaction
+                    .delete(shapeFollower)
+                    .where(ObjectStore.#isFollower(row))
+                    .execute();
+            }
+        });
     }
 
     /** Settle once the running loop has no key due now or running, or at a deadline. */
