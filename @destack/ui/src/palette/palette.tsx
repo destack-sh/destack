@@ -37,6 +37,7 @@ import {
     useCommand,
     CommandGroupLabel,
     CommandItemIcon,
+    drawIcon,
 } from "../command/index.ts";
 import { ObjectTitle } from "../avatar/index.ts";
 import { Highlight } from "../highlight/index.ts";
@@ -45,13 +46,7 @@ import { Accessory } from "../accessory/index.ts";
 import { Excerpt } from "../excerpt/index.ts";
 import { OpenContext } from "../layer/index.ts";
 import { useListBox } from "../list-box/index.ts";
-import {
-    type PaletteIcon,
-    type PaletteItem,
-    PaletteState,
-    type PalettePage,
-    type PaletteResults,
-} from "./state.ts";
+import { type PaletteItem, PaletteState, type PalettePage, type PaletteResults } from "./state.ts";
 
 /** The styles of a palette's actions panel and its entries' marks. */
 const styles = style.create({
@@ -450,7 +445,7 @@ function PaletteEntry(properties: {
                 }
             }}
         >
-            <CommandItemIcon>{iconOf(properties.item.icon)}</CommandItemIcon>
+            <CommandItemIcon>{drawIcon(properties.item.icon)}</CommandItemIcon>
             <CommandItemLabel>
                 <Highlight text={properties.item.title} search={search()} />
                 <Show when={properties.item.subtitle}>
@@ -494,15 +489,6 @@ function PaletteEntry(properties: {
             </CommandItemMeta>
         </CommandItem>
     );
-}
-
-/** Draw an entry's icon, nothing for an entry without one. */
-function iconOf(icon: PaletteIcon | undefined): JSX.Element {
-    if (icon === undefined) {
-        return undefined;
-    }
-
-    return typeof icon === "function" ? icon() : <Icon icon={icon} />;
 }
 
 /** Render an entry's actions in a panel over the palette's corner. */
@@ -549,7 +535,7 @@ function ActionsPanel(properties: {
                                         void properties.state.run(properties.item, action)
                                     }
                                 >
-                                    <CommandItemIcon>{iconOf(action.icon)}</CommandItemIcon>
+                                    <CommandItemIcon>{drawIcon(action.icon)}</CommandItemIcon>
                                     {action.title}
                                     <Show when={action.shortcut}>
                                         {(keys) => <CommandShortcut keys={keys()} />}

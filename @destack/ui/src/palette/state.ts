@@ -1,5 +1,4 @@
 import type { Search } from "@destack/db";
-import type { IconName } from "@destack/icon";
 import type { TextSpan } from "@destack/object";
 import type { ObjectReference } from "@destack/sync";
 import {
@@ -11,7 +10,7 @@ import {
     useEnvironment,
 } from "@destack/view";
 import type { PaletteUse } from "@destack/view/setting";
-import type { CommandState } from "../command/index.ts";
+import type { CommandIcon, CommandState } from "../command/index.ts";
 import type { Accessory } from "../accessory/index.ts";
 
 /** The recent entries the root page lists while the search is empty. */
@@ -35,9 +34,6 @@ const FRECENCY_WEIGHT = 0.5;
 /** The remembered uses of a palette's entries. */
 type Uses = readonly PaletteUse[];
 
-/** An icon, or a function that draws any other. */
-export type PaletteIcon = IconName | (() => JSX.Element);
-
 /** Something an entry does: the first opens it, the rest in a panel. */
 export interface PaletteAction {
     /** The action's id, unique among its entry's. */
@@ -45,7 +41,7 @@ export interface PaletteAction {
     /** The title. */
     readonly title: string;
     /** The icon beside the title, drawn by a function for any other. */
-    readonly icon?: PaletteIcon;
+    readonly icon?: CommandIcon;
     /** The key combination that runs it. */
     readonly shortcut?: string;
     /** Whether it removes something, which the palette marks. */
@@ -71,7 +67,7 @@ export interface PaletteItem {
     /** The passage a search matched, with its inline nodes, shown after the title. */
     readonly excerpt?: readonly TextSpan[];
     /** The icon before the title. */
-    readonly icon?: PaletteIcon;
+    readonly icon?: CommandIcon;
     /** Further words a search matches. */
     readonly keywords?: readonly string[];
     /** The key combination that runs the entry from anywhere, shown at its end. */

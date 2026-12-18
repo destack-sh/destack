@@ -1,3 +1,4 @@
+import type { IconName } from "@destack/icon";
 import { field } from "@destack/object";
 import { Icon } from "@destack/ui/icon";
 import { t } from "@destack/locale";
@@ -354,6 +355,21 @@ const CommandPlacementContext = createContext<CommandPlacement>("inline");
 
 /** Where a nested command sits. */
 const CommandHostContext = createContext<CommandPlacement>("inline");
+
+/** An icon by its name, or drawn by a function for any other. */
+export type CommandIcon = IconName | (() => JSX.Element);
+
+/** Draw an icon by its name or its function, nothing for none. */
+export function drawIcon(drawn: CommandIcon | undefined): JSX.Element {
+    // draw nothing for none, a name as its icon, and any other by its function
+    if (drawn === undefined) {
+        return undefined;
+    } else if (typeof drawn === "function") {
+        return drawn();
+    }
+
+    return <Icon icon={drawn} />;
+}
 
 /** A page a command shows in place of its root, such as the people an assignment picks from. */
 export interface CommandPageEntry {
