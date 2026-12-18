@@ -4,7 +4,7 @@ import * as style from "@destack/style";
 import { color, space } from "@destack/theme/tokens.stylex";
 import { ObjectReference } from "@destack/sync";
 import { type JSX, Show, useContext, useLink, useLocale, useObject } from "@destack/view";
-import { useShell } from "@destack/view/frame";
+import { useApp } from "@destack/view/frame";
 import type { View } from "@destack/view/declare";
 import { ObjectTitle } from "../avatar/index.ts";
 import { Glyph } from "../glyph/index.ts";
@@ -130,22 +130,22 @@ function ObjectTrailMenu(): JSX.Element {
     );
 }
 
-/** Render a link to the app's start, as the shell framing it presents the app, nothing unframed. */
+/** Render a link to the app's start, as the person sees the app, nothing while unknown. */
 function ObjectTrailApp<State extends schema.Object>(properties: {
     /** The view whose start the step links to. */
     readonly view: View<State>;
 }): JSX.Element {
-    const shell = useShell();
+    const app = useApp();
     const link = useLink(properties.view);
 
     return (
-        <Show when={shell?.app()}>
-            {(app) => {
+        <Show when={app()}>
+            {(shown) => {
                 // show the app's icon and title, linked to its start where it has one
                 const label = (
                     <>
-                        <Glyph glyph={app().icon} xstyle={styles.glyph} />
-                        {app().title}
+                        <Glyph glyph={shown().icon} xstyle={styles.glyph} />
+                        {shown().title}
                     </>
                 );
 
@@ -178,12 +178,11 @@ function ObjectTrailListing<State extends schema.Object>(properties: {
     // link the listing, leaving out the view's start where the app's step links there already
     const locale = useLocale();
     const link = useLink(properties.view);
-    const shell = useShell();
+    const app = useApp();
     const listing = () => {
         const route = properties.view.listing(properties.type);
-        const isApp = shell !== null && shell.app() !== null;
 
-        return isApp && route === properties.view.start() ? undefined : route;
+        return app() !== null && route === properties.view.start() ? undefined : route;
     };
 
     return (

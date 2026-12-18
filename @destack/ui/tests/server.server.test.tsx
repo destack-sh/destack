@@ -187,7 +187,7 @@ test("render named icons from the page's sprite", async () => {
         },
         { package: ICONS_PACKAGE },
     );
-    const server = new ViewServer(view, { actions: [], icons: [] }, testHost());
+    const server = new ViewServer(view, { app: null, actions: [], icons: [] }, testHost());
     const response = await server.respond(
         new Request("https://icons.example/"),
         { script: "/view.js", stylesheets: [], preloads: [] },
