@@ -1,0 +1,41 @@
+import { plural, argument, t } from "@destack/locale";
+import { answer, comment } from "@destack/object";
+import { defineNotification } from "../declare/notification.ts";
+
+/** Reply in the notified comment's thread from a notification, typing the reply. */
+const answerInThread = {
+    action: answer,
+    text: { placeholder: "Reply", button: "Send" },
+} as const;
+
+/** A comment starts a thread on an object the recipient takes part in. */
+export const thread = defineNotification({
+    name: "thread",
+    title: t.context("title")`Threads`,
+    description: t`Someone starts a comment thread on something you take part in.`,
+    interruption: "active",
+    content: { title: t`New thread on ${argument("title")}` },
+    summary: t`${plural(argument("count"), { one: "# thread", other: "# threads" })}`,
+    actions: [answerInThread],
+    on: {
+        object: comment,
+        when: { field: "thread", is: null },
+        audience: { kind: "subscribers", level: "participating", via: ["parent"] },
+    },
+});
+
+/** A comment replies in a thread the recipient takes part in. */
+export const reply = defineNotification({
+    name: "reply",
+    title: t.context("title")`Replies`,
+    description: t`Someone replies in a comment thread you take part in.`,
+    interruption: "active",
+    content: { title: t`New reply on ${argument("title")}` },
+    summary: t`${plural(argument("count"), { one: "# reply", other: "# replies" })}`,
+    actions: [answerInThread],
+    on: {
+        object: comment,
+        when: "create",
+        audience: { kind: "subscribers", level: "participating", via: ["thread"] },
+    },
+});

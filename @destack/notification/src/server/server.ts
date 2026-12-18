@@ -8,6 +8,7 @@ import {
 } from "@destack/object";
 import { changed } from "../object/change.ts";
 import { mentioned } from "../object/mention.ts";
+import { reply, thread } from "../object/thread.ts";
 import type { TableCondition } from "@destack/db";
 import type { Snapshot } from "@destack/db/database";
 import { principal } from "@destack/access";
@@ -31,7 +32,9 @@ import { implementNotification } from "./notification.ts";
 import { implementSummary } from "./summary.ts";
 import type { NotificationOptions } from "./options.ts";
 import { implementSubscription } from "./subscription.ts";
-import { receipt } from "../object/receipt.ts";
+
+/** The engine's rules, which every package takes after the rules its release declares. */
+const ENGINE_RULES = [changed, mentioned, thread, reply];
 
 /** How long a push service stores a message for an offline browser by default: one day. */
 const PUSH_TTL: Duration = { days: 1 };
@@ -73,6 +76,14 @@ export class NotificationServer {
         packageId: PackageId,
         name: string,
     ): Promise<NotificationType> {
+        // take an engine rule of the package
+        const engine = ENGINE_RULES.find(
+            (rule) => rule.description.package.id === packageId && rule.name === name,
+        );
+        if (engine !== undefined) {
+            return engine;
+        }
+
         // look the notification up in the release's declarations
         const declarations = await context.declarations(NOTIFICATION_KIND, packageId);
         const declared = declarations.find((each) => each.name === name);
@@ -95,8 +106,7 @@ export class NotificationServer {
         const declared = await context.declarations(NOTIFICATION_KIND, type.package.id);
         const rules = [
             ...declared.map((each) => new NotificationType(each.description)),
-            changed,
-            mentioned,
+            ...ENGINE_RULES,
         ];
 
         // list the type's rules, those naming people first
@@ -137,7 +147,6 @@ export class NotificationServer {
             objects: [
                 implementNotice(this),
                 implementSubscription(),
-                receipt,
                 implementNotification(this),
                 implementSummary(this),
             ],

@@ -9,7 +9,7 @@ import { type TestMailAnswer, TestMailTransport } from "@destack/mail/test";
 import { mailConnector } from "@destack/mail/transport";
 import { MAIL_PROVIDER, subscribeBrowser, TestMessage, type Browser } from "@destack/message/test";
 import { message, SEND_CONDITION } from "@destack/message/object";
-import { MethodCall, ViewSource } from "@destack/object";
+import { MethodCall, receipt, ViewSource } from "@destack/object";
 import objectPackage from "@destack/object/package";
 import { implementPackage } from "@destack/object/server";
 import { testBuild, type TestCaller } from "@destack/object/test";
@@ -26,10 +26,11 @@ import { Inbox } from "../notification/inbox.ts";
 import {
     changed,
     mentioned,
+    reply,
+    thread,
     notice,
     Notification,
     notification,
-    receipt,
     subscription,
     summary,
 } from "../object/index.ts";
@@ -283,7 +284,7 @@ export class TestNotification implements AsyncDisposable {
                     name: declared.name,
                     description: describeSetting(declared),
                 })),
-                ...[changed, mentioned].map((declared) => ({
+                ...[changed, mentioned, thread, reply].map((declared) => ({
                     kind: "notification",
                     kindPackageId: notificationPackage.id,
                     name: declared.name,

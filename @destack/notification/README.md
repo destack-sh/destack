@@ -9,7 +9,7 @@ You declare rules over the revisions of your objects, each person reads an inbox
 
 1. **Notifications**: declare a kind of notification with `defineNotification`, with its rule, content and actions.
 2. **Notices**: the engine notifies each rule's audience of a revision, as one `notice` per person.
-3. **Inboxes**: read a person's `notification`s in an `Inbox`, and mark objects read with `receipt`.
+3. **Inboxes**: read a person's `notification`s in an `Inbox`, read against their `@destack/object` `receipt`s.
 4. **Settings**: set how notifications alert, per person and per package.
 
 For example, this is how you notify the person a task's assignee field names.
@@ -214,12 +214,14 @@ export const draft = defineObject({
 ```
 
 A person gets one notice per revision, from the first rule that reaches them, and only for a source they read.
-Every package also takes the `changed` and `mentioned` rules, after the rules that name people.
+Every package also takes the engine's rules, after the rules that name people.
 
 | Rule        | Who it notifies                                               |
 | ----------- | ------------------------------------------------------------- |
 | `changed`   | the subscribers at the `all` level, of each update            |
 | `mentioned` | the people a change of a text starts to mention, with a quote |
+| `thread`    | the participants of a `comment`'s object, of a new thread     |
+| `reply`     | the participants of a thread, of each reply in it             |
 
 The author of a revision subscribes to its object, as `author` on a creation and else as `participating`.
 A later revision of the same thread within `collapse` counts up the person's notice.
@@ -255,16 +257,16 @@ export function active(inbox: Inbox) {
 ```
 
 A `notification` is unread while its notice occurred after the `receipt` of its object.
-`receipt.create` marks an object read in the person's home, and deleting the receipt makes the object unread again.
+`@destack/object`'s `receipt.create` marks an object read in the person's home, and deleting the receipt makes the object unread again.
 
 ```ts
 import type { ObjectClient, ObjectsOf } from "@destack/object/client";
-import type notificationPackage from "@destack/notification/package";
+import type objectPackage from "@destack/object/package";
 import type { ObjectReference } from "@destack/sync";
 
 /** Mark a task read in the person's home. */
 export async function read(
-    home: ObjectClient<ObjectsOf<typeof notificationPackage>>,
+    home: ObjectClient<ObjectsOf<typeof objectPackage>>,
     task: ObjectReference,
 ) {
     await home.receipt.create({ object: task });

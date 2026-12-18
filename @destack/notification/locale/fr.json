@@ -121,6 +121,11 @@
             "locations": ["src/setting/setting.ts"],
             "translation": "Afficher les bannières"
         },
+        "23ttw03m3tc3q": {
+            "source": "Someone replies in a comment thread you take part in.",
+            "locations": ["src/object/thread.ts"],
+            "translation": "Quelqu’un répond dans un fil de commentaires auquel tu participes."
+        },
         "273trtw5y1myv": {
             "source": "Send",
             "context": "action",
@@ -137,6 +142,12 @@
             "source": "Deliver your notifications by email, push and on your desktops",
             "locations": ["src/package.ts"],
             "translation": "Distribuer vos notifications par e-mail, push et sur vos ordinateurs"
+        },
+        "2e88evwhkxawg": {
+            "source": "Threads",
+            "context": "title",
+            "locations": ["src/object/thread.ts"],
+            "translation": "Fils"
         },
         "2ed9lhxuugx3o": {
             "source": [
@@ -179,6 +190,16 @@
             "locations": ["src/package.ts", "src/setting/setting.ts"],
             "translation": "Notifications"
         },
+        "2tu8qhd673tpn": {
+            "source": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{{$count} reply}}",
+                "* {{{$count} replies}}"
+            ],
+            "locations": ["src/object/thread.ts"],
+            "translation": ".input {$count :number} .match $count one {{{$count} réponse}} * {{{$count} réponses}}"
+        },
         "31sl1zn720dlu": {
             "source": "Scheduled summary",
             "context": "title",
@@ -195,21 +216,6 @@
             "context": "option",
             "locations": ["src/setting/setting.ts"],
             "translation": "E-mail"
-        },
-        "37c9t3nqgi1te": {
-            "source": [
-                ".input {$count :number}",
-                ".match $count",
-                "one {{receipt}}",
-                "* {{receipts}}"
-            ],
-            "locations": ["src/object/receipt.ts"],
-            "translation": [
-                ".input {$count :number}",
-                ".match $count",
-                "one {{accusé de lecture}}",
-                "* {{accusés de lecture}}"
-            ]
         },
         "3aes35ykw49rx": {
             "source": "After 15 minutes",
@@ -239,6 +245,12 @@
             "locations": ["src/object/change.ts"],
             "translation": "Modifications"
         },
+        "3js31jscmw91t": {
+            "source": "Replies",
+            "context": "title",
+            "locations": ["src/object/thread.ts"],
+            "translation": "Réponses"
+        },
         "3o6n579nusnzb": {
             "source": "Snooze",
             "context": "action",
@@ -263,6 +275,11 @@
             "locations": ["src/object/notification.ts"],
             "translation": "Livrer"
         },
+        "6lcknf86lbqt": {
+            "source": "Someone starts a comment thread on something you take part in.",
+            "locations": ["src/object/thread.ts"],
+            "translation": "Quelqu’un lance un fil de commentaires sur un élément auquel tu participes."
+        },
         "7gzit9hh5fvm": {
             "source": "Immediately",
             "context": "option",
@@ -280,6 +297,16 @@
             "context": "action",
             "locations": ["src/object/notification.ts"],
             "translation": "Archiver"
+        },
+        "99lrf2fxvitm": {
+            "source": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{{$count} thread}}",
+                "* {{{$count} threads}}"
+            ],
+            "locations": ["src/object/thread.ts"],
+            "translation": ".input {$count :number} .match $count one {{{$count} fil}} * {{{$count} fils}}"
         },
         "a160oz2pyvyi": {
             "source": "When to send your notification summary.",
@@ -330,6 +357,11 @@
             "locations": ["src/object/mention.ts"],
             "translation": "Mentions"
         },
+        "p3c19v401i84": {
+            "source": "New thread on {$title}",
+            "locations": ["src/object/thread.ts"],
+            "translation": "Nouveau fil sur {$title}"
+        },
         "sowi8qf24xzl": {
             "source": "Mentioned in {$title}",
             "locations": ["src/object/mention.ts"],
@@ -351,6 +383,11 @@
             "context": "option",
             "locations": ["src/setting/setting.ts"],
             "translation": "Après une heure"
+        },
+        "zlemp1ukv5hi": {
+            "source": "New reply on {$title}",
+            "locations": ["src/object/thread.ts"],
+            "translation": "Nouvelle réponse sur {$title}"
         }
     }
 }
