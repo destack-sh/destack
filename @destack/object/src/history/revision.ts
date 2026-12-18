@@ -29,6 +29,8 @@ const revisionFields = {
     fields: field.json(schema.record(schema.string(), FieldRevision)),
     /** The text fields the session edited, whose values stay in their text history. */
     texts: field.json(schema.array(schema.string())),
+    /** The content relations whose objects the session changed, such as a canvas's shapes. */
+    contents: field.json(schema.array(schema.string())),
     /** How many changes the session folds. */
     changes: field.integer(),
 };

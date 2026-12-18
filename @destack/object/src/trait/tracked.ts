@@ -4,6 +4,7 @@ import { TABLE, type Row, Table, LogPosition } from "@destack/db";
 import type { Snapshot } from "@destack/db/database";
 import { defineMethod, type Method } from "../method/method.ts";
 import type { MethodCall } from "../method/call.ts";
+import type { Content } from "../query/query.ts";
 import { Step } from "../method/step.ts";
 import type { ObjectType } from "../object/object.ts";
 import type { Procedure, ReplayFields, TargetFields } from "../method/procedure.ts";
@@ -19,6 +20,8 @@ export interface TrackedDefinition<
 > extends TraitPermission<Permissions> {
     /** How long one revision continues after its last change, 10 minutes by default. */
     readonly session?: Duration;
+    /** The inverse relations whose objects belong to the object's history, such as shapes. */
+    readonly contents?: readonly string[];
 }
 
 /** The methods history derives. */
@@ -41,12 +44,14 @@ export type TrackedProcedures<Object extends ObjectType> = {
     >;
 };
 
-/** The result of a revert: the edits undoing it in each text field it changed. */
+/** The result of a revert: the edits undoing its text, and the contents it returned. */
 export const Reversion = schema.object({
     /** The edits undoing the revert, in order, by text field. */
     inverse: schema.record(schema.string(), schema.array(TextEdit)),
+    /** The content relations whose objects the revert returned to the position. */
+    contents: schema.array(schema.string()),
 });
-/** The result of a revert: the edits undoing it in each text field it changed. */
+/** The result of a revert: the edits undoing its text, and the contents it returned. */
 export type Reversion = schema.Infer<typeof Reversion>;
 
 /** The input field with the log position an object is read or reverted at. */
@@ -132,6 +137,14 @@ export const Tracked = {
                     }
                 }
 
+                // return each content's objects to the position
+                const contents: string[] = [];
+                for (const content of context.execution.store.relations.contents(context.object)) {
+                    if (await Tracked.revertContents(context, content, snapshot)) {
+                        contents.push(content.relation);
+                    }
+                }
+
                 // move each state back only as a transition does
                 for (const name of Object.keys(changes).filter((each) =>
                     context.object.states.includes(each),
@@ -149,12 +162,16 @@ export const Tracked = {
                     await context.update(changes);
                 }
 
-                return { inverse };
+                return { inverse, contents };
             },
             inverse: (step) => {
                 // restore reverted fields unchanged since, each state only along a transition back
                 const current = step.current;
-                if (current === undefined || step.result === undefined) {
+                if (
+                    current === undefined ||
+                    step.result === undefined ||
+                    Reversion.parse(step.result).contents.length > 0
+                ) {
                     return undefined;
                 }
                 const restored = Object.fromEntries(
@@ -190,6 +207,74 @@ export const Tracked = {
                 return calls.length === 0 ? undefined : calls;
             },
         });
+    },
+
+    /** Return a content relation's objects to a position, reporting whether any changed. */
+    async revertContents(
+        context: MethodCall<{ readonly table: Table }, unknown>,
+        content: Content,
+        snapshot: Snapshot,
+    ): Promise<boolean> {
+        // read the owner's contents then and now, by identifier
+        const where = { [content.reference]: { id: context.id } };
+        const table = content.type.table;
+        const earlier = await snapshot.read(table).findMany({ where });
+        const current = await context.transaction.read(table).findMany({ where });
+        const [then, now] = [Tracked.byId(earlier), Tracked.byId(current)];
+
+        // remove the contents added since
+        const writes: { readonly before: Row | null; readonly after: Row | null }[] = [];
+        for (const [id, row] of now) {
+            if (!then.has(id)) {
+                writes.push({ before: row, after: null });
+            }
+        }
+
+        // put back each removed content, and each changed one as it stood
+        const encode = (row: Row) => table[TABLE].encodeRecord(row);
+        for (const [id, row] of then) {
+            const standing = now.get(id);
+            const changed = content.type.written.filter(
+                (name) =>
+                    standing === undefined || !Step.same(encode(row)[name], encode(standing)[name]),
+            );
+            const stamped = context.with({ object: content.type, id, target: standing ?? row });
+            if (changed.length > 0) {
+                writes.push({
+                    before: standing ?? null,
+                    after: { ...row, ...stamped.revised({}) },
+                });
+            }
+        }
+
+        // write the contents back
+        for (const write of writes) {
+            await context.write({ table, ...write });
+        }
+
+        // return each text of the contents that stood then, as edits that merge with others'
+        const view = context.transaction.view();
+        const owned = context.with({ object: content.type });
+        let isTextChanged = false;
+        for (const id of then.keys()) {
+            const reference = content.type.reference(context.scope, id);
+            for (const field of content.type.text) {
+                const version = await Chunk.sequence(snapshot, context.scope, reference, field);
+                const text = await Chunk.sequence(view, context.scope, reference, field);
+                const edits = text.restore(version);
+                if (edits.length > 0) {
+                    await Chunk.apply(owned, id, field, edits);
+                    isTextChanged = true;
+                }
+            }
+        }
+
+        return writes.length > 0 || isTextChanged;
+    },
+
+    /** Index rows by their identifiers. */
+    byId(rows: readonly Row[]): Map<string, Row> {
+        return new Map(rows.map((row) => [schema.string().parse(row["id"]), row]));
     },
 
     /** Read the call's object in a snapshot, readable by the caller then and now. */

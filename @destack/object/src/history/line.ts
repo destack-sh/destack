@@ -1,8 +1,8 @@
 import { argument, type Message, t } from "@destack/locale";
 import { type JsonValue, schema } from "@destack/schema";
 
-/** What a revision did to its object: created it, or changed it. */
-export const REVISION_KINDS = ["create", "update"] as const;
+/** What a revision did to its object: created it, changed it, or restored an earlier version. */
+export const REVISION_KINDS = ["create", "update", "revert"] as const;
 
 /** What a revision did to its object. */
 export type RevisionKind = (typeof REVISION_KINDS)[number];

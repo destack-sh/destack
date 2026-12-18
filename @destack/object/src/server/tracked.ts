@@ -7,6 +7,7 @@ import type { ObjectType } from "../object/object.ts";
 
 import type { TrackedDefinition } from "../trait/tracked.ts";
 import { revision } from "../history/revision.ts";
+import type { RevisionKind } from "../history/line.ts";
 
 /** The history of tracked objects: its required reads and the revisions changes record. */
 export const TrackedHistory = {
@@ -43,6 +44,22 @@ export const TrackedHistory = {
         });
     },
 
+    /** Read what a change does to its object: creates it, restores a version, or updates it. */
+    kind(context: MethodCall, before: Row | undefined): RevisionKind {
+        // create an object without a row before
+        if (before === undefined) {
+            return "create";
+        }
+        // restore a version through the history's revert
+        else if (context.method.kind === "revert") {
+            return "revert";
+        }
+        // update it otherwise
+        else {
+            return "update";
+        }
+    },
+
     /** Record a served change of some fields in the caller's current or a new revision. */
     async record(
         options: TrackedDefinition,
@@ -53,6 +70,7 @@ export const TrackedHistory = {
             readonly before: Row | undefined;
             readonly after: Row;
             readonly changed: readonly string[];
+            readonly contents: readonly string[];
             readonly from: LogPosition;
         },
     ): Promise<void> {
@@ -87,10 +105,12 @@ export const TrackedHistory = {
         const isSameTransaction =
             latest !== undefined && canonicalize(latest.from) === canonicalize(change.from);
 
-        // continue a recent update by the same actors
+        // continue a recent update by the same actors with another update
+        const kind = TrackedHistory.kind(context, change.before);
         const session = Duration.milliseconds(options.session ?? SESSION);
         const isSession =
             latest !== undefined &&
+            kind === "update" &&
             latest.kind === "update" &&
             latest.endedAt > context.now - session &&
             canonicalize(latest.actors) === canonicalize(actors);
@@ -118,6 +138,7 @@ export const TrackedHistory = {
                     edition: object.edition,
                     fields,
                     texts: [...new Set([...upgraded.texts, ...texts])],
+                    contents: [...new Set([...latest.contents, ...change.contents])],
                     changes: latest.changes + 1,
                     revision: latest.revision + 1,
                     updatedAt: context.now,
@@ -135,13 +156,14 @@ export const TrackedHistory = {
                     parent,
                     caller,
                     actors,
-                    kind: change.before === undefined ? "create" : "update",
+                    kind,
                     startedAt: context.now,
                     endedAt: context.now,
                     from: change.from,
                     edition: object.edition,
                     fields: Object.fromEntries(values),
                     texts,
+                    contents: change.contents,
                     changes: 1,
                     createdAt: context.now,
                     updatedAt: context.now,
@@ -218,10 +240,10 @@ export const TrackedHistory = {
         options: TrackedDefinition,
         where: { readonly parent: ObjectReference; readonly caller: ObjectReference },
     ) {
-        // read the newest revision of the caller on the object
+        // read the newest revision of the caller on the object, the later created of a tie
         const [latest] = await context.transaction.read(revision.table).findMany({
             where,
-            orderBy: { endedAt: "desc" },
+            orderBy: { endedAt: "desc", id: "desc" },
             limit: 1,
         });
 

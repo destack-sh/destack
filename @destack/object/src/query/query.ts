@@ -74,6 +74,11 @@ export class RelationGraph {
     readonly #variants = new Map<ObjectType["table"], Map<string, readonly string[]>>();
     /** The inverse references, by target table. */
     readonly #inverses = new Map<string, Inverse[]>();
+    /** Each tracked type's history contents, by the owner's table and by the content's table. */
+    readonly #contents = {
+        byOwner: new Map<string, Content[]>(),
+        byContent: new Map<string, Content[]>(),
+    };
     /** Cached rollup namespaces by object, scope, and visibility SQL text. */
     readonly #rollupNamespaces = new Map<string, Namespace>();
 
@@ -139,8 +144,42 @@ export class RelationGraph {
                 );
                 for (const table of tables) {
                     const inverses = this.#inverses.get(table) ?? [];
-                    inverses.push({ name, referrer, on, ...(isOne ? {} : { property }) });
+                    inverses.push({
+                        name,
+                        referrer,
+                        reference: property,
+                        on,
+                        ...(isOne ? {} : { property }),
+                    });
                     this.#inverses.set(table, inverses);
+                }
+            }
+        }
+
+        // index each tracked type's contents by their type, refusing one naming no single inverse
+        for (const owner of this.#listable) {
+            for (const content of owner.definition.tracked?.contents ?? []) {
+                const inverse = this.#inverses
+                    .get(RelationGraph.#table(owner))
+                    ?.find((each) => each.name === content && each.property === undefined);
+                if (inverse === undefined || inverse.on.kind !== "key") {
+                    throw new TypeError(
+                        `history content '${content}' of object '${owner.name}' is invalid: names no inverse of a single reference`,
+                    );
+                }
+                const found = {
+                    owner,
+                    type: inverse.referrer,
+                    relation: content,
+                    reference: inverse.reference,
+                    column: inverse.on.column,
+                };
+                for (const [index, type] of [
+                    [this.#contents.byOwner, owner],
+                    [this.#contents.byContent, inverse.referrer],
+                ] as const) {
+                    const table = RelationGraph.#table(type);
+                    index.set(table, [...(index.get(table) ?? []), found]);
                 }
             }
         }
@@ -453,6 +492,16 @@ export class RelationGraph {
         return named;
     }
 
+    /** List the contents of an object's history. */
+    contents(object: ObjectType): readonly Content[] {
+        return this.#contents.byOwner.get(RelationGraph.#table(object)) ?? [];
+    }
+
+    /** List the owners whose history an object's rows belong to as contents. */
+    owners(object: ObjectType): readonly Content[] {
+        return this.#contents.byContent.get(RelationGraph.#table(object)) ?? [];
+    }
+
     /** Replace each included reference to several types with its relation to each type. */
     expand(object: ObjectType, included: FindOptions["with"]): FindOptions["with"] {
         const variants = this.#variants.get(object.table);
@@ -511,12 +560,28 @@ export class RelationGraph {
     }
 }
 
+/** A type whose rows belong to another type's history, such as a canvas's shapes. */
+export interface Content {
+    /** The owning type. */
+    readonly owner: ObjectType;
+    /** The content type. */
+    readonly type: ObjectType;
+    /** The owner's inverse relation to its contents. */
+    readonly relation: string;
+    /** The content's reference to the owner. */
+    readonly reference: string;
+    /** The content's column holding the owner's identifier. */
+    readonly column: string;
+}
+
 /** A reference with an inverse relation. */
 interface Inverse {
     /** The inverse relation's name. */
     readonly name: string;
     /** The type holding the reference. */
     readonly referrer: ObjectType;
+    /** The referrer's property holding the reference. */
+    readonly reference: string;
     /** The join from the referrer's key to the target's identifier. */
     readonly on: Relation["on"];
     /** The reference's property, set for a reference to several types. */

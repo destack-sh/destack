@@ -5997,6 +5997,7 @@ export class ObjectStore {
                   ? transaction.changes.changes
                   : transaction.changes.changes.filter((change) => !earlierText.has(change));
             await ObjectStore.#change(object, context.with({ id }), transaction.base, textChanges);
+            await ObjectStore.#changeContents(object, context.with({ id }), transaction.base);
         }
         this.#record(
             transaction,
@@ -6369,8 +6370,62 @@ export class ObjectStore {
                 before,
                 after,
                 changed: fields,
+                contents: ObjectStore.#writtenContents(object, context, id),
                 from,
             });
+        }
+    }
+
+    /** List the content relations of an object whose rows the call's transaction wrote. */
+    static #writtenContents(object: ObjectType, context: MethodCall, id: string): string[] {
+        const { changes } = context.transaction.changes;
+
+        return context.execution.store.relations
+            .contents(object)
+            .filter((content) =>
+                changes.some(
+                    (change) =>
+                        change.table === content.type.table &&
+                        (change.after ?? change.before)?.[content.column] === id,
+                ),
+            )
+            .map((content) => content.relation);
+    }
+
+    /** Record a change of a content in the history of each owner it belongs to. */
+    static async #changeContents(object: ObjectType, context: MethodCall, from: LogPosition) {
+        // skip a type that is no content, or a call leaving its row as it was
+        const owners = context.execution.store.relations.owners(object);
+        const id = present(context.id, "the changed object");
+        const written = context.transaction.changes.change(object.table, { id });
+        if (owners.length === 0 || written === undefined) {
+            return;
+        }
+
+        // read the owner the content names, after the change or before a removal
+        const row = present(written.after ?? written.before, "a content's row");
+        for (const { owner, relation, column } of owners) {
+            const ownerId = row[column];
+            const options = present(owner.definition.tracked, `the history of ${owner.name}`);
+            const found =
+                typeof ownerId === "string"
+                    ? await context.transaction
+                          .read(owner.table)
+                          .findFirst({ where: { id: ownerId } })
+                    : undefined;
+
+            // record the content's relation changed on an owner that still stands
+            if (typeof ownerId === "string" && found !== undefined) {
+                await TrackedHistory.record(options, context, {
+                    object: owner,
+                    parent: owner.reference(context.scope, ownerId),
+                    before: found,
+                    after: found,
+                    changed: [],
+                    contents: [relation],
+                    from,
+                });
+            }
         }
     }
 
