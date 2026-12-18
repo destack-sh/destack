@@ -109,9 +109,9 @@ export class Session {
     /** Probe the peer, and resolve on the peer's reply (or reject when the session ends first). */
     ping(): Promise<void>;
     /** End the session: send `goAway` to the peer, destroy every stream and close the transport. */
-    close(code: number = GoAwayCode.normal): void;
-    /** Destroy every stream after the transport closed. */
-    terminate(): void;
+    close(code: GoAwayCode = GoAwayCode.normal): void;
+    /** Destroy every stream by a go-away's code, undefined for a lost transport. */
+    terminate(code: GoAwayCode | undefined): void;
 }
 ```
 
@@ -135,7 +135,7 @@ socket.addEventListener("message", (event) => {
         session.receive(new Uint8Array(event.data));
     }
 });
-socket.addEventListener("close", () => session.terminate());
+socket.addEventListener("close", () => session.terminate(undefined));
 
 // forward a request to the machine
 const response = await session.fetch(request);

@@ -202,26 +202,34 @@ export class Session {
     }
 
     /** End the session: send `goAway` to the peer, destroy every stream and close the transport. */
-    close(code: number = GoAwayCode.normal): void {
+    close(code: GoAwayCode = GoAwayCode.normal): void {
         this.send(new Frame(FrameType.goAway, 0, 0, code));
-        this.terminate();
+        this.terminate(code);
         this.#transport.close();
     }
 
-    /** Destroy every stream after the transport closed. */
-    terminate(): void {
+    /** Destroy every stream by a go-away's code, undefined for a lost transport. */
+    terminate(code: GoAwayCode | undefined): void {
+        // retry at once after a normal go-away, as its peer ended on purpose
+        const closed = () =>
+            TunnelError.of(
+                "SESSION_UNAVAILABLE",
+                "session is unavailable: closed",
+                code === GoAwayCode.normal ? { retryAfter: 0 } : {},
+            );
+
         // refuse further frames, fail unanswered pings, and end every stream
         this.#isClosed = true;
         for (const answer of this.#pings.values()) {
-            answer.reject(TunnelError.of("SESSION_UNAVAILABLE", "session is unavailable: closed"));
+            answer.reject(closed());
         }
         this.#pings.clear();
         for (const waiting of this.#waiting) {
-            waiting.reject(TunnelError.of("SESSION_UNAVAILABLE", "session is unavailable: closed"));
+            waiting.reject(closed());
         }
         this.#waiting.clear();
         for (const stream of this.#streams.values()) {
-            stream.destroy(TunnelError.of("SESSION_UNAVAILABLE", "session is unavailable: closed"));
+            stream.destroy(closed());
         }
         this.#streams.clear();
     }
@@ -245,9 +253,11 @@ export class Session {
             }
             this.#waiting.clear();
         }
-        // end on the peer's go-away
+        // end on the peer's go-away, reading a code it does not know as a broken protocol
         else if (frame.type === FrameType.goAway) {
-            this.terminate();
+            const code =
+                frame.value === GoAwayCode.normal ? GoAwayCode.normal : GoAwayCode.protocol;
+            this.terminate(code);
             this.#transport.close();
         }
         // open a stream the peer opens
