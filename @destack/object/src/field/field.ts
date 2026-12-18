@@ -153,9 +153,10 @@ const IDENTIFIER = /^[a-z][a-zA-Z0-9]*$/u;
 const PLAIN_TEXT: ReadonlySet<FieldType> = new Set(["string", "bigint", "fractionalIndex"]);
 
 /** The kinds of text people read by name, by the id of the string's schema. */
-const NAMED_TEXT: Readonly<Record<string, "language" | "zone">> = {
+const NAMED_TEXT: Readonly<Record<string, "language" | "zone" | "url">> = {
     "locale.tag": "language",
     "schema.timeZone": "zone",
+    "schema.url": "url",
 };
 
 /** The extra permissions reading or writing one field requires. */
@@ -1136,7 +1137,7 @@ export class Field<Configuration extends FieldConfiguration = FieldConfiguration
         } else if (this.type === "date" || this.type === "boolean") {
             return { kind: this.type };
         }
-        // take a language or a time zone by its schema
+        // take a language, a time zone or a web address by its schema
         else if (named !== undefined) {
             return { kind: named };
         }

@@ -207,6 +207,12 @@
             "locations": ["src/error/error.ts"],
             "translation": "Dit moet eerst worden goedgekeurd."
         },
+        "1gphi71ntugct": {
+            "source": "Number",
+            "context": "option",
+            "locations": ["src/property/property.ts"],
+            "translation": "Getal"
+        },
         "1h7eyl9grahpc": {
             "source": "Revert {$objects}?",
             "locations": ["src/method/message.ts"],
@@ -585,6 +591,12 @@
             "source": [".input {$count :number}", ".match $count", "one {{role}}", "* {{roles}}"],
             "locations": ["src/access/role.ts"],
             "translation": ".input {$count :number} .match $count one {{rol}} * {{rollen}}"
+        },
+        "27whwt0s6c2mz": {
+            "source": "Text",
+            "context": "option",
+            "locations": ["src/property/property.ts"],
+            "translation": "Tekst"
         },
         "27zfvxkupfxf5": {
             "source": "Accept",
@@ -1057,6 +1069,12 @@
             "locations": ["src/trait/declarable.ts"],
             "translation": "Loskoppelen"
         },
+        "3gmbdzuwd4ki0": {
+            "source": "first option",
+            "context": "label",
+            "locations": ["src/property/property.ts"],
+            "translation": "eerste optie"
+        },
         "3gz42w00ukj8h": {
             "source": "Could not create {$objects}",
             "locations": ["src/method/message.ts"],
@@ -1282,6 +1300,12 @@
             "locations": ["src/object/object.ts"],
             "translation": "Archiveren"
         },
+        "9xngxifrnxtp": {
+            "source": "Checkbox",
+            "context": "option",
+            "locations": ["src/property/property.ts"],
+            "translation": "Selectievakje"
+        },
         "awlpnniztwrh": {
             "source": "term",
             "context": "label",
@@ -1327,6 +1351,12 @@
                 "* {{concepten}}"
             ]
         },
+        "degkixeupm7s": {
+            "source": "Date",
+            "context": "option",
+            "locations": ["src/property/property.ts"],
+            "translation": "Datum"
+        },
         "dwxbqdnf87v8": {
             "source": "Could not delete {$objects} for good",
             "locations": ["src/method/message.ts"],
@@ -1353,6 +1383,12 @@
             "locations": ["src/method/message.ts"],
             "translation": "{$action}: klaar"
         },
+        "gpyfrher8if8": {
+            "source": "Select",
+            "context": "option",
+            "locations": ["src/property/property.ts"],
+            "translation": "Keuze"
+        },
         "gqs63uq8fjjm": {
             "source": [
                 ".input {$count :number}",
@@ -1372,6 +1408,12 @@
             "source": "This was deleted for good.",
             "locations": ["src/error/error.ts"],
             "translation": "Dit is definitief verwijderd."
+        },
+        "h4zk3redbp5h": {
+            "source": "URL",
+            "context": "option",
+            "locations": ["src/property/property.ts"],
+            "translation": "URL"
         },
         "hgtt5x2x269e": {
             "source": "Archive {$objects}?",
@@ -1483,6 +1525,12 @@
             ],
             "locations": ["src/history/checkpoint.ts"],
             "translation": ".input {$count :number} .match $count one {{controlepunt}} * {{controlepunten}}"
+        },
+        "sp0tmc65t24f": {
+            "source": "type",
+            "context": "label",
+            "locations": ["src/property/property.ts"],
+            "translation": "type"
         },
         "sy3my7nn0uw7": {
             "source": "parent",
