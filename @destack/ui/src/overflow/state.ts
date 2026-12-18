@@ -269,8 +269,7 @@ export class OverflowState {
                 }
                 this.measure();
 
-                // follow the room with the next frame, as a change inside a report repeats it,
-                //  and what is around it, as what fits its content grows back with it
+                // follow the room with the next frame
                 const resizes = new ResizeObserver(() => this.#schedule());
                 for (
                     let each: Element | null = container;
@@ -414,7 +413,7 @@ export class OverflowState {
     ): readonly { readonly start: number; readonly end: number }[] {
         const isInline = untrack(this.#axis) === "horizontal";
 
-        return this.#shown(container).map((each) => {
+        return this.#visible(container).map((each) => {
             const start = startWithin(each, overflow, isInline);
 
             return { start, end: start + (isInline ? each.offsetWidth : each.offsetHeight) };
@@ -437,13 +436,16 @@ export class OverflowState {
     }
 
     /** List the entries and what stands beside them that take room along the axis. */
-    #shown(element: HTMLElement): readonly HTMLElement[] {
+    #visible(element: HTMLElement): readonly HTMLElement[] {
         // compare by layout alone, which moves under way leave as it will be
         const isInline = untrack(this.#axis) === "horizontal";
         const own = untrack(() => this.#entries.items()).flatMap((entry) => entry.element() ?? []);
-        // leave out what stands over the row, such as an open menu
+        const ownElements = new Set<Element>(own);
+
+        // include sibling elements that sit in the flow, excluding own entries and overlays
         const beside = [...element.children].flatMap((each) =>
             each instanceof HTMLElement &&
+            !ownElements.has(each) &&
             !each.matches("[popover]") &&
             getComputedStyle(each).position !== "fixed"
                 ? [each]
