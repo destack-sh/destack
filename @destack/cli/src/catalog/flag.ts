@@ -428,15 +428,15 @@ export class SubjectFlag extends Flag {
 export class ReferenceFlag extends Flag {
     /** The input the flag writes. */
     readonly property: string;
-    /** The type of the objects it takes. */
-    readonly object: ObjectTypeReference;
+    /** The type of the objects it takes, any for an attachment's parent. */
+    readonly object: ObjectTypeReference | "any";
 
     /** Refer to an input of objects by its flag's name, its property and its objects' type. */
     constructor(
         name: string,
         property: string,
         label: string | undefined,
-        object: ObjectTypeReference,
+        object: ObjectTypeReference | "any",
     ) {
         super(name, [property], {
             type: "string",
@@ -447,9 +447,11 @@ export class ReferenceFlag extends Flag {
         this.object = object;
     }
 
-    /** Write the reference of an object in a scope as the input's one value. */
-    write(id: string, scope: string): JsonObject {
-        return { [this.property]: { ...this.object, scope, id } };
+    /** Write an object's reference in a scope as the input's value, typed by its identifier. */
+    write(id: string, scope: string, typeOf: (id: string) => ObjectTypeReference): JsonObject {
+        const object = this.object === "any" ? typeOf(id) : this.object;
+
+        return { [this.property]: { ...object, scope, id } };
     }
 
     /** Describe the flag's command-line option: the identifier it takes. */
@@ -590,7 +592,7 @@ export class FlagSet {
         // label each input as its action does, and take an input of one type's objects by identifier
         const inputs = type.inputs(method);
         const labels = FlagSet.#labels(inputs);
-        const references = inputs.flatMap((each) => {
+        const references: ReferenceFlag[] = inputs.flatMap((each) => {
             const types = each.type.kind === "object" ? each.type.types : undefined;
             const object = types === "any" ? undefined : types;
 
@@ -605,6 +607,11 @@ export class FlagSet {
                   ]
                 : [];
         });
+
+        // take an attachment's parent of any type by its identifier
+        if (type.parent?.object === "any") {
+            references.push(new ReferenceFlag(PARENT, PARENT, labels[PARENT], "any"));
+        }
         const referenced = new Set(references.map((flag) => flag.property));
 
         // leave a field a person does not set to --input, and keep the method's other inputs
@@ -799,13 +806,17 @@ export class FlagSet {
     }
 
     /** Read the objects the reference flags give, each in a scope, as their inputs' values. */
-    refer(options: CommandCall["options"], scope: string): JsonObject {
+    refer(
+        options: CommandCall["options"],
+        scope: string,
+        typeOf: (id: string) => ObjectTypeReference,
+    ): JsonObject {
         return Object.fromEntries(
             this.flags.flatMap((flag) => {
                 const given = options[flag.name];
 
                 return flag instanceof ReferenceFlag && typeof given === "string"
-                    ? Object.entries(flag.write(given, scope))
+                    ? Object.entries(flag.write(given, scope, typeOf))
                     : [];
             }),
         );

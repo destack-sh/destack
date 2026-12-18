@@ -86,6 +86,20 @@ const step = defineObject(
     (method) => ({ create: method.create() }),
 );
 
+/** A remark attached to an object of any type. */
+const remark = defineObject(
+    {
+        name: "remark",
+        plural: "remarks",
+        title: t`${plural(argument("count"), { one: "remark", other: "remarks" })}`,
+        scope: space,
+        fields: { text: field.string() },
+        traits: [nested({ in: "any", add: "write" })],
+        access: { permissions: { read: relation("owner"), write: relation("owner") } },
+    },
+    (method) => ({ create: method.create() }),
+);
+
 /** A shape at a point, as a box of a geometry or a group. */
 const shape = defineObject(
     {
@@ -355,6 +369,16 @@ test("refuse a call without its required inputs", async () => {
     ]);
 });
 
+test("type an attachment's parent by its identifier", () => {
+    const flags = FlagSet.input(remark, "create");
+    const typed = flags.refer({ parent: "card-1" }, "space-1", () => card.typeReference);
+
+    expect({ options: Object.keys(flags.options()), typed }).toEqual({
+        options: ["text", "parent"],
+        typed: { parent: { ...card.typeReference, scope: "space-1", id: "card-1" } },
+    });
+});
+
 test("take a subject flag", async () => {
     const flags = FlagSet.input(card, "create");
     const filter = flags.filter("user-1", NOW, "UTC");
@@ -501,7 +525,9 @@ test("offer a creation's place and template by their labels", () => {
             name,
             option.description,
         ]),
-        template: flags.refer({ template: "template-1" }, "space-1"),
+        template: flags.refer({ template: "template-1" }, "space-1", () => {
+            throw new Error("only an attachment's parent is typed by its identifier");
+        }),
     }).toEqual({
         options: [
             ["after", "After"],
