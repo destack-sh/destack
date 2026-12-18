@@ -29,8 +29,9 @@ const styles = style.create({
         flexShrink: 0,
         marginInlineStart: space.rowInset,
     },
-    // line the text up with the text of rows, after the icon or at their inset
+    // fill the row, and line the text up with the rows' text
     title: {
+        flexGrow: 1,
         minWidth: 0,
         margin: 0,
         paddingInlineEnd: space[2],
