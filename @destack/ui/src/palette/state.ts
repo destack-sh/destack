@@ -1,6 +1,7 @@
 import type { Search } from "@destack/db";
 import type { Hue } from "@destack/style";
 import type { IconName } from "@destack/icon";
+import type { TextSpan } from "@destack/object";
 import {
     type Accessor,
     createMemo,
@@ -72,6 +73,8 @@ export interface PaletteItem {
     readonly title: string;
     /** The line after the title, such as its kind. */
     readonly subtitle?: string;
+    /** The passage a search matched, its mentions kept, shown after the title. */
+    readonly excerpt?: readonly TextSpan[];
     /** The icon before the title. */
     readonly icon?: PaletteIcon;
     /** Further words a search matches. */
@@ -338,5 +341,6 @@ function textsOf(item: PaletteItem): string[] {
         item.title,
         ...(item.keywords ?? []),
         ...(item.subtitle === undefined ? [] : [item.subtitle]),
+        ...(item.excerpt ?? []).flatMap((span) => ("text" in span ? [span.text] : [])),
     ];
 }

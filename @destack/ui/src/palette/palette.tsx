@@ -37,6 +37,7 @@ import {
 import { Badge } from "../badge/index.ts";
 import { Highlight } from "../highlight/index.ts";
 import { Icon } from "../icon/index.ts";
+import { TextInline } from "../text/span.tsx";
 import { OpenContext } from "../layer/index.ts";
 import { useListBox } from "../list-box/index.ts";
 import {
@@ -312,6 +313,23 @@ function PaletteEntry(properties: {
                     {(subtitle) => (
                         <CommandItemDescription>
                             <Highlight text={subtitle()} search={search()} />
+                        </CommandItemDescription>
+                    )}
+                </Show>
+
+                {/* Excerpt */}
+                <Show when={properties.item.excerpt}>
+                    {(excerpt) => (
+                        <CommandItemDescription>
+                            <For each={excerpt()}>
+                                {(span) =>
+                                    "text" in span ? (
+                                        <Highlight text={span.text} search={search()} />
+                                    ) : (
+                                        <TextInline span={span} />
+                                    )
+                                }
+                            </For>
                         </CommandItemDescription>
                     )}
                 </Show>
