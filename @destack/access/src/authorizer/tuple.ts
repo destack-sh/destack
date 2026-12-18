@@ -1506,43 +1506,12 @@ export const Tree = {
 
     /** Decide whether a tree allows a caller's authority, as the compiled SQL predicate does. */
     permits(tree: Tree, access: Access): boolean {
-        switch (tree.kind) {
-            case "any":
-                return tree.tuples.some(
-                    (grant) => access.authority.failure(grant, access) === undefined,
-                );
-            case "some":
-                return tree.trees.some((branch) => Tree.permits(branch, access));
-            case "all":
-                return tree.trees.every((branch) => Tree.permits(branch, access));
-            case "except":
-                return Tree.permits(tree.include, access) && !Tree.permits(tree.exclude, access);
-            case "resource":
-            case "context": {
-                // read the row's attributes, or the request's
-                const row = tree.kind === "resource" ? tree.row : undefined;
-                const request = (name: string) => AccessContext.attribute(access.context, name);
-
-                return (
-                    tree.match({
-                        field: (name) => (row === undefined ? request(name) : row[name]),
-                        placeholder: request,
-                        exists: (via) => {
-                            throw AccessError.of(
-                                "DECLARATION_BROKEN",
-                                `policy conditions cannot follow relations: '${via}'`,
-                            );
-                        },
-                        search: () => {
-                            throw AccessError.of(
-                                "DECLARATION_BROKEN",
-                                "policy conditions cannot search",
-                            );
-                        },
-                    }) === true
-                );
-            }
+        // skip map allocation on leaf trees, memoizing composite diamond graphs
+        if (tree.kind === "any" || tree.kind === "resource" || tree.kind === "context") {
+            return permitsTree(tree, access, undefined);
         }
+
+        return permitsTree(tree, access, new Map());
     },
 
     /** Combine trees into one that allows when any of them allows. */
@@ -1555,3 +1524,59 @@ export const Tree = {
         return { kind: "any", tuples };
     },
 };
+
+/** Evaluate one decision tree node, memoizing shared composite subtrees when a map is provided. */
+function permitsTree(tree: Tree, access: Access, memo: Map<Tree, boolean> | undefined): boolean {
+    // reuse prior decisions for shared subtrees
+    const prior = memo?.get(tree);
+    if (prior !== undefined) {
+        return prior;
+    }
+
+    // evaluate by tree kind
+    let result: boolean;
+    switch (tree.kind) {
+        case "any":
+            result = tree.tuples.some(
+                (grant) => access.authority.failure(grant, access) === undefined,
+            );
+            break;
+        case "some":
+            result = tree.trees.some((branch) => permitsTree(branch, access, memo));
+            break;
+        case "all":
+            result = tree.trees.every((branch) => permitsTree(branch, access, memo));
+            break;
+        case "except":
+            result =
+                permitsTree(tree.include, access, memo) && !permitsTree(tree.exclude, access, memo);
+            break;
+        case "resource":
+        case "context": {
+            // read the row's attributes, or the request's
+            const row = tree.kind === "resource" ? tree.row : undefined;
+            const request = (name: string) => AccessContext.attribute(access.context, name);
+            result =
+                tree.match({
+                    field: (name) => (row === undefined ? request(name) : row[name]),
+                    placeholder: request,
+                    exists: (via) => {
+                        throw AccessError.of(
+                            "DECLARATION_BROKEN",
+                            `policy conditions cannot follow relations: '${via}'`,
+                        );
+                    },
+                    search: () => {
+                        throw AccessError.of(
+                            "DECLARATION_BROKEN",
+                            "policy conditions cannot search",
+                        );
+                    },
+                }) === true;
+            break;
+        }
+    }
+    memo?.set(tree, result);
+
+    return result;
+}
