@@ -1135,13 +1135,20 @@ export class WorkspacePackage {
 
     /** Make the host of the builtin members, as a layer hosts the builtins it ships. */
     async host(shared: WorkspaceMemberOptions): Promise<BuildHost> {
-        // image each builtin member with the builds it runs with
-        const imaged = [...(await this.images(shared, "none")).values()];
-        const roles = await Promise.all(
-            imaged.map(async ({ build }) => (await this.workspace.manifest(build.manifest)).role),
+        // build and image only builtin members and their closures
+        const builtins = this.members.filter(
+            (member) => member.packageJson.definition.role === "builtin",
         );
-        const builtins = imaged.filter((_, index) => roles[index] === "builtin");
-        const images = await Promise.all(builtins.map(({ image }) => this.#store.image(image)));
+        if (builtins.length === 0) {
+            return await BuildHost.of([], (digest) => this.workspace.manifest(digest));
+        }
+        const needed = [
+            ...new Set(builtins.flatMap((member) => [member, ...this.#closureOf(member)])),
+        ];
+        const imaged = await this.#images(shared, "none", needed);
+        const images = await Promise.all(
+            builtins.map((member) => this.#store.image(found(imaged, member.name).image)),
+        );
 
         return await BuildHost.of(images, (digest) => this.workspace.manifest(digest));
     }
@@ -1151,21 +1158,30 @@ export class WorkspacePackage {
         shared: WorkspaceMemberOptions,
         graph: WorkspaceGraphMode,
     ): Promise<ReadonlyMap<string, { readonly build: DependencyBuild; readonly image: Digest }>> {
+        return await this.#images(shared, graph, this.members);
+    }
+
+    /** Build an image of each given member and its closure by name. */
+    async #images(
+        shared: WorkspaceMemberOptions,
+        graph: WorkspaceGraphMode,
+        members: readonly WorkspaceMember[],
+    ): Promise<ReadonlyMap<string, { readonly build: DependencyBuild; readonly image: Digest }>> {
         // pre-warm compilers for multi-package builds to overlap worker boot with npm install
         const warmed =
-            this.members.length > 1 && this.workspace.compilers.warm !== undefined
+            members.length > 1 && this.workspace.compilers.warm !== undefined
                 ? this.workspace.compilers.warm(
                       this.workspace.directory,
-                      Math.min(WARM_COMPILERS, this.members.length),
+                      Math.min(WARM_COMPILERS, members.length),
                   )
                 : undefined;
 
-        // start every member's build and store the npm packages
-        const started = this.#startEach(shared, this.members, graph);
-        const installed = this.#storeInstalled();
+        // start each member's build and store the npm packages
+        const started = this.#startEach(shared, members, graph);
+        const installed = this.#storeInstalled(members);
 
         // make each member's image once its closure is built
-        const imaged = this.members.map(async (member) => {
+        const imaged = members.map(async (member) => {
             // wait for the member's build and its closure's
             const built = new Map<string, DependencyBuild>();
             for (const each of [member, ...this.#closureOf(member)]) {
@@ -1195,10 +1211,10 @@ export class WorkspacePackage {
         return new Map(await images);
     }
 
-    /** Store every npm package the members install once, in the mode of the workspace's version. */
-    async #storeInstalled(): Promise<void> {
+    /** Store every npm package the given members install, in the workspace's mode. */
+    async #storeInstalled(members: readonly WorkspaceMember[]): Promise<void> {
         // open each npm dependency, then store their closures, ahead of the images that pin them
-        const directories = new Set(this.members.flatMap((member) => [...member.npm.values()]));
+        const directories = new Set(members.flatMap((member) => [...member.npm.values()]));
         const opened = await Promise.all(
             [...directories].map((directory) => this.workspace.npm.open(directory)),
         );
