@@ -890,6 +890,7 @@ test("move a space's tables", async () => {
             "destack__installation__usage",
             "destack__object__call",
             "destack__object__claim",
+            "destack__object__replica_caller",
             "destack__object__replica_request",
             "destack__object__settlement",
             "destack__object__shape_follower",
