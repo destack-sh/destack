@@ -156,11 +156,11 @@ export class SearchIndex {
         }
         const matched = await this.#execute(caller, scope, corrected, options);
 
-        // return corrected results directly when exact search found nothing
+        // return corrected results directly when exact search found nothing, omitting empty corrections
         if (exact.hits.length === 0) {
             return {
-                text: corrected,
-                isCorrected: true,
+                text: matched.hits.length === 0 ? text : corrected,
+                isCorrected: matched.hits.length > 0,
                 hits: matched.hits,
                 ...(matched.facets === undefined ? {} : { facets: matched.facets }),
             };
