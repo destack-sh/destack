@@ -402,9 +402,6 @@ test("act by installation delegation", async () => {
         connect: () => {
             throw new TypeError("the fixture reaches no installation");
         },
-        connectAs: () => {
-            throw new TypeError("the fixture acts for no subject");
-        },
         at: () => {
             throw new TypeError("the fixture fetches no address");
         },

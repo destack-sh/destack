@@ -7,8 +7,6 @@ import {
 } from "@destack/package";
 import type { ObjectStore } from "../server/store.ts";
 import type { ControllerSet, BlobStore, DatabaseConnection } from "@destack/db/database";
-import type { ExchangeSubject } from "@destack/access/token";
-import type { ObjectConnection } from "../replica/connection.ts";
 import type { Environment } from "@destack/environment";
 import type { DatabaseSchema, Table } from "@destack/db";
 import type { Identifier, JsonValue } from "@destack/schema";
@@ -148,8 +146,6 @@ export interface ServerContext {
     readonly remote: ObjectRemote;
     /** Connect to the store of a package at `<installation>--<space>` through the host's egress. */
     readonly connect: (address: string, packageId: PackageId) => ObjectRemote;
-    /** Connect to the space's stack as a subject the installation serves, through the egress. */
-    readonly connectAs: (subject: ExchangeSubject) => ObjectConnection;
     /** Call the packages at an address through the host's egress as the installation. */
     readonly at: (address: string) => {
         readonly url: string;

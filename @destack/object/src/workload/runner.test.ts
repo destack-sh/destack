@@ -3,9 +3,7 @@ import { PackageVersion, type PackageId, WorkloadPath } from "@destack/package";
 import { MemoryBuild } from "@destack/package/manifest";
 import { afterAll, expect, onTestFinished, test } from "@destack/test";
 import { Caller, principal } from "@destack/access";
-import { Exchange } from "@destack/access/token";
-import { BearerProtocol, REFUSAL_PROTOCOL } from "@destack/environment";
-import { present, schema } from "@destack/schema";
+import { schema } from "@destack/schema";
 import { Package } from "../declare/index.ts";
 import { PackageMount } from "../declare/mount.ts";
 import { startTelemetry } from "@destack/telemetry/bun";
@@ -17,8 +15,6 @@ import { defineWorkload, type EphemeralHost } from "./workload.ts";
 import { SOCKET_HEADER } from "./socket.ts";
 import { testSimulation } from "@destack/test/world";
 import { TestRemote } from "../test/publisher.ts";
-import { STORE_FORMAT } from "../replica/connection.ts";
-import type { ServerContext } from "./workload.ts";
 
 /** The OTLP logs or traces export the observability service receives. */
 const OtlpExport = schema
@@ -401,81 +397,6 @@ test("stop a runner whose last export fails, reporting the failure", async () =>
             "AggregateError: telemetry export failed",
             ["FamilyError: otlp 'traces' export failed with 404: ''"],
         ],
-    ]);
-});
-
-test("open a subject's sockets at each scope's path", async () => {
-    // record and refuse the runner's sockets
-    const node = world.environment("test");
-    const opened: (readonly [string, string | readonly string[] | undefined])[] = [];
-    const environment = {
-        ...node,
-        network: {
-            ...node.network,
-            websocket: (url: string, protocols?: string | readonly string[]) => {
-                opened.push([url, protocols]);
-
-                return node.network.websocket(url, protocols);
-            },
-        },
-    };
-
-    // start a workload that keeps its server
-    let server: ServerContext | undefined;
-    const runner = await WorkloadRunner.start(
-        {
-            environment,
-            log: new LineExporter(unprinted),
-            ephemeral: refusingEphemeral,
-            workload: defineWorkload(
-                {
-                    name: "main",
-                    start: async (started) => {
-                        server = started.server;
-
-                        return { packages: [] };
-                    },
-                },
-                { package: NOTES },
-            ),
-            resources: {},
-            remote: () =>
-                TestRemote.of({
-                    request: async () => {},
-                    stream: () => {
-                        throw new Error("the fixture publisher streams no replicas");
-                    },
-                }),
-        },
-        start,
-        await MemoryBuild.write(new Map(), { role: "app", package: NOTES }, environment.crypto),
-        (options) => startSilentTelemetry(options, world.environment("runner")),
-        (error) => {
-            throw error;
-        },
-    );
-    onTestFinished(() => runner[Symbol.asyncDispose]());
-
-    // call the space's store, then the universe's, as a person through the server's connection
-    const asked = { subject: principal.user.reference("universe", "alice"), grants: [] };
-    const connection = present(server, "the workload's server").connectAs(asked);
-    await connection.store.watermark({ scope: spaceId, homes: [] }).catch(() => undefined);
-    const universe = connection.home("universe");
-    await universe.store.watermark({ scope: "universe", homes: [] }).catch(() => undefined);
-    connection.close("the test finished");
-    universe.close("the test finished");
-
-    // dial each scope's path at the stack, offering the bearer token and the person
-    const protocols = [
-        STORE_FORMAT.token,
-        REFUSAL_PROTOCOL,
-        BearerProtocol.write(start.secret),
-        Exchange.protocol(asked),
-    ];
-    const stack = "ws://host.test/.destack/workload/egress/@destack/installation/.destack";
-    expect(opened).toEqual([
-        [`${stack}/${spaceId}/store/connect`, protocols],
-        [`${stack}/universe/store/connect`, protocols],
     ]);
 });
 

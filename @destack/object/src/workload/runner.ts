@@ -18,8 +18,6 @@ import type { Package } from "../declare/package.ts";
 
 import { CallError } from "../error/index.ts";
 import { Egress } from "../declare/egress.ts";
-import { Exchange } from "@destack/access/token";
-import { ObjectConnection } from "../replica/connection.ts";
 import { PackageMount } from "../declare/mount.ts";
 import { WorkloadInstance } from "./instance.ts";
 import { PARTITION_HEADER, PARTITION_PARAMETER, type WorkloadStart } from "./start.ts";
@@ -286,26 +284,6 @@ export class WorkloadRunner implements AsyncDisposable {
                     `${Egress.url(start.egress, address)}${PackageMount.path(packageId)}`,
                     start.secret,
                 ),
-            connectAs: (subject) =>
-                ObjectConnection.at(stack, start.scope, {
-                    // send the subject as a socket subprotocol
-                    websocket: (url, protocols) =>
-                        runner.environment.network.websocket(url, [
-                            ...protocols,
-                            Exchange.protocol(subject),
-                        ]),
-                    authorize: async (request) => {
-                        // sign as the installation, asking its egress to act as the subject
-                        const headers = new Headers(request.headers);
-                        headers.set("authorization", `Bearer ${start.secret}`);
-                        for (const [name, value] of Object.entries(Exchange.ask(subject))) {
-                            headers.set(name, value);
-                        }
-
-                        return new Request(request, { headers });
-                    },
-                    environment: runner.environment,
-                }),
             fetch: (request) => runner.environment.network.fetch(request),
             url: start.url,
             universe: start.universe,

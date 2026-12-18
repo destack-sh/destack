@@ -57,9 +57,6 @@ export async function testServerContext(
         universe: "https://destack.test",
         remote: IDLE,
         connect: () => IDLE,
-        connectAs: () => {
-            throw new TypeError("the fixture acts for no subject");
-        },
         at: (address) => ({
             url: address,
             fetch: () => Promise.reject(new Error(`the idle machine cannot call '${address}'`)),

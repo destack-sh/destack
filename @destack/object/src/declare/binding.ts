@@ -93,7 +93,7 @@ export class InstallationBinding<
                             url: binding.reference,
                             headers: (options) => ({
                                 authorization: `Bearer ${credential}`,
-                                ...Exchange.ask(
+                                ...Exchange.write(
                                     Exchange.of(
                                         options.context?.authentication?.caller,
                                         options.context?.authentication?.credential,
