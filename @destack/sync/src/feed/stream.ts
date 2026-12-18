@@ -351,12 +351,14 @@ export class Stream {
             const taken = this.#taken?.evaluation === this.#evaluation ? this.#taken.index : 0;
             const advance = await this.#evaluation.next(taken, position);
 
-            // catch up alone once the shared evaluation moved on, keeping a beat for the next decision
+            // catch up alone once the shared evaluation moved on, resetting stateful queries via snapshot
             if (advance === undefined) {
                 this.#isBeaten ||= isBeaten;
                 this.#alone();
                 await this.#audience.refresh();
-                const resumed = yield* this.#resume(position, signal);
+                const resumed = this.#evaluation.isRowwise
+                    ? yield* this.#resume(position, signal)
+                    : yield* this.#snapshot(signal);
                 position = { log, epoch, sequence: resumed };
             }
             // publish the decided pages before waiting or moving on
