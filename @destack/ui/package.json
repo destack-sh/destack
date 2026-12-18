@@ -71,6 +71,7 @@
         "./glyph": "./src/glyph/index.ts",
         "./glyph-picker": "./src/glyph-picker/index.ts",
         "./grid-list": "./src/grid-list/index.ts",
+        "./history": "./src/history/index.ts",
         "./header": "./src/header/index.ts",
         "./highlight": "./src/highlight/index.ts",
         "./hover-card": "./src/hover-card/index.ts",

@@ -21,6 +21,7 @@ import {
 /** The icon of each kind of change, beside its line. */
 const CHANGE_ICONS: Readonly<Record<RevisionLine["kind"], IconName>> = {
     create: "circle-plus",
+    revert: "clock-arrow-left",
     update: "pencil",
     set: "pencil",
     changed: "pencil",

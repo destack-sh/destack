@@ -91,6 +91,12 @@
             "locations": ["src/popover/popover.tsx"],
             "translation": "Come prende il focus e si chiude, secondo l’attributo popover."
         },
+        "11pobhbdcy7jk": {
+            "source": "Current version",
+            "context": "title",
+            "locations": ["src/history/history.tsx"],
+            "translation": "Versione attuale"
+        },
         "11sl6gwc06v3c": {
             "source": "Notes",
             "context": "title",
@@ -1982,6 +1988,12 @@
             "context": "label",
             "locations": ["src/paint-picker/paint-picker.tsx"],
             "translation": "Pittura"
+        },
+        "1zjac7pqz1rgi": {
+            "source": "Versions",
+            "context": "title",
+            "locations": ["src/history/history.tsx"],
+            "translation": "Versioni"
         },
         "1zk6a1rgkhs21": {
             "source": "Expand",
