@@ -289,7 +289,7 @@ export class Tunnel implements SocketHandler {
         this.#accepted.delete(socket.id);
         const closed = this.#remove(socket.id);
         if (closed !== undefined) {
-            closed.session.terminate();
+            closed.session.terminate(undefined);
             this.#closed("closed");
         }
     }
