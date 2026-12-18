@@ -312,7 +312,7 @@ export class ObjectStoreBackend implements McpBackend {
             ...(input.limit === undefined ? {} : { limit: input.limit }),
         };
         const call = type.call(listMethod, queryInput);
-        const result = await this.#store.query(this.#caller, call, CallSite.store);
+        const result = await this.#store.query(this.#caller, call, CallSite.client);
 
         return schema.jsonObject().parse(result);
     }
@@ -323,7 +323,7 @@ export class ObjectStoreBackend implements McpBackend {
         this.#requireSpace(input.space);
         const type = this.#resolve(input.object);
         const call = type.call("get", { ...type.in(this.#spaceId), id: input.id });
-        const result = await this.#store.query(this.#caller, call, CallSite.store);
+        const result = await this.#store.query(this.#caller, call, CallSite.client);
 
         return schema.jsonObject().parse(result);
     }
@@ -341,7 +341,7 @@ export class ObjectStoreBackend implements McpBackend {
             );
         }
         const call = type.call(input.verb, this.#arguments(type, input));
-        const result = await this.#store.query(this.#caller, call, CallSite.store);
+        const result = await this.#store.query(this.#caller, call, CallSite.client);
 
         return schema.json().parse(result);
     }
@@ -362,7 +362,7 @@ export class ObjectStoreBackend implements McpBackend {
         const [result] = await this.#store.mutate(
             this.#caller,
             { id: RequestId.create(this.#store.environment), calls: [call] },
-            { site: CallSite.store },
+            { site: CallSite.client },
         );
 
         return result ?? null;
@@ -394,12 +394,24 @@ export class ObjectStoreBackend implements McpBackend {
         }
     }
 
-    /** Merge scope, optional target id, and caller input fields for one method call. */
+    /** Merge caller input with bound scope and optional target id, rejecting conflicting keys. */
     #arguments(type: ObjectType, input: McpCallInput): Record<string, JsonValue> {
+        // reject caller input that attempts to override bound scope keys
+        const bound = type.in(this.#spaceId);
+        const provided = input.input ?? {};
+        for (const [key, expected] of Object.entries(bound)) {
+            if (Object.hasOwn(provided, key) && provided[key] !== expected) {
+                throw McpError.of(
+                    "SPACE_INVALID",
+                    `input '${key}' is invalid: must match bound scope '${expected}'`,
+                );
+            }
+        }
+
         return {
-            ...type.in(this.#spaceId),
+            ...provided,
+            ...bound,
             ...(input.id === undefined ? {} : { id: input.id }),
-            ...input.input,
         };
     }
 
