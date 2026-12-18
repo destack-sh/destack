@@ -1,5 +1,11 @@
 import { EVERY_SCOPE } from "../method/kind.ts";
 import { TaskGroup } from "@destack/environment";
+import type { Simulation } from "@destack/environment/simulation";
+import { BrowserSimulation } from "@destack/environment/browser/simulation";
+import { ChannelReplica } from "../client/browser.ts";
+import { DeviceElection } from "../client/election.ts";
+import { ObjectType } from "../object/object.ts";
+import { deviceDatabase, deviceWorker } from "../../tests/fixture/browser.ts";
 import {
     TestObjectStore,
     testSimulation,
@@ -16,13 +22,19 @@ import { Caller, principal, relation, resource, through, union } from "@destack/
 import { defineDatabase, eq, TABLE } from "@destack/db";
 import type { Environment } from "@destack/environment";
 import { type Identifier, present, schema } from "@destack/schema";
-import { type Call, type Page, Scope, RequestId, type Subscription } from "@destack/sync";
+import {
+    type Call,
+    ObjectTypeReference,
+    type Page,
+    Scope,
+    RequestId,
+    type Subscription,
+} from "@destack/sync";
 import { defineObject, field, published, QUERIES_PUBLICATION } from "../index.ts";
 import { Published } from "./published.ts";
 import type { ObjectQueryInput } from "../replica/replica.ts";
 import { ObjectStore } from "../server/index.ts";
 import { Package } from "../declare/package.ts";
-import type { ObjectType } from "../object/object.ts";
 import { openSpace, space, spacePrincipal } from "../test/space.ts";
 import { userContext, users } from "../../tests/fixture/user.ts";
 import { FOLLOWER_REVISION } from "@destack/sync/test";
@@ -138,6 +150,33 @@ const listing = defineObject(
         create: method.create({
             fields: ["publisher", "title", "visibility"],
         }),
+        list: method.list(),
+    }),
+);
+
+/** Badges the universe keeps itself, which anyone reads. */
+const badge = defineObject(
+    {
+        name: "badge",
+        plural: "badges",
+        title: t`${plural(argument("count"), { one: "badge", other: "badges" })}`,
+        scope: "universe",
+        fields: {
+            author: field.reference(principal.user).caller(),
+            title: field.string(),
+            visibility: field.enum(["public", "private"] as const),
+        },
+        access: {
+            attributes: { visibility: "string" },
+            permissions: {
+                read: union(relation("author"), resource({ visibility: "public" })),
+                list: resource({ visibility: "public" }),
+                write: relation("author"),
+            },
+        },
+    },
+    (method) => ({
+        create: method.create({ permission: "write", fields: ["title", "visibility"] }),
         list: method.list(),
     }),
 );
@@ -330,6 +369,74 @@ test("follow published objects at the universe as a non-member", async () => {
 
     // expect the public listing
     expect(titles).toEqual(["Home"]);
+});
+
+test("follow new universe types on a synced device", async () => {
+    // publish a public listing
+    const { world, owner, universe, simulation } = await openPublishing();
+    const context = userContext(users.frank, spaceId, { environment: world });
+    const publisher = { scope: Scope.universe.id, id: spaceId };
+    await owner.mutate(context.access(), {
+        id: RequestId.create(world),
+        calls: [
+            listing.call("create", { spaceId, publisher, title: "Home", visibility: "public" }),
+        ],
+    });
+    await settleControl(owner);
+
+    // badge the universe itself
+    const universal = userContext(users.frank, Scope.universe.id, { environment: world });
+    await universe.mutate(universal.access(), {
+        id: RequestId.create(world),
+        calls: [badge.call("create", { title: "Verified", visibility: "public" })],
+    });
+
+    // open grace's tab over a device served from a browser's worker
+    const environment = new BrowserSimulation(simulation).environment("browser");
+    const objects = ObjectType.keyed([excerpt, listing, badge]);
+    const caller = principal.user.reference(Scope.universe.id, users.grace);
+    const worker = deviceWorker({
+        database: await deviceDatabase(objects, environment),
+        objects,
+        caller,
+        device: principal.device.reference(Scope.universe.id, "device-browser"),
+        remote: () => universe.asRemote(Caller.of(caller)),
+        environment,
+        scope: Scope.universe.id,
+    });
+    const election = DeviceElection.start("notes", "build", worker, environment);
+    onTestFinished(() => election.close());
+    const tab = ChannelReplica.open({
+        environment,
+        name: "notes",
+        objects,
+        scope: spaceId,
+        caller,
+        election,
+    });
+    const at = tab.$at(Scope.universe.id, objects);
+    await at.$ready;
+
+    // follow only the excerpts at the universe, until synced
+    const excerpts = ObjectTypeReference.key(excerpt.typeReference);
+    await present(at[excerpts], "the excerpt client").findMany({ scope: EVERY_SCOPE }).subscribe()
+        .ready;
+
+    // follow the listings and the badges in one reshape
+    const listings = ObjectTypeReference.key(listing.typeReference);
+    const badges = ObjectTypeReference.key(badge.typeReference);
+    const listed = present(at[listings], "the listing client")
+        .findMany({ scope: EVERY_SCOPE, orderBy: { title: "asc" } })
+        .subscribe();
+    const badged = present(at[badges], "the badge client").findMany({}).subscribe();
+    await Promise.all([listed.ready, badged.ready]);
+
+    // expect the public listing and the badge
+    const found = { listings: await listed.read(), badges: await badged.read() };
+    expect({
+        listings: found.listings.map((each) => each["title"]),
+        badges: found.badges.map((each) => each["title"]),
+    }).toEqual({ listings: ["Home"], badges: ["Verified"] });
 });
 
 test("withdraw a deleted object", async () => {
@@ -754,9 +861,11 @@ async function openPublishing(): Promise<{
     readonly world: Environment;
     readonly owner: ObjectStore;
     readonly universe: ObjectStore;
+    readonly simulation: Simulation;
 }> {
     // store the notes in the space, and follow them at the universe
-    const world = testSimulation().environment("test");
+    const simulation = testSimulation();
+    const world = simulation.environment("test");
     const owned = await TestDatabase.create(
         defineDatabase({
             name: "main",
@@ -775,7 +884,7 @@ async function openPublishing(): Promise<{
         defineDatabase({
             name: "universe",
             ...tablesOf({
-                packages: [objectPackage],
+                packages: [objectPackage, { objects: { badge }, tables: [] }],
                 follows: [note, excerpt, star, listing],
                 tables: [],
             }),
@@ -794,7 +903,7 @@ async function openPublishing(): Promise<{
         environment: world,
         principal: Scope.universe,
         partitions: [Scope.universe.id],
-        servers: serversOf([space], { follows: [note, excerpt, star, listing] }),
+        servers: serversOf([space, badge], { follows: [note, excerpt, star, listing] }),
         callKey: testCallKey,
         events: await testEvents(followed.database, world),
         origin: { package: space.package },
@@ -810,5 +919,5 @@ async function openPublishing(): Promise<{
         origin: { package: note.package },
     });
 
-    return { world, owner, universe };
+    return { world, owner, universe, simulation };
 }
