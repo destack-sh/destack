@@ -1,8 +1,8 @@
-import { AccessContext, Caller } from "@destack/access";
+import { AccessContext, AccessError, Caller } from "@destack/access";
 import { Failure } from "@destack/error";
 import { CallSite } from "@destack/object";
 import { present, schema } from "@destack/schema";
-import { ObjectReference, RequestId } from "@destack/sync";
+import { ObjectReference, RequestId, Subject } from "@destack/sync";
 import { WorkflowError } from "../error/index.ts";
 import { job } from "../job/object.ts";
 import { recorded } from "../workflow/workflow.ts";
@@ -11,12 +11,26 @@ import { recorded } from "../workflow/workflow.ts";
 export function implementJob() {
     return job.implement({
         methods: {
-            // relate the runner machine so it can read, forward, and end the job
+            // relate the runner machine and require any job actor to match the caller
             create: {
                 relate: (context) => {
-                    const { runner } = schema
-                        .looseObject({ runner: ObjectReference })
+                    const { runner, actor } = schema
+                        .looseObject({
+                            runner: ObjectReference,
+                            actor: ObjectReference.nullable().exactOptional(),
+                        })
                         .parse(context.input);
+                    if (
+                        actor !== undefined &&
+                        actor !== null &&
+                        (context.caller.subject === undefined ||
+                            !Subject.same(context.caller.subject, actor))
+                    ) {
+                        throw AccessError.of(
+                            "AUTHORITY_DENIED",
+                            "authority is forbidden: a job's actor must match its caller",
+                        );
+                    }
 
                     return { relationships: [{ relation: "runner", subject: runner }] };
                 },
