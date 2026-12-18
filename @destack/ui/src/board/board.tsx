@@ -2271,7 +2271,7 @@ export function BoardComposer(properties: BoardComposerProperties): JSX.Element 
     const cell = useBoardCell();
     const position = untrack(() => properties.position ?? "end");
     const id = board.composerId(cell, position);
-    if (board.properties.onCreate === undefined) {
+    if (untrack(() => board.properties.onCreate) === undefined) {
         throw new TypeError("a board composer needs the board's onCreate");
     }
     board.addComposer(cell, position);
