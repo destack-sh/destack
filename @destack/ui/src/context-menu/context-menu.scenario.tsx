@@ -87,7 +87,7 @@ export const contextMenuItemDefault = defineScenario({
     of: ContextMenuItem,
     name: "default",
     render: (properties) => (
-        <ContextMenu>
+        <ContextMenu defaultOpen>
             <ContextMenuTrigger xstyle={[text.sm, styles.card]}>
                 Groceries: milk, bread, apples
             </ContextMenuTrigger>
@@ -104,7 +104,7 @@ export const contextMenuCheckboxItemDefault = defineScenario({
     of: ContextMenuCheckboxItem,
     name: "default",
     render: (properties) => (
-        <ContextMenu>
+        <ContextMenu defaultOpen>
             <ContextMenuTrigger xstyle={[text.sm, styles.card]}>Trips: 12 notes</ContextMenuTrigger>
             <ContextMenuContent>
                 <ContextMenuCheckboxItem checked {...properties}>
@@ -120,7 +120,7 @@ export const contextMenuRadioItemDefault = defineScenario({
     of: ContextMenuRadioItem,
     name: "default",
     render: (properties) => (
-        <ContextMenu>
+        <ContextMenu defaultOpen>
             <ContextMenuTrigger xstyle={[text.sm, styles.card]}>Trips: 12 notes</ContextMenuTrigger>
             <ContextMenuContent>
                 <ContextMenuRadioGroup value="edited">
