@@ -265,6 +265,48 @@ test("reopen after a failed open", async () => {
     });
 });
 
+test("refuse a socket once closed, even mid-opening", async () => {
+    // hold the credential exchange until released
+    const served = await serveNotes();
+    const authorize = served.authorize(users.alice);
+    const websocket = served.websocket(users.alice);
+    const opened: ClientSocket[] = [];
+    const released = Promise.withResolvers<void>();
+    const connection = ObjectConnection.open({
+        scope: spaceId,
+        url: TEST_CONNECTION_URL,
+        authorize: async (request) => {
+            await released.promise;
+
+            return await authorize(request);
+        },
+        websocket: (url, protocols) => {
+            const socket = websocket(url, protocols);
+            opened.push(socket);
+
+            return socket;
+        },
+        environment: served.environment,
+    });
+
+    // call, close while the exchange waits, then release it and call again
+    const during = refusal(connection.store.watermark({ scope: spaceId, homes: [] }));
+    connection.close("the test finished");
+    released.resolve();
+    const after = await refusal(connection.store.watermark({ scope: spaceId, homes: [] }));
+    const closed = [
+        "SERVICE_UNAVAILABLE",
+        "CONNECTION_UNAVAILABLE",
+        "connection is unavailable: closed as 'the test finished'",
+    ];
+
+    expect({ during: await during, after, sockets: opened.length }).toEqual({
+        during: closed,
+        after: closed,
+        sockets: 0,
+    });
+});
+
 test("keep the wait a failed credential exchange states", async () => {
     // connect alice through a credential exchange that answers a starting server once
     const served = await serveNotes();
