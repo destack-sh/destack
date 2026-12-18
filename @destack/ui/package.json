@@ -7,6 +7,7 @@
         "**/*.css"
     ],
     "exports": {
+        "./accessory": "./src/accessory/index.ts",
         "./accordion": "./src/accordion/index.ts",
         "./activity": "./src/activity/index.ts",
         "./alert": "./src/alert/index.ts",
@@ -63,6 +64,7 @@
         "./dropdown-menu": "./src/dropdown-menu/index.ts",
         "./editable": "./src/editable/index.ts",
         "./emoji-picker": "./src/emoji-picker/index.ts",
+        "./excerpt": "./src/excerpt/index.ts",
         "./empty": "./src/empty/index.ts",
         "./file-item": "./src/file-item/index.ts",
         "./field": "./src/field/index.ts",
