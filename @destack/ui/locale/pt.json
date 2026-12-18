@@ -111,6 +111,12 @@
             "locations": ["src/cropper/cropper.tsx"],
             "translation": "A forma da moldura, um círculo como numa foto de perfil."
         },
+        "128ul8i7k2ood": {
+            "source": "Type / for blocks",
+            "context": "label",
+            "locations": ["src/text-editor/text-editor.tsx"],
+            "translation": "Digite / para blocos"
+        },
         "12bbieaiqma8t": {
             "source": "Repeat forever",
             "context": "action",

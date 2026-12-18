@@ -111,6 +111,12 @@
             "locations": ["src/cropper/cropper.tsx"],
             "translation": "Die Form des Rahmens, ein Kreis wie bei einem Profilbild."
         },
+        "128ul8i7k2ood": {
+            "source": "Type / for blocks",
+            "context": "label",
+            "locations": ["src/text-editor/text-editor.tsx"],
+            "translation": "Tippe / für Blöcke"
+        },
         "12bbieaiqma8t": {
             "source": "Repeat forever",
             "context": "action",

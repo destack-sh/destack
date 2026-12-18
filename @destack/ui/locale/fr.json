@@ -111,6 +111,12 @@
             "locations": ["src/cropper/cropper.tsx"],
             "translation": "La forme du cadre, un cercle comme pour une photo de profil."
         },
+        "128ul8i7k2ood": {
+            "source": "Type / for blocks",
+            "context": "label",
+            "locations": ["src/text-editor/text-editor.tsx"],
+            "translation": "Tapez / pour les blocs"
+        },
         "12bbieaiqma8t": {
             "source": "Repeat forever",
             "context": "action",
