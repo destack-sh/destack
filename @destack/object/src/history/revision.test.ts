@@ -308,7 +308,7 @@ test("write each revision as lines of its labeled fields", async () => {
     const lines = listed.items
         .toSorted((left, right) => left.startedAt - right.startedAt)
         .map((each) =>
-            page.lines(each).map((line) =>
+            page.lines(each, {}).map((line) =>
                 "field" in line
                     ? {
                           kind: line.kind,

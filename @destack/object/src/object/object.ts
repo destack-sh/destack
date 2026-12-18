@@ -1,4 +1,9 @@
-import { REVISION_MESSAGES, type RevisionLine, type RevisionKind } from "../history/line.ts";
+import {
+    type FieldRevision,
+    REVISION_MESSAGES,
+    type RevisionLine,
+    type RevisionKind,
+} from "../history/line.ts";
 import type { Revision } from "../history/revision.ts";
 import type { IconName } from "@destack/icon/name";
 import { argument, type Localization, type Message, plural, t } from "@destack/locale";
@@ -2278,9 +2283,10 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         return { fields, texts };
     }
 
-    /** Write a revision as lines: its creation, else each labeled field it changed. */
+    /** Write a revision as lines: its creation, else each labeled field and property it changed. */
     lines(
         session: Pick<Revision, "kind" | "edition" | "fields" | "texts">,
+        properties: Readonly<Record<string, Field>>,
     ): [RevisionLine, ...RevisionLine[]] {
         // write a creation as the object's event
         const objects = this.amount(1);
@@ -2300,28 +2306,30 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
 
         // write each labeled field it changed in the type's order, the field's label in the message
         const labeled = (message: Message, name: string) => {
-            const label = this.label(name);
+            const label = this.label(name) ?? properties[name]?.label;
 
             return label === undefined
                 ? undefined
                 : { ...message, values: { ...message.values, field: label } };
         };
-        const changed = Object.keys(this.fields).flatMap((name) => {
-            // skip a field the revision left as it was
-            const value = upgraded.fields[name];
-            if (value === undefined) {
-                return [];
-            }
-            const { before, after } = value;
-            const kind = isBlank(before)
-                ? ("set" as const)
-                : isBlank(after)
-                  ? ("cleared" as const)
-                  : ("changed" as const);
-            const message = labeled(REVISION_MESSAGES[kind], name);
+        const changed = [...Object.keys(this.fields), ...propertyNames(upgraded.fields)].flatMap(
+            (name) => {
+                // skip a field the revision left as it was
+                const value = fieldRevision(upgraded.fields, name);
+                if (value === undefined) {
+                    return [];
+                }
+                const { before, after } = value;
+                const kind = isBlank(before)
+                    ? ("set" as const)
+                    : isBlank(after)
+                      ? ("cleared" as const)
+                      : ("changed" as const);
+                const message = labeled(REVISION_MESSAGES[kind], name);
 
-            return message === undefined ? [] : [{ kind, message, field: name, before, after }];
-        });
+                return message === undefined ? [] : [{ kind, message, field: name, before, after }];
+            },
+        );
         const edited = upgraded.texts.flatMap((name) => {
             const message = labeled(REVISION_MESSAGES.edited, name);
 
@@ -6535,4 +6543,40 @@ function refuseVariable(variable: string): never {
 /** Report whether a field's value holds nothing: none, an empty string or an empty list. */
 function isBlank(value: JsonValue): boolean {
     return value === null || value === "" || (Array.isArray(value) && value.length === 0);
+}
+
+/** List the properties a revision changed as queries name them, as `properties.pK3x9aQ2`. */
+function propertyNames(fields: Readonly<Record<string, FieldRevision>>): string[] {
+    // compare each key the values held before or after
+    const values = fields[PROPERTIES_FIELD];
+    if (values === undefined) {
+        return [];
+    }
+    const before = JsonValue.object(values.before ?? {});
+    const after = JsonValue.object(values.after ?? {});
+    const keys = [...new Set([...Object.keys(before), ...Object.keys(after)])].toSorted();
+
+    return keys
+        .filter((key) => canonicalize(before[key] ?? null) !== canonicalize(after[key] ?? null))
+        .map((key) => `${PROPERTIES_FIELD}.${key}`);
+}
+
+/** Read a field's change, or a property's change out of the properties field. */
+function fieldRevision(
+    fields: Readonly<Record<string, FieldRevision>>,
+    name: string,
+): FieldRevision | undefined {
+    // read a field's own change
+    const prefix = `${PROPERTIES_FIELD}.`;
+    if (!name.startsWith(prefix)) {
+        return fields[name];
+    }
+
+    // read one property's value before and after
+    const values = present(fields[PROPERTIES_FIELD], "the properties field's change");
+    const key = name.slice(prefix.length);
+    const before = JsonValue.object(values.before ?? {})[key] ?? null;
+    const after = JsonValue.object(values.after ?? {})[key] ?? null;
+
+    return { before, after };
 }

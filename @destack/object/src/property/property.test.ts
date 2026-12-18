@@ -409,3 +409,49 @@ test("set a property through its action", async () => {
         ],
     });
 });
+
+test("write each changed property of a revision as its own line", () => {
+    // change a stage property and clear a customer, leaving a flag as it was
+    const properties = {
+        "properties.pStage001": field.string().labeled(t`Stage`),
+        "properties.pCusto001": field.string().labeled(t`Customer`),
+        "properties.pFlagx001": field.boolean().labeled(t`Renewal`),
+    };
+    const session = {
+        kind: "update" as const,
+        edition: deal.edition,
+        fields: {
+            properties: {
+                before: { pStage001: "Draft", pCusto001: "Acme", pFlagx001: true },
+                after: { pStage001: "Published", pFlagx001: true },
+            },
+        },
+        texts: [],
+    };
+
+    // read one line per changed property, in key order, labeled by its property
+    expect(
+        deal.lines(session, properties).map((line) => ({
+            kind: line.kind,
+            field: "field" in line ? line.field : null,
+            label: line.message.values["field"],
+            before: "before" in line ? line.before : null,
+            after: "after" in line ? line.after : null,
+        })),
+    ).toEqual([
+        {
+            kind: "cleared",
+            field: "properties.pCusto001",
+            label: t`Customer`,
+            before: "Acme",
+            after: null,
+        },
+        {
+            kind: "changed",
+            field: "properties.pStage001",
+            label: t`Stage`,
+            before: "Draft",
+            after: "Published",
+        },
+    ]);
+});
