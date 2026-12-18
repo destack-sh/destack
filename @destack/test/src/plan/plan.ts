@@ -126,6 +126,8 @@ const BROWSER_OBSERVATIONS = new Set([
     "video.mp4",
     "video.gif",
     "trace.zip",
+    "strip.png",
+    "report.html",
 ]);
 
 /** Every target of a package's tests, derived from its files and its definition. */

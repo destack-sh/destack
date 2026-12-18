@@ -57,10 +57,29 @@ const STEP_TRACING = [
 const START_SAMPLING = 1000;
 
 /** The recording files captured across a scenario run on request. */
-const RECORDINGS = ["video.webm", "video.mp4", "video.gif", "trace.zip"] as const;
+const RECORDINGS = [
+    "video.webm",
+    "video.mp4",
+    "video.gif",
+    "trace.zip",
+    "strip.png",
+    "report.html",
+] as const;
 
 /** A recording file name supported by the browser view driver. */
 type RecordingName = (typeof RECORDINGS)[number];
+
+/** One captured step frame used for composite strip and report artifacts. */
+interface StepFrame {
+    /** Zero-based step index (0 is initial start state). */
+    readonly step: number;
+    /** Human-readable label describing the step. */
+    readonly label: string;
+    /** Step duration in milliseconds. */
+    readonly durationMs: number;
+    /** Raw PNG screenshot bytes captured after the step settled. */
+    readonly screenshot: Uint8Array;
+}
 
 /** A memory page's telemetry, as OTLP/JSON: the spans it ended, its records and its metrics. */
 const PageTelemetry = schema.object({
@@ -160,6 +179,10 @@ export class BrowserViewDriver implements Driver<Step, Observation> {
     #hasActed = false;
     /** The steps taken so far. */
     #steps = 0;
+    /** Captured step frames for strip.png and report.html artifacts. */
+    readonly #frames: StepFrame[] = [];
+    /** Whether step frames should be captured for composite recordings. */
+    readonly #isCapturingFrames: boolean;
 
     /** Create a driver of a page playing a scenario. */
     private constructor(
@@ -182,6 +205,8 @@ export class BrowserViewDriver implements Driver<Step, Observation> {
         this.#reloaded = () => screen.fail("it loaded again while the scenario played");
         this.#mode = mode;
         this.#bound = new Map([["space", [{ address }]]]);
+        this.#isCapturingFrames =
+            tab.recordings.includes("strip.png") || tab.recordings.includes("report.html");
     }
 
     /** Open a page that plays the running scenario, where the run's setup says. */
@@ -241,13 +266,18 @@ export class BrowserViewDriver implements Driver<Step, Observation> {
             }
         }
 
+        // capture the initial frame when building a strip or HTML report
+        if (driver.#isCapturingFrames) {
+            await driver.#captureFrame(0, "start", clock.now() - opened);
+        }
+
         return driver;
     }
 
     /** Give the tab back for the next scenario. */
     async [Symbol.asyncDispose](): Promise<void> {
         this.#tab.page.off("load", this.#reloaded);
-        await this.#tab.release(this.#scenario);
+        await this.#tab.release(this.#scenario, this.#frames);
     }
 
     /** Stop a step past its limit. */
@@ -270,7 +300,9 @@ export class BrowserViewDriver implements Driver<Step, Observation> {
     /** Take one step with real input, saving its trace when the run profiles. */
     async act(step: SetStep | Step | SimulationStep): Promise<void> {
         // take the step without a trace outside a profiling run
+        const startedAt = testHost().clock.now();
         if (this.#profiler === undefined) {
+            this.#steps += 1;
             await this.#act(step);
         }
         // else trace the step, then save its trace by its place among the steps
@@ -280,6 +312,26 @@ export class BrowserViewDriver implements Driver<Step, Observation> {
             await this.#act(step);
             await this.#trace();
         }
+
+        // capture the settled frame when building a strip or HTML report
+        if (this.#isCapturingFrames) {
+            await this.#captureFrame(
+                this.#steps,
+                stepLabel(step),
+                testHost().clock.now() - startedAt,
+            );
+        }
+    }
+
+    /** Capture the current viewport PNG for composite strip and report artifacts. */
+    async #captureFrame(step: number, label: string, durationMs: number): Promise<void> {
+        const bytes = await this.#tab.page.screenshot({ type: "png" });
+        this.#frames.push({
+            step,
+            label,
+            durationMs,
+            screenshot: new Uint8Array(bytes.buffer, bytes.byteOffset, bytes.byteLength),
+        });
     }
 
     /** Stop the step's trace and save it, which DevTools' performance panel opens. */
@@ -731,11 +783,11 @@ class ScenarioTab {
     }
 
     /** Give the tab back for the next scenario, closing one its scenario left with errors. */
-    async release(scenario: Scenario): Promise<void> {
+    async release(scenario: Scenario, frames: readonly StepFrame[] = []): Promise<void> {
         // save any active recordings, always closing the browser afterward
         if (this.recordings.length > 0) {
             try {
-                await this.#saveRecordings(scenario);
+                await this.#saveRecordings(scenario, frames);
             } finally {
                 await this.browser.close();
             }
@@ -753,18 +805,25 @@ class ScenarioTab {
         }
     }
 
-    /** Save active trace and video recordings for the completed scenario. */
-    async #saveRecordings(scenario: Scenario): Promise<void> {
-        const context = this.page.context();
-
+    /** Save active trace, video, strip and HTML report recordings for the completed scenario. */
+    async #saveRecordings(scenario: Scenario, frames: readonly StepFrame[]): Promise<void> {
         // stop and save Playwright trace before closing the context
+        const context = this.page.context();
         if (this.recordings.includes("trace.zip")) {
             const tracePath = await Driver.artifactPath(scenario, "trace.zip");
             await context.tracing.stop({ path: tracePath });
             Driver.report(scenario, `trace ${tracePath}`, testHost().clock.now());
         }
 
+        // build contact sheet strip.png from captured step frames
+        if (this.recordings.includes("strip.png") && frames.length > 0) {
+            const stripPath = await Driver.artifactPath(scenario, "strip.png");
+            await writeStrip(frames, stripPath);
+            Driver.report(scenario, `strip ${stripPath}`, testHost().clock.now());
+        }
+
         // flush the video by closing page and context, then save and transcode active formats
+        let embeddedVideo: { readonly mime: string; readonly bytes: Uint8Array } | undefined;
         if (this.videoDirectory !== undefined) {
             const video = this.page.video();
             try {
@@ -791,11 +850,27 @@ class ScenarioTab {
                     const mp4Path = await Driver.artifactPath(scenario, "video.mp4");
                     await transcodeVideo(webmPath, mp4Path, "mp4");
                     Driver.report(scenario, `video ${mp4Path}`, testHost().clock.now());
+                    if (this.recordings.includes("report.html")) {
+                        embeddedVideo = {
+                            mime: "video/mp4",
+                            bytes: await testHost().files.readFile(mp4Path),
+                        };
+                    }
                 }
                 if (this.recordings.includes("video.gif")) {
                     const gifPath = await Driver.artifactPath(scenario, "video.gif");
                     await transcodeVideo(webmPath, gifPath, "gif");
                     Driver.report(scenario, `video ${gifPath}`, testHost().clock.now());
+                }
+                if (
+                    embeddedVideo === undefined &&
+                    this.recordings.includes("report.html") &&
+                    this.recordings.includes("video.webm")
+                ) {
+                    embeddedVideo = {
+                        mime: "video/webm",
+                        bytes: await testHost().files.readFile(webmPath),
+                    };
                 }
             } finally {
                 await testHost().files.remove(this.videoDirectory, {
@@ -804,7 +879,134 @@ class ScenarioTab {
                 });
             }
         }
+
+        // write self-contained HTML timeline report from captured frames and optional video
+        if (this.recordings.includes("report.html") && frames.length > 0) {
+            const reportPath = await Driver.artifactPath(scenario, "report.html");
+            await testHost().files.writeTextFile(
+                reportPath,
+                renderReport(scenario.name, frames, embeddedVideo),
+            );
+            Driver.report(scenario, `report ${reportPath}`, testHost().clock.now());
+        }
     }
+}
+
+/** Format a concise human-readable label for a scenario step. */
+function stepLabel(step: SetStep | Step | SimulationStep): string {
+    const [key] = Object.keys(step);
+    const serialized = JSON.stringify(step);
+
+    return serialized.length <= 72 ? serialized : `${key ?? "step"} (truncated)`;
+}
+
+/** Stitch captured PNG step frames into a single contact-sheet strip.png using ffmpeg. */
+async function writeStrip(frames: readonly StepFrame[], outputPath: string): Promise<void> {
+    const { files, process } = testHost();
+    const directory = await files.makeTemporaryDirectory("destack-strip-");
+    try {
+        // write numbered PNG frames into the temporary directory
+        await Promise.all(
+            frames.map((frame, index) =>
+                files.writeFile(
+                    join(directory, `${String(index).padStart(4, "0")}.png`),
+                    frame.screenshot,
+                ),
+            ),
+        );
+
+        // lay out frames horizontally up to 4 columns, wrapping into a compact grid beyond 4
+        const columns = Math.min(4, frames.length);
+        const rows = Math.ceil(frames.length / columns);
+        const filter = `scale=640:-1,tile=${String(columns)}x${String(rows)}:padding=8:margin=8:color=0x16181d`;
+        const child = process.spawn(
+            [
+                "ffmpeg",
+                "-y",
+                "-framerate",
+                "1",
+                "-i",
+                join(directory, "%04d.png"),
+                "-vf",
+                filter,
+                "-frames:v",
+                "1",
+                outputPath,
+            ],
+            { stdout: "ignore", stderr: "pipe" },
+        );
+        const [code, stderr] = await Promise.all([
+            child.exited,
+            child.stderr === undefined ? "" : new Response(child.stderr).text(),
+        ]);
+        if (code !== 0) {
+            const detail = stderr.trim();
+            throw new Error(
+                `ffmpeg failed creating strip '${outputPath}' with code '${String(code)}': ${detail}`,
+            );
+        }
+    } finally {
+        await files.remove(directory, { recursive: true, force: true });
+    }
+}
+
+/** Escape HTML special characters in text nodes and attributes. */
+function escapeHtml(value: string): string {
+    return value
+        .replaceAll("&", "&amp;")
+        .replaceAll("<", "&lt;")
+        .replaceAll(">", "&gt;")
+        .replaceAll('"', "&quot;");
+}
+
+/** Render a self-contained HTML timeline report for a scenario run. */
+function renderReport(
+    name: string,
+    frames: readonly StepFrame[],
+    video: { readonly mime: string; readonly bytes: Uint8Array } | undefined,
+): string {
+    // encode each step card with its inline PNG data URL and timing
+    const cards = frames
+        .map((frame) => {
+            const dataUrl = `data:image/png;base64,${Buffer.from(frame.screenshot).toString("base64")}`;
+
+            return `<article class="card"><header><span class="step">#${String(frame.step)}</span><code>${escapeHtml(frame.label)}</code><span class="time">${String(frame.durationMs)} ms</span></header><img src="${dataUrl}" alt="step ${String(frame.step)}" /></article>`;
+        })
+        .join("\n");
+    const videoSection =
+        video === undefined
+            ? ""
+            : `<section class="video"><video controls autoplay loop muted playsinline src="data:${video.mime};base64,${Buffer.from(video.bytes).toString("base64")}"></video></section>`;
+    const totalMs = frames.reduce((sum, frame) => sum + frame.durationMs, 0);
+
+    return `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>${escapeHtml(name)} — scenario report</title>
+<style>
+  :root { color-scheme: dark; font-family: ui-sans-serif, system-ui, sans-serif; }
+  body { margin: 0; padding: 24px; background: #0f1115; color: #e6e8ec; }
+  h1 { margin: 0 0 6px; font-size: 18px; font-weight: 600; }
+  .meta { margin: 0 0 20px; color: #9aa3b2; font-size: 13px; }
+  .video { margin-bottom: 24px; }
+  .video video { max-width: 100%; border-radius: 8px; border: 1px solid #262b36; background: #000; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(420px, 1fr)); gap: 16px; }
+  .card { background: #161922; border: 1px solid #262b36; border-radius: 8px; overflow: hidden; }
+  .card header { display: flex; gap: 8px; align-items: center; padding: 10px 12px; border-bottom: 1px solid #262b36; font-size: 12px; }
+  .step { background: #262b36; color: #c7d0df; padding: 2px 6px; border-radius: 4px; font-weight: 600; }
+  .card code { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #dbe2ee; }
+  .time { color: #9aa3b2; font-variant-numeric: tabular-nums; }
+  .card img { display: block; width: 100%; height: auto; }
+</style>
+</head>
+<body>
+  <h1>${escapeHtml(name)}</h1>
+  <p class="meta">${String(frames.length)} steps · ${String(totalMs)} ms</p>
+  ${videoSection}
+  <main class="grid">${cards}</main>
+</body>
+</html>\n`;
 }
 
 /** Transcode a recorded WebM video into MP4 or GIF using ffmpeg. */
