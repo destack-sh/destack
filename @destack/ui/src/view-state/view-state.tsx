@@ -1,7 +1,7 @@
 import { Failure } from "@destack/error";
 import { t } from "@destack/locale";
 import * as style from "@destack/style";
-import { motion, space } from "@destack/theme/tokens.stylex";
+import { motion } from "@destack/theme/tokens.stylex";
 import {
     isServer,
     type JSX,
@@ -35,13 +35,6 @@ const appear = style.keyframes({
 
 /** The styles of a view's states. */
 const styles = style.create({
-    place: {
-        display: "grid",
-        placeItems: "center",
-        minBlockSize: "100%",
-        padding: space[6],
-        boxSizing: "border-box",
-    },
     // show a start only once it takes a while
     starting: {
         opacity: 0,
@@ -55,7 +48,7 @@ const styles = style.create({
 
 /** Hold a view's place while it waits. */
 export function ViewLoading(): JSX.Element {
-    return <div aria-busy="true" {...style.attrs(styles.place)} />;
+    return <Empty aria-busy="true" />;
 }
 
 /** Show a view's failure and the way out of it. */
@@ -85,6 +78,19 @@ export function ViewErrored(properties: ViewErroredProperties): JSX.Element {
     const mount = useMount();
     const consent = () => mount().consent(properties.failure);
 
+    // leave a missing page by the history
+    const { navigation } = environment;
+    const leave = () => {
+        // step back in the history
+        if (navigation.canGoBack) {
+            navigation.back();
+        }
+        // open the view's start
+        else {
+            navigation.navigate(`${mount().context.root}/`);
+        }
+    };
+
     // sign in again
     const signIn = () => {
         if (ViewState.request(properties.failure) === undefined) {
@@ -95,50 +101,55 @@ export function ViewErrored(properties: ViewErroredProperties): JSX.Element {
     };
 
     return (
-        <div
+        <Empty
             data-state={shown()}
             data-reason={properties.failure.reason}
-            {...style.attrs(styles.place, shown() === "starting" && styles.starting)}
+            role={shown() === "starting" ? "status" : "alert"}
+            aria-busy={shown() === "starting" ? "true" : undefined}
+            xstyle={shown() === "starting" && styles.starting}
         >
-            <Empty
-                role={shown() === "starting" ? "status" : "alert"}
-                aria-busy={shown() === "starting" ? "true" : undefined}
-            >
-                {/* Mark, title and description */}
-                <EmptyHeader>
-                    <EmptyMedia variant="icon">
-                        {shown() === "starting" ? (
-                            <Spinner />
-                        ) : (
-                            <Icon icon="triangle-exclamation-point" />
-                        )}
-                    </EmptyMedia>
-                    <EmptyTitle>{locale().render(described().title)}</EmptyTitle>
-                    <EmptyDescription>{description()}</EmptyDescription>
-                </EmptyHeader>
+            {/* Mark, title and description */}
+            <EmptyHeader>
+                <EmptyMedia variant="icon">
+                    {shown() === "starting" ? (
+                        <Spinner />
+                    ) : (
+                        <Icon icon="triangle-exclamation-point" />
+                    )}
+                </EmptyMedia>
+                <EmptyTitle>{locale().render(described().title)}</EmptyTitle>
+                <EmptyDescription>{description()}</EmptyDescription>
+            </EmptyHeader>
 
-                {/* Way out */}
-                <EmptyContent>
-                    {shown() === "ungranted" ? (
-                        <Button onClick={consent}>
-                            {locale().render(t.context("action")`Continue`)}
-                        </Button>
-                    ) : shown() === "unauthorized" ? (
-                        <Button onClick={signIn}>
-                            {locale().render(t.context("action")`Sign in`)}
-                        </Button>
-                    ) : shown() === "outdated" ? (
-                        <Button onClick={() => environment.navigation.reload()}>
-                            {locale().render(t.context("action")`Reload`)}
-                        </Button>
-                    ) : shown() !== "starting" && Failure.isTransient(properties.failure) ? (
-                        <Button variant="outline" onClick={() => properties.retry()}>
-                            {locale().render(t.context("action")`Try again`)}
-                        </Button>
-                    ) : undefined}
-                </EmptyContent>
-            </Empty>
-        </div>
+            {/* Way out */}
+            <EmptyContent>
+                {shown() === "ungranted" ? (
+                    <Button onClick={consent}>
+                        {locale().render(t.context("action")`Continue`)}
+                    </Button>
+                ) : shown() === "unauthorized" ? (
+                    <Button onClick={signIn}>
+                        {locale().render(t.context("action")`Sign in`)}
+                    </Button>
+                ) : shown() === "outdated" ? (
+                    <Button onClick={() => environment.navigation.reload()}>
+                        {locale().render(t.context("action")`Reload`)}
+                    </Button>
+                ) : shown() === "not-found" ? (
+                    <Button variant="outline" onClick={leave}>
+                        {locale().render(
+                            navigation.canGoBack
+                                ? t.context("action")`Go back`
+                                : t.context("action")`Go to start`,
+                        )}
+                    </Button>
+                ) : shown() !== "starting" && Failure.isTransient(properties.failure) ? (
+                    <Button variant="outline" onClick={() => properties.retry()}>
+                        {locale().render(t.context("action")`Try again`)}
+                    </Button>
+                ) : undefined}
+            </EmptyContent>
+        </Empty>
     );
 }
 
