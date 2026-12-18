@@ -1,4 +1,4 @@
-import { canonicalize, type JsonValue, schema } from "@destack/schema";
+import { JsonValue, schema } from "@destack/schema";
 import { TextSpan } from "./mark.ts";
 
 /** A block of a text, such as a heading, with the blocks in it. */
@@ -74,13 +74,11 @@ export const TextBlock = Object.assign(TextBlockSchema, {
             const spans = block.spans.map((span, index) => {
                 const known = last.spans[index];
 
-                return known !== undefined && canonicalize(known) === canonicalize(span)
-                    ? known
-                    : span;
+                return known !== undefined && JsonValue.equals(known, span) ? known : span;
             });
             const isSame =
                 block.type === last.type &&
-                canonicalize(block.value) === canonicalize(last.value) &&
+                JsonValue.equals(block.value, last.value) &&
                 spans.length === last.spans.length &&
                 spans.every((span, index) => span === last.spans[index]) &&
                 inner.length === last.blocks.length &&

@@ -90,9 +90,23 @@ export class TextRope {
             const chunks = [...this.chunks];
             const lengths = [...this.lengths];
             for (const [index, part] of [...parts].toSorted(([left], [right]) => right - left)) {
-                const laid = TextRope.layout(nth(chunks, index).apply(part), []).flat();
-                chunks.splice(index, 1, ...laid);
-                lengths.splice(index, 1, ...laid.map((chunk) => chunk.length));
+                const updated = nth(chunks, index).apply(part);
+                let total = 0;
+                for (const piece of updated.runs) {
+                    total += TextRope.#characters(piece);
+                }
+
+                // update the chunk in place when it still fits within one chunk
+                if (total <= CHUNK_CHARACTERS) {
+                    chunks[index] = updated;
+                    lengths[index] = updated.length;
+                }
+                // re-lay out chunks that grew past capacity
+                else {
+                    const laid = TextRope.layout(updated, []).flat();
+                    chunks.splice(index, 1, ...laid);
+                    lengths.splice(index, 1, ...laid.map((chunk) => chunk.length));
+                }
             }
 
             return new TextRope(chunks, lengths);
@@ -154,7 +168,12 @@ export class TextRope {
         const after =
             at === 0 ? undefined : present(this.element(at - 1), `the text's element at ${at - 1}`);
 
-        return { move: this.read().slice(from, to), ...(after === undefined ? {} : { after }) };
+        // slice only the chunks overlapping the moved range
+        const moved = this.#covered(from, to).flatMap(({ index, from: start, to: end }) =>
+            nth(this.chunks, index).slice(start, end),
+        );
+
+        return { move: moved, ...(after === undefined ? {} : { after }) };
     }
 
     /** Anchor a visible offset to the element before it. */
