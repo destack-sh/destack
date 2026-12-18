@@ -50,7 +50,6 @@ export const SPACE_INSTALLATIONS = [
     "message",
     "notification",
     "observability",
-    "social",
     "vault",
 ];
 

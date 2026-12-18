@@ -309,7 +309,6 @@ test("follow home installations", async () => {
         "board",
         "forge",
         "home",
-        "social",
         "vault",
     ]);
 });
