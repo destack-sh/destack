@@ -115,9 +115,11 @@ const DRAG_TIME = 200;
 const KEEP_TIME = 100;
 
 /** The input types of the kinds a menu takes in a field, other kinds as text. */
-const MENU_INPUT_TYPES: Partial<Record<ValueType["kind"], "number" | "url">> = {
+const MENU_INPUT_TYPES: Partial<Record<ValueType["kind"], "number" | "url" | "email" | "tel">> = {
     number: "number",
     url: "url",
+    email: "email",
+    phone: "tel",
 };
 
 /** The properties people change in a menu's controls and inspector. */
