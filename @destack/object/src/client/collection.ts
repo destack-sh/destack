@@ -34,6 +34,7 @@ import type { ProcedureRouter } from "../procedure/index.ts";
 import { ObjectLink, ObjectTransport } from "./link.ts";
 import type { ClientOptions, ClientTarget, ObjectsOf } from "./package.ts";
 import { Subscription, ObjectQuery } from "./query.ts";
+import { QueryPhase } from "../query/query.ts";
 import type { Observable } from "./observable.ts";
 import type { ObjectConnection } from "../replica/connection.ts";
 import type { ObjectConnectionState } from "../replica/remote.ts";
@@ -61,6 +62,8 @@ export interface ReadOptions {
     readonly layout?: Layout;
     /** The window a calendar or timeline layout reads. */
     readonly window?: TimeScale;
+    /** The lifecycle phase whose objects alone the read selects, such as the trash. */
+    readonly phase?: QueryPhase;
 }
 
 /** Where a collection's reads and calls go: a replica followed live, a server's layout, or HTTP. */
@@ -520,7 +523,7 @@ class Collection<Object extends ObjectType, Objects extends ObjectType> {
     ): ObjectQuery<readonly ObjectAggregateGroup<Options>[]> {
         // measure the groups the options ask for, within the layout's objects
         const opened: AggregateOptions<ObjectType, ObjectType> & ReadOptions = options;
-        const { scope, layout, window, where, ...aggregate } = opened;
+        const { scope, layout, window, phase, where, ...aggregate } = opened;
         const narrowed = this.#narrowed({
             ...(where === undefined ? {} : { where }),
             ...(scope === undefined ? {} : { scope }),
@@ -532,6 +535,7 @@ class Collection<Object extends ObjectType, Objects extends ObjectType> {
         const asked = {
             ...(narrowed.where === undefined ? {} : { where: narrowed.where }),
             ...(scope === undefined ? {} : { scope }),
+            ...(phase === undefined ? {} : QueryPhase.only(phase)),
             aggregate: { ...aggregate, groupBy: object.stored(groupBy) },
         };
 
@@ -563,8 +567,9 @@ class Collection<Object extends ObjectType, Objects extends ObjectType> {
     #narrowed(
         options: Omit<ObjectQueryInput, "object" | "package"> & ReadOptions,
     ): Omit<ObjectQueryInput, "object" | "package"> {
-        // narrow to what the layout shows where it runs
-        const { layout, window, ...query } = options;
+        // select the phase's objects alone, then narrow to what the layout shows where it runs
+        const { layout, window, phase, ...given } = options;
+        const query = phase === undefined ? given : { ...given, ...QueryPhase.only(phase) };
 
         return layout === undefined
             ? query

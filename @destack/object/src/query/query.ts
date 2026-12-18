@@ -17,7 +17,7 @@ import { ObjectError } from "../error/error.ts";
 import { Policy, type TableMapping } from "@destack/access";
 import { Scope, type Query } from "@destack/sync";
 
-import { present } from "@destack/schema";
+import { present, schema } from "@destack/schema";
 import type { ObjectQueryInput } from "../replica/replica.ts";
 import { ObjectType } from "../object/object.ts";
 import { EVERY_SCOPE } from "../method/kind.ts";
@@ -32,7 +32,13 @@ import { Searchable } from "../trait/searchable.ts";
 const ROLLUP_NAMESPACE_CACHE_LIMIT = 256;
 
 /** The lifecycle phases a root query selects: the trash, the archive and the templates. */
-const SELECTIONS = [
+const SELECTIONS: readonly {
+    readonly option: "deleted" | "archived" | "templates";
+    readonly phase: QueryPhase;
+    readonly noun: string;
+    readonly required: "TRASH_REQUIRED" | "ARCHIVE_REQUIRED" | "TEMPLATES_REQUIRED";
+    readonly invalid: "TRASH_INVALID" | "ARCHIVE_INVALID" | "TEMPLATES_INVALID";
+}[] = [
     {
         option: "deleted",
         phase: "trashed",
@@ -54,7 +60,22 @@ const SELECTIONS = [
         required: "TEMPLATES_REQUIRED",
         invalid: "TEMPLATES_INVALID",
     },
-] as const;
+];
+
+/** A lifecycle phase a root query selects alone: the trash, the archive or the templates. */
+export const QueryPhase = Object.assign(schema.enum(["trashed", "archived", "template"]), {
+    /** Select only the objects in a phase, by the query option selecting it. */
+    only(phase: QueryPhase): Pick<ObjectQueryInput, "deleted" | "archived" | "templates"> {
+        const { option } = present(
+            SELECTIONS.find((selection) => selection.phase === phase),
+            `the selection of phase '${phase}'`,
+        );
+
+        return { [option]: "only" };
+    },
+});
+/** A lifecycle phase a root query selects alone. */
+export type QueryPhase = schema.Infer<typeof QueryPhase>;
 
 /** The relations between a set of served object types, which their queries compile against. */
 export class RelationGraph {
