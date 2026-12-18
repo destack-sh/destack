@@ -1,7 +1,7 @@
 import { installation } from "@destack/installation/object";
 import { through, union } from "@destack/access";
 import { space } from "@destack/account/object";
-import { defineObject, field } from "@destack/object";
+import { defineObject, field, presentable } from "@destack/object";
 import { schema } from "@destack/schema";
 import { PersonalAttributes } from "../event/attribute.ts";
 import { EVENT_FLUSH, ANALYTICS_RETENTION } from "../event/policy.ts";
@@ -35,6 +35,7 @@ export const visit = defineObject(
             delivery: "at-most-once",
             subject: "person",
         },
+        traits: [presentable({ title: "route" })],
         fields: {
             /** The visit, its personal attributes concealed unless the reader may reveal them. */
             data: field.json(VisitData).guard({ read: "reveal" }),

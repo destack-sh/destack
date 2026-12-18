@@ -2,7 +2,7 @@ import { installation } from "@destack/installation/object";
 import { through, union } from "@destack/access";
 import { machine, space } from "@destack/account/object";
 import { Histogram } from "@destack/event";
-import { defineObject, field } from "@destack/object";
+import { defineObject, field, presentable } from "@destack/object";
 import { schema } from "@destack/schema";
 import { AttributeKey, Instrumentation } from "../event/attribute.ts";
 import { EVENT_FLUSH, TELEMETRY_RETENTION } from "../event/policy.ts";
@@ -40,6 +40,7 @@ export const metric = defineObject(
             delivery: "at-most-once",
             distribution: "histogram",
         },
+        traits: [presentable({ card: ["value"] })],
         fields: {
             /** The point's interval, unit and distribution. */
             data: field.json(MetricData),

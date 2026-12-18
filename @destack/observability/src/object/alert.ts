@@ -2,7 +2,7 @@ import { none, permission, union, through } from "@destack/access";
 import { space } from "@destack/account/object";
 import { type SelectRecord } from "@destack/db";
 import { argument, plural, t } from "@destack/locale";
-import { type ObjectOf, defineObject, field, tracked } from "@destack/object";
+import { type ObjectOf, defineObject, field, tracked, presentable } from "@destack/object";
 import { Digest, schema } from "@destack/schema";
 import { defineWorkflow, NO_OUTPUT } from "@destack/workflow";
 import { alertRule } from "./alert-rule.ts";
@@ -92,6 +92,7 @@ export const alert = defineObject(
             },
         },
         traits: [
+            presentable({ card: ["status"] }),
             expiring([{ after: RESOLVED_RETENTION, from: "resolvedAt" }]),
             tracked({ by: "read", session: { seconds: 0 } }),
         ],

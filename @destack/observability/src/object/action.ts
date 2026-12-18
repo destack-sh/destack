@@ -1,7 +1,7 @@
 import { installation } from "@destack/installation/object";
 import { through, union } from "@destack/access";
 import { space } from "@destack/account/object";
-import { defineObject, field } from "@destack/object";
+import { defineObject, field, presentable } from "@destack/object";
 import { schema } from "@destack/schema";
 import { AttributeKey, PersonalAttributes } from "../event/attribute.ts";
 import { EVENT_FLUSH, ANALYTICS_RETENTION } from "../event/policy.ts";
@@ -27,6 +27,7 @@ export const action = defineObject(
             delivery: "at-most-once",
             subject: "person",
         },
+        traits: [presentable({ card: ["route"] })],
         fields: {
             /** The action's personal properties, concealed unless the reader may reveal them. */
             data: field.json(ActionData).guard({ read: "reveal" }),

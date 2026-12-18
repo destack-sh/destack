@@ -3,7 +3,14 @@ import { space } from "@destack/account/object";
 import type { SelectRecord } from "@destack/db";
 import { argument, plural, t } from "@destack/locale";
 import { none, through } from "@destack/access";
-import { type MethodCall, type ObjectOf, defineObject, field, tracked } from "@destack/object";
+import {
+    type MethodCall,
+    type ObjectOf,
+    defineObject,
+    field,
+    tracked,
+    presentable,
+} from "@destack/object";
 import { ObservabilityError } from "../error/error.ts";
 import { graph } from "@destack/package";
 import { Digest, Instant, schema, type Uuid } from "@destack/schema";
@@ -201,7 +208,7 @@ export const issue = defineObject(
                 detect: through("scope", "serve"),
             },
         },
-        traits: [tracked({ by: "read" })],
+        traits: [presentable({ card: ["status", "level"] }), tracked({ by: "read" })],
     },
     (method) => ({
         /** Open an issue for its first exceptions. */
