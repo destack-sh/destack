@@ -11,8 +11,9 @@ import {
 import { type JsonCondition, Search } from "@destack/db";
 import { type JsonValue, zip } from "@destack/schema";
 import { useContext } from "solid-js";
-import { ActionRegistryContext } from "../page/context.ts";
+import { ActionRegistryContext, useEnvironment } from "../page/context.ts";
 import { useLocale } from "../page/locale.ts";
+import { debounce } from "../primitives/scheduled.ts";
 import {
     type Accessor,
     createDeferred,
@@ -22,8 +23,8 @@ import {
     onCleanup,
 } from "../solid/reactive.ts";
 
-/** How long typing pauses before a remote server search follows it, in milliseconds. */
-const REMOTE_PAUSE = 100;
+/** How long typing pauses before a search follows it, under the 100 ms a reply feels instant in. */
+const SEARCH_PAUSE = 100;
 
 /** What a search finds now, which lists and palettes draw. */
 export interface SearchState {
@@ -66,14 +67,12 @@ export function useSearch(
         readonly scope?: Accessor<string> | undefined;
     },
 ): SearchState {
-    // run local search immediately on every keystroke, debouncing only the remote server RPC
+    // search the first text at once, and each later one once typing pauses
+    //  the last choices narrow by the newer text meanwhile, so typing still answers at once
     const actions = useContext(ActionRegistryContext);
     const locale = useLocale();
-    const [active, setActive] = createSignal<
-        { readonly text: string; readonly remoteDelay: number } | undefined
-    >(undefined, {
-        ownedWrite: true,
-    });
+    const [active, setActive] = createSignal<string | undefined>(undefined, { ownedWrite: true });
+    const paused = debounce(setActive, SEARCH_PAUSE, useEnvironment().clock);
     let isLeading = true;
     let isDisposed = false;
     let generation = 0;
@@ -84,6 +83,7 @@ export function useSearch(
         const current = ++generation;
         // reset to leading when the text clears
         if (typed === undefined) {
+            paused.clear();
             isLeading = true;
         }
         // settle the leading text on a microtask so mount effects complete first
@@ -91,14 +91,13 @@ export function useSearch(
             isLeading = false;
             queueMicrotask(() => {
                 if (!isDisposed && generation === current) {
-                    setActive({ text: typed, remoteDelay: 0 });
+                    setActive(typed);
                 }
             });
         }
-        // run local search immediately on subsequent keystrokes, debouncing only the remote RPC
+        // search a later text once typing pauses
         else {
-            const remoteDelay = typed.trim() === "" ? 0 : REMOTE_PAUSE;
-            setActive({ text: typed, remoteDelay });
+            paused(typed);
         }
     });
     const settled = () => (text() === undefined ? undefined : active());
@@ -118,8 +117,7 @@ export function useSearch(
         return current === undefined
             ? undefined
             : {
-                  typed: current.text,
-                  remoteDelay: rest.remoteDelay ?? current.remoteDelay,
+                  typed: current,
                   replicas,
                   types,
                   rest,
@@ -134,13 +132,12 @@ export function useSearch(
         }
 
         // search each scope for the given types it has, else for the types it searches
-        const { typed, remoteDelay, replicas, types, rest, where: condition } = search;
+        const { typed, replicas, types, rest, where: condition } = search;
         const searches = replicas.map((replica) => ({
             replica,
             live: replica.$search(typed, {
                 typos: "correct",
                 ...rest,
-                remoteDelay,
                 ...(types === undefined
                     ? {}
                     : {
