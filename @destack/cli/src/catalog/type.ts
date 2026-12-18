@@ -887,45 +887,44 @@ function methodCommand(noun: DiscoveryType, method: string, id: string | undefin
             const written = await methodInput(noun, flags, options, remote, context);
             const input = id === undefined ? written : { ...written, id };
 
-            // replace each given text in its own call, each new text in a run of its own
-            if (noun.type.method(method).kind === "replace") {
-                for (const [field, text] of Object.entries(written)) {
-                    const run = Uuid.v7(context.environment);
-                    await remote.run(noun.type, method, { id, field, text, run });
-                }
+            // take the texts the type's replace writes
+            const kind = noun.type.method(method).kind;
+            const isText = (field: string) => noun.type.fields[field]?.textSchema !== undefined;
+            const texts =
+                kind === "replace" || kind === "update"
+                    ? Object.fromEntries(Object.entries(written).filter(([field]) => isText(field)))
+                    : {};
 
-                // report each replaced text by the object's title and the identifier people use
-                const read = await remote.run(noun.type, noun.method("get"), { id });
-                const row = schema.jsonObject().parse(read);
-                const frame = new Frame(
-                    context.terminal,
-                    await noun.context(context, remote),
-                    new Map(),
+            // take an update's other fields
+            const rest =
+                kind === "update"
+                    ? Object.fromEntries(Object.entries(input).filter(([field]) => !isText(field)))
+                    : input;
+
+            // call the method and show its result, unless only texts change
+            const isReplacing = Object.keys(texts).length > 0;
+            const isUpdating = Object.keys(rest).some((field) => field !== "id");
+            if (kind !== "replace" && (isUpdating || !isReplacing)) {
+                const result = await remote.run(noun.type, method, rest);
+                await context.terminal.print(
+                    json
+                        ? JSON.stringify(result)
+                        : await renderResult(
+                              context,
+                              noun,
+                              method,
+                              result,
+                              id,
+                              await noun.context(context, remote),
+                          ),
                 );
-                for (const field of Object.keys(written)) {
-                    const subject = `${Casing.kebab(field)} of ${noun.name}`;
-                    await context.terminal.print(
-                        frame.event("Replaced", subject, noun.type, row, id),
-                    );
-                }
-
-                return;
             }
 
-            // call the method and show its result
-            const result = await remote.run(noun.type, method, input);
-            await context.terminal.print(
-                json
-                    ? JSON.stringify(result)
-                    : await renderResult(
-                          context,
-                          noun,
-                          method,
-                          result,
-                          id,
-                          await noun.context(context, remote),
-                      ),
-            );
+            // replace the texts after, so their report reads the new title
+            if (isReplacing) {
+                const target = present(id, `the ${noun.name} to edit`);
+                await replaceTexts(noun, target, texts, remote, context);
+            }
         },
     };
 }
@@ -1120,6 +1119,34 @@ async function methodInput(
     const input = { ...flags.input(checked, given, filter), ...people, ...texts, ...objects };
 
     return flags.write(input, sent);
+}
+
+/** Replace texts of an object, each in a run of its own, and report each by the object's title. */
+async function replaceTexts(
+    noun: DiscoveryType,
+    id: string,
+    texts: JsonObject,
+    remote: ObjectConnection,
+    context: CommandContext,
+): Promise<void> {
+    // replace each text in its own call through the type's replace method
+    const [method] = present(
+        Object.entries(noun.type.methods).find(([, each]) => each.kind === "replace"),
+        `the replace method of '${noun.name}'`,
+    );
+    for (const [field, text] of Object.entries(texts)) {
+        const run = Uuid.v7(context.environment);
+        await remote.run(noun.type, method, { id, field, text, run });
+    }
+
+    // report each replaced text by the object's title and the identifier people use
+    const read = await remote.run(noun.type, noun.method("get"), { id });
+    const row = schema.jsonObject().parse(read);
+    const frame = new Frame(context.terminal, await noun.context(context, remote), new Map());
+    for (const field of Object.keys(texts)) {
+        const subject = `${Casing.kebab(field)} of ${noun.name}`;
+        await context.terminal.print(frame.event("Replaced", subject, noun.type, row, id));
+    }
 }
 
 /** Send a file at a path to a type's store, refusing a path without one. */
