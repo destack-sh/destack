@@ -138,7 +138,7 @@ test("switch and create spaces", async () => {
             { code: 0, output: whoami(terminal, homeAddress), error: "" },
             { code: 2, output: "", error: "error  --space is invalid: takes a value" },
         ],
-        listed: [0, "", ["home", "message", "notification", "observability", "social", "vault"]],
+        listed: [0, "", ["home", "message", "notification", "observability", "vault"]],
         // locate each space once per command: the desk and the registry's home, then the desk alone
         locates: [2, 1],
         // set the space switched to as this computer's setting, and list the spaces marking it

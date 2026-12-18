@@ -294,7 +294,7 @@ test("call cards from the command line", async () => {
             "  build          new  add  remove  update  dev  check  fix  test  build  publish",
             "                 git",
             "  settings       setting  settings",
-            "  social         comments  favorites",
+            "  observability  issues  alerts  logs  spans  metrics  visits  actions",
         ],
         card: `Get, create and change cards (work)
 

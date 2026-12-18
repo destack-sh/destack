@@ -58,7 +58,7 @@ export const listInstallations = defineScenario({
                 {
                     read: "output",
                     field: "name",
-                    is: ["home", "message", "notification", "observability", "social", "vault"],
+                    is: ["home", "message", "notification", "observability", "vault"],
                 },
             ],
         },
