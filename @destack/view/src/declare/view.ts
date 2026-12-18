@@ -322,14 +322,16 @@ export class Route<Declared extends RouteParameters = RouteParameters> {
         return localization.render(present(this.#title, `the title of route '${this.path}'`));
     }
 
-    /** Find the type the route creates: the one it lists, else a listed one it opens. */
-    creation(view: View): ObjectType | undefined {
-        // take the listed type, else an opened object's type with a route listing it
-        const opened = Object.values(this.parameters).filter(
+    /** The types of the objects the route shows, by its parameters. */
+    get types(): readonly ObjectType[] {
+        return Object.values(this.parameters).filter(
             (parameter): parameter is ObjectType => parameter instanceof ObjectType,
         );
+    }
 
-        return this.collection ?? opened.find((type) => view.listing(type) !== undefined);
+    /** Find the type the route creates: the one it lists, else a listed one it opens. */
+    creation(view: View): ObjectType | undefined {
+        return this.collection ?? this.types.find((type) => view.listing(type) !== undefined);
     }
 
     /** Find the parameter taking one object of a type, absent where the route takes none. */
