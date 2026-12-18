@@ -148,6 +148,7 @@ export function ObjectTitleInput(properties: ObjectTitleInputProperties): JSX.El
                         locale().render(present(label, `field ${name}`)),
                     )}
                     placeholder={shown().title}
+                    autofocus={isAutofocus}
                     xstyle={styles.content}
                 />
             </TextEditor>
