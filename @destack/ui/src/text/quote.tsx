@@ -25,7 +25,11 @@ const styles = style.create({
         borderRadius: radius[3],
         backgroundColor: color.muted,
     },
+    // the icon, centred on the text's first line
     calloutIcon: {
+        display: "flex",
+        alignItems: "center",
+        blockSize: "1lh",
         flexShrink: 0,
         userSelect: "none",
     },
