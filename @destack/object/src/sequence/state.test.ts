@@ -182,6 +182,25 @@ test("indent and check todos", () => {
     ]);
 });
 
+test("turn a task box into a todo", () => {
+    // write each task box at a paragraph's start, then a bracket inside text
+    const lines = ["[] Venue", "[ ] Deposit", "[x] Date", "Book [] now"].map((written) => {
+        const { state } = edit();
+        for (const character of written) {
+            state.write(character);
+        }
+
+        return read(state).lines[0];
+    });
+
+    expect(lines).toEqual([
+        { type: "todo", value: { isChecked: false }, depth: 0, text: "Venue" },
+        { type: "todo", value: { isChecked: false }, depth: 0, text: "Deposit" },
+        { type: "todo", value: { isChecked: true }, depth: 0, text: "Date" },
+        { type: "paragraph", value: null, depth: 0, text: "Book [] now" },
+    ]);
+});
+
 test("toggle bold over a selection", () => {
     // bold a word, then unbold half of it
     const { state } = edit();
