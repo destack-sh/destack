@@ -168,7 +168,7 @@ function groupOf(entry: MenuEntry): number {
         return 0;
     }
     // remove last
-    else if (entry.isDestructive) {
+    else if (entry.isRemoval) {
         return 3;
     }
     // put what sets a property a person picks or enters before the rest
