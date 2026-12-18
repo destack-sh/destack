@@ -11,6 +11,7 @@ import {
     Property,
     property,
     type PropertyField,
+    type QueryPhase,
 } from "@destack/object";
 import type { FindResult } from "@destack/object";
 import { Random } from "@destack/environment";
@@ -240,11 +241,13 @@ export interface LayoutSource<Row extends ObjectRow> {
     readonly groups: (options: {
         readonly layout: Layout;
         readonly where: JsonCondition;
+        readonly phase?: QueryPhase;
     }) => ObjectQuery<readonly ObjectGroup<Row>[]>;
     /** Measure the totals of the objects a layout shows. */
     readonly totals: (options: {
         readonly layout: Layout;
         readonly where: JsonCondition;
+        readonly phase?: QueryPhase;
     }) => ObjectQuery<ObjectTotals>;
 }
 
@@ -289,10 +292,10 @@ export class LayoutQuery<Row extends ObjectRow> {
 
         // follow the layout's groups of the objects, and their totals
         this.groups = useQuery(() =>
-            source.groups({ layout: this.layout(), where: this.filtered() }),
+            source.groups({ layout: this.layout(), where: this.filtered(), ...this.#phased() }),
         );
         this.totals = useQuery(() =>
-            source.totals({ layout: this.layout(), where: this.filtered() }),
+            source.totals({ layout: this.layout(), where: this.filtered(), ...this.#phased() }),
         );
 
         // count all objects within: the layout without its condition, groups or hidden objects
@@ -307,6 +310,7 @@ export class LayoutQuery<Row extends ObjectRow> {
             return source.totals({
                 layout: { ...shown, children: "flat", totals: { count: { function: "count" } } },
                 where: properties.within,
+                ...this.#phased(),
             });
         });
     }
@@ -323,9 +327,33 @@ export class LayoutQuery<Row extends ObjectRow> {
         );
     }
 
-    /** Read the layout shown. */
+    /** Read the lifecycle phase whose objects alone it shows, none for the live. */
+    phase(): QueryPhase | undefined {
+        const [location] = this.#outlet;
+
+        return location().query.phase;
+    }
+
+    /** Read the phase as a read's option, none for the live objects. */
+    #phased(): { readonly phase?: QueryPhase } {
+        const phase = this.phase();
+
+        return phase === undefined ? {} : { phase };
+    }
+
+    /** Read the layout shown, by deletion time, newest first, while it shows the trash. */
     layout(): Layout {
-        return this.catalog.layout(this.name());
+        // read the layout the address picks, as the live objects show it
+        const picked = this.catalog.layout(this.name());
+        if (this.phase() !== "trashed") {
+            return picked;
+        }
+
+        // show and sort by when each object was deleted, in place of its record times
+        const { type } = this.catalog;
+        const fields = (picked.fields ?? []).filter((name) => !type.isRecordTime(name));
+
+        return { ...picked, orderBy: { deletedAt: "desc" }, fields: [...fields, "deletedAt"] };
     }
 
     /** Read the condition of the objects within, as the person filters them. */

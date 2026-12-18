@@ -13,7 +13,13 @@ import {
     type ViewRoutePriority,
 } from "@destack/package/manifest";
 import { Action, ActionDescription, Keybinding, ObjectType } from "@destack/object";
-import { draft, type Package, type PackageErrors, RelationGraph } from "@destack/object";
+import {
+    draft,
+    type Package,
+    type PackageErrors,
+    QueryPhase,
+    RelationGraph,
+} from "@destack/object";
 import { ObjectReference, type ObjectTypeReference } from "@destack/sync";
 import type { ActionDeclaration } from "../palette/declaration.ts";
 import { type Component, lazy } from "solid-js";
@@ -527,6 +533,8 @@ export function defineRoutes<
 const viewQuery = schema.object({
     /** The name of the layout of the list a route shows, its type's first when absent. */
     layout: schema.string().min(1).exactOptional(),
+    /** The lifecycle phase whose objects alone the list shows, the live ones when absent. */
+    phase: QueryPhase.exactOptional(),
 });
 
 /** The state every view's address keeps in its query, beside the view's own. */
