@@ -1,3 +1,4 @@
+import { Version } from "@destack/schema";
 import {
     type Attributes,
     type ContextManager,
@@ -224,6 +225,19 @@ export class LineExporter {
         }
 
         return { level, format };
+    }
+
+    /** Make a console log at a level, or none for a release that asks none. */
+    static at(version: string, level: string | null): LineExporter | undefined {
+        // stay quiet in a release
+        if (Version.isRelease(version) && level === null) {
+            return undefined;
+        }
+
+        return new LineExporter(
+            LineExporter.console,
+            LineExporter.options({ [LOG_LEVEL_VARIABLE]: level ?? undefined }),
+        );
     }
 
     /** Write a line to the runtime's console, an error's as an error, on any runtime. */

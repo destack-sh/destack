@@ -1,7 +1,7 @@
 import { AsyncLocalStorageContextManager } from "@opentelemetry/context-async-hooks";
 import { diag, DiagLogLevel, SeverityNumber, trace } from "@opentelemetry/api";
 import { present } from "@destack/schema";
-import { expect, onTestFinished, test } from "@destack/test";
+import { expect, onTestFinished, test, vi } from "@destack/test";
 import { Clock } from "../clock/clock.ts";
 import { yieldToEventLoop } from "../clock/wait.ts";
 import { recordSpanException } from "./exception.ts";
@@ -242,5 +242,48 @@ test("write records as JSON", () => {
 function thrown(message: string, cause?: Error): Error {
     return Object.assign(new Error(message, cause === undefined ? {} : { cause }), {
         stack: `Error: ${message}\n    at notes`,
+    });
+}
+
+test("print from the asked level", () => {
+    // log a development build at the info level
+    const lines = vi.spyOn(console, "log").mockImplementation(() => {});
+    onTestFinished(() => lines.mockRestore());
+    const local = present(LineExporter.at("2026.9.1-dev", "info"), "the development log");
+
+    // emit an info record and a debug record below the level
+    for (const severityNumber of [SeverityNumber.INFO, SeverityNumber.DEBUG]) {
+        mount(local, severityNumber);
+    }
+
+    // print the info record alone
+    expect(lines.mock.calls).toEqual([
+        ["12:04:31.000 INFO  destack.page.mount destack.view.name=notes"],
+    ]);
+});
+
+test("log a release only when asked", () => {
+    // ask a release for no level, then for the debug level
+    const lines = vi.spyOn(console, "log").mockImplementation(() => {});
+    onTestFinished(() => lines.mockRestore());
+    const quiet = LineExporter.at("2026.9.0", null);
+    const asked = present(LineExporter.at("2026.9.0", "debug"), "the asked log");
+
+    // print a debug record through the asked log
+    mount(asked, SeverityNumber.DEBUG);
+    expect([quiet, lines.mock.calls]).toEqual([
+        undefined,
+        [["12:04:31.000 DEBUG destack.page.mount destack.view.name=notes"]],
+    ]);
+});
+
+/** Emit a page mount record through a log's telemetry at a severity. */
+function mount(log: LineExporter, severityNumber: SeverityNumber): void {
+    const telemetry = log.telemetry(Clock.system, new AsyncLocalStorageContextManager().enable());
+    telemetry.loggers.getLogger("@example/notes").emit({
+        eventName: "destack.page.mount",
+        timestamp: Date.UTC(2026, 10, 18, 12, 4, 31),
+        severityNumber,
+        attributes: { "destack.view.name": "notes" },
     });
 }
