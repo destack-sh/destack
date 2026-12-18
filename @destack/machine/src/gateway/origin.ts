@@ -1881,7 +1881,7 @@ export class Origin {
                       timeZone: "UTC",
                   };
         const context: ViewContext = {
-            installation: found.id,
+            installation: { id: found.id, name: found.name },
             space: this.#space.id,
             account: space.scope,
             address: SpaceAddress.of({ space: space.name, handle: owner.handle }),
