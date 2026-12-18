@@ -129,7 +129,6 @@ const Send = schema.discriminatedUnion("verb", [
         includeDeleted: schema.boolean().exactOptional(),
         facets: schema.boolean().exactOptional(),
         boost: SearchBoost.exactOptional(),
-        remoteDelay: schema.number().int().min(0).exactOptional(),
     }),
     schema.object({
         verb: schema.literal("mutate"),
@@ -182,7 +181,7 @@ const Send = schema.discriminatedUnion("verb", [
 type Send = schema.Infer<typeof Send>;
 
 /** A frame between a channel's parties and the node serving them, as structured clones. */
-const Frame = schema.discriminatedUnion("kind", [
+export const ChannelFrame = schema.discriminatedUnion("kind", [
     // presence
     schema.object({ kind: schema.literal("probe") }),
     schema.object({
@@ -238,10 +237,10 @@ const Frame = schema.discriminatedUnion("kind", [
     }),
 ]);
 /** A frame between a channel's parties and the node serving them. */
-type Frame = schema.Infer<typeof Frame>;
+export type ChannelFrame = schema.Infer<typeof ChannelFrame>;
 
 /** A follow's or a prediction's position, with its value once changed. */
-type Advance = Extract<Frame, { readonly kind: "advance" }>;
+type Advance = Extract<ChannelFrame, { readonly kind: "advance" }>;
 
 /** Make a followed query decide again once its replica passes a position. */
 type Beat = (position: LogPosition, signal: AbortSignal) => Promise<void>;
@@ -270,10 +269,10 @@ const DECODER = new TextDecoder();
 const PARTIES = "parties";
 
 /** The format of a channel's frames, which a tab and a device worker of another build refuse. */
-export const CHANNEL_FORMAT = new Format("@destack/object", "channel", { current: 2, oldest: 2 });
+export const CHANNEL_FORMAT = new Format("@destack/object", "channel", { current: 3, oldest: 3 });
 
 /** A frame on the channel with its format, address, W3C trace headers, and whether to trace it. */
-const Envelope = schema.object({
+export const ChannelEnvelope = schema.object({
     format: schema.unknown(),
     to: schema.string(),
     trace: schema.record(schema.string(), schema.string()),
@@ -282,7 +281,7 @@ const Envelope = schema.object({
 });
 
 /** An envelope's format and address, which every format shares, ignoring its other fields. */
-const EnvelopeAddress = Envelope.pick({ format: true, to: true }).loose();
+const ChannelEnvelopeAddress = ChannelEnvelope.pick({ format: true, to: true }).loose();
 
 /** An open send of a party: its pages, then its answer or failure. */
 interface OpenSend {
@@ -338,7 +337,7 @@ interface ChannelMutation {
 /** A node reached over a channel of one origin, such as a device from its tabs. */
 export class ObjectChannel implements ObjectRemote {
     /** The channel the frames travel on. */
-    readonly #channel: Channel<Frame>;
+    readonly #channel: Channel<ChannelFrame>;
     /** This party. */
     readonly #party: string;
     /** The next send's number. */
@@ -497,7 +496,7 @@ export class ObjectChannel implements ObjectRemote {
             },
         });
         // tell the parties the node serves, with its sync at each change
-        const serving = (): Frame => ({ kind: "serving", sync: node.$sync.value });
+        const serving = (): ChannelFrame => ({ kind: "serving", sync: node.$sync.value });
         const watching = tasks.run(async (signal) => {
             for await (const value of node.$sync.watch(signal)) {
                 typed.notify({ kind: "serving", sync: value });
@@ -1038,18 +1037,8 @@ export class ObjectChannel implements ObjectRemote {
         options: SearchOptions,
     ): Subscription<SearchResult> {
         // refer to each type by package and name
-        const {
-            types,
-            limit,
-            where,
-            typos,
-            sort,
-            includeArchived,
-            includeDeleted,
-            facets,
-            boost,
-            remoteDelay,
-        } = options;
+        const { types, limit, where, typos, sort, includeArchived, includeDeleted, facets, boost } =
+            options;
         const send: Send = {
             verb: "hits",
             scope,
@@ -1067,7 +1056,6 @@ export class ObjectChannel implements ObjectRemote {
             ...(includeDeleted === undefined ? {} : { includeDeleted }),
             ...(facets === undefined ? {} : { facets }),
             ...(boost === undefined ? {} : { boost }),
-            ...(remoteDelay === undefined ? {} : { remoteDelay }),
         };
 
         return this.#live(send, (value) => {
@@ -1241,7 +1229,7 @@ export class ObjectChannel implements ObjectRemote {
 
     /** Hand a page, value or advance to its send, abandoning the send when its handler fails. */
     #take(
-        frame: Extract<Frame, { readonly kind: "page" | "value" | "advance" }>,
+        frame: Extract<ChannelFrame, { readonly kind: "page" | "value" | "advance" }>,
         open: OpenSend | undefined,
     ): void {
         try {
@@ -1309,7 +1297,7 @@ export class ObjectChannel implements ObjectRemote {
     }
 
     /** Hand a frame to its party: whether the node serves to every party, an answer to its own. */
-    #route(frame: Frame): void {
+    #route(frame: ChannelFrame): void {
         // tell every party whether the node serves
         if (frame.kind === "serving" || frame.kind === "stopped") {
             this.#receive(frame);
@@ -1343,7 +1331,7 @@ export class ObjectChannel implements ObjectRemote {
     }
 
     /** Take the node's presence, or an answer frame of this party's open sends. */
-    #receive(frame: Frame): void {
+    #receive(frame: ChannelFrame): void {
         // send once a node serves
         if (frame.kind === "serving") {
             this.#serving.resolve();
@@ -1391,8 +1379,8 @@ export class ObjectChannel implements ObjectRemote {
 
     /** Answer one send with the node's remote as the principal. */
     static async #answer(
-        channel: Channel<Frame>,
-        frame: Extract<Frame, { readonly kind: "send" }>,
+        channel: Channel<ChannelFrame>,
+        frame: Extract<ChannelFrame, { readonly kind: "send" }>,
         served: ChannelServed,
         signal: AbortSignal,
     ): Promise<void> {
@@ -1613,9 +1601,9 @@ export class ObjectChannel implements ObjectRemote {
         refuse: (error: Error) => void,
         scope: TelemetryScope,
         telemetry: Environment["telemetry"],
-    ): Channel<Frame> {
+    ): Channel<ChannelFrame> {
         // send each frame to its address with the active trace and whether it traces
-        const notify = (frame: Frame) => {
+        const notify = (frame: ChannelFrame) => {
             const trace = new Headers();
             Telemetry.inject(trace, telemetry);
             channel.notify({
@@ -1636,7 +1624,7 @@ export class ObjectChannel implements ObjectRemote {
                     ...listener,
                     receive: (value) => {
                         // skip another party's frames before parsing them
-                        const addressed = EnvelopeAddress.parse(value);
+                        const addressed = ChannelEnvelopeAddress.parse(value);
                         if (!isOwn(addressed.to)) {
                             return;
                         }
@@ -1653,9 +1641,11 @@ export class ObjectChannel implements ObjectRemote {
                         }
 
                         // take an untraced frame without a span, as its sender suppressed tracing
-                        const envelope = Envelope.parse(value);
+                        const envelope = ChannelEnvelope.parse(value);
                         if (!envelope.isTraced) {
-                            telemetry.untraced(() => listener.receive(Frame.parse(envelope.frame)));
+                            telemetry.untraced(() =>
+                                listener.receive(ChannelFrame.parse(envelope.frame)),
+                            );
                         }
                         // take a traced frame below its sender's trace, parsing it in the span
                         else {
@@ -1666,7 +1656,7 @@ export class ObjectChannel implements ObjectRemote {
                             const received = telemetry.context.with(parent, () =>
                                 scope.span("destack.channel.receive", {}, (span) => {
                                     // read the frame's kind and items, then take it
-                                    const frame = Frame.parse(envelope.frame);
+                                    const frame = ChannelFrame.parse(envelope.frame);
                                     span.setAttribute(FRAME_ATTRIBUTE, frame.kind);
                                     if (
                                         frame.kind === "value" ||
@@ -1686,8 +1676,8 @@ export class ObjectChannel implements ObjectRemote {
 
     /** Send a party its prediction at its commit's position, and beat the party's follows. */
     static async #advance(
-        channel: Channel<Frame>,
-        frame: Extract<Frame, { readonly kind: "send" }>,
+        channel: Channel<ChannelFrame>,
+        frame: Extract<ChannelFrame, { readonly kind: "send" }>,
         served: Pick<ChannelServed, "follows" | "positions">,
         replica: DeviceReplica,
         predicted: { readonly value?: unknown },
@@ -1720,8 +1710,8 @@ export class ObjectChannel implements ObjectRemote {
     /** Stream a read's positions from a node, each with its value once changed. */
     static async #follow<Value>(
         followed: {
-            readonly channel: Channel<Frame>;
-            readonly frame: Extract<Frame, { readonly kind: "send" }>;
+            readonly channel: Channel<ChannelFrame>;
+            readonly frame: Extract<ChannelFrame, { readonly kind: "send" }>;
             readonly party: Set<Beat>;
             readonly positions: ChannelServed["positions"];
             readonly replica: DeviceReplica;
@@ -2066,7 +2056,7 @@ function count(value: unknown): number {
 }
 
 /** Address a frame: the node's to their party or to every party, a party's to the node. */
-function address(frame: Frame): string {
+function address(frame: ChannelFrame): string {
     // address the node's answers to their party, and whether it serves to every party
     if ("to" in frame) {
         return frame.to;

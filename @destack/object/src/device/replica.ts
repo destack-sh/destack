@@ -1983,34 +1983,29 @@ export class DeviceReplica<
         text: string,
         options: SearchOptions,
     ): Subscription<SearchResult> {
-        // search on the server in parallel after any debounce delay, aborting cleanly on close
+        // search on the server in parallel, aborting cleanly on close
         const aborting = new AbortController();
         const request = SearchRequest.of(this.$scope, text, options);
-        const delay = options.remoteDelay ?? 0;
         let remoteResult: SearchResult | undefined;
-        const remoteReady = (
-            delay > 0 ? this.$environment.clock.sleep(delay, aborting.signal) : Promise.resolve()
-        )
-            .then(() =>
-                this.#instruments.span(
-                    "destack.client.search.remote",
-                    { "destack.scope.id": this.$scope },
-                    async (span) => {
-                        // ask the server for its hits
-                        const result = await this.#remote.search(request, aborting.signal);
-                        span.setAttribute("destack.search.hits", result.hits.length);
+        const remoteReady = this.#instruments
+            .span(
+                "destack.client.search.remote",
+                { "destack.scope.id": this.$scope },
+                async (span) => {
+                    // ask the server for its hits
+                    const result = await this.#remote.search(request, aborting.signal);
+                    span.setAttribute("destack.search.hits", result.hits.length);
 
-                        // declare the hit types the device lacks, as a view declares another app's types
-                        await this.$declare(
-                            result.hits.map(({ reference: { packageId, type } }) => ({
-                                packageId,
-                                type,
-                            })),
-                        );
+                    // declare the hit types the device lacks, as a view declares another app's types
+                    await this.$declare(
+                        result.hits.map(({ reference: { packageId, type } }) => ({
+                            packageId,
+                            type,
+                        })),
+                    );
 
-                        return result;
-                    },
-                ),
+                    return result;
+                },
             )
             .then(
                 (result) => {
