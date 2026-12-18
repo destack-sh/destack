@@ -88,6 +88,10 @@ export function Outlet<State extends schema.Object>(
     // hold the route's element, where a lost focus moves
     let root: HTMLDivElement | undefined;
 
+    // wait for the next shown route or object to settle
+    let waiting: PromiseWithResolvers<void> | undefined;
+    const settled = () => (waiting ??= Promise.withResolvers()).promise;
+
     // keep the path's looked up objects in its entry for the panels
     const { navigation } = useEnvironment();
     onBrowser(() => {
@@ -106,7 +110,7 @@ export function Outlet<State extends schema.Object>(
     const shell = useShell();
     onBrowser(() => {
         if (shell !== null) {
-            followShell(properties.view, () => location().route, objects, navigate, shell);
+            followShell(properties.view, () => location().route, objects, navigate, settled, shell);
         }
     });
 
@@ -114,20 +118,36 @@ export function Outlet<State extends schema.Object>(
     return createComponent(OutletContext, {
         value: [location, navigate] as const,
         get children() {
-            // show the route's component, anew for each route, below the outlet's location
-            const route = createMemo(() => location().route);
+            // show the route's component, anew for each route and each object it shows
+            const shownKey = createMemo(
+                () => ({
+                    route: location().route,
+                    objects: objects()
+                        .map((object) => ObjectReference.key(object))
+                        .join(" "),
+                }),
+                {
+                    equals: (before, after) =>
+                        before.route === after.route && before.objects === after.objects,
+                },
+            );
             let isFirst = true;
             const shown = createMemo(() => {
                 // move a lost focus into each route moved to, once it settles
+                shownKey();
                 const isMoved = !isFirst;
                 isFirst = false;
-                const component = routeComponent(route().component);
+                const component = routeComponent(untrack(location).route.component);
 
                 return createComponent(RouteFocus, {
                     restore: () => {
                         if (isMoved) {
                             restoreFocus(present(root, "the outlet's route"));
                         }
+
+                        // answer who waits for it
+                        waiting?.resolve();
+                        waiting = undefined;
                     },
                     get children() {
                         return createComponent(component, { parameters: parameters() });
@@ -159,11 +179,11 @@ export function NotFound(properties: { readonly object: ObjectReference }): JSX.
     throw ViewError.of("OBJECT_NOT_FOUND", `${type} '${id}' not found`);
 }
 
-/** Focus a route's first autofocus element, else the route, where the focus is lost. */
+/** Focus a route's first autofocus element, else the route, where the focus is lost or parked. */
 function restoreFocus(root: HTMLElement): void {
-    // keep the focus the person has
+    // keep the focus the person has, past the body or the route the outlet parked it on
     const { activeElement, body } = root.ownerDocument;
-    if (activeElement !== null && activeElement !== body) {
+    if (activeElement !== null && activeElement !== body && activeElement !== root) {
         return;
     }
 
@@ -263,6 +283,7 @@ function followShell<State extends schema.Object>(
     route: Accessor<Route>,
     objects: Accessor<readonly ObjectReference[]>,
     navigate: Navigate<State>,
+    settled: () => Promise<void>,
     shell: Shell,
 ): void {
     // read the innermost object the route shows, else the page's current one, such as a saved layout
@@ -321,8 +342,16 @@ function followShell<State extends schema.Object>(
             const destination = view.destination(target);
             const isLayout =
                 ObjectTypeReference.key(target) === ObjectTypeReference.key(layout.typeReference);
+            // show the target's route and wait for it to settle, unless it shows already
             if (destination !== undefined) {
-                navigate(destination, { history: "push" });
+                const isShown = objects().some(
+                    (each) => ObjectReference.key(each) === ObjectReference.key(target),
+                );
+                if (!isShown) {
+                    const next = settled();
+                    navigate(destination, { history: "push" });
+                    await next;
+                }
             }
             // show a saved layout picked on the list of its type
             else if (isLayout) {
