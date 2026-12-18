@@ -1,6 +1,6 @@
 import * as style from "@destack/style";
 import { space } from "@destack/theme/tokens.stylex";
-import { INDENT } from "../disclosure/index.ts";
+import { INDENT } from "../disclosure/indent.ts";
 
 /** The places of a timeline's parts. */
 export const places = style.create({
@@ -24,11 +24,11 @@ export const places = style.create({
         insetInlineStart: `calc(${labelWidth} + (100% - ${labelWidth}) * ${String(share)})`,
         width: `calc((100% - ${labelWidth}) * ${String(width)})`,
     }),
-    row: (top: number, height: number) => ({
+    row: (top: number, pixels: number) => ({
         transform: `translateY(${String(top)}px)`,
-        height: `${String(height)}px`,
+        height: `${String(pixels)}px`,
     }),
-    height: (height: number) => ({ height: `${String(height)}px` }),
+    height: (pixels: number) => ({ height: `${String(pixels)}px` }),
     inset: (gutter: string, depth: number) => ({
         insetInlineStart: `calc(${gutter} + ${String(depth)} * ${INDENT})`,
     }),
