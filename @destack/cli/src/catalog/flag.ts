@@ -250,6 +250,7 @@ export class Flag {
     value(text: string, filter: FilterOptions): JsonValue {
         // read a named value
         let value: Comparable | null;
+        const chosen = this.#chosen(text);
         if (text.startsWith("@")) {
             const named = filter.values?.[text.slice(1)];
             if (named === undefined) {
@@ -263,6 +264,10 @@ export class Flag {
         // read null
         else if (text === "null") {
             value = null;
+        }
+        // read a choice by its title
+        else if (chosen !== undefined) {
+            value = this.type === "integer" || this.type === "number" ? Number(chosen) : chosen;
         }
         // read a number, leaving other text such as a date or nothing for its field to convert
         else if (this.type === "integer" || this.type === "number") {
@@ -283,6 +288,19 @@ export class Flag {
         return value === null || filter.convert === undefined
             ? value
             : filter.convert(this.path, value);
+    }
+
+    /** Find the value of the choice a text titles, absent for a value or an unknown title. */
+    #chosen(text: string): string | undefined {
+        // take a value as itself
+        if (this.titles === undefined || this.values?.includes(text) === true) {
+            return undefined;
+        }
+
+        // match titles as written, case and word separators aside
+        const found = [...this.titles].find(([, title]) => wordsOf(title) === wordsOf(text));
+
+        return found?.[0];
     }
 
     /** Write a value of the flag in the filter syntax. */
@@ -1192,4 +1210,9 @@ function jsonOf(type: ActionType): JsonObject {
 /** Write the JSON Schema of each member of a struct or a kind, by its name. */
 function membersOf(members: readonly ActionInput[]): JsonObject {
     return Object.fromEntries(members.map((member) => [member.name, jsonOf(member.type)]));
+}
+
+/** Read a text as lowercase words with single spaces between them. */
+function wordsOf(text: string): string {
+    return text.toLowerCase().replaceAll(/[-_\s]+/gu, " ");
 }

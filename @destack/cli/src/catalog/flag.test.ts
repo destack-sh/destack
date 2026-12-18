@@ -145,12 +145,22 @@ test("describe a choice flag by its titles", () => {
         },
         (method) => ({ create: method.create() }),
     );
-    const { rank, status } = FlagSet.input(ticket, "create").options();
+    const flags = FlagSet.input(ticket, "create");
+    const { rank, status } = flags.options();
+    const filter = flags.filter("user-1", NOW, "UTC");
 
     expect([rank?.description, status?.description]).toEqual([
         "Rank: 0 (No rank), 1 (Urgent), 2 (2 points), 3 (P3)",
         "Status: todo (To do), done",
     ]);
+
+    // take a choice by its value or its title, case and word separators aside
+    expect([
+        flags.input({ rank: "1" }, {}, filter),
+        flags.input({ rank: "urgent" }, {}, filter),
+        flags.input({ rank: "no-rank" }, {}, filter),
+        flags.input({ status: "To Do" }, {}, filter),
+    ]).toEqual([{ rank: 1 }, { rank: 1 }, { rank: 0 }, { status: "todo" }]);
 });
 
 test("take a replacement's texts as Markdown flags", () => {
