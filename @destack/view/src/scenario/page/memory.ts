@@ -1063,6 +1063,7 @@ export class MemorySpace {
                 policies: [account, space],
                 chain: async () => ({ kind: "home", parent }),
                 publisher: () => universe.source.publisher(principalOf),
+                remote: universe.asRemote(Caller.of(principalOf)),
                 directory: {
                     claim,
                     home: RemoteStore.served(universe, principalOf, Scope.universe.id),
