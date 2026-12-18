@@ -52,6 +52,12 @@
             "locations": ["src/favorite/favorite.ts"],
             "translation": "Preferiti"
         },
+        "14f1xedpc9gw6": {
+            "source": "Edit option",
+            "context": "action",
+            "locations": ["src/property/property.ts"],
+            "translation": "Modifica opzione"
+        },
         "14mrwrdliqivd": {
             "source": "Objects",
             "context": "title",
@@ -273,6 +279,12 @@
             "locations": ["src/object/object.ts"],
             "translation": "Sposta in {$p0}"
         },
+        "1hp9b7qqog2jh": {
+            "source": "Move option",
+            "context": "action",
+            "locations": ["src/property/property.ts"],
+            "translation": "Sposta opzione"
+        },
         "1hqar127cxea7": {
             "source": "Get",
             "context": "action",
@@ -492,6 +504,12 @@
             "context": "label",
             "locations": ["src/dictionary/term.ts"],
             "translation": "stato"
+        },
+        "1w93h9yvzifug": {
+            "source": "Phone",
+            "context": "option",
+            "locations": ["src/property/property.ts"],
+            "translation": "Telefono"
         },
         "1wcpm11gj3w5l": {
             "source": "All terms",
@@ -756,6 +774,12 @@
             "locations": ["src/error/error.ts"],
             "translation": "È stato eliminato, o non puoi più vederlo."
         },
+        "2gnve0g4q29pu": {
+            "source": "Archive option",
+            "context": "action",
+            "locations": ["src/property/property.ts"],
+            "translation": "Archivia opzione"
+        },
         "2gvq0kzul4ocr": {
             "source": "tomorrow",
             "context": "option",
@@ -854,6 +878,12 @@
             "source": [".input {$count :number}", ".match $count", "one {{call}}", "* {{calls}}"],
             "locations": ["src/audit/call.ts"],
             "translation": ".input {$count :number} .match $count one {{chiamata}} * {{chiamate}}"
+        },
+        "2lvw93q5yfhjd": {
+            "source": "Person",
+            "context": "option",
+            "locations": ["src/property/property.ts"],
+            "translation": "Persona"
         },
         "2ma7l0ne3ug6a": {
             "source": "Gallery",
@@ -1054,6 +1084,12 @@
             "locations": ["src/error/error.ts"],
             "translation": "Non è nel cestino."
         },
+        "34zp5p7pawyac": {
+            "source": "Email",
+            "context": "option",
+            "locations": ["src/property/property.ts"],
+            "translation": "Email"
+        },
         "351oodunj5m4m": {
             "source": "icon",
             "context": "label",
@@ -1160,6 +1196,12 @@
             "locations": ["src/method/message.ts"],
             "translation": "ha ripristinato {$objects} dall'archivio"
         },
+        "3fs2lgtpf6m0a": {
+            "source": "Date and time",
+            "context": "option",
+            "locations": ["src/property/property.ts"],
+            "translation": "Data e ora"
+        },
         "3fyioftdbqnri": {
             "source": "cover",
             "context": "label",
@@ -1177,12 +1219,6 @@
             "context": "action",
             "locations": ["src/trait/declarable.ts"],
             "translation": "Scollega"
-        },
-        "3gmbdzuwd4ki0": {
-            "source": "first option",
-            "context": "label",
-            "locations": ["src/property/property.ts"],
-            "translation": "prima opzione"
         },
         "3gz42w00ukj8h": {
             "source": "Could not create {$objects}",
@@ -1436,6 +1472,12 @@
             "context": "option",
             "locations": ["src/property/property.ts"],
             "translation": "Casella di controllo"
+        },
+        "ad5x57ycbafh": {
+            "source": "Add option",
+            "context": "action",
+            "locations": ["src/property/property.ts"],
+            "translation": "Aggiungi opzione"
         },
         "awlpnniztwrh": {
             "source": "term",

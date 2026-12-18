@@ -146,7 +146,7 @@ test("roundtrip choice looks", () => {
 });
 
 test("refuse invalid looks", () => {
-    // declare a state machine with a state too many, and an empty enum
+    // declare a state machine with a state too many
     expect(() =>
         field.state({
             initial: "asked",
@@ -155,7 +155,12 @@ test("refuse invalid looks", () => {
             transitions: { approve: { from: ["asked"], to: "approved", permission: "write" } },
         }),
     ).toThrow(new TypeError("state 'lost' is invalid: no transition reaches it"));
-    expect(() => field.enum({})).toThrow(new TypeError("an enum field needs a value"));
+
+    // allow an enum without values, as a select starts empty, but refuse its column
+    expect(field.enum({}).choices).toEqual([]);
+    expect(() => field.enum({}).column("stage", "test", "durable")).toThrow(
+        new TypeError("enum column 'stage' needs a value"),
+    );
 });
 
 test("read stale stored values", () => {

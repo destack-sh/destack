@@ -153,10 +153,12 @@ const IDENTIFIER = /^[a-z][a-zA-Z0-9]*$/u;
 const PLAIN_TEXT: ReadonlySet<FieldType> = new Set(["string", "bigint", "fractionalIndex"]);
 
 /** The kinds of text people read by name, by the id of the string's schema. */
-const NAMED_TEXT: Readonly<Record<string, "language" | "zone" | "url">> = {
+const NAMED_TEXT: Readonly<Record<string, "language" | "zone" | "url" | "email" | "phone">> = {
     "locale.tag": "language",
     "schema.timeZone": "zone",
     "schema.url": "url",
+    "schema.email": "email",
+    "schema.phone": "phone",
 };
 
 /** The extra permissions reading or writing one field requires. */
@@ -290,7 +292,7 @@ export type FieldSource =
     | {
           readonly builder: "enum";
           readonly arguments: readonly [
-              values: readonly [string, ...string[]],
+              values: readonly string[],
               choices?: Readonly<Record<string, ChoiceDefinition>>,
           ];
       }
@@ -2763,13 +2765,9 @@ export const field = {
         values: Values,
         choices?: Readonly<Record<string, ChoiceDefinition>>,
     ): FieldOf<{ value: EnumValueOf<Values> }> {
-        // read the values in order, of a map by its keys
+        // read the values in order, of a map by its keys, none yet for a select people fill
         const isList = Array.isArray(values);
-        const [first, ...rest] = isList ? values.map(String) : Object.keys(values);
-        if (first === undefined) {
-            throw new TypeError("an enum field needs a value");
-        }
-        const names: [string, ...string[]] = [first, ...rest];
+        const names = isList ? values.map(String) : Object.keys(values);
         const given = isList ? choices : values;
         const looks =
             given === undefined
@@ -2778,7 +2776,15 @@ export const field = {
 
         return new Field<FieldConfigurationOf<{ value: EnumValueOf<Values> }>>({
             source: { builder: "enum", arguments: looks === undefined ? [names] : [names, looks] },
-            build: (name) => textEnum(name, names),
+            build: (name) => {
+                // refuse a column that takes no value
+                const [first, ...rest] = names;
+                if (first === undefined) {
+                    throw new TypeError(`enum column '${name}' needs a value`);
+                }
+
+                return textEnum(name, [first, ...rest]);
+            },
             ...WRITTEN,
         });
     },

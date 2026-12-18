@@ -1,11 +1,15 @@
 import { principal, through } from "@destack/access";
 import { Random } from "@destack/environment";
+import { IconName } from "@destack/icon/name";
+import { Hue, SwatchName } from "@destack/style";
 import type { ObjectTypeReference } from "@destack/sync";
-import { argument, plural, t } from "@destack/locale";
+import { argument, type Localization, NumberFormat, plural, t } from "@destack/locale";
 import {
+    Email,
     type JsonObject,
     JsonValue,
     MergePatch,
+    Phone,
     present,
     schema,
     toJsonSchema,
@@ -34,6 +38,7 @@ const PROPERTY_BUILDERS: ReadonlySet<string> = new Set([
     "time",
     "date",
     "enum",
+    "subject",
 ]);
 
 /** The letters a key draws after its leading letter: `p` for a property, `o` for an option. */
@@ -48,14 +53,35 @@ const NAME_PREFIX = "properties.";
 /** The most properties a space defines for a type, archived ones too, as 500-field tables allow. */
 const MAX_PROPERTIES = 500;
 
-/** The arguments of a select's enum call: its option keys, then each option's title by key. */
+/** The arguments of a select's enum call: its option keys, then each option's look by key. */
 const SELECT_ARGUMENTS = schema.tuple([
     schema.array(schema.string()),
-    schema.record(schema.string(), schema.json()),
+    schema.record(schema.string(), schema.jsonObject()),
 ]);
 
+/** An option's key, as a select stores it, such as `oK3x9aQ2`. */
+const OptionKey = schema.string().regex(new RegExp(`^o[a-zA-Z0-9]{${KEY_LETTERS}}$`, "u"));
+
+/** The longest option title, as long as a property's name. */
+const OPTION_LENGTH = NAME_LENGTH;
+
+/** An option's title, as people read it. */
+const OptionTitle = schema.string().min(1).max(OPTION_LENGTH);
+
+/** How an option looks: its title, color and icon, an absent one left as it is. */
+export const OptionLook = schema.object({
+    /** The option as people read it. */
+    title: OptionTitle.exactOptional(),
+    /** The option's color. */
+    color: SwatchName.exactOptional(),
+    /** The option's icon, by its name in the icon set. */
+    icon: IconName.exactOptional(),
+});
+/** How an option looks. */
+export type OptionLook = schema.Infer<typeof OptionLook>;
+
 /** The field modifiers a property calls: the value new objects start with. */
-const PROPERTY_MODIFIERS: ReadonlySet<string> = new Set(["default"]);
+const PROPERTY_MODIFIERS: ReadonlySet<string> = new Set(["formatted", "default"]);
 
 /** A property's field as builder calls. */
 const PropertyFieldSchema = schema
@@ -65,19 +91,19 @@ const PropertyFieldSchema = schema
 
 /** A property's field as builder calls, such as `[{ builder: "boolean", arguments: [] }]`. */
 export const PropertyField = Object.assign(PropertyFieldSchema, {
-    /** Build the field of a property type, a select's option under a random key. */
-    of(type: PropertyType, random: Random): PropertyField {
-        // take a web address by its named schema, so its values draw as links
-        if (type.kind === "url") {
-            const described = JsonValue.object(toJsonSchema(Url, OBJECT_SCHEMAS));
+    /** Build the field of a property type, a select without options until people add them. */
+    of(type: PropertyType): PropertyField {
+        // take a web address, an email address or a phone number by its named schema,
+        //  so its values draw as links
+        if (type.kind === "url" || type.kind === "email" || type.kind === "phone") {
+            const named = NAMED_SCHEMAS[type.kind];
+            const described = JsonValue.object(toJsonSchema(named, OBJECT_SCHEMAS));
 
             return [{ builder: "string", arguments: [{ $schema: described }] }];
         }
-        // key the first option apart from its title, so renaming it keeps its values
+        // start a select without options
         else if (type.kind === "select") {
-            const key = `o${letters(random)}`;
-
-            return [{ builder: "enum", arguments: [[key], { [key]: { title: type.option } }] }];
+            return [{ builder: "enum", arguments: [[], {}] }];
         }
         // take a scalar by its builder
         else {
@@ -85,45 +111,95 @@ export const PropertyField = Object.assign(PropertyFieldSchema, {
         }
     },
 
-    /** Add an option to a select's field under a random key, keeping its other calls. */
-    addOption(calls: PropertyField, title: string, random: Random): PropertyField {
-        // read the select's keys and choices
+    /** Add an option to a select's field under a key, in its key's hue, keeping its other calls. */
+    addOption(calls: PropertyField, key: string, title: string): PropertyField {
+        const select = Select.of(calls);
+
+        return select.calls([...select.keys, key], {
+            ...select.choices,
+            [key]: { title, color: Hue.of(key) },
+        });
+    },
+
+    /** Change an option's title, color or icon, keeping its key and place. */
+    setOption(calls: PropertyField, key: string, look: OptionLook): PropertyField {
+        const select = Select.of(calls);
+
+        return select.calls(select.keys, {
+            ...select.choices,
+            [key]: { ...select.require(key), ...look },
+        });
+    },
+
+    /** Move an option before another, or to the end. */
+    moveOption(calls: PropertyField, key: string, before: string | null): PropertyField {
+        // take the option out, refusing a place before no option
+        const select = Select.of(calls);
+        select.require(key);
+        const others = select.keys.filter((each) => each !== key);
+        const at = before === null ? others.length : others.indexOf(before);
+        if (at === -1) {
+            throw refuseInput({ before }, [
+                { path: ["before"], message: "an option of the select" },
+            ]);
+        }
+
+        return select.calls([...others.slice(0, at), key, ...others.slice(at)], select.choices);
+    },
+
+    /** Write a number property's values in a format, plainly for none, keeping its other calls. */
+    format(calls: PropertyField, format: NumberFormat | null): PropertyField {
+        // refuse a property that is not a number
         const [first, ...rest] = calls;
-        const select = present(
-            first?.builder === "enum" ? first : undefined,
-            "a select's enum call",
-        );
-        const [keys, choices] = SELECT_ARGUMENTS.parse(select.arguments);
+        if (first?.builder !== "number") {
+            throw refuseInput(calls, [{ path: ["field"], message: "a number property" }]);
+        }
 
-        // append the option, keyed apart from its title
-        const key = `o${letters(random)}`;
-        const added = {
-            builder: "enum",
-            arguments: [[...keys, key], { ...choices, [key]: { title } }],
-        };
+        // replace its format, keeping the calls after it
+        const others = rest.filter((call) => call.builder !== "formatted");
+        const formatted =
+            format === null
+                ? []
+                : [{ builder: "formatted", arguments: [JsonValue.object(format)] }];
 
-        return [added, ...rest];
+        return [first, ...formatted, ...others];
+    },
+
+    /** Stop offering an option at a time, keeping the values that hold it. */
+    archiveOption(calls: PropertyField, key: string, at: number): PropertyField {
+        const select = Select.of(calls);
+
+        return select.calls(select.keys, {
+            ...select.choices,
+            [key]: { ...select.require(key), archivedAt: at },
+        });
     },
 });
 /** A property's field as builder calls, such as `[{ builder: "boolean", arguments: [] }]`. */
 export type PropertyField = schema.Infer<typeof PropertyFieldSchema>;
 
-/** The types of property people add, a select with its first option. */
+/** The named text schemas a property takes by type, so its values draw as links. */
+const NAMED_SCHEMAS = { url: Url, email: Email, phone: Phone } as const;
+
+/** The types of property people add, each with its title and icon. */
 const PROPERTY_TYPES = {
-    string: { title: t.context("option")`Text`, members: {} },
-    number: { title: t.context("option")`Number`, members: {} },
-    boolean: { title: t.context("option")`Checkbox`, members: {} },
-    date: { title: t.context("option")`Date`, members: {} },
-    url: { title: t.context("option")`URL`, members: {} },
+    string: { title: t.context("option")`Text`, icon: "case-sensitive", members: {} },
+    number: { title: t.context("option")`Number`, icon: "hash", members: {} },
+    boolean: { title: t.context("option")`Checkbox`, icon: "square-check", members: {} },
+    date: { title: t.context("option")`Date`, icon: "calendar", members: {} },
+    time: { title: t.context("option")`Date and time`, icon: "calendar-clock", members: {} },
+    subject: { title: t.context("option")`Person`, icon: "user", members: {} },
+    url: { title: t.context("option")`URL`, icon: "link", members: {} },
+    email: { title: t.context("option")`Email`, icon: "at-sign", members: {} },
+    phone: { title: t.context("option")`Phone`, icon: "phone", members: {} },
     select: {
         title: t.context("option")`Select`,
-        members: {
-            option: field.string(schema.string().min(1)).labeled(t.context("label")`first option`),
-        },
+        icon: "circle-chevron-down",
+        members: {},
     },
 } as const;
 
-/** The type of property people add, a select with its first option. */
+/** The type of property people add. */
 export const PropertyType = field.variant(PROPERTY_TYPES).labeled(t.context("label")`type`);
 /** The type of property people add. */
 export type PropertyType = VariantValue<typeof PROPERTY_TYPES>;
@@ -159,6 +235,39 @@ export const property = defineObject(
         create: method.create(),
         update: method.update({ fields: ["name", "field"] }),
         delete: method.delete(),
+
+        /** Add an option to a select, in its key's hue. */
+        addOption: method.mutation({
+            title: t.context("action")`Add option`,
+            permission: "write",
+            input: OptionLook.extend({ title: OptionTitle }),
+        }),
+        /** Change an option's title, color or icon. */
+        setOption: method.mutation({
+            title: t.context("action")`Edit option`,
+            permission: "write",
+            input: OptionLook.extend({ key: OptionKey }),
+        }),
+        /** Move an option before another, or to the end. */
+        moveOption: method.mutation({
+            title: t.context("action")`Move option`,
+            permission: "write",
+            input: schema.object({
+                /** The option to move. */
+                key: OptionKey,
+                /** The option it goes before, or none for the end. */
+                before: OptionKey.nullable(),
+            }),
+        }),
+        /** Stop offering an option, keeping the values that hold it. */
+        archiveOption: method.mutation({
+            title: t.context("action")`Archive option`,
+            permission: "write",
+            input: schema.object({
+                /** The option to archive. */
+                key: OptionKey,
+            }),
+        }),
     }),
 ).implement({
     methods: {
@@ -174,6 +283,43 @@ export const property = defineObject(
                 Property.require(call.input.field, undefined);
 
                 return next(call);
+            },
+        },
+        addOption: {
+            handle: async (call) => {
+                // add the option under a key the call draws, the same in its prediction
+                const { title, ...look } = call.input;
+                const key = `o${await drawLetters(call)}`;
+                const added = PropertyField.addOption(call.target.field, key, title);
+
+                return call.update({ field: PropertyField.setOption(added, key, look) });
+            },
+        },
+        setOption: {
+            handle: (call) => {
+                const { key, ...look } = call.input;
+
+                return call.update({
+                    field: PropertyField.setOption(call.target.field, key, look),
+                });
+            },
+        },
+        moveOption: {
+            handle: (call) => {
+                const { key, before } = call.input;
+
+                return call.update({
+                    field: PropertyField.moveOption(call.target.field, key, before),
+                });
+            },
+        },
+        archiveOption: {
+            handle: (call) => {
+                const { key } = call.input;
+
+                return call.update({
+                    field: PropertyField.archiveOption(call.target.field, key, call.now),
+                });
             },
         },
         update: {
@@ -202,6 +348,19 @@ export const Property = {
     /** Draw the key of a property people add: a letter, then random letters, as `pK3x9aQ2`. */
     key(random: Random): string {
         return `p${letters(random)}`;
+    },
+
+    /** Name a new property after its type, numbered past the names other properties take. */
+    name(type: PropertyType, taken: readonly string[], locale: Localization): string {
+        // take the type's title, then count up past each name in use
+        const title = locale.render(PROPERTY_TYPES[type.kind].title);
+        const names = new Set(taken);
+        let count = 1;
+        while (names.has(count === 1 ? title : `${title} ${count}`)) {
+            count += 1;
+        }
+
+        return count === 1 ? title : `${title} ${count}`;
     },
 
     /** Read the properties of a type in the call's space, archived ones too, or some keys alone. */
@@ -391,4 +550,61 @@ function letters(random: Random): string {
         { length: KEY_LETTERS },
         () => KEY_ALPHABET[Random.int(random, KEY_ALPHABET.length)],
     ).join("");
+}
+
+/** A select's enum call: its option keys in order, each option's look, and the calls after it. */
+class Select {
+    /** The option keys, in the order people see them. */
+    readonly keys: readonly string[];
+    /** Each option's look, by key. */
+    readonly choices: Readonly<Record<string, JsonObject>>;
+    /** The calls after the enum call, such as a default. */
+    readonly #rest: PropertyField;
+
+    /** Take a select's options and its other calls. */
+    constructor(
+        keys: readonly string[],
+        choices: Readonly<Record<string, JsonObject>>,
+        rest: PropertyField,
+    ) {
+        this.keys = keys;
+        this.choices = choices;
+        this.#rest = rest;
+    }
+
+    /** Read a select out of a property's calls, refusing calls without an enum call first. */
+    static of(calls: PropertyField): Select {
+        // read the enum call first, then its keys and looks
+        const [first, ...rest] = calls;
+        const call = present(first?.builder === "enum" ? first : undefined, "a select's enum call");
+        const [keys, choices] = SELECT_ARGUMENTS.parse(call.arguments);
+
+        return new Select(keys, choices, rest);
+    }
+
+    /** Read an option's look, refusing a key the select does not have. */
+    require(key: string): JsonObject {
+        const choice = this.choices[key];
+        if (choice === undefined) {
+            throw refuseInput({ key }, [{ path: ["key"], message: "an option of the select" }]);
+        }
+
+        return choice;
+    }
+
+    /** Write the select back as calls with other options, keeping its other calls. */
+    calls(keys: readonly string[], choices: Readonly<Record<string, JsonObject>>): PropertyField {
+        return [{ builder: "enum", arguments: [[...keys], { ...choices }] }, ...this.#rest];
+    }
+}
+
+/** Draw the random letters of a key from a call, the same in its prediction and at its home. */
+async function drawLetters(call: MethodCall): Promise<string> {
+    const drawn: string[] = [];
+    for (let index = 0; index < KEY_LETTERS; index++) {
+        const draw = await call.random();
+        drawn.push(KEY_ALPHABET.charAt(Math.floor(draw * KEY_ALPHABET.length)));
+    }
+
+    return drawn.join("");
 }

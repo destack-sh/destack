@@ -52,6 +52,12 @@
             "locations": ["src/favorite/favorite.ts"],
             "translation": "Favoriten"
         },
+        "14f1xedpc9gw6": {
+            "source": "Edit option",
+            "context": "action",
+            "locations": ["src/property/property.ts"],
+            "translation": "Option bearbeiten"
+        },
         "14mrwrdliqivd": {
             "source": "Objects",
             "context": "title",
@@ -273,6 +279,12 @@
             "locations": ["src/object/object.ts"],
             "translation": "Nach {$p0} verschieben"
         },
+        "1hp9b7qqog2jh": {
+            "source": "Move option",
+            "context": "action",
+            "locations": ["src/property/property.ts"],
+            "translation": "Option verschieben"
+        },
         "1hqar127cxea7": {
             "source": "Get",
             "context": "action",
@@ -492,6 +504,12 @@
             "context": "label",
             "locations": ["src/dictionary/term.ts"],
             "translation": "Status"
+        },
+        "1w93h9yvzifug": {
+            "source": "Phone",
+            "context": "option",
+            "locations": ["src/property/property.ts"],
+            "translation": "Telefon"
         },
         "1wcpm11gj3w5l": {
             "source": "All terms",
@@ -756,6 +774,12 @@
             "locations": ["src/error/error.ts"],
             "translation": "Das wurde gelöscht, oder du siehst es nicht mehr."
         },
+        "2gnve0g4q29pu": {
+            "source": "Archive option",
+            "context": "action",
+            "locations": ["src/property/property.ts"],
+            "translation": "Option archivieren"
+        },
         "2gvq0kzul4ocr": {
             "source": "tomorrow",
             "context": "option",
@@ -854,6 +878,12 @@
             "source": [".input {$count :number}", ".match $count", "one {{call}}", "* {{calls}}"],
             "locations": ["src/audit/call.ts"],
             "translation": ".input {$count :number} .match $count one {{Aufruf}} * {{Aufrufe}}"
+        },
+        "2lvw93q5yfhjd": {
+            "source": "Person",
+            "context": "option",
+            "locations": ["src/property/property.ts"],
+            "translation": "Person"
         },
         "2ma7l0ne3ug6a": {
             "source": "Gallery",
@@ -1054,6 +1084,12 @@
             "locations": ["src/error/error.ts"],
             "translation": "Das liegt nicht im Papierkorb."
         },
+        "34zp5p7pawyac": {
+            "source": "Email",
+            "context": "option",
+            "locations": ["src/property/property.ts"],
+            "translation": "E-Mail"
+        },
         "351oodunj5m4m": {
             "source": "icon",
             "context": "label",
@@ -1160,6 +1196,12 @@
             "locations": ["src/method/message.ts"],
             "translation": "hat {$objects} aus dem Archiv geholt"
         },
+        "3fs2lgtpf6m0a": {
+            "source": "Date and time",
+            "context": "option",
+            "locations": ["src/property/property.ts"],
+            "translation": "Datum und Uhrzeit"
+        },
         "3fyioftdbqnri": {
             "source": "cover",
             "context": "label",
@@ -1177,12 +1219,6 @@
             "context": "action",
             "locations": ["src/trait/declarable.ts"],
             "translation": "Lösen"
-        },
-        "3gmbdzuwd4ki0": {
-            "source": "first option",
-            "context": "label",
-            "locations": ["src/property/property.ts"],
-            "translation": "erste Option"
         },
         "3gz42w00ukj8h": {
             "source": "Could not create {$objects}",
@@ -1436,6 +1472,12 @@
             "context": "option",
             "locations": ["src/property/property.ts"],
             "translation": "Kontrollkästchen"
+        },
+        "ad5x57ycbafh": {
+            "source": "Add option",
+            "context": "action",
+            "locations": ["src/property/property.ts"],
+            "translation": "Option hinzufügen"
         },
         "awlpnniztwrh": {
             "source": "term",

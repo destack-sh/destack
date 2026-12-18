@@ -1,9 +1,9 @@
 import { principal } from "@destack/access";
 import { argument, Localization, plural, SOURCE_LOCALE, t } from "@destack/locale";
 import { present, schema } from "@destack/schema";
+import { Hue } from "@destack/style";
 import { Scope } from "@destack/sync";
 import { expect, refusal, test } from "@destack/test";
-import { testSimulation } from "@destack/test/world";
 import {
     customizable,
     searchable,
@@ -310,57 +310,174 @@ test("refuse a property past the most a type takes", () => {
 });
 
 test("build the builder calls of each kind people add, replaying into its values", () => {
-    // build each kind, a select's option under a drawn key
-    const { random } = testSimulation().environment("test");
-    const calls = [
-        PropertyField.of({ kind: "string" }, random),
-        PropertyField.of({ kind: "url" }, random),
-        PropertyField.of({ kind: "select", option: "Draft" }, random),
-    ];
-    const select = present(calls[2]?.[0], "the select's builder call");
-    const [[key]] = schema
-        .tuple([schema.tuple([schema.string()]), schema.unknown()])
-        .parse(select.arguments);
+    // build each kind, a select without options yet
+    const kinds = [
+        "string",
+        "number",
+        "boolean",
+        "date",
+        "time",
+        "subject",
+        "url",
+        "email",
+        "phone",
+        "select",
+    ] as const;
+    const calls = kinds.map((kind) => PropertyField.of({ kind }));
 
-    // read each as the value its field takes, the option keyed apart from its title
+    // read each as the value its field takes
+    expect(calls.map((each) => Property.field(each).valueType)).toEqual([
+        { kind: "text", form: "plain" },
+        { kind: "number" },
+        { kind: "boolean" },
+        { kind: "date" },
+        { kind: "time", precision: "minute", unit: "millisecond" },
+        { kind: "person" },
+        { kind: "url" },
+        { kind: "email" },
+        { kind: "phone" },
+        { kind: "choice", choices: [], machine: undefined },
+    ]);
+});
+
+test("format a number property, then write it plainly again", () => {
+    // format a number with a default as euros, then as a share, then plainly
+    const number = [
+        ...PropertyField.of({ kind: "number" }),
+        { builder: "default", arguments: [2] },
+    ];
+    const euros = PropertyField.format(number, { style: "currency", currency: "EUR" });
+    const share = PropertyField.format(euros, { style: "percent" });
+    const plain = PropertyField.format(share, null);
+
+    // read each format, the default kept after it
     expect({
-        key: /^o[a-zA-Z0-9]{8}$/u.test(key),
-        types: calls.map((each) => Property.field(each).valueType),
+        formats: [euros, share, plain].map((each) => Property.field(each).valueType),
+        plain,
     }).toEqual({
-        key: true,
-        types: [
-            { kind: "text", form: "plain" },
-            { kind: "url" },
-            {
-                kind: "choice",
-                choices: [{ value: key, title: "Draft" }],
-                machine: undefined,
-            },
+        formats: [
+            { kind: "number", format: { style: "currency", currency: "EUR" } },
+            { kind: "number", format: { style: "percent" } },
+            { kind: "number" },
         ],
+        plain: number,
+    });
+    expect(() => PropertyField.format(PropertyField.of({ kind: "string" }), null)).toThrow(
+        "invalid input: field: a number property",
+    );
+});
+
+test("add, change, move and archive options, keeping a select's other calls", () => {
+    // build a labeled select, then add three options
+    const select = PropertyField.of({ kind: "select" });
+    const labeled = [...select, { builder: "labeled", arguments: ["Stage"] }];
+    const draft = "oDraftxx1";
+    const added = PropertyField.addOption(
+        PropertyField.addOption(
+            PropertyField.addOption(labeled, draft, "Draft"),
+            "oReview01",
+            "Review",
+        ),
+        "oPublish1",
+        "Published",
+    );
+
+    // recolor the draft, move published first, archive review
+    const changed = PropertyField.archiveOption(
+        PropertyField.moveOption(
+            PropertyField.setOption(added, draft, {
+                color: "gray",
+                icon: "circle-dashed",
+            }),
+            "oPublish1",
+            draft,
+        ),
+        "oReview01",
+        1_000,
+    );
+
+    // read the options in their new order, each new one in its key's hue, and the label kept
+    expect({
+        choices: choicesOf(changed).map(({ value, title, color, icon }) => ({
+            value,
+            title,
+            color,
+            icon,
+        })),
+        archivedAt: schema
+            .tuple([schema.unknown(), schema.record(schema.string(), schema.jsonObject())])
+            .parse(present(changed[0], "the enum call").arguments)[1]["oReview01"]?.["archivedAt"],
+        label: changed.slice(1),
+    }).toEqual({
+        choices: [
+            { value: "oPublish1", title: "Published", color: Hue.of("oPublish1"), icon: undefined },
+            { value: draft, title: "Draft", color: "gray", icon: "circle-dashed" },
+            { value: "oReview01", title: "Review", color: Hue.of("oReview01"), icon: undefined },
+        ],
+        archivedAt: 1_000,
+        label: [{ builder: "labeled", arguments: ["Stage"] }],
     });
 });
 
-test("add an option to a select, keeping its other calls and options", () => {
-    // build a labeled select with one option, then add a second
-    const { random } = testSimulation().environment("test");
-    const select = PropertyField.of({ kind: "select", option: "Draft" }, random);
-    const labeled = [...select, { builder: "labeled", arguments: ["Stage"] }];
-    const added = PropertyField.addOption(labeled, "Published", random);
-
-    // read both options in order, each under its own key, and the label kept
-    const { valueType } = Property.field(added);
-    const choices = valueType.kind === "choice" ? valueType.choices : [];
-    const keys = choices.map((choice) => choice.value);
+test("refuse an option the select does not have", () => {
+    // change, move and place before a key no option holds
+    const select: PropertyField = [
+        { builder: "enum", arguments: [["oDraftxx1"], { oDraftxx1: { title: "Draft" } }] },
+    ];
     expect({
-        titles: choices.map((choice) => choice.title),
-        keys: keys.map((key) => /^o[a-zA-Z0-9]{8}$/u.test(String(key))),
-        isDistinct: new Set(keys).size === keys.length,
-        label: added.slice(1),
+        set: refusalOf(() => PropertyField.setOption(select, "oMissing1", { title: "X" })),
+        move: refusalOf(() => PropertyField.moveOption(select, "oMissing1", null)),
+        before: refusalOf(() => PropertyField.moveOption(select, "oDraftxx1", "oMissing1")),
     }).toEqual({
-        titles: ["Draft", "Published"],
-        keys: [true, true],
-        isDistinct: true,
-        label: [{ builder: "labeled", arguments: ["Stage"] }],
+        set: "invalid input: key: an option of the select",
+        move: "invalid input: key: an option of the select",
+        before: "invalid input: before: an option of the select",
+    });
+});
+
+test("change a select's options through its property's methods", async () => {
+    // serve alice's space with a stage select holding a draft option
+    await using objects = await TestObjectStore.open({
+        packages: [salesPackage],
+        owners: [principal.user.reference(Scope.universe.id, users.alice)],
+    });
+    const sales = objects.as(users.alice).client(salesPackage);
+    const scope = objects.scope;
+    const stage = await sales.property.create({
+        scope,
+        of: deal.typeReference,
+        key: "stage",
+        name: "Stage",
+        field: [{ builder: "enum", arguments: [["oDraftxx1"], { oDraftxx1: { title: "Draft" } }] }],
+    });
+
+    // add published, color it, move it first, then archive draft
+    const added = await sales.property.addOption({ scope, id: stage.id, title: "Published" });
+    const [, published] = choicesOf(added.field).map((choice) => String(choice.value));
+    const key = present(published, "the published option's key");
+    await sales.property.setOption({ scope, id: stage.id, key, icon: "circle-check" });
+    await sales.property.moveOption({ scope, id: stage.id, key, before: "oDraftxx1" });
+    const archived = await sales.property.archiveOption({ scope, id: stage.id, key: "oDraftxx1" });
+
+    // read published first in its key's hue with its icon, and draft archived after it
+    const [enumCall] = archived.field;
+    const [keys, looks] = schema
+        .tuple([schema.array(schema.string()), schema.record(schema.string(), schema.jsonObject())])
+        .parse(present(enumCall, "the enum call").arguments);
+    const { archivedAt, ...draft } = present(looks["oDraftxx1"], "the draft's look");
+    expect({
+        isKey: /^o[a-zA-Z0-9]{8}$/u.test(key),
+        isArchived: typeof archivedAt === "number",
+        keys,
+        looks: { ...looks, oDraftxx1: draft },
+    }).toEqual({
+        isKey: true,
+        isArchived: true,
+        keys: [key, "oDraftxx1"],
+        looks: {
+            oDraftxx1: { title: "Draft" },
+            [key]: { title: "Published", color: Hue.of(key), icon: "circle-check" },
+        },
     });
 });
 
@@ -429,7 +546,7 @@ test("write each changed property of a revision as its own line", () => {
         texts: [],
     };
 
-    // read one line per changed property, in key order, labeled by its property
+    // read one line per changed property, in the type's property order, labeled by it
     expect(
         deal.lines(session, properties).map((line) => ({
             kind: line.kind,
@@ -440,18 +557,36 @@ test("write each changed property of a revision as its own line", () => {
         })),
     ).toEqual([
         {
-            kind: "cleared",
-            field: "properties.pCusto001",
-            label: t`Customer`,
-            before: "Acme",
-            after: null,
-        },
-        {
             kind: "changed",
             field: "properties.pStage001",
             label: t`Stage`,
             before: "Draft",
             after: "Published",
         },
+        {
+            kind: "cleared",
+            field: "properties.pCusto001",
+            label: t`Customer`,
+            before: "Acme",
+            after: null,
+        },
     ]);
 });
+
+/** Read the choices a property's calls hold, archived ones too. */
+function choicesOf(calls: PropertyField) {
+    const { valueType } = Property.field(calls);
+
+    return valueType.kind === "choice" ? valueType.choices : [];
+}
+
+/** Run a change, reading the message it refuses with, none when it runs. */
+function refusalOf(change: () => unknown): string | undefined {
+    try {
+        change();
+
+        return undefined;
+    } catch (error) {
+        return error instanceof Error ? error.message : String(error);
+    }
+}
