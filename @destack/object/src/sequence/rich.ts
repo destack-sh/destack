@@ -1,4 +1,4 @@
-import { schema } from "@destack/schema";
+import { schema, Url } from "@destack/schema";
 import { Hue } from "@destack/style";
 import { ObjectReference, Subject } from "@destack/sync";
 import { Glyph } from "../presentation/glyph.ts";
@@ -88,7 +88,7 @@ export const TextValue = {
     /** A bookmarked page. */
     bookmark: schema.object({
         /** The page's address. */
-        href: schema.url(),
+        href: Url,
     }),
     /** An image from an address. */
     image: schema.object({
@@ -105,7 +105,7 @@ export const TextValue = {
     /** A link's address. */
     link: schema.object({
         /** The address. */
-        href: schema.url(),
+        href: schema.url({ protocol: /^(?:https?|mailto)$/u }),
     }),
 };
 
