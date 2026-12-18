@@ -325,7 +325,11 @@ export function Rail(properties: RailElementProperties<HTMLElement>): JSX.Elemen
         "rail",
         merge(properties, {
             get children() {
-                return <Boundary fallback={BoundaryFailure}>{properties.children}</Boundary>;
+                return (
+                    <Boundary ungranted="ask" fallback={BoundaryFailure}>
+                        {properties.children}
+                    </Boundary>
+                );
             },
         }),
         styles.rail,
@@ -339,7 +343,11 @@ export function RailHeader(properties: RailElementProperties<HTMLDivElement>): J
         "rail-header",
         merge(properties, {
             get children() {
-                return <Boundary fallback={BoundaryFailure}>{properties.children}</Boundary>;
+                return (
+                    <Boundary ungranted="ask" fallback={BoundaryFailure}>
+                        {properties.children}
+                    </Boundary>
+                );
             },
         }),
         styles.header,
@@ -353,7 +361,11 @@ export function RailContent(properties: RailElementProperties<HTMLDivElement>): 
         "rail-content",
         merge(properties, {
             get children() {
-                return <Boundary fallback={BoundaryFailure}>{properties.children}</Boundary>;
+                return (
+                    <Boundary ungranted="ask" fallback={BoundaryFailure}>
+                        {properties.children}
+                    </Boundary>
+                );
             },
         }),
         styles.content,
@@ -367,7 +379,11 @@ export function RailFooter(properties: RailElementProperties<HTMLDivElement>): J
         "rail-footer",
         merge(properties, {
             get children() {
-                return <Boundary fallback={BoundaryFailure}>{properties.children}</Boundary>;
+                return (
+                    <Boundary ungranted="ask" fallback={BoundaryFailure}>
+                        {properties.children}
+                    </Boundary>
+                );
             },
         }),
         styles.footer,

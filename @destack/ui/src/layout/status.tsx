@@ -55,7 +55,7 @@ export function LayoutContent<Row extends ObjectRow>(
     );
 
     return (
-        <Boundary fallback={ViewErrored}>
+        <Boundary ungranted="ask" fallback={ViewErrored}>
             <Loading fallback={<Loader />}>
                 <Switch>
                     {/* Rows, or the empty groups the layout keeps */}

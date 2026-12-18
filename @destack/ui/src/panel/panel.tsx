@@ -587,7 +587,11 @@ function bounded(
 ): PanelElementProperties<JSX.HTMLAttributes<HTMLDivElement>> {
     return merge(properties, {
         get children() {
-            return <Boundary fallback={BoundaryFailure}>{properties.children}</Boundary>;
+            return (
+                <Boundary ungranted="ask" fallback={BoundaryFailure}>
+                    {properties.children}
+                </Boundary>
+            );
         },
     });
 }
