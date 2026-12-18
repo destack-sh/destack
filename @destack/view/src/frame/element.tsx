@@ -23,6 +23,7 @@ import { Show } from "../solid/flow.ts";
 import {
     type Accessor,
     createEffect,
+    createMemo,
     createSignal,
     onCleanup,
     untrack,
@@ -222,6 +223,14 @@ function useView(
     const frame = untrack(() => properties.frame);
     const [shown, setShown] = createSignal<Shown>();
     const failure = () => frame.failure() ?? undefined;
+
+    // read each value a load shows
+    const address = createMemo(() => properties.address);
+    const trust = createMemo(() => properties.installation?.trust);
+    const revision = createMemo(() => properties.installation?.revision);
+    const title = createMemo(() => properties.title);
+    const category = createMemo(() => properties.category);
+    const panel = createMemo(() => properties.panel);
     let loading = new AbortController();
     const load = (reason: FrameLoad) => {
         // end the last load and clear the failure
@@ -231,12 +240,19 @@ function useView(
         const loadSignal = AbortSignal.any([signal, loading.signal]);
 
         // log the load and its reason
-        const address = untrack(() => properties.address);
-        const installation = untrack(() => properties.installation);
+        const target = untrack(() => ({
+            address: address(),
+            title: title(),
+            category: category(),
+            panel: panel(),
+        }));
+        const trusted = untrack(trust);
+        const installation: FrameInstallation | undefined =
+            trusted === undefined ? undefined : { trust: trusted, revision: untrack(revision) };
         log.info("destack.frame.loading", {
-            "destack.frame.title": untrack(() => properties.title),
-            "destack.frame.category": untrack(() => properties.category),
-            "destack.frame.panel": untrack(() => properties.panel) ?? "",
+            "destack.frame.title": target.title,
+            "destack.frame.category": target.category,
+            "destack.frame.panel": target.panel ?? "",
             "destack.frame.reason": reason,
             "destack.frame.revision": installation?.revision ?? "",
             "destack.frame.trust": installation?.trust ?? "own",
@@ -244,21 +260,17 @@ function useView(
 
         // show the view, else its refusal
         const opening: Promise<Shown> =
-            address instanceof URL
-                ? Promise.resolve({ kind: "frame", location: address.href })
-                : show(mount(), frames, address, installation, reason, network, loadSignal);
+            target.address instanceof URL
+                ? Promise.resolve({ kind: "frame", location: target.address.href })
+                : show(mount(), frames, target.address, installation, reason, network, loadSignal);
         opening.then(
             (opened) => {
                 // add the host, category and panel
                 const at = new URL(opened.location);
                 at.searchParams.set(HOST_PARAMETER, new URL(mount().origin("/").url).origin);
-                at.searchParams.set(
-                    CATEGORY_PARAMETER,
-                    untrack(() => properties.category),
-                );
-                const panel = untrack(() => properties.panel);
-                if (panel !== undefined) {
-                    at.searchParams.set(PANEL_PARAMETER, panel);
+                at.searchParams.set(CATEGORY_PARAMETER, target.category);
+                if (target.panel !== undefined) {
+                    at.searchParams.set(PANEL_PARAMETER, target.panel);
                 }
                 setShown({ ...opened, location: at.href });
             },
