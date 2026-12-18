@@ -111,6 +111,12 @@
             "locations": ["src/cropper/cropper.tsx"],
             "translation": "La forma della cornice, un cerchio come per una foto profilo."
         },
+        "128ul8i7k2ood": {
+            "source": "Type / for blocks",
+            "context": "label",
+            "locations": ["src/text-editor/text-editor.tsx"],
+            "translation": "Digita / per i blocchi"
+        },
         "12bbieaiqma8t": {
             "source": "Repeat forever",
             "context": "action",

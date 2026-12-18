@@ -111,6 +111,12 @@
             "locations": ["src/cropper/cropper.tsx"],
             "translation": "La forma del marco, un círculo como el de una foto de perfil."
         },
+        "128ul8i7k2ood": {
+            "source": "Type / for blocks",
+            "context": "label",
+            "locations": ["src/text-editor/text-editor.tsx"],
+            "translation": "Escribe / para bloques"
+        },
         "12bbieaiqma8t": {
             "source": "Repeat forever",
             "context": "action",

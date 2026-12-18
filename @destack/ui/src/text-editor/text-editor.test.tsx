@@ -316,7 +316,7 @@ test("unwrap and join a quote by Backspace", () => {
 });
 
 test("show placeholders on empty lines", () => {
-    // read the placeholders of an empty text, a heading and the next line
+    // read the placeholders of an empty text, a heading and the next line, which offers blocks
     stubPopovers();
     const { container } = render(textEditorEmpty);
     const content = contentOf(container);
@@ -334,7 +334,7 @@ test("show placeholders on empty lines", () => {
     expect([empty, heading, texts(content, "[data-placeholder]")]).toEqual([
         ["Write, or type / for blocks…"],
         ["Heading \u20681\u2069"],
-        ["Write, or type / for blocks…"],
+        ["Type / for blocks"],
     ]);
 });
 

@@ -384,13 +384,19 @@ export function TextEditorContent(properties: TextEditorContentProperties): JSX.
         const isEmpty = block.spans.length === 0 && editor.state.contentOf(block) === "text";
         const { placeholder } = properties;
 
-        // show the text's placeholder in an empty text and at the focused caret, else the title
+        // show nothing on a line with text
         if (!isEmpty) {
             return undefined;
-        } else if (isBlank() && placeholder !== undefined) {
+        }
+        // show the text's placeholder in a blank text
+        else if (isBlank() && placeholder !== undefined) {
             return placeholder;
-        } else if (block.type === "paragraph" && isFocused() && caret() === block.key) {
-            return placeholder;
+        }
+        // show the block hint on the caret's empty paragraph
+        else if (block.type === "paragraph" && isFocused() && caret() === block.key) {
+            return editor.kinds.length > 0
+                ? locale().render(t.context("label")`Type / for blocks`)
+                : undefined;
         }
 
         return nameOf(block, locale());

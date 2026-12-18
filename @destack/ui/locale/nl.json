@@ -111,6 +111,12 @@
             "locations": ["src/cropper/cropper.tsx"],
             "translation": "De vorm van het kader, een cirkel zoals bij een profielfoto."
         },
+        "128ul8i7k2ood": {
+            "source": "Type / for blocks",
+            "context": "label",
+            "locations": ["src/text-editor/text-editor.tsx"],
+            "translation": "Typ / voor blokken"
+        },
         "12bbieaiqma8t": {
             "source": "Repeat forever",
             "context": "action",
