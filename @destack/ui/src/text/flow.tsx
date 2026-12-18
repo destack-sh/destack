@@ -51,15 +51,13 @@ const styles = style.create({
         paddingInlineStart: 0,
         listStyleType: "none",
     },
-    // an empty block's placeholder, over its text element
+    // set an empty line's width by its placeholder, without adding height
     placeholder: {
-        position: "absolute",
+        float: "left",
+        height: 0,
         color: color.mutedForeground,
         pointerEvents: "none",
         userSelect: "none",
-    },
-    frame: {
-        position: "relative",
     },
 });
 
@@ -364,7 +362,6 @@ export function TextLine(properties: {
                     }
                     {...style.attrs(
                         properties.xstyle,
-                        editing.placeholder(properties.block) !== undefined && styles.frame,
                         editing.isSelected(properties.block) &&
                             properties.block.type !== "tableCell" &&
                             textStyles.selected,
