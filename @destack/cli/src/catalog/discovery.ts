@@ -620,10 +620,14 @@ export class Discovery {
         if (entry === undefined) {
             return undefined;
         }
-        // list a noun's objects by its plural, taking the singular's subcommands too
+        // list a noun's objects by its plural, in its app's help group
         else if (entry.lists(word)) {
+            const app = entry.package.installation?.name;
+            const isGrouped = app !== undefined && entry.entry.isPresentable;
+
             return {
                 description: `List ${entry.plural} (${entry.qualifier})`,
+                ...(isGrouped ? { group: app } : {}),
                 load: async (context) => {
                     const noun = await entry.open(context, word);
 
