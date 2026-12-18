@@ -5,3 +5,4 @@ export * from "./choice.ts";
 export * from "./value.ts";
 export * from "./totals.ts";
 export * from "./facet.ts";
+export * from "./glyph.ts";

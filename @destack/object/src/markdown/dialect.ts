@@ -1,5 +1,5 @@
 import type { Hue } from "@destack/style";
-import type { Glyph } from "../trait/presentable.ts";
+import type { Glyph } from "../presentation/glyph.ts";
 import type { BlockContext, Element, InlineContext, Line, MarkdownConfig } from "@lezer/markdown";
 
 /** The character code of a dollar sign. */

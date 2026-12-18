@@ -1,7 +1,7 @@
 import { schema } from "@destack/schema";
 import { Hue } from "@destack/style";
 import { ObjectReference, Subject } from "@destack/sync";
-import { Glyph } from "../trait/presentable.ts";
+import { Glyph } from "../presentation/glyph.ts";
 import { TextSchema } from "./schema.ts";
 
 /** A theme hue for a block, row or cell, null for none. */
