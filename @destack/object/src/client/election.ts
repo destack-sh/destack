@@ -102,6 +102,7 @@ export class DeviceElection {
         name: string,
         request: Promise<JsonObject>,
         environment: Environment<"storage" | "workers">,
+        takePreloaded?: () => ReturnType<Environment<"workers">["workers"]["start"]> | undefined,
     ): BrowserTabWorker {
         return async () => {
             // ask to persist the storage beside the start, as a browser may wait for the person's answer
@@ -109,10 +110,12 @@ export class DeviceElection {
                 .persist()
                 .catch((error: unknown) => globalThis.reportError(error));
 
-            // start the device worker loading its modules
-            const worker = environment.workers.start(
-                (Worker) => new Worker(module, { type: "module", name: `destack:${name}` }),
-            );
+            // adopt a pre-started worker when available, else start one loading its modules
+            const worker =
+                takePreloaded?.() ??
+                environment.workers.start(
+                    (Worker) => new Worker(module, { type: "module", name: `destack:${name}` }),
+                );
 
             // ask for the device once the page knows its request, stopping the worker if it never does
             const asked = await request.catch((error: unknown) => {
