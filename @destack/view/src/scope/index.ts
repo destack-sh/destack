@@ -6,5 +6,6 @@ export * from "./selection.ts";
 export * from "./lookup.ts";
 export * from "./query.ts";
 export * from "./scope.ts";
+export * from "./presence.ts";
 export * from "./search.ts";
 export * from "./text.ts";
