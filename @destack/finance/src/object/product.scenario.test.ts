@@ -1,4 +1,4 @@
-import { t } from "@destack/locale";
+import { Message, t } from "@destack/locale";
 import { expect, onTestFinished, refusal, test } from "@destack/test";
 import { price, Price, product, productFeature, seller } from "./index.ts";
 import { Finance } from "../../tests/fixture/finance.ts";
@@ -93,8 +93,8 @@ test("offer a product", async () => {
             }),
         );
     expect([
-        (await listed("alice")).items.map((item) => item.name.source),
-        (await listed("carol")).items.map((item) => item.name.source),
+        (await listed("alice")).items.map((item) => Message.parse(item.name).source),
+        (await listed("carol")).items.map((item) => Message.parse(item.name).source),
     ]).toEqual([["Pro"], ["Pro", "Team"]]);
 });
 
