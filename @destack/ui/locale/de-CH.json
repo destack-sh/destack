@@ -29,6 +29,7 @@
             "locations": [
                 "src/action/action.ts",
                 "src/dialog/dialog.tsx",
+                "src/palette/palette.tsx",
                 "src/peek/peek.tsx",
                 "src/popover/popover.tsx",
                 "src/tabs/actions.ts",

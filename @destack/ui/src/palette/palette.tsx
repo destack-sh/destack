@@ -1,9 +1,12 @@
 import type { PaletteUse } from "@destack/view/setting";
 import { Search } from "@destack/db";
-import { t } from "@destack/locale";
+import { present } from "@destack/schema";
+import { argument, plural, t } from "@destack/locale";
 import * as style from "@destack/style";
 import { color, radius, shadow, space, stroke, swatch, width } from "@destack/theme/tokens.stylex";
 import {
+    type Accessor,
+    createContext,
     createMemo,
     For,
     type JSX,
@@ -21,6 +24,7 @@ import {
     CommandDialog,
     CommandEmpty,
     CommandFooter,
+    CommandFooterLocation,
     CommandGroup,
     CommandHint,
     CommandInput,
@@ -34,10 +38,11 @@ import {
     CommandGroupLabel,
     CommandItemIcon,
 } from "../command/index.ts";
-import { Badge } from "../badge/index.ts";
+import { ObjectTitle } from "../avatar/index.ts";
 import { Highlight } from "../highlight/index.ts";
 import { Icon } from "../icon/index.ts";
-import { TextInline } from "../text/span.tsx";
+import { Accessory } from "../accessory/index.ts";
+import { Excerpt } from "../excerpt/index.ts";
 import { OpenContext } from "../layer/index.ts";
 import { useListBox } from "../list-box/index.ts";
 import {
@@ -74,6 +79,11 @@ const styles = style.create({
     },
 });
 
+/** How many entries a palette lists. */
+const RESULTS = t.context(
+    "label",
+)`${plural(argument("count"), { one: "# result", other: "# results" })}`;
+
 /** The results of a palette that never opened. */
 const NONE: PaletteResults = { recent: [], groups: [] };
 
@@ -104,20 +114,58 @@ export function CommandPalette(properties: CommandPaletteProperties): JSX.Elemen
             shouldFilter={false}
             loop
         >
-            <CommandPaletteContent
+            <Palette
                 uses={properties.uses}
                 onUsesChange={(uses) => properties.onUsesChange(uses)}
                 root={properties.root}
                 close={() => properties.onOpenChange(false)}
                 search={properties.search}
                 onSearchChange={(text) => properties.onSearchChange?.(text)}
-            />
+            >
+                <PaletteField />
+                <PaletteList />
+                <CommandFooter>
+                    <PaletteStatus />
+                    <PaletteHints />
+                </CommandFooter>
+                <PaletteActions />
+            </Palette>
         </CommandDialog>
     );
 }
 
-/** Render a palette's search, entries, detail, footer and actions panel inside its command. */
-export function CommandPaletteContent(properties: {
+/** The state a palette's parts share. */
+interface PaletteContent {
+    /** The palette's pages, ranking and actions panel. */
+    readonly state: PaletteState;
+    /** The ranked entries of the shown page. */
+    readonly results: Accessor<PaletteResults>;
+    /** Every listed entry, the recent first. */
+    readonly entries: Accessor<readonly PaletteItem[]>;
+    /** The entry the person highlighted, none before. */
+    readonly highlighted: Accessor<PaletteItem | undefined>;
+    /** The typed text, which an owner that searches itself controls. */
+    readonly search: Accessor<string | undefined>;
+    /** Handle a person typing. */
+    readonly onSearchChange: (text: string) => void;
+    /** Handle a key in the search field. */
+    readonly keys: (event: KeyboardEvent) => void;
+    /** Keep the search field. */
+    readonly field: (element: HTMLInputElement) => void;
+    /** Return the focus to the search field. */
+    readonly focus: () => void;
+}
+
+/** The palette its parts render, null outside one. */
+const PaletteContext = createContext<PaletteContent | null>(null);
+
+/** Read the palette the part renders in, failing outside one. */
+function usePaletteContent(): PaletteContent {
+    return present(useContext(PaletteContext), "the palette around the part");
+}
+
+/** The properties of a palette. */
+export interface PaletteProperties {
     /** The entries' uses. */
     readonly uses: readonly PaletteUse[];
     /** Handle a use of an entry. */
@@ -130,13 +178,17 @@ export function CommandPaletteContent(properties: {
     readonly search?: string | undefined;
     /** Handle a person typing. */
     readonly onSearchChange?: (text: string) => void;
-}): JSX.Element {
+    /** The palette's parts, laid out by the caller. */
+    readonly children: JSX.Element;
+}
+
+/** Render a palette's parts with their shared state. */
+export function Palette(properties: PaletteProperties): JSX.Element {
     // fill the command's search and pages with the palette's entries
-    const locale = useLocale();
     const actions = useActions();
     const command = useCommand();
     const list = useListBox();
-    let search: HTMLInputElement | undefined;
+    let field: HTMLInputElement | undefined;
     const state = new PaletteState({
         command,
         root: () => properties.root,
@@ -190,94 +242,186 @@ export function CommandPaletteContent(properties: {
     };
 
     return (
-        <>
-            <CommandInput
-                ref={(element) => (search = element)}
-                placeholder={
-                    state.page().placeholder ?? locale().render(t`Search or run a command`)
-                }
-                value={properties.search}
-                onValueChange={(text) => properties.onSearchChange?.(text)}
-                onKeyDown={keys}
-            />
-            <CommandBody>
-                <CommandList>
-                    <CommandEmpty>
-                        {state.isPending()
-                            ? locale().render(t.context("option")`Searching…`)
-                            : locale().render(t.context("title")`No results.`)}
-                    </CommandEmpty>
-                    <Show when={results().recent.length > 0}>
+        <PaletteContext
+            value={{
+                state,
+                results,
+                entries,
+                highlighted,
+                search: () => properties.search,
+                onSearchChange: (text) => properties.onSearchChange?.(text),
+                keys,
+                field: (element) => void (field = element),
+                focus: () => field?.focus(),
+            }}
+        >
+            {properties.children}
+        </PaletteContext>
+    );
+}
+
+/** Render a palette's search field with its open pages as chips. */
+export function PaletteField(): JSX.Element {
+    const content = usePaletteContent();
+    const locale = useLocale();
+
+    return (
+        <CommandInput
+            ref={content.field}
+            placeholder={
+                content.state.page().placeholder ?? locale().render(t`Search or run a command`)
+            }
+            value={content.search()}
+            onValueChange={content.onSearchChange}
+            onKeyDown={content.keys}
+        />
+    );
+}
+
+/** Open a palette on a page, such as an app's own search. */
+export function PaletteScope(properties: {
+    /** The page. */
+    readonly page: PalettePage;
+}): JSX.Element {
+    const content = usePaletteContent();
+    onSettled(() => content.state.open(untrack(() => properties.page)));
+
+    return undefined;
+}
+
+/** Render a palette's recent entries and groups, and the highlighted entry's detail. */
+export function PaletteList(): JSX.Element {
+    const content = usePaletteContent();
+    const locale = useLocale();
+
+    return (
+        <CommandBody>
+            <CommandList>
+                <CommandEmpty>
+                    {content.state.isPending()
+                        ? locale().render(t.context("option")`Searching…`)
+                        : locale().render(t.context("title")`No results.`)}
+                </CommandEmpty>
+                <Show when={content.results().recent.length > 0}>
+                    <CommandGroup>
+                        <CommandGroupLabel>
+                            {locale().render(t.context("title")`Recent`)}
+                        </CommandGroupLabel>
+                        <For each={content.results().recent} keyed={(item) => item.id}>
+                            {(item) => <PaletteEntry item={item()} state={content.state} />}
+                        </For>
+                    </CommandGroup>
+                </Show>
+                <For each={content.results().groups} keyed={({ group }) => group.id}>
+                    {(result) => (
                         <CommandGroup>
-                            <CommandGroupLabel>
-                                {locale().render(t.context("title")`Recent`)}
-                            </CommandGroupLabel>
-                            <For each={results().recent} keyed={(item) => item.id}>
-                                {(item) => <PaletteEntry item={item()} state={state} />}
+                            <CommandGroupLabel>{result().group.title}</CommandGroupLabel>
+                            <For each={result().items} keyed={(item) => item.id}>
+                                {(item) => (
+                                    <PaletteEntry
+                                        item={item()}
+                                        state={content.state}
+                                        text={result().group.text?.()}
+                                    />
+                                )}
                             </For>
                         </CommandGroup>
-                    </Show>
-                    <For each={results().groups} keyed={({ group }) => group.id}>
-                        {(result) => (
-                            <CommandGroup>
-                                <CommandGroupLabel>{result().group.title}</CommandGroupLabel>
-                                <For each={result().items} keyed={(item) => item.id}>
-                                    {(item) => (
-                                        <PaletteEntry
-                                            item={item()}
-                                            state={state}
-                                            text={result().group.text?.()}
-                                        />
-                                    )}
-                                </For>
-                            </CommandGroup>
-                        )}
-                    </For>
-                </CommandList>
-                <Show when={entries().some((item) => item.detail !== undefined)}>
-                    <CommandDetail>
-                        {(value) =>
-                            entries()
-                                .find((item) => item.id === value)
-                                ?.detail?.()
-                        }
-                    </CommandDetail>
-                </Show>
-            </CommandBody>
-            <CommandFooter>
-                <Show when={highlighted()}>
-                    {(item) => (
-                        <>
-                            <Show when={item().actions[0]}>
-                                {(action) => (
-                                    <CommandHint keys="enter">{action().title}</CommandHint>
-                                )}
-                            </Show>
-                            <Show when={item().page !== undefined}>
-                                <CommandHint keys="tab">
-                                    {locale().render(t.context("action")`Show`)}
-                                </CommandHint>
-                            </Show>
-                            <CommandHint keys="mod+k">
-                                {locale().render(t.context("title")`Actions`)}
-                            </CommandHint>
-                        </>
                     )}
-                </Show>
-            </CommandFooter>
-            <Show when={state.acting()}>
+                </For>
+            </CommandList>
+            <Show when={content.entries().some((item) => item.detail !== undefined)}>
+                <CommandDetail>
+                    {(value) =>
+                        content
+                            .entries()
+                            .find((item) => item.id === value)
+                            ?.detail?.()
+                    }
+                </CommandDetail>
+            </Show>
+        </CommandBody>
+    );
+}
+
+/** Render how many results a palette lists, or what its caller says instead. */
+export function PaletteStatus(properties: {
+    /** What to say instead of the count. */
+    readonly children?: JSX.Element;
+}): JSX.Element {
+    // count the entries of the groups a search found
+    const content = usePaletteContent();
+    const locale = useLocale();
+    const count = () =>
+        content
+            .results()
+            .groups.filter(({ group }) => group.text !== undefined)
+            .reduce((sum, { items }) => sum + items.length, 0);
+
+    return (
+        <CommandFooterLocation>
+            <Show
+                when={properties.children}
+                fallback={
+                    <Show when={count() > 0}>{locale().render(RESULTS, { count: count() })}</Show>
+                }
+            >
+                {properties.children}
+            </Show>
+        </CommandFooterLocation>
+    );
+}
+
+/** Render the highlighted entry's keys and the close key. */
+export function PaletteHints(): JSX.Element {
+    const content = usePaletteContent();
+    const locale = useLocale();
+
+    return (
+        <>
+            <Show when={content.highlighted()}>
                 {(item) => (
-                    <ActionsPanel
-                        item={item()}
-                        state={state}
-                        onClose={() => {
-                            state.act(undefined);
-                            search?.focus();
-                        }}
-                    />
+                    <>
+                        <Show when={item().actions[0]}>
+                            {(action) => <CommandHint keys="enter">{action().title}</CommandHint>}
+                        </Show>
+                        <Show when={item().actions[1]}>
+                            {(action) => (
+                                <CommandHint keys="mod+enter">{action().title}</CommandHint>
+                            )}
+                        </Show>
+                        <Show when={item().page !== undefined}>
+                            <CommandHint keys="tab">
+                                {locale().render(t.context("action")`Show`)}
+                            </CommandHint>
+                        </Show>
+                        <CommandHint keys="mod+k">
+                            {locale().render(t.context("title")`Actions`)}
+                        </CommandHint>
+                    </>
                 )}
             </Show>
+            <CommandHint keys="escape">{locale().render(t.context("action")`Close`)}</CommandHint>
         </>
+    );
+}
+
+/** Render the open entry's actions panel. */
+export function PaletteActions(): JSX.Element {
+    const content = usePaletteContent();
+
+    return (
+        <Show when={content.state.acting()}>
+            {(item) => (
+                <ActionsPanel
+                    item={item()}
+                    state={content.state}
+                    onClose={() => {
+                        content.state.act(undefined);
+                        content.focus();
+                    }}
+                />
+            )}
+        </Show>
     );
 }
 
@@ -317,34 +461,29 @@ function PaletteEntry(properties: {
                     )}
                 </Show>
 
-                {/* Excerpt */}
-                <Show when={properties.item.excerpt}>
+                {/* Excerpt, else parent */}
+                <Show
+                    when={properties.item.excerpt}
+                    fallback={
+                        <Show when={properties.item.parent}>
+                            {(parent) => (
+                                <CommandItemDescription>
+                                    <ObjectTitle reference={parent()} />
+                                </CommandItemDescription>
+                            )}
+                        </Show>
+                    }
+                >
                     {(excerpt) => (
                         <CommandItemDescription>
-                            <For each={excerpt()}>
-                                {(span) =>
-                                    "text" in span ? (
-                                        <Highlight text={span.text} search={search()} />
-                                    ) : (
-                                        <TextInline span={span} />
-                                    )
-                                }
-                            </For>
+                            <Excerpt spans={excerpt()} search={search()} />
                         </CommandItemDescription>
                     )}
                 </Show>
             </CommandItemLabel>
             <CommandItemMeta>
-                <For each={properties.item.accessories ?? []}>
-                    {(accessory) => (
-                        <Show when={accessory.color} fallback={accessory.text}>
-                            {(tint) => (
-                                <Badge variant="soft" color={tint()}>
-                                    {accessory.text}
-                                </Badge>
-                            )}
-                        </Show>
-                    )}
+                <For each={properties.item.accessories ?? []} keyed={false}>
+                    {(accessory) => <Accessory accessory={accessory()} />}
                 </For>
                 <Show when={properties.item.shortcut}>
                     {(keys) => <CommandShortcut keys={keys()} />}

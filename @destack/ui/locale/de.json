@@ -102,6 +102,7 @@
             "context": "title",
             "locations": [
                 "src/frame/frame.browser.scenario.tsx",
+                "src/object-activity/object-activity.browser.scenario.tsx",
                 "src/panel/sortable.browser.scenario.tsx"
             ],
             "translation": "Notizen"
@@ -1699,7 +1700,7 @@
             "source": [".input {$count :number}", ".match $count", "one {{note}}", "* {{notes}}"],
             "locations": [
                 "src/history/history.scenario.tsx",
-                "src/object-activity/object-activity.scenario.tsx",
+                "src/object-activity/object-activity.browser.scenario.tsx",
                 "src/object-filter/facet.scenario.tsx",
                 "src/object-group/object-group.scenario.tsx",
                 "src/object-layout-options/object-layout-options.scenario.tsx",
@@ -2651,6 +2652,17 @@
             "locations": ["src/bubble/bubble.tsx"],
             "translation": "Der Farbton, in dem sie gezeichnet wird, ohne Angabe die Akzentfarbe."
         },
+        "29h7fxdlm1n06": {
+            "source": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{{$count} result}}",
+                "* {{{$count} results}}"
+            ],
+            "context": "label",
+            "locations": ["src/palette/palette.tsx"],
+            "translation": ".input {$count :number} .match $count one {{{$count} Ergebnis}} * {{{$count} Ergebnisse}}"
+        },
         "29hij9p97i4tl": {
             "source": "A framed select, as in a form.",
             "locations": ["src/select/select.tsx"],
@@ -3247,7 +3259,7 @@
                 "src/action/action.scenario.tsx",
                 "src/activity/activity.browser.scenario.tsx",
                 "src/history/history.scenario.tsx",
-                "src/object-activity/object-activity.scenario.tsx",
+                "src/object-activity/object-activity.browser.scenario.tsx",
                 "src/object-filter/object-filter.fixture.tsx",
                 "src/object-layout-options/object-layout-options.scenario.tsx",
                 "src/object-layout/actions.ts",
@@ -3539,6 +3551,7 @@
             "locations": [
                 "src/action/action.ts",
                 "src/dialog/dialog.tsx",
+                "src/palette/palette.tsx",
                 "src/peek/peek.tsx",
                 "src/popover/popover.tsx",
                 "src/tabs/actions.ts",
@@ -4409,6 +4422,12 @@
             "context": "action",
             "locations": ["src/quote/quote.tsx"],
             "translation": "Zitat entfernen"
+        },
+        "32tzkibm3lcgy": {
+            "source": "app",
+            "context": "label",
+            "locations": ["src/palette/palette.scenario.tsx"],
+            "translation": "App"
         },
         "32wwdtve40mpv": {
             "source": "Comment on line {$p0}",
@@ -7773,6 +7792,12 @@
             "context": "option",
             "locations": ["src/event-calendar/state.ts", "src/timeline/header.tsx"],
             "translation": "Woche"
+        },
+        "sp0tmc65t24f": {
+            "source": "type",
+            "context": "label",
+            "locations": ["src/palette/palette.scenario.tsx"],
+            "translation": "Typ"
         },
         "sxn2evt28295": {
             "source": "Extra large",

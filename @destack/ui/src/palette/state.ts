@@ -1,7 +1,7 @@
 import type { Search } from "@destack/db";
-import type { Hue } from "@destack/style";
 import type { IconName } from "@destack/icon";
 import type { TextSpan } from "@destack/object";
+import type { ObjectReference } from "@destack/sync";
 import {
     type Accessor,
     createMemo,
@@ -12,6 +12,7 @@ import {
 } from "@destack/view";
 import type { PaletteUse } from "@destack/view/setting";
 import type { CommandState } from "../command/index.ts";
+import type { Accessory } from "../accessory/index.ts";
 
 /** The recent entries the root page lists while the search is empty. */
 const RECENT_SHOWN = 5;
@@ -57,14 +58,6 @@ export interface PaletteAction {
     readonly run: () => Promise<void> | void;
 }
 
-/** A detail at an entry's end: text, or a tag in a swatch's tint. */
-export interface PaletteAccessory {
-    /** The text. */
-    readonly text: string;
-    /** The swatch a tag tints itself in, plain text when absent. */
-    readonly color?: Hue;
-}
-
 /** An entry of a palette: what it shows, what it does, and the page it opens. */
 export interface PaletteItem {
     /** The entry's id, unique in its palette, which its uses are remembered by. */
@@ -73,6 +66,8 @@ export interface PaletteItem {
     readonly title: string;
     /** The line after the title, such as its kind. */
     readonly subtitle?: string;
+    /** The object it is in. */
+    readonly parent?: ObjectReference;
     /** The passage a search matched, with its inline nodes, shown after the title. */
     readonly excerpt?: readonly TextSpan[];
     /** The icon before the title. */
@@ -82,7 +77,7 @@ export interface PaletteItem {
     /** The key combination that runs the entry from anywhere, shown at its end. */
     readonly shortcut?: string;
     /** The details at the entry's end, such as its status or its space. */
-    readonly accessories?: readonly PaletteAccessory[];
+    readonly accessories?: readonly Accessory[];
     /** What it does, the first on Enter and the second on Command or Control with Enter. */
     readonly actions: readonly PaletteAction[];
     /** The page Tab or the right arrow opens, such as the people an assignment picks from. */
@@ -209,6 +204,11 @@ export class PaletteState {
             throw new TypeError(`palette entry '${item.id}' is invalid: opens no page`);
         }
 
+        this.open(page);
+    }
+
+    /** Open a page over the shown one, which Backspace leaves. */
+    open(page: PalettePage): void {
         // forget the pages the command has left, then open the new one
         const stacked = new Set(this.command.pages().map((each) => each.name));
         for (const name of this.#opened.keys()) {

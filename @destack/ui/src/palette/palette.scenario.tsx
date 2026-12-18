@@ -2,12 +2,36 @@ import * as style from "@destack/style";
 import type { PaletteUse } from "@destack/view/setting";
 import type { IconName } from "@destack/icon";
 import { defineScenario } from "@destack/scenario";
+import { t } from "@destack/locale";
+import { ActionInput, FilterField, RECORD_TIMES } from "@destack/object";
+import type { JsonCondition } from "@destack/db";
 import { color, space, weight } from "@destack/theme/tokens.stylex";
-import { createSignal } from "@destack/view";
+import { createSignal, useEnvironment } from "@destack/view";
 import { Button } from "../button/index.ts";
-import { CommandDetailField, CommandDetailMetadata } from "../command/index.ts";
+import {
+    ObjectFilter,
+    ObjectFilterAdd,
+    ObjectFilterBar,
+    ObjectFilterClear,
+    ObjectFilterList,
+} from "../object-filter/index.ts";
+import {
+    CommandDetailField,
+    CommandDetailMetadata,
+    CommandDialog,
+    CommandFooter,
+} from "../command/index.ts";
 import type { PaletteItem, PalettePage } from "./state.ts";
-import { CommandPalette } from "./palette.tsx";
+import {
+    CommandPalette,
+    Palette,
+    PaletteActions,
+    PaletteField,
+    PaletteHints,
+    PaletteList,
+    PaletteScope,
+    PaletteStatus,
+} from "./palette.tsx";
 import { viewInteraction } from "@destack/view/scenario";
 
 /** The styles of a task's detail beside the palette's entries. */
@@ -268,4 +292,304 @@ export const commandPaletteRunSecondAction = defineScenario({
             ],
         },
     ],
+});
+
+/** The pages and tasks a search for "pergola" finds. */
+const FOUND = [
+    {
+        id: "trip",
+        title: "Trip notes",
+        icon: "file-text",
+        excerpt: "We booked the pergola at the vineyard for Saturday.",
+        parent: "Travel",
+        type: "Page",
+        ago: 2 * 60 * 60 * 1000,
+    },
+    {
+        id: "garden",
+        title: "Garden plan",
+        icon: "file-text",
+        excerpt: "Plant tomatoes along the pergola in May.",
+        parent: "Home",
+        type: "Page",
+        ago: 3 * 24 * 60 * 60 * 1000,
+    },
+    {
+        id: "lights",
+        title: "Order the pergola lights",
+        icon: "circle-dot",
+        excerpt: undefined,
+        parent: "Garden",
+        type: "Task",
+        ago: 20 * 60 * 1000,
+    },
+] as const satisfies readonly {
+    readonly id: string;
+    readonly title: string;
+    readonly icon: IconName;
+    readonly excerpt: string | undefined;
+    readonly parent: string;
+    readonly type: string;
+    readonly ago: number;
+}[];
+
+/** A search across apps. */
+export const commandPaletteSearch = defineScenario({
+    of: CommandPalette,
+    name: "search",
+    render: () => {
+        // open on a typed search
+        const [isOpen, setOpen] = createSignal(true);
+        const [uses, setUses] = createSignal<readonly PaletteUse[]>([]);
+        const [typed, setTyped] = createSignal("pergola");
+        const [summary, setSummary] = createSignal("");
+        const now = useEnvironment().clock.now();
+        const root: PalettePage = {
+            id: "root",
+            title: "Command palette",
+            groups: [
+                {
+                    id: "results",
+                    title: "Results",
+                    ranking: "owner",
+                    text: typed,
+                    items: () =>
+                        FOUND.map((found): PaletteItem => ({
+                            id: found.id,
+                            title: found.title,
+                            icon: found.icon,
+                            ...(found.excerpt === undefined
+                                ? {}
+                                : { excerpt: [{ text: found.excerpt }] }),
+                            accessories: [
+                                { text: found.parent },
+                                { text: found.type },
+                                { time: now - found.ago },
+                            ],
+                            actions: [
+                                {
+                                    id: "open",
+                                    title: "Open",
+                                    run: () => void setSummary(`Opened ${found.title}`),
+                                },
+                            ],
+                        })),
+                },
+                {
+                    id: "search",
+                    title: "Commands",
+                    items: () => [
+                        {
+                            id: "all",
+                            title: `See all results for “${typed()}”`,
+                            icon: "search",
+                            shortcut: "mod+shift+f",
+                            actions: [
+                                {
+                                    id: "search",
+                                    title: "Search",
+                                    run: () => void setSummary(`Searched ${typed()}`),
+                                },
+                            ],
+                        },
+                    ],
+                },
+            ],
+        };
+
+        return (
+            <>
+                <p>{summary()}</p>
+                <CommandPalette
+                    uses={uses()}
+                    onUsesChange={setUses}
+                    root={root}
+                    open={isOpen()}
+                    onOpenChange={setOpen}
+                    search={typed()}
+                    onSearchChange={setTyped}
+                />
+            </>
+        );
+    },
+});
+
+/** A search opened in an app. */
+export const commandPaletteScoped = defineScenario({
+    of: CommandPalette,
+    name: "scoped",
+    render: () => {
+        // open inside the Garden app, before the person types
+        const [isOpen, setOpen] = createSignal(true);
+        const [uses, setUses] = createSignal<readonly PaletteUse[]>([]);
+        const [typed, setTyped] = createSignal("");
+        const now = useEnvironment().clock.now();
+        const itemOf = (found: (typeof FOUND)[number]): PaletteItem => ({
+            id: found.id,
+            title: found.title,
+            icon: found.icon,
+            ...(found.excerpt === undefined ? {} : { excerpt: [{ text: found.excerpt }] }),
+            accessories: [{ text: found.parent }, { text: found.type }, { time: now - found.ago }],
+            actions: [{ id: "open", title: "Open", run: () => undefined }],
+        });
+        const pageOf = (id: string, title: string, found: readonly (typeof FOUND)[number][]) => ({
+            id,
+            title,
+            placeholder: `Search ${title}`,
+            groups: [
+                {
+                    id: "results",
+                    get title() {
+                        return typed() === "" ? "Recent" : "Results";
+                    },
+                    ranking: "owner" as const,
+                    text: typed,
+                    items: () => found.map(itemOf),
+                },
+            ],
+        });
+        const root = pageOf("root", "Command palette", FOUND);
+        const garden = pageOf(
+            "app",
+            "Garden",
+            FOUND.filter((found) => found.type === "Task"),
+        );
+
+        return (
+            <CommandDialog open={isOpen()} onOpenChange={setOpen} shouldFilter={false} loop>
+                <Palette
+                    uses={uses()}
+                    onUsesChange={setUses}
+                    root={root}
+                    close={() => setOpen(false)}
+                    search={typed()}
+                    onSearchChange={setTyped}
+                >
+                    <PaletteScope page={garden} />
+                    <PaletteField />
+                    <PaletteList />
+                    <CommandFooter>
+                        <PaletteStatus />
+                        <PaletteHints />
+                    </CommandFooter>
+                    <PaletteActions />
+                </Palette>
+            </CommandDialog>
+        );
+    },
+});
+
+/** The filters of a search across apps. */
+const SEARCH_FILTERS = [
+    new ActionInput({
+        name: "packageId",
+        label: t.context("label")`app`,
+        presence: "optional",
+        type: {
+            kind: "choice",
+            choices: [
+                { value: "garden", title: "Garden", icon: "flower" },
+                { value: "travel", title: "Travel", icon: "plane" },
+            ],
+            machine: undefined,
+        },
+    }),
+    new ActionInput({
+        name: "type",
+        label: t.context("label")`type`,
+        presence: "optional",
+        type: {
+            kind: "choice",
+            choices: [
+                { value: "page", title: "Page", icon: "file-text" },
+                { value: "task", title: "Task", icon: "circle-dot" },
+            ],
+            machine: undefined,
+        },
+    }),
+    ...RECORD_TIMES,
+].map((input) => new FilterField(input));
+
+/** How many results each filter value has. */
+const COUNTS: Readonly<Record<string, Readonly<Record<string, number>>>> = {
+    packageId: { garden: 2, travel: 1 },
+    type: { page: 2, task: 1 },
+};
+
+/** A search narrowed by filter chips. */
+export const commandPaletteFiltered = defineScenario({
+    of: CommandPalette,
+    name: "filtered",
+    render: () => {
+        // open on a typed search narrowed to pages
+        const [isOpen, setOpen] = createSignal(true);
+        const [uses, setUses] = createSignal<readonly PaletteUse[]>([]);
+        const [typed, setTyped] = createSignal("pergola");
+        const [where, setWhere] = createSignal<JsonCondition>({ type: "page" });
+        const now = useEnvironment().clock.now();
+        const root: PalettePage = {
+            id: "root",
+            title: "Command palette",
+            groups: [
+                {
+                    id: "results",
+                    title: "Results",
+                    ranking: "owner",
+                    text: typed,
+                    items: () =>
+                        FOUND.filter(
+                            (found) => where()["type"] !== "page" || found.type === "Page",
+                        ).map((found): PaletteItem => ({
+                            id: found.id,
+                            title: found.title,
+                            icon: found.icon,
+                            ...(found.excerpt === undefined
+                                ? {}
+                                : { excerpt: [{ text: found.excerpt }] }),
+                            accessories: [
+                                { text: found.parent },
+                                { text: found.type },
+                                { time: now - found.ago },
+                            ],
+                            actions: [{ id: "open", title: "Open", run: () => undefined }],
+                        })),
+                },
+            ],
+        };
+
+        return (
+            <CommandDialog open={isOpen()} onOpenChange={setOpen} shouldFilter={false} loop>
+                <Palette
+                    uses={uses()}
+                    onUsesChange={setUses}
+                    root={root}
+                    close={() => setOpen(false)}
+                    search={typed()}
+                    onSearchChange={setTyped}
+                >
+                    <PaletteField />
+                    <ObjectFilter
+                        filters={SEARCH_FILTERS}
+                        count={(name, value) =>
+                            typeof value === "string" ? COUNTS[name]?.[value] : undefined
+                        }
+                        value={where()}
+                        onValueChange={setWhere}
+                    >
+                        <ObjectFilterBar>
+                            <ObjectFilterList />
+                            <ObjectFilterAdd />
+                            <ObjectFilterClear />
+                        </ObjectFilterBar>
+                    </ObjectFilter>
+                    <PaletteList />
+                    <CommandFooter>
+                        <PaletteStatus />
+                        <PaletteHints />
+                    </CommandFooter>
+                    <PaletteActions />
+                </Palette>
+            </CommandDialog>
+        );
+    },
 });
