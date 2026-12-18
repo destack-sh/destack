@@ -2764,6 +2764,12 @@
             "locations": ["src/text-editor/actions.ts"],
             "translation": "Insertar {$kind}"
         },
+        "2b8fvb9rbvhic": {
+            "source": "Go to start",
+            "context": "action",
+            "locations": ["src/view-state/view-state.tsx"],
+            "translation": "Ir al inicio"
+        },
         "2bcc9409hiuu": {
             "source": "Today",
             "context": "action",
@@ -4842,6 +4848,12 @@
             "source": "Whether the legend heads a section or reads as a label.",
             "locations": ["src/field/field.tsx"],
             "translation": "Si la leyenda encabeza una sección o se lee como una etiqueta."
+        },
+        "3b396qxbmmeja": {
+            "source": "Go back",
+            "context": "action",
+            "locations": ["src/view-state/view-state.tsx"],
+            "translation": "Volver"
         },
         "3b3gqzao9po79": {
             "source": "Daily",

@@ -2764,6 +2764,12 @@
             "locations": ["src/text-editor/actions.ts"],
             "translation": "{$kind} invoegen"
         },
+        "2b8fvb9rbvhic": {
+            "source": "Go to start",
+            "context": "action",
+            "locations": ["src/view-state/view-state.tsx"],
+            "translation": "Naar het begin"
+        },
         "2bcc9409hiuu": {
             "source": "Today",
             "context": "action",
@@ -4842,6 +4848,12 @@
             "source": "Whether the legend heads a section or reads as a label.",
             "locations": ["src/field/field.tsx"],
             "translation": "Of de legenda een sectie kopt of als label leest."
+        },
+        "3b396qxbmmeja": {
+            "source": "Go back",
+            "context": "action",
+            "locations": ["src/view-state/view-state.tsx"],
+            "translation": "Ga terug"
         },
         "3b3gqzao9po79": {
             "source": "Daily",

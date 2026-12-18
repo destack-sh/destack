@@ -2,7 +2,7 @@ import { Failure } from "@destack/error";
 import { ObjectError } from "@destack/object";
 import { expect, test } from "@destack/test";
 import { ViewMountContext } from "@destack/view";
-import { framedMount, render } from "@destack/view/test";
+import { framedMount, render, testBrowser } from "@destack/view/test";
 import { ViewErrored, ViewLoading } from "./index.ts";
 
 /** Draw a failure's state with a retry that counts its calls. */
@@ -46,12 +46,12 @@ test("draw each state's text and way out", () => {
             ];
         }),
     ).toEqual([
-        ["Nothing hereThere is no page at this address, or it moved.", "alert", null],
+        ["Nothing hereThere is no page at this address, or it moved.Go to start", "alert", null],
         ["Sign in to continueYour session ended, so sign in again.Sign in", "alert", null],
         ["A newer version is openReload to continue with it.Reload", "alert", null],
         ["StartingThis opens in a moment.", "status", "true"],
         ["Not available right nowTry again later.Try again", "alert", null],
-        ["Nothing hereThis was deleted, or you can no longer see it.", "alert", null],
+        ["Nothing hereThis was deleted, or you can no longer see it.Go to start", "alert", null],
     ]);
 });
 
@@ -95,6 +95,42 @@ test("request what the person lifts on continue", () => {
         "Allow to continueThis needs your approval.Continue",
         ["VIEW_GRANT_DENIED"],
     ]);
+});
+
+/** Leave a missing page by its button, returning the button's text and the path after. */
+function leave(): readonly [string | null | undefined, string] {
+    // draw a missing page in the test's tab and press its way out
+    const browser = testBrowser();
+    const missing = Failure.http("NOT_FOUND", "page 'gone' not found");
+    const { container } = render(
+        () => (
+            <ViewMountContext value={() => framedMount(null)}>
+                <ViewErrored failure={missing} retry={() => {}} />
+            </ViewMountContext>
+        ),
+        { environment: browser },
+    );
+    const button = container.querySelector("button");
+    button?.click();
+
+    return [button?.textContent, new URL(browser.navigation.currentEntry.url).pathname];
+}
+
+test("leave a missing page back where the person came from", () => {
+    // open the missing page from another
+    const { navigation } = testBrowser();
+    navigation.navigate("/notes");
+    navigation.navigate("/notes/gone");
+
+    expect(leave()).toEqual(["Go back", "/notes"]);
+});
+
+test("leave a missing first page to the view's start", () => {
+    // open the missing page first
+    const { navigation } = testBrowser();
+    navigation.navigate("/notes/gone", { history: "replace" });
+
+    expect(leave()).toEqual(["Go to start", "/"]);
 });
 
 test("hold the place while loading", () => {
