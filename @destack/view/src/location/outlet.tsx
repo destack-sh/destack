@@ -1,9 +1,9 @@
 import { ViewState } from "../declare/state.ts";
 import type { JSX } from "@solidjs/web";
-import { creating, ObjectType, Place } from "@destack/object";
-import { canonicalize, present, type schema } from "@destack/schema";
+import { creating, layout, ObjectType, Place } from "@destack/object";
+import { canonicalize, present, schema } from "@destack/schema";
 import * as style from "@destack/style";
-import { ObjectReference } from "@destack/sync";
+import { ObjectReference, ObjectTypeReference } from "@destack/sync";
 import {
     type Accessor,
     type Component,
@@ -26,8 +26,11 @@ import type { ObjectLookup } from "../scope/lookup.ts";
 import { type Shell, useShell } from "../frame/shell.tsx";
 import { useLocale } from "../page/locale.ts";
 import { useObject } from "../scope/lookup.ts";
-import { useActionContext } from "../scope/query.ts";
+import { useActionContext, useClient } from "../scope/query.ts";
 import { LocationState, type Navigate, useLocation, type ViewLocation } from "./location.ts";
+
+/** The identifier of a saved layout. */
+const LayoutId = schema.identifier("layout");
 
 /** The styles of an outlet. */
 const styles = style.create({
@@ -262,8 +265,11 @@ function followShell<State extends schema.Object>(
     navigate: Navigate<State>,
     shell: Shell,
 ): void {
-    // read the innermost object the route shows
-    const current = createMemo(() => objects().at(-1));
+    // read the innermost object the route shows, else the page's current one, such as a saved layout
+    const actions = useActions();
+    const current = createMemo(() =>
+        route().types.length > 0 ? objects().at(-1) : Place.currents(actions.places(null)).at(0),
+    );
 
     // tell the shown title and icon once each changes
     const object = useObject(current);
@@ -274,11 +280,12 @@ function followShell<State extends schema.Object>(
             // title the view's start by its app, as the shell presents it
             const found = object();
             const app = shell.app();
-            if (route().types.length === 0 && app !== null && route() === view.start()) {
+            const isPlain = route().types.length === 0 && found === undefined;
+            if (isPlain && app !== null && route() === view.start()) {
                 return { title: app.title, icon: null, object: null };
             }
             // title another route without an object by its own title
-            else if (route().types.length === 0) {
+            else if (isPlain) {
                 return { title: route().title(localization()), icon: null, object: null };
             }
             // title a missing object as its route's content shows it
@@ -306,18 +313,47 @@ function followShell<State extends schema.Object>(
     );
     createEffect(document, (described) => shell.describe(described));
 
-    // move to the route showing an object of its type, for the shell
+    // move to the route showing an object of its type, a saved layout on its type's list
+    const client = useClient({ layout });
     onCleanup(
-        shell.route((target) => {
-            // show the first route for the target's type, else fail
+        shell.route(async (target) => {
+            // show the first route for the target's type
             const destination = view.destination(target);
-            if (destination === undefined) {
+            const isLayout =
+                ObjectTypeReference.key(target) === ObjectTypeReference.key(layout.typeReference);
+            if (destination !== undefined) {
+                navigate(destination, { history: "push" });
+            }
+            // show a saved layout picked on the list of its type
+            else if (isLayout) {
+                const saved = present(
+                    await client.layout.findFirst({ where: { id: LayoutId.parse(target.id) } }),
+                    `layout '${target.id}'`,
+                );
+                const key = ObjectTypeReference.key(saved.of);
+                const listing = view.routes.find(
+                    (each) =>
+                        each.collection !== null &&
+                        ObjectTypeReference.key(each.collection.typeReference) === key,
+                );
+                if (listing === undefined) {
+                    throw ViewError.of(
+                        "ROUTE_NOT_FOUND",
+                        `route listing ${saved.of.type} in view '${view.name}' not found`,
+                    );
+                }
+                navigate(
+                    { route: listing, parameters: {}, query: { layout: saved.name } },
+                    { history: "push" },
+                );
+            }
+            // fail on a type the view shows nowhere
+            else {
                 throw ViewError.of(
                     "ROUTE_NOT_FOUND",
                     `route of ${target.type} '${target.id}' in view '${view.name}' not found`,
                 );
             }
-            navigate(destination, { history: "push" });
         }),
     );
 }

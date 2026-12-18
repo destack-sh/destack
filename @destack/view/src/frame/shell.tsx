@@ -82,7 +82,7 @@ export class Shell {
     /** The channel to the shell. */
     readonly #channel: FrameChannel<"frame">;
     /** Move the app to its route showing an object, which the outlet showing its routes gives. */
-    #navigate = Promise.withResolvers<(object: ObjectReference) => void>();
+    #navigate = Promise.withResolvers<(object: ObjectReference) => void | Promise<void>>();
     /** Remove a refused change the shell dismisses, which the app's sync gives. */
     readonly #dismiss = Promise.withResolvers<(id: string) => Promise<void>>();
     /** The menu the shell shows for the app, null while none is open. */
@@ -124,7 +124,7 @@ export class Shell {
             "object.show": async ({ object }) => {
                 // move through the outlet showing the app's routes, once it shows
                 const navigate = await this.#navigate.promise;
-                navigate(object);
+                await navigate(object);
 
                 return null;
             },
@@ -208,7 +208,7 @@ export class Shell {
     }
 
     /** Move the app for the shell, as the outlet showing its routes does, until stopped. */
-    route(navigate: (object: ObjectReference) => void): () => void {
+    route(navigate: (object: ObjectReference) => void | Promise<void>): () => void {
         // move through it from now, the moves waiting for an outlet first
         const routed = this.#navigate;
         routed.resolve(navigate);
