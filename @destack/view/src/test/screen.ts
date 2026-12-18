@@ -92,8 +92,6 @@ export class BrowserScreen {
     readonly #load: Response;
     /** The world's telemetry, to time steps in. */
     readonly #telemetry: TelemetryScope;
-    /** Child frames that have already exposed their screen, avoiding repeat readiness checks. */
-    readonly #readyFrames = new WeakSet<Frame>();
     /** Cached titles of child frames by frame, avoiding repeat element handle lookups. */
     readonly #frameTitles = new WeakMap<Frame, string>();
 
@@ -224,7 +222,12 @@ export class BrowserScreen {
         // read the faults of the page and of each framed page
         const frames = [this.page.mainFrame(), ...this.#framed()];
         const found = await Promise.all(
-            frames.map(async (frame) => this.#call(frame, "screen", "faults", [])),
+            frames.map(async (frame) => {
+                // wait for each frame's current document to draw
+                await this.#untilError(BrowserScreen.ready(frame));
+
+                return await this.#call(frame, "screen", "faults", []);
+            }),
         ).catch((error: unknown) => {
             // refuse the page's error first, as it tells why a frame cannot answer
             this.#requireErrorless();
@@ -383,10 +386,7 @@ export class BrowserScreen {
                         "destack.test.screen.settle",
                         { "destack.test.frame": title },
                         async () => {
-                            if (!this.#readyFrames.has(frame)) {
-                                await this.#untilError(BrowserScreen.ready(frame));
-                                this.#readyFrames.add(frame);
-                            }
+                            await this.#untilError(BrowserScreen.ready(frame));
                             await this.#call(frame, "screen", "settle", []);
                         },
                     );
@@ -489,9 +489,10 @@ export class BrowserScreen {
         verb: string,
         values: unknown[],
     ): Promise<unknown> {
-        // call the verb on the exposed object
+        // call the verb on the exposed object of the frame at its address
+        const at = frame.url();
         const answer = frame.evaluate(
-            async ([global, name, called, given]) => {
+            async ([global, name, called, given, address]) => {
                 // find the verb on the exposed object
                 const targets: unknown = Reflect.get(globalThis, global);
                 const noun: unknown =
@@ -503,13 +504,15 @@ export class BrowserScreen {
                         ? Reflect.get(noun, called)
                         : undefined;
                 if (typeof found !== "function") {
-                    throw new TypeError(`the page exposes no '${name}' with a verb '${called}'`);
+                    throw new TypeError(
+                        `the page at '${address}' exposes no '${name}' with a verb '${called}'`,
+                    );
                 }
                 const answered: unknown = await Reflect.apply(found, noun, given);
 
                 return answered ?? null;
             },
-            [TEST_GLOBAL, target, verb, values] as const,
+            [TEST_GLOBAL, target, verb, values, at] as const,
         );
 
         // pass a paused page's time while the verb waits, failing after a step's limit
