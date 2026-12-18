@@ -867,22 +867,24 @@ class ObjectConnectionSocket {
         this.#requireOpen();
         const { environment } = this.#options;
         const located = await this.#locate();
-        const token = await ObjectConnectionSocket.#token(located, this.#options.authorize).catch(
-            (error: unknown) => {
-                // read an exchange that failed without a refusal, such as over a lost network, as a lost connection
-                if (!Failure.isRefusal(error)) {
-                    // keep the wait the exchange stated, such as a starting server's
-                    const failure = Failure.of(error);
-                    const { retryAfter } = failure;
-                    throw SyncError.of(
-                        "CONNECTION_UNAVAILABLE",
-                        `connection is unavailable: the credential for '${located}' did not arrive: ${failure.message}`,
-                        { cause: error, ...(retryAfter === undefined ? {} : { retryAfter }) },
-                    );
-                }
-                throw error;
-            },
-        );
+        const credential = await ObjectConnectionSocket.#credential(
+            located,
+            this.#options.authorize,
+        ).catch((error: unknown) => {
+            // read an exchange that failed without a refusal, such as over a lost network, as a lost connection
+            if (!Failure.isRefusal(error)) {
+                // keep the wait the exchange stated, such as a starting server's
+                const failure = Failure.of(error);
+                const { retryAfter } = failure;
+                throw SyncError.of(
+                    "CONNECTION_UNAVAILABLE",
+                    `connection is unavailable: the credential for '${located}' did not arrive: ${failure.message}`,
+                    { cause: error, ...(retryAfter === undefined ? {} : { retryAfter }) },
+                );
+            }
+            throw error;
+        });
+        const token = Bearer.token(credential["authorization"] ?? null);
         const protocols = [
             STORE_FORMAT.token,
             REFUSAL_PROTOCOL,
@@ -1015,12 +1017,15 @@ class ObjectConnectionSocket {
                 const { bookmark } = this.#options;
                 const isBookmarked = bookmark !== undefined && bookmark.watermarks.length > 0;
                 const { url } = await this.#waitOpened(options.signal);
-                const token = await ObjectConnectionSocket.#token(url, options.context.authorize);
+                const credential = await ObjectConnectionSocket.#credential(
+                    url,
+                    options.context.authorize,
+                );
 
                 return {
                     ...headersOf(path),
                     ...(isBookmarked ? { [BOOKMARK_HEADER]: bookmark.format() } : {}),
-                    ...(token === undefined ? {} : { authorization: `Bearer ${token}` }),
+                    ...credential,
                     ...options.context.trace,
                 };
             },
@@ -1078,17 +1083,18 @@ class ObjectConnectionSocket {
         return this.#locate();
     }
 
-    /** Read the caller's bearer token for a call at a URL, none for a caller without one. */
-    static async #token(
+    /** Read the headers a caller's credential signs. */
+    static async #credential(
         url: string,
         authorize: ((request: Request) => Promise<Request>) | undefined,
-    ): Promise<string | undefined> {
+    ): Promise<Record<string, string>> {
+        // sign a blank request to read only the credential headers
         const authorized =
             authorize === undefined
                 ? undefined
                 : await authorize(new Request(url.replace(/^ws/u, "http")));
 
-        return Bearer.token(authorized?.headers.get("authorization") ?? null);
+        return Object.fromEntries(authorized?.headers ?? []);
     }
 
     /** Read a stream's failures with their reason and domain, or its abort or socket's close. */
