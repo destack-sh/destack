@@ -7,5 +7,6 @@ export default definePackage({
     title: t`Viewer`,
     description: t`Show a page of Example's.`,
     icon: "eye",
+    color: "gray",
     views: [page, site],
 });
