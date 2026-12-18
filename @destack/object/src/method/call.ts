@@ -97,6 +97,8 @@ import { Orderable } from "../trait/orderable.ts";
 import { Property } from "../property/property.ts";
 import { template } from "../template/template.ts";
 import { ObjectRecord, BatchItem, MATCH, UPDATED_ITEM } from "./record.ts";
+import { controlled } from "../trait/controlled.ts";
+import { customizable } from "../trait/customizable.ts";
 
 /** The values of a draw: the integers a double represents exactly, 2^53. */
 const RANDOM_RANGE = 2 ** 53;
@@ -1205,7 +1207,7 @@ export class MethodCall<
     ): Row {
         // advance the generation of a controlled target
         const target: Row = this.target;
-        const generation = this.object.isControlled
+        const generation = this.object.has(controlled)
             ? { generation: GENERATION.parse(target["generation"]) + 1 }
             : {};
 
@@ -2200,7 +2202,7 @@ export class MethodCall<
             object.numbering === undefined ? {} : await Numbered.created(object, columns, this);
 
         // give a customizable object the defaults of the properties covering it
-        const properties = object.isCustomizable
+        const properties = object.has(customizable)
             ? await Property.created(object, Table.parse(object.table, this.input), this)
             : {};
 

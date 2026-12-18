@@ -29,6 +29,7 @@ import type { ResultsOf } from "../method/call.ts";
 import type { MutateOptions, ObjectStore } from "../server/store.ts";
 import { CallSite } from "../method/site.ts";
 import { ObjectError } from "../error/error.ts";
+import { controlled } from "../trait/controlled.ts";
 
 /** The status fields a controller reports to people, which never wake work. */
 const REPORT_FIELDS = new Set(["conditions", "released"]);
@@ -546,7 +547,7 @@ export const ObjectController = {
 
     /** Report whether a store records the status of a controlled type it does not replicate. */
     isObserved(store: ObjectStore, object: ObjectType): boolean {
-        return object.isControlled && !store.database.replicates(object.table);
+        return object.has(controlled) && !store.database.replicates(object.table);
     },
 
     /** Project one key, recording the objects it reports on synced once projected, or failed. */

@@ -35,6 +35,7 @@ import type { MethodName, OmitEach, ParsedInput } from "../method/procedure.ts";
 
 import { CallSite } from "../method/site.ts";
 import type { BuildReader } from "@destack/package/manifest";
+import { controlled } from "../trait/controlled.ts";
 
 /** The parent a declaration resolves to: its identifier in the object's scope. */
 const PARENT_ID = schema.object({ id: schema.string() });
@@ -803,7 +804,7 @@ export class StackPlan {
                 deferred = blocking;
             } else if (blocking === undefined) {
                 const after =
-                    retired.length > 0 && mode === "apply" && declaration.object.isControlled
+                    retired.length > 0 && mode === "apply" && declaration.object.has(controlled)
                         ? await this.#records(declaration)
                         : records;
                 const deleting = StackPlan.#deleting(declaration, after);
@@ -829,7 +830,7 @@ export class StackPlan {
         records: ReadonlyMap<string, Select<ManagedTable>>,
     ): string[] {
         // leave a type whose deletion is done once requested
-        if (!declaration.object.isControlled) {
+        if (!declaration.object.has(controlled)) {
             return [];
         }
 

@@ -1,4 +1,4 @@
-import { Suspendable } from "../trait/suspendable.ts";
+import { Suspendable, suspendable } from "../trait/suspendable.ts";
 import type { ChainOptions } from "@destack/access/authorizer";
 import { CHAIN_PUBLICATION } from "@destack/access";
 import { TelemetryScope } from "@destack/telemetry";
@@ -887,7 +887,7 @@ export class ObjectSink {
 
                 // leave the chain's scopes, suspended scopes, and the partitions other stores home
                 const { partitions } = this.store;
-                const running = scope.isSuspendable
+                const running = scope.has(suspendable)
                     ? rows.filter((row) => !Suspendable.isSuspended(row))
                     : rows;
                 const stored = running

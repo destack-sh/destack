@@ -57,6 +57,7 @@ import { BatchIds, ObjectRecord, LabelFields } from "./record.ts";
 import type { MethodLimits } from "./limits.ts";
 import { Transitions } from "../trait/transition.ts";
 import type { Message } from "@destack/locale";
+import { customizable } from "../trait/customizable.ts";
 
 /** The most items one bulk creation takes, as many as one list page reads. */
 export const BATCH_LIMIT = 1000;
@@ -849,7 +850,7 @@ export class MethodBuilder<
 
                 // require the property values the call changes to fit their properties
                 const isCustomized =
-                    context.object.isCustomizable && input["properties"] !== undefined;
+                    context.object.has(customizable) && input["properties"] !== undefined;
                 if (isCustomized && !context.isPredicted) {
                     await context.requireProperties();
                 }

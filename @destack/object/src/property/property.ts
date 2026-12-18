@@ -20,7 +20,7 @@ import { ObjectTypePool } from "../object/description.ts";
 import { defineObject, type ObjectType } from "../object/object.ts";
 import { archivable } from "../trait/archivable.ts";
 import { orderable } from "../trait/orderable.ts";
-import { PropertyKey, PropertyValues } from "../trait/customizable.ts";
+import { PropertyKey, PropertyValues, customizable } from "../trait/customizable.ts";
 
 /** The longest property name, as long as a short label such as Customer success owner. */
 const NAME_LENGTH = 100;
@@ -334,7 +334,7 @@ export const Property = {
 
     /** Refuse a property of a type the space does not run, or one holding no properties. */
     requireCustomizable(type: ObjectType | undefined, input: JsonObject): void {
-        if (type?.isCustomizable !== true) {
+        if (type?.has(customizable) !== true) {
             const message =
                 type === undefined
                     ? "a type the space runs"

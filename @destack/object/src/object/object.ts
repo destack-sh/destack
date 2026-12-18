@@ -3030,7 +3030,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
     /** Build the action to read and restore a tracked object's earlier versions. */
     history(this: ObjectType): Action {
         // refuse a type that records no history
-        if (this.methods["revert"] === undefined) {
+        if (!this.has(tracked)) {
             throw new TypeError(`object '${this.name}' records no history to show`);
         }
 
@@ -3051,7 +3051,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
     /** Build the action restoring an object to a point in its history, for tracked types only. */
     reverter(this: ObjectType): Action {
         // refuse a type that records no history
-        if (this.methods["revert"] === undefined) {
+        if (!this.has(tracked)) {
             throw new TypeError(`object '${this.name}' records no history to restore`);
         }
 
@@ -4137,6 +4137,11 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         );
     }
 
+    /** Whether the type applies a trait. */
+    has(trait: TraitBehavior<unknown>): boolean {
+        return this.traits.some((applied) => applied.trait === trait);
+    }
+
     /** Read a unique key duplicate as a conflict listing its fields, else pass on the failure. */
     conflict(error: unknown): unknown {
         // read the violated key of the type's table
@@ -4536,11 +4541,6 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         return ObjectType.#isDecidedByRecord(this, permission, new Set());
     }
 
-    /** Whether a controller reconciles the objects to their desired generation. */
-    get isControlled(): boolean {
-        return this.traits.some((applied) => applied.trait === controlled);
-    }
-
     /** The conditions decided at every generation of its controlled records, by name. */
     get conditions(): readonly string[] {
         return this.#controlled().conditions;
@@ -4574,11 +4574,6 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         this.cache.controlled = declared;
 
         return declared;
-    }
-
-    /** Whether the objects hold the properties people define for the type in their space. */
-    get isCustomizable(): boolean {
-        return this.traits.some((applied) => applied.trait === customizable);
     }
 
     /** Whether a search finds the objects: stored, searchable or presentable, not opted out. */
@@ -4624,11 +4619,6 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
     /** Whether the objects' own table searches their text, as a searchable type's does. */
     get isTextSearched(): boolean {
         return this.table[TABLE].fullText !== undefined;
-    }
-
-    /** Whether the objects can be suspended. */
-    get isSuspendable(): boolean {
-        return this.traits.some((applied) => applied.trait === suspendable);
     }
 
     /** Decide whether the type stores records: its record trait, outside the event log. */

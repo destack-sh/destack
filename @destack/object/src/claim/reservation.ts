@@ -15,6 +15,7 @@ import type { ClaimType } from "./method.ts";
 import { ObjectRemote, type Signer } from "../replica/remote.ts";
 
 import { TelemetryScope } from "@destack/telemetry";
+import { controlled } from "../trait/controlled.ts";
 
 /** The reason of a controlled object one of whose names another object holds, a failure. */
 export const NAME_TAKEN = "NameTaken";
@@ -139,7 +140,7 @@ export class Reservation implements Participant {
         // queue the names of controlled types in this transaction, which their controller claims at the home
         const types = Reservation.#types(objects);
         const isQueued = (claimant: Claimant) =>
-            claimant.indexes.some((name) => types.get(name)?.isControlled === true);
+            claimant.indexes.some((name) => types.get(name)?.has(controlled) === true);
         const queued = this.#rows(claimants.filter(isQueued), environment.clock.now());
         if (queued.length > 0) {
             this.#transaction.record(async (committing) => {
@@ -423,14 +424,14 @@ export class Reservation implements Participant {
 
                 // observe a controlled object's names on it, and refuse any other type's taken name
                 const declared = rows.filter(
-                    (reservation) => types.get(reservation.index)?.isControlled === true,
+                    (reservation) => types.get(reservation.index)?.has(controlled) === true,
                 );
                 for (const reservation of declared) {
                     await Reservation.#observe(store, types, reservation, taken);
                 }
                 Reservation.refuse(
                     store.objects,
-                    taken.filter((entry) => types.get(entry.index)?.isControlled !== true),
+                    taken.filter((entry) => types.get(entry.index)?.has(controlled) !== true),
                 );
 
                 // forget the reservations
