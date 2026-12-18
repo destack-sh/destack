@@ -39,6 +39,9 @@ const ENCLOSED: readonly { readonly pattern: RegExp; readonly type: TextMarkType
 /** Inline TeX between dollar signs, closed by the one just typed. */
 const ENCLOSED_MATH = /(?:^|[\s(])(\$([^$\s](?:[^$]*[^$\s])?)\$)$/u;
 
+/** A task box typed at a line's start, `[] `, `[ ] ` or `[x] `, as rich text editors take it. */
+const TASK_BOX = /^\[( |x)?\] $/u;
+
 /** The tabs and spaces at the start of a row of code. */
 const INDENTATION = /^[\t ]*/u;
 
@@ -453,7 +456,12 @@ export class TextState {
             const line = nth(this.current(), index);
             const written = this.characters(this.start(line), from) + characters;
             const block = { key: "", type: line.type, value: line.value, spans: [], blocks: [] };
-            const marked = Markdown.prefix(Markdown.stringify([block]) + written);
+
+            // write a typed task box as a todo item
+            const box = TASK_BOX.exec(written);
+            const item = line.type === "paragraph" ? "- " : "";
+            const prefix = box === null ? written : `${item}[${box[1] ?? " "}] `;
+            const marked = Markdown.prefix(Markdown.stringify([block]) + prefix);
             const kind =
                 marked !== undefined &&
                 this.#offered.has(marked.type) &&
