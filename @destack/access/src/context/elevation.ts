@@ -85,7 +85,9 @@ export const Elevation = {
     ): boolean {
         return (
             assurance !== undefined &&
+            Number.isFinite(assurance.authenticatedAt) &&
             assurance.level >= elevation.assurance &&
+            assurance.authenticatedAt <= now &&
             now - assurance.authenticatedAt < elevation.maxAge
         );
     },

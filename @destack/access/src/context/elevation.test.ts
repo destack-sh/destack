@@ -29,10 +29,12 @@ test("meet an elevation until it ages", () => {
         before: read(ends - 1),
         at: read(ends),
         weak: read(AUTHENTICATED_AT, 1),
+        future: read(AUTHENTICATED_AT - 1),
     }).toEqual({
         before: { meets: true, until: ends },
         at: { meets: false, until: undefined },
         weak: { meets: false, until: undefined },
+        future: { meets: false, until: undefined },
     });
 });
 
