@@ -575,6 +575,8 @@ export class ObjectStore {
     readonly #configuration: JsonValue;
     /** The feed serving every sync. */
     readonly feed: dataflow.Feed;
+    /** The feed's watched tables as a Set for O(1) commit-scope checks. */
+    #feedTables: ReadonlySet<Table>;
     /** The claim type recording the names of the served objects' unique indexes. */
     readonly directory: UniverseDirectory | undefined;
     /** The unified space-wide search index, created on first use. */
@@ -809,6 +811,7 @@ export class ObjectStore {
         });
         this.#recordCompile("open", this.#catalog, undefined, start);
         this.feed = new dataflow.Feed(this.database, this.#catalog.tables, {});
+        this.#feedTables = new Set(this.feed.tables);
         this.#declare();
 
         // place the followed replicas, write ephemeral rows as one writer, and bound the replicas by the budget
@@ -954,6 +957,7 @@ export class ObjectStore {
         // declare its tables to the database, the feed and the search index, then implement its packages
         this.#declare();
         this.feed.declare(this.#catalog.tables);
+        this.#feedTables = new Set(this.feed.tables);
         this.#search?.declare(this.#catalog.objects);
         this.#implement();
 
@@ -3531,7 +3535,7 @@ export class ObjectStore {
                     // record scopes written to logged tables so watermark() can reuse the watched head
                     const writtenScopes = new Set<string>();
                     for (const change of transaction.changes.changes) {
-                        if (this.feed.tables.includes(change.table)) {
+                        if (this.#feedTables.has(change.table)) {
                             const row = change.after ?? change.before;
                             if (typeof row?.["scope"] === "string") {
                                 writtenScopes.add(row["scope"]);
