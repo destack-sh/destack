@@ -113,16 +113,25 @@ export function FrameElement(properties: FrameElementProperties): JSX.Element {
         into: HTMLElement,
         signal: AbortSignal,
     ) => {
-        // link its stylesheets
+        // link stylesheets not already loaded in the document (deduped by content-addressed pathname)
         const { head, session, location } = shown;
         const context = present(head.context, "the context of a mounted view");
-        const links = head.stylesheets.map((href) =>
-            Object.assign(document.createElement("link"), { rel: "stylesheet", href }),
+        const loaded = new Set(
+            [...document.head.querySelectorAll<HTMLLinkElement>('link[rel="stylesheet"]')].map(
+                (existing) => new URL(existing.href, document.baseURI).pathname,
+            ),
         );
-        document.head.append(...links);
-        signal.addEventListener("abort", () => links.forEach((link) => link.remove()), {
-            once: true,
-        });
+        const links = head.stylesheets
+            .filter((href) => !loaded.has(new URL(href, document.baseURI).pathname))
+            .map((href) =>
+                Object.assign(document.createElement("link"), { rel: "stylesheet", href }),
+            );
+        if (links.length > 0) {
+            document.head.append(...links);
+            signal.addEventListener("abort", () => links.forEach((link) => link.remove()), {
+                once: true,
+            });
+        }
 
         // attach it over a port
         const attaching = present(mount().attach, "a browser page mounting the view");
