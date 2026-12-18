@@ -127,7 +127,7 @@ export class UniverseMcpBackend implements McpBackend {
                     ...space.in(EVERY_SCOPE),
                     permission: "read",
                 }),
-                CallSite.store,
+                CallSite.client,
             ),
         );
 
@@ -140,7 +140,7 @@ export class UniverseMcpBackend implements McpBackend {
                     ...account.in(EVERY_SCOPE),
                     where: { id: { in: owners } },
                 }),
-                CallSite.store,
+                CallSite.client,
             ),
         );
         const handles = new Map(accounts.items.map((row) => [row.id, row.handle]));

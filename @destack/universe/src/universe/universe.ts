@@ -690,7 +690,7 @@ export class Universe implements AsyncDisposable {
                 if (authentication === undefined) {
                     return undefined;
                 }
-                const caller = AccessContext.of(authentication.caller, now);
+                const caller = AccessContext.authenticated(authentication, now);
                 const backend = new UniverseMcpBackend({
                     store: this.store,
                     exchanger: this.#exchanger,
