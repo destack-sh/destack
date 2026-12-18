@@ -793,10 +793,17 @@ export class HibernationHost {
         socket: HostSocket,
         message: string | Uint8Array<ArrayBuffer>,
     ): Promise<string | Uint8Array<ArrayBuffer> | undefined> {
-        // pass a message of a socket the host does not vouch for, and a binary one
+        // pass messages of a socket the host does not vouch for
         const { isVouched } = socket.attachment;
-        if (!isVouched || typeof message !== "string") {
+        if (!isVouched) {
             return message;
+        }
+
+        // refuse binary frames on a vouched socket, which cannot be parsed or header-stripped
+        if (typeof message !== "string") {
+            socket.close(WebSocketClosure.policy, "binary frames are forbidden on vouched sockets");
+
+            return undefined;
         }
 
         // close a socket whose voucher a restart lost, which its client opens again
