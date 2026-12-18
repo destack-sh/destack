@@ -6,7 +6,7 @@ import type { TextBuffer } from "./buffer.ts";
 import type { TextChange } from "./edit.ts";
 import { TEXT_DEPTH, type TextBlockNode, TextNode } from "./element.ts";
 import type { TextMark, TextSpan } from "./mark.ts";
-import { TextType } from "./rich.ts";
+import { TextType, TextValue } from "./rich.ts";
 import type { TextRope } from "./rope.ts";
 import type { TextContent, TextMarkType, TextSchema } from "./schema.ts";
 import { type TextAnchor, TextRange, type TextSelectionKind } from "./anchor.ts";
@@ -971,6 +971,32 @@ export class TextState {
         });
 
         return true;
+    }
+
+    /** List the indexes of the selected todo lines. */
+    todos(): readonly number[] {
+        const index = this.lineIndex(this.from());
+        const last = this.lineIndex(this.to());
+
+        return this.current()
+            .slice(index, last + 1)
+            .flatMap((line, offset) => (line.type === "todo" ? [index + offset] : []));
+    }
+
+    /** Check the selected todos, or uncheck them all once every one is checked. */
+    check(): void {
+        // read whether every selected todo is checked
+        const todos = this.todos();
+        const isChecked = (index: number) =>
+            TextValue.todo.parse(nth(this.current(), index).value).isChecked;
+        const isAll = todos.every(isChecked);
+
+        // flip them together in one edit
+        this.edit(() => {
+            for (const index of todos) {
+                this.change(index, { isChecked: !isAll });
+            }
+        });
     }
 
     /** Change the value of a line's block, such as a todo's check. */

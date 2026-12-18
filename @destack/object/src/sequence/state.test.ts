@@ -201,6 +201,30 @@ test("turn a task box into a todo", () => {
     ]);
 });
 
+test("check and uncheck the selected todos", () => {
+    // write two todos and a paragraph, select them all, then check twice
+    const { state } = edit();
+    for (const character of "- [ ] Venue") {
+        state.write(character);
+    }
+    state.split();
+    state.write("Deposit");
+    state.split();
+    state.turn({ type: "paragraph", value: null });
+    state.write("Notes");
+    state.select(0, state.length());
+    const todos = state.todos();
+    state.check();
+    const checked = read(state).lines.map((line) => line.value);
+    state.check();
+
+    expect([todos, checked, read(state).lines.map((line) => line.value)]).toEqual([
+        [0, 1],
+        [{ isChecked: true }, { isChecked: true }, null],
+        [{ isChecked: false }, { isChecked: false }, null],
+    ]);
+});
+
 test("toggle bold over a selection", () => {
     // bold a word, then unbold half of it
     const { state } = edit();
