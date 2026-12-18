@@ -1,4 +1,5 @@
 import { TEST_UNIVERSE, UNIVERSE_NODE } from "@destack/universe/test";
+import { LASTING_FAILURE_MILLISECONDS } from "@destack/environment";
 import { log, LogData } from "@destack/observability/object";
 import { ObjectReference, Scope, RequestId, Subject } from "@destack/sync";
 import { fileURLToPath } from "node:url";
@@ -923,11 +924,14 @@ test("refuse mutations past a stale access replica lag", async () => {
 
     // isolate it again, and refuse a mutate after a lag
     simulation.network.isolate(UNIVERSE_NODE);
-    await simulation.jump(simulation.clock.now() + lag);
+    await simulation.run(simulation.clock.now() + lag);
     const refused = refusal(create("Refused"));
     await waiting();
-    await simulation.jump(simulation.clock.now() + lag);
+    await simulation.run(simulation.clock.now() + lag);
     const rejected = await simulation.wait(refused);
+
+    // keep it isolated until the outage lasts
+    await simulation.run(simulation.clock.now() + LASTING_FAILURE_MILLISECONDS);
     const captured = world.telemetry.take().map((each) => each.message);
 
     // expect the waited create to succeed, the second to fail past the lag, and the outage to be reported
