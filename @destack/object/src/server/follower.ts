@@ -280,17 +280,26 @@ export class Follower implements Audience {
 
     /** Refuse a query of a type whose `list` the caller's grant does not give. */
     requireListed(table: Table): void {
+        const refusal = this.refusal(table);
+        if (refusal !== undefined) {
+            throw refusal;
+        }
+    }
+
+    /** Read why the caller's grant refuses listing a table's type, none when it gives it. */
+    refusal(table: Table): Error | undefined {
         // allow unlisted tables and grantable listings
         const listing = this.#listing(table);
         const access = this.#authorization.access;
         if (listing === "query" || listing === "none" || access.isGrantable(listing.permission)) {
-            return;
+            return undefined;
         }
 
         // refuse the listing as outside the grant
         const grant = present(access.context.grants.at(-1), "the grant of a limited caller");
         const scope = this.#scope;
-        throw ObjectError.of(
+
+        return ObjectError.of(
             "GRANT_DENIED",
             `'${listing.permission.name}' on ${listing.object.name} in '${scope}' is forbidden: outside grant '${grant}'`,
             {

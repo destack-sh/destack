@@ -1,3 +1,4 @@
+import { Failure } from "@destack/error";
 import { TaskGroup } from "@destack/environment";
 import { TelemetryScope } from "@destack/telemetry";
 import { ObjectError } from "../error/error.ts";
@@ -738,19 +739,27 @@ export class ObjectSource {
 
         // compile a request's queries over the scope's chain now, noting whether it left some out
         let isPartial = false;
-        const compile = (parameters: JsonObject) => {
+        const compile = (parameters: JsonObject): QueryPlan => {
             // keep the asked queries the store serves here
             const asked = QueriesParameters.parse(parameters).queries;
             const served = this.#served(asked, isHome);
             isPartial ||= Object.keys(served ?? {}).length < Object.keys(asked ?? {}).length;
 
-            // refuse ungranted listings
-            const compiled = this.store.followed.queries(served, audience.chain);
-            for (const query of Object.values(compiled)) {
-                audience.requireListed(query.table);
+            // leave out each ungranted listing, recording why
+            const granted: Record<string, sync.Query> = {};
+            const denied: Record<string, Failure> = {};
+            for (const [name, query] of Object.entries(
+                this.store.followed.queries(served, audience.chain),
+            )) {
+                const refusal = audience.refusal(query.table);
+                if (refusal === undefined) {
+                    granted[name] = query;
+                } else {
+                    denied[name] = Failure.of(refusal);
+                }
             }
 
-            return compiled;
+            return { queries: granted, refused: denied };
         };
 
         // end a stream that left queries out once the store serves other types, at whichever change that is
@@ -788,7 +797,7 @@ export class ObjectSource {
 
         // audit watching each audited object type
         const tables = new Set(
-            Object.values(compile(subscription.parameters)).flatMap((query) =>
+            Object.values(compile(subscription.parameters).queries).flatMap((query) =>
                 sync.Node.tables(query),
             ),
         );
@@ -882,7 +891,7 @@ export class ObjectSource {
             readonly caller: Subject | undefined;
             readonly audience: Follower;
             readonly generation: number;
-            readonly compile: (parameters: JsonObject) => Record<string, sync.Query>;
+            readonly compile: (parameters: JsonObject) => QueryPlan;
             /** Follow a reshaped stream's queries at their homes, absent at their home. */
             readonly reshaped?: (parameters: JsonObject) => Promise<void>;
             readonly after: LogPosition | undefined;
@@ -898,8 +907,13 @@ export class ObjectSource {
         const { scope } = subscription;
         let held = await new sync.ReplicaSet(database).tables(scope, caller);
         let parameters = subscription.parameters;
-        const queries = (requested: JsonObject) =>
-            ObjectSource.#withReplicas(compile(requested), held);
+        let refused: QueryPlan["refused"] = {};
+        const queries = (requested: JsonObject) => {
+            const compiled = compile(requested);
+            refused = compiled.refused;
+
+            return ObjectSource.#withReplicas(compiled.queries, held);
+        };
 
         // reshape the stream once the replicas the reader holds change, or the scope's chain grows or moves
         let stream: dataflow.Stream | undefined;
@@ -969,9 +983,22 @@ export class ObjectSource {
             },
         });
         try {
+            let sent: QueryPlan["refused"] = {};
             for await (const page of subscribed) {
+                // reflect the refused queries once they change
                 const read = [...new Set([...audience.chain, ...held.map((each) => each.scope)])];
-                yield { ...page, scopes: read };
+                const isChanged = canonicalize(refused) !== canonicalize(sent);
+                sent = refused;
+                const reflected =
+                    page.parameters === undefined && !isChanged
+                        ? {}
+                        : {
+                              parameters: ObjectSource.#reflect(
+                                  page.parameters ?? parameters,
+                                  refused,
+                              ),
+                          };
+                yield { ...page, scopes: read, ...reflected };
             }
         } finally {
             watching.abort();
@@ -2240,6 +2267,15 @@ export class ObjectSource {
         return `event/${scope}`;
     }
 
+    /** Reflect a stream's parameters with the queries it refuses. */
+    static #reflect(parameters: JsonObject, refused: QueryPlan["refused"]): JsonObject {
+        const asked = Object.fromEntries(
+            Object.entries(parameters).filter(([key]) => key !== "refused"),
+        );
+
+        return Object.keys(refused).length === 0 ? asked : { ...asked, refused };
+    }
+
     /** Widen each query to the scopes a held replica has rows of a table of its tree for. */
     static #withReplicas(
         queries: Record<string, sync.Query>,
@@ -2265,6 +2301,14 @@ export class ObjectSource {
             }),
         );
     }
+}
+
+/** The queries a request follows, and why the source refuses the others. */
+interface QueryPlan {
+    /** The queries the stream follows, by name. */
+    readonly queries: Record<string, sync.Query>;
+    /** Why the source refuses each query it leaves out, by name. */
+    readonly refused: Readonly<Record<string, Failure>>;
 }
 
 /** A follower's request as this source records it. */

@@ -1,4 +1,5 @@
 import { canonicalize, Digest, schema } from "@destack/schema";
+import { Failure } from "@destack/error";
 import { DeclarationName, graph, PackageVersion, PackageId } from "@destack/package";
 import { InstallationName } from "../installation/name.ts";
 import { Location, ViewPage } from "../address/address.ts";
@@ -257,6 +258,8 @@ export const ACCESS_PUBLICATION = "access";
 export const QueriesParameters = schema.object({
     /** The named queries, every durable table without them. */
     queries: schema.record(schema.string(), ObjectQueryInput).exactOptional(),
+    /** Why the source refuses each named query it leaves out, sent back by the source. */
+    refused: schema.record(schema.string(), Failure).exactOptional(),
 });
 /** The parameters of the durable objects publication. */
 export type QueriesParameters = schema.Infer<typeof QueriesParameters>;
