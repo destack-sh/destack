@@ -19,7 +19,6 @@ import {
     GrantDeclaration,
     InstallationId,
     PermissionReference,
-    PermissionScope,
     PermissionSet,
     principal,
     DESCRIBE,
@@ -314,18 +313,7 @@ function askedOf(
             PackageDescription.grants(declared, "install"),
             PackageDescription.grants(declared, "use"),
         ]).user ?? {};
-    const asked: PermissionSet = Object.fromEntries(
-        PermissionScope.options.flatMap((scope) => {
-            const listed = set[scope] ?? [];
-            const found = (listed === WILDCARD ? [] : listed).find(
-                (each) =>
-                    each !== DESCRIBE &&
-                    PermissionReference.key(PermissionSet.permission(each)) === key,
-            );
-
-            return found === undefined ? [] : [[scope, [found]]];
-        }),
-    );
+    const asked = PermissionSet.only(set, permission);
     if (Object.keys(asked).length === 0) {
         throw InstallationError.of(
             "PERMISSION_DENIED",
