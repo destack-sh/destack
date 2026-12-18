@@ -1339,9 +1339,11 @@ export class ObjectSource {
 
     /** Record an authenticated caller's request of its own stream. */
     async requestFrom(subscription: sync.Subscription, context: RequestContext): Promise<void> {
-        // read the subscription by its publication, refusing invalid parameters, and require an authenticated caller
-        const read = this.publication(subscription).read(subscription);
+        // read the subscription by its publication, authorize the follower, and require an authenticated caller
+        const publication = this.publication(subscription);
+        const read = publication.read(subscription);
         this.store.requireProtocolSubscription(context, subscription);
+        await this.#authorizeFollower(publication, read, context);
         const caller = ObjectSource.#caller(context, subscription);
         if (caller === undefined) {
             throw ObjectError.of(
@@ -1896,13 +1898,11 @@ export class ObjectSource {
 
     /** Read a follower's scope and the scopes containing it. */
     async #containing(request: sync.Subscription, follower: ReplicaFollower): Promise<Set<string>> {
-        // read an outside follower's scopes via its relays
+        // read an outside follower's scopes via its relays, without trusting an unvalidated target
         const chain = ObjectSource.#chainParameters(request);
         const via = chain?.via ?? [];
         if (via.length > 0) {
-            const scopes = await this.#viaScopes(request.scope, via, chain?.between ?? []);
-
-            return new Set([request.target, ...scopes]);
+            return await this.#viaScopes(request.scope, via, chain?.between ?? []);
         }
 
         // read the chain above the follower's parent, else above the target
