@@ -64,6 +64,8 @@ function canvasOf(shapes: readonly CanvasShape[]) {
                     if (change.removed.length > 0) {
                         deletes.push(change.removed);
                     }
+
+                    return Promise.resolve();
                 },
             }),
     );

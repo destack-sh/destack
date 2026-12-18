@@ -214,7 +214,8 @@ function Plan(properties: { readonly children?: JSX.Element }): JSX.Element {
 
                 return `shape-${String(count)}`;
             }}
-            onShapesChange={(change) =>
+            onShapesChange={(change) => {
+                // keep the change at once
                 setShapes((all) => {
                     // add and update the shapes
                     const updated = new Map(change.updated.map((shape) => [shape.id, shape]));
@@ -242,8 +243,10 @@ function Plan(properties: { readonly children?: JSX.Element }): JSX.Element {
                             !removed.has(each.id) &&
                             (each.parent === null || !removed.has(each.parent)),
                     );
-                })
-            }
+                });
+
+                return Promise.resolve();
+            }}
         >
             <CanvasViewport>
                 <CanvasShapes />
