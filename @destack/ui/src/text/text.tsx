@@ -2,7 +2,7 @@ import { type Grammar } from "@destack/code";
 import { type TextBlock, type TextBlockNode } from "@destack/object";
 import { createMemo, createSignal, For, type JSX, omit, untrack } from "@destack/view";
 import type { ElementProperties } from "../render/index.ts";
-import { Prose } from "../prose/index.ts";
+import { Prose, type ProseSize } from "../prose/index.ts";
 import "../prose/prose.css";
 import { createReveal, type TextReveal } from "./reveal.ts";
 import { TEXT_BLOCKS } from "./block.ts";
@@ -20,6 +20,8 @@ export type TextProperties = Omit<JSX.HTMLAttributes<HTMLDivElement>, "class" | 
     ElementProperties & {
         /** The blocks. */
         readonly blocks: readonly TextBlock[];
+        /** The size of its body text, base by default. */
+        readonly size?: ProseSize;
         /** Whether the text is still streaming. */
         readonly isStreaming?: boolean;
         /** The reveal of new text, by line by default. */
