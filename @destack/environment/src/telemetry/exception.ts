@@ -17,7 +17,7 @@ const MAX_CAUSES = 8;
 /** Describe a failure by the OpenTelemetry exception attributes, its causes below its stack. */
 export function exceptionAttributes(error: unknown, isEscaped: boolean): Attributes {
     // write each cause below the stack as a `Caused by:` section, as Java's traces do
-    const exception = error instanceof Error ? error : new Error(String(error));
+    const exception = error instanceof Error ? error : thrownError(error);
     const sections = [exception.stack ?? `${exception.name}: ${exception.message}`];
     let cause = exception.cause;
     while (cause !== undefined && sections.length <= MAX_CAUSES) {
@@ -60,6 +60,27 @@ export function exceptionCauses(stacktrace: string): string[] {
 /** Annotate a span with an escaping failure, as the exception event its captured log carries. */
 export function recordSpanException(span: Span, error: unknown): void {
     span.addEvent(EXCEPTION_EVENT, exceptionAttributes(error, true));
+}
+
+/** Make an error of a thrown non-Error, its kind as the name and its JSON as the message. */
+function thrownError(value: unknown): Error {
+    // name the value by its class, else its type
+    const kind =
+        typeof value === "object" && value !== null
+            ? Object.prototype.toString.call(value).slice("[object ".length, -1)
+            : typeof value;
+
+    // read it as JSON, else as text
+    let text: string;
+    try {
+        text = JSON.stringify(value) ?? String(value);
+    } catch {
+        text = String(value);
+    }
+    const error = new Error(text);
+    error.name = kind;
+
+    return error;
 }
 
 /** Describe a schema issue as its dotted path and its code, the code alone at the root. */
