@@ -10,7 +10,7 @@ export function fit(
     canvas: HTMLCanvasElement,
 ): { context: CanvasRenderingContext2D; size: BackdropSize } | undefined {
     // skip a canvas without a context or a box
-    const context = canvas.getContext("2d", { willReadFrequently: true });
+    const context = canvas.getContext("2d");
     const ratio = globalThis.devicePixelRatio || 1;
     const size = { width: canvas.clientWidth, height: canvas.clientHeight };
     if (context === null || size.width === 0 || size.height === 0) {
