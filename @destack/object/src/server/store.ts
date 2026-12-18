@@ -1116,6 +1116,12 @@ export class ObjectStore {
 
     /** Wait for these installations' builds before refusing their types for good. */
     expect(installations: ReadonlySet<Identifier<"installation">>): void {
+        // log a change of the pending installations
+        if (this.#pending.symmetricDifference(installations).size > 0) {
+            this.instruments.log.info("destack.object.store.expected", {
+                "destack.object.store.pending": [...installations],
+            });
+        }
         this.#pending = installations;
     }
 
