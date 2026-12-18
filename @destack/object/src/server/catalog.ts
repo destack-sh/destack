@@ -651,8 +651,12 @@ export class Catalog {
                 `object ${type.name} declares indexes but has no claim type for their names`,
             );
         }
-        // refuse an ephemeral type without a memory store
-        else if (type.storage === "ephemeral" && options.ephemeral === undefined) {
+        // refuse an ephemeral type in the store's scope without a memory store
+        else if (
+            type.storage === "ephemeral" &&
+            options.ephemeral === undefined &&
+            type.scopes.some((scope) => scope.policy.is(options.principal))
+        ) {
             return new TypeError(`ephemeral object ${type.name} needs a store`);
         }
         // refuse an events type at a home without its event log
