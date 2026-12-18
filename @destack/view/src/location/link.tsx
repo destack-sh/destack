@@ -24,6 +24,8 @@ export interface ViewLink<State extends schema.Object> {
     ): LinkAttributes;
     /** Open an object: on the view's route showing it here, else through the shell. */
     readonly open: (object: ObjectReference, placement: FramePlacement) => void;
+    /** Open an object here and move the focus into it, through the shell that frames the view. */
+    readonly enter: (object: ObjectReference) => void;
 }
 
 /** Link anchors to locations of a view and to objects: real addresses, moved within the page. */
@@ -97,7 +99,19 @@ export function useLink<State extends schema.Object>(view: View<State>): ViewLin
         to: ViewDestination<State, Declared> | ObjectReference,
     ) => ("packageId" in to ? objectLink(to) : routeLink(to));
 
-    return Object.assign(link, { open });
+    // enter an object here
+    const enter = (object: ObjectReference): void => {
+        // enter through the shell, which focuses the frame
+        if (shell !== null) {
+            shell.open(object, "here");
+        }
+        // open it here without a shell
+        else {
+            open(object, "here");
+        }
+    };
+
+    return Object.assign(link, { open, enter });
 }
 
 /** Report whether a click is a plain primary click the page moves for. */
