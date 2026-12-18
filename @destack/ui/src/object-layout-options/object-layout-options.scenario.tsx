@@ -9,19 +9,19 @@ import { Button } from "../button/index.ts";
 import { Popover } from "../popover/index.ts";
 import { Separator } from "../separator/index.ts";
 import {
-    LayoutOptions,
-    LayoutOptionsContent,
-    LayoutOptionsEmptyGroups,
-    LayoutOptionsFields,
-    LayoutOptionsFooter,
-    LayoutOptionsGrouping,
-    LayoutOptionsDisplay,
-    LayoutOptionsChildren,
-    LayoutOptionsNote,
-    LayoutOptionsOrdering,
-    LayoutOptionsGroup,
-    LayoutOptionsTrigger,
-} from "./layout-options.tsx";
+    ObjectLayoutOptions,
+    ObjectLayoutOptionsContent,
+    ObjectLayoutOptionsEmptyGroups,
+    ObjectLayoutOptionsFields,
+    ObjectLayoutOptionsFooter,
+    ObjectLayoutOptionsGrouping,
+    ObjectLayoutOptionsDisplay,
+    ObjectLayoutOptionsChildren,
+    ObjectLayoutOptionsNote,
+    ObjectLayoutOptionsOrdering,
+    ObjectLayoutOptionsGroup,
+    ObjectLayoutOptionsTrigger,
+} from "./object-layout-options.tsx";
 
 /** A note, with how much it matters and when it is due. */
 const note = defineObject(
@@ -63,8 +63,8 @@ const VIEW: Layout = {
 };
 
 /** A layout of notes the person arranged, its options open. */
-export const layoutOptionsNotes = defineScenario({
-    of: LayoutOptions,
+export const objectLayoutOptionsNotes = defineScenario({
+    of: ObjectLayoutOptions,
     name: "notes",
     render: () => {
         // keep the layout as the person arranges it
@@ -73,44 +73,47 @@ export const layoutOptionsNotes = defineScenario({
         const locale = useLocale();
 
         return (
-            <LayoutOptions object={note} layout={layout()} onLayoutChange={setView}>
+            <ObjectLayoutOptions object={note} layout={layout()} onLayoutChange={setView}>
                 <Popover open={isOpen()} onOpenChange={setOpen}>
-                    <LayoutOptionsTrigger />
-                    <LayoutOptionsContent>
-                        <LayoutOptionsGroup>
-                            <LayoutOptionsDisplay displays={["list", "board"]} />
-                        </LayoutOptionsGroup>
+                    <ObjectLayoutOptionsTrigger />
+                    <ObjectLayoutOptionsContent>
+                        <ObjectLayoutOptionsGroup>
+                            <ObjectLayoutOptionsDisplay />
+                        </ObjectLayoutOptionsGroup>
                         <Separator />
-                        <LayoutOptionsGroup>
-                            <LayoutOptionsGrouping />
-                            <LayoutOptionsOrdering />
-                        </LayoutOptionsGroup>
+                        <ObjectLayoutOptionsGroup>
+                            <ObjectLayoutOptionsGrouping />
+                            <ObjectLayoutOptionsOrdering />
+                        </ObjectLayoutOptionsGroup>
                         <Separator />
-                        <LayoutOptionsGroup>
-                            <LayoutOptionsEmptyGroups />
-                            <LayoutOptionsChildren />
-                        </LayoutOptionsGroup>
+                        <ObjectLayoutOptionsGroup>
+                            <ObjectLayoutOptionsEmptyGroups />
+                            <ObjectLayoutOptionsChildren />
+                        </ObjectLayoutOptionsGroup>
                         <Separator />
-                        <LayoutOptionsGroup>
-                            <LayoutOptionsFields fields={["priority", "dueOn"]} properties={{}} />
-                        </LayoutOptionsGroup>
+                        <ObjectLayoutOptionsGroup>
+                            <ObjectLayoutOptionsFields
+                                fields={["priority", "dueOn"]}
+                                properties={{}}
+                            />
+                        </ObjectLayoutOptionsGroup>
                         <Show when={layout() !== VIEW}>
                             <Separator />
-                            <LayoutOptionsFooter>
-                                <LayoutOptionsNote>
+                            <ObjectLayoutOptionsFooter>
+                                <ObjectLayoutOptionsNote>
                                     {locale().render(t`Changed by you`)}
-                                </LayoutOptionsNote>
+                                </ObjectLayoutOptionsNote>
                                 <Button variant="ghost" size="sm" onClick={() => setView(VIEW)}>
                                     {locale().render(t.context("action")`Reset`)}
                                 </Button>
                                 <Button variant="outline" size="sm" onClick={() => setView(VIEW)}>
                                     {locale().render(t.context("action")`Use for everyone`)}
                                 </Button>
-                            </LayoutOptionsFooter>
+                            </ObjectLayoutOptionsFooter>
                         </Show>
-                    </LayoutOptionsContent>
+                    </ObjectLayoutOptionsContent>
                 </Popover>
-            </LayoutOptions>
+            </ObjectLayoutOptions>
         );
     },
 });
