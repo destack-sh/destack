@@ -401,19 +401,41 @@ test("show checked state and submenus", async () => {
         ]);
     const before = read();
 
-    // pin by the button, pick blue from the submenu, and postpone by the given days
+    // pin by the button, then open the colors
     const [button] = container.querySelectorAll("button");
     button?.click();
     flush();
     const pressed = button?.getAttribute("aria-pressed");
-    const items = [...container.querySelectorAll<HTMLElement>("[data-menu-item]")];
-    items.find((each) => each.textContent === "Blue")?.click();
-    items.at(-1)?.click();
+    const color = [...container.querySelectorAll<HTMLElement>("[data-menu-item]")].find(
+        (each) => each.textContent === "Color",
+    );
+    color?.focus();
+    color?.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }));
+    flush();
+    await wait(0);
+    flush();
+    const colors = read();
+
+    // pick blue, then reopen the menu and postpone by the given days
+    const item = (text: string) =>
+        [...container.querySelectorAll<HTMLElement>("[data-menu-item]")].find(
+            (each) => each.textContent === text,
+        );
+    item("Blue")?.click();
+    await wait(0);
+    container.querySelector<HTMLElement>("[data-slot=dropdown-menu-trigger]")?.click();
+    flush();
+    item("Postpone by 3 days")?.click();
     await wait(0);
 
-    expect({ before, pressed, ran }).toEqual({
+    expect({ before, colors, pressed, ran }).toEqual({
         before: [
             ["menuitemcheckbox", "Pin", "false"],
+            ["menuitem", "Color", null],
+            ["menuitem", "Postpone by 3 days", null],
+        ],
+        colors: [
+            ["menuitemcheckbox", "Pin", "true"],
             ["menuitem", "Color", null],
             ["menuitem", "Red", null],
             ["menuitem", "Blue", null],

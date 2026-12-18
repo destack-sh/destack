@@ -15,7 +15,6 @@ import {
     DropdownMenuTrigger,
 } from "./index.ts";
 import { render, stubPopovers } from "@destack/view/test";
-import { dropdownMenuItemDisabled } from "./dropdown-menu.scenario.tsx";
 
 /** Find the element of a container's first match, refusing none. */
 function find(container: Element, selector: string): HTMLElement {
@@ -27,12 +26,19 @@ function find(container: Element, selector: string): HTMLElement {
     return element;
 }
 
+/** Open the submenu of a trigger by its key, as a person does. */
+function openSubmenu(trigger: HTMLElement): void {
+    trigger.focus();
+    trigger.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }));
+    flush();
+}
+
 test("check and select menu items", () => {
     stubPopovers();
     const [isShown, setShown] = createSignal(false);
     const [sort, setSort] = createSignal("title");
     const { container } = render(() => (
-        <DropdownMenu>
+        <DropdownMenu defaultOpen>
             <DropdownMenuTrigger>View</DropdownMenuTrigger>
             <DropdownMenuContent>
                 <DropdownMenuCheckboxItem checked={isShown()} onCheckedChange={setShown}>
@@ -55,8 +61,22 @@ test("check and select menu items", () => {
 });
 
 test("label menus by trigger", () => {
+    // open a note's menu and its submenu
     stubPopovers();
-    const { container } = render(dropdownMenuItemDisabled);
+    const { container } = render(() => (
+        <DropdownMenu defaultOpen>
+            <DropdownMenuTrigger>Note</DropdownMenuTrigger>
+            <DropdownMenuContent>
+                <DropdownMenuSub>
+                    <DropdownMenuSubTrigger>Move to</DropdownMenuSubTrigger>
+                    <DropdownMenuSubContent>
+                        <DropdownMenuItem>Trips</DropdownMenuItem>
+                    </DropdownMenuSubContent>
+                </DropdownMenuSub>
+            </DropdownMenuContent>
+        </DropdownMenu>
+    ));
+    openSubmenu(find(container, "[data-slot=dropdown-menu-sub-trigger]"));
     const named = [...container.querySelectorAll("[role=menu]")].map(
         (menu) => document.getElementById(menu.getAttribute("aria-labelledby") ?? "")?.textContent,
     );
@@ -114,27 +134,28 @@ test("choose by drag release", () => {
         </DropdownMenu>
     ));
     const trigger = find(container, "[data-slot=dropdown-menu-trigger]");
-    const item = find(container, "[data-menu-item]");
+    const item = () => find(container, "[data-menu-item]");
     const isOpen = () => trigger.getAttribute("aria-expanded");
-    const run = (target: Element, x: number, at: number): (string | null)[] => {
-        // press the trigger and let go over a target, with the click of a press in place
+    const run = (at: () => Element, x: number, time: number): (string | null)[] => {
+        // press the trigger and let go over a target the open menu shows, with the click of a press in place
         point("pointerdown", trigger, 0, 0);
         const pressed = isOpen();
-        point("pointerup", target, x, at);
+        const target = at();
+        point("pointerup", target, x, time);
         if (target === trigger) {
-            point("click", trigger, x, at);
+            point("click", trigger, x, time);
         }
 
         return [pressed, isOpen()];
     };
 
     expect({
-        click: run(trigger, 0, 90),
-        secondClick: run(trigger, 0, 90),
+        click: run(() => trigger, 0, 90),
+        secondClick: run(() => trigger, 0, 90),
         drag: run(item, 40, 300),
         brief: run(item, 40, 100),
-        close: run(trigger, 0, 90),
-        outside: run(document.body, 400, 300),
+        close: run(() => trigger, 0, 90),
+        outside: run(() => document.body, 400, 300),
         ran,
     }).toEqual({
         // a click leaves it open, the next one closes it
@@ -155,7 +176,7 @@ test("reserve room for media in the menus whose own rows show some", () => {
     stubPopovers();
     const [isRenaming, setRenaming] = createSignal(true);
     const { container } = render(() => (
-        <DropdownMenu>
+        <DropdownMenu defaultOpen>
             <DropdownMenuTrigger>Note</DropdownMenuTrigger>
             <DropdownMenuContent>
                 <DropdownMenuItem>
@@ -176,6 +197,7 @@ test("reserve room for media in the menus whose own rows show some", () => {
             </DropdownMenuContent>
         </DropdownMenu>
     ));
+    openSubmenu(find(container, "[data-slot=dropdown-menu-sub-trigger]"));
     const marked = () =>
         [...container.querySelectorAll("[role=menu]")].map((menu) =>
             menu.hasAttribute("data-media"),
@@ -191,7 +213,7 @@ test("reserve room for media in the menus whose own rows show some", () => {
 test("describe an item by the choice it shows, apart from its name", () => {
     stubPopovers();
     const { container } = render(() => (
-        <DropdownMenu>
+        <DropdownMenu defaultOpen>
             <DropdownMenuTrigger>View</DropdownMenuTrigger>
             <DropdownMenuContent>
                 <DropdownMenuSub>

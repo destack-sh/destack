@@ -31,6 +31,7 @@ import {
     createUniqueId,
     For,
     onCleanup,
+    onSettled,
     type JSX,
     merge,
     omit,
@@ -446,8 +447,10 @@ export class MenuState<Payload = unknown> {
     #anchor: HTMLElement | undefined;
     /** The menu element. */
     #content: HTMLElement | undefined;
-    /** The item to focus once the menu shows. */
+    /** The item to focus once the menu shows with its entries. */
     #focus: MenuFocus;
+    /** Whether the menu's entries are in the page, which they are only while it is present. */
+    #isSettled: boolean;
     /** Whether the pointer has stayed still since the menu opened. */
     #isPointerStill: boolean;
     /** The last hover the still pointer made, applied once it moves. */
@@ -500,6 +503,7 @@ export class MenuState<Payload = unknown> {
         this.#anchor = undefined;
         this.#content = undefined;
         this.#focus = "first";
+        this.#isSettled = false;
         this.#isPointerStill = false;
         this.#held = undefined;
         this.#isReturningFocus = false;
@@ -594,11 +598,25 @@ export class MenuState<Payload = unknown> {
             unfit();
         };
 
-        // dismiss it from outside, hold hovers until the pointer moves, and focus the item asked for
+        // dismiss it from outside, hold hovers until the pointer moves
         this.#dismissal.start(content);
         this.#isPointerStill = true;
         this.#held = undefined;
-        untrack(() => this.#focusItem(content));
+
+        // focus the item asked for once the entries are in the page
+        if (this.#isSettled) {
+            untrack(() => this.#focusItem(content));
+        }
+    }
+
+    /** Follow the menu's entries into and out of the page, focusing the item once both show. */
+    settle(isSettled: boolean): void {
+        // focus once both shown and settled, in either order
+        this.#isSettled = isSettled;
+        const content = this.#content;
+        if (isSettled && content?.matches(":popover-open") === true) {
+            untrack(() => this.#focusItem(content));
+        }
     }
 
     /** Close the menu as the trigger it is open from goes away. */
@@ -987,7 +1005,7 @@ export const MenuContent = defineComponent({
         const menu = useMenu();
         const locale = useLocale();
         const { scheduler } = useEnvironment();
-        const rest = omit(properties, "anchor", "side", "align", "sideOffset");
+        const rest = omit(properties, "anchor", "side", "align", "sideOffset", "children");
 
         // show and hide the menu as it opens and closes
         createEffect(menu.isOpen, (isOpen) => untrack(() => menu.sync(isOpen)));
@@ -1043,12 +1061,37 @@ export const MenuContent = defineComponent({
                         onKeyDown: (event) => navigate(event, menu, locale().direction),
                         onPointerMove: (event) => menu.move(event),
                         onFocusOut: (event) => menu.list.focus.focusOut(event),
+                        get children() {
+                            return (
+                                <Show when={menu.state.isPresent()}>
+                                    <MenuEntries menu={menu}>{properties.children}</MenuEntries>
+                                </Show>
+                            );
+                        },
                     },
                 )}
             </Overlay>
         );
     },
 });
+
+/** Render a present menu's entries, telling the menu once they are in the page and gone. */
+function MenuEntries(properties: {
+    /** The menu. */
+    readonly menu: MenuState;
+    /** The entries. */
+    readonly children?: JSX.Element;
+}): JSX.Element {
+    // tell the menu its entries joined, and that they left
+    const { menu } = properties;
+    onSettled(() => {
+        menu.settle(true);
+
+        return () => menu.settle(false);
+    });
+
+    return <>{properties.children}</>;
+}
 
 /** The properties of a menu's content, its anchor and placement included. */
 export type MenuContentProperties = ComponentProperties<typeof MenuContent>;
