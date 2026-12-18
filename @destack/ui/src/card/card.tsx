@@ -5,6 +5,7 @@ import { color, radius, space, stroke, swatch, weight } from "@destack/theme/tok
 import { text } from "@destack/theme/text";
 import { type Accessor, createContext, type JSX, omit, useContext } from "@destack/view";
 import { type ElementProperties, renderElement } from "../render/index.ts";
+import { contentMarker } from "./marker.stylex.ts";
 import {
     type ComponentProperties,
     defineComponent,
@@ -169,7 +170,7 @@ export function CardAction(properties: CardElementProperties): JSX.Element {
 export function CardContent(properties: CardElementProperties): JSX.Element {
     const { size } = useCard();
 
-    return renderElement("div", "card-content", properties, () => insets[size()]);
+    return renderElement("div", "card-content", properties, () => [contentMarker, insets[size()]]);
 }
 
 /** Render the bottom row of a card, usually its actions. */

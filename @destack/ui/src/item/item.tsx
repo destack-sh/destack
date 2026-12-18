@@ -16,6 +16,7 @@ import { t } from "@destack/locale";
 import { Separator, type SeparatorProperties } from "../separator/index.ts";
 import { renderElement, type Render } from "../render/index.ts";
 import { icons } from "../icon/icons.stylex.ts";
+import { contentMarker } from "../card/marker.stylex.ts";
 
 /** The looks of an item. */
 const ITEM_VARIANTS = {
@@ -107,9 +108,14 @@ const styles = style.create({
         borderColor: { default: "transparent", ":focus-visible": color.ring },
         borderRadius: radius[3],
     },
+    // set a list's rows into a card's inset, their text in line with the card's title
     group: {
         display: "flex",
         flexDirection: "column",
+        marginInline: {
+            default: null,
+            [style.when.ancestor(":is(*)", contentMarker)]: `calc(-1 * ${space[4]})`,
+        },
     },
     // list an item its caller renders, such as a button, without a box of its own
     entry: {
@@ -140,6 +146,7 @@ const styles = style.create({
     },
     // set the rows of an inset group in one raised box with rounded corners
     insetGroup: {
+        marginInline: 0,
         overflow: "hidden",
         borderWidth: stroke.border,
         borderStyle: "solid",
