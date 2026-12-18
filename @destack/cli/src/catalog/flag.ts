@@ -713,6 +713,29 @@ export class FlagSet {
         );
     }
 
+    /** Refuse a method's input that lacks a required one, naming the flag that gives it. */
+    require(method: string, input: JsonObject): void {
+        // find the required inputs the input lacks, but the route field the call fills
+        const routed = this.type.route.field;
+        const missing = this.type
+            .inputs(method)
+            .filter(
+                ({ name, presence }) =>
+                    presence === "required" && name !== routed && input[name] === undefined,
+            );
+        if (missing.length === 0) {
+            return;
+        }
+
+        // name each by its flag, else by its place in --input
+        const named = missing.map(({ name }) => {
+            const flag = this.flags.find(({ path }) => nth(path, 0) === name);
+
+            return flag === undefined ? `--input ${name}` : `--${flag.name}`;
+        });
+        throw CliError.of("USAGE_INVALID", `usage is invalid: missing '${named.join("', '")}'`);
+    }
+
     /** Describe the flags' command-line options, by flag name. */
     options(): Record<string, CommandOption> {
         return Object.fromEntries(this.flags.map((flag) => [flag.name, flag.option()]));
