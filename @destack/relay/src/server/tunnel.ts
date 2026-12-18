@@ -284,12 +284,14 @@ export class Tunnel implements SocketHandler {
             return;
         }
 
-        // forget a socket that never ran, and close a running one's session
+        // forget the socket
         await this.#list();
         this.#accepted.delete(socket.id);
         const closed = this.#remove(socket.id);
+
+        // end a running socket's session
         if (closed !== undefined) {
-            closed.session.terminate();
+            closed.session.terminate("lost");
             this.#closed("closed");
         }
     }

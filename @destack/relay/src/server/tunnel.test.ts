@@ -75,7 +75,7 @@ function openTunnel() {
                 Promise.resolve().then(() => machines.get(id)?.receive(message)),
             );
         },
-        close: () => machines.get(id)?.terminate(),
+        close: () => machines.get(id)?.terminate("lost"),
     });
 
     // stand the machine with its key
