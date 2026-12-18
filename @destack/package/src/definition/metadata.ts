@@ -15,6 +15,9 @@ export type ModuleMetadata = {
     >;
 };
 
+/** Validated module metadata objects, reused by identity across stamped calls in a module. */
+const VALIDATED = new WeakMap<object, ModuleMetadata>();
+
 /** Build metadata supplied to a module through import.meta.destack. */
 export const ModuleMetadata = Object.assign(moduleMetadataSchema, {
     /** Require the module metadata the module transform passes to a stamped function. */
@@ -27,7 +30,15 @@ export const ModuleMetadata = Object.assign(moduleMetadataSchema, {
             );
         }
 
-        return moduleMetadataSchema.parse(module);
+        // reuse a previously validated metadata object
+        const existing = VALIDATED.get(module);
+        if (existing !== undefined) {
+            return existing;
+        }
+        const parsed = moduleMetadataSchema.parse(module);
+        VALIDATED.set(module, parsed);
+
+        return parsed;
     },
 });
 
