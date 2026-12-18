@@ -7,7 +7,8 @@ import { job } from "./job/object.ts";
 export default definePackage({
     title: t.context("title")`Workflow`,
     description: t`Run durable functions step by step as objects of the space they run in.`,
-    icon: "activity",
+    icon: "app/automations",
+    color: "blue",
     objects: [job],
     errors: WorkflowError,
 });
