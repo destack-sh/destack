@@ -246,14 +246,18 @@ export const TrackedHistory = {
         options: TrackedDefinition,
         where: { readonly parent: ObjectReference; readonly caller: ObjectReference },
     ) {
-        // read the newest revision of the caller on the object, the later created of a tie
-        const [latest] = await context.transaction.read(revision.table).findMany({
-            where,
-            orderBy: { endedAt: "desc", id: "desc" },
-            limit: 1,
-        });
+        // read the revisions that ended last
+        const read = context.transaction.read(revision.table);
+        const [newest] = await read.findMany({ where, orderBy: { endedAt: "desc" }, limit: 1 });
+        if (newest === undefined) {
+            return undefined;
+        }
+        const ended = await read.findMany({ where: { ...where, endedAt: newest.endedAt } });
 
-        return latest;
+        // take the one started last
+        return ended.reduce((later, each) =>
+            LogPosition.isAfter(each.from, later.from) ? each : later,
+        );
     },
 };
 
