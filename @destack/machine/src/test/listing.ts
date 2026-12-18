@@ -1,5 +1,5 @@
 import { type Row, TABLE, Table } from "@destack/db";
-import { Condition, type ObjectType, type Status } from "@destack/object";
+import { Condition, type ObjectType, type Status, controlled } from "@destack/object";
 import type { ObjectStore } from "@destack/object/server";
 import { type JsonObject, type JsonValue, schema } from "@destack/schema";
 
@@ -42,7 +42,7 @@ export class ObjectListing {
     /** The columns a summary shows: the title, the card, a controlled one's progress, the id. */
     get #columns(): readonly string[] {
         const { title } = this.type.presentation;
-        const progress = this.type.isControlled ? CONTROLLED_COLUMNS : [];
+        const progress = this.type.has(controlled) ? CONTROLLED_COLUMNS : [];
 
         return [...new Set([...(title === undefined ? [] : [title]), ...this.type.card])].concat(
             progress,
@@ -84,7 +84,7 @@ export class ObjectListing {
     /** Write a row's cell for a column, a controlled record's progress and cause derived. */
     #cell(row: Row, column: string): string {
         // derive how far a controlled record is, and the condition that keeps it from current
-        const status = this.type.isControlled ? CONTROLLED_STATUS.parse(row) : undefined;
+        const status = this.type.has(controlled) ? CONTROLLED_STATUS.parse(row) : undefined;
         let value: JsonValue | undefined;
         if (status !== undefined && column === "progress") {
             value = this.type.progress(status);
