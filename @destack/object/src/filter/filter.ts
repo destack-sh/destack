@@ -4,7 +4,7 @@ import type { ActionInput } from "../declare/input.ts";
 import { Comparison } from "./comparison.ts";
 
 /** A field people filter objects by: what they compare it with, and how. */
-export class ObjectFilter {
+export class FilterField {
     /** What people compare the field with: its name, label and kind of value. */
     readonly input: ActionInput;
     /** How it compares, the first the default. */
