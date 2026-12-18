@@ -55,6 +55,7 @@ import { BuildBundle } from "@destack/build/bundle";
 import { Bookmark, type ObjectClient, type ObjectsOf } from "@destack/object/client";
 import {
     BUILD_PARAMETER,
+    EmbeddedMount,
     HOST_PARAMETER,
     LINK_PARAMETER,
     RELOAD_EVENT,
@@ -590,15 +591,180 @@ export class Origin {
         );
         const session = await this.#sign(claims);
 
+        // resolve the mounted view's head inline when the caller passes Home's build
+        const build = asked.get(BUILD_PARAMETER);
+        const inline =
+            build === null
+                ? undefined
+                : await this.#inlineMountHead(name, resource, build, visitor, page.image);
+
         return Response.json(
             {
                 access_token: session,
                 issued_token_type: ACCESS_TOKEN_TYPE,
                 token_type: "Bearer",
                 expires_in: SESSION_SECONDS,
+                ...(inline === undefined
+                    ? {}
+                    : inline === "blocked"
+                      ? { mount_blocked: true }
+                      : { head: inline }),
             },
             { headers: { "cache-control": "no-store" } },
         );
+    }
+
+    /** Resolve a trusted sibling app's mount head inline for token exchange, or report blocked. */
+    async #inlineMountHead(
+        installationName: string,
+        resource: URL,
+        build: string,
+        visitor: Extract<Page["visitor"], { readonly kind: "person" }>,
+        homeImage: Digest,
+    ): Promise<PageHead | "blocked" | undefined> {
+        // find the target installation and verify trust and build match
+        const target = await Installation.find(
+            this.#space.database,
+            this.#space.id,
+            installationName,
+            "served",
+        );
+        if (target === undefined || target.source.kind === "checkout") {
+            return undefined;
+        }
+        if (build !== homeImage || target.trust === "untrusted") {
+            return "blocked";
+        }
+        const snapshot = this.#space.database.snapshot();
+        const space = await accountObject.Space.read(snapshot, this.#space.id);
+        const owner = await accountObject.Account.of(snapshot, space.scope);
+        const language = await this.#profile(schema.identifier("user").parse(visitor.subject.id));
+
+        return await this.#resolveMountHead(target, resource, visitor, language, space, owner);
+    }
+
+    /** Preload a trusted child view's mount head for Home's initial route. */
+    async #embedMount(
+        url: URL,
+        page: Page,
+        visitor: Extract<Page["visitor"], { readonly kind: "person" }>,
+        language: { readonly locale: string; readonly timeZone: string },
+        space: { readonly name: string; readonly scope: Identifier<"account"> },
+        owner: { readonly handle: string },
+    ): Promise<EmbeddedMount | undefined> {
+        // determine the target installation and path from Home's URL
+        const segments = url.pathname.split("/").filter((part) => part.length > 0);
+        const isRoot = segments.length === 0;
+        const targetName = isRoot ? accountObject.HOME_INSTALLATION : segments[0];
+        if (targetName === undefined || targetName.startsWith(".")) {
+            return undefined;
+        }
+        const targetPath = isRoot ? "/" : `/${segments.slice(1).join("/")}`;
+
+        // resolve only trusted, built installations served in this space
+        const target = await Installation.find(
+            this.#space.database,
+            this.#space.id,
+            targetName,
+            "served",
+        );
+        if (
+            target === undefined ||
+            target.trust === "untrusted" ||
+            target.source.kind === "checkout"
+        ) {
+            return undefined;
+        }
+
+        // exchange Home's session for the target installation's grant, skipping if ungranted
+        const siblingOrigin = InstallationOrigin.sibling(url, targetName);
+        const targetUrl = new URL(targetPath, siblingOrigin);
+        const view = {
+            space: SpaceAddress.of({ space: space.name, handle: owner.handle }),
+            installation: targetName,
+            path: `${targetUrl.pathname}${targetUrl.search}`,
+        };
+        let claims;
+        try {
+            claims = await this.#grant(view, this.#session(page, visitor), visitor);
+        } catch (error: unknown) {
+            // skip embedding when access is refused, rethrowing unexpected internal failures
+            const { code } = Failure.of(error);
+            if (code === "UNAUTHORIZED" || code === "FORBIDDEN" || code === "NOT_FOUND") {
+                return undefined;
+            }
+            throw error;
+        }
+        const [session, head] = await Promise.all([
+            this.#sign(claims),
+            this.#resolveMountHead(target, targetUrl, visitor, language, space, owner),
+        ]);
+        if (head === undefined) {
+            return undefined;
+        }
+
+        return { location: targetUrl.href, session, head };
+    }
+
+    /** Build a mounted view's PageHead for inlining into Home's document or token response. */
+    async #resolveMountHead(
+        target: Installation,
+        targetUrl: URL,
+        visitor: Extract<Page["visitor"], { readonly kind: "person" }>,
+        language: { readonly locale: string; readonly timeZone: string },
+        space: { readonly name: string; readonly scope: Identifier<"account"> },
+        owner: { readonly handle: string },
+    ): Promise<PageHead | undefined> {
+        // load the target installation's manifest and match its client view
+        const { image, reader } = await this.#image(target);
+        const views = ViewDescription.list(reader.manifest);
+        const read = ViewDescription.read(views, targetUrl.pathname);
+        const main = ViewDescription.main(views);
+        const mainView = main === undefined ? undefined : views[main];
+        const isMain = mainView !== undefined && ViewDescription.shows(mainView, read.path);
+        const name = read.view ?? (isMain ? main : undefined);
+        const shown = name === undefined ? undefined : views[name];
+        if (name === undefined || shown === undefined || shown.render.mode !== "client") {
+            return undefined;
+        }
+        const base = "";
+        const prefix = `${base}${OriginPath.build}/`;
+        const builds = await this.#loaded.read(`${image} ${base}`, async () => {
+            const map = await this.#space.imports(image, "browser", prefix);
+
+            return new Set([await reader.digest(), ...ImportMap.builds(map, prefix)]);
+        });
+        const [catalogs, entryHead, mounted] = await Promise.all([
+            this.#catalogs.read(`${image} ${base}`, () => this.#catalogPaths(reader, builds)),
+            this.#views.head(image, shown.entrypoint, base),
+            this.#views.head(image, shown.render.module, base),
+        ]);
+        const context: ViewContext = {
+            installation: { id: target.id, name: target.name },
+            space: this.#space.id,
+            account: space.scope,
+            address: SpaceAddress.of({ space: space.name, handle: owner.handle }),
+            view: name,
+            build: image,
+            base,
+            root: `${base}${ViewDescription.root(name, shown)}`,
+            universe: this.#space.universe.origin,
+            catalogs,
+            locale: language.locale,
+            timeZone: language.timeZone,
+            user: visitor.subject,
+            home: accountObject.Account.home(
+                accountObject.Account.personal(schema.identifier("user").parse(visitor.subject.id)),
+            ),
+        };
+
+        return {
+            script: mounted.script,
+            stylesheets: entryHead.stylesheets.map((path) => new URL(path, targetUrl).href),
+            preloads: mounted.preloads,
+            ...(mounted.imports === undefined ? {} : { imports: mounted.imports }),
+            context,
+        };
     }
 
     /** Read the permission or the fresh sign-in a request's query asks for. */
@@ -1937,6 +2103,7 @@ export class Origin {
                 script: mounted.script,
                 stylesheets: head.stylesheets.map((path) => new URL(path, url).href),
                 preloads: mounted.preloads,
+                ...(mounted.imports === undefined ? {} : { imports: mounted.imports }),
                 context,
             };
 
@@ -1951,8 +2118,14 @@ export class Origin {
                 ? new URL(`${url.protocol}//${below.join(".")}${port}`)
                 : null;
 
+        // embed the active trusted route's mount head in Home's HTML to avoid client round-trips
+        const embedded =
+            page.mount.kind === "space" && visitor.kind === "person" && !isLive
+                ? await this.#embedMount(url, page, visitor, language, space, owner)
+                : undefined;
+
         // send the document the view renders into
-        const rendered = PageHead.document(context, head, domain);
+        const rendered = PageHead.document(context, head, domain, embedded);
         const document = new Response(rendered.body, rendered);
         document.headers.set("cache-control", "no-store");
         document.headers.set("permissions-policy", policy);
