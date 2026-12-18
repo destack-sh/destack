@@ -8,6 +8,7 @@ import { useApp } from "@destack/view/frame";
 import type { View } from "@destack/view/declare";
 import { ObjectTitle } from "../avatar/index.ts";
 import { Glyph } from "../glyph/index.ts";
+import { ObjectTitleInput } from "../object-header/index.ts";
 import { icons } from "../icon/icons.stylex.ts";
 import {
     OverflowContext,
@@ -45,7 +46,7 @@ export interface ObjectTrailProperties<State extends schema.Object> {
     readonly reference: ObjectReference;
 }
 
-/** Render an object's trail in a breadcrumb: the steps before it, then its identifier and title. */
+/** Render an object's trail in a breadcrumb: the steps before it, then its title to rename. */
 export function ObjectTrail<State extends schema.Object>(
     properties: ObjectTrailProperties<State>,
 ): JSX.Element {
@@ -67,7 +68,13 @@ export function ObjectTrail<State extends schema.Object>(
                     <Show when={identifier()}>
                         {(shown) => <span {...style.attrs(styles.identifier)}>{shown()}</span>}
                     </Show>
-                    <ObjectTitle reference={properties.reference} />
+                    {/* Title: an input once the object is read */}
+                    <Show
+                        when={found()}
+                        fallback={<ObjectTitle reference={properties.reference} />}
+                    >
+                        {(object) => <ObjectTitleInput object={object().type} row={object().row} />}
+                    </Show>
                 </BreadcrumbPage>
             </BreadcrumbItem>
         </>
