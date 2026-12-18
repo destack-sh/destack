@@ -203,11 +203,11 @@ export const Published = {
         types: readonly ObjectType[],
         view: Pick<Snapshot, "read">,
     ): Promise<void> {
-        // refuse a change of a table no stored type owns
+        // refuse a change of a table no published type owns
         const changes = pages.flatMap((page) => page.changes);
         const typed = changes.map((change) => {
             const object = types.find((type) => type.table[TABLE].sqlName === change.table);
-            if (object === undefined) {
+            if (object === undefined || !Published.is(object)) {
                 throw ObjectError.of(
                     "TABLE_DENIED",
                     `table '${change.table}' is forbidden: a publisher cannot write it`,
