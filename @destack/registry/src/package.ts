@@ -7,7 +7,8 @@ import { channel, packageObject, reference, release, repository } from "./object
 export default definePackage({
     title: t.context("title")`Registry`,
     description: t`Publish and resolve packages, releases and channels, and push builds and Git, through the registry a space installs.`,
-    icon: "package",
+    icon: "app/packages",
+    color: "orange",
     objects: [repository, reference, packageObject, release, channel],
     mounts: [
         defineMount({ name: "builds", path: "/builds" }),
