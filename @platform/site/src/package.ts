@@ -6,6 +6,7 @@ import { site } from "./view/view.ts";
 export default definePackage({
     title: t.context("title")`Destack`,
     description: t`Read about Destack on its website, documentation and blog at destack.sh.`,
-    icon: "planet",
+    icon: "app/site",
+    color: "orange",
     views: [site],
 });
