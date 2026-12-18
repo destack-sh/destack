@@ -1698,6 +1698,8 @@
         "1tvd1nkhgts2q": {
             "source": [".input {$count :number}", ".match $count", "one {{note}}", "* {{notes}}"],
             "locations": [
+                "src/history/history.scenario.tsx",
+                "src/object-activity/object-activity.scenario.tsx",
                 "src/object-filter/facet.scenario.tsx",
                 "src/object-group/object-group.scenario.tsx",
                 "src/object-layout-options/object-layout-options.scenario.tsx",
@@ -3244,6 +3246,8 @@
             "locations": [
                 "src/action/action.scenario.tsx",
                 "src/activity/activity.browser.scenario.tsx",
+                "src/history/history.scenario.tsx",
+                "src/object-activity/object-activity.scenario.tsx",
                 "src/object-filter/object-filter.fixture.tsx",
                 "src/object-layout-options/object-layout-options.scenario.tsx",
                 "src/object-layout/actions.ts",
@@ -5529,6 +5533,12 @@
             "context": "label",
             "locations": ["src/value-field/shadow.tsx"],
             "translation": "Intérieur"
+        },
+        "3kd5ueym4eodu": {
+            "source": "Activity",
+            "context": "title",
+            "locations": ["src/object-activity/object-activity.tsx"],
+            "translation": "Activité"
         },
         "3kd6p42hustow": {
             "source": "Blue to yellow",
