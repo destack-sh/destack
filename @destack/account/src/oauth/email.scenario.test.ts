@@ -33,6 +33,10 @@ test("sign in by mailed code", async () => {
     const otp = await fixture.code();
     const wrong = await redeem(otp === "000000" ? "111111" : "000000");
     const redeemed = await redeem(otp);
+    const stored = await fixture.database
+        .select({ identifier: verification.identifier })
+        .from(verification)
+        .where(eq(verification.identifier, "sign-in-otp-ada@example.com"));
     const spent = await redeem(otp);
     const tokens = TokenResponse.parse(await redeemed.clone().json());
 
@@ -48,13 +52,14 @@ test("sign in by mailed code", async () => {
     const issuedAt = Math.floor(fixture.clock.now() / 1000);
     const wrongCode = [
         400,
-        { error: "invalid_grant", error_description: "code is invalid: wrong or expired" },
+        { error: "invalid_grant", error_description: "code is invalid: wrong or spent" },
     ];
     expect({
         wrong: await answered(wrong),
         redeemed: await answered(redeemed),
         claims: TestJwt.claims(tokens.access_token),
         registered,
+        stored,
         spent: await answered(spent),
     }).toEqual({
         wrong: wrongCode,
@@ -85,6 +90,7 @@ test("sign in by mailed code", async () => {
             },
         },
         registered: [{ id: clientId, scope: owner.id }],
+        stored: [],
         spent: wrongCode,
     });
 
@@ -94,5 +100,8 @@ test("sign in by mailed code", async () => {
         .update(verification)
         .set({ expiresAt: fixture.clock.now() - 1 })
         .where(eq(verification.identifier, "sign-in-otp-ada@example.com"));
-    expect(await answered(await redeem(await fixture.code()))).toEqual(wrongCode);
+    expect(await answered(await redeem(await fixture.code()))).toEqual([
+        400,
+        { error: "invalid_grant", error_description: "code is invalid: expired" },
+    ]);
 });

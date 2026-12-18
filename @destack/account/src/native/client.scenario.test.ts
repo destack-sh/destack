@@ -353,7 +353,7 @@ test("sign in by mailed code", async () => {
         wrong: [
             "BAD_REQUEST",
             "GRANT_INVALID",
-            "the token endpoint refused the request: invalid_grant: code is invalid: wrong or expired",
+            "the token endpoint refused the request: invalid_grant: code is invalid: wrong or spent",
         ],
         rows: [loginRow(signedIn, owner)],
         clients: [...before, { id: signedIn.client.id, isRevoked: false }],

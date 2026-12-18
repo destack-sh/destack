@@ -20,6 +20,13 @@ import { ClientAuthentication, EMAIL_CODE } from "./party.ts";
 import { PackageResource } from "./resource.ts";
 import { OFFLINE_ACCESS, OPENID, type GrantType } from "./token.ts";
 
+/** The refusal of a mailed code, by Better Auth's email OTP error code. */
+const CODE_REFUSALS: Readonly<Record<string, string>> = {
+    INVALID_OTP: "code is invalid: wrong or spent",
+    OTP_EXPIRED: "code is invalid: expired",
+    TOO_MANY_ATTEMPTS: "code is invalid: too many attempts",
+};
+
 /** The scopes an email code grants: the person's ID token and profile, and a refresh token. */
 const CODE_SCOPES = [OPENID, "profile", OFFLINE_ACCESS];
 
@@ -82,11 +89,12 @@ export function emailGrant(options: EmailOptions): GrantType {
             );
         }
 
-        // spend the code, refusing a wrong or expired one
+        // spend the code
         await options.codes(email, code).catch((error: unknown) => {
-            throw isAPIError(error)
-                ? OAuthError.of("GRANT_INVALID", "code is invalid: wrong or expired")
-                : error;
+            // refuse it with the check's reason, else rethrow
+            const reason = isAPIError(error) ? error.body?.code : undefined;
+            const refusal = reason === undefined ? undefined : CODE_REFUSALS[reason];
+            throw refusal === undefined ? error : OAuthError.of("GRANT_INVALID", refusal);
         });
 
         // read the person, or sign a new one up with the request's handle
