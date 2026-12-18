@@ -23,7 +23,7 @@ import { textChunk } from "../text/index.ts";
 import { space } from "../test/space.ts";
 import objectPackage from "../package.ts";
 import {
-    comment,
+    remark,
     folder,
     label,
     note,
@@ -233,7 +233,7 @@ const TYPES = [
     label,
     team,
     task,
-    comment,
+    remark,
     taskVersion,
     taskCopy,
     folder,

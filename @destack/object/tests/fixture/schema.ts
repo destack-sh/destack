@@ -144,11 +144,11 @@ export const task = defineObject(
     }),
 );
 
-/** Comments on a task, deleted with it. */
-export const comment = defineObject({
-    name: "comment",
-    plural: "comments",
-    title: t`${plural(argument("count"), { one: "comment", other: "comments" })}`,
+/** Remarks on a task, deleted with it. */
+export const remark = defineObject({
+    name: "remark",
+    plural: "remarks",
+    title: t`${plural(argument("count"), { one: "remark", other: "remarks" })}`,
     scope: space,
     fields: { text: field.string(schema.string().min(1)) },
     access: {
@@ -228,7 +228,7 @@ export const objectDatabase = defineDatabase({
     ...tablesOf({
         packages: [
             objectPackage,
-            { objects: { task, team, comment, taskVersion, taskCopy, folder }, tables: [] },
+            { objects: { task, team, remark, taskVersion, taskCopy, folder }, tables: [] },
         ],
         follows: [],
         tables: [space.table, note.table, label.table],

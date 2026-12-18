@@ -90,11 +90,11 @@ export const task = defineObject(
 );
 
 /** A remark on a task, made and read by the task's readers. */
-export const comment = defineObject(
+export const remark = defineObject(
     {
-        name: "comment",
-        plural: "comments",
-        title: t`${plural(argument("count"), { one: "comment", other: "comments" })}`,
+        name: "remark",
+        plural: "remarks",
+        title: t`${plural(argument("count"), { one: "remark", other: "remarks" })}`,
         scope: space,
         fields: {
             author: field.reference(principal.user).caller(),
@@ -112,17 +112,17 @@ export const comment = defineObject(
     }),
 );
 
-/** Projects, tasks and comments, with their sharing and sync. */
+/** Projects, tasks and remarks, with their sharing and sync. */
 export const tasksPackage = definePackage({
     ...testIdentity,
-    objects: [project, task, comment, invitation],
+    objects: [project, task, remark, invitation],
 });
 
-/** The database of one space's projects, tasks and comments. */
+/** The database of one space's projects, tasks and remarks. */
 export const tasksDatabase = defineDatabase({
     name: "main",
     ...tablesOf({
-        packages: [objectPackage, { objects: { project, task, comment }, tables: [] }],
+        packages: [objectPackage, { objects: { project, task, remark }, tables: [] }],
         follows: [],
         tables: [],
     }),

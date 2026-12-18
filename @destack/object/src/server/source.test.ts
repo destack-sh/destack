@@ -75,7 +75,7 @@ import { ObjectRemote } from "../client/index.ts";
 import { DeviceReplica } from "../device/index.ts";
 import type { Environment } from "@destack/environment";
 import {
-    comment,
+    remark,
     folder,
     objectDatabase,
     task,
@@ -1490,7 +1490,7 @@ async function serveTasks(world: Environment) {
         chain: async () => undefined,
         environment: world,
         principal: spacePrincipal(spaceId),
-        servers: serversOf([task, team, comment, taskVersion, folder]),
+        servers: serversOf([task, team, remark, taskVersion, folder]),
         callKey: testCallKey,
         events: await testEvents(database, world),
         origin: {

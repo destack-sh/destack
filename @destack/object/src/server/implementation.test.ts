@@ -138,15 +138,15 @@ test("plan a project", async () => {
         ),
     ).toEqual(["FORBIDDEN", "FIELD_DENIED", "field 'budget' is forbidden: not writable"]);
 
-    // let everyone reading a task comment on it
-    await bob.comment.create({
+    // let everyone reading a task remark on it
+    await bob.remark.create({
         spaceId,
         parent: { id: announce.id },
         text: "Draft is ready",
     });
     expect(
         (
-            await carol.comment.findMany({ scope: spaceId, where: { parent: { id: announce.id } } })
+            await carol.remark.findMany({ scope: spaceId, where: { parent: { id: announce.id } } })
         ).map((item) => [item.author.id, item.text]),
     ).toEqual([[users.bob, "Draft is ready"]]);
     await bob.task.complete({

@@ -29,7 +29,7 @@ import { Identifier, present, schema, toJsonSchema, Uuid } from "@destack/schema
 import { Settlement } from "../server/index.ts";
 import { describeAuditAction } from "../inspect/index.ts";
 import {
-    comment,
+    remark,
     folder,
     objectDatabase,
     task,
@@ -246,7 +246,7 @@ test("create once per request id", async () => {
     // route each served object, the store procedures served over connections alone
     expect(Object.keys(store.router())).toEqual([
         "task",
-        "comment",
+        "remark",
         "taskVersion",
         "folder",
         "invitation",
@@ -1040,7 +1040,7 @@ test("prepare and settle external work", async () => {
         chain: async () => undefined,
         environment: world,
         principal: spacePrincipal(spaceId),
-        servers: serversOf([handled, comment, taskVersion, folder]),
+        servers: serversOf([handled, remark, taskVersion, folder]),
         callKey: testCallKey,
         events: await testEvents(storage.database, world),
         origin: {
@@ -1193,7 +1193,7 @@ test("run prepare and cancel apart", async () => {
         chain: async () => undefined,
         environment: world,
         principal: spacePrincipal(spaceId),
-        servers: serversOf([handled, comment, taskVersion, folder]),
+        servers: serversOf([handled, remark, taskVersion, folder]),
         callKey: testCallKey,
         events: await testEvents(storage.database, world),
         origin: { package: task.package },
@@ -1248,7 +1248,7 @@ test("deny a creation before its handler", async () => {
         chain: async () => undefined,
         environment: world,
         principal: spacePrincipal(spaceId),
-        servers: serversOf([task, comment, guarded, taskCopy, folder]),
+        servers: serversOf([task, remark, guarded, taskCopy, folder]),
         callKey: testCallKey,
         events: await testEvents(storage.database, world),
         origin: {
@@ -1323,7 +1323,7 @@ test("settle after failed confirmation", async () => {
         chain: async () => undefined,
         environment: world,
         principal: spacePrincipal(spaceId),
-        servers: serversOf([task, comment, taskVersion, copies, folder]),
+        servers: serversOf([task, remark, taskVersion, copies, folder]),
         callKey: testCallKey,
         events: await testEvents(storage.database, world),
         origin: {
@@ -1410,7 +1410,7 @@ test("key prepared system work", async () => {
         chain: async () => undefined,
         environment: world,
         principal: spacePrincipal(spaceId),
-        servers: serversOf([task, comment, taskVersion, copies, folder]),
+        servers: serversOf([task, remark, taskVersion, copies, folder]),
         callKey: testCallKey,
         events: await testEvents(storage.database, world),
         origin: { package: task.package },
@@ -1476,7 +1476,7 @@ test("cancel overdue calls", async () => {
         chain: async () => undefined,
         environment: world,
         principal: spacePrincipal(spaceId),
-        servers: serversOf([task, comment, taskVersion, copies, folder]),
+        servers: serversOf([task, remark, taskVersion, copies, folder]),
         callKey: testCallKey,
         events: await testEvents(storage.database, world),
         origin: {
@@ -1654,7 +1654,7 @@ test("suspend and resume scopes", () => {
     expect(Object.keys(room.methods).toSorted()).toEqual(["get", "list", "resume", "suspend"]);
 });
 
-/** Serve tasks, comments, versions and folders in a space to a scenario's caller. */
+/** Serve tasks, remarks, versions and folders in a space to a scenario's caller. */
 async function serveTasks(simulation: Simulation) {
     // run in the test's world
     const { clock } = simulation;
@@ -1688,7 +1688,7 @@ async function serveTasks(simulation: Simulation) {
         chain: async () => undefined,
         environment: world,
         principal: spacePrincipal(spaceId),
-        servers: serversOf([handled, comment, taskVersion, handleDraw(), invitation]),
+        servers: serversOf([handled, remark, taskVersion, handleDraw(), invitation]),
         callKey: testCallKey,
         events: await testEvents(database, world),
         origin: {
@@ -1776,7 +1776,7 @@ test("key the call's place", async () => {
         chain: async () => undefined,
         environment: world,
         principal: spacePrincipal(spaceId),
-        servers: serversOf([task, comment, taskVersion, copies, folder]),
+        servers: serversOf([task, remark, taskVersion, copies, folder]),
         callKey: testCallKey,
         events: await testEvents(storage.database, world),
         origin: {
@@ -1844,7 +1844,7 @@ test("settle work once per call", async () => {
         chain: async () => undefined,
         environment: world,
         principal: spacePrincipal(spaceId),
-        servers: serversOf([task, comment, taskVersion, copies, folder]),
+        servers: serversOf([task, remark, taskVersion, copies, folder]),
         callKey: testCallKey,
         events: await testEvents(storage.database, world),
         origin: {

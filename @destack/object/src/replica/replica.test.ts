@@ -133,11 +133,11 @@ const accountSpace = defineObject({
     },
 });
 
-/** Comments an installation stores in the spaces it follows. */
-const comment = defineObject({
-    name: "comment",
-    plural: "comments",
-    title: t`${plural(argument("count"), { one: "comment", other: "comments" })}`,
+/** Remarks an installation stores in the spaces it follows. */
+const remark = defineObject({
+    name: "remark",
+    plural: "remarks",
+    title: t`${plural(argument("count"), { one: "remark", other: "remarks" })}`,
     scope: accountSpace,
     fields: { body: field.string() },
     access: {
@@ -1911,11 +1911,11 @@ test("wait only for chain replicas", async () => {
 });
 
 test("request the chain again once the store serves another type", async () => {
-    // open a space database with the documents' and comments' tables
+    // open a space database with the documents' and remarks' tables
     const world = testSimulation().environment("test");
     const installed = await TestDatabase.create(
         tablesOf({
-            packages: [objectPackage, { objects: { document, comment }, tables: [] }],
+            packages: [objectPackage, { objects: { document, remark }, tables: [] }],
             follows: [],
             tables: [],
         }).tables,
@@ -1958,18 +1958,18 @@ test("request the chain again once the store serves another type", async () => {
     const tables = () => nth(requesting().cursors, 0).tables.map((table) => table[TABLE].sqlName);
     const before = { local: await local(), tables: tables() };
 
-    // serve the comments too, which changes no watched table, and list the chain again
-    store.apply(serversOf([document, comment]), []);
+    // serve the remarks too, which changes no watched table, and list the chain again
+    store.apply(serversOf([document, remark]), []);
     loop.update([requesting()]);
     await loop.idle();
     const after = { local: await local(), tables: tables() };
 
-    // list the comments beside the documents, over the same tables
+    // list the remarks beside the documents, over the same tables
     const documents = { packageId: document.package.id, type: document.name };
-    const comments = { packageId: comment.package.id, type: comment.name };
+    const remarks = { packageId: remark.package.id, type: remark.name };
     expect({ before, after }).toEqual({
         before: { local: [documents], tables: before.tables },
-        after: { local: [documents, comments], tables: before.tables },
+        after: { local: [documents, remarks], tables: before.tables },
     });
 });
 
@@ -2068,7 +2068,7 @@ test("replicate a declared scoped table", async () => {
     const declared = defineDatabase({
         name: "installed",
         ...tablesOf({
-            packages: [objectPackage, { objects: { comment }, tables: [] }],
+            packages: [objectPackage, { objects: { remark }, tables: [] }],
             follows: [accountSpace, document],
             tables: [],
         }),
@@ -2139,7 +2139,7 @@ test("replicate a declared scoped table", async () => {
         request: (asked) => source.source.request(asked),
         stream: (asked, signal) => source.source.replicate(asked, asked.after, follower, signal),
     });
-    const following = await testServerContext(comment.package, followingSpaceId, world);
+    const following = await testServerContext(remark.package, followingSpaceId, world);
     const followingServer = {
         ...following,
         installation: schema.identifier("installation").parse(followingId),
@@ -2148,13 +2148,13 @@ test("replicate a declared scoped table", async () => {
     };
     const replicating: ObjectStore = new ObjectStore({
         chain: async () => ({ kind: "follower", parent: Scope.universe.id }),
-        // serve the comments in both spaces, the installation's partitions
+        // serve the remarks in both spaces, the installation's partitions
         partitions: [followingSpaceId, spaceId, otherSpaceId],
         environment: world,
         server: followingServer,
         servers: testInstalled(
             followingServer,
-            serversOf([comment], {
+            serversOf([remark], {
                 follows: [accountSpace, document],
                 shapes: [
                     {
@@ -2615,7 +2615,7 @@ async function followDocuments(world: Environment) {
         defineDatabase({
             name: "main",
             ...tablesOf({
-                packages: [objectPackage, { objects: { comment }, tables: [] }],
+                packages: [objectPackage, { objects: { remark }, tables: [] }],
                 follows: [document],
                 tables: [lease],
             }),
@@ -2645,14 +2645,14 @@ async function followDocuments(world: Environment) {
         chain: async () => ({ kind: "follower", parent: accountId }),
         environment: world,
         principal: spacePrincipal(spaceId),
-        servers: serversOf([comment], {
+        servers: serversOf([remark], {
             follows: [document],
             shapes: [{ scope: otherSpaceId, queries: [document.query()] }],
         }),
         remote: home.asRemote(Caller.of(spacePrincipal(spaceId))),
         callKey: testCallKey,
         events: await testEvents(machine.database, world),
-        origin: { package: comment.package },
+        origin: { package: remark.package },
     });
 
     // follow the replicas until the documents' replica is synced

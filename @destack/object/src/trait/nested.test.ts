@@ -13,7 +13,7 @@ import { request } from "../../tests/fixture/request.ts";
 import objectPackage from "../package.ts";
 import { TestDatabase } from "@destack/db/test";
 import { schema, Uuid } from "@destack/schema";
-import { comment, folder, objectDatabase, task } from "../../tests/fixture/schema.ts";
+import { remark, folder, objectDatabase, task } from "../../tests/fixture/schema.ts";
 
 /** The space containing the objects. */
 const spaceId = schema.identifier("space").parse("space-01996ab0-0000-7000-8000-000000000001");
@@ -29,9 +29,9 @@ test("store and delete trees", async () => {
     const now = world.clock.now();
     const record = { scope: spaceId, createdAt: now, updatedAt: now };
 
-    // comment on a task, relating a viewer to each
+    // remark on a task, relating a viewer to each
     const taskId = schema.identifier("task").parse(`task-${Uuid.v7(world)}`);
-    const commentId = schema.identifier("comment").parse(`comment-${Uuid.v7(world)}`);
+    const remarkId = schema.identifier("remark").parse(`remark-${Uuid.v7(world)}`);
     await database.transaction(
         async (transaction) =>
             await transaction.insert(task.table).values(
@@ -48,9 +48,9 @@ test("store and delete trees", async () => {
     );
     await database.transaction(
         async (transaction) =>
-            await transaction.insert(comment.table).values({
+            await transaction.insert(remark.table).values({
                 ...record,
-                id: commentId,
+                id: remarkId,
                 parentId: taskId,
                 text: "Looks good",
             }),
@@ -58,7 +58,7 @@ test("store and delete trees", async () => {
     await database.transaction(
         async (transaction) =>
             await transaction.insert(accessRelationship).values(
-                [task.reference(spaceId, taskId), comment.reference(spaceId, commentId)]
+                [task.reference(spaceId, taskId), remark.reference(spaceId, remarkId)]
                     .map((object) =>
                         Relationship.encode({
                             id: schema
@@ -80,13 +80,13 @@ test("store and delete trees", async () => {
             ),
     );
 
-    // delete the comments with the task, and the relationships of both
+    // delete the remarks with the task, and the relationships of both
     await database.transaction(
         async (transaction) =>
             await transaction.delete(task.table).where(eq(task.table.id, taskId)),
     );
     expect([
-        await database.select().from(comment.table),
+        await database.select().from(remark.table),
         await database.select().from(accessRelationship),
     ]).toEqual([[], []]);
 
@@ -117,7 +117,7 @@ test("store and delete trees", async () => {
         .from(folder.table)
         .where(eq(folder.table.parentId, root));
     expect(children.map((row) => row.name)).toEqual(["Projects"]);
-    expect([comment.parent?.object, folder.parent?.object]).toEqual([task, folder]);
+    expect([remark.parent?.object, folder.parent?.object]).toEqual([task, folder]);
 });
 
 /** Shelves that space writers fill. */
