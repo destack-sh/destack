@@ -972,6 +972,12 @@ export class MethodCall<
             return (await reader.row(object.table, { id })) ?? undefined;
         }
 
+        // read a past position's plain row, whose rollups the get reads as of then
+        const view = reader instanceof Transaction ? reader.view() : reader;
+        if (view.position !== undefined) {
+            return (await view.row(object.table, { id })) ?? undefined;
+        }
+
         // narrow each rollup table to this object when every rollup reaches it by one foreign key
         const { relations } = this.relations;
         const filters = new Map<Table, Condition | undefined>();
@@ -1015,7 +1021,6 @@ export class MethodCall<
         );
 
         // roll up readable rows in scope, reusing the cached namespace so Snapshot.row hits PreparedQueryCache
-        const view = reader instanceof Transaction ? reader.view() : reader;
         const namespace = this.relations.namespace(
             object,
             this.scope,

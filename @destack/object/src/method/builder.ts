@@ -543,7 +543,7 @@ export class MethodBuilder<
                 input: schemas.target.extend(ViewFields),
                 output: schemas.read,
             }),
-            handler: (context) => Promise.resolve(get(context)),
+            handler: (context) => get(context),
         });
     }
 

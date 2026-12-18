@@ -107,8 +107,8 @@ export async function list(call: MethodCall) {
     return { ...listed, ...split(listed.items, node, compiled, call.object) };
 }
 
-/** Read a get call's object with its rollups. */
-export function get(call: MethodCall): Readonly<Record<string, unknown>> {
+/** Read a get call's object with its rollups, as they stood at the call's position. */
+export async function get(call: MethodCall): Promise<Readonly<Record<string, unknown>>> {
     // return the target directly when the type has no rollups
     const target: Readonly<Record<string, unknown>> = present(call.target, "a get call's object");
     const names = Object.keys(call.object.rollups);
@@ -116,13 +116,34 @@ export function get(call: MethodCall): Readonly<Record<string, unknown>> {
         return target;
     }
 
+    // read the rollups at a past position through the list's dataflow
+    const requested = call.execution.view;
+    const rolled =
+        requested?.position === undefined ? target : await rolledAt(call, target, requested);
+
     // verify each rollup value
     const result: Record<string, unknown> = { ...target };
     for (const name of names) {
-        result[name] = rollupValue(target[name]);
+        result[name] = rollupValue(rolled[name]);
     }
 
     return result;
+}
+
+/** Read an object's row with its rollups as a list reads it at a past position. */
+async function rolledAt(
+    call: MethodCall,
+    target: Readonly<Record<string, unknown>>,
+    requested: Snapshot,
+): Promise<Readonly<Record<string, unknown>>> {
+    // query the one object, then read it in the dataflow at the position
+    const id = schema.string().parse(target["id"]);
+    const compiled = await compile(call, { where: { id }, limit: 1 });
+    const items = await readList(call, compiled, undefined, requested, async (dataflow) =>
+        dataflow.read("list"),
+    );
+
+    return nth(items, 0).row;
 }
 
 /** Compile a call's query over the scopes the caller sees. */
