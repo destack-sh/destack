@@ -226,7 +226,7 @@ export class Telemetry {
     }
 
     /** Take another process's ended spans through the span processors, with their durations. */
-    ingest(spans: readonly ReadableSpan[]): void {
+    ingestSpans(spans: readonly ReadableSpan[]): void {
         for (const span of spans) {
             for (const processor of this.#spanProcessors) {
                 processor.onEnd(span);
