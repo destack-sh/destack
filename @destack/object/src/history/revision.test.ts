@@ -18,6 +18,7 @@ import {
     textChunk,
     tracked,
 } from "../index.ts";
+import type { TextEdit } from "../sequence/index.ts";
 import { user } from "../../tests/fixture/schema.ts";
 import { openSpace, space, spacePrincipal } from "../test/space.ts";
 import { userContext, users } from "../../tests/fixture/user.ts";
@@ -26,6 +27,7 @@ import { request, type RequestInput } from "../../tests/fixture/request.ts";
 import objectPackage from "../package.ts";
 import { argument, plural, t } from "@destack/locale";
 import { ObjectStore } from "../server/store.ts";
+import { RelationGraph } from "../query/query.ts";
 
 /** The space containing the pages. */
 const spaceId = schema.identifier("space").parse("space-01996ab0-0000-7000-8000-000000000007");
@@ -87,6 +89,51 @@ const document = defineObject(
     (method) => ({
         create: method.create(),
         update: method.update(),
+    }),
+);
+
+/** Boards whose history holds their cards, as a canvas's holds its shapes. */
+const board = defineObject(
+    {
+        name: "board",
+        plural: "boards",
+        title: t`${plural(argument("count"), { one: "board", other: "boards" })}`,
+        scope: space,
+        fields: {
+            owner: field.reference(principal.user).caller(),
+            title: field.string(),
+        },
+        access: {
+            permissions: { read: relation("owner"), write: relation("owner") },
+        },
+        traits: [tracked({ by: "write", contents: ["cards"] })],
+    },
+    (method) => ({
+        create: method.create(),
+        update: method.update(),
+    }),
+);
+
+/** Cards on a board, part of its history. */
+const card = defineObject(
+    {
+        name: "card",
+        plural: "cards",
+        title: t`${plural(argument("count"), { one: "card", other: "cards" })}`,
+        scope: space,
+        fields: {
+            board: field.reference(board, { delete: "cascade" }).local().inverse("cards"),
+            label: field.string(),
+            note: field.text(),
+        },
+        access: {
+            permissions: { read: through("board", "read"), write: through("board", "write") },
+        },
+    },
+    (method) => ({
+        create: method.create({ permission: "write" }),
+        update: method.update({ permission: "write" }),
+        delete: method.delete({ permission: "write" }),
     }),
 );
 
@@ -220,13 +267,23 @@ test("group and revert revisions", async () => {
     await call(page, "revert", { id: created.id, at: second.from });
     const reverted = await call(page, "get", { id: created.id });
     expect([reverted.title, reverted.body]).toEqual(["Plan", "outline"]);
-    // fold the revert into alice's session, dropping the body it changed back
+    // record the revert as its own session after alice's edit
     const latest = await call(revision, "list", {});
     expect(
         latest.items
             .filter((item) => item.endedAt === 30 * MINUTE)
-            .map(({ changes, fields }) => ({ changes, fields })),
-    ).toEqual([{ changes: 2, fields: { title: { before: "Roadmap", after: "Plan" } } }]);
+            .map(({ kind, changes, fields }) => ({ kind, changes, fields })),
+    ).toEqual([
+        { kind: "update", changes: 1, fields: { body: { before: "outline", after: "final" } } },
+        {
+            kind: "revert",
+            changes: 1,
+            fields: {
+                body: { before: "final", after: "outline" },
+                title: { before: "Roadmap", after: "Plan" },
+            },
+        },
+    ]);
 });
 
 test("write each revision as lines of its labeled fields", async () => {
@@ -505,7 +562,7 @@ async function servePages() {
     const world = simulation.environment("test");
 
     // store the pages, their revisions and checkpoints, and requests in one database
-    const objects = [revision, checkpoint, page, document, textChunk];
+    const objects = [revision, checkpoint, page, document, board, card, textChunk];
     const storage = await TestDatabase.create(
         defineDatabase({
             name: "main",
@@ -566,6 +623,63 @@ async function servePages() {
         },
     };
 }
+
+test("relate a board's cards as contents of its history", () => {
+    const graph = new RelationGraph([board, card]);
+    expect(graph.owners(card).map((part) => [part.owner.name, part.relation, part.column])).toEqual(
+        [["board", "cards", "boardId"]],
+    );
+});
+
+test("record and revert a board's cards as its history", async () => {
+    const { call, at } = await servePages();
+
+    // draw two cards, one with a note, then later change it, remove the other and add a third
+    const created = await call(board, "create", { title: "Launch" });
+    const parent = { id: created.id };
+    const first = await call(card, "create", { board: parent, label: "Plan" });
+    const write = (edits: readonly TextEdit[]) =>
+        call(card, "edit", { id: first.id, field: "note", edits });
+    await write([{ insert: "Ship it", run: "ada", start: 0 }]);
+    const noted = (await call(card, "get", { id: first.id })).note;
+    const second = await call(card, "create", { board: parent, label: "Build" });
+    await at(30 * MINUTE);
+    await call(card, "update", { id: first.id, label: "Roadmap" });
+    await write([{ insert: "Later: ", run: "bea", start: 0 }]);
+    await call(card, "delete", { id: second.id });
+    await call(card, "create", { board: parent, label: "Ship" });
+
+    // list the board's sessions, each with the contents it changed
+    const sessions = async () =>
+        (await call(revision, "list", { where: { parent: { id: created.id } } })).items
+            .toSorted((left, right) => left.startedAt - right.startedAt)
+            .map((session) => [session.kind, session.contents]);
+    const labels = async () =>
+        (await call(card, "list", {})).items.map((each) => each.label).toSorted();
+    expect([await sessions(), await labels()]).toEqual([
+        [
+            ["create", []],
+            ["update", ["cards"]],
+            ["update", ["cards"]],
+        ],
+        ["Roadmap", "Ship"],
+    ]);
+
+    // revert the board to before the later session, putting back its cards as they stood
+    const listed = await call(revision, "list", { where: { parent: { id: created.id } } });
+    const later = present(
+        listed.items.toSorted((left, right) => right.startedAt - left.startedAt)[0],
+        "the later session",
+    );
+    const reverted = await call(board, "revert", { id: created.id, at: later.from });
+    const note = (await call(card, "get", { id: first.id })).note;
+    expect([reverted.contents, await labels(), note, (await sessions()).at(-1)]).toEqual([
+        ["cards"],
+        ["Build", "Plan"],
+        noted,
+        ["revert", ["cards"]],
+    ]);
+});
 
 test("record a body edit as a change of its document", async () => {
     // create a document, then edit its body in a later session
@@ -730,7 +844,7 @@ test("undo a revert", () => {
             object: page,
             name: "revert",
             input,
-            result: { inverse: {} },
+            result: { inverse: {}, contents: [] },
             before,
             after,
             current: { title: "Plan", body: "edited" },
