@@ -20,6 +20,7 @@ import {
     useAppearance,
     useClient,
     useContext,
+    useEnvironment,
     useLocale,
 } from "@destack/view";
 import { Editable } from "../editable/index.ts";
@@ -133,6 +134,10 @@ export function ObjectHeader(properties: ObjectHeaderProperties): JSX.Element {
     };
     const current = place(() => Place.current(reference()));
 
+    // lock every field while the object's phase refuses changes, as in the trash
+    const { clock } = useEnvironment();
+    const isLocked = () => object.lifecycle.isLocked(properties.row, clock.now());
+
     return (
         <PageHeader
             {...omit(properties, "object", "row", "xstyle")}
@@ -157,19 +162,25 @@ export function ObjectHeader(properties: ObjectHeaderProperties): JSX.Element {
                             object={object}
                             row={properties.row}
                             field={glyph.field}
+                            isLocked={isLocked()}
                             set={set}
                         />
                     )}
                 </PageIcon>
             )}
 
-            {/* Title */}
+            {/* Title, read only while locked */}
             <PageTitle>
-                <ObjectTitleInput
-                    object={object}
-                    row={properties.row}
-                    autofocus={untrack(() => appearance(properties.row).isUntitled)}
-                />
+                <Show
+                    when={!isLocked()}
+                    fallback={<ObjectTitleInput object={object} row={properties.row} readonly />}
+                >
+                    <ObjectTitleInput
+                        object={object}
+                        row={properties.row}
+                        autofocus={untrack(() => appearance(properties.row).isUntitled)}
+                    />
+                </Show>
             </PageTitle>
 
             {/* Description: a text field's characters, else a string */}
@@ -186,12 +197,14 @@ export function ObjectHeader(properties: ObjectHeaderProperties): JSX.Element {
                                     placeholder={locale().render(
                                         t.context("label")`Add a description…`,
                                     )}
+                                    readonly={isLocked()}
                                 />
                             )}
                         </Show>
                     ) : (
                         <Editable
                             multiline
+                            disabled={isLocked()}
                             placeholder={locale().render(t.context("label")`Add a description…`)}
                             value={schema.string().nullish().parse(properties.row[subtitle]) ?? ""}
                             onValueCommitted={(value) => write(subtitle, value)}
@@ -240,6 +253,8 @@ function ObjectIcon(properties: {
     readonly row: ObjectRow;
     /** The field storing the icon. */
     readonly field: string;
+    /** Whether the object refuses changes, which leaves the icon as it is. */
+    readonly isLocked: boolean;
     /** Set a field through its action. */
     readonly set: (field: string, value: JsonValue | undefined) => void;
 }): JSX.Element {
@@ -283,7 +298,7 @@ function ObjectIcon(properties: {
                 type={input.type}
                 aria-label={locale().render(setter.title)}
                 required={false}
-                disabled={false}
+                disabled={properties.isLocked}
                 size="lg"
                 value={properties.row[field] ?? undefined}
                 onValueChange={(value) => properties.set(field, value)}
