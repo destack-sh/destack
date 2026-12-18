@@ -89,9 +89,9 @@ export const ValueType = {
         value: JsonValue,
         localization: Localization,
     ): string {
-        // render a message
+        // render a message, and a person's text as written
         if (type.kind === "message") {
-            return localization.render(Message.parse(value));
+            return localization.render(Message.or(schema.string().min(1)).parse(value));
         }
         // name a language and a time zone as the reader's locale does
         else if (type.kind === "language") {

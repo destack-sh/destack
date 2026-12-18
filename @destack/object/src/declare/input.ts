@@ -419,7 +419,7 @@ export class ActionInput {
         else if (taken.kind === "json") {
             return fromJsonSchema(taken.schema, OBJECT_SCHEMAS).safeParse(value).success;
         } else if (taken.kind === "message") {
-            return Message.safeParse(value).success;
+            return (typeof value === "string" && value !== "") || Message.safeParse(value).success;
         }
         // take a language tag, a time zone name and a web address
         else if (taken.kind === "language") {

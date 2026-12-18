@@ -2810,9 +2810,11 @@ export const field = {
         });
     },
 
-    /** A message the declaring package's catalogs translate, with its identifier and source. */
+    /** A message the declaring package's catalogs translate, or text a person wrote. */
     message() {
-        return Field.required({ builder: "message", arguments: [] }, (name) => json(name, Message));
+        return Field.required({ builder: "message", arguments: [] }, (name) =>
+            json(name, Message.or(schema.string().min(1))),
+        );
     },
 
     /** A file of given media types and sizes, its bytes kept alive by the row. */
