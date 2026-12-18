@@ -10,6 +10,7 @@
         "./accordion": "./src/accordion/index.ts",
         "./activity": "./src/activity/index.ts",
         "./alert": "./src/alert/index.ts",
+        "./banner": "./src/banner/index.ts",
         "./alert-dialog": "./src/alert-dialog/index.ts",
         "./alignment-field": "./src/alignment-field/index.ts",
         "./autocomplete": "./src/autocomplete/index.ts",
