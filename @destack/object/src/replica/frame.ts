@@ -2,20 +2,35 @@ import { type Authentication, Caller, CALLER_HEADER } from "@destack/access";
 import { schema } from "@destack/schema";
 import { CONNECTION_PING } from "./connection.ts";
 
+/** Non-call oRPC control frame types: stream events (3) and aborts (4). */
+const CONTROL_FRAME_TYPES = new Set([3, 4]);
+
+/** Header entries in a call frame: a string map or an array of `[name, value]` pairs. */
+const CallFrameHeaders = schema.union([
+    schema.record(schema.string(), schema.string()),
+    schema.array(schema.tuple([schema.string(), schema.string()])),
+]);
+
 /** A call frame's head in oRPC's peer format: its identifier, type and headers. */
 const CallFrameHead = schema.looseObject({
     ["i"]: schema.string(),
     ["t"]: schema.number().exactOptional(),
     ["p"]: schema.looseObject({
-        ["h"]: schema.record(schema.string(), schema.string()).exactOptional(),
+        ["h"]: CallFrameHeaders.exactOptional(),
     }),
+});
+
+/** A control frame's head in oRPC's peer format: stream event or abort. */
+const ControlFrameHead = schema.looseObject({
+    ["i"]: schema.string(),
+    ["t"]: schema.number(),
 });
 
 /** A connection's text frames as its peers send them: calls, their streams' events and aborts. */
 export const CallFrame = {
-    /** Read a call frame's call as a request below a socket's URL, absent for any other frame. */
+    /** Read a call frame as a request below a socket's URL, absent for pings and control frames. */
     request(frame: string, url: string): Request | undefined {
-        const head = callHead(frame);
+        const head = parseFrame(frame);
 
         return head === undefined
             ? undefined
@@ -28,8 +43,8 @@ export const CallFrame = {
         url: string,
         edit: (headers: Headers, call: Request) => Promise<void>,
     ): Promise<string> {
-        // leave any frame but a call
-        const head = callHead(frame);
+        // leave pings and valid control frames untouched, failing closed on any other frame
+        const head = parseFrame(frame);
         if (head === undefined) {
             return frame;
         }
@@ -58,10 +73,10 @@ export const CallFrame = {
     },
 };
 
-/** Rewrite a call frame's headers, leaving a liveness probe and any other frame as it is. */
+/** Rewrite a call frame's headers, leaving pings and valid control frames untouched. */
 function rewriteCall(frame: string, edit: (headers: Headers) => void): string {
-    // leave any frame but a call
-    const head = callHead(frame);
+    // leave pings and valid control frames untouched, failing closed on any other frame
+    const head = parseFrame(frame);
     if (head === undefined) {
         return frame;
     }
@@ -74,9 +89,25 @@ function rewriteCall(frame: string, edit: (headers: Headers) => void): string {
     return JSON.stringify({ ...head, ["p"]: { ...payload, ["h"]: Object.fromEntries(headers) } });
 }
 
-/** Read a call frame's head, absent for a liveness probe and any frame but a call. */
-function callHead(frame: string): schema.Infer<typeof CallFrameHead> | undefined {
-    const head = frame === CONNECTION_PING ? undefined : CallFrameHead.safeParse(JSON.parse(frame));
+/** Parse a call frame's head, returning undefined only for pings and valid control frames. */
+function parseFrame(frame: string): schema.Infer<typeof CallFrameHead> | undefined {
+    // pass liveness probes through untouched
+    if (frame === CONNECTION_PING) {
+        return undefined;
+    }
 
-    return head?.success === true && head.data["t"] === undefined ? head.data : undefined;
+    // parse JSON and accept either a call frame (no `t`) or an oRPC control frame (`t` in {3, 4})
+    const parsed: unknown = JSON.parse(frame);
+    const call = CallFrameHead.safeParse(parsed);
+    if (call.success && call.data["t"] === undefined) {
+        return call.data;
+    }
+    // accept oRPC control frames (`t` in {3, 4}) without rewriting
+    const control = ControlFrameHead.safeParse(parsed);
+    if (control.success && CONTROL_FRAME_TYPES.has(control.data["t"])) {
+        return undefined;
+    }
+
+    // fail closed on any unrecognized frame
+    throw new TypeError("connection frame is invalid: expected a call, control, or ping frame");
 }
