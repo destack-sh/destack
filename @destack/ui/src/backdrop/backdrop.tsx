@@ -34,31 +34,51 @@ export interface BackdropProperties<Name extends string> {
 
 /** Fill a box with a painter's picture behind its content, in the colours where it stands. */
 export function Backdrop<Name extends string>(properties: BackdropProperties<Name>): JSX.Element {
-    // fit the canvas to its box and paint it in its colours now, then each interval and on each resize
+    // track the canvas, its latest box, and resolved theme colours
     const { clock } = useEnvironment();
     const [canvas, setCanvas] = createSignal<HTMLCanvasElement | undefined>(undefined, {
         ownedWrite: true,
     });
-    const paint = () => {
-        const painted = untrack(canvas);
-        const fitted = painted === undefined ? undefined : fit(painted);
-        if (painted !== undefined && fitted !== undefined) {
+    let colors: Record<Name, string> | undefined;
+    let source: Painter<Name> | undefined;
+    let box: BackdropSize | undefined;
+
+    // fit the canvas to its box and paint it in its resolved colours
+    const paint = (size?: BackdropSize) => {
+        const element = untrack(canvas);
+        const target = element === undefined ? undefined : fit(element, size);
+        if (element !== undefined && target !== undefined) {
             const { painter } = properties;
-            const colors = resolve(painted, painter.colors);
-            painter.paint(fitted.context, fitted.size, clock.now(), colors);
+            if (colors === undefined || source !== painter) {
+                colors = resolve(element, painter.colors);
+                source = painter;
+            }
+            painter.paint(target.context, target.size, clock.now(), colors);
         }
     };
+
+    // repaint on each painter interval once mounted
     onSettled(() => {
-        // paint once mounted, then each interval
-        paint();
-        const interval = clock.setInterval(paint, properties.painter.interval);
+        const interval = clock.setInterval(() => paint(box), properties.painter.interval);
 
         return () => clock.clearInterval(interval);
     });
-    createResizeObserver(canvas, paint);
 
-    // paint again as the page's theme or appearance changes its colours
-    createMutationObserver(() => document.documentElement, { attributes: true }, paint);
+    // paint from ResizeObserver without forcing synchronous layout
+    createResizeObserver(canvas, (rectangle) => {
+        box = { width: rectangle.width, height: rectangle.height };
+        paint(box);
+    });
+
+    // refresh theme colours and repaint when document attributes change
+    createMutationObserver(
+        () => document.documentElement,
+        { attributes: true },
+        () => {
+            colors = undefined;
+            paint(box);
+        },
+    );
 
     return (
         <div data-slot="backdrop" {...style.attrs(styles.root, properties.xstyle)}>
