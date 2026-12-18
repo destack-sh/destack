@@ -55,6 +55,7 @@ function offering(views: readonly string[]): DeclarationDescription {
             title: message("App"),
             description: message("Show the app."),
             icon: "planet",
+            color: "blue",
             objects: {},
             protocols: [],
             mounts: {},
