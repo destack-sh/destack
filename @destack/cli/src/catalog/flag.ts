@@ -779,6 +779,11 @@ export class FlagSet {
                     field.type === "json" ? [name] : [],
                 ),
             ),
+            references: new Set(
+                Object.entries(this.type.fields).flatMap(([name, field]) =>
+                    field.reference === "object" ? [name] : [],
+                ),
+            ),
             values,
             convert: (path, literal) => this.#convert(path, literal, timeZone),
         };
