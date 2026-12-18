@@ -216,11 +216,22 @@ export class Focus<Key> {
 
     /** Follow the DOM focus leaving the collection's element for one outside it. */
     focusOut(event: FocusEvent & { readonly currentTarget: Element }): void {
-        if (
-            !(event.relatedTarget instanceof Node) ||
-            !event.currentTarget.contains(event.relatedTarget)
-        ) {
+        // stay while the focus moves to another item
+        const { currentTarget, relatedTarget, target } = event;
+        if (relatedTarget instanceof Node && currentTarget.contains(relatedTarget)) {
+            return;
+        }
+        // leave for an element outside at once
+        else if (relatedTarget instanceof Node) {
             this.#setFocusedWithin(false);
+        }
+        // leave for nothing unless the browser removed the item
+        else {
+            queueMicrotask(() => {
+                if (!(target instanceof Node) || target.isConnected) {
+                    this.#setFocusedWithin(false);
+                }
+            });
         }
     }
 
