@@ -538,6 +538,14 @@ export class ObjectStore {
         string,
         { readonly version: number; readonly subjects: readonly Subject[] }
     >();
+    /** Queued follower updates waiting to commit together in one transaction. */
+    readonly #pendingFollowers: {
+        readonly rows: readonly Select<typeof shapeFollower>[];
+        readonly resolve: () => void;
+        readonly reject: (error: unknown) => void;
+    }[] = [];
+    /** Whether a follower batch flush is scheduled or committing. */
+    #isFlushingFollowers = false;
     /** The database with the objects. */
     readonly database: DatabaseConnection;
     /** Open a package's release a scope runs, or a given version, absent for none. */
@@ -2277,7 +2285,7 @@ export class ObjectStore {
         };
     }
 
-    /** Write followers' expiry, or open them, in one transaction. */
+    /** Write followers' expiry, or open them, batching concurrent calls into one transaction. */
     async #writeFollowers(
         rows: readonly Omit<Select<typeof shapeFollower>, "expiresAt">[],
         expiresAt: number | null,
@@ -2285,21 +2293,79 @@ export class ObjectStore {
         if (rows.length === 0) {
             return;
         }
-        await this.database.transaction((transaction) =>
-            transaction
-                .insert(shapeFollower)
-                .values(rows.map((row) => ({ ...row, expiresAt })))
-                .onConflictDoUpdate({
-                    target: [
-                        shapeFollower.scope,
-                        shapeFollower.queries,
-                        shapeFollower.subject,
-                        shapeFollower.follower,
-                    ],
-                    set: { expiresAt },
-                })
-                .execute(),
-        );
+
+        // enqueue this batch and schedule one microtask flush when idle
+        const { promise, resolve, reject } = Promise.withResolvers<void>();
+        this.#pendingFollowers.push({
+            rows: rows.map((row) => ({ ...row, expiresAt })),
+            resolve,
+            reject,
+        });
+        if (!this.#isFlushingFollowers) {
+            this.#isFlushingFollowers = true;
+            queueMicrotask(() => {
+                this.#flushFollowers().catch(() => undefined);
+            });
+        }
+
+        return await promise;
+    }
+
+    /** Commit every queued follower batch together in one transaction until the queue empties. */
+    async #flushFollowers(): Promise<void> {
+        // drain and commit batches until no more arrived while committing
+        try {
+            while (this.#pendingFollowers.length > 0) {
+                const batch = this.#pendingFollowers.splice(0);
+                try {
+                    // keep the latest expiry per follower key, then group by expiry for bulk upsert
+                    const latest = new Map<string, Select<typeof shapeFollower>>();
+                    for (const entry of batch) {
+                        for (const row of entry.rows) {
+                            const key = `${row.scope}\0${row.queries}\0${row.subject}\0${row.follower}`;
+                            latest.set(key, row);
+                        }
+                    }
+                    const grouped = new Map<number | null, Select<typeof shapeFollower>[]>();
+                    for (const row of latest.values()) {
+                        const group = grouped.get(row.expiresAt);
+                        if (group === undefined) {
+                            grouped.set(row.expiresAt, [row]);
+                        } else {
+                            group.push(row);
+                        }
+                    }
+
+                    // write every expiry group in one database transaction
+                    await this.database.transaction(async (transaction) => {
+                        for (const [expiresAt, values] of grouped) {
+                            await transaction
+                                .insert(shapeFollower)
+                                .values(values)
+                                .onConflictDoUpdate({
+                                    target: [
+                                        shapeFollower.scope,
+                                        shapeFollower.queries,
+                                        shapeFollower.subject,
+                                        shapeFollower.follower,
+                                    ],
+                                    set: { expiresAt },
+                                })
+                                .execute();
+                        }
+                    });
+                    for (const entry of batch) {
+                        entry.resolve();
+                    }
+                } catch (error: unknown) {
+                    for (const entry of batch) {
+                        entry.reject(error);
+                    }
+                }
+            }
+        } finally {
+            this.#isFlushingFollowers = false;
+        }
     }
 
     /** Match a follower's row. */
