@@ -1,7 +1,7 @@
 import { Table } from "@destack/db";
 import { type Environment } from "@destack/environment";
 import type { DatabaseConnection } from "@destack/db/database";
-import { QueriesParameters, Shape } from "@destack/object";
+import { DurableParameters, Shape } from "@destack/object";
 import { Identifier, schema } from "@destack/schema";
 import { ReplicaSet, replica, replicaPosition, replicaSubscription, Scope } from "@destack/sync";
 import type { FeatureGrant } from "../feature/grant.ts";
@@ -36,8 +36,8 @@ export const TestPlan = {
         const { name, scope } = subscribed;
         const recorded = await new ReplicaSet(database).subscription(name, scope);
         const queries = {
-            ...QueriesParameters.parse(recorded?.parameters ?? {}).queries,
-            ...QueriesParameters.parse(subscribed.parameters).queries,
+            ...DurableParameters.parse(recorded?.parameters ?? {}).queries,
+            ...DurableParameters.parse(subscribed.parameters).queries,
         };
         const columns = ReplicaSet.subscriptionColumns(
             { name, scope },
