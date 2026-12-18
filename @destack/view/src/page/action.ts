@@ -1284,24 +1284,33 @@ export class ActionRegistry {
             return handled;
         }
 
-        // title a lone object, and count several of the one type a target is of
+        // read the objects the target shows, one or several
         const shown = target.shown(this.places(element));
         const several = schema.array(ObjectReference).safeParse(shown).data;
         const lone = ObjectReference.safeParse(shown).data ?? several?.[0];
-        if (several !== undefined && several.length !== 1) {
-            const count = localization.number(several.length);
-            const label = present(target.label, `the label of input '${target.name}'`);
-
-            return `${count} ${localization.render(label, { count: several.length })}`;
+        const client = lone === undefined ? undefined : this.#host?.clients.get(lone.scope);
+        if (lone === undefined || client === undefined) {
+            return undefined;
         }
 
-        // title the lone object as its type presents it
-        const client = lone === undefined ? undefined : this.#host?.clients.get(lone.scope);
-        const found = client === undefined ? undefined : await this.#object(lone, client);
+        // count several of one type by its title
+        if (several !== undefined && several.length !== 1) {
+            const isOneType = several.every(
+                (each) => each.packageId === lone.packageId && each.type === lone.type,
+            );
+            const type = isOneType ? await this.#type(client, lone) : undefined;
+            const count = localization.number(several.length);
 
-        return found === undefined || client === undefined
-            ? undefined
-            : found.type.appearance(found.row, client.$context(), localization).title;
+            return type === undefined
+                ? undefined
+                : `${count} ${localization.render(type.title, { count: several.length })}`;
+        }
+        // title a lone object as its type presents it
+        else {
+            const found = await this.#object(lone, client);
+
+            return found?.type.appearance(found.row, client.$context(), localization).title;
+        }
     }
 
     /** Find where an action runs for an element: there, else where the person last was. */
