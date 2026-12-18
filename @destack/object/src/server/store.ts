@@ -1,7 +1,7 @@
 import { Follower } from "./follower.ts";
 import { FormerKey } from "../object/former.ts";
 import { Numbered } from "../trait/numbered.ts";
-import type { Health } from "./health.ts";
+import { type Health, STARTING_RETRY_MILLISECONDS } from "./health.ts";
 import { Casing } from "../object/name.ts";
 import { RelationGraph } from "../query/query.ts";
 import { CLIENT_HEAD_HEADER, ROUTE_HEADER } from "../workload/start.ts";
@@ -638,6 +638,8 @@ export class ObjectStore {
     readonly #compiling: Omit<CatalogOptions, "servers" | "isolates">;
     /** The policies of described types no server here serves yet. */
     #established: readonly Policy[] = [];
+    /** The installations the store will serve once their builds load. */
+    #pending: ReadonlySet<Identifier<"installation">> = new Set();
     /** The packages, types, routes, tables and access rules the store serves. */
     #catalog: Catalog;
     /** The handler of each served package, by its catalog entry. */
@@ -1110,6 +1112,42 @@ export class ObjectStore {
     /** Find a call's type among the types the store serves, replicates or follows. */
     typeOf(call: Pick<sync.Call, "type">): ObjectType | undefined {
         return ObjectType.find(this.#types, call);
+    }
+
+    /** Wait for these installations' builds before refusing their types for good. */
+    setPending(installations: ReadonlySet<Identifier<"installation">>): void {
+        // log a change of the pending installations
+        if (this.#pending.symmetricDifference(installations).size > 0) {
+            this.instruments.log.info("destack.object.store.pending", {
+                "destack.object.store.pending": [...installations],
+            });
+        }
+        this.#pending = installations;
+    }
+
+    /** Read a type of the store, refusing it as starting while installations are pending. */
+    requireType(reference: ObjectTypeReference): ObjectType {
+        // take a type the store serves, replicates or follows
+        const type = this.typeOf({ type: reference });
+        if (type !== undefined) {
+            return type;
+        }
+        // refuse it as starting while an installation may still serve it
+        else if (this.#pending.size > 0 || this.waiting.length > 0) {
+            const waiting = [...this.#pending, ...this.waiting.map((each) => each.installation)];
+            throw ObjectError.of(
+                "SERVER_UNAVAILABLE",
+                `server '${reference.packageId}' is unavailable: the store does not serve its ${reference.type} until '${waiting.join("', '")}' start`,
+                { retryAfter: STARTING_RETRY_MILLISECONDS },
+            );
+        }
+        // refuse it for good once every installation started
+        else {
+            throw ObjectError.of(
+                "TYPE_NOT_FOUND",
+                `object type ${reference.type} of server '${reference.packageId}' not found`,
+            );
+        }
     }
 
     /** Find the object a value names in the store: by identifier, live key, or former key. */
