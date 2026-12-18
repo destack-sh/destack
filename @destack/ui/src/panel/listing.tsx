@@ -1,4 +1,4 @@
-import type { ObjectRow, ObjectType } from "@destack/object";
+import type { ObjectRow, ObjectType, QueryPhase } from "@destack/object";
 import { present } from "@destack/schema";
 import {
     createContext,
@@ -16,9 +16,11 @@ import type { View } from "@destack/view/declare";
 import { ChoiceIcon } from "../choice-icon/index.ts";
 import { PanelMenuSortableItem } from "./sortable.tsx";
 import { Icon } from "../icon/index.ts";
+import { LAYOUT_PHASES } from "../layout/phase.tsx";
 import {
     PanelMenuAction,
     PanelMenuButton,
+    PanelMenuItem,
     PanelMenuNest,
     PanelMenuSub,
     PanelMenuSubButton,
@@ -59,12 +61,16 @@ export function PanelMenuListing(properties: {
     const link = useLink(view);
     const [location] = useLocation(view);
 
-    // mark the row on its route, unless a layout the space saved shows there
+    // mark the row on its live route, unless a layout the space saved shows there
     const declared = new Set(type.layouts.map((each) => each.name));
     const isActive = () => {
-        const { layout } = location().query;
+        const { layout, phase } = location().query;
 
-        return location().route === route && (layout === undefined || declared.has(layout));
+        return (
+            location().route === route &&
+            phase === undefined &&
+            (layout === undefined || declared.has(layout))
+        );
     };
     const title = () => locale().capitalize(locale().render(type.declared.title, { count: 2 }));
 
@@ -74,7 +80,11 @@ export function PanelMenuListing(properties: {
                 <PanelMenuButton
                     active={isActive()}
                     data-drag-face
-                    {...link({ route, parameters: {}, query: { layout: undefined } })}
+                    {...link({
+                        route,
+                        parameters: {},
+                        query: { layout: undefined, phase: undefined },
+                    })}
                 >
                     <Icon icon={glyph} />
                     {title()}
@@ -87,6 +97,37 @@ export function PanelMenuListing(properties: {
                 </Show>
             </PanelMenuSortableItem>
         </PanelMenuListingContext>
+    );
+}
+
+/** Render a row linking to a type's listing in a lifecycle phase, such as its trash. */
+export function PanelMenuPhase(properties: {
+    /** The view whose routes the row links to. */
+    readonly view: View;
+    /** The type whose phase the row lists. */
+    readonly type: ObjectType;
+    /** The phase the row lists. */
+    readonly phase: QueryPhase;
+}): JSX.Element {
+    // read the type's listing, active while it shows the phase
+    const { view, type, phase } = properties;
+    const route = present(view.listing(type), `the listing of '${type.name}'`);
+    const { title, icon } = LAYOUT_PHASES[phase];
+    const locale = useLocale();
+    const link = useLink(view);
+    const [location] = useLocation(view);
+    const isActive = () => location().route === route && location().query.phase === phase;
+
+    return (
+        <PanelMenuItem>
+            <PanelMenuButton
+                active={isActive()}
+                {...link({ route, parameters: {}, query: { layout: undefined, phase } })}
+            >
+                <Icon icon={icon} />
+                {locale().render(title)}
+            </PanelMenuButton>
+        </PanelMenuItem>
     );
 }
 
