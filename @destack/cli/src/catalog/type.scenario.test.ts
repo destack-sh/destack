@@ -173,6 +173,7 @@ test("call cards from the command line", async () => {
     const unknown = await download("photo");
     const cleared = await line(terminal, ["card", made.id, "update", "--cover", "null", "--json"]);
     const without = await download();
+    const typo = await line(terminal, ["card", made.id, "updat", "--json"]);
     const { signature, parts, ...cover } = made.cover;
 
     // print the root's help, and the help of the cards' commands
@@ -207,11 +208,12 @@ test("call cards from the command line", async () => {
         cleared: schema.looseObject({ cover: schema.json() }).parse(JSON.parse(cleared.output))
             .cover,
         without: without.error,
+        typo: typo.error,
         missing: (await send("--cover", "/none.png")).error,
         folder: (await send("--cover", directory)).error,
         wrong: (await send("--cover", text)).error,
         root,
-        journeys: root.output.split("\n").slice(0, 12),
+        journeys: root.output.split("\n").slice(0, 13),
         card: (await line(terminal, ["card", "--help"])).output,
         create: (await line(terminal, ["card", "create", "--help"])).output,
     }).toEqual({
@@ -266,6 +268,11 @@ test("call cards from the command line", async () => {
         unknown: failure("BAD_REQUEST", "file 'photo' is invalid: 'card' has 'cover'"),
         cleared: null,
         without: failure("BAD_REQUEST", `card '${made.id}' is invalid: missing file for 'cover'`),
+        // suggest the method a typo after an id is near
+        typo: failure(
+            "BAD_REQUEST",
+            `unknown command destack card ${made.id} updat: did you mean destack card ${made.id} update?`,
+        ),
         missing: failure("BAD_REQUEST", "--'cover' file '/none.png' is invalid: does not exist"),
         folder: failure("BAD_REQUEST", `--'cover' file '${directory}' is invalid: not a file`),
         wrong: failure(
@@ -281,7 +288,8 @@ test("call cards from the command line", async () => {
             "",
             "  you       login  logout  whoami  status  mcp  self  completion",
             "  spaces    switch  search",
-            "  apps      install  uninstall  purge  open  plan  approve  reject",
+            "  apps      installations  install  uninstall  purge  open  plan  approve",
+            "            reject",
             "  share     share  invited  accept",
             "  build     new  add  remove  update  dev  check  fix  test  build  publish  git",
             "  settings  setting  settings",
