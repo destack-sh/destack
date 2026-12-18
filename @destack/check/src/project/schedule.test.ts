@@ -167,3 +167,30 @@ test("shard a heavy scenario package across multiple runners", async () => {
         files: scenarioFiles.toSorted(),
     });
 });
+
+test("shard a heavy unit package across multiple runners", async () => {
+    // record every unit file of @destack/check as heavy so the package exceeds one runner's target
+    const store = emptyStore();
+    const project = await Project.open(
+        fileURLToPath(new URL("../../../../@destack/check", import.meta.url)),
+        testHost(),
+    );
+    const { TestPlan } = await import("@destack/test/plan");
+    const planned = await TestPlan.of(project.directory, testHost().files, "dom");
+    const unitFiles = project.files(planned, { tiers: ["unit"] });
+    const durations = new Map(unitFiles.map((file) => [file, 30_000]));
+    await store.record("@destack/check", durations);
+
+    // expect the package split across multiple unit runners covering every file once
+    const schedule = await Schedule.of(ROOT, ["@destack/check"], store, testHost());
+    const scheduledFiles = schedule.unit
+        .flatMap((runner) => runner.work.flatMap((work) => work.files))
+        .toSorted();
+    expect({
+        isSharded: schedule.unit.length > 1,
+        files: scheduledFiles,
+    }).toEqual({
+        isSharded: true,
+        files: unitFiles.toSorted(),
+    });
+});

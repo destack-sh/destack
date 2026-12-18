@@ -171,8 +171,9 @@ jobs:
                   failed=()
                   while read -r item; do
                       package="$(jq --raw-output .package <<< "$item")"
+                      mapfile -t files < <(jq --raw-output '.files[]' <<< "$item")
                       echo "::group::$package"
-                      just test "$package" --fast || failed+=("$package unit tests")
+                      just test "$package" --fast "${files[@]}" || failed+=("$package unit tests")
                       echo "::endgroup::"
                   done < <(jq --compact-output '.[]' <<< "$WORK")
                   if [ "${#failed[@]}" -gt 0 ]; then

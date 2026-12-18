@@ -168,14 +168,41 @@ export class Schedule {
         const check = packChecks(checkItems);
 
         // pack unit, non-browser scenario, and browser scenario packages onto their own runners
+        const unitTotal = sum(
+            read
+                .filter((entry) => entry.unitFiles.length > 0)
+                .map((entry) => weighFiles(entry.unitFiles, entry.durations)),
+        );
+        const unitTarget = Math.max(
+            TARGET_FAST_MILLISECONDS * 2,
+            Math.ceil(unitTotal / MAX_FAST_RUNNERS),
+        );
         const unitItems: TierItem[] = read
             .filter((entry) => entry.unitFiles.length > 0)
-            .map((entry) => ({
-                package: entry.name,
-                files: [],
-                weight: weighFiles(entry.unitFiles, entry.durations),
-                databases: entry.unitDatabases,
-            }));
+            .flatMap((entry) =>
+                entry.durations.size === 0
+                    ? [
+                          {
+                              package: entry.name,
+                              files: [],
+                              weight: weighFiles(entry.unitFiles, entry.durations),
+                              databases: entry.unitDatabases,
+                          },
+                      ]
+                    : splitItems(
+                          {
+                              name: entry.name,
+                              durations: entry.durations,
+                              setup: 0,
+                              databasesOf: () => entry.unitDatabases,
+                          },
+                          entry.unitFiles,
+                          fileMedian,
+                          unitTarget,
+                          MAX_FAST_RUNNERS,
+                          false,
+                      ),
+            );
         const scenarioTotal = sum(
             read
                 .filter((entry) => entry.scenarioFiles.length > 0)
