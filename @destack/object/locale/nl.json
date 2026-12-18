@@ -180,6 +180,12 @@
             "locations": ["src/tag/tagging.ts"],
             "translation": "Tag toevoegen"
         },
+        "1f0mct91djzzn": {
+            "source": "Restore this version",
+            "context": "action",
+            "locations": ["src/object/object.ts"],
+            "translation": "Deze versie herstellen"
+        },
         "1flf8y8glchxv": {
             "source": "is at most",
             "locations": ["src/filter/comparison.ts"],
@@ -603,6 +609,12 @@
             "context": "action",
             "locations": ["src/access/invitation.ts"],
             "translation": "Accepteren"
+        },
+        "281tq0zsf8l1z": {
+            "source": "Edit",
+            "context": "title",
+            "locations": ["src/object/object.ts"],
+            "translation": "Bewerken"
         },
         "28pty2lpxktsq": {
             "source": "Could not move {$objects}",
@@ -1492,6 +1504,12 @@
             "context": "label",
             "locations": ["src/trait/numbered.ts"],
             "translation": "ID"
+        },
+        "pca5o75ibs7r": {
+            "source": "Version history",
+            "context": "action",
+            "locations": ["src/object/object.ts"],
+            "translation": "Versiegeschiedenis"
         },
         "q8ugn4bpyr7": {
             "source": "verified until",

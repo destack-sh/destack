@@ -90,6 +90,7 @@ import { Action } from "../declare/action.ts";
 import { type ActionKeysDefinition, METHOD_KEYBINDINGS } from "../declare/keybinding.ts";
 import { ActionCall } from "../declare/call.ts";
 import { ActionInput } from "../declare/input.ts";
+import { current } from "../declare/variable.ts";
 import { Comparison } from "../filter/comparison.ts";
 import { ObjectFilter } from "../filter/filter.ts";
 import { ActionContext, Template } from "../declare/template.ts";
@@ -2283,7 +2284,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
                 values: { objects },
             },
         });
-        if (session.kind === "create") {
+        if (session.kind === "create" || session.kind === "revert") {
             return [event(session.kind)];
         }
 
@@ -3005,6 +3006,45 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         }
 
         return action;
+    }
+
+    /** Build the action to read and restore a tracked object's earlier versions. */
+    history(this: ObjectType): Action {
+        // refuse a type that records no history
+        if (this.methods["revert"] === undefined) {
+            throw new TypeError(`object '${this.name}' records no history to show`);
+        }
+
+        return new Action(
+            this.package,
+            {
+                name: Action.nameOf(this, "history"),
+                title: t.context("action")`Version history`,
+                icon: "rotate-ccw-clock",
+                category: t.context("title")`Edit`,
+                keybinding: "mod+alt+shift+h",
+            },
+            undefined,
+            [ActionInput.of(this.name, current(this))],
+        );
+    }
+
+    /** Build the action restoring an object to a point in its history, for tracked types only. */
+    reverter(this: ObjectType): Action {
+        // refuse a type that records no history
+        if (this.methods["revert"] === undefined) {
+            throw new TypeError(`object '${this.name}' records no history to restore`);
+        }
+
+        return new Action(
+            this.package,
+            {
+                name: Action.nameOf(this, "revert"),
+                title: t.context("action")`Restore this version`,
+                icon: "clock-arrow-left",
+            },
+            ActionCall.of(this, "revert"),
+        );
     }
 
     /** Build the action setting a property people define for the type, by its key and field. */
