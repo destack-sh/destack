@@ -40,6 +40,8 @@ export interface ObjectTitleInputProperties {
     readonly row: ObjectRow;
     /** Whether it takes the focus once shown, unless a field has it, as a new page's title does. */
     readonly autofocus?: boolean;
+    /** Whether people only read it, as a preview shows it. */
+    readonly readonly?: boolean;
 }
 
 /** Render an object's title, edited in place when a field titles it, untitled while empty. */
@@ -70,8 +72,8 @@ export function ObjectTitleInput(properties: ObjectTitleInputProperties): JSX.El
     const shown = () => appearance(properties.row);
     const locale = useLocale();
 
-    // show a derived or referenced title, grayed while untitled
-    if (titled === undefined) {
+    // show a read-only, derived or referenced title, grayed while untitled
+    if (titled === undefined || properties.readonly === true) {
         return <span {...style.attrs(shown().isUntitled && styles.untitled)}>{shown().title}</span>;
     }
 
@@ -107,25 +109,6 @@ export function ObjectTitleInput(properties: ObjectTitleInputProperties): JSX.El
         }
     };
 
-    // leave the title on Enter or Escape
-    const press = (event: KeyboardEvent & { readonly currentTarget: HTMLElement }) => {
-        const content = event.currentTarget.querySelector<HTMLElement>("[contenteditable]");
-        const isInside = event.currentTarget.contains(
-            event.currentTarget.ownerDocument.activeElement,
-        );
-
-        // leave on Enter
-        if (event.key === "Enter" && isInside) {
-            event.preventDefault();
-            content?.blur();
-        }
-        // put the title back and leave on Escape
-        else if (event.key === "Escape" && isInside) {
-            text.replace(stored());
-            content?.blur();
-        }
-    };
-
     // take the focus once shown, unless a field has it
     const isAutofocus = untrack(() => properties.autofocus === true);
     onSettled(() => {
@@ -140,7 +123,7 @@ export function ObjectTitleInput(properties: ObjectTitleInputProperties): JSX.El
             ref={(wrapper) => (element = wrapper)}
             data-slot="object-title"
             onFocusOut={commit}
-            onKeyDown={press}
+            onKeyDown={leave}
         >
             <TextEditor text={text} kinds={[]} marks={[]}>
                 <TextEditorContent
@@ -154,4 +137,15 @@ export function ObjectTitleInput(properties: ObjectTitleInputProperties): JSX.El
             </TextEditor>
         </div>
     );
+}
+
+/** Leave a title on Enter or Escape, keeping what the person typed. */
+function leave(event: KeyboardEvent & { readonly currentTarget: HTMLElement }): void {
+    // leave only from inside the title
+    const content = event.currentTarget.querySelector<HTMLElement>("[contenteditable]");
+    const isInside = event.currentTarget.contains(event.currentTarget.ownerDocument.activeElement);
+    if ((event.key === "Enter" || event.key === "Escape") && isInside) {
+        event.preventDefault();
+        content?.blur();
+    }
 }
