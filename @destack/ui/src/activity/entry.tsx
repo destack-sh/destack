@@ -1,5 +1,12 @@
 import { t } from "@destack/locale";
-import { type FindResult, type ObjectType, type revision, TextSpan } from "@destack/object";
+import {
+    type FindResult,
+    type ObjectType,
+    RICH_TEXT,
+    type revision,
+    TextSchema,
+    type TextSpan,
+} from "@destack/object";
 import type { ObjectReference } from "@destack/sync";
 import { For, type JSX, useLocale } from "@destack/view";
 import {
@@ -11,6 +18,7 @@ import {
 } from "../composer/index.ts";
 import { ObjectAvatar, ObjectTitle } from "../avatar/index.ts";
 import { RelativeTime } from "../relative-time/index.ts";
+import { Text } from "../text/index.ts";
 import {
     ActivityActor,
     ActivityBadge,
@@ -22,6 +30,10 @@ import {
     ActivityText,
     ActivityTime,
 } from "./activity.tsx";
+
+// TODO #Cleanup: derive it from social's comment.body field, as the kit does not read social
+/** The rich text a comment's body holds, as the comment type declares it. */
+const COMMENT_TEXT = TextSchema.of(...RICH_TEXT);
 
 /** The name of a comment composer's text in its form. */
 const COMMENT_FIELD = "comment";
@@ -89,9 +101,21 @@ export function ActivityComment(properties: { readonly comment: ActivityCommentR
                         <RelativeTime value={properties.comment.createdAt} />
                     </ActivityTime>
                 </ActivityLine>
-                <ActivityText>{TextSpan.plain(properties.comment.body)}</ActivityText>
+                <ActivityCommentBody body={properties.comment.body} />
             </ActivityBody>
         </ActivityItem>
+    );
+}
+
+/** Render a comment's words as rich text, each line by its block and each word in its marks. */
+export function ActivityCommentBody(properties: {
+    /** The comment's words. */
+    readonly body: readonly TextSpan[];
+}): JSX.Element {
+    return (
+        <ActivityText>
+            <Text blocks={COMMENT_TEXT.nest(properties.body)} />
+        </ActivityText>
     );
 }
 

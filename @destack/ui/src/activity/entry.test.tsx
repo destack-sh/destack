@@ -1,7 +1,7 @@
 import { expect, test } from "@destack/test";
 import { flush } from "@destack/view";
 import { render } from "@destack/view/test";
-import { ActivityComposer } from "./index.ts";
+import { ActivityCommentBody, ActivityComposer } from "./index.ts";
 
 test("send a comment's trimmed words once, then clear them", () => {
     // write blank words, then words with spaces around them, pressing Enter after each
@@ -22,4 +22,23 @@ test("send a comment's trimmed words once, then clear them", () => {
 
     // send only the words, and empty the field after
     expect({ sent, value: input?.value }).toEqual({ sent: ["Looks good"], value: "" });
+});
+
+test("render a comment body's marks", () => {
+    const { container } = render(() => (
+        <ActivityCommentBody
+            body={[
+                { node: { type: "paragraph", value: null, depth: 0 } },
+                { text: "Check the " },
+                { text: "venue", marks: { bold: null } },
+            ]}
+        />
+    ));
+
+    // read the words, and the bold one
+    const text = container.querySelector('[data-slot="activity-text"]');
+    expect({
+        words: text?.textContent,
+        bold: text?.querySelector("strong")?.textContent,
+    }).toEqual({ words: "Check the venue", bold: "venue" });
 });
