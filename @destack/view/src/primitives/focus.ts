@@ -45,9 +45,14 @@ export function createFocusSignal(target: MaybeAccessor<Element>): Accessor<bool
     return isActive;
 }
 
-/** Report whether the focus is free for an element: anywhere but in a field a person types in. */
+/** Report whether the focus is free for an element: in its document, off a field to type in. */
 export function isFocusFree(element: HTMLElement): boolean {
-    const active = element.ownerDocument.activeElement;
+    // leave the focus in another window or frame
+    const document = element.ownerDocument;
+    const active = document.activeElement;
+    if (!document.hasFocus() || active instanceof HTMLIFrameElement) {
+        return false;
+    }
 
     return active === null || active.contains(element) || !isEditableTarget(active);
 }
