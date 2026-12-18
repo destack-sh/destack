@@ -172,7 +172,7 @@ test("hand a database over", async () => {
 
         return served.relay(
             {
-                ...served.queriesPublication.subscription({
+                ...served.durablePublication.subscription({
                     name: "objects",
                     scope: spaceId,
                     target: spaceId,
