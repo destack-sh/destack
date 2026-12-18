@@ -2,7 +2,7 @@ import { t } from "@destack/locale";
 import { DeclarationReference } from "@destack/package/declare";
 import { type JSX, For, palette, useActions, useLocale } from "@destack/view";
 import type { View } from "@destack/view/declare";
-import { PanelMenuListing } from "./listing.tsx";
+import { PanelMenuLayouts, PanelMenuListing } from "./listing.tsx";
 import {
     PanelContent,
     PanelGroup,
@@ -12,7 +12,7 @@ import {
     PanelMenuItem,
 } from "./panel.tsx";
 
-/** Render a view's start panel: search and the view's actions, then a row per listed type. */
+/** Render a view's start panel: search, actions, then each listed type and its layouts. */
 export function PanelNavigation(properties: {
     /** The view the panel navigates. */
     readonly view: View;
@@ -40,7 +40,11 @@ export function PanelNavigation(properties: {
                 <PanelGroupContent>
                     <PanelMenu>
                         <For each={types()}>
-                            {(type) => <PanelMenuListing view={properties.view} type={type} />}
+                            {(type) => (
+                                <PanelMenuListing view={properties.view} type={type}>
+                                    <PanelMenuLayouts />
+                                </PanelMenuListing>
+                            )}
                         </For>
                     </PanelMenu>
                 </PanelGroupContent>

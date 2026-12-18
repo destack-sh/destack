@@ -4,6 +4,7 @@ import {
     createContext,
     For,
     type JSX,
+    LayoutCatalog,
     Show,
     useAppearance,
     useContext,
@@ -57,7 +58,14 @@ export function PanelMenuListing(properties: {
     const locale = useLocale();
     const link = useLink(view);
     const [location] = useLocation(view);
-    const isActive = () => location().route === route;
+
+    // mark the row on its route, unless a layout the space saved shows there
+    const declared = new Set(type.layouts.map((each) => each.name));
+    const isActive = () => {
+        const { layout } = location().query;
+
+        return location().route === route && (layout === undefined || declared.has(layout));
+    };
     const title = () => locale().capitalize(locale().render(type.declared.title, { count: 2 }));
 
     return (
@@ -66,7 +74,7 @@ export function PanelMenuListing(properties: {
                 <PanelMenuButton
                     active={isActive()}
                     data-drag-face
-                    {...link({ route, parameters: {} })}
+                    {...link({ route, parameters: {}, query: { layout: undefined } })}
                 >
                     <Icon icon={glyph} />
                     {title()}
@@ -111,6 +119,41 @@ export function PanelMenuObjects(properties: {
                         >
                             <ChoiceIcon choice={{ value: row().id, ...appearance(row()) }} />
                             {appearance(row()).title}
+                        </PanelMenuSubButton>
+                    </PanelMenuSubItem>
+                )}
+            </For>
+        </PanelMenuSub>
+    );
+}
+
+/** Render the layouts the space saved of the listing's type below its row. */
+export function PanelMenuLayouts(): JSX.Element {
+    // read the listing's route and the layout it shows
+    const { view, type } = usePanelMenuListing();
+    const route = present(view.listing(type), `the listing of '${type.name}'`);
+    const catalog = new LayoutCatalog(type);
+    const locale = useLocale();
+    const link = useLink(view);
+    const [location] = useLocation(view);
+
+    // list the saved layouts, leaving out those replacing a declared one
+    const declared = new Set(type.layouts.map((each) => each.name));
+    const saved = () => catalog.layouts().filter((each) => !declared.has(each.name));
+    const isActive = (name: string) =>
+        location().route === route && location().query.layout === name;
+
+    return (
+        <PanelMenuSub>
+            <For each={saved()} keyed={(each) => each.name}>
+                {(each) => (
+                    <PanelMenuSubItem>
+                        <PanelMenuSubButton
+                            active={isActive(each().name)}
+                            {...link({ route, parameters: {}, query: { layout: each().name } })}
+                        >
+                            <Icon icon={each().icon ?? "layers"} />
+                            {locale().render(each().title)}
                         </PanelMenuSubButton>
                     </PanelMenuSubItem>
                 )}
