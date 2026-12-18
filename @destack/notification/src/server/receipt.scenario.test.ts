@@ -1,5 +1,6 @@
 import { expect, test } from "@destack/test";
-import { receipt, subscription } from "../object/index.ts";
+import { receipt } from "@destack/object";
+import { subscription } from "../object/index.ts";
 import { document, documentParent } from "../test/notes.ts";
 import { TestNotification } from "../test/notification.ts";
 
@@ -33,7 +34,7 @@ test("read an object's notifications through its receipt", async () => {
         fixture.call(
             "alice",
             receipt.call("create", {
-                ...fixture.homeScope("alice"),
+                scope: fixture.homeScope("alice").spaceId,
                 object: { ...documentParent(id).parent, scope: fixture.scope.spaceId },
             }),
         );

@@ -1,8 +1,7 @@
-import type { MethodCall } from "@destack/object";
+import { type MethodCall, type Receipt, receipt } from "@destack/object";
 import { ObjectReference, type Subject } from "@destack/sync";
 import { type InterruptionLevel, Notice, notice } from "../object/notice.ts";
 import type { Notification } from "../object/notification.ts";
-import { type Receipt, receipt } from "../object/receipt.ts";
 
 /** A notification as an inbox reads it, with its notice included. */
 export type InboxRow = Omit<Notification, "notice"> & { readonly notice: Notice | null };

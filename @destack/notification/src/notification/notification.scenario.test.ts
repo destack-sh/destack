@@ -1,6 +1,6 @@
 import { nth, present, schema, found } from "@destack/schema";
 import { expect, test, refusal } from "@destack/test";
-import { notification, subscription, notice, Notification, receipt } from "../object/index.ts";
+import { notification, subscription, notice, Notification } from "../object/index.ts";
 import { document, documentParent, release, remark, review, change } from "../test/notes.ts";
 import { TestNotification, type Person } from "../test/notification.ts";
 import { eq, Table } from "@destack/db";
@@ -8,7 +8,13 @@ import { message, SEND_CONDITION } from "@destack/message/object";
 import { allowed, delivery, off, quietHours, quietUntil } from "../setting/index.ts";
 import { Subject, type Page, Scope } from "@destack/sync";
 import { FOLLOWER_REVISION } from "@destack/sync/test";
-import { EVERY_SCOPE, DURABLE_PUBLICATION, DurableParameters, Shape } from "@destack/object";
+import {
+    EVERY_SCOPE,
+    DURABLE_PUBLICATION,
+    DurableParameters,
+    receipt,
+    Shape,
+} from "@destack/object";
 import { auditedCalls } from "@destack/object/test";
 import objectPackage from "@destack/object/package";
 import { Account, account, space } from "@destack/account/object";
@@ -56,7 +62,10 @@ test("coalesce notifications", async () => {
     const status = nth((await fixture.inbox("alice")).entries, 0);
     await fixture.call(
         "alice",
-        receipt.call("create", { ...fixture.homeScope("alice"), object: status.notice.parent }),
+        receipt.call("create", {
+            scope: fixture.homeScope("alice").spaceId,
+            object: status.notice.parent,
+        }),
     );
     await fixture.wait(1);
     await fixture.call(
@@ -971,7 +980,10 @@ test("deliver mentions", async () => {
     // read the first, then email the second after 15 unread minutes and send the first no email
     await fixture.call(
         "bob",
-        receipt.call("create", { ...fixture.homeScope("bob"), object: first.notice.parent }),
+        receipt.call("create", {
+            scope: fixture.homeScope("bob").spaceId,
+            object: first.notice.parent,
+        }),
     );
     const unread = (await fixture.inbox("bob")).unread();
     await fixture.wait(15);
@@ -993,7 +1005,10 @@ test("deliver mentions", async () => {
     // read the second too, clearing the badge
     await fixture.call(
         "bob",
-        receipt.call("create", { ...fixture.homeScope("bob"), object: second.notice.parent }),
+        receipt.call("create", {
+            scope: fixture.homeScope("bob").spaceId,
+            object: second.notice.parent,
+        }),
     );
     expect((await fixture.inbox("bob")).unread()).toBe(0);
 });
@@ -1066,7 +1081,7 @@ test("collect summaries", async () => {
     await fixture.call(
         "erin",
         receipt.call("create", {
-            ...fixture.homeScope("erin"),
+            scope: fixture.homeScope("erin").spaceId,
             object: present(
                 entries.find((entry) => entry.notice.thread === draft.id),
                 "the draft's notification",
