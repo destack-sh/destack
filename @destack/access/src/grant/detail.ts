@@ -4,7 +4,7 @@ import { canonicalize, Instant, schema } from "@destack/schema";
 import { AccessName } from "@destack/sync";
 import { AuthenticationAssurance } from "../context/elevation.ts";
 import { WILDCARD } from "../declare/grant.ts";
-import { DESCRIBE, PERMISSION_MODES } from "../declare/permission.ts";
+import { PRESENT, PERMISSION_MODES } from "../declare/permission.ts";
 import type { GrantPermission } from "./permission.ts";
 
 /** What narrows the actions of a detail. */
@@ -49,7 +49,7 @@ const authorizationDetail = schema.union([
             type: schema.literal(WILDCARD),
             /** The actions on every type. */
             actions: schema
-                .array(schema.tuple([schema.literal(WILDCARD), schema.literal(DESCRIBE)]))
+                .array(schema.tuple([schema.literal(WILDCARD), schema.literal(PRESENT)]))
                 .min(1),
         })
         .strict(),
@@ -77,16 +77,16 @@ export const AuthorizationDetail = Object.assign(authorizationDetail, {
                 const key = canonicalize({ ...narrowed, type: WILDCARD });
                 details.set(key, { ...narrowed, type: WILDCARD, actions: [WILDCARD] });
             }
-            // add DESCRIBE to the every-type detail with the same narrowing
-            else if (permission === DESCRIBE) {
+            // add PRESENT to the every-type detail with the same narrowing
+            else if (permission === PRESENT) {
                 const key = canonicalize({ ...narrowed, type: WILDCARD, every: true });
                 const known = details.get(key);
-                const actions: [typeof WILDCARD, typeof DESCRIBE][] =
+                const actions: [typeof WILDCARD, typeof PRESENT][] =
                     known === undefined || !isEvery(known) ? [] : known.actions;
                 details.set(key, {
                     ...narrowed,
                     type: WILDCARD,
-                    actions: [...actions, [WILDCARD, DESCRIBE]],
+                    actions: [...actions, [WILDCARD, PRESENT]],
                 });
             }
             // add the permission to its package's detail of the same narrowing
@@ -154,7 +154,7 @@ function isEvery(
     detail: AuthorizationDetail,
 ): detail is Extract<
     AuthorizationDetail,
-    { readonly actions: [typeof WILDCARD, typeof DESCRIBE][] }
+    { readonly actions: [typeof WILDCARD, typeof PRESENT][] }
 > {
     return detail.type === WILDCARD && detail.actions[0] !== WILDCARD;
 }

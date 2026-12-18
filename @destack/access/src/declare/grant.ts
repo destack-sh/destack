@@ -2,7 +2,7 @@ import { Condition, type JsonCondition } from "@destack/db";
 import { canonicalize, schema } from "@destack/schema";
 import { AccessError } from "../error/index.ts";
 import type { GrantPermission } from "../grant/permission.ts";
-import { DESCRIBE, Permission, PermissionReference } from "./permission.ts";
+import { PRESENT, Permission, PermissionReference } from "./permission.ts";
 
 /** A scope relative to a delegator's context: its space, account, universe, or a user's home. */
 export const PermissionScope = schema.enum(["space", "account", "universe", "home"]);
@@ -27,12 +27,12 @@ export const ConditionalPermission = schema
 /** A permission on the objects that meet a condition. */
 export type ConditionalPermission = schema.Infer<typeof ConditionalPermission>;
 
-/** A permission a set asks for: one type's permission, with or without a condition, or DESCRIBE. */
-type SetPermission = Permission | ConditionalPermission | typeof DESCRIBE;
+/** A permission a set asks for: one type's permission, with or without a condition, or PRESENT. */
+type SetPermission = Permission | ConditionalPermission | typeof PRESENT;
 
 /** The permissions a set asks for in one scope: a list, or the wildcard. */
 const ScopePermissions = schema.union([
-    schema.array(schema.union([Permission, ConditionalPermission, schema.literal(DESCRIBE)])),
+    schema.array(schema.union([Permission, ConditionalPermission, schema.literal(PRESENT)])),
     schema.literal(WILDCARD),
 ]);
 /** The permissions a set asks for in one scope. */
@@ -83,10 +83,10 @@ export const PermissionSet = Object.assign(permissionSetSchema, {
 
     /** Read a set's entries of one permission, with every condition, in each scope asking it. */
     only(set: PermissionSet, permission: PermissionReference): PermissionSet {
-        // match an entry of the permission, DESCRIBE never
+        // match an entry of the permission, PRESENT never
         const key = PermissionReference.key(permission);
         const isAsked = (each: SetPermission) =>
-            each !== DESCRIBE && PermissionReference.key(PermissionSet.permission(each)) === key;
+            each !== PRESENT && PermissionReference.key(PermissionSet.permission(each)) === key;
 
         return Object.fromEntries(
             PermissionScope.options.flatMap((scope) => {
@@ -101,9 +101,9 @@ export const PermissionSet = Object.assign(permissionSetSchema, {
 
     /** Read a set entry's key, including its condition. */
     key(entry: SetPermission): string {
-        // key DESCRIBE
-        if (entry === DESCRIBE) {
-            return `${WILDCARD}.${DESCRIBE}`;
+        // key PRESENT
+        if (entry === PRESENT) {
+            return `${WILDCARD}.${PRESENT}`;
         }
         const key = PermissionReference.key(PermissionSet.permission(entry));
 
@@ -118,7 +118,7 @@ export const PermissionSet = Object.assign(permissionSetSchema, {
     /** Bind an entry's placeholders to the context. */
     bind(entry: SetPermission, scope: string, context: GrantContext): GrantPermission {
         // grant a permission without a condition
-        if (entry === DESCRIBE || !("where" in entry)) {
+        if (entry === PRESENT || !("where" in entry)) {
             return { permission: entry, scope };
         }
 
@@ -232,7 +232,7 @@ export const GrantDeclaration = Object.assign(grantDeclaration, {
                               ? WILDCARD
                               : set.space.filter(
                                     (each) =>
-                                        each === DESCRIBE ||
+                                        each === PRESENT ||
                                         PermissionSet.permission(each).packageId !== packageId,
                                 ),
                   };

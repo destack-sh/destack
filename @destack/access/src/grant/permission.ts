@@ -2,15 +2,15 @@ import { Condition, type JsonCondition } from "@destack/db";
 import { canonicalize, Instant, schema } from "@destack/schema";
 import { AuthenticationAssurance } from "../context/elevation.ts";
 import { WILDCARD } from "../declare/grant.ts";
-import { DESCRIBE, PERMISSION_MODES, PermissionReference } from "../declare/permission.ts";
+import { PRESENT, PERMISSION_MODES, PermissionReference } from "../declare/permission.ts";
 
 /** The schema of a grant permission: a permission or the wildcard, with what narrows it. */
 const grantPermissionSchema = schema
     .object({
-        /** One type's permission, DESCRIBE, or the wildcard. */
+        /** One type's permission, PRESENT, or the wildcard. */
         permission: schema.union([
             PermissionReference,
-            schema.literal(DESCRIBE),
+            schema.literal(PRESENT),
             schema.literal(WILDCARD),
         ]),
         /** The scope the permission applies in, absent for every scope of the delegator. */
@@ -43,9 +43,9 @@ export const GrantPermission = {
         if (permission === WILDCARD) {
             return WILDCARD;
         }
-        // write DESCRIBE
-        else if (permission === DESCRIBE) {
-            return `${WILDCARD}.${DESCRIBE}`;
+        // write PRESENT
+        else if (permission === PRESENT) {
+            return `${WILDCARD}.${PRESENT}`;
         }
         // write one type's permission
         else {
@@ -59,14 +59,14 @@ export const GrantPermission = {
         if (granted === WILDCARD || other === WILDCARD) {
             return granted === WILDCARD;
         }
-        // give DESCRIBE and each type's describe
-        else if (granted === DESCRIBE) {
-            return other === DESCRIBE || other.name === DESCRIBE;
+        // give PRESENT and each type's describe
+        else if (granted === PRESENT) {
+            return other === PRESENT || other.name === PRESENT;
         }
         // give one type's permission
         else {
             return (
-                other !== DESCRIBE &&
+                other !== PRESENT &&
                 PermissionReference.key(granted) === PermissionReference.key(other)
             );
         }
@@ -240,7 +240,7 @@ export const GrantPermission = {
         const entries = (permissions ?? []).filter(
             (entry) =>
                 (entry.permission === WILDCARD ||
-                    (entry.permission !== DESCRIBE &&
+                    (entry.permission !== PRESENT &&
                         entry.permission.packageId === type.packageId &&
                         entry.permission.type === type.type)) &&
                 GrantPermission.overlaps(entry.scope, scope),

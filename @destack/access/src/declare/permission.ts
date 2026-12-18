@@ -21,7 +21,7 @@ const permissionReference = schema.object({
 export type PermissionReference = schema.Infer<typeof permissionReference>;
 
 /** The permission to see and find each readable object by its presentation, on every type. */
-export const DESCRIBE = "describe";
+export const PRESENT = "present";
 
 /** What a refusal names: a stored object, a new one, or a type's objects in a scope. */
 export type RefusedTarget =

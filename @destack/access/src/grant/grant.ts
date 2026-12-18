@@ -7,7 +7,7 @@ import type { Snapshot } from "@destack/db/database";
 import { Identifier, Instant, nth, schema } from "@destack/schema";
 import { ObjectReference, Subject } from "@destack/sync";
 import { AccessError } from "../error/index.ts";
-import { DESCRIBE } from "../declare/permission.ts";
+import { PRESENT } from "../declare/permission.ts";
 import { GrantPermission } from "./permission.ts";
 import { AccessSchema } from "../authorizer/schema.ts";
 import { accessGrant, DELEGATIONS } from "./table.ts";
@@ -318,11 +318,11 @@ async function write(
             );
         }
         if (permission !== WILDCARD && where !== undefined) {
-            // refuse a condition on DESCRIBE
-            if (permission === DESCRIBE) {
+            // refuse a condition on PRESENT
+            if (permission === PRESENT) {
                 throw AccessError.of(
                     "PERMISSION_INVALID",
-                    `permission '${DESCRIBE}' is invalid: it takes no condition`,
+                    `permission '${PRESENT}' is invalid: it takes no condition`,
                 );
             }
             // validate a condition against its type's policy
