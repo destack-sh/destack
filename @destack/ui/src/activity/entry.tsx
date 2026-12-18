@@ -9,7 +9,7 @@ import {
 import { present } from "@destack/schema";
 import { comment } from "@destack/object";
 import type { ObjectReference } from "@destack/sync";
-import { For, type JSX, Match, Show, Switch, useLocale } from "@destack/view";
+import { createMemo, For, type JSX, Match, Show, Switch, useLocale } from "@destack/view";
 import {
     Composer,
     ComposerFooter,
@@ -171,7 +171,10 @@ export function ActivitySession(properties: {
     /** The fields of the type's properties, as queries name them. */
     readonly properties: Readonly<Record<string, Field>>;
 }): JSX.Element {
-    const lines = () => properties.object.lines(properties.session, properties.properties);
+    // write the session's lines once per change of it, which every part below reads
+    const lines = createMemo(() =>
+        properties.object.lines(properties.session, properties.properties),
+    );
 
     return (
         <ActivityItem condensed>
