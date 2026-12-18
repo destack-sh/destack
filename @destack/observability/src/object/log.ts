@@ -1,7 +1,7 @@
 import { installation } from "@destack/installation/object";
 import { through, union } from "@destack/access";
 import { machine, space } from "@destack/account/object";
-import { type ChoiceDefinition, defineObject, field } from "@destack/object";
+import { type ChoiceDefinition, defineObject, field, presentable } from "@destack/object";
 import { schema } from "@destack/schema";
 import { AttributeKey, Instrumentation, PersonalAttributes } from "../event/attribute.ts";
 import { EVENT_FLUSH, TELEMETRY_RETENTION } from "../event/policy.ts";
@@ -65,7 +65,7 @@ export const log = defineObject(
             delivery: "at-most-once",
             subject: "person",
         },
-        presentable: { card: ["severity", "attributes"] },
+        traits: [presentable({ card: ["severity", "attributes"] })],
         fields: {
             /** The record, its personal attributes concealed unless the reader may reveal them. */
             data: field.json(LogData).guard({ read: "reveal" }),
