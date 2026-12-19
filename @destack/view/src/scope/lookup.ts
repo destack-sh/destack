@@ -311,7 +311,15 @@ async function* follow(
                     () => "offline" as const,
                     () => "stopped" as const,
                 );
-            let next = snapshots.next();
+            const advance = () =>
+                snapshots.next().catch((error: unknown) => {
+                    // end the snapshots once the read stops, as an abort rejects the one awaited
+                    if (signal.aborted) {
+                        return { done: true as const, value: undefined };
+                    }
+                    throw error;
+                });
+            let next = advance();
             let pending: LookupRead | undefined;
             let isOffline = false;
             while (true) {
@@ -332,7 +340,7 @@ async function* follow(
                 }
                 // keep a read that misses objects pending until complete or offline
                 else {
-                    next = snapshots.next();
+                    next = advance();
                     const { value: rows, isComplete } = step.value;
                     const objects = rows.map((row) => reuse({ type, row: objectRow(row) }));
                     const lookup = {
