@@ -4,7 +4,6 @@ import { Caller } from "@destack/access";
 import { ObjectError } from "../error/error.ts";
 import type { Deriver } from "@destack/identity";
 import { InstallationRoot } from "./root.ts";
-import { Symbolicator } from "@destack/package/stack";
 import { copyRequest, Environment } from "@destack/environment";
 import { LineExporter } from "@destack/environment/line";
 import type { ObjectRemote } from "../replica/remote.ts";
@@ -127,7 +126,7 @@ export class WorkloadRunner implements AsyncDisposable {
     ): Promise<WorkloadRunner> {
         // export the package's telemetry to its host, the instance's environment emitting through it
         const running = await startTelemetry(
-            WorkloadRunner.#telemetryOptions(runner, start, build, report),
+            WorkloadRunner.#telemetryOptions(runner, start, report),
             runner.environment,
         );
         const environment = Environment.instrument(runner.environment, running);
@@ -227,21 +226,19 @@ export class WorkloadRunner implements AsyncDisposable {
         return { instance, hibernation };
     }
 
-    /** Export a workload's telemetry to its host, symbolicated by its build. */
+    /** Export a workload's telemetry to its host. */
     static #telemetryOptions(
         runner: WorkloadRunnerOptions,
         start: WorkloadStart,
-        build: BuildReader,
         report: (error: unknown) => void,
     ): TelemetryOptions {
-        // post to the host's OTLP path with the runner's secret, resolving frames through the build
+        // post to the host's OTLP path with the runner's secret
         const endpoint = Egress.beside(start.egress, OriginPath.telemetry);
         const headers = () => ({ authorization: `Bearer ${start.secret}` });
         const fetch = (request: Request) => runner.environment.network.fetch(request);
         const exporter = OtlpExporter.http(
             { endpoint, headers, fetch, environment: runner.environment },
             report,
-            new Symbolicator(build),
         );
 
         return exporter.options(runner.workload.package, {
