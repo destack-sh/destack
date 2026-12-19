@@ -912,7 +912,10 @@ const card = defineObject(
                 .default("open")
                 .labeled(t`status`),
         },
-        access: { permissions: { read: relation("owner"), write: relation("owner") } },
+        access: {
+            permissions: { read: relation("owner"), write: relation("owner") },
+            reserved: ["read", "write"],
+        },
         traits: [searchable({ text: ["title"] })],
     },
     (method) => ({
@@ -1164,7 +1167,10 @@ test("go on to a creation of the person's own, never to one made inside a questi
             title: t`${plural(argument("count"), { one: "note", other: "notes" })}`,
             scope: board,
             fields: { owner: field.reference(principal.user).caller() },
-            access: { permissions: { read: relation("owner"), write: relation("owner") } },
+            access: {
+                permissions: { read: relation("owner"), write: relation("owner") },
+                reserved: ["read", "write"],
+            },
         },
         (method) => ({ list: method.list(), create: method.create({ title: t`New note` }) }),
     );
@@ -1178,7 +1184,10 @@ test("go on to a creation of the person's own, never to one made inside a questi
                 owner: field.reference(principal.user).caller(),
                 title: field.string(schema.string()).labeled(t`Title`),
             },
-            access: { permissions: { read: relation("owner"), write: relation("owner") } },
+            access: {
+                permissions: { read: relation("owner"), write: relation("owner") },
+                reserved: ["read", "write"],
+            },
         },
         (method) => ({ list: method.list(), create: method.create({ title: t`New card` }) }),
     );
@@ -1257,7 +1266,10 @@ test("tell a deletion, then undo it", async () => {
                 owner: field.reference(principal.user).caller(),
                 title: field.string(schema.string()).labeled(t`title`),
             },
-            access: { permissions: { read: relation("owner"), write: relation("owner") } },
+            access: {
+                permissions: { read: relation("owner"), write: relation("owner") },
+                reserved: ["read", "write"],
+            },
             traits: [trashable({ within: { days: 30 }, by: "write" })],
         },
         (method) => ({ list: method.list(), create: method.create() }),
@@ -1339,7 +1351,7 @@ test("offer the actions the caller may run", async () => {
                 owner: field.reference(principal.user).caller(),
                 title: field.string(schema.string()).labeled(t`title`),
             },
-            access: { permissions: { read: relation("owner"), write: none() } },
+            access: { permissions: { read: relation("owner"), write: none() }, reserved: ["read"] },
         },
         (method) => ({
             list: method.list(),
@@ -1405,6 +1417,7 @@ test("ask for the fields the caller may write", async () => {
             },
             access: {
                 permissions: { read: relation("owner"), write: relation("owner"), seal: none() },
+                reserved: ["read", "write"],
             },
         },
         (method) => ({
@@ -1481,7 +1494,10 @@ test("offer the next states", async () => {
                     })
                     .labeled(t`state`),
             },
-            access: { permissions: { read: relation("owner"), write: relation("owner") } },
+            access: {
+                permissions: { read: relation("owner"), write: relation("owner") },
+                reserved: ["read", "write"],
+            },
         },
         (method) => ({
             list: method.list(),
