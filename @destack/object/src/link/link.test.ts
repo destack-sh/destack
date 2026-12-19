@@ -321,14 +321,14 @@ test("derive mention and embed links from text across fields and views", async (
                 node: {
                     type: "embed",
                     depth: 0,
-                    value: { object: subpageReference, layout: "card" },
+                    value: { object: subpageReference, layout: "card", width: null },
                 },
             },
             {
                 node: {
                     type: "embed",
                     depth: 0,
-                    value: { object: subpageReference, layout: "table" },
+                    value: { object: subpageReference, layout: "table", width: null },
                 },
             },
         ],
@@ -363,7 +363,7 @@ test("derive mention and embed links from text across fields and views", async (
                 node: {
                     type: "embed",
                     depth: 0,
-                    value: { object: subpageReference, layout: "card" },
+                    value: { object: subpageReference, layout: "card", width: null },
                 },
             },
         ],

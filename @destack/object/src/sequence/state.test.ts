@@ -252,7 +252,7 @@ test("select an embed before erasing it", () => {
     };
     state.write("Plan");
     state.split();
-    state.turn({ type: "embed", value: { object: page, layout: null } });
+    state.turn({ type: "embed", value: { object: page, layout: null, width: null } });
     state.write("Next");
     state.select(state.start(state.lineAt(state.length())));
     state.erase("backward");

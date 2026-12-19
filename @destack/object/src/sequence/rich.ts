@@ -4,6 +4,9 @@ import { ObjectReference, Subject } from "@destack/sync";
 import { Glyph } from "../presentation/glyph.ts";
 import { TextSchema } from "./schema.ts";
 
+/** The narrowest and widest share of the text's width an embed takes, a tenth to all of it. */
+export const EMBED_WIDTH = { min: 0.1, max: 1 } as const;
+
 /** A theme hue for a block, row or cell, null for none. */
 const COLOR = schema.union([Hue, schema.null()]);
 
@@ -84,6 +87,8 @@ export const TextValue = {
         object: ObjectReference,
         /** The layout's title, null for the object's default layout. */
         layout: schema.string().min(1).nullable(),
+        /** The share of the text's width it takes, null for its natural width. */
+        width: schema.number().min(EMBED_WIDTH.min).max(EMBED_WIDTH.max).nullable(),
     }),
     /** A bookmarked page. */
     bookmark: schema.object({
