@@ -23,6 +23,8 @@ export interface TextEditorBlock {
     readonly id: string;
     /** The title, such as Heading 1. */
     readonly title: Message;
+    /** The section of the menu the kind sits in, such as Basic. */
+    readonly category: Message;
     /** Other search words, such as h1. */
     readonly keywords: readonly string[];
     /** The icon. */
@@ -38,6 +40,10 @@ function nodeOf(type: string, value: TextBlockNode["value"], depth = 0): TextSpa
 
 /** Build the kit's block kinds. */
 function blocksOf(): readonly TextEditorBlock[] {
+    // file the kinds people use most apart from the rest
+    const basic = t.context("title")`Basic`;
+    const advanced = t.context("title")`Advanced`;
+
     // write a table, its rows and their cells
     const table: TextSpan[] = [
         nodeOf("table", {
@@ -64,6 +70,7 @@ function blocksOf(): readonly TextEditorBlock[] {
         {
             id: "text",
             title: t.context("option")`Text`,
+            category: basic,
             keywords: ["paragraph", "plain"],
             icon: { icon: "type" },
             spans: [nodeOf("paragraph", null)],
@@ -71,6 +78,7 @@ function blocksOf(): readonly TextEditorBlock[] {
         {
             id: "heading1",
             title: t.context("option")`Heading 1`,
+            category: basic,
             keywords: ["h1", "title"],
             icon: { icon: "heading-1" },
             spans: [nodeOf("heading", { level: 1, isToggle: false })],
@@ -78,6 +86,7 @@ function blocksOf(): readonly TextEditorBlock[] {
         {
             id: "heading2",
             title: t.context("option")`Heading 2`,
+            category: basic,
             keywords: ["h2", "subtitle"],
             icon: { icon: "heading-2" },
             spans: [nodeOf("heading", { level: 2, isToggle: false })],
@@ -85,6 +94,7 @@ function blocksOf(): readonly TextEditorBlock[] {
         {
             id: "heading3",
             title: t.context("option")`Heading 3`,
+            category: basic,
             keywords: ["h3"],
             icon: { icon: "heading-3" },
             spans: [nodeOf("heading", { level: 3, isToggle: false })],
@@ -92,6 +102,7 @@ function blocksOf(): readonly TextEditorBlock[] {
         {
             id: "bulletedList",
             title: t.context("option")`Bulleted list`,
+            category: basic,
             keywords: ["ul", "bullet"],
             icon: { icon: "list" },
             spans: [nodeOf("list", { style: "bullet" })],
@@ -99,6 +110,7 @@ function blocksOf(): readonly TextEditorBlock[] {
         {
             id: "numberedList",
             title: t.context("option")`Numbered list`,
+            category: basic,
             keywords: ["ol", "number"],
             icon: { icon: "list-ordered" },
             spans: [nodeOf("list", { style: "number", start: 1 })],
@@ -106,6 +118,7 @@ function blocksOf(): readonly TextEditorBlock[] {
         {
             id: "todo",
             title: t.context("option")`To-do list`,
+            category: basic,
             keywords: ["task", "checkbox"],
             icon: { icon: "square-check" },
             spans: [nodeOf("todo", { isChecked: false })],
@@ -113,6 +126,7 @@ function blocksOf(): readonly TextEditorBlock[] {
         {
             id: "toggle",
             title: t.context("option")`Toggle list`,
+            category: basic,
             keywords: ["collapse", "fold", "details"],
             icon: { icon: "circle-chevron-right" },
             spans: [nodeOf("toggle", null)],
@@ -120,6 +134,7 @@ function blocksOf(): readonly TextEditorBlock[] {
         {
             id: "toggleHeading1",
             title: t.context("option")`Toggle heading 1`,
+            category: advanced,
             keywords: ["h1", "collapse"],
             icon: { icon: "heading-1" },
             spans: [nodeOf("heading", { level: 1, isToggle: true })],
@@ -127,6 +142,7 @@ function blocksOf(): readonly TextEditorBlock[] {
         {
             id: "toggleHeading2",
             title: t.context("option")`Toggle heading 2`,
+            category: advanced,
             keywords: ["h2", "collapse"],
             icon: { icon: "heading-2" },
             spans: [nodeOf("heading", { level: 2, isToggle: true })],
@@ -134,6 +150,7 @@ function blocksOf(): readonly TextEditorBlock[] {
         {
             id: "toggleHeading3",
             title: t.context("option")`Toggle heading 3`,
+            category: advanced,
             keywords: ["h3", "collapse"],
             icon: { icon: "heading-3" },
             spans: [nodeOf("heading", { level: 3, isToggle: true })],
@@ -141,6 +158,7 @@ function blocksOf(): readonly TextEditorBlock[] {
         {
             id: "quote",
             title: t.context("option")`Quote`,
+            category: basic,
             keywords: ["blockquote", "citation"],
             icon: { icon: "quote" },
             spans: [nodeOf("quote", null)],
@@ -148,6 +166,7 @@ function blocksOf(): readonly TextEditorBlock[] {
         {
             id: "callout",
             title: t.context("option")`Callout`,
+            category: basic,
             keywords: ["note", "tip", "warning", "info"],
             icon: { icon: "lightbulb" },
             spans: [nodeOf("callout", { ...CALLOUTS.NOTE })],
@@ -155,6 +174,7 @@ function blocksOf(): readonly TextEditorBlock[] {
         {
             id: "code",
             title: t.context("option")`Code`,
+            category: advanced,
             keywords: ["pre", "snippet"],
             icon: { icon: "square-code" },
             spans: [nodeOf("codeBlock", { language: null })],
@@ -162,6 +182,7 @@ function blocksOf(): readonly TextEditorBlock[] {
         {
             id: "math",
             title: t.context("option")`Block equation`,
+            category: advanced,
             keywords: ["math", "tex", "latex", "formula"],
             icon: { icon: "sigma" },
             spans: [nodeOf("mathBlock", null)],
@@ -169,6 +190,7 @@ function blocksOf(): readonly TextEditorBlock[] {
         {
             id: "inlineMath",
             title: t.context("option")`Inline equation`,
+            category: advanced,
             keywords: ["math", "tex", "latex", "formula", "inline"],
             icon: { icon: "sigma" },
             spans: [{ node: { type: "math", value: INLINE_EQUATION } }],
@@ -176,6 +198,7 @@ function blocksOf(): readonly TextEditorBlock[] {
         {
             id: "divider",
             title: t.context("option")`Divider`,
+            category: basic,
             keywords: ["hr", "rule", "line", "---"],
             icon: { icon: "minus" },
             spans: [nodeOf("divider", null)],
@@ -183,6 +206,7 @@ function blocksOf(): readonly TextEditorBlock[] {
         {
             id: "table",
             title: t.context("option")`Table`,
+            category: basic,
             keywords: ["grid", "cells", "rows", "columns"],
             icon: { icon: "table" },
             spans: table,
@@ -190,6 +214,7 @@ function blocksOf(): readonly TextEditorBlock[] {
         {
             id: "columns",
             title: t.context("option")`Columns`,
+            category: advanced,
             keywords: ["layout", "side by side"],
             icon: { icon: "columns-2" },
             spans: columns,
@@ -197,6 +222,7 @@ function blocksOf(): readonly TextEditorBlock[] {
         {
             id: "contents",
             title: t.context("option")`Table of contents`,
+            category: advanced,
             keywords: ["toc", "outline", "headings"],
             icon: { icon: "list-minus" },
             spans: [nodeOf("contents", null)],

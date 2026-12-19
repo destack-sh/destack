@@ -8,12 +8,19 @@ import {
     createSignal,
     For,
     type JSX,
+    Show,
     untrack,
     useContext,
     useLocale,
 } from "@destack/view";
 import { Glyph } from "../glyph/index.ts";
-import { ListBoxItem, Typeahead, TypeaheadState } from "../list-box/index.ts";
+import {
+    ListBoxGroup,
+    ListBoxGroupLabel,
+    ListBoxItem,
+    Typeahead,
+    TypeaheadState,
+} from "../list-box/index.ts";
 import type { AnchorBox } from "../position/index.ts";
 import type { TextEditorBlock } from "./block.tsx";
 import { type TextEditorState, useTextEditor } from "./state.ts";
@@ -87,8 +94,8 @@ export class TextEditorMenuState {
         this.#finish();
     }
 
-    /** Replace the trigger and search with a block kind. */
-    apply(block: TextEditorBlock): void {
+    /** Replace the trigger and search with a block kind, or the lines of one such as an embed. */
+    apply(block: Pick<TextEditorBlock, "spans">): void {
         const editor = this.#editor;
         editor.state.edit(() => {
             // erase them, on a new line if the line has other text
@@ -106,6 +113,16 @@ export class TextEditorMenuState {
         this.#finish();
     }
 
+    /** Erase the trigger and search, and close the menu, such as before a file picker opens. */
+    clear(): void {
+        const editor = this.#editor;
+        editor.state.edit(() => {
+            editor.state.select(this.typeahead.start(), editor.state.from());
+            editor.state.erase("backward");
+        });
+        this.#finish();
+    }
+
     /** Close the menu and focus the text. */
     #finish(): void {
         this.typeahead.finish();
@@ -117,7 +134,7 @@ export class TextEditorMenuState {
 const TextEditorMenuContext = createContext<TextEditorMenuState | null>(null);
 
 /** Read the menu's context, or fail outside a menu. */
-function useTextEditorMenu(): TextEditorMenuState {
+export function useTextEditorMenu(): TextEditorMenuState {
     const menu = useContext(TextEditorMenuContext);
     if (menu === null) {
         throw new TypeError("a text editor's menu items need a menu around them");
@@ -190,8 +207,8 @@ export function TextEditorMenu(properties: TextEditorMenuProperties): JSX.Elemen
 
 /** The properties of an item of an editor's menu. */
 export interface TextEditorMenuItemProperties {
-    /** The inline node to insert, such as a mention. */
-    readonly node: TextInlineNode;
+    /** Replace the trigger and search, such as with a mention or a new object's card. */
+    readonly onSelect: (menu: TextEditorMenuState) => void;
     /** The title to search by. */
     readonly textValue: string;
     /** Other search words, such as h1. */
@@ -209,7 +226,7 @@ export function TextEditorMenuItem(properties: TextEditorMenuItemProperties): JS
             value={properties.textValue}
             textValue={properties.textValue}
             keywords={properties.keywords ?? []}
-            onSelect={() => menu.choose(properties.node)}
+            onSelect={() => properties.onSelect(menu)}
             xstyle={styles.item}
         >
             {properties.children}
@@ -223,28 +240,58 @@ export function TextEditorMenuBlocks(): JSX.Element {
     const menu = useTextEditorMenu();
     const editor = useTextEditor();
     const locale = useLocale();
+    const autocomplete = menu.typeahead.autocomplete;
 
     // list the kinds best match first, as the search ranks them by title and keywords
-    const kinds = () =>
-        menu.typeahead.autocomplete.rank(editor.kinds, (block) => [
+    const ranked = () =>
+        autocomplete.rank(editor.kinds, (block) => [
             locale().render(block.title),
             ...block.keywords,
         ]);
 
+    // file the kinds in their sections, in the order the first kind of each comes
+    const sections = () => Map.groupBy(editor.kinds, (block) => block.category);
+
     return (
-        <For each={kinds()}>
-            {(block) => (
-                <ListBoxItem
-                    value={block.id}
-                    textValue={locale().render(block.title)}
-                    keywords={block.keywords}
-                    onSelect={() => menu.apply(block)}
-                    xstyle={styles.item}
-                >
-                    <Glyph glyph={block.icon} xstyle={styles.icon} />
-                    {locale().render(block.title)}
-                </ListBoxItem>
-            )}
-        </For>
+        // list the matches flat while a search ranks them, else in sections
+        <Show
+            when={autocomplete.isFiltering()}
+            fallback={
+                <For each={[...sections()]}>
+                    {([category, blocks]) => (
+                        <ListBoxGroup>
+                            <ListBoxGroupLabel>{locale().render(category)}</ListBoxGroupLabel>
+                            <For each={blocks}>
+                                {(block) => <TextEditorMenuBlock block={block} />}
+                            </For>
+                        </ListBoxGroup>
+                    )}
+                </For>
+            }
+        >
+            <For each={ranked()}>{(block) => <TextEditorMenuBlock block={block} />}</For>
+        </Show>
+    );
+}
+
+/** Render one block kind as a menu item, which turns the line into it. */
+function TextEditorMenuBlock(properties: {
+    /** The block kind. */
+    readonly block: TextEditorBlock;
+}): JSX.Element {
+    const menu = useTextEditorMenu();
+    const locale = useLocale();
+
+    return (
+        <ListBoxItem
+            value={properties.block.id}
+            textValue={locale().render(properties.block.title)}
+            keywords={properties.block.keywords}
+            onSelect={() => menu.apply(properties.block)}
+            xstyle={styles.item}
+        >
+            <Glyph glyph={properties.block.icon} xstyle={styles.icon} />
+            {locale().render(properties.block.title)}
+        </ListBoxItem>
     );
 }
