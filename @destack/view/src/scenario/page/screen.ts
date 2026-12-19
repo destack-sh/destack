@@ -269,6 +269,31 @@ export class Screen {
         );
     }
 
+    /** Drop files onto the center of the element a locator matches, as a drag from the desktop. */
+    async drop(locator: Locator, files: readonly ClipboardFile[]): Promise<void> {
+        // build the files on a transfer
+        const element = await this.find(locator);
+        const transfer = new DataTransfer();
+        for (const each of files) {
+            const bytes = Uint8Array.fromBase64(each.base64);
+            transfer.items.add(new File([bytes], each.name, { type: each.type }));
+        }
+
+        // drag them over the element's center, then let go
+        const box = element.getBoundingClientRect();
+        const point = { clientX: box.left + box.width / 2, clientY: box.top + box.height / 2 };
+        for (const type of ["dragenter", "dragover", "drop"]) {
+            element.dispatchEvent(
+                new DragEvent(type, {
+                    ...point,
+                    dataTransfer: transfer,
+                    bubbles: true,
+                    cancelable: true,
+                }),
+            );
+        }
+    }
+
     /** Read one observation. */
     observe(observation: Observation): JsonValue {
         // read the focus, a name, a text or a field's value

@@ -124,6 +124,14 @@ export const Step = schema.union([
         as: Actor.exactOptional(),
     }),
     schema.object({
+        /** Drop files onto the element's center, as a drag from the desktop does. */
+        drop: Locator,
+        /** The files dragged. */
+        files: schema.array(ClipboardFile).min(1),
+        /** The person. */
+        as: Actor.exactOptional(),
+    }),
+    schema.object({
         /** Replace a field's value as a person typing it would. */
         fill: Locator,
         /** The new value. */

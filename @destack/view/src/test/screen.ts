@@ -309,6 +309,11 @@ export class BrowserScreen {
             const { frame, locator } = await this.#enter(step.paste);
             await this.#call(frame, "screen", "paste", [locator, step.files]);
         }
+        // drop files onto the target in its page, as a browser drags no files in
+        else if ("drop" in step) {
+            const { frame, locator } = await this.#enter(step.drop);
+            await this.#call(frame, "screen", "drop", [locator, step.files]);
+        }
         // refuse a run step, which the page's actions turn into input first
         else {
             throw new TypeError(`a screen takes no '${Object.keys(step).join(", ")}' step`);
