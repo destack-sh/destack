@@ -203,7 +203,7 @@ async function rulesOf(element: HTMLElement, network: Network): Promise<string> 
 }
 
 /** Read the first family a style names, unquoted. */
-function familyOf(style: CSSStyleDeclaration): string {
+function familyOf(style: Pick<CSSStyleDeclaration, "getPropertyValue">): string {
     const [first = ""] = style.getPropertyValue("font-family").split(",");
 
     return first.trim().replaceAll(/^["']|["']$/gu, "");
