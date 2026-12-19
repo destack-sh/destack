@@ -1,0 +1,49 @@
+/* order the layers: resets and element defaults, then components, then StyleX */
+@layer base, components;
+
+/* style the scene in the components layer, above the reset */
+@layer components {
+    /* draw the grid as solid hairlines in the border color */
+    [data-slot="chart"] :where(.ts-chart__grid, .ts-chart__radial-grid, .ts-chart__angle-grid),
+    [data-slot="chart"] :where(.ts-chart__grid, .ts-chart__radial-grid, .ts-chart__angle-grid) * {
+        stroke: var(--destack-color-border);
+        stroke-opacity: 1;
+    }
+
+    /* hide the axis lines and their ticks, as the grid gives the scale */
+    [data-slot="chart"] :where(.ts-chart__axes) :where(line, .ts-chart__tick) {
+        stroke-opacity: 0;
+    }
+
+    /* write axis labels in the muted text color, at full strength */
+    [data-slot="chart"] :where(.ts-chart__axes, .ts-chart__legend) text {
+        fill: var(--destack-color-muted-foreground);
+        fill-opacity: 1;
+        font-size: var(--destack-text-xs-font-size);
+        font-weight: var(--destack-weight-regular);
+        font-variant-numeric: tabular-nums;
+    }
+
+    /* draw lines with round ends and joins, as icons draw theirs */
+    [data-slot="chart"] :where(.ts-chart__line, .ts-chart__radial-line, .ts-chart__rule),
+    [data-slot="chart"] :where(.ts-chart__line, .ts-chart__radial-line, .ts-chart__rule) * {
+        stroke-linecap: round;
+        stroke-linejoin: round;
+    }
+
+    /* draw solid lines as wide as the theme's icon strokes set */
+    [data-slot="chart"] :where(.ts-chart__line, .ts-chart__radial-line):not([stroke-dasharray]),
+    [data-slot="chart"]
+        :where(.ts-chart__line, .ts-chart__radial-line)
+        path:not([stroke-dasharray]) {
+        stroke-width: var(--destack-chart-line);
+    }
+
+    /* ring dots, bars and arcs in the ground color, so neighbours stay apart */
+    [data-slot="chart"] :where(.ts-chart__dot, .ts-chart__bar, .ts-chart__arc),
+    [data-slot="chart"] :where(.ts-chart__dot, .ts-chart__bar, .ts-chart__arc) * {
+        stroke: var(--destack-chart-ground);
+        stroke-width: 2px;
+        paint-order: stroke;
+    }
+}

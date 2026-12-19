@@ -1,6 +1,9 @@
 import { renderElement, type Render } from "../render/index.ts";
 import * as style from "@destack/style";
+import "./chart.css";
+import { icons } from "../icon/icons.stylex.ts";
 import { color, radius, shadow, space, stroke, swatch } from "@destack/theme/tokens.stylex";
+import { surfaces } from "@destack/theme/surface.stylex";
 import { Reference } from "@destack/style";
 import { text } from "@destack/theme/text";
 import {
@@ -60,6 +63,10 @@ const styles = style.create({
         "--ts-chart-tooltip-padding": `${space[1]} ${space[2]}`,
         "--ts-chart-tooltip-font": "inherit",
         "--ts-chart-focus-fill": color.background,
+        // draw lines a third wider than the icons' strokes on their 24 grid, 2px at the default
+        "--destack-chart-line": `calc(${icons.weight} * 4px / 3)`,
+        // ring marks in the ground color of the chart's surface
+        "--destack-chart-ground": surfaces.ground,
     },
     tall: (height: string) => ({ height }),
     proportioned: (ratio: string) => ({ aspectRatio: ratio }),
