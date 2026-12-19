@@ -1,9 +1,18 @@
 import { t } from "@destack/locale";
 import type { LogPosition } from "@destack/db";
-import type { ObjectType } from "@destack/object";
+import {
+    type Choice,
+    comment,
+    file,
+    type MethodMessage,
+    type ObjectType,
+    type TextLine,
+} from "@destack/object";
+import { present, schema } from "@destack/schema";
 import { Mention } from "@destack/object/markdown";
 import { Subject } from "@destack/sync";
 import {
+    createContext,
     createSignal,
     For,
     type JSX,
@@ -11,6 +20,8 @@ import {
     untrack,
     useLocale,
     useSearch,
+    useClient,
+    useContext,
     useTextField,
 } from "@destack/view";
 import { ChoiceIcon } from "../choice-icon/index.ts";
@@ -25,10 +36,31 @@ import {
     TextEditorMenu,
     TextEditorMenuBlocks,
     TextEditorMenuItem,
+    type TextEditorMenuState,
+    type TextEditorState,
+    useTextEditor,
+    useTextEditorMenu,
 } from "../text-editor/index.ts";
+import { ListBoxGroup, ListBoxGroupLabel } from "../list-box/index.ts";
+import { createFilePicker } from "@destack/view/primitives/upload";
+import { Icon } from "../icon/index.ts";
+import { ObjectNavigationContext } from "../object-chip/index.ts";
+import { FileItem, FileItemGroup } from "../file-item/index.ts";
+import { ToolbarSeparator } from "../toolbar/index.ts";
+import { type ObjectUpload, ObjectUploads } from "../object-upload/index.ts";
+import { ObjectTextCommentButton, ObjectTextComments } from "./comment.tsx";
+
+/** The part of a new object's row the menu embeds: its identifier. */
+const CREATED = schema.looseObject({ id: schema.string().min(1) });
+
+/** The object an embed line shows. */
+const EMBEDDED = schema.looseObject({ object: schema.looseObject({ id: schema.string() }) });
 
 /** The most objects an @ offers: as many as a short list shows without scrolling. */
 const MENTIONS = 8;
+
+/** The most objects a slash offers to embed: half of what an @ offers. */
+const EMBEDS = 4;
 
 /** The properties of an object's text. */
 export interface ObjectTextProperties {
@@ -72,38 +104,320 @@ export function ObjectText(properties: ObjectTextProperties): JSX.Element {
         <Show when={text()} keyed>
             {(buffer) => (
                 <TextEditor text={buffer} kinds={TEXT_EDITOR_BLOCKS} marks={TEXT_EDITOR_MARKS}>
-                    {/* Offers */}
+                    <ObjectTextUploadsProvider object={object} scope={properties.scope} id={id}>
+                        {/* Text and uploads */}
+                        <ObjectTextContent
+                            object={object}
+                            scope={properties.scope}
+                            id={id}
+                            aria-label={locale().capitalize(locale().render(label))}
+                            placeholder={properties.placeholder}
+                            readonly={isReadonly()}
+                        />
 
-                    {/* Text */}
-                    <TextEditorContent
-                        aria-label={locale().capitalize(locale().render(label))}
-                        placeholder={properties.placeholder}
-                        readonly={isReadonly()}
-                    />
+                        {/* Menus, bubble and handle */}
+                        <Show when={!isReadonly()}>
+                            <TextEditorMenu
+                                trigger="/"
+                                aria-label={locale().render(t.context("title")`Blocks`)}
+                            >
+                                {/* New child, in a type nested in itself */}
+                                <Show
+                                    when={
+                                        object.tree !== undefined &&
+                                        Object.hasOwn(object.methods, "create")
+                                    }
+                                >
+                                    <ObjectTextChild
+                                        object={object}
+                                        scope={properties.scope}
+                                        id={id}
+                                    />
+                                </Show>
+                                <TextEditorMenuBlocks />
 
-                    {/* Menus, bubble and handle, for editing */}
-                    <Show when={!isReadonly()}>
-                        <TextEditorMenu
-                            trigger="/"
-                            aria-label={locale().render(t.context("title")`Blocks`)}
-                        >
-                            <TextEditorMenuBlocks />
-                        </TextEditorMenu>
-                        <ObjectTextMentions id={id} />
-                        <TextEditorBubble>
-                            <TextEditorBubbleActions />
-                        </TextEditorBubble>
-                        <TextEditorHandle />
-                    </Show>
+                                {/* Files, in a type that takes them */}
+                                <Show when={object.attaches(file)}>
+                                    <ObjectTextMedia />
+                                </Show>
+
+                                {/* Objects the search finds, to embed */}
+                                <ObjectTextEmbeds id={id} />
+                            </TextEditorMenu>
+                            <ObjectTextMentions id={id} />
+                            <TextEditorBubble>
+                                <TextEditorBubbleActions />
+
+                                {/* Comment, in a type that takes comments */}
+                                <Show when={object.attaches(comment)}>
+                                    <ToolbarSeparator />
+                                    <ObjectTextCommentButton />
+                                </Show>
+                            </TextEditorBubble>
+
+                            {/* Threads on the text, in a type that takes comments */}
+                            <Show when={object.attaches(comment)}>
+                                <ObjectTextComments object={object} id={id} field={field} />
+                            </Show>
+                            <TextEditorHandle />
+                        </Show>
+                    </ObjectTextUploadsProvider>
                 </TextEditor>
             )}
         </Show>
     );
 }
 
+/** The object whose text it is. */
+interface ObjectTextOwner {
+    /** The object's type. */
+    readonly object: ObjectType;
+    /** The object's scope. */
+    readonly scope: string;
+    /** The object's identifier. */
+    readonly id: string;
+}
+
+/** Render an object's text and send pasted and dropped files under the object. */
+function ObjectTextContent(
+    properties: ObjectTextOwner & {
+        /** The text's accessible label. */
+        readonly "aria-label": string;
+        /** What shows while the text is empty. */
+        readonly placeholder: string;
+        /** Whether people only read the text. */
+        readonly readonly: boolean;
+    },
+): JSX.Element {
+    // embed dropped files at the caret
+    const uploads = useObjectTextUploads();
+    const editor = useTextEditor();
+    const locale = useLocale();
+
+    return (
+        <>
+            {/* Text */}
+            <TextEditorContent
+                aria-label={properties["aria-label"]}
+                placeholder={properties.placeholder}
+                readonly={properties.readonly}
+                {...(properties.object.attaches(file)
+                    ? {
+                          onFiles: (files: readonly File[]) =>
+                              uploads.send(files, embedAtCaret(editor)),
+                      }
+                    : {})}
+            />
+
+            {/* Files on their way, each with its progress */}
+            <Show when={uploads.list().length > 0}>
+                <FileItemGroup aria-label={locale().render(t.context("label")`Uploads`)}>
+                    <For each={uploads.list()}>
+                        {(entry) => (
+                            <FileItem
+                                file={{
+                                    name: entry.file.name,
+                                    size: entry.file.size,
+                                    type: entry.file.type,
+                                }}
+                                source={entry.file}
+                                upload={entry.upload}
+                                onRetry={() => uploads.retry(entry)}
+                                onRemove={() => uploads.remove(entry)}
+                            />
+                        )}
+                    </For>
+                </FileItemGroup>
+            </Show>
+        </>
+    );
+}
+
+/** Render the Media items that send and embed images or files. */
+function ObjectTextMedia(): JSX.Element {
+    // pick files after the menu closes, then send them
+    const locale = useLocale();
+    const uploads = useObjectTextUploads();
+    const editor = useTextEditor();
+    const pick = (menu: TextEditorMenuState, accept: string) => {
+        menu.clear();
+        const picker = createFilePicker({ accept, multiple: true });
+        picker.selectFiles((chosen) =>
+            uploads.send(
+                chosen.map((each) => each.file),
+                embedAtCaret(editor),
+            ),
+        );
+    };
+
+    return (
+        <ListBoxGroup>
+            <ListBoxGroupLabel>{locale().render(t.context("title")`Media`)}</ListBoxGroupLabel>
+            <TextEditorMenuItem
+                onSelect={(menu) => pick(menu, "image/*")}
+                textValue={locale().render(t.context("title")`Image`)}
+                keywords={["picture", "photo"]}
+            >
+                <Icon icon="image" />
+                {locale().render(t.context("title")`Image`)}
+            </TextEditorMenuItem>
+            <TextEditorMenuItem
+                onSelect={(menu) => pick(menu, "")}
+                textValue={locale().render(t.context("title")`File`)}
+                keywords={["upload", "attachment"]}
+            >
+                <Icon icon="paperclip" />
+                {locale().render(t.context("title")`File`)}
+            </TextEditorMenuItem>
+        </ListBoxGroup>
+    );
+}
+
+/** Embed the file objects a batch adds where the caret is now. */
+function embedAtCaret(editor: TextEditorState): ObjectUpload["land"] {
+    const asked = editor.state.edges.head;
+
+    return (objects) =>
+        editor.state.insertAt(
+            asked,
+            objects.map((object) => ({
+                node: {
+                    type: "embed",
+                    value: { object, layout: null, width: null, align: "start" },
+                    depth: 0,
+                },
+            })),
+        );
+}
+
+/** The files the object text around sends, absent outside one. */
+const ObjectTextUploadsContext = createContext<ObjectUploads | null>(null);
+
+/** Give an object text's parts one owner of the files it sends. */
+function ObjectTextUploadsProvider(
+    properties: ObjectTextOwner & { readonly children: JSX.Element },
+): JSX.Element {
+    const owner = () => properties.object.reference(properties.scope, properties.id);
+    const uploads = new ObjectUploads(owner, useClient({ file }));
+
+    return (
+        <ObjectTextUploadsContext value={uploads}>{properties.children}</ObjectTextUploadsContext>
+    );
+}
+
+/** Read the uploads of the object text around. */
+function useObjectTextUploads(): ObjectUploads {
+    const uploads = useContext(ObjectTextUploadsContext);
+    if (uploads === null) {
+        throw new TypeError("an object text's parts need an object text around them");
+    }
+
+    return uploads;
+}
+
+/** Render the item adding and embedding a child object, such as New page. */
+function ObjectTextChild(properties: ObjectTextOwner): JSX.Element {
+    // create through the type's create method with its action's title and icon
+    const { object } = properties;
+    const client = useClient({ child: object });
+    const navigation = useContext(ObjectNavigationContext);
+    const editor = useTextEditor();
+    const locale = useLocale();
+    const action = object.action("create");
+    const title = () => locale().render(action.title);
+
+    // add the object, embed it and enter it
+    const add = async (menu: TextEditorMenuState) => {
+        // create it under this object
+        const parent = { packageId: object.package.id, type: object.name, id: properties.id };
+        const change = {
+            key: `${object.name}-create`,
+            message: (which: MethodMessage) => object.message("create", which, object.amount(1)),
+        };
+        const created = client.$mutation(change, (mutation) =>
+            mutation.call(object, "create", { parent }),
+        );
+        created.then(undefined, (error: unknown) => globalThis.reportError(error));
+
+        // put its card where the slash was
+        const { id } = CREATED.parse(await created.predicted);
+        const child = {
+            packageId: object.package.id,
+            type: object.name,
+            scope: properties.scope,
+            id,
+        };
+        menu.apply({
+            spans: [
+                {
+                    node: {
+                        type: "embed",
+                        value: { object: child, layout: null, width: null, align: "start" },
+                        depth: 0,
+                    },
+                },
+            ],
+        });
+
+        // remove its card once the space refuses it
+        const shows = (line: TextLine) => EMBEDDED.safeParse(line.value).data?.object.id === id;
+        const key = present(editor.state.current().find(shows), "the created card's line").key;
+        created.then(undefined, () => editor.state.removeAt(key));
+
+        // enter it to write its title
+        navigation?.enter(child);
+    };
+
+    return (
+        <TextEditorMenuItem
+            onSelect={(menu) => void add(menu)}
+            textValue={title()}
+            keywords={[object.name]}
+        >
+            <Show when={action.icon}>{(icon) => <Icon icon={icon()} />}</Show>
+            {title()}
+        </TextEditorMenuItem>
+    );
+}
+
+/** Render the space's objects a slash's search finds, embedding the chosen one. */
+function ObjectTextEmbeds(properties: {
+    /** The identifier of the text's object, never offered. */
+    readonly id: string;
+}): JSX.Element {
+    // search for the text after the slash, one extra row for the own object
+    const locale = useLocale();
+    const menu = useTextEditorMenu();
+    const search = () => (menu.typeahead.search() === "" ? undefined : menu.typeahead.search());
+    const found = useSearch(search, { limit: EMBEDS + 1 });
+    const choices = () =>
+        (found.choices() ?? [])
+            .filter((choice) => Subject.parse(choice.value).id !== properties.id)
+            .slice(0, EMBEDS);
+
+    return (
+        <Show when={choices().length > 0}>
+            <ListBoxGroup>
+                <ListBoxGroupLabel>{locale().render(t.context("title")`Embed`)}</ListBoxGroupLabel>
+                <For each={choices()}>
+                    {(choice) => (
+                        <TextEditorMenuItem
+                            onSelect={(chosen) => embedChoice(chosen, choice)}
+                            textValue={choice.title}
+                        >
+                            <ChoiceIcon choice={choice} />
+                            {choice.title}
+                        </TextEditorMenuItem>
+                    )}
+                </For>
+            </ListBoxGroup>
+        </Show>
+    );
+}
+
 /** Render the objects of the space an @ finds by their text, inserting a mention of one. */
 function ObjectTextMentions(properties: {
-    /** The identifier of the object whose text it is, which it never offers. */
+    /** The identifier of the text's object, never offered. */
     readonly id: string;
 }): JSX.Element {
     // search every searchable object of the space for the text after the @, one more for its own
@@ -124,7 +438,7 @@ function ObjectTextMentions(properties: {
             <For each={choices()}>
                 {(choice) => (
                     <TextEditorMenuItem
-                        node={Mention.node(Subject.parse(choice.value))}
+                        onSelect={(menu) => menu.choose(Mention.node(Subject.parse(choice.value)))}
                         textValue={choice.title}
                     >
                         <ChoiceIcon choice={choice} />
@@ -134,4 +448,20 @@ function ObjectTextMentions(properties: {
             </For>
         </TextEditorMenu>
     );
+}
+
+/** Embed a chosen object where the menu's trigger was. */
+function embedChoice(menu: TextEditorMenuState, choice: Choice): void {
+    const object = Subject.parse(choice.value);
+    menu.apply({
+        spans: [
+            {
+                node: {
+                    type: "embed",
+                    value: { object, layout: null, width: null, align: "start" },
+                    depth: 0,
+                },
+            },
+        ],
+    });
 }

@@ -107,6 +107,12 @@
             ],
             "translation": "Note"
         },
+        "11yxjruvgpxut": {
+            "source": "Advanced",
+            "context": "title",
+            "locations": ["src/text-editor/block.tsx"],
+            "translation": "Avanzati"
+        },
         "11znuk1qty2ip": {
             "source": "Dashed",
             "context": "option",
@@ -213,8 +219,13 @@
         "13jwup1dkhr40": {
             "source": "Comment",
             "context": "label",
-            "locations": ["src/activity/entry.tsx"],
+            "locations": ["src/activity/entry.tsx", "src/object-header/comment.tsx"],
             "translation": "Commento"
+        },
+        "13mk39fn0b9z0": {
+            "source": "resolved a thread",
+            "locations": ["src/activity/entry.tsx"],
+            "translation": "ha risolto un thread"
         },
         "13nz0i2dxe3t9": {
             "source": "Connecting",
@@ -349,6 +360,12 @@
             "source": "Every tab as wide as the others.",
             "locations": ["src/tabs/tabs.tsx"],
             "translation": "Ogni scheda larga quanto le altre."
+        },
+        "165kxxjhq7eqz": {
+            "source": "No templates",
+            "context": "title",
+            "locations": ["src/object-layout/phase.tsx"],
+            "translation": "Nessun modello"
         },
         "168bvnnop3trh": {
             "source": "Bump",
@@ -974,7 +991,7 @@
         "1hkp2apqjz44l": {
             "source": "File",
             "context": "title",
-            "locations": ["src/action/action.ts"],
+            "locations": ["src/action/action.ts", "src/object-header/text.tsx"],
             "translation": "File"
         },
         "1hpav2hijijbl": {
@@ -1585,6 +1602,12 @@
             "locations": ["src/checkbox/checkbox.tsx"],
             "translation": "Mostra lo stato, che nessuno può cambiare; se assente, come il suo gruppo."
         },
+        "1rl48471jrj1t": {
+            "source": "Reply",
+            "context": "label",
+            "locations": ["src/activity/entry.tsx"],
+            "translation": "Rispondi"
+        },
         "1rs3j3n8jpo2i": {
             "source": "Reverse",
             "context": "option",
@@ -1834,7 +1857,7 @@
         },
         "1vl8s17744rdd": {
             "source": "Open {$p0}",
-            "locations": ["src/file-item/file-item.tsx"],
+            "locations": ["src/file-item/file-item.tsx", "src/text/media.tsx"],
             "translation": "Apri {$p0}"
         },
         "1vn6gkg41jd9d": {
@@ -1944,6 +1967,12 @@
             "context": "title",
             "locations": ["src/carousel/carousel.tsx"],
             "translation": "diapositiva"
+        },
+        "1xtj3g6e0vci6": {
+            "source": "Linked from",
+            "context": "title",
+            "locations": ["src/inspector/inspector.tsx"],
+            "translation": "Collegato da"
         },
         "1xtnwf9xa343s": {
             "source": "Clear selection",
@@ -2245,6 +2274,12 @@
                 "src/tabs/tabs.tsx"
             ],
             "translation": "Linea"
+        },
+        "22idsr4xi8l4c": {
+            "source": "Embed",
+            "context": "title",
+            "locations": ["src/object-header/text.tsx"],
+            "translation": "Incorpora"
         },
         "22km7rpz6ljz3": {
             "source": "{$p0} is smaller than {$p1}",
@@ -2757,6 +2792,12 @@
             "locations": ["src/event-calendar/actions.ts"],
             "translation": "Mostra giorno"
         },
+        "2ag7v2qhjk1wg": {
+            "source": "Reopen",
+            "context": "action",
+            "locations": ["src/activity/entry.tsx"],
+            "translation": "Riapri"
+        },
         "2agn81dhet700": {
             "source": "Format",
             "context": "label",
@@ -3097,6 +3138,12 @@
             "locations": ["src/marker/marker.tsx"],
             "translation": "Errore"
         },
+        "2euy3gqcvya1e": {
+            "source": "Add file",
+            "context": "action",
+            "locations": ["src/inspector/inspector.tsx"],
+            "translation": "Aggiungi file"
+        },
         "2f0rsv5q9guco": {
             "source": "Plain",
             "context": "option",
@@ -3238,7 +3285,11 @@
         "2h3i6v7mybq3t": {
             "source": "Width",
             "context": "label",
-            "locations": ["src/value-field/size.tsx", "src/value-field/text.tsx"],
+            "locations": [
+                "src/text/media.tsx",
+                "src/value-field/size.tsx",
+                "src/value-field/text.tsx"
+            ],
             "translation": "Larghezza"
         },
         "2hatm12fg9veu": {
@@ -3905,7 +3956,7 @@
         "2recg52v1whd0": {
             "source": "Leave a comment…",
             "context": "label",
-            "locations": ["src/activity/entry.tsx"],
+            "locations": ["src/activity/entry.tsx", "src/object-header/comment.tsx"],
             "translation": "Scrivi un commento…"
         },
         "2rj9qkl802yay": {
@@ -4321,6 +4372,12 @@
             "source": "Something that went wrong or cannot be undone.",
             "locations": ["src/alert/alert.tsx"],
             "translation": "Qualcosa che è andato storto o non si può annullare."
+        },
+        "2zpmb8tit8oto": {
+            "source": "Trash is empty",
+            "context": "title",
+            "locations": ["src/object-layout/phase.tsx"],
+            "translation": "Il cestino è vuoto"
         },
         "2ztr7qtuf3d3a": {
             "source": "urgent",
@@ -4784,12 +4841,6 @@
             "locations": ["src/value-field/box.tsx"],
             "translation": "In alto a sinistra"
         },
-        "372gooicf74mh": {
-            "source": "edited",
-            "context": "option",
-            "locations": ["src/activity/activity.tsx"],
-            "translation": "modificato"
-        },
         "378uz5a7apvjw": {
             "source": "Newest first",
             "context": "option",
@@ -5203,6 +5254,12 @@
             "locations": ["src/canvas/action.ts"],
             "translation": "strumento"
         },
+        "3dmr14c59l1kn": {
+            "source": "Caption",
+            "context": "label",
+            "locations": ["src/text/media.tsx"],
+            "translation": "Didascalia"
+        },
         "3dnj034fl6m4l": {
             "source": "Block start",
             "context": "option",
@@ -5502,6 +5559,12 @@
             "locations": ["src/motion-field/animation.tsx"],
             "translation": "Inizio intervallo"
         },
+        "3ic8cs3xrxcpn": {
+            "source": "Basic",
+            "context": "title",
+            "locations": ["src/text-editor/block.tsx"],
+            "translation": "Di base"
+        },
         "3iceojg42lfu": {
             "source": "Add unit",
             "context": "action",
@@ -5758,6 +5821,12 @@
             "locations": ["src/board/board.tsx"],
             "translation": "Nuova scheda in {$p0}"
         },
+        "3lxah1fqco9pp": {
+            "source": "Media",
+            "context": "title",
+            "locations": ["src/object-header/text.tsx"],
+            "translation": "Media"
+        },
         "3lyaue7u9lrah": {
             "source": "Due {$p0}",
             "locations": ["src/timeline/bar.tsx"],
@@ -5998,7 +6067,7 @@
         "3ps2pc8f7xils": {
             "source": "Alignment",
             "context": "label",
-            "locations": ["src/value-field/auto-layout.tsx"],
+            "locations": ["src/text/media.tsx", "src/value-field/auto-layout.tsx"],
             "translation": "Allineamento"
         },
         "3pwn2f5w0vz7u": {
@@ -6341,6 +6410,12 @@
             "locations": ["src/action/action.ts"],
             "translation": "Aiuto"
         },
+        "3vie5x2amvlyo": {
+            "source": "Image",
+            "context": "title",
+            "locations": ["src/object-header/text.tsx"],
+            "translation": "Immagine"
+        },
         "3vjwxx8ut4yps": {
             "source": "Into the pane",
             "locations": ["src/pane/drag.ts"],
@@ -6362,11 +6437,23 @@
             "locations": ["src/alert/alert.tsx"],
             "translation": "Quanto è urgente l'avviso, che ne fissa il colore e come viene annunciato."
         },
+        "41a7p27l7tyz": {
+            "source": "Resolve",
+            "context": "action",
+            "locations": ["src/activity/entry.tsx"],
+            "translation": "Risolvi"
+        },
         "42j7jwvcpjy4": {
             "source": "Round",
             "context": "option",
             "locations": ["src/button/button.tsx"],
             "translation": "Rotondo"
+        },
+        "42yklesm72if": {
+            "source": "Align center",
+            "context": "action",
+            "locations": ["src/text/media.tsx"],
+            "translation": "Centra"
         },
         "45v44gudp4gs": {
             "source": "Timeline",
@@ -6449,6 +6536,12 @@
             "context": "option",
             "locations": ["src/page/page.tsx"],
             "translation": "Modulo"
+        },
+        "5w44jjypf7p3": {
+            "source": "Reply…",
+            "context": "label",
+            "locations": ["src/activity/entry.tsx"],
+            "translation": "Rispondi…"
         },
         "5y1o8ehjxcpy": {
             "source": "Layer {$p0}",
@@ -6691,6 +6784,12 @@
             "locations": ["src/drag/announcer.tsx"],
             "translation": "Premi Spazio per prendere un elemento. Spostalo con i tasti freccia, rilascialo con Spazio o annulla con Esc."
         },
+        "a64xbydxjp60": {
+            "source": "Archive is empty",
+            "context": "title",
+            "locations": ["src/object-layout/phase.tsx"],
+            "translation": "L’archivio è vuoto"
+        },
         "acbo73ok457g": {
             "source": "No tabs open",
             "context": "title",
@@ -6817,6 +6916,12 @@
             "source": "An action that deletes or cannot be undone.",
             "locations": ["src/button/button.tsx"],
             "translation": "Un'azione che elimina o non può essere annullata."
+        },
+        "cljghi6oq0rj": {
+            "source": "Align left",
+            "context": "action",
+            "locations": ["src/text/media.tsx"],
+            "translation": "Allinea a sinistra"
         },
         "cnu1vs3bo5aq": {
             "source": "Lines",
@@ -7264,6 +7369,12 @@
             "context": "label",
             "locations": ["src/value-field/text.tsx"],
             "translation": "Maiuscole e minuscole"
+        },
+        "j154y4wn93i3": {
+            "source": "Uploads",
+            "context": "label",
+            "locations": ["src/object-header/text.tsx"],
+            "translation": "Caricamenti"
         },
         "jddzdqoezctn": {
             "source": "Both",
@@ -8154,6 +8265,12 @@
             "locations": ["src/value-field/design.scenario.tsx"],
             "translation": "Tipografia"
         },
+        "wkbn2590lh1s": {
+            "source": "Align right",
+            "context": "action",
+            "locations": ["src/text/media.tsx"],
+            "translation": "Allinea a destra"
+        },
         "wkqhw5oipuoj": {
             "source": "Until {$p0}",
             "locations": ["src/timeline/window.ts"],
@@ -8241,6 +8358,12 @@
             "context": "action",
             "locations": ["src/constraint-field/constraint-field.tsx"],
             "translation": "Fissa in basso"
+        },
+        "ygnmcqjwzpkp": {
+            "source": "Add a caption…",
+            "context": "label",
+            "locations": ["src/text/media.tsx"],
+            "translation": "Aggiungi una didascalia…"
         },
         "yh9pkfp8ramm": {
             "source": "Yearly",
