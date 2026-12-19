@@ -11,7 +11,8 @@ You give `defineTheme` a few seeds, which it solves into colors for contrast in 
 2. **Display**: compute a theme's custom properties for a person's `Display` with `Theme.variables`.
 3. **Tokens**: style views by role and meaning with `color`, `swatch`, `space` and the other constants of `tokens.stylex`.
 4. **Styles**: share text styles, control states and overlay transitions with `text`, `state` and `transition`.
-5. **Contrast**: check that every role reads on its ground with `Theme.requireContrast`.
+5. **Motion**: move every part the same way with the `motion` tokens and the shared styles.
+6. **Contrast**: check that every role reads on its ground with `Theme.requireContrast`.
 
 For example, this is how you declare a theme, display it in dark, style a card with its tokens, and check its contrast.
 
@@ -170,6 +171,38 @@ import { text } from "@destack/theme/text";
 // a small button with the shared hover and focus ring
 export const button = [text.sm, state.hover, state.focus];
 export const attributes = style.attrs(button);
+```
+
+### Motion
+
+Every kit part moves through the `motion` tokens and the `state` and `transition` styles, never through values of its own.
+
+| Rule             | Standard                                                                                                 |
+| ---------------- | -------------------------------------------------------------------------------------------------------- |
+| What moves       | `opacity` and `transform` only, never layout.                                                            |
+| Durations        | `durationShort` for hover and press, `durationMedium` for overlays, `durationLong` for drawers.          |
+| Easing           | `easingEmphasised` for things that enter, `easingStandard` for movement within the screen.               |
+| Exits            | Two thirds of the entrance.                                                                              |
+| Press            | Buttons with a surface shrink to 0.97 through `state.press`; quiet and link buttons and rows stay still. |
+| Overlays         | Grow from 0.96 at the side they are anchored to, never from nothing.                                     |
+| Keyboard         | Overlays opened or closed from the keyboard appear at once, through `data-instant`.                      |
+| Frequent actions | Typing, list navigation and the command menu do not animate.                                             |
+| Reduced motion   | Movement drops to a fade of at least 150 ms.                                                             |
+
+A part with its own transition takes the tokens.
+
+```ts
+import * as style from "@destack/style";
+import { motion } from "@destack/theme/tokens.stylex";
+
+// fade a hint in on the short duration
+export const styles = style.create({
+    hint: {
+        transitionProperty: "opacity",
+        transitionDuration: motion.durationShort,
+        transitionTimingFunction: motion.easingStandard,
+    },
+});
 ```
 
 ### Contrast
