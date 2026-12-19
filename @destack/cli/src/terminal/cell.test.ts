@@ -60,7 +60,7 @@ test("write a variant's kind before its members", () => {
         Cell.of(FORM.valueType, box, surfaceOf(true), 0).text,
         Cell.of(FORM.valueType, { kind: "group" }, surfaceOf(true), 0).text,
         Cell.of(FORM.valueType, box, surfaceOf(false), 0).text,
-    ]).toEqual(["Box · Ellipse, 0, 2.5", "Group", JSON.stringify(box)]);
+    ]).toEqual(["Box · geo: Ellipse, at: (x: 0, y: 2.5)", "Group", JSON.stringify(box)]);
 });
 
 test("write a glyph and a list by their items", () => {

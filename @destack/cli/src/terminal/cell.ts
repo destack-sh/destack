@@ -1,11 +1,4 @@
-import {
-    ActionInput,
-    Choice,
-    type StateStage,
-    TextSpan,
-    ValueType,
-    type ValueStructure,
-} from "@destack/object";
+import { type StateStage, TextSpan, ValueType } from "@destack/object";
 import { Markdown, type MentionForm } from "@destack/object/markdown";
 import type { Localization } from "@destack/locale";
 import { type JsonValue, PlainDate, schema, TimeZone } from "@destack/schema";
@@ -133,37 +126,8 @@ export const Cell = {
             return Cell.plain(textOf(type, value, surface.localization));
         }
 
-        // write a list as its items, each as its type writes it
-        const item = ActionInput.item(type);
-        if (item !== undefined) {
-            const items = schema.array(schema.json()).parse(value);
-
-            return Cell.plain(
-                items.map((each) => Cell.of(item, each, surface, now).text).join(", "),
-            );
-        }
-
-        // write a struct's members, a variant's kind before its members, an unnamed object's too
-        const structure =
-            type.kind === "struct" || type.kind === "variant" ? type : ActionInput.structure(type);
-        if (structure !== undefined) {
-            return Cell.plain(
-                structureOf(
-                    ValueType.structure(structure, schema.jsonObject().parse(value)),
-                    surface,
-                    now,
-                ),
-            );
-        }
-
-        // write a glyph or a file as its plain text
-        const plain = ValueType.plain(type, value, surface.localization);
-        if (plain !== undefined) {
-            return Cell.plain(plain);
-        }
-
-        // write untyped JSON as it is, dim
-        return { ...Cell.plain(JSON.stringify(value)), paint: dim };
+        // write a list, a structure, a glyph, a file or any other JSON as its plain text
+        return Cell.plain(ValueType.plain(type, value, surface.localization));
     },
 
     /** Write a duration in milliseconds as people read it, such as 120ms or 1.20s. */
@@ -351,15 +315,4 @@ function day(date: PlainDate, surface: Surface, now: number): string {
 /** Write text on one line, its tabs and line breaks as spaces, so each row stays one record. */
 function flatten(written: string): string {
     return written.replaceAll(/[\t\r\n]/gu, " ");
-}
-
-/** Write a struct's given members, or a variant's kind title before its members, for a person. */
-function structureOf(structure: ValueStructure, surface: Surface, now: number): string {
-    const title =
-        structure.kind === undefined ? [] : [Choice.of(structure.kind, surface.localization).title];
-    const members = structure.members.map(
-        (member) => Cell.of(member.type, member.value, surface, now).text,
-    );
-
-    return [...title, members.join(", ")].filter((each) => each !== "").join(" · ");
 }
