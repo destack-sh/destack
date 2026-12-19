@@ -13,13 +13,14 @@ import { visuallyHiddenStyle } from "../visually-hidden/index.ts";
 
 /** The styles of a breadcrumb and its elements. */
 const styles = style.create({
-    // set its icons at the theme's size
+    // set its icons at the theme's size, the steps apart by the chevron's own margins
     list: {
         [icons.size]: icon.base,
         display: "flex",
         flexWrap: "wrap",
         alignItems: "center",
-        gap: space[2],
+        columnGap: space[1],
+        rowGap: space[2],
         color: color.mutedForeground,
         overflowWrap: "break-word",
     },
