@@ -353,6 +353,7 @@ export const FIELD_MODIFIERS = [
     "guard",
     "guardWrite",
     "relate",
+    "inverse",
 ] as const;
 
 /** The values an enum field stores: a list's, or a map's keys. */
@@ -1693,8 +1694,12 @@ export class Field<Configuration extends FieldConfiguration = FieldConfiguration
                   : [];
         const related =
             this.relation === undefined ? [] : [{ builder: "relate", arguments: [this.relation] }];
+        const inverted =
+            this.inverseRelation === undefined
+                ? []
+                : [{ builder: "inverse", arguments: [this.inverseRelation] }];
 
-        return [this.source, ...modifiers, ...guarded, ...related];
+        return [this.source, ...modifiers, ...guarded, ...related, ...inverted];
     }
 
     /** Whether the field stores JSON of a named schema, such as a list of texts. */
