@@ -42,6 +42,7 @@ export const presence = defineObject(
                 read: through("parent", "join"),
                 write: intersection(relation("principal"), through("parent", "join")),
             },
+            reserved: ["write"],
         },
         traits: [nested({ in: "any", add: "join" })],
     },
