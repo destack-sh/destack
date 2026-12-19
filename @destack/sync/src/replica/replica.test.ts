@@ -1424,10 +1424,11 @@ test("wait out refused followers", async () => {
     await simulation.until(() => controller.signal.aborted);
     await simulation.wait(following);
 
-    // request again after one second, then after two, logging the first refusal and the restore
+    // log the refusal with its reason, then the restore
     const logs = simulation.telemetry.logs.map((record) => [
         record.eventName,
         record.attributes["destack.replica.name"],
+        record.attributes["destack.error.reason"],
     ]);
     expect([
         requests,
@@ -1437,11 +1438,11 @@ test("wait out refused followers", async () => {
         [1000, 2000, 4000],
         ["n1"],
         [
-            ["destack.replica.followed", "notes"],
-            ["destack.replica.refused", "notes"],
-            ["destack.replica.synced", "notes"],
-            ["destack.replica.restored", "notes"],
-            ["destack.replica.unfollowed", "notes"],
+            ["destack.replica.followed", "notes", undefined],
+            ["destack.replica.refused", "notes", "FOLLOWER_UNAUTHENTICATED"],
+            ["destack.replica.synced", "notes", undefined],
+            ["destack.replica.restored", "notes", undefined],
+            ["destack.replica.unfollowed", "notes", undefined],
         ],
     ]);
 });

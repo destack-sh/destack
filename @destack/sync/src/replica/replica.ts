@@ -1185,8 +1185,10 @@ export class Replica {
                 let isReceived = false;
                 const start = clock.now();
                 let end:
-                    | { readonly kind: "ended" | "refused" | "lapsed" | "stopped" }
-                    | { readonly kind: "lost"; readonly failure: Failure } = { kind: "ended" };
+                    | { readonly kind: "ended" | "lapsed" | "stopped" }
+                    | { readonly kind: "lost" | "refused"; readonly failure: Failure } = {
+                    kind: "ended",
+                };
                 silent = new AbortController();
                 const streaming = AbortSignal.any([signal, silent.signal]);
 
@@ -1235,7 +1237,7 @@ export class Replica {
 
                     // wait out a follower its issuer no longer authenticates, as an operator may restore it
                     if (SyncError.is(error, "FOLLOWER_UNAUTHENTICATED")) {
-                        end = { kind: "refused" };
+                        end = { kind: "refused", failure };
                     }
                     // resume from the replica's position once the source dropped or is unavailable for now
                     else if (
@@ -1276,6 +1278,7 @@ export class Replica {
                         this.#scope(database).log.warn("destack.replica.refused", {
                             "destack.replica.name": this.name,
                             "destack.replica.scope": this.scope,
+                            ...Failure.attributes(end.failure),
                         });
                     }
                     await refusals.wait(signal);
