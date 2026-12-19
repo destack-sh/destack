@@ -1113,7 +1113,7 @@ export function PlayerError(properties: PlayerElementProperties): JSX.Element {
                 get children() {
                     return contentOr(properties, () => (
                         <>
-                            {locale().render(t`This could not be played.`)}
+                            {locale().render(t`Cannot play this.`)}
                             <Button variant="secondary" size="sm" onClick={() => state.retry()}>
                                 {locale().render(t.context("action")`Try again`)}
                             </Button>

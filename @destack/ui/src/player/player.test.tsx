@@ -96,7 +96,7 @@ test("retry a failed film", () => {
     const alert = container.querySelector("[role=alert]")?.textContent;
     container.querySelector<HTMLElement>("[role=alert] button")?.click();
 
-    expect([alert, load.mock.calls.length]).toEqual(["This could not be played.Try again", 1]);
+    expect([alert, load.mock.calls.length]).toEqual(["Cannot play this.Try again", 1]);
 });
 
 test("pause as another sound starts", () => {
