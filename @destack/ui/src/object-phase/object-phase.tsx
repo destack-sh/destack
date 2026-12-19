@@ -138,7 +138,7 @@ export function ObjectPhaseSection<Row extends ObjectRow>(properties: {
     );
 }
 
-/** Render a type's objects in the address's phase as a section, absent while it shows none. */
+/** Render a type's objects in the address's phase as a section, while it lists or makes any. */
 function ObjectPhaseList<Row extends ObjectRow>(properties: {
     /** The collection of the type whose objects the section lists. */
     readonly collection: LayoutSource<Row> & { readonly object: ObjectType };
@@ -147,13 +147,18 @@ function ObjectPhaseList<Row extends ObjectRow>(properties: {
     const collection = untrack(() => properties.collection);
     const { object } = collection;
     const query = new LayoutQuery(collection, { catalog: new LayoutCatalog(object), within: {} });
+
+    // list a type that makes templates, even before its first
+    const isCreatable = () =>
+        query.phase() === "template" && object.lifecycle.templated !== undefined;
+    const isShown = () => !query.isEmpty() || isCreatable();
     const phases = useContext(ObjectPhaseContext);
-    phases?.add(() => query.isEmpty());
+    phases?.add(() => !isShown());
     const locale = useLocale();
     const count = () => query.groups().reduce((total, group) => total + group.rows.length, 0);
 
     return (
-        <Show when={!query.isEmpty()}>
+        <Show when={isShown()}>
             <Section>
                 {/* Type, count, and what the phase does to them */}
                 <SectionHeader>
