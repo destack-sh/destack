@@ -5,7 +5,7 @@ import { present, schema, Timing, TimeZone } from "@destack/schema";
 import { ObjectReference, ObjectTypeReference } from "@destack/sync";
 import { field } from "../field/field.ts";
 import { defineObject } from "../object/object.ts";
-import { presentable, searchable } from "../trait/index.ts";
+import { presentable } from "../trait/index.ts";
 import { TEMPLATE, TEMPLATE_TITLE_LENGTH } from "../trait/templated.ts";
 
 /** A saved object people create copies of, such as a bug report with its checklist. */
@@ -50,7 +50,7 @@ export const template = defineObject(
         access: {
             permissions: { read: through("scope", "read"), write: through("scope", "write") },
         },
-        traits: [presentable({ icon: true }), searchable(false)],
+        traits: [presentable({ icon: true })],
     },
     (method) => ({
         create: method.create({
