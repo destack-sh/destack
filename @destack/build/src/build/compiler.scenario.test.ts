@@ -488,7 +488,7 @@ test("build generated sources without source maps", async () => {
             links: {},
             engine: await testEngine(),
             outputs: request.outputs,
-            mode: "development",
+            mode: "release",
             versions: { "@example/build-library": import.meta.destack.package.version },
         });
         const paths = (await build.files())

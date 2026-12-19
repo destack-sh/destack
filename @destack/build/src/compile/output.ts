@@ -793,7 +793,7 @@ export class ModuleOutput implements Compilation {
                 // minify the browser's modules in a release unless asked otherwise, leaving the server runtimes' as transpiled
                 minify:
                     project.runtime === "browser" && (options.minify ?? this.mode === "release"),
-                sourcemap: true,
+                sourcemap: this.mode === "release",
                 copyPublicDir: false,
                 rolldownOptions: this.#rolldownOptions(compiled, input, destination, locations),
             },
@@ -832,14 +832,14 @@ export class ModuleOutput implements Compilation {
             // expand template imports into literal ones over the files they match, as Vite's builds do
             plugins: [
                 ...ordered.map((plugin) => serverPlugin(plugin)),
-                dynamicImportVarsPlugin({ sourcemap: true }),
+                dynamicImportVarsPlugin({ sourcemap: this.mode === "release" }),
                 importGlobPlugin(),
             ],
             transform: {
                 target: runtimeTarget(project.runtime),
                 define: { "process.env.NODE_ENV": JSON.stringify("production") },
             },
-            output: { ...options.output, dir: destination, sourcemap: true },
+            output: { ...options.output, dir: destination, sourcemap: this.mode === "release" },
         };
     }
 

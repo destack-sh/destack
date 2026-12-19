@@ -615,9 +615,9 @@ class BuildLink {
                     format: "esm",
                     // escape non-ASCII characters for one-byte V8 strings
                     charset: "ascii",
-                    // leave a development bundle readable, unminified
+                    // leave a development bundle readable, unminified and without source maps
                     minify: this.mode === "release",
-                    sourcemap: true,
+                    sourcemap: this.mode === "release",
                     // fold shared browser modules into one shared chunk, keeping test and worker-only modules out
                     ...(this.runtime === "browser"
                         ? {
