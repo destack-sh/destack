@@ -100,18 +100,16 @@ export function PanelMenuListing(properties: {
     );
 }
 
-/** Render a row linking to a type's listing in a lifecycle phase, such as its trash. */
+/** Render a row linking to the view's objects in a lifecycle phase, such as its trash. */
 export function PanelMenuPhase(properties: {
-    /** The view whose routes the row links to. */
+    /** The view whose phase route the row links to. */
     readonly view: View;
-    /** The type whose phase the row lists. */
-    readonly type: ObjectType;
     /** The phase the row lists. */
     readonly phase: QueryPhase;
 }): JSX.Element {
-    // read the type's listing, active while it shows the phase
-    const { view, type, phase } = properties;
-    const route = present(view.listing(type), `the listing of '${type.name}'`);
+    // read the view's phase route, active while it shows the phase
+    const { view, phase } = properties;
+    const route = present(view.phases(), `the phase route of view '${view.name}'`);
     const { title, icon } = LAYOUT_PHASES[phase];
     const locale = useLocale();
     const link = useLink(view);
