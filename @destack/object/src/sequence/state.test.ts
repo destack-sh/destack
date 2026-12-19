@@ -323,6 +323,62 @@ test("insert an embed where it was asked for, the caret staying", () => {
     });
 });
 
+test("remove an embed by key, the caret staying in the text after it", () => {
+    // insert an embed between two lines, then type after it
+    const { state } = edit();
+    const page = {
+        packageId: "package-01a1075a-34ee-7343-832f-9faf3e1c456c",
+        type: "page",
+        scope: "launch",
+        id: "brief",
+    };
+    state.write("Plan");
+    state.split();
+    const asked = state.edges.head;
+    state.write("Notes");
+    const embed = { type: "embed", value: { object: page, layout: null, width: null }, depth: 0 };
+    state.insertAt(asked, [{ node: embed }]);
+    const { key } = nth(state.current(), 1);
+
+    // remove it, then remove it again as a second refusal would
+    state.removeAt(key);
+    state.removeAt(key);
+
+    // find the two lines, the caret still after "Notes"
+    expect(read(state)).toEqual({
+        lines: [
+            { type: "paragraph", value: null, depth: 0, text: "Plan" },
+            { type: "paragraph", value: null, depth: 0, text: "Notes" },
+        ],
+        selection: { anchor: 11, head: 11, kind: "text" },
+    });
+});
+
+test("remove an embed that opens the text, the caret staying in the text after it", () => {
+    // insert an embed before the first line, then type after it
+    const { state } = edit();
+    const page = {
+        packageId: "package-01a1075a-34ee-7343-832f-9faf3e1c456c",
+        type: "page",
+        scope: "launch",
+        id: "brief",
+    };
+    const asked = state.edges.head;
+    state.write("Notes");
+    const embed = { type: "embed", value: { object: page, layout: null, width: null }, depth: 0 };
+    state.insertAt(asked, [{ node: embed }]);
+    const { key } = nth(state.current(), 0);
+
+    // remove it
+    state.removeAt(key);
+
+    // find the one line, the caret still after "Notes"
+    expect(read(state)).toEqual({
+        lines: [{ type: "paragraph", value: null, depth: 0, text: "Notes" }],
+        selection: { anchor: 6, head: 6, kind: "text" },
+    });
+});
+
 test("type in a mark toggled at the caret", () => {
     // turn bold on at the caret, type, then turn it off and type more
     const { state } = edit();

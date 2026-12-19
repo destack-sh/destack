@@ -458,6 +458,29 @@ export class TextState {
         this.restore(edges);
     }
 
+    /** Remove a line by key with its nested blocks, keeping the selection. */
+    removeAt(key: string): void {
+        // leave a line someone already removed
+        const index = this.indexOf(key);
+        if (index === undefined) {
+            return;
+        }
+
+        // erase the line and its nested blocks
+        const edges = this.#edges;
+        this.edit(() => {
+            const start = this.start(nth(this.current(), index));
+            this.#change({
+                from: Math.max(start - 1, 0),
+                to: this.end(this.last(index)),
+                insert: "",
+            });
+        });
+
+        // put the selection back
+        this.restore(edges);
+    }
+
     /** Write characters over the selection, and apply Markdown shortcuts. */
     write(characters: string): void {
         this.edit(() => {
