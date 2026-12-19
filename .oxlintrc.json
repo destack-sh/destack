@@ -331,6 +331,11 @@
                     "description": "Open Destack apps in desktop windows, with banners, a badge, a tray and a command palette."
                 },
                 {
+                    "directory": "@destack/emoji",
+                    "name": "@destack/emoji",
+                    "description": "Localized emoji catalog data for pickers."
+                },
+                {
                     "directory": "@destack/environment",
                     "name": "@destack/environment",
                     "description": "Take every effect through one environment: time, randomness and the network, real or simulated."
@@ -618,6 +623,7 @@
                 "@destack/desktop/src/main.ts",
                 "@destack/desktop/src/machine.ts",
                 "@platform/distribution/src/main.ts",
+                "@destack/emoji/scripts/emoji.ts",
                 "@destack/icon/src/icon/generate.ts",
                 "@destack/machine/src/cloudflare/worker.ts",
                 "@destack/machine/src/cloudflare/tail.ts",
@@ -636,7 +642,6 @@
                 "@destack/test/src/plan/vitest.ts",
                 "@destack/test/src/setup/abort.ts",
                 "@destack/theme/src/token/generate.ts",
-                "@destack/ui/scripts/emoji.ts",
                 "@destack/ui/src/chart/generate.ts",
                 "@destack/universe/src/cloudflare/database.ts",
                 "@destack/universe/src/cloudflare/worker.ts",
@@ -664,6 +669,7 @@
                 "@destack/connection": "builtin",
                 "@destack/db": "builtin",
                 "@destack/desktop": "host",
+                "@destack/emoji": "library",
                 "@destack/environment": "builtin",
                 "@destack/error": "builtin",
                 "@destack/event": "builtin",
