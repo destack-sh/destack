@@ -6,7 +6,7 @@ import { card } from "@example/board/object";
 import { DEFAULT_PAGE_LIMIT, PART_BYTES } from "@destack/object";
 import { placement } from "@destack/account/object";
 import { TestMachine } from "@destack/universe/test";
-import { schema } from "@destack/schema";
+import { present, schema } from "@destack/schema";
 import { expect, onTestFinished, single, test } from "@destack/test";
 import { testHost } from "@destack/test/host";
 import { TestDistribution } from "@destack/machine/computer/test";
@@ -372,7 +372,7 @@ test("copy and template a card from the command line", async () => {
     const id = await create(terminal, "Plans");
 
     // copy it, save it as a template, then create a card from the template
-    const copy = await line(terminal, ["card", id, "copy", "--json"]);
+    const copy = await line(terminal, ["card", id, "copy"]);
     const saved = await line(terminal, ["card", id, "save-template", "--title", "Plan", "--json"]);
     expect({ code: saved.code, error: saved.error }).toEqual({ code: 0, error: "" });
     const template = Printed.parse(JSON.parse(saved.output)).id;
@@ -396,15 +396,24 @@ test("copy and template a card from the command line", async () => {
     const live = await titles(["cards"]);
     const templates = await titles(["cards", "--phase", "template"]);
 
+    // find the copy beside its source
+    const rows = schema
+        .array(schema.looseObject({ id: schema.string(), title: schema.string() }))
+        .parse(JSON.parse((await line(terminal, ["cards", "--json"])).output));
+    const copied = present(
+        rows.find((row) => row.title === "Plans" && row.id !== id),
+        "the copy",
+    ).id;
+
     // see the copy and the created card beside the source, and the template root alone
     expect({
-        copy: copy.code,
+        copy,
         saved: saved.code,
         created: created.code,
         live,
         templates,
     }).toEqual({
-        copy: 0,
+        copy: { code: 0, output: `Copied  card 'Plans' ${copied}\n`, error: "" },
         saved: 0,
         created: 0,
         live: ["Plans", "Plans", "Plans v2"],
