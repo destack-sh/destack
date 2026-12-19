@@ -69,6 +69,16 @@
             "locations": ["src/method/message.ts"],
             "translation": "¿Cambiar el estado de {$objects}?"
         },
+        "154oz6ilyp5mj": {
+            "source": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{every hour}}",
+                "* {{every {$count} hours}}"
+            ],
+            "locations": ["src/presentation/value.ts"],
+            "translation": ".input {$count :number} .match $count one {{cada hora}} * {{cada {$count} horas}}"
+        },
         "155rcftc692u2": {
             "source": [".input {$count :number}", ".match $count", "one {{grant}}", "* {{grants}}"],
             "locations": ["src/access/grant.ts"],
@@ -843,6 +853,11 @@
             "locations": ["src/branch/object.ts"],
             "translation": "Fusionar"
         },
+        "2ima1os35x5vq": {
+            "source": "{$repeat} on weekdays",
+            "locations": ["src/presentation/value.ts"],
+            "translation": "{$repeat} entre semana"
+        },
         "2ixzhxl0cqnrz": {
             "source": "Could not revert {$objects}",
             "locations": ["src/method/message.ts"],
@@ -988,6 +1003,12 @@
             "locations": ["src/comment/comment.ts"],
             "translation": "comentario"
         },
+        "2tq9aqd5nxsna": {
+            "source": "schedule",
+            "context": "label",
+            "locations": ["src/template/template.ts", "src/trait/templated.ts"],
+            "translation": "programación"
+        },
         "2txwhno2pduki": {
             "source": "Move {$objects} to trash?",
             "locations": ["src/method/message.ts"],
@@ -1125,6 +1146,17 @@
             "locations": ["src/method/message.ts"],
             "translation": "¿Revocar el acceso a {$objects}?"
         },
+        "36d39b4djo1l6": {
+            "source": "{$repeat} at {$time}",
+            "locations": ["src/presentation/value.ts"],
+            "translation": "{$repeat} a las {$time}"
+        },
+        "36nvxvrv5hwxy": {
+            "source": "next",
+            "context": "label",
+            "locations": ["src/template/template.ts"],
+            "translation": "siguiente"
+        },
         "36vq813soaxyl": {
             "source": "Duplicate {$objects}?",
             "locations": ["src/method/message.ts"],
@@ -1177,6 +1209,12 @@
             "context": "option",
             "locations": ["src/filter/comparison.ts"],
             "translation": "es antes de"
+        },
+        "3cqu7p6gm2u8c": {
+            "source": "Use",
+            "context": "action",
+            "locations": ["src/template/template.ts"],
+            "translation": "Usar"
         },
         "3dffpepdb8b7t": {
             "source": "moved {$objects} to trash",
@@ -1261,6 +1299,16 @@
             "locations": ["src/trait/suspendable.ts"],
             "translation": "Reanudar"
         },
+        "3i0osi41lxe8f": {
+            "source": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{every week}}",
+                "* {{every {$count} weeks}}"
+            ],
+            "locations": ["src/presentation/value.ts"],
+            "translation": ".input {$count :number} .match $count one {{cada semana}} * {{cada {$count} semanas}}"
+        },
         "3i4cmj9tv38lm": {
             "source": [
                 ".input {$count :number}",
@@ -1340,6 +1388,12 @@
             "context": "label",
             "locations": ["src/trait/shareable.ts"],
             "translation": "propietario"
+        },
+        "3m54fevbmgmr6": {
+            "source": "Repeat",
+            "context": "action",
+            "locations": ["src/template/template.ts", "src/trait/templated.ts"],
+            "translation": "Repetir"
         },
         "3nlx42cdlx666": {
             "source": "Stop using as default",
@@ -1438,6 +1492,16 @@
             "source": "Remove {$objects}?",
             "locations": ["src/method/message.ts"],
             "translation": "¿Quitar {$objects}?"
+        },
+        "5uyv7pdvlen3": {
+            "source": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{every day}}",
+                "* {{every {$count} days}}"
+            ],
+            "locations": ["src/presentation/value.ts"],
+            "translation": ".input {$count :number} .match $count one {{cada día}} * {{cada {$count} días}}"
         },
         "5xzxl6wei2zj": {
             "source": "Move {$objects}?",
@@ -1560,11 +1624,26 @@
                 "* {{borradores}}"
             ]
         },
+        "ddw21ehpyjnr": {
+            "source": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{every year}}",
+                "* {{every {$count} years}}"
+            ],
+            "locations": ["src/presentation/value.ts"],
+            "translation": ".input {$count :number} .match $count one {{cada año}} * {{cada {$count} años}}"
+        },
         "degkixeupm7s": {
             "source": "Date",
             "context": "option",
             "locations": ["src/property/property.ts"],
             "translation": "Fecha"
+        },
+        "do9lexzvgfm0": {
+            "source": "{$repeat} on {$days}",
+            "locations": ["src/presentation/value.ts"],
+            "translation": "{$repeat} el {$days}"
         },
         "dzg26x9wlc2h": {
             "source": [
@@ -1785,6 +1864,26 @@
             "locations": ["src/error/error.ts"],
             "translation": "Esto no se puede cambiar ahora."
         },
+        "vl62a65k7erz": {
+            "source": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{every month}}",
+                "* {{every {$count} months}}"
+            ],
+            "locations": ["src/presentation/value.ts"],
+            "translation": ".input {$count :number} .match $count one {{cada mes}} * {{cada {$count} meses}}"
+        },
+        "vr7c7ev7116f": {
+            "source": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{every minute}}",
+                "* {{every {$count} minutes}}"
+            ],
+            "locations": ["src/presentation/value.ts"],
+            "translation": ".input {$count :number} .match $count one {{cada minuto}} * {{cada {$count} minutos}}"
+        },
         "xhrgswlvu3yu": {
             "source": "Could not change the state of {$objects}",
             "locations": ["src/method/message.ts"],
@@ -1805,6 +1904,11 @@
             "source": "Access to {$objects} revoked",
             "locations": ["src/method/message.ts"],
             "translation": "Acceso revocado: {$objects}"
+        },
+        "zn7nga2bwwen": {
+            "source": "{$repeat} from {$first} to {$last}",
+            "locations": ["src/presentation/value.ts"],
+            "translation": "{$repeat} de {$first} a {$last}"
         },
         "znfssuh9osnw": {
             "source": "Attach",
