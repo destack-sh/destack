@@ -422,19 +422,27 @@ export class LayoutQuery<Row extends ObjectRow> {
         return phase === undefined ? {} : { phase };
     }
 
-    /** Read the layout shown, by deletion time, newest first, while it shows the trash. */
+    /** Read the layout shown: flat in a phase, newest deleted first in the trash. */
     layout(): Layout {
         // read the layout the address picks, as the live objects show it
         const picked = this.catalog.layout(this.name());
-        if (this.phase() !== "trashed") {
+        const phase = this.phase();
+        if (phase === undefined) {
             return picked;
+        }
+
+        // list a phase's objects flat and ungrouped
+        const { groupBy: _groupBy, ...ungrouped } = picked;
+        const listed: Layout = { ...ungrouped, display: { kind: "list" }, children: "flat" };
+        if (phase !== "trashed") {
+            return listed;
         }
 
         // show and sort by when each object was deleted, in place of its record times
         const { type } = this.catalog;
         const fields = (picked.fields ?? []).filter((name) => !type.isRecordTime(name));
 
-        return { ...picked, orderBy: { deletedAt: "desc" }, fields: [...fields, "deletedAt"] };
+        return { ...listed, orderBy: { deletedAt: "desc" }, fields: [...fields, "deletedAt"] };
     }
 
     /** Read the condition of the objects within, as the person filters them. */
