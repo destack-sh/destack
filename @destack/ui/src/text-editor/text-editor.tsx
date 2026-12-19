@@ -11,12 +11,14 @@ import {
     TextValue,
 } from "@destack/object";
 import * as style from "@destack/style";
-import { color } from "@destack/theme/tokens.stylex";
+import { color, radius, stroke, swatch } from "@destack/theme/tokens.stylex";
+import { type AnchorBox, Position } from "../position/index.ts";
 import {
     createEffect,
     createMemo,
     createSignal,
     type JSX,
+    Show,
     omit,
     redo,
     undo,
@@ -85,6 +87,14 @@ const styles = style.create({
         overflowWrap: "anywhere",
         minBlockSize: "1lh",
         caretColor: color.foreground,
+    },
+    // a line where dropped files land
+    drop: {
+        position: "fixed",
+        height: stroke.ring,
+        borderRadius: radius[1],
+        backgroundColor: swatch.accentMark,
+        pointerEvents: "none",
     },
     // hide the caret and native selection while blocks or cells are selected
     blocking: {
@@ -618,20 +628,62 @@ export function TextEditorContent(properties: TextEditorContentProperties): JSX.
         }
     };
 
-    // take files dropped from outside at the drop point
-    const drop = (event: DragEvent) => {
-        // leave other drops to the input they become
+    // mark where dragged files land
+    const [target, setTarget] = createSignal<
+        { readonly line: number | undefined; readonly box: AnchorBox } | undefined
+    >(undefined, { ownedWrite: true });
+    const aim = (event: DragEvent) => {
+        // leave other drags to the input they become
         const element = untrack(editor.content);
-        if (!hasFiles(event) || event.dataTransfer === null || element === undefined) {
+        if (!hasFiles(event) || element === undefined) {
             return;
         }
         event.preventDefault();
 
-        // put the caret where the files land, then take them
-        const position = element.ownerDocument.caretPositionFromPoint(event.clientX, event.clientY);
-        if (position !== null && element.contains(position.offsetNode)) {
-            editor.state.select(editor.offsetAt(element, position.offsetNode, position.offset));
+        // land before the first line below the pointer, else after the last
+        const lines = [...element.querySelectorAll<HTMLElement>("[data-line]")];
+        const below = lines.find((line) => {
+            const box = line.getBoundingClientRect();
+
+            return event.clientY < box.top + box.height / 2;
+        });
+        const edge = below ?? lines.at(-1);
+        const { left, width } = element.getBoundingClientRect();
+        const y = edge === undefined ? 0 : edge.getBoundingClientRect()[below ? "top" : "bottom"];
+        const key = below?.dataset["line"];
+        setTarget({
+            line: key === undefined ? undefined : editor.state.indexOf(key),
+            box: { x: left, y: y - 1, width, height: 2 },
+        });
+    };
+    const leave = (event: DragEvent) => {
+        // clear the mark once the drag leaves the text
+        const element = untrack(editor.content);
+        if (!(
+            event.relatedTarget instanceof Node && element?.contains(event.relatedTarget) === true
+        )) {
+            setTarget(undefined);
         }
+    };
+
+    // take dropped files at the mark
+    const drop = (event: DragEvent) => {
+        // leave other drops to the input they become
+        const place = untrack(target);
+        setTarget(undefined);
+        if (!hasFiles(event) || event.dataTransfer === null) {
+            return;
+        }
+        event.preventDefault();
+
+        // put the caret at the mark and take them
+        const lines = editor.state.current();
+        const line = place?.line;
+        editor.state.select(
+            line === undefined
+                ? editor.state.end(lines.length - 1)
+                : editor.state.start(nth(lines, line)),
+        );
         take(event.dataTransfer);
     };
 
@@ -665,55 +717,60 @@ export function TextEditorContent(properties: TextEditorContentProperties): JSX.
     // track block selection as a boolean so text selection changes do not restyle the content
     const isBlocking = createMemo(() => editor.selection().kind !== "text");
 
-    // render the rich text for editing
+    // render the rich text and the drop mark
     return (
-        <Text
-            {...omit(properties, "placeholder", "readonly", "onFiles", "xstyle")}
-            blocks={editor.blocks()}
-            editing={editing}
-            isOpen={(block) => editor.isOpen(block)}
-            onOpenChange={(block, isOpen) => editor.open(block, isOpen)}
-            onValueChange={(block, value) =>
-                editor.state.change(
-                    present(editor.state.indexOf(block.key), "a block's line"),
-                    value,
-                )
-            }
-            ref={editor.setContent}
-            contenteditable={properties.readonly === true ? "false" : "true"}
-            role="textbox"
-            aria-readonly={properties.readonly === true ? "true" : undefined}
-            aria-multiline={editor.text.schema.isLine ? "false" : "true"}
-            xstyle={[
-                styles.content,
-                isBlocking() && styles.blocking,
-                contentMarker,
-                properties.xstyle,
-            ]}
-            onBeforeInput={textOnly(input)}
-            onKeyDown={textOnly(press)}
-            onCopy={textOnly(copy)}
-            onCut={textOnly(copy)}
-            onPaste={textOnly(paste)}
-            onDragOver={textOnly(allowFiles)}
-            onDrop={textOnly(drop)}
-            onFocusIn={() => setFocused(true)}
-            onFocusOut={() => {
-                setFocused(false);
-                editor.close();
-            }}
-            onCompositionStart={textOnly(compose)}
-            onCompositionEnd={textOnly(compose)}
-            onPointerDown={sweep}
-        />
+        <>
+            <Text
+                {...omit(properties, "placeholder", "readonly", "onFiles", "xstyle")}
+                blocks={editor.blocks()}
+                editing={editing}
+                isOpen={(block) => editor.isOpen(block)}
+                onOpenChange={(block, isOpen) => editor.open(block, isOpen)}
+                onValueChange={(block, value) =>
+                    editor.state.change(
+                        present(editor.state.indexOf(block.key), "a block's line"),
+                        value,
+                    )
+                }
+                ref={editor.setContent}
+                contenteditable={properties.readonly === true ? "false" : "true"}
+                role="textbox"
+                aria-readonly={properties.readonly === true ? "true" : undefined}
+                aria-multiline={editor.text.schema.isLine ? "false" : "true"}
+                xstyle={[
+                    styles.content,
+                    isBlocking() && styles.blocking,
+                    contentMarker,
+                    properties.xstyle,
+                ]}
+                onBeforeInput={textOnly(input)}
+                onKeyDown={textOnly(press)}
+                onCopy={textOnly(copy)}
+                onCut={textOnly(copy)}
+                onPaste={textOnly(paste)}
+                onDragOver={textOnly(aim)}
+                onDragLeave={textOnly(leave)}
+                onDrop={textOnly(drop)}
+                onFocusIn={() => setFocused(true)}
+                onFocusOut={() => {
+                    setFocused(false);
+                    editor.close();
+                }}
+                onCompositionStart={textOnly(compose)}
+                onCompositionEnd={textOnly(compose)}
+                onPointerDown={sweep}
+            />
+            <Show when={target()}>
+                {(place) => (
+                    <div
+                        aria-hidden="true"
+                        data-slot="text-editor-drop"
+                        {...style.attrs(styles.drop, Position.box(place().box))}
+                    />
+                )}
+            </Show>
+        </>
     );
-}
-
-/** Allow a drop of files over the text. */
-function allowFiles(event: DragEvent): void {
-    if (hasFiles(event)) {
-        event.preventDefault();
-    }
 }
 
 /** Decide whether a drag has files, such as one from the desktop. */
