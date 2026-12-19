@@ -29,6 +29,7 @@ import { Failure } from "@destack/error";
 import { schema, found, JsonValue } from "@destack/schema";
 import { PublicationAudience, type SubscriptionRecord } from "./publication.ts";
 import { Subject } from "../call/subject.ts";
+import type { ReplicaTables } from "../query/page.ts";
 import { scopeTable } from "../scope/table.ts";
 import { abortable, abortTrace, Deadline } from "@destack/environment";
 import {
@@ -292,9 +293,7 @@ class ReplicaCache {
     /** Cached `including` results by joined scopes. */
     #included: VersionedMap<readonly ReplicaRecord[]> | undefined;
     /** Cached `tables` listings by reader key. */
-    #tables:
-        | VersionedMap<readonly { readonly scope: string; readonly tables: readonly string[] }[]>
-        | undefined;
+    #tables: VersionedMap<readonly ReplicaTables[]> | undefined;
     /** Cached `reflections` listings. */
     #reflections: VersionedMap<readonly Reflection[]> | undefined;
     /** Cached `recorded` listings for acyclicity checks. */
@@ -353,10 +352,8 @@ class ReplicaCache {
     tables(
         database: DatabaseConnection,
         key: string,
-        read: () => Promise<
-            readonly { readonly scope: string; readonly tables: readonly string[] }[]
-        >,
-    ): Promise<readonly { readonly scope: string; readonly tables: readonly string[] }[]> {
+        read: () => Promise<readonly ReplicaTables[]>,
+    ): Promise<readonly ReplicaTables[]> {
         return this.#read(
             database,
             TABLE_LIST_TABLES,
@@ -665,7 +662,7 @@ export class ReplicaSet {
     /** List the replicas' tables by the scope their rows live in, or those a reader sees. */
     async tables(
         ...reader: [] | [target: string, caller: Subject | undefined]
-    ): Promise<readonly { readonly scope: string; readonly tables: readonly string[] }[]> {
+    ): Promise<readonly ReplicaTables[]> {
         // list no replicas in a database without them
         const { database } = this;
         if (!database.tables.includes(replica)) {

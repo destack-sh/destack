@@ -38,7 +38,7 @@ import {
 import type { QuerySelection, Query, Item } from "../query/query.ts";
 import { SyncError } from "../error/error.ts";
 import { schema, canonicalize, found, zip, type JsonObject, JsonValue } from "@destack/schema";
-import { Page, type ResultChange, type RowChange } from "../query/page.ts";
+import { Page, type ReplicaTables, type ResultChange, type RowChange } from "../query/page.ts";
 import {
     PublicationAudience,
     Subscription,
@@ -524,6 +524,7 @@ export class Replica {
             record === undefined ||
             (page.scopes !== undefined && !JsonValue.equals(record.scopes, page.scopes)) ||
             (page.subjects !== undefined && !JsonValue.equals(record.subjects, page.subjects)) ||
+            (page.replicas !== undefined && !JsonValue.equals(record.replicas, page.replicas)) ||
             (page.access !== undefined && record.access !== page.access)
         ) {
             return false;
@@ -563,6 +564,7 @@ export class Replica {
             scope: this.scope,
             scopes: page.scopes ?? record?.scopes ?? null,
             subjects: page.subjects ?? record?.subjects ?? null,
+            replicas: page.replicas ?? record?.replicas ?? null,
             access: page.access ?? record?.access ?? null,
             layouts,
             tables: [...this.#replicated.keys()],
@@ -676,6 +678,13 @@ export class Replica {
         const record = await this.#record(database);
 
         return record?.scopes ?? [this.scope];
+    }
+
+    /** Read the replicas of other scopes the source reads the queries in: none until sent. */
+    async replicas(database: DatabaseConnection): Promise<readonly ReplicaTables[]> {
+        const record = await this.#record(database);
+
+        return record?.replicas ?? [];
     }
 
     /** Read the subjects the replica's rows are decided for: none until its source sends them. */
@@ -1180,6 +1189,8 @@ export class Replica {
             RetryPolicy.draw(`${this.name} ${this.scope} lost ${failures}`),
         );
         let changes = 0;
+        const tables: Record<string, number> = {};
+        let replicas: readonly ReplicaTables[] = [];
         try {
             while (!signal.aborted) {
                 let isReceived = false;
@@ -1218,6 +1229,10 @@ export class Replica {
                         silence();
                         await options.received?.(page);
                         changes += page.changes.length;
+                        for (const change of page.changes) {
+                            tables[change.table] = (tables[change.table] ?? 0) + 1;
+                        }
+                        replicas = page.replicas ?? replicas;
 
                         // report the replica synced at its first complete page, logging the rows it took
                         if (page.complete && !isSynced) {
@@ -1227,6 +1242,8 @@ export class Replica {
                                 "destack.replica.name": this.name,
                                 "destack.replica.scope": this.scope,
                                 "destack.replica.changes": changes,
+                                "destack.replica.tables": canonicalize(tables),
+                                "destack.replica.replicas": canonicalize(replicas),
                             });
                         }
                     }
@@ -1595,6 +1612,7 @@ export class Replica {
         const registration = {
             ...(page.scopes === undefined ? {} : { scopes: page.scopes }),
             ...(page.subjects === undefined ? {} : { subjects: page.subjects }),
+            ...(page.replicas === undefined ? {} : { replicas: page.replicas }),
             ...(page.access === undefined ? {} : { access: page.access }),
             layouts: await this.#layouts(transaction),
             tables: [...this.#replicated.keys()],
@@ -1698,6 +1716,7 @@ export class Replica {
             (Replica.#marks(page) === marks ||
                 (page.scopes === undefined &&
                     page.subjects === undefined &&
+                    page.replicas === undefined &&
                     page.access === undefined)) &&
             page.parameters === undefined &&
             page.position.log === reached.log &&
@@ -1754,9 +1773,14 @@ export class Replica {
         return new Set(elements.map((element) => canonicalize(element)));
     }
 
-    /** Key the scopes, subjects and access a page marks its rows with. */
+    /** Key the scopes, subjects, replicas and access a page marks its rows with. */
     static #marks(page: Page): string {
-        return canonicalize([page.scopes ?? null, page.subjects ?? null, page.access ?? null]);
+        return canonicalize([
+            page.scopes ?? null,
+            page.subjects ?? null,
+            page.replicas ?? null,
+            page.access ?? null,
+        ]);
     }
 
     /**

@@ -11,7 +11,7 @@ import {
     LogPosition,
 } from "@destack/db";
 import { schema } from "@destack/schema";
-import { Page } from "../query/page.ts";
+import { Page, ReplicaTables } from "../query/page.ts";
 import { PublicationAudience, subscriptionTable } from "./publication.ts";
 import { Subject } from "../call/subject.ts";
 
@@ -32,6 +32,8 @@ export const replica = defineTable(
         scopes: json("scopes", schema.array(schema.string())),
         /** The subjects its source decides the rows for, absent until the source sends them. */
         subjects: json("subjects", schema.array(Subject)),
+        /** The replicas of other scopes its source reads the queries in, absent until sent. */
+        replicas: json("replicas", schema.array(ReplicaTables)),
         /** The digest of the access deciding the rows, absent until the source sends it. */
         access: text("access"),
         /** The layout digest of each replicated table's logged columns, by SQL name. */

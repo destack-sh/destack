@@ -45,6 +45,16 @@ export const Broadcast = schema.object({
 /** An event sent to one topic, never stored. */
 export type Broadcast = schema.Infer<typeof Broadcast>;
 
+/** A replica of another scope the source holds for the subscriber: its scope and tables. */
+export const ReplicaTables = schema.object({
+    /** The scope its rows live in. */
+    scope: schema.string().min(1),
+    /** Its tables, by SQL name. */
+    tables: schema.array(schema.string().min(1)),
+});
+/** A replica of another scope the source holds for the subscriber. */
+export type ReplicaTables = schema.Infer<typeof ReplicaTables>;
+
 /** A page of query rows and aggregates. */
 export const Page = schema.object({
     /** Whether the page starts a snapshot. */
@@ -63,6 +73,8 @@ export const Page = schema.object({
     scopes: schema.array(schema.string().min(1)).exactOptional(),
     /** The subjects the source decides the rows for, when it sends them. */
     subjects: schema.array(Subject).exactOptional(),
+    /** The replicas of other scopes the source reads the queries in, when it sends them. */
+    replicas: schema.array(ReplicaTables).exactOptional(),
     /** The digest of the access the source decides the rows by, when it sends it. */
     access: schema.string().min(1).exactOptional(),
     /** The parameters the stream reflects from this page on, sent once they change. */

@@ -1717,6 +1717,38 @@ test("match rows by audience", async () => {
     ]);
 });
 
+test("record the replicas the source reads in", async () => {
+    const simulation = testSimulation({ seed: 1, start: START });
+    const local = await openReplica({ simulation });
+    const epoch = "01996ab0-0000-7000-8000-000000000001";
+    const replica = new Replica({ name: "inbox", scope: "inbox", tables: [note] });
+    const page = (sequence: number, replicas?: Page["replicas"]): Page[] => [
+        {
+            reset: sequence === 1,
+            complete: true,
+            changes: [],
+            position: { log: LOG, epoch, sequence },
+            ...(replicas === undefined ? {} : { replicas }),
+        },
+    ];
+    const office = { scope: "office", tables: ["note"] };
+    const shop = { scope: "shop", tables: ["note"] };
+
+    // record none before the source sends them, then each set it sends, keeping it while unsent
+    const before = await replica.replicas(local);
+    await replicate(replica, local, page(1, [office, shop]));
+    const sent = await replica.replicas(local);
+    await replicate(replica, local, page(2, [shop]));
+    const narrowed = await replica.replicas(local);
+    await replicate(replica, local, page(3));
+    expect([before, sent, narrowed, await replica.replicas(local)]).toEqual([
+        [],
+        [office, shop],
+        [shop],
+        [shop],
+    ]);
+});
+
 test("apply concurrent deliveries", async () => {
     const simulation = testSimulation({ seed: 1, start: START });
     // include one row in two replicas of the inbox, both applying their snapshots at once

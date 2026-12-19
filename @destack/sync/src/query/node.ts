@@ -27,6 +27,7 @@ import {
 } from "@destack/db";
 import type { Aggregate, Measure } from "./aggregate.ts";
 import type { QuerySelection, Query } from "./query.ts";
+import type { ReplicaTables } from "./page.ts";
 import { canonicalize, type JsonValue } from "@destack/schema";
 
 /** A relation a node includes or measures: its table, path, and selection of related rows. */
@@ -438,6 +439,23 @@ export class Node {
     /** List the tables a query reads: its rows', its includes' and its followed relations'. */
     static tables(query: Query): Table[] {
         return new Node("", query, query.scopes).nodes().map((node) => node.table);
+    }
+
+    /** Widen a query to the scopes of the replicas with a table of its tree, includes too. */
+    static widen(query: Query, replicas: readonly ReplicaTables[]): Query {
+        // take a query of every scope
+        if (query.scopes === "every") {
+            return query;
+        }
+
+        // add each replica's scope with a table of the query's tree
+        const tables = Node.tables(query).map((table) => table[TABLE].sqlName);
+        const replicated = replicas.filter((replica) =>
+            tables.some((table) => replica.tables.includes(table)),
+        );
+        const scopes = [...new Set([...query.scopes, ...replicated.map((each) => each.scope)])];
+
+        return { ...query, scopes };
     }
 
     /** List this node and every node below it. */
