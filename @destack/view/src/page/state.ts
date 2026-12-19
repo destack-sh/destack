@@ -98,37 +98,20 @@ export function useAction<Inputs extends ActionInputs>(
             ? undefined
             : { ...own, input: asked };
     });
-    const [choices, setChoices] = createSignal<readonly Choice[]>([], { ownedWrite: true });
-    createEffect(
-        () => {
-            // list for a place a person searches, such as an open menu
+
+    // list the choices the place's text finds
+    const choices = createMemo(
+        (): readonly Choice[] | Promise<readonly Choice[]> => {
+            // list none without a searched place
             const own = followed();
             const text = own?.text;
-
-            return own === undefined || text === undefined || !isListed()
-                ? undefined
-                : { ...own, text, localization: locale() };
-        },
-        (own) => {
-            // leave none listed without a place
-            if (own === undefined) {
-                return undefined;
+            if (own === undefined || text === undefined || !isListed()) {
+                return [];
             }
 
-            // list those the text finds, dropping a search a later one replaced
-            let isCurrent = true;
-            const listed = untrack(() =>
-                actions.choices(own.action, own.input, own.element, own.text, own.localization),
-            );
-            void listed.then(
-                (found) => isCurrent && setChoices((earlier) => Choice.reuse(earlier, found)),
-                reportError,
-            );
-
-            return () => {
-                isCurrent = false;
-            };
+            return actions.choices(own.action, own.input, own.element, text, locale());
         },
+        { equals: (one, other) => Choice.reuse(one, other) === one },
     );
 
     // follow what the handler tells, else the rows, anew only when they differ
