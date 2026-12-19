@@ -158,7 +158,7 @@ test("report failure and reset", async () => {
     flush();
 
     expect([failed, errors(), title.value]).toEqual([
-        ["This could not be saved. Try again."],
+        ["Could not save this. Try again."],
         [],
         "Lake",
     ]);

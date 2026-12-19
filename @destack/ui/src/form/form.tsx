@@ -98,7 +98,7 @@ export function FormError(properties: FormErrorProperties): JSX.Element {
                 get children() {
                     return (
                         properties.children?.(form.error()) ??
-                        locale().render(t`This could not be saved. Try again.`)
+                        locale().render(t`Could not save this. Try again.`)
                     );
                 },
             })}
