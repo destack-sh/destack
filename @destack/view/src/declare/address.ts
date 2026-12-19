@@ -2,7 +2,7 @@ import { ViewPath } from "@destack/package/manifest";
 import { schema } from "@destack/schema";
 import { SpaceAddress } from "@destack/account/address";
 import { HOME_INSTALLATION } from "@destack/account/object";
-import type { ObjectReference } from "@destack/sync";
+import { ObjectReference } from "@destack/sync";
 import { Address, InstallationName } from "@destack/object";
 
 /** The base resolving a view's location to read its path and query, never fetched (RFC 2606). */
@@ -93,5 +93,20 @@ export const ObjectPath = {
         const { packageId, type, scope, id } = object;
 
         return `/${HOME_INSTALLATION}/object/${packageId}/${type}/${scope}/${id}`;
+    },
+
+    /** Read the object a path shows, undefined for any other path. */
+    from(path: string): ObjectReference | undefined {
+        // read the five segments after Home
+        const segments = new URL(path, LOCATION_BASE).pathname.split(SEPARATOR);
+        const [, installation, object, packageId, type, scope, id, ...rest] = segments;
+        if (installation !== HOME_INSTALLATION || object !== "object" || rest.length > 0) {
+            return undefined;
+        }
+
+        // check each part by its shape
+        const parsed = ObjectReference.safeParse({ packageId, type, scope, id });
+
+        return parsed.success ? parsed.data : undefined;
     },
 };

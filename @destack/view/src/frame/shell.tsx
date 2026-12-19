@@ -30,6 +30,8 @@ import {
 import { MenuChoice, type MenuEntry, type MenuSource } from "../page/menu.ts";
 import { type StatusEntry, useStatuses } from "../status/status.ts";
 import { Keybinding } from "@destack/object";
+import { ObjectPath } from "../declare/address.ts";
+import { writeClipboard } from "../primitives/clipboard.ts";
 import { FrameChannel, type FrameHandlers } from "./channel.ts";
 import { FrameNavigation } from "./navigation.ts";
 import type { FrameResult } from "./method.ts";
@@ -63,6 +65,14 @@ export const peek = defineAction({
     name: "peek",
     title: t.context("action")`Open in Peek`,
     icon: "panel-right-open",
+});
+
+/** Copy the address of the object the person is on. */
+export const copyLink = defineAction({
+    name: "link.copy",
+    title: t.context("action")`Copy link`,
+    icon: "link",
+    keybinding: "mod+l",
 });
 
 /** The shell around an app as the app sees it: what the app tells it and asks of it. */
@@ -205,6 +215,13 @@ export class Shell {
             (keybinding) => this.run(keybinding.action, keybinding.input),
             signal,
         );
+    }
+
+    /** Read the object an address at the shell's origin shows, undefined for any other address. */
+    object(href: string): ObjectReference | undefined {
+        const address = URL.parse(href);
+
+        return address?.origin === this.origin ? ObjectPath.from(address.pathname) : undefined;
     }
 
     /** Move the app for the shell, as the outlet showing its routes does, until stopped. */
@@ -599,6 +616,27 @@ function connect(shell: Shell, host: ViewHost, signal: AbortSignal): void {
             },
         },
     );
+
+    // copy the address of the one object the person is on, at the shell's origin
+    const stop = actions.handle(copyLink, {
+        isEnabled: (element) => actions.selection(element).length === 1,
+        run: async ({ element }) => {
+            // write the address
+            const [object] = actions.selection(element);
+            const path = ObjectPath.of(present(object, "the selected object"));
+            await writeClipboard(new URL(path, shell.origin).href);
+
+            // tell the person, in the place of the last such toast
+            shell.toast({
+                id: copyLink.name,
+                type: "default",
+                title: localization().render(t.context("title")`Link copied`),
+                description: null,
+                button: null,
+            });
+        },
+    });
+    signal.addEventListener("abort", stop, { once: true });
 
     // tell a framing shell about focus and height
     if (host.kind === "frame") {

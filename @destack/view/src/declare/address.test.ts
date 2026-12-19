@@ -58,3 +58,28 @@ test("write the path showing an object at Home's origin", () => {
         `/home/object/${task.packageId}/task/${task.scope}/${task.id}`,
     );
 });
+
+test("read the object a path shows, and none from other paths", () => {
+    const task = ObjectReference.parse({
+        packageId: "package-01996ab0-0000-7000-8000-000000000009",
+        type: "task",
+        scope: "space-01996ab0-0000-7000-8000-000000000001",
+        id: "task-01996ab0-0000-7000-8000-000000000002",
+    });
+    const path = ObjectPath.of(task);
+
+    // read it back, with a query, and refuse a longer, a shorter and another app's path
+    expect({
+        path: ObjectPath.from(path),
+        query: ObjectPath.from(`${path}?tab=activity`),
+        longer: ObjectPath.from(`${path}/more`),
+        shorter: ObjectPath.from(path.slice(0, path.lastIndexOf("/"))),
+        app: ObjectPath.from(path.replace("/home/", "/tasks/")),
+    }).toEqual({
+        path: task,
+        query: task,
+        longer: undefined,
+        shorter: undefined,
+        app: undefined,
+    });
+});
