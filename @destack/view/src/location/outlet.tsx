@@ -21,7 +21,7 @@ import { ViewBoundary } from "../page/mount.ts";
 import { onBrowser } from "../solid/browser.ts";
 import { useActions } from "../page/action.ts";
 import { ViewError } from "../error/error.ts";
-import { ObjectLookupContext, useEnvironment } from "../page/context.ts";
+import { ObjectLookupContext, useEnvironment, useTelemetry } from "../page/context.ts";
 import type { ObjectLookup } from "../scope/lookup.ts";
 import { type Shell, useShell } from "../frame/shell.tsx";
 import { useLocale } from "../page/locale.ts";
@@ -94,6 +94,7 @@ export function Outlet<State extends schema.Object>(
 
     // keep the path's looked up objects in its entry for the panels
     const { navigation } = useEnvironment();
+    const { log } = useTelemetry();
     onBrowser(() => {
         createEffect(parameters, (values) => {
             const kept = untrack(location);
@@ -137,10 +138,16 @@ export function Outlet<State extends schema.Object>(
                 shownKey();
                 const isMoved = !isFirst;
                 isFirst = false;
+
+                // log the route shown, then build its component
+                const path = untrack(location).path;
                 const component = routeComponent(untrack(location).route.component);
+                log.info("destack.view.route.show", { "url.path": path });
 
                 return createComponent(RouteFocus, {
                     restore: () => {
+                        // log the route settled, then move a lost focus into it
+                        log.info("destack.view.route.settle", { "url.path": path });
                         if (isMoved) {
                             restoreFocus(present(root, "the outlet's route"));
                         }
@@ -215,6 +222,7 @@ function useParameters<State extends schema.Object>(
     location: Accessor<ViewLocation<State>>,
 ): Accessor<Readonly<Record<string, unknown>>> {
     const lookup = useContext(ObjectLookupContext);
+    const { log } = useTelemetry();
 
     // read them anew only when they change
     return createMemo(
@@ -232,7 +240,11 @@ function useParameters<State extends schema.Object>(
                 return read(objects);
             }
 
-            // look up the rest
+            // log and look up the rest
+            log.info("destack.view.route.lookup", {
+                "url.path": path,
+                "destack.route.parameters": missing.map(([name]) => name).join(" "),
+            });
             const controller = new AbortController();
             onCleanup(() => controller.abort());
             const lookups = missing.map(async ([name, type]) => {

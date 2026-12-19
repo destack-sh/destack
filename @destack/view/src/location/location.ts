@@ -14,7 +14,7 @@ import {
     type View,
 } from "../declare/view.ts";
 import { ViewError } from "../error/error.ts";
-import { useEnvironment, useMount, ViewHost } from "../page/context.ts";
+import { useEnvironment, useMount, useTelemetry, ViewHost } from "../page/context.ts";
 
 /** The most objects one entry selects: a large canvas whole, about 1 MB of references. */
 const SELECTION_LENGTH = 10_000;
@@ -109,8 +109,9 @@ export interface Navigate<State extends schema.Object> {
 export function useLocation<State extends schema.Object>(
     view: View<State>,
 ): [Accessor<ViewLocation<State>>, Navigate<State>] {
-    // find the view's root
+    // find the view's root and its log
     const { navigation } = useEnvironment();
+    const { log } = useTelemetry();
     const mount = view.render.mode === "static" ? null : useMount();
     const root = () => (mount === null ? "" : mount().context.root);
     const read = (entry: NavigationEntry): ViewLocation<State> => {
@@ -224,6 +225,12 @@ export function useLocation<State extends schema.Object>(
         const isReplace = history === "replace";
         const selection = isReplace ? current.selection : [];
         const focus = isReplace ? current.focus : null;
+
+        // log the move, then move
+        log.info("destack.view.navigate", {
+            "url.full": href,
+            "destack.navigation.history": history,
+        });
         navigation.navigate(href, {
             history,
             state: { objects, selection, focus } satisfies LocationState,
