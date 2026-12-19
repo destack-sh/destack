@@ -21,8 +21,7 @@ import { Scope } from "@destack/sync";
 import { BuildLayer } from "@destack/package/manifest";
 import { testStore } from "@destack/build/test";
 import forgePackage, { FORGE_INSTALLATION } from "@destack/forge/package";
-import installationPackage from "@destack/installation/package";
-import { InstallationMount, PackageMount, SpaceMount } from "@destack/object";
+import { InstallationMount, PackageMount } from "@destack/object";
 import {
     DistributionManifest,
     DistributionPlatform,
@@ -33,15 +32,7 @@ import {
 } from "@destack/package";
 import { BuildReader, BuildImage, BuildManifest } from "@destack/package/manifest";
 import registryPackage from "@destack/registry/package";
-import {
-    canonicalize,
-    Digest,
-    found,
-    type Identifier,
-    present,
-    schema,
-    Version,
-} from "@destack/schema";
+import { canonicalize, Digest, found, present, schema, Version } from "@destack/schema";
 import { inject, onTestFinished, type TestProject } from "@destack/test";
 import { Driver, testImageStore } from "@destack/test/scenario";
 import type { Scenario } from "@destack/scenario";
@@ -476,9 +467,14 @@ export class TestDistribution implements ReleaseRegistry, AsyncDisposable {
                     present(built[name], `the run's image of ${name}`);
                 const read = async (name: string) => store.root(imageOf(name));
 
-                // install the fixture Home the distribution ships in every space
+                // install the forge and the fixture Home in every space
                 const start = BuildManifest.package((await read(START_FIXTURE)).manifest);
                 const installations: Installations = [
+                    {
+                        name: FORGE_INSTALLATION,
+                        packageId: forgePackage.id,
+                        source: { kind: "distribution" },
+                    },
                     {
                         name: HOME_INSTALLATION,
                         packageId: start.id,
@@ -886,44 +882,6 @@ export class TestDistribution implements ReleaseRegistry, AsyncDisposable {
         return await this.#store.putImage(image);
     }
 
-    /** Install the forge in a home as a person once, until served. */
-    static async forge(
-        home: Identifier<"space">,
-        person: TestPublisher,
-        machine: Machine,
-    ): Promise<void> {
-        // find the forge in the home as the person
-        const { directory, environment } = machine;
-        const endpoint = await directory.locate(home, environment.clock.now());
-        const stacks = ObjectCollection.http(
-            installationPackage,
-            {
-                url: `${SpaceMount.url(endpoint.url, home)}${PackageMount.path(installationPackage.id)}`,
-                fetch: person.fetch(installationPackage.id, { partition: home }),
-            },
-            environment,
-        );
-        const [installed] = await stacks.installation.findMany({
-            scope: home,
-            where: { name: FORGE_INSTALLATION },
-        });
-
-        // install the machine's release when missing
-        if (installed === undefined) {
-            await stacks.installation.create({
-                scope: home,
-                packageId: forgePackage.id,
-                name: FORGE_INSTALLATION,
-                source: { kind: "distribution" },
-                trust: "untrusted",
-            });
-        }
-
-        // wait until the home serves its forge
-        const space = await machine.space(home);
-        await space.waitServed(FORGE_INSTALLATION, environment.clock.timeout(FORGE_MILLISECONDS));
-    }
-
     /** Publish an image in the run's store into its root package's forge as its publisher. */
     async publish(image: Digest, publisher: TestPublisher, machine: Machine): Promise<Digest> {
         // read the image's root build
@@ -942,9 +900,10 @@ export class TestDistribution implements ReleaseRegistry, AsyncDisposable {
         const located = Account.home(accountId);
         const home = schema.identifier("space").parse(located);
 
-        // install the forge in the home as the publisher
+        // wait until the home serves its forge
         const endpoint = await directory.locate(home, environment.clock.now());
-        await TestDistribution.forge(home, publisher, machine);
+        const space = await machine.space(home);
+        await space.waitServed(FORGE_INSTALLATION, environment.clock.timeout(FORGE_MILLISECONDS));
 
         // call the forge below its installation in the home as the publisher, bound to the home
         const fetch = publisher.fetch(registryPackage.id, { partition: home });

@@ -467,12 +467,8 @@ export class TestComputer implements AsyncDisposable {
         const publisher = await world.owner.organize(PUBLISHER.handle, PUBLISHER.name);
         await this.ready(Account.home(publisher));
 
-        // install the forge in the platform's home as its operator
-        const platform = await world.universe.platformHome();
-        await this.ready(platform);
-        await world.simulation.wait(
-            TestDistribution.forge(platform, await world.universe.operator(), this.machine),
-        );
+        // serve the platform's home
+        await this.ready(await world.universe.platformHome());
 
         return publisher;
     }
