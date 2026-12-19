@@ -127,7 +127,7 @@ export function useLocation<State extends schema.Object>(
         // show the first route whose pattern reads the path, and the view's start at its root
         const queryTexts = Object.fromEntries(address.searchParams);
         const state = view.readState(queryTexts);
-        const matched = view.routes.find((each) => ViewRoute.match(each, path) !== null);
+        const matched = view.routes.find((each) => each.match(path) !== null);
         const route = matched ?? (path === "/" ? view.start() : undefined);
         if (route === undefined) {
             throw ViewError.of(
@@ -137,7 +137,7 @@ export function useLocation<State extends schema.Object>(
         }
 
         // take the texts and the entry's objects, none for a start read at the root
-        const texts = ViewRoute.match(route, path) ?? {};
+        const texts = route.match(path) ?? {};
 
         return {
             path,
@@ -176,7 +176,7 @@ export function useLocation<State extends schema.Object>(
         const route: Route = destination.route ?? current.route;
         const isSameRoute = route === current.route;
         const given = destination.parameters ?? {};
-        const kept = isSameRoute ? (ViewRoute.match(route, current.path) ?? {}) : {};
+        const kept = isSameRoute ? (route.match(current.path) ?? {}) : {};
         const texts = { ...kept, ...route.texts(given) };
         const objects = { ...(isSameRoute ? current.objects : {}), ...route.objects(given) };
 
