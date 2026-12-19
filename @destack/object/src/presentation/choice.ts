@@ -8,10 +8,10 @@ import type { Hit } from "../client/search.ts";
 import type { ObjectType } from "../object/object.ts";
 import type { FieldChoice } from "../field/choice.ts";
 import type { TextSpan } from "../sequence/mark.ts";
+import { ObjectAppearance } from "./appearance.ts";
 import type { Field } from "../field/field.ts";
 import type { Icon } from "../trait/presentable.ts";
 import type { ObjectGroup, Layout } from "./layout.ts";
-import type { ObjectAppearance } from "./appearance.ts";
 
 /** One of the values a person picks, groups or filters by, with how it looks. */
 export interface Choice {
@@ -29,6 +29,8 @@ export interface Choice {
     readonly excerpt?: readonly TextSpan[] | undefined;
     /** The title of the type a search found, such as Note. */
     readonly typeTitle?: string | undefined;
+    /** The identifier people use for a numbered object a search found, such as TASK-1. */
+    readonly identifier?: string | undefined;
     /** The object it is in. */
     readonly parent?: ObjectReference | undefined;
     /** When a search's object last changed, in milliseconds since the epoch. */
@@ -56,6 +58,7 @@ export const Choice = {
             one.description === other.description &&
             canonicalize(one.excerpt ?? null) === canonicalize(other.excerpt ?? null) &&
             one.typeTitle === other.typeTitle &&
+            one.identifier === other.identifier &&
             canonicalize(one.card ?? null) === canonicalize(other.card ?? null) &&
             one.isUntitled === other.isUntitled
         );
@@ -143,7 +146,11 @@ export const Choice = {
         context: ActionContext,
         localization: Localization,
     ): Choice {
-        // read its parent and edit time
+        // read its parent, edit time and numbered identifier
+        const identifier =
+            type.numbering === undefined || typeof row["number"] !== "number"
+                ? undefined
+                : ObjectAppearance.identifier(type, row);
         const parent =
             row["parent"] === undefined || row["parent"] === null
                 ? undefined
@@ -155,6 +162,7 @@ export const Choice = {
             ...(excerpt === undefined ? {} : { excerpt }),
             ...(parent === undefined ? {} : { parent }),
             ...(typeof updatedAt === "number" ? { updatedAt } : {}),
+            ...(identifier === undefined ? {} : { identifier }),
             typeTitle: localization.capitalize(localization.render(type.title, { count: 1 })),
         };
     },
