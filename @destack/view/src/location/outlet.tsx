@@ -158,6 +158,7 @@ export function Outlet<State extends schema.Object>(
             return (
                 <div
                     ref={(created) => void (root = created)}
+                    data-slot="outlet"
                     tabindex="-1"
                     {...style.attrs(styles.route)}
                 >

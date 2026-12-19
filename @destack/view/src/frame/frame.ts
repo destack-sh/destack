@@ -409,7 +409,7 @@ export class Frame {
         return channel.request("action.prompt", { ...question, anchor });
     }
 
-    /** Move focus into the app's first or last element, once the app shows. */
+    /** Move focus into the app's page or its first or last element, once the app shows. */
     focus(edge: FrameEdge): void {
         // enter a shown app at once
         if (this.isShown()) {

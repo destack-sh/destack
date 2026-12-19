@@ -15,7 +15,7 @@ import { FramePlacement } from "./placement.ts";
 export { FramePlacement };
 
 /** The format of the protocol both sides of a frame speak. */
-export const FRAME_FORMAT = new Format("@destack/view", "frame", { current: 18, oldest: 18 });
+export const FRAME_FORMAT = new Format("@destack/view", "frame", { current: 19, oldest: 19 });
 
 /** A side of a frame: the framed app, or the shell around it. */
 export type FrameSide = "frame" | "shell";
@@ -174,8 +174,8 @@ export const FRAME_LIFECYCLES = ["active", "passive", "hidden"] as const;
 /** How present a framed app is. */
 export type FrameLifecycle = (typeof FRAME_LIFECYCLES)[number];
 
-/** Where focus enters a frame: at its first or its last element. */
-export const FRAME_EDGES = ["first", "last"] as const;
+/** Where focus enters a frame: its page, as a tab opens, or its first or last element. */
+export const FRAME_EDGES = ["page", "first", "last"] as const;
 
 /** Where focus enters a frame. */
 export type FrameEdge = (typeof FRAME_EDGES)[number];
@@ -233,7 +233,7 @@ export const FRAME_METHODS = {
         parameters: schema.object({ object: ObjectReference }),
         result: schema.null(),
     }),
-    /** Move focus into the app, to its first or last element. */
+    /** Move focus into the app, to its page or its first or last element. */
     "focus.enter": FrameMethod.define({
         from: "shell",
         parameters: schema.object({ edge: schema.enum(FRAME_EDGES) }),
