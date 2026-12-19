@@ -148,6 +148,15 @@ export function ObjectHeader(properties: ObjectHeaderProperties): JSX.Element {
     const { subtitle, icon: glyph, cover } = object.presentation;
     const locale = useLocale();
 
+    // ask for the description by its field's label, such as Goal…
+    const placeholder = () => {
+        const label = subtitle === undefined ? undefined : object.fields[subtitle]?.label;
+
+        return label === undefined
+            ? locale().render(t.context("label")`Add a description…`)
+            : `${locale().capitalize(locale().render(label))}…`;
+    };
+
     // set each field through its setter
     const actions = useActions();
     const reference = () => object.reference(properties.row.scope, properties.row.id);
@@ -280,7 +289,7 @@ export function ObjectHeader(properties: ObjectHeaderProperties): JSX.Element {
                 />
             </PageTitle>
 
-            {/* Description: a text field's characters, else a string */}
+            {/* Description: a text field's characters, else a string, asked for by its label */}
             {subtitle !== undefined && (
                 <PageDescription>
                     {object.fields[subtitle]?.type === "text" ? (
@@ -291,9 +300,7 @@ export function ObjectHeader(properties: ObjectHeaderProperties): JSX.Element {
                                     scope={properties.row.scope}
                                     id={id}
                                     field={subtitle}
-                                    placeholder={locale().render(
-                                        t.context("label")`Add a description…`,
-                                    )}
+                                    placeholder={placeholder()}
                                     readonly={isLocked()}
                                 />
                             )}
@@ -302,7 +309,7 @@ export function ObjectHeader(properties: ObjectHeaderProperties): JSX.Element {
                         <Editable
                             multiline
                             disabled={isLocked()}
-                            placeholder={locale().render(t.context("label")`Add a description…`)}
+                            placeholder={placeholder()}
                             value={schema.string().nullish().parse(properties.row[subtitle]) ?? ""}
                             onValueCommitted={(value) => write(subtitle, value)}
                         />
