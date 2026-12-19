@@ -302,14 +302,22 @@ export class Authorizer {
         const expiresAt = request.expiresAt ?? null;
         const isRole = "role" in request;
 
-        // require a subject the relation accepts
+        // refuse a relation the object's type does not declare
+        const policy = this.schema.policy(request.object);
         if (
             "relation" in request &&
+            !Object.hasOwn(policy.definition.relations, request.relation)
+        ) {
+            throw AccessError.of(
+                "RELATIONSHIP_INVALID",
+                `relationship is invalid: '${policy.name}' has no relation '${request.relation}'`,
+            );
+        }
+        // require a subject the relation accepts
+        else if (
+            "relation" in request &&
             subject !== undefined &&
-            !accepts(
-                this.schema.relation(this.schema.policy(request.object), request.relation),
-                subject,
-            )
+            !accepts(this.schema.relation(policy, request.relation), subject)
         ) {
             throw AccessError.of(
                 "SUBJECT_INVALID",

@@ -1688,6 +1688,33 @@ test("refuse field-decided role bindings", () => {
     );
 });
 
+test("refuse a relation the type does not declare", () => {
+    const workspace = new Policy(module1.package, {
+        name: "workspace",
+        relations: { member: { subjects: [principal.user] } },
+        permissions: { join: relation("member") },
+        scope: true,
+    });
+    const authorizer = new Authorizer([workspace], []);
+
+    // relate a user by a relation the workspace lacks
+    const relateGuest = () =>
+        authorizer.validate(
+            {
+                object: workspace.reference("universe", "w"),
+                relation: "guest",
+                subject: principal.user.reference("universe", "u"),
+            },
+            0,
+        );
+    expect(relateGuest).toThrow(
+        AccessError.of(
+            "RELATIONSHIP_INVALID",
+            "relationship is invalid: 'workspace' has no relation 'guest'",
+        ),
+    );
+});
+
 databaseTest(
     "refuse sharing with a group outside the object's scope chain",
     async ({ fixture }) => {
