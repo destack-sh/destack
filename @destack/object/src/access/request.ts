@@ -81,7 +81,7 @@ export const grantRequest = defineObject(
                 approve: union(through("parent", "approve"), through("scope", "manage")),
                 open: union(through("parent", "approve"), through("scope", "read")),
                 advance: none(),
-                withdraw: relation("delegate"),
+                withdraw: union(relation("delegate"), through("scope", "manage")),
             },
         },
         traits: [nested({ in: "any", add: "approve", optional: true })],
