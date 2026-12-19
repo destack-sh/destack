@@ -44,7 +44,7 @@ export default definePackage({
     capabilities: [
         {
             name: "main",
-            reason: t`Provide billing for the space`,
+            reason: t`Handle billing for this space`,
             on: "install",
             grants: {
                 space: {
