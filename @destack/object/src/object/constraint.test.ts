@@ -27,6 +27,7 @@ const channel = defineObject(
         create: method.create(),
         rename: method.update({ key: ["slug"], fields: ["title"] }),
         remove: method.delete({ key: ["slug"] }),
+        close: method.delete({ key: ["title", "id"] }),
     }),
 );
 
@@ -54,6 +55,28 @@ test("rename and remove by slug", async () => {
         title: "Lobby",
         left: 0,
         missing: ["NOT_FOUND", "OBJECT_NOT_FOUND", "channel 'general' not found"],
+    });
+});
+
+test("remove by a key with the identifier", async () => {
+    // create a channel in a space of its own
+    await using objects = await TestObjectStore.open({
+        packages: [channelsPackage],
+        owners: [principal.user.reference(Scope.universe.id, users.alice)],
+    });
+    const client = objects.as(users.alice).client(channelsPackage);
+    const scope = objects.scope;
+    const created = await client.channel.create({ scope, slug: "general", title: "General" });
+    const id = schema.looseObject({ id: schema.string() }).parse(created).id;
+
+    // remove it by its title and identifier
+    const missed = await refusal(client.channel.close({ scope, title: "Lobby", id }));
+    await client.channel.close({ scope, title: "General", id });
+    const left = await client.channel.findMany({ scope });
+
+    expect({ missed, left: left.length }).toEqual({
+        missed: ["NOT_FOUND", "OBJECT_NOT_FOUND", `channel 'Lobby, ${id}' not found`],
+        left: 0,
     });
 });
 
