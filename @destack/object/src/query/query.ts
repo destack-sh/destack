@@ -105,8 +105,8 @@ export class RelationGraph {
 
     /** Derive served types' relations: references, parents, children, attachments, join types. */
     constructor(served: readonly ObjectType[]) {
-        // serve the text types beside types with text
-        const objects = RelationGraph.withText(served);
+        // serve the types with their extensions
+        const objects = RelationGraph.withExtensions(served);
         this.objects = objects;
 
         // index the listable types by table, keeping the first of each as `same` finds it
@@ -375,8 +375,8 @@ export class RelationGraph {
         types: readonly ObjectType[],
         policies: readonly (Policy | ObjectType | TableMapping)[],
     ): KnownDeclaration[] {
-        // add the text types and every enclosing scope type
-        const served = RelationGraph.withText(types);
+        // add the extensions and every enclosing scope type
+        const served = RelationGraph.withExtensions(types);
         const scopes = new Set(served.flatMap((type) => type.scopes));
         for (const scope of scopes) {
             scope.scopes.forEach((enclosing) => scopes.add(enclosing));
@@ -565,14 +565,24 @@ export class RelationGraph {
             : this.#byTable.get(RelationGraph.#table(type));
     }
 
-    /** Add the text types to served types that have text. */
-    static withText(served: readonly ObjectType[]): ObjectType[] {
-        const isText = served.some((object) => object.text.length > 0);
+    /** Add each served type's extensions, then the text types beside text. */
+    static withExtensions(served: readonly ObjectType[]): ObjectType[] {
+        // add each type's extensions once, the added ones' in turn as the list grows
+        const types = [...served];
+        for (const type of types) {
+            const added = type.extensions.filter(
+                (extension) => !types.some((each) => each.same(extension)),
+            );
+            types.push(...added);
+        }
+
+        // add the text types beside types with text
+        const isText = types.some((object) => object.text.length > 0);
         const missing = [textChunk, textNode].filter(
-            (type) => !served.some((each) => each.same(type)),
+            (type) => !types.some((each) => each.same(type)),
         );
 
-        return isText ? [...served, ...missing] : [...served];
+        return isText ? [...types, ...missing] : types;
     }
 
     /** Read a type's table name, which identifies it across copies. */

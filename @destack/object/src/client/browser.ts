@@ -82,7 +82,7 @@ export class ChannelReplica<
         this.$scope = options.scope;
         this.$caller = options.caller;
         this.$objects = new Observable<readonly ObjectType[]>(
-            RelationGraph.withText(Object.values(options.objects)),
+            RelationGraph.withExtensions(Object.values(options.objects)),
         );
         this.#pool =
             base === undefined ? ObjectTypePool.of(Object.values(options.objects)) : base.#pool;
@@ -295,8 +295,8 @@ export class ChannelReplica<
             return present(pool.objects.get(key), `the type ${key}`);
         });
 
-        // tell the tab's readers, with the text types beside types with text
-        this.$objects.set(RelationGraph.withText([...this.$objects.value, ...declared]));
+        // tell the tab's readers, with the types' extensions
+        this.$objects.set(RelationGraph.withExtensions([...this.$objects.value, ...declared]));
     }
 
     /** Open another scope's tab over this one's party on the device's channel. */

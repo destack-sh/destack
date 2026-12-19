@@ -9,6 +9,8 @@ import { DeviceReplica } from "../device/index.ts";
 import { field } from "../field/field.ts";
 import { defineObject } from "../object/index.ts";
 import { device } from "../object/device.ts";
+import { term } from "../dictionary/term.ts";
+import { shareable } from "../trait/index.ts";
 import { RelationGraph } from "./query.ts";
 import objectPackage from "../package.ts";
 import { note } from "../../tests/fixture/approval.ts";
@@ -110,6 +112,29 @@ test("relate joined types", async () => {
             ["urgent", ["Plan", "Ship"]],
         ],
     });
+});
+
+test("serve each type with its extensions and their text types", () => {
+    // define pages that can be terms
+    const page = defineObject({
+        name: "page",
+        plural: "pages",
+        title: t`${plural(argument("count"), { one: "page", other: "pages" })}`,
+        scope: [principal.space],
+        fields: { title: field.string() },
+        attachments: [term.extend({ by: "write" })],
+        traits: [shareable({})],
+    });
+
+    // relate pages alone
+    const graph = new RelationGraph([page]);
+
+    expect(graph.objects.map((type) => type.name)).toEqual([
+        "page",
+        "term",
+        "text-chunk",
+        "text-node",
+    ]);
 });
 
 test("relate the platform's types and an attaching type", () => {
