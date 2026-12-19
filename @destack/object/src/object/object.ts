@@ -4738,16 +4738,12 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         return declared;
     }
 
-    /** Whether a search finds the objects: stored, searchable or presentable, not opted out. */
+    /** Whether a search finds the objects: stored, and declaring what to search. */
     get isSearchable(): boolean {
-        // leave out objects without rows, and types opting out
-        if (this.storage === "ephemeral" || this.storage === "events") {
-            return false;
-        } else if (this.definition.searchable === false) {
-            return false;
-        }
-
-        return this.search !== undefined || this.definition.presentable !== undefined;
+        // find only stored objects whose type declares what to search
+        return (
+            this.storage !== "ephemeral" && this.storage !== "events" && this.search !== undefined
+        );
     }
 
     /** Whether a parent takes at most one, which is then part of it, such as a term of a page. */

@@ -32,7 +32,7 @@ import { searchDocumentTable } from "./table.ts";
 /** The space holding the searched objects. */
 const spaceId = schema.identifier("space").parse("space-01996ab0-0000-7000-8000-0000000000f1");
 
-/** Presentable pages with rich text, automatically searchable across the space. */
+/** Presentable pages with rich text, searchable across the space. */
 const page = defineObject(
     {
         name: "page",
@@ -48,7 +48,10 @@ const page = defineObject(
         access: {
             permissions: { read: relation("owner"), write: relation("owner") },
         },
-        traits: [presentable({ title: "title", subtitle: "summary" })],
+        traits: [
+            presentable({ title: "title", subtitle: "summary" }),
+            searchable({ text: ["body"] }),
+        ],
     },
     (method) => ({
         create: method.create(),
@@ -58,7 +61,7 @@ const page = defineObject(
     }),
 );
 
-/** Presentable tasks without rich text, automatically searchable across the space. */
+/** Presentable tasks without rich text, searchable across the space. */
 const task = defineObject(
     {
         name: "task",
@@ -87,7 +90,7 @@ const task = defineObject(
     }),
 );
 
-/** An internal audit object opted out of universal search via `searchable: false`. */
+/** An internal audit object, which declares no search. */
 const audit = defineObject(
     {
         name: "audit",
@@ -101,7 +104,7 @@ const audit = defineObject(
         access: {
             permissions: { read: relation("owner"), write: relation("owner") },
         },
-        traits: [presentable({ title: "title" }), searchable(false)],
+        traits: [presentable({ title: "title" })],
     },
     (method) => ({
         create: method.create(),
@@ -109,7 +112,7 @@ const audit = defineObject(
     }),
 );
 
-/** The tasks of a release opted out of universal search, sharing the task table. */
+/** The tasks of a release declaring no search, sharing the task table. */
 const hiddenTask = defineObject(
     {
         name: "task",
@@ -124,7 +127,7 @@ const hiddenTask = defineObject(
         access: {
             permissions: { read: relation("owner"), write: relation("owner") },
         },
-        traits: [presentable({ title: "title", subtitle: "summary" }), searchable(false)],
+        traits: [presentable({ title: "title", subtitle: "summary" })],
     },
     (method) => ({
         create: method.create(),
@@ -807,6 +810,7 @@ test("blend recency, context boost, exact key, and weak-hit typo fallback in SQL
                 shareable({}),
                 numbered({ prefix: "TSK-" }),
                 presentable({ title: "title", subtitle: "summary" }),
+                searchable({}),
             ],
         },
         (method) => ({
