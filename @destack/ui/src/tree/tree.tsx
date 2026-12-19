@@ -40,7 +40,11 @@ const TreeParentContext = createContext<string | null>(null);
 
 /** The styles of a tree and its items. */
 const styles = style.create({
+    // part the rows by a line's width, as a panel's menu parts its rows
     tree: {
+        display: "flex",
+        flexDirection: "column",
+        gap: stroke.border,
         outlineStyle: "none",
     },
     item: {
@@ -487,7 +491,7 @@ export function TreeItemGroup(
     let element: HTMLElement | undefined;
     addGroup(() => element);
 
-    return renderElement("ul", "tree-group", rest, null, {
+    return renderElement("ul", "tree-group", rest, styles.tree, {
         ref: (created: HTMLElement) => void (element = created),
         role: "group" as const,
         get hidden() {

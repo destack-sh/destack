@@ -173,6 +173,7 @@ const styles = style.create({
     // start the children's icons under the parent's title
     menuNest: {
         paddingInlineStart: `calc(${icon.base} + ${space.rowGap})`,
+        paddingBlockStart: stroke.border,
     },
 });
 
