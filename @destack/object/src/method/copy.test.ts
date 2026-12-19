@@ -14,6 +14,7 @@ import {
     shareable,
     tag,
     RICH_TEXT,
+    searchable,
     tagging,
     template,
     templated,
@@ -23,7 +24,7 @@ import { ActionCall } from "../declare/call.ts";
 import { RelationGraph } from "../query/query.ts";
 import objectPackage from "../package.ts";
 import { TestObjectStore, testIdentity } from "../test/index.ts";
-import { users } from "../../tests/fixture/user.ts";
+import { userContext, users } from "../../tests/fixture/user.ts";
 
 /** Tasks with sub-tasks, tags, a description, and the task each one waits on. */
 const task = defineObject(
@@ -44,6 +45,7 @@ const task = defineObject(
             numbered({ defaultKey: "TASK" }),
             templated({ by: "write" }),
             shareable({}),
+            searchable({ text: ["title"] }),
         ],
     },
     (method) => ({
@@ -238,6 +240,26 @@ test("save a task as a template and create from it", async () => {
             waitsOn: principal.user.reference(Scope.universe.id, users.alice),
         },
     });
+});
+
+test("find a task but not its template", async () => {
+    // serve a task and a template of the same title
+    await using objects = await TestObjectStore.open({
+        packages: [workPackage],
+        owners: [principal.user.reference(Scope.universe.id, users.alice)],
+    });
+    const work = objects.as(users.alice).client(workPackage);
+    const scope = objects.scope;
+    await work.task.create({ scope, title: "Offsite" });
+    await work.task.createTemplate({ scope, title: "Offsite" });
+
+    // search the space's objects for the title
+    const alice = userContext(users.alice, scope, { environment: objects.environment }).access();
+    const { hits } = await objects.store.search(alice, scope, "offsite", { limit: 10 });
+
+    expect(hits.map((hit) => [hit.row["title"], hit.reference.type])).toEqual([
+        ["Offsite", "task"],
+    ]);
 });
 
 test("save a sub-task as a template standing alone", async () => {

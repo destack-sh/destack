@@ -549,11 +549,18 @@ export class SearchProjector {
                 const documentId = searchDocumentId(packageId, object.name, item.id);
                 const before = existingById?.get(documentId) ?? null;
                 const current = rowById.get(item.id);
-                if (current === undefined || current === null) {
+                // drop the document of a gone object or a template
+                if (
+                    current === undefined ||
+                    current === null ||
+                    object.lifecycle.isTemplate(current)
+                ) {
                     if (!isDiffed || before !== null) {
                         deleted.push(documentId);
                     }
-                } else {
+                }
+                // write the document of a present object
+                else {
                     const after = buildDocument(
                         object,
                         scope,
