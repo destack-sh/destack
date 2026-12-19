@@ -5340,6 +5340,11 @@
             "locations": ["src/icon-picker/icon-picker.tsx"],
             "translation": "Chargement des icônes…"
         },
+        "3epnnwso058ik": {
+            "source": "This {$type} is a template.",
+            "locations": ["src/object-header/phase.tsx"],
+            "translation": "Cet élément ({$type}) est un modèle."
+        },
         "3eqv9vbvevgfv": {
             "source": "Link",
             "context": "label",
