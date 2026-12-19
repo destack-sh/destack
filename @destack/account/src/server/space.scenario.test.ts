@@ -390,7 +390,9 @@ test("read a person's spaces and accounts once both are ready", async () => {
         { scope: Scope.universe.id, caller: owner.subject },
     );
     const spaces = replica.space.findMany({ scope: EVERY_SCOPE, permission: "read" }).subscribe();
-    const accounts = replica.account.findMany({ scope: EVERY_SCOPE }).subscribe();
+    const accounts = replica.account
+        .findMany({ scope: EVERY_SCOPE, permission: "read" })
+        .subscribe();
     await Promise.all([spaces.ready, accounts.ready]);
 
     // have the owner's accounts and their spaces once ready
