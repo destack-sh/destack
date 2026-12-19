@@ -1069,6 +1069,35 @@ test("remove other versions' idle stores", async () => {
     );
 });
 
+test("collect unretained builds immediately when forced within the daily window", async () => {
+    // collect once so the daily window has not passed
+    const simulation = testSimulation();
+    const environment = simulation.environment("test");
+    const directory = await environment.files.makeTemporaryDirectory("test-stores-");
+    await LocalBuildStore.collect(directory, environment);
+
+    // write a retained build and enough unretained builds to leave sparse free pages on prune
+    let kept: Digest;
+    const dropped: Digest[] = [];
+    {
+        await using store = await LocalBuildStore.open(directory, environment);
+        kept = await store.put(await written("export const answer = 42;\n", environment.crypto));
+        await store.retain("warm", new Set([kept]));
+        for (let index = 0; index < 40; index += 1) {
+            const payload = `export const chunk = ${JSON.stringify("x".repeat(8192))};\n// ${index}\n`;
+            dropped.push(await store.put(await written(payload, environment.crypto)));
+        }
+    }
+
+    // force collection within the daily window and confirm only the retained build stays and vacuum runs
+    await LocalBuildStore.collect(directory, environment, { maxBytes: 0, isForced: true });
+    await using reopened = await LocalBuildStore.open(directory, environment);
+    expect([
+        (await reopened.find(kept)) !== undefined,
+        await Promise.all(dropped.map((digest) => reopened.find(digest))),
+    ]).toEqual([true, dropped.map(() => undefined)]);
+});
+
 test("open a store that a collection removes meanwhile", async () => {
     // hold the store's lock as a collection of another version does
     const simulation = testSimulation();

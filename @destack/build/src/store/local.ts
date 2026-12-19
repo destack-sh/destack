@@ -1,4 +1,4 @@
-import { BLOB_TABLES, blobTable, DATABASE_FORMAT, defineDatabase, inArray } from "@destack/db";
+import { BLOB_TABLES, blobTable, DATABASE_FORMAT, defineDatabase, inArray, sql } from "@destack/db";
 import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { LocalBlobStorage } from "@destack/bucket/bun";
 import { BlobStore } from "@destack/db/database";
@@ -31,7 +31,7 @@ import {
     type BuildLayerMachine,
 } from "@destack/package/manifest";
 import { BuildTree, BuildTreePackage, TREE_CACHE_KEY } from "../dependency/tree.ts";
-import { Digest, found, Identifier, JsonValue, schema, Uuid } from "@destack/schema";
+import { Digest, found, Identifier, JsonValue, present, schema, Uuid } from "@destack/schema";
 import { Runtime } from "@destack/package/runtime";
 
 /** The URL prefix a layer names its builds' modules below. */
@@ -1073,6 +1073,27 @@ export class LocalBuildStore
                 await files.remove(join(shared, name), { force: true });
             }
         }
+
+        // compact the store database once more than a quarter of its pages are free
+        await this.#vacuumIfSparse();
+    }
+
+    /** Reclaim dead SQLite pages when more than a quarter of the store database is free. */
+    async #vacuumIfSparse(): Promise<void> {
+        // read the database's total and free page counts
+        const [pagesRow] = await this.database.execute(
+            sql.raw("PRAGMA page_count"),
+            schema.object({ page_count: schema.number() }),
+        );
+        const [freeRow] = await this.database.execute(
+            sql.raw("PRAGMA freelist_count"),
+            schema.object({ freelist_count: schema.number() }),
+        );
+        const pages = present(pagesRow, "SQLite PRAGMA page_count").page_count;
+        const free = present(freeRow, "SQLite PRAGMA freelist_count").freelist_count;
+        if (pages > 0 && free * 4 > pages) {
+            await this.database.executeScript("VACUUM", new Set());
+        }
     }
 
     /** Count the bytes the store takes: its blobs, and the builds its trees and pool copy. */
@@ -1195,16 +1216,12 @@ export class LocalBuildStore
             ? schema.int().parse(Number(await files.readTextFile(path)))
             : undefined;
 
-        // collect immediately when forced and over budget
-        if (options.isForced === true) {
-            const limit = options.maxBytes ?? MAX_BYTES;
-            if ((await this.size()) > limit) {
-                await this.#collectIdle(limit);
-                await files.writeTextFile(path, String(now));
-            }
-        }
-        // otherwise collect once the day since passed
-        else if (collected === undefined || now - collected >= COLLECT_MILLISECONDS) {
+        // collect immediately when forced, else once the day since passed
+        if (
+            options.isForced === true ||
+            collected === undefined ||
+            now - collected >= COLLECT_MILLISECONDS
+        ) {
             await this.#collectIdle(options.maxBytes);
             await files.writeTextFile(path, String(now));
         }
