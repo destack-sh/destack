@@ -1453,24 +1453,98 @@ tester.run("require-render-element", rules["require-render-element"], {
     ].map((code) => ({ code, filename: PART, errors: [{ messageId: "part" }] })),
 });
 
+/** The lint settings listing the theme, which owns motion, and the kit, which takes it. */
+const MOTION_SETTINGS = {
+    destack: {
+        ...SETTINGS.destack,
+        packages: [
+            { directory: "@destack/theme", name: "@destack/theme" },
+            { directory: "@destack/ui", name: "@destack/ui" },
+        ],
+    },
+};
+
+/** A module of the theme. */
+const THEME = "/workspace/@destack/theme/src/motion/motion.ts";
+
 tester.run("style-motion", rules["style-motion"], {
     valid: [
-        'const styles = style.create({ link: { transitionProperty: "opacity", transitionDuration: "1s", transitionTimingFunction: "ease" } });',
-        'const styles = style.create({ link: { transitionDuration: "0s" } });',
-        'const styles = style.create({ link: { transitionProperty: "none" } });',
+        {
+            code: 'const styles = style.create({ link: { transitionProperty: "opacity", transitionDuration: motion.durationShort, transitionTimingFunction: motion.easingStandard } });',
+            filename: PART,
+            settings: MOTION_SETTINGS,
+        },
+        {
+            code: 'const styles = style.create({ link: { transitionDuration: "0s" } });',
+            filename: PART,
+            settings: MOTION_SETTINGS,
+        },
+        {
+            code: 'const styles = style.create({ link: { transitionProperty: "none" } });',
+            filename: PART,
+            settings: MOTION_SETTINGS,
+        },
+        {
+            code: 'const styles = style.create({ spin: { animationName: turn, animationDuration: `calc(2 * ${motion.durationLong})`, animationTimingFunction: "linear" } });',
+            filename: PART,
+            settings: MOTION_SETTINGS,
+        },
+        {
+            code: "const styles = style.create({ pill: { transitionProperty: transitionProperty.indicator, transitionDuration: motion.durationShort, transitionTimingFunction: motion.easingStandard } });",
+            filename: PART,
+            settings: MOTION_SETTINGS,
+        },
+        {
+            code: 'const styles = style.create({ link: { transitionProperty: "width", transitionDuration: "1s", transitionTimingFunction: "ease" } });',
+            filename: THEME,
+            settings: MOTION_SETTINGS,
+        },
     ],
     invalid: [
         {
-            code: 'const styles = style.create({ link: { transitionProperty: "opacity", transitionDuration: "1s" } });',
+            code: 'const styles = style.create({ link: { transitionProperty: "opacity", transitionDuration: motion.durationShort } });',
+            filename: PART,
+            settings: MOTION_SETTINGS,
             errors: [{ messageId: "curve" }],
         },
         {
-            code: 'const styles = style.create({ link: { "::after": { animationName: spin, animationDuration: "1s" } } });',
+            code: 'const styles = style.create({ link: { "::after": { animationName: spin, animationDuration: motion.durationLong } } });',
+            filename: PART,
+            settings: MOTION_SETTINGS,
             errors: [{ messageId: "curve" }],
         },
         {
             code: 'const styles = style.create({ link: (x) => ({ transitionProperty: "opacity", transitionDuration: x }) });',
+            filename: PART,
+            settings: MOTION_SETTINGS,
             errors: [{ messageId: "curve" }],
+        },
+        {
+            code: 'const styles = style.create({ link: { transitionProperty: "opacity", transitionDuration: "1.6s", transitionTimingFunction: "ease-out" } });',
+            filename: PART,
+            settings: MOTION_SETTINGS,
+            errors: [
+                { messageId: "timing", data: { name: "transitionDuration" } },
+                { messageId: "timing", data: { name: "transitionTimingFunction" } },
+            ],
+        },
+        {
+            code: 'const styles = style.create({ link: { transitionDuration: { default: motion.durationShort, [media.motionReduce]: "150ms" } } });',
+            filename: PART,
+            settings: MOTION_SETTINGS,
+            errors: [{ messageId: "timing", data: { name: "transitionDuration" } }],
+        },
+        {
+            code: "const styles = style.create({ link: { transitionDuration: `max(${motion.durationShort}, 150ms)` } });",
+            filename: PART,
+            settings: MOTION_SETTINGS,
+            errors: [{ messageId: "timing", data: { name: "transitionDuration" } }],
+        },
+        {
+            code: 'const styles = style.create({ field: { transitionProperty: "border-color, flex-basis", transitionDuration: motion.durationShort, transitionTimingFunction: motion.easingStandard } });',
+            filename: PART,
+            settings: MOTION_SETTINGS,
+            errors: [{ messageId: "layout", data: { property: "flex-basis" } }],
         },
     ],
 });
