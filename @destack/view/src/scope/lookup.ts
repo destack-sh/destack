@@ -62,13 +62,11 @@ export class ObjectLookup {
 
     /** Read an object by reference once, failing when it is missing. */
     async read(reference: ObjectReference, signal: AbortSignal): Promise<LookupObject> {
-        // read the row by id in the type's scope
+        // read the row by id in the type's scope, in any phase
         const { replica, type } = await openType(this.mount, reference, signal);
         const where = { id: reference.id };
-        const found = await abortable(
-            replica.$collection(type).findMany({ where, with: type.extended, limit: 1 }),
-            signal,
-        );
+        const read = { ...type.lifecycle.everyPhase, where, with: type.extended, limit: 1 };
+        const found = await abortable(replica.$collection(type).findMany(read), signal);
 
         // fail loudly on a missing object
         const [row] = found;
@@ -295,10 +293,11 @@ async function* follow(
     if (ids.length === 0) {
         yield { objects: new Map() };
     }
-    // follow the objects live by id
+    // follow the objects live by id, in any phase
     else {
         const where = { id: { in: [...ids] } };
-        const live = replica.$collection(type).findMany({ where, with: type.extended }).subscribe();
+        const read = { ...type.lifecycle.everyPhase, where, with: type.extended };
+        const live = replica.$collection(type).findMany(read).subscribe();
         try {
             for await (const found of Subscription.values(live, signal)) {
                 const objects = found.map((row) => reuse({ type, row: objectRow(row) }));
