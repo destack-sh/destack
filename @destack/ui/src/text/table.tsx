@@ -4,10 +4,14 @@ import * as style from "@destack/style";
 import { swatches } from "@destack/theme/swatch";
 import { text } from "@destack/theme/text";
 import { color, space, stroke, swatch, weight } from "@destack/theme/tokens.stylex";
-import { For, type JSX, Show, useContext } from "@destack/view";
+import { createSignal, For, type JSX, Show, useContext } from "@destack/view";
+import { media } from "@destack/style/media.stylex";
 import { Table, TableBody, TableCell, TableHead, TableRow } from "../table/index.ts";
 import { type TextBlockProperties, TextContext } from "./context.ts";
 import { TextFlow, TextLine, textStyles } from "./flow.tsx";
+
+/** The narrowest a person drags a column, about four letters and the cell's padding. */
+const COLUMN_WIDTH = 64;
 
 /** The styles of table blocks. */
 const styles = style.create({
@@ -17,8 +21,29 @@ const styles = style.create({
         borderWidth: stroke.border,
         borderStyle: "solid",
         borderColor: color.border,
+        position: "relative",
         verticalAlign: "top",
         whiteSpace: "normal",
+    },
+    // a bar at a column's end edge that resizes it
+    resize: {
+        position: "absolute",
+        insetBlock: `calc(-1 * ${stroke.border})`,
+        insetInlineEnd: `calc(-1 * ${space[1]})`,
+        inlineSize: space[2],
+        zIndex: 1,
+        cursor: "col-resize",
+        touchAction: "none",
+        backgroundImage: {
+            default: null,
+            ":hover": {
+                default: null,
+                [media.hover]: `linear-gradient(${swatch.accentMark}, ${swatch.accentMark})`,
+            },
+        },
+        backgroundSize: `${stroke.ring} 100%`,
+        backgroundPosition: "center",
+        backgroundRepeat: "no-repeat",
     },
     // a header cell on a muted background
     head: {
@@ -43,9 +68,72 @@ const styles = style.create({
 /** Render a table: its rows, a cell per column, and its headers. */
 export function TextTableBlock(properties: TextBlockProperties): JSX.Element {
     // read the columns, the headers and the reveal
-    const { reveal, editing } = useContext(TextContext);
+    const { reveal, editing, onValueChange } = useContext(TextContext);
     const table = () => TextValue.table.parse(properties.block.value);
-    const columns = () => table().columns;
+    const [drag, setDrag] = createSignal<
+        { readonly id: string; readonly width: number } | undefined
+    >(undefined, { ownedWrite: true });
+    const columns = () => {
+        // show a column at its width during a drag
+        const resized = drag();
+
+        return resized === undefined
+            ? table().columns
+            : table().columns.map((column) =>
+                  column.id === resized.id ? { ...column, width: resized.width } : column,
+              );
+    };
+
+    // resize a column by dragging its end edge
+    const resize = (event: PointerEvent, id: string) => {
+        // take a primary press in an edited table
+        const change = onValueChange();
+        const cell =
+            event.currentTarget instanceof HTMLElement ? event.currentTarget.parentElement : null;
+        if (change === undefined || cell === null || event.button !== 0) {
+            return;
+        }
+        event.preventDefault();
+
+        // measure the cell where the press starts
+        const start = event.clientX;
+        const width = cell.getBoundingClientRect().width;
+        const widthAt = (x: number) => Math.max(COLUMN_WIDTH, Math.round(width + x - start));
+
+        // follow the pointer until it lifts
+        const page = cell.ownerDocument;
+        const controller = new AbortController();
+        const { signal } = controller;
+        page.addEventListener(
+            "pointermove",
+            (move) => setDrag({ id, width: widthAt(move.clientX) }),
+            { signal },
+        );
+        page.addEventListener(
+            "pointerup",
+            (lift) => {
+                controller.abort();
+                setDrag(undefined);
+                change(properties.block, {
+                    ...table(),
+                    columns: table().columns.map((column) =>
+                        column.id === id ? { ...column, width: widthAt(lift.clientX) } : column,
+                    ),
+                });
+            },
+            { signal },
+        );
+        page.addEventListener(
+            "pointercancel",
+            () => {
+                controller.abort();
+                setDrag(undefined);
+            },
+            { signal },
+        );
+    };
+
+    // fade the rows in as the text reveals
     const revealed = () => (reveal.isWaiting() || reveal.isFading()) && textStyles.fading;
 
     return (
@@ -106,14 +194,38 @@ export function TextTableBlock(properties: TextBlockProperties): JSX.Element {
                                             ],
                                         ];
                                         const content = () => (
-                                            <Show when={cell()}>
-                                                {(shown) => (
-                                                    <>
-                                                        <TextLine block={shown()} element="div" />
-                                                        <TextFlow blocks={shown().blocks} />
-                                                    </>
-                                                )}
-                                            </Show>
+                                            <>
+                                                <Show when={cell()}>
+                                                    {(shown) => (
+                                                        <>
+                                                            <TextLine
+                                                                block={shown()}
+                                                                element="div"
+                                                            />
+                                                            <TextFlow blocks={shown().blocks} />
+                                                        </>
+                                                    )}
+                                                </Show>
+
+                                                {/* Column edge, resizing while editing */}
+                                                <Show
+                                                    when={
+                                                        rowIndex() === 0 &&
+                                                        editing.isEditing &&
+                                                        onValueChange() !== undefined
+                                                    }
+                                                >
+                                                    <div
+                                                        aria-hidden="true"
+                                                        contenteditable="false"
+                                                        data-slot="text-table-resize"
+                                                        onPointerDown={(event) =>
+                                                            resize(event, column().id)
+                                                        }
+                                                        {...style.attrs(styles.resize)}
+                                                    />
+                                                </Show>
+                                            </>
                                         );
 
                                         return (
