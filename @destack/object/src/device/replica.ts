@@ -729,9 +729,10 @@ export class DeviceReplica<
         this.#routes = this.#route(this.#relations.objects);
         this.#local.declare(declared.map((object) => object.table));
 
-        // store them, so the next client declares them before reading its follows
+        // store them with the types they refer to, so the next client declares them before its follows
+        const stored = DeviceReplica.#referred(declared, this.#pool);
         await this.$database.transaction(async (transaction) => {
-            for (const type of declared) {
+            for (const type of stored) {
                 const description = ObjectDescription.of(type);
                 const row = {
                     scope: this.$scope,
@@ -809,9 +810,19 @@ export class DeviceReplica<
             rows.filter((row) => !pool.objects.has(row.key)).map((row) => row.description),
         );
         const typeOf = (key: string) => present(pool.objects.get(key), `the type ${key}`);
-        const kept = rows.filter(
-            (row) => queried.has(row.key) || stored.has(typeOf(row.key).sqlName),
+        const needed = rows
+            .map((row) => typeOf(row.key))
+            .filter(
+                (type) =>
+                    queried.has(sync.ObjectTypeReference.key(type.typeReference)) ||
+                    stored.has(type.sqlName),
+            );
+        const referred = new Set(
+            DeviceReplica.#referred(needed, pool).map((type) =>
+                sync.ObjectTypeReference.key(type.typeReference),
+            ),
         );
+        const kept = rows.filter((row) => referred.has(row.key));
         const dropped = rows.filter((row) => !kept.includes(row));
 
         // log the declarations kept and dropped
@@ -836,6 +847,30 @@ export class DeviceReplica<
 
         // declare the rest
         await this.#declare(kept.map((row) => typeOf(row.key).typeReference));
+    }
+
+    /** List some types with every type they refer to, from a pool that knows them all. */
+    static #referred(types: readonly ObjectType[], pool: ObjectTypePool): ObjectType[] {
+        // walk the references each description lists beyond the exported types
+        const exported = ObjectTypePool.of([]);
+        const listed = new Map<string, ObjectType>();
+        const pending = [...types];
+        for (let type = pending.pop(); type !== undefined; type = pending.pop()) {
+            const key = sync.ObjectTypeReference.key(type.typeReference);
+            if (!listed.has(key)) {
+                listed.set(key, type);
+                const references = exported.references(ObjectDescription.of(type));
+                pending.push(
+                    ...references.map((reference) => {
+                        const referred = sync.ObjectTypeReference.key(reference);
+
+                        return present(pool.objects.get(referred), `the type ${referred}`);
+                    }),
+                );
+            }
+        }
+
+        return [...listed.values()];
     }
 
     /** Read the named queries of a replica's parameters, none for a publication without them. */

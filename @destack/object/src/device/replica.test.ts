@@ -1491,7 +1491,7 @@ test("follow nested cards through reopen", async () => {
 });
 
 test.for([{ followers: "kept" }, { followers: "dropped" }] as const)(
-    "declare the runtime types again after a reload, its followers $followers",
+    "declare the runtime types and those they refer to after a reload, its followers $followers",
     async ({ followers }) => {
         // serve alice's notes, and keep one device database of local drafts across page loads
         const simulation = testSimulation();
@@ -1528,16 +1528,16 @@ test.for([{ followers: "kept" }, { followers: "dropped" }] as const)(
             });
         };
 
-        // declare the notes types at runtime and follow notebooks, then unload with the follow open
+        // declare the note type at runtime and follow notes, then unload with the follow open
         const first = open();
         await first.$ready;
         const types = await (await first.$describe(first.$scope)).types(notesPackage.id);
-        await first.$declare(Object.values(types).map((each) => each.typeReference));
-        const notebooks = first
-            .$collection(present(types["notebook"], "the described notebook"))
-            .findMany()
-            .subscribe();
-        await notebooks.ready;
+        const described = present(types["note"], "the described note");
+        await first.$declare([described.typeReference]);
+        const notes = first.$collection(described).findMany().subscribe();
+        await notes.ready;
+        const firstDevice = present(devices.at(-1), "the first device");
+        const declared = firstDevice.client.$objects.value.map((each) => each.name).toSorted();
         await first.$close();
 
         // drop the follower rows, as a store that drops them before the reload leaves them
@@ -1561,8 +1561,9 @@ test.for([{ followers: "kept" }, { followers: "dropped" }] as const)(
         const reloaded = second.$type(present(types["notebook"], "the notebook").typeReference);
         await second.$call(reloaded, "create", { name: "Travel" });
         const names = await second.$collection(reloaded).findMany().subscribe().read();
-        expect({ redeclared, names: names.map((row) => row["name"]) }).toEqual({
-            redeclared: ["draft", "edit", "note", "notebook"],
+        expect({ declared, redeclared, names: names.map((row) => row["name"]) }).toEqual({
+            declared: ["draft", "note"],
+            redeclared: ["draft", "note"],
             names: ["Travel"],
         });
     },
