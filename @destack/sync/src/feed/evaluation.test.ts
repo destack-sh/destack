@@ -58,9 +58,9 @@ class SwitchingAudience implements Audience {
         ];
     }
 
-    /** Read no permission, as conditions hide columns. */
-    permission(): string | undefined {
-        return undefined;
+    /** List no guards, as conditions hide columns. */
+    guards(): readonly string[] {
+        return [];
     }
 
     /** Hide the columns the current conditions hide. */
@@ -135,9 +135,9 @@ class TimedAudience implements Audience {
         return [];
     }
 
-    /** Read no permission, as nothing is concealed. */
-    permission(): string | undefined {
-        return undefined;
+    /** List no guards, as nothing is concealed. */
+    guards(): readonly string[] {
+        return [];
     }
 
     /** Conceal nothing. */

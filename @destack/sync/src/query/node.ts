@@ -40,8 +40,8 @@ interface Include extends QuerySelection {
 /** The column kinds sums and averages add up. */
 const SUMMED_KINDS: ReadonlySet<string> = new Set(["integer", "real", "bigint"]);
 
-/** Read the permission whose holders read some columns of a table on every row, absent for none. */
-export type ColumnGuard = (table: Table, columns: readonly string[]) => string | undefined;
+/** List the permissions guarding some columns of a table. */
+export type ColumnGuards = (table: Table, columns: readonly string[]) => readonly string[];
 
 /** One node of a resolved query tree. */
 export class Node {
@@ -54,7 +54,7 @@ export class Node {
     /** The permission a root query's caller names for its rows, absent for any other node. */
     readonly #named: string | undefined;
     /** The guard deciding the permission a node's reads need. */
-    readonly #guard: ColumnGuard | undefined;
+    readonly #guard: ColumnGuards | undefined;
     /** The permission the subscriber also has on the rows: the named one, else its reads' guard. */
     readonly permission: string | undefined;
     /** The logged columns, by property. */
@@ -124,7 +124,7 @@ export class Node {
         within: Query["scopes"],
         parent?: Node,
         kind: Node["kind"] = "include",
-        guard?: ColumnGuard,
+        guard?: ColumnGuards,
     ) {
         // start with empty state
         this.#relations = new Map<string, Node>();
@@ -187,7 +187,19 @@ export class Node {
         this.#requireAggregate(query);
 
         // take the permission the caller names, else the one guarding the node's reads
-        this.permission = this.#named ?? guard?.(table, this.reads());
+        const guards = this.#named === undefined ? (guard?.(table, this.reads()) ?? []) : [];
+        if (guards.length > 1) {
+            throw DatabaseError.of(
+                "QUERY_INVALID",
+                `query '${name}' is invalid: reads columns guarded by '${guards.join("', '")}'`,
+            );
+        }
+        this.permission = this.#named ?? guards[0];
+    }
+
+    /** Resolve a root query, each node reading under the permission guarding its columns. */
+    static root(name: string, query: Query, guards: ColumnGuards): Node {
+        return new Node(name, query, query.scopes, undefined, "include", guards);
     }
 
     /** Resolve a query's includes and measured relations, noting the logged columns they read. */

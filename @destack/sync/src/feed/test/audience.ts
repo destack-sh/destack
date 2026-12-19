@@ -78,9 +78,9 @@ export class ConditionAudience implements Audience {
         return this.#concealed.get(table)?.columns ?? [];
     }
 
-    /** Read no permission, as conditions hide columns. */
-    permission(): string | undefined {
-        return undefined;
+    /** List no guards, as conditions hide columns. */
+    guards(): readonly string[] {
+        return [];
     }
 
     /** List the columns hidden on each row. */
