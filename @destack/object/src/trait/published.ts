@@ -53,10 +53,13 @@ export const Published = {
         return present(object.definition.published, `the publishing of '${object.name}'`);
     },
 
-    /** Refuse publishing objects with guarded fields, or whose reads rest on rows outside them. */
+    /** Refuse objects guarding fields past their read, or reading other rows. */
     require(object: ObjectType): void {
-        // refuse a guarded field
-        const [guarded] = object.guarded;
+        // refuse a field guarded by another permission than the type's read
+        const reading = object.reading?.name;
+        const [guarded] = Object.entries(object.guards).flatMap(([column, guard]) =>
+            guard === reading ? [] : [column],
+        );
         if (guarded !== undefined) {
             throw new TypeError(
                 `published object '${object.name}' is invalid: field '${guarded}' is guarded`,

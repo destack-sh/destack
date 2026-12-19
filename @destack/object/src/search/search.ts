@@ -16,7 +16,6 @@ import { type Hit, type SearchFacets, SearchOptions, type SearchResult } from ".
 import type { ObjectType } from "../object/object.ts";
 import type { Authorization } from "../server/authorization.ts";
 import { SearchProjector, type SearchDocument } from "./projector.ts";
-import { Presentation } from "../trait/presentable.ts";
 import { searchDocumentTable } from "./table.ts";
 import { TextSpan } from "../sequence/mark.ts";
 import { ObjectError } from "../error/error.ts";
@@ -628,7 +627,7 @@ export class SearchIndex {
                     }
                 }
 
-                // project the rows it may not read onto their presentation
+                // conceal the guarded columns of the rows it may only present
                 const unread = rows.filter((row) => !allowed.includes(row));
                 if (unread.length === 0 || !object.permissions.includes(PRESENT)) {
                     return;
@@ -643,9 +642,12 @@ export class SearchIndex {
                 for (const document of documents) {
                     const row = describedById.get(document.objectId);
                     if (row !== undefined) {
+                        const shown = Object.entries(row).filter(
+                            ([column]) => !object.guarded.includes(column),
+                        );
                         permitted.set(document.id, {
                             type: object,
-                            row: Presentation.describe(object.presentation, JsonValue.object(row)),
+                            row: Object.fromEntries(shown),
                             access: "present",
                         });
                     }

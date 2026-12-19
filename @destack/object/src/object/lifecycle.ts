@@ -107,6 +107,11 @@ export class ObjectLifecycle<Permissions extends string = string> {
         return ObjectPhase.options.filter((phase) => allows[phase]);
     }
 
+    /** List the columns marking the type's phases, such as `deletedAt` in a trash. */
+    get marks(): readonly string[] {
+        return [...new Set(this.phases.filter(hasMark).map((phase) => MARKS[phase]))];
+    }
+
     /** Report whether deleting an object waits for its trash or its finalizers. */
     get defers(): boolean {
         return this.phases.includes("deleting") || this.phases.includes("trashed");

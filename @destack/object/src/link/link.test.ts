@@ -3,8 +3,8 @@ import { TestAccess } from "@destack/access/test";
 import { TestDatabase } from "@destack/db/test";
 import { TaskGroup } from "@destack/environment";
 import { argument, plural, t } from "@destack/locale";
-import { schema } from "@destack/schema";
-import { type ObjectReference, Scope, Subject } from "@destack/sync";
+import { JsonValue, schema } from "@destack/schema";
+import { Scope, Subject } from "@destack/sync";
 import { expect, onTestFinished, test } from "@destack/test";
 import { DeviceReplica } from "../device/index.ts";
 import {
@@ -19,7 +19,7 @@ import {
 } from "../index.ts";
 import objectPackage from "../package.ts";
 import { TestCaller, TestObjectStore, testIdentity } from "../test/index.ts";
-import { userContext, users } from "../../tests/fixture/user.ts";
+import { users } from "../../tests/fixture/user.ts";
 
 /** Notes, which tasks never link to. */
 const note = defineObject(
@@ -414,7 +414,7 @@ test("derive mention and embed links from text across fields and views", async (
     });
 });
 
-test("read backlinks and live foreign presentations through PRESENT", async () => {
+test("read backlinks and live presentations through PRESENT", async () => {
     // serve alice's space with a page mentioning an issue
     await using objects = await TestObjectStore.open({
         packages: [workspacePackage],
@@ -424,7 +424,6 @@ test("read backlinks and live foreign presentations through PRESENT", async () =
     const { scope, store } = objects;
     const roadmap = await alice.page.create({ scope, title: "Roadmap" });
     const ticket = await alice.issue.create({ scope, title: "Ship links" });
-    const roadmapReference = page.reference(scope, roadmap.id);
     const ticketReference = issue.reference(scope, ticket.id);
     await alice.page.replace({
         scope,
@@ -444,7 +443,7 @@ test("read backlinks and live foreign presentations through PRESENT", async () =
 
     // grant a tasks frame read on issue and link, and only PRESENT on pages
     const app = principal.client.reference(Scope.universe.id, "tasks-frame");
-    const grant = await new TestAccess(store.database, store.environment).replicateGrant(
+    await new TestAccess(store.database, store.environment).replicateGrant(
         principal.user.reference(Scope.universe.id, users.alice),
         app,
         [
@@ -453,33 +452,6 @@ test("read backlinks and live foreign presentations through PRESENT", async () =
             { permission: PRESENT, scope },
         ],
     );
-    const aliceFrame = userContext(users.alice, scope, {
-        environment: store.environment,
-        actors: [app],
-        grants: [grant],
-    }).access();
-    const bobFrame = userContext(users.bob, scope, {
-        environment: store.environment,
-    }).access();
-
-    // read the first yielded presentation snapshot from the stream
-    const presentOnce = async (
-        caller: typeof aliceFrame,
-        references: readonly ObjectReference[],
-    ) => {
-        const once = new AbortController();
-        try {
-            for await (const result of store.present(caller, scope, references, once.signal)) {
-                once.abort();
-
-                return result;
-            }
-        } finally {
-            once.abort();
-        }
-
-        return null;
-    };
 
     // alice's PRESENT-only frame sees the backlink and presentation; Bob sees neither
     const frame = new TestCaller(objects, users.alice, false, [app]);
@@ -498,22 +470,17 @@ test("read backlinks and live foreign presentations through PRESENT", async () =
         .array(Backlink)
         .parse(Reflect.get(bobIssue, "backlinks"))
         .map((each) => `${each.parent.id}:${each.kind}`);
-    const presented = {
-        alice: await presentOnce(aliceFrame, [roadmapReference, ticketReference]),
-        bob: await presentOnce(bobFrame, [roadmapReference]),
-    };
-
-    // replicate only issue and link on a device, and watch a local issue plus foreign page live
-    const deviceStorage = await TestDatabase.create(DeviceReplica.tables({ issue, link }), {
+    // replicate the frame's issues, links and pages on a device
+    const deviceStorage = await TestDatabase.create(DeviceReplica.tables({ issue, link, page }), {
         environment: store.environment,
         dialect: "sqlite",
         storage: "file",
     });
-    await DeviceReplica.migrate(deviceStorage.database, scope, { issue, link });
+    await DeviceReplica.migrate(deviceStorage.database, scope, { issue, link, page });
     const device = await DeviceReplica.open({
         environment: store.environment,
         database: deviceStorage.database,
-        objects: { issue, link },
+        objects: { issue, link, page },
         scope,
         caller: principal.user.reference(Scope.universe.id, users.alice),
         remote: frame.connect(workspacePackage),
@@ -527,12 +494,9 @@ test("read backlinks and live foreign presentations through PRESENT", async () =
         await deviceStorage.close();
     });
 
-    // subscribe to the issue with backlinks and present its foreign page source live
-    const liveIssue = device.issue
-        .get({ id: ticket.id }, { with: { backlinks: true } })
-        .subscribe();
-    await liveIssue.ready;
-    const shown = device.$present([ticketReference, roadmapReference]);
+    // follow the page the frame may only present, its other columns concealed, live as alice renames it
+    const shown = device.page.get({ id: roadmap.id }).subscribe();
+    await shown.ready;
     const stop = new AbortController();
     onTestFinished(() => stop.abort());
     const watched = shown.watch(stop.signal);
@@ -547,28 +511,34 @@ test("read backlinks and live foreign presentations through PRESENT", async () =
     expect({
         frameBacklinks,
         bobBacklinks,
-        presented,
         first: first.done === true ? null : first.value.value,
-        renamed: renamed.done === true ? null : renamed.value.value,
+        renamed: renamed.done === true ? null : JsonValue.object(renamed.value.value)["title"],
         afterDeleteCount: afterDelete.length,
     }).toEqual({
         frameBacklinks: [`${roadmap.id}:mentions`],
         bobBacklinks: [],
-        presented: {
-            alice: [
-                { id: roadmap.id, title: "Roadmap", icon: null, color: null },
-                { id: ticket.id, title: "Ship links", icon: null, color: null },
-            ],
-            bob: [null],
+        first: {
+            id: roadmap.id,
+            scope,
+            title: "Roadmap",
+            icon: null,
+            color: null,
+            body: [],
+            summary: [],
+            owner: null,
+            labels: null,
+            revision: null,
+            createdAt: null,
+            createdBy: null,
+            updatedAt: null,
+            updatedBy: null,
+            detachedAt: null,
+            detachedFields: null,
+            managerInstallationId: null,
+            managerName: null,
+            managerPackageId: null,
         },
-        first: [
-            { id: ticket.id, title: "Ship links", icon: null, color: null },
-            { id: roadmap.id, title: "Roadmap", icon: null, color: null },
-        ],
-        renamed: [
-            { id: ticket.id, title: "Ship links", icon: null, color: null },
-            { id: roadmap.id, title: "Q4 Roadmap", icon: null, color: null },
-        ],
+        renamed: "Q4 Roadmap",
         afterDeleteCount: 0,
     });
 });

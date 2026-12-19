@@ -18,6 +18,7 @@ import {
     accessRole,
     accessRolePermission,
     type TableMapping,
+    principal,
 } from "@destack/access";
 import { earliest } from "@destack/access/authorizer";
 import {
@@ -42,7 +43,10 @@ import type { ObjectStore } from "./store.ts";
 /** The columns that store a row's parent. */
 const PARENT_COLUMNS = ["parentPackageId", "parentType", "parentId"] as const;
 
-/** What a guard conceals from a reader: whole rows from a replica, guarded fields from a call. */
+/** The principals whose stores serve others, which keep rows whole: spaces and machines. */
+const SERVING = [principal.space, principal.machine];
+
+/** What a guard conceals: whole rows from a store serving others, guarded fields from a caller. */
 type Concealment = "rows" | "fields";
 /** A follower of a scope's stream: the rows and fields its access gives it. */
 /** The audience access decides: a reader's rows of a scope's objects. */
@@ -186,7 +190,7 @@ export class Follower implements Audience {
             decided,
             isContained,
             via,
-            "rows",
+            SERVING.some((kind) => kind.is(reader.subject)) ? "rows" : "fields",
         );
     }
 
@@ -451,9 +455,9 @@ export class Follower implements Audience {
         return new Set(rows.flatMap((row, index) => (shown.has(row) ? [index] : [])));
     }
 
-    /** List an object type's guarded fields. */
-    concealable(table: Table): readonly string[] {
-        return this.#objects.concealable(table);
+    /** List an object type's guarded fields, but those a query's permission reads. */
+    concealable(table: Table, permission?: string): readonly string[] {
+        return this.#objects.concealable(table, permission);
     }
 
     /** List the guarded fields the caller may not read on each row. */
@@ -1003,7 +1007,7 @@ export class Follower implements Audience {
         // read the query's permission
         const required = permission === undefined ? undefined : object.permission(permission);
 
-        // list a guarded type under its guard for a replica, which stores rows whole
+        // list a guarded type under its guard for a store serving others, which keeps rows whole
         const listing =
             object.guard === undefined || this.#concealment === "fields"
                 ? object.listing
@@ -1043,9 +1047,11 @@ export class ObjectTypeIndex {
         return this.#objects.get(table);
     }
 
-    /** List an object type's guarded fields. */
-    concealable(table: Table): readonly string[] {
-        return this.#objects.get(table)?.guarded ?? [];
+    /** List an object type's guarded fields, but those a permission reads. */
+    concealable(table: Table, permission?: string): readonly string[] {
+        const guards = Object.entries(this.#objects.get(table)?.guards ?? {});
+
+        return guards.flatMap(([column, guard]) => (guard === permission ? [] : [column]));
     }
 }
 

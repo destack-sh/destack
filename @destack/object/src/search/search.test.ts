@@ -376,7 +376,7 @@ test("find PRESENT results by title only", async () => {
     ]).toEqual([
         [
             {
-                row: { id: written.id, title: "Garden notes", summary: "Seeds" },
+                row: { id: written.id, scope: spaceId, title: "Garden notes", summary: "Seeds" },
                 excerpt: null,
             },
             { row: { facets: {} }, excerpt: null },

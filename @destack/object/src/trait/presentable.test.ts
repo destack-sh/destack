@@ -200,7 +200,7 @@ test("refuse a cover patched without its focus", async () => {
     ]);
 });
 
-test("derive PRESENT from read", () => {
+test("derive PRESENT from list", () => {
     const card = defineObject(
         {
             name: "card",
@@ -214,10 +214,10 @@ test("derive PRESENT from read", () => {
         (method) => ({ get: method.get(), list: method.list() }),
     );
 
-    // derive PRESENT from the read permission
+    // derive PRESENT from the list permission
     expect([card.permissions, card.policy.definition.permissions["present"]]).toEqual([
         ["read", "write", "present", "list", "create", "delete"],
-        { kind: "permission", name: "read" },
+        { kind: "permission", name: "list" },
     ]);
 });
 

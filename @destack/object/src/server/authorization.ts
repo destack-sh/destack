@@ -10,18 +10,7 @@ import {
     type ResolveOptions,
     Access,
 } from "@destack/access/authorizer";
-import {
-    and,
-    type Condition,
-    type JsonCondition,
-    Key,
-    listed,
-    or,
-    sql,
-    TABLE,
-    type SQL,
-    type Row,
-} from "@destack/db";
+import { and, type Condition, Key, listed, or, sql, TABLE, type SQL, type Row } from "@destack/db";
 import { Snapshot, type Transaction } from "@destack/db/database";
 import { present, schema, zip } from "@destack/schema";
 import { CallError } from "../error/index.ts";
@@ -845,7 +834,7 @@ export class Authorization extends access.Authorization {
         const reference = call.object.policy.permission(permission);
         const target = {
             scope,
-            matches: (where: JsonCondition) =>
+            matches: (where: Condition) =>
                 call.rows.every((row) => Access.matches(where, mapping, row)),
         };
         const decided =

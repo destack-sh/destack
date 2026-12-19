@@ -193,15 +193,10 @@ export const Presentation = Object.assign(PresentationSchema, {
         );
     },
 
-    /** Project a row onto its presentation: id, title, subtitle, icon, color, cover. */
-    describe(
-        presentation: Presentation,
-        row: Readonly<Record<string, JsonValue | undefined>>,
-    ): Record<string, JsonValue> {
-        // list the fields the presentation reads
+    /** List the columns a presentation reads: its title, subtitle, icon, color and cover. */
+    columns(presentation: Presentation): readonly string[] {
         const { title, subtitle, icon, color, cover } = presentation;
         const fields = [
-            "id",
             title,
             subtitle,
             icon === undefined || "fixed" in icon
@@ -217,14 +212,7 @@ export const Presentation = Object.assign(PresentationSchema, {
             cover?.field,
         ];
 
-        // take each listed field the row has
-        return Object.fromEntries(
-            fields.flatMap((name) => {
-                const value = name === undefined ? undefined : row[name];
-
-                return name === undefined || value === undefined ? [] : [[name, value]];
-            }),
-        );
+        return fields.filter((name) => name !== undefined);
     },
 });
 
@@ -426,23 +414,23 @@ export const Presentable = {
 /** Show objects with an icon, a cover and a color. */
 export const presentable = callableTrait("presentable", {}, true);
 
-/** The trait that derives PRESENT from read on presentable types. */
-export const presentableTrait: TraitBehavior<{ readonly reading: string }> = {
+/** The trait that derives PRESENT from list on presentable types. */
+export const presentableTrait: TraitBehavior<{ readonly listing: string }> = {
     key: "presentable",
     options: (definition) => {
-        // find the type's read permission
+        // find the type's list permission, else its read permission
         const methods = Object.values(definition.methods ?? {});
-        const reading =
-            methods.find((declared) => declared.kind === "get")?.permission ??
-            methods.find((declared) => declared.kind === "list")?.permission;
+        const listing =
+            methods.find((declared) => declared.kind === "list")?.permission ??
+            methods.find((declared) => declared.kind === "get")?.permission;
 
-        return definition.presentable === undefined || reading === undefined
+        return definition.presentable === undefined || listing === undefined
             ? undefined
-            : { reading };
+            : { listing };
     },
     columns: () => ({}),
     constraints: () => [],
     methods: () => ({}),
-    // derive PRESENT from the read permission
-    policy: (options) => ({ permissions: { [PRESENT]: permission(options.reading) } }),
+    // derive PRESENT from the list permission
+    policy: (options) => ({ permissions: { [PRESENT]: permission(options.listing) } }),
 };

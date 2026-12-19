@@ -279,6 +279,7 @@ import type { DeclarationHandler } from "../server/stack.ts";
 import { Casing } from "./name.ts";
 import type { BrandedId, PermissionScope, PermissionSet } from "@destack/access";
 import { ObjectPolicy } from "./access.ts";
+import { ObjectGuard } from "./guard.ts";
 import { type ConstraintColumn, ObjectTable, type TraitOf, type TraitTable } from "./table.ts";
 import { FormerKey } from "./former.ts";
 import type { ObjectConstraint } from "./constraint.ts";
@@ -1324,14 +1325,29 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
 
     /** The read permission each guarded column needs, in column order. */
     get guards(): Readonly<Record<string, string>> {
-        this.cache.guards ??= ObjectType.#guards(this.definition, Object.entries(this.fields));
+        this.cache.guards ??= ObjectType.#guards(
+            this.definition,
+            this.guard,
+            Object.entries(this.fields),
+        );
 
         return this.cache.guards;
     }
 
-    /** The type's guard over its columns, absent for a type guarding fields alone. */
+    /** The type's guard: declared, else a presentable type's showing its face and where it is. */
     get guard(): ObjectGuard | undefined {
-        return this.declared.guard;
+        // take the declared guard, else none for a type without one
+        const guard = ObjectGuard.of(this.definition);
+        if (guard === undefined || this.declared.guard !== undefined) {
+            return guard;
+        }
+
+        // show a presentable type's parent, phase marks and access attributes beside its face
+        const parent = this.parent === undefined ? [] : ["parent"];
+        const attributes = Object.values(this.mapping.attributes);
+        const shown = [...guard.except, ...parent, ...this.lifecycle.marks, ...attributes];
+
+        return { read: guard.read, except: [...new Set(shown)] };
     }
 
     /** Report whether rows show a reader a guarded field with personal values, unconcealed. */
@@ -4546,9 +4562,11 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         return present(this.mapping.relations[owner], `the owner of ${this.name}`).column;
     }
 
-    /** The permission listing the objects needs, absent without a list method. */
+    /** The permission that lists the objects: PRESENT for a presentable type, else `list`'s. */
     get listing(): Permission | undefined {
-        return ObjectType.#methodPermission(this, "list");
+        const name = ObjectGuard.listing(this.definition);
+
+        return name === undefined ? undefined : ObjectType.#permission(this, name);
     }
 
     /** The permissions roles may grant: every one but the reserved ones. */
@@ -4563,9 +4581,11 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         return { [this.within]: this.grantable.map((name) => this.policy.permission(name)) };
     }
 
-    /** The permission reading one object needs, the listing's without a get method, or none. */
+    /** The permission reading one object needs, the list method's without a get method, or none. */
     get reading(): Permission | undefined {
-        return ObjectType.#methodPermission(this, "get") ?? this.listing;
+        const name = ObjectGuard.reading(this.definition);
+
+        return name === undefined ? undefined : ObjectType.#permission(this, name);
     }
 
     /** List the terms of a permission's expression: relations, permissions and conditions. */
@@ -4775,7 +4795,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
     requireValid(): void {
         if (!this.isValid) {
             ObjectType.#validate(this, this.definition);
-            ObjectType.#guards(this.definition, Object.entries(this.fields));
+            ObjectType.#guards(this.definition, this.guard, Object.entries(this.fields));
             this.isValid = true;
         }
     }
@@ -5209,7 +5229,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         }
 
         // require the permission of the type's guard
-        const guard = type.declared.guard;
+        const guard = type.guard;
         if (guard !== undefined && !type.permissions.includes(guard.read)) {
             throw new TypeError(`object '${type.name}' guard has no permission '${guard.read}'`);
         }
@@ -5337,14 +5357,20 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
 
     /** Map each guarded column to its read permission: the fields' own, then the type's. */
     static #guards(
-        definition: Pick<ObjectDefinition, "name" | "guard"> & { readonly table: Table },
+        definition: Pick<ObjectDefinition, "name"> & { readonly table: Table },
+        guard: ObjectGuard | undefined,
         fields: readonly (readonly [string, Field])[],
     ): Readonly<Record<string, string>> {
-        // read a field's columns: a reference's, else its own, refusing one the type lacks
+        // read a field's columns: none for text, a reference's, else its own, refusing others
         const { columns, composites } = definition.table[TABLE];
+        const texts = new Set(
+            fields.flatMap(([name, field]) => (field.type === "text" ? [name] : [])),
+        );
         const stored = (name: string): readonly string[] => {
             const composite = composites[name];
-            if (composite === undefined && !Object.hasOwn(columns, name)) {
+            if (texts.has(name)) {
+                return [];
+            } else if (composite === undefined && !Object.hasOwn(columns, name)) {
                 throw new TypeError(`object '${definition.name}' guard names no field '${name}'`);
             }
 
@@ -5360,7 +5386,6 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
             }),
         );
         // apply the type's guard to the other columns
-        const { guard } = definition;
         const shown = new Set(["id", "scope", ...(guard?.except.flatMap(stored) ?? [])]);
         const guarded = (column: string) =>
             guards[column] ?? (guard === undefined || shown.has(column) ? undefined : guard.read);
@@ -5870,11 +5895,9 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         });
     }
 
-    /** Read the permission a type's standard method of a kind needs, absent without one. */
-    static #methodPermission(object: ObjectType, kind: MethodKind): Permission | undefined {
-        const standard = Object.values(object.methods).find((declared) => declared.kind === kind);
-
-        return standard === undefined ? undefined : object.permission(standard.permission);
+    /** Read a type's permission by a name its definition gives, typed for the type. */
+    static #permission(object: ObjectType, name: string): Permission {
+        return object.permission(name);
     }
 }
 
@@ -6466,14 +6489,6 @@ export type GuardedColumn<Type extends ObjectType> =
             ? never
             : Configuration["guardedColumns"]
         : never;
-
-/** A type's guard: the read permission of every column but the identity and the shown columns. */
-export interface ObjectGuard<Granted extends string = string> {
-    /** The permission a caller reads the guarded columns with. */
-    readonly read: Granted;
-    /** The columns shown without it, beside the identifier and the scope. */
-    readonly except: readonly string[];
-}
 
 /** The name of a text field. */
 export type TextFieldName<Fields extends Readonly<Record<string, Field>>> = {
