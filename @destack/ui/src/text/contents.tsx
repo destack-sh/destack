@@ -89,7 +89,7 @@ export function TextContentsBlock(properties: TextBlockProperties): JSX.Element 
                         keyed={({ block }) => block.key}
                         fallback={
                             <li {...style.attrs(styles.contentsEmpty)}>
-                                {locale().render(t`Add headings to list them here.`)}
+                                {locale().render(t.context("title")`No headings`)}
                             </li>
                         }
                     >
