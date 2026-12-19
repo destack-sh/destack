@@ -10,7 +10,6 @@ import { media } from "@destack/style/media.stylex";
 import * as style from "@destack/style";
 import { text } from "@destack/theme/text";
 import { color, radius, size, space, stroke, weight } from "@destack/theme/tokens.stylex";
-import { type JsonValue, present } from "@destack/schema";
 import { createContext, For, type JSX, omit, useContext, useLocale } from "@destack/view";
 import { type ElementProperties, renderElement } from "../render/index.ts";
 import {
@@ -44,7 +43,6 @@ const styles = style.create({
     },
     // the words of a change, its values standing out from them
     change: {
-        gridColumn: "1 / -1",
         color: color.mutedForeground,
     },
     // set a value apart from the words before it
@@ -53,35 +51,11 @@ const styles = style.create({
         color: color.foreground,
         fontWeight: weight.medium,
     },
-    // the changes of a session in columns, each field's label beside its value
+    // the changes of a session, one sentence each
     changes: {
-        display: "grid",
-        gridTemplateColumns: "max-content minmax(0, 1fr)",
-        columnGap: space[3],
-        rowGap: space[1],
-        alignItems: "center",
-    },
-    field: {
-        color: color.mutedForeground,
-    },
-    // the value before and after a change, an arrow between them
-    shift: {
-        display: "inline-flex",
-        alignItems: "center",
+        display: "flex",
+        flexDirection: "column",
         gap: space[1],
-        minWidth: 0,
-        color: color.foreground,
-        fontWeight: weight.medium,
-    },
-    before: {
-        color: color.mutedForeground,
-        fontWeight: weight.regular,
-    },
-    cleared: {
-        textDecorationLine: "line-through",
-    },
-    arrow: {
-        color: color.mutedForeground,
     },
     // one line of words, such as who changed what and when
     line: {
@@ -94,8 +68,20 @@ const styles = style.create({
     // the words of an item, such as a comment's
     text: {
         whiteSpace: "pre-wrap",
-        paddingBlockStart: space[1],
         color: color.foreground,
+    },
+    // set an item's words apart on a card, such as a comment's
+    card: {
+        display: "flex",
+        flexDirection: "column",
+        gap: space[1],
+        paddingBlock: space[2],
+        paddingInline: space[3],
+        borderWidth: stroke.border,
+        borderStyle: "solid",
+        borderColor: color.border,
+        borderRadius: radius[3],
+        backgroundColor: color.card,
     },
     // end the feed with room before what follows it, such as a composer
     activity: {
@@ -332,6 +318,11 @@ export function ActivityLine(properties: ActivityElementProperties<HTMLSpanEleme
     return renderElement("span", "activity-line", properties, styles.line);
 }
 
+/** Render an item's words on a card. */
+export function ActivityCard(properties: ActivityElementProperties<HTMLDivElement>): JSX.Element {
+    return renderElement("div", "activity-card", properties, styles.card);
+}
+
 /** Render the words of an item, such as a comment's, as written. */
 export function ActivityText(properties: ActivityElementProperties<HTMLDivElement>): JSX.Element {
     return renderElement("div", "activity-text", properties, styles.text);
@@ -372,87 +363,11 @@ export function ActivityChange(properties: ActivityChangeProperties): JSX.Elemen
     );
 }
 
-/** Render the changes of a session in columns, each field's label beside its value. */
+/** Render the changes of a session, one sentence each. */
 export function ActivityChanges(
     properties: ActivityElementProperties<HTMLDivElement>,
 ): JSX.Element {
     return renderElement("div", "activity-changes", properties, styles.changes);
-}
-
-/** Render the label of the field a change set. */
-export function ActivityField(properties: ActivityChangeProperties): JSX.Element {
-    const locale = useLocale();
-    const title = () => {
-        // read the field's label from the type, else from its property
-        const { line, object } = properties;
-        const name = present("field" in line ? line.field : undefined, "a change's field");
-        const label = present(
-            object.label(name) ?? properties.properties[name]?.label,
-            "a change's field label",
-        );
-
-        return locale().capitalize(typeof label === "string" ? label : locale().render(label));
-    };
-
-    return (
-        <span data-slot="activity-field" {...style.attrs(styles.field)}>
-            {title()}
-        </span>
-    );
-}
-
-/** Render a change's value: the new one, the old one before it, or the one it cleared. */
-export function ActivityValue(properties: ActivityChangeProperties): JSX.Element {
-    // draw a value as the field draws it
-    const locale = useLocale();
-    const drawn = (value: JsonValue) => {
-        // read the type of the field it changed
-        const { line } = properties;
-        const name = present("field" in line ? line.field : undefined, "a change's field");
-        const type = properties.object.valueType(name, properties.properties);
-
-        return <Value type={type} value={value ?? undefined} />;
-    };
-
-    // show the change by its kind
-    const shown = (): JSX.Element => {
-        const { line } = properties;
-
-        // show a new value
-        if (line.kind === "set") {
-            return drawn(line.after);
-        }
-        // show the old value, an arrow, then the new one
-        else if (line.kind === "changed") {
-            return (
-                <>
-                    <span {...style.attrs(styles.before)}>{drawn(line.before)}</span>
-                    <Icon icon="arrow-right" xstyle={styles.arrow} />
-                    {drawn(line.after)}
-                </>
-            );
-        }
-        // strike through the value it cleared
-        else if (line.kind === "cleared") {
-            return (
-                <span {...style.attrs(styles.before, styles.cleared)}>{drawn(line.before)}</span>
-            );
-        }
-        // write that it edited the text
-        else {
-            return (
-                <span {...style.attrs(styles.before)}>
-                    {locale().render(t.context("option")`edited`)}
-                </span>
-            );
-        }
-    };
-
-    return (
-        <span data-slot="activity-value" {...style.attrs(styles.shift)}>
-            {shown()}
-        </span>
-    );
 }
 
 /** Render a part of a change: its words, or the value before or after as its field draws it. */
