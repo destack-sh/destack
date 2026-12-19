@@ -1,6 +1,6 @@
 import { TEST_START } from "@destack/test/world";
 import type { Crypto } from "@destack/environment";
-import { dirname, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { PackageVersion, type PackageRole } from "@destack/package";
 import {
     BuildReader,
@@ -1490,5 +1490,41 @@ test("drop a pooled build's files with its tree", async () => {
             "BLOB_NOT_FOUND",
             `package file 'src/answer.ts' not found: blob '${module.digest}' is missing`,
         ],
+    });
+});
+
+test("keep another version's store while a linked layer points into it", async () => {
+    // link a layer in a store, then move that store to an older toolchain version
+    const simulation = testSimulation();
+    const environment = simulation.environment("test");
+    const { files } = environment;
+    const root = await files.makeTemporaryDirectory("test-stores-");
+    const linked = join(await files.makeTemporaryDirectory("test-links-"), "releases");
+    let layerName: string;
+    {
+        await using store = await LocalBuildStore.open(root, environment);
+        const build = await store.put(
+            await written("export const answer = 46;\n", environment.crypto),
+        );
+        const layer = await store.linkLayer([await imageAlone(store, build)], [], linked);
+        layerName = basename(layer);
+    }
+    const older = join(root, "v1.1");
+    await files.rename(join(root, LocalBuildStore.version), older);
+    await files.remove(join(root, `${LocalBuildStore.version}.lock`), { force: true });
+    await files.remove(linked, { force: true });
+    await files.symlink(join(older, "layers", layerName), linked);
+
+    // keep the older version's store while the symlink points into it
+    await LocalBuildStore.collect(root, environment);
+    const isKeptWhileLinked = await files.exists(join(older, "layers", layerName));
+
+    // remove the older version's store once the symlink is gone
+    await files.remove(linked, { force: true });
+    await LocalBuildStore.collect(root, environment);
+    const isRemovedAfterUnlink = !(await files.exists(older));
+    expect({ isKeptWhileLinked, isRemovedAfterUnlink }).toEqual({
+        isKeptWhileLinked: true,
+        isRemovedAfterUnlink: true,
     });
 });

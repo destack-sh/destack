@@ -93,6 +93,9 @@ const MAX_BYTES = 10 * 1024 ** 3;
 /** A toolchain version's directory name, as `version` writes it. */
 const VERSION_DIRECTORY = /^v\d+\.\d+$/u;
 
+/** The suffix of a version directory renamed aside before recursive removal. */
+const REMOVING_SUFFIX = ".removing-";
+
 /** The directory of Destack's caches below the person's cache directory. */
 const CACHE_DIRECTORY = "destack";
 
@@ -1268,11 +1271,13 @@ export class LocalBuildStore
         environment: Environment<"files" | "process" | "host">,
         options: { readonly maxBytes?: number; readonly isForced?: boolean } = {},
     ): Promise<void> {
-        // remove the idle stores of other toolchain versions
+        // remove the idle stores of other toolchain versions, and any interrupted removals
         const { files } = environment;
         for (const name of await LocalBuildStore.#entries(root, files)) {
             if (VERSION_DIRECTORY.test(name) && name !== LocalBuildStore.version) {
-                await LocalBuildStore.#removeIdle(join(root, name), files);
+                await LocalBuildStore.#removeIdle(join(root, name), environment);
+            } else if (name.includes(REMOVING_SUFFIX)) {
+                await files.remove(join(root, name), { recursive: true, force: true });
             }
         }
 
@@ -1303,25 +1308,95 @@ export class LocalBuildStore
         }
     }
 
-    /** Remove a store's directory and its lock unless a process opens, collects or has it open. */
-    static async #removeIdle(directory: string, files: FileSystem): Promise<void> {
+    /** Remove a store's directory and its lock unless open or linked by a live layer symlink. */
+    static async #removeIdle(
+        directory: string,
+        environment: Environment<"files" | "process" | "host">,
+    ): Promise<void> {
         // lock it as opens and collections do, and skip a store in use
+        const { files } = environment;
         const lock = `${directory}${LOCK_SUFFIX}`;
         const opening = await files.tryLock(lock, "exclusive");
-        const idle =
+        let idle =
             opening === undefined
                 ? undefined
                 : await files.tryLock(join(directory, STORE_LOCK), "exclusive");
+        let staged: string | undefined;
         try {
-            // remove the directory, then its lock, which a waiting open locks again
+            // skip a store whose cached layers still have live symlinks on disk
             if (idle !== undefined) {
-                await files.remove(directory, { recursive: true, force: true });
-                await files.remove(lock, { force: true });
+                const linked = await LocalBuildStore.#liveLink(directory, environment);
+                if (linked === undefined) {
+                    await idle.close();
+                    idle = undefined;
+                    staged = `${directory}${REMOVING_SUFFIX}${Uuid.v7(environment)}`;
+                    await files.rename(directory, staged);
+                    await files.remove(lock, { force: true });
+                }
             }
         } finally {
             await idle?.close();
             await opening?.close();
         }
+
+        // remove the renamed store outside the locks so an interruption never leaves a partial store
+        if (staged !== undefined) {
+            await files.remove(staged, { recursive: true, force: true });
+        }
+    }
+
+    /** Find a live symlink rooted in a store that still points inside it. */
+    static async #liveLink(
+        directory: string,
+        environment: Environment<"files" | "process" | "host">,
+    ): Promise<string | undefined> {
+        // skip stores without a database
+        const { files } = environment;
+        const file = join(directory, DATABASE_FILE);
+        if (!(await files.exists(file))) {
+            return undefined;
+        }
+
+        // read the store's directory roots without migrating an older or newer database
+        const database = await connectBunSqlite(file, LocalBuildStore.database, { environment });
+        let rows: readonly { readonly name: string }[];
+        try {
+            const [table] = await database.execute(
+                sql.raw(
+                    "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'destack__build__root'",
+                ),
+                schema.object({ name: schema.string() }),
+            );
+            if (table === undefined) {
+                return undefined;
+            }
+            rows = await database.execute(
+                sql.raw(
+                    `SELECT DISTINCT name FROM destack__build__root WHERE name LIKE '${DIRECTORY_ROOT_PREFIX}%'`,
+                ),
+                schema.object({ name: schema.string() }),
+            );
+        } finally {
+            await database.close();
+        }
+
+        // check whether any rooted path is still a symlink targeting inside this store
+        const real = await files.realPath(directory);
+        for (const row of rows) {
+            const path = row.name.slice(DIRECTORY_ROOT_PREFIX.length);
+            const status = await files.lstat(path).catch(FileSystemError.absent);
+            if (status?.kind === "symlink") {
+                const target = await files.realPath(path).catch(FileSystemError.absent);
+                if (target !== undefined) {
+                    const inside = relative(real, target);
+                    if (!inside.startsWith("..") && !isAbsolute(inside)) {
+                        return path;
+                    }
+                }
+            }
+        }
+
+        return undefined;
     }
 
     /** Find the lock file beside this toolchain's store below a root, creating the root. */
