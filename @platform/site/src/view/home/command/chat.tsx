@@ -1171,13 +1171,16 @@ const styles = style.create({
         lineHeight: 1.5,
     },
     character: {
-        animationDuration: "1ms",
+        animationDuration: "0s",
         animationFillMode: "backwards",
         animationName: land,
-        animationTimingFunction: "steps(1, end)",
+        animationTimingFunction: "linear",
     },
     caret: {
-        animationDuration: { default: "1s", [media.motionReduce]: "0ms" },
+        animationDuration: {
+            default: `calc(2 * ${motion.durationLong})`,
+            [media.motionReduce]: "0s",
+        },
         animationIterationCount: "infinite",
         animationName: blink,
         animationTimingFunction: "linear",
@@ -1195,7 +1198,10 @@ const styles = style.create({
         animationTimingFunction: motion.easingEmphasised,
     },
     shimmer: {
-        animationDuration: { default: "1.6s", [media.motionReduce]: "0ms" },
+        animationDuration: {
+            default: `calc(3 * ${motion.durationLong})`,
+            [media.motionReduce]: "0s",
+        },
         animationIterationCount: "infinite",
         animationName: sweep,
         animationTimingFunction: "linear",
@@ -1205,7 +1211,10 @@ const styles = style.create({
         color: "transparent",
     },
     spinning: {
-        animationDuration: { default: "2.4s", [media.motionReduce]: "0ms" },
+        animationDuration: {
+            default: `calc(5 * ${motion.durationLong})`,
+            [media.motionReduce]: "0s",
+        },
         animationIterationCount: "infinite",
         animationName: spin,
         animationTimingFunction: "linear",
