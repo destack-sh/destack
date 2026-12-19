@@ -627,6 +627,35 @@ test("read commits at once", async () => {
     expect(read.map((item) => item.row["title"])).toEqual(["Apples"]);
 });
 
+test("watch commits at once", async () => {
+    const simulation = testSimulation({ seed: 1, start: START });
+    const database = await open({ simulation });
+    const feed = new Feed(database, [note]);
+    const query = { table: note, scopes: ["inbox"], orderBy: { title: "asc" } } satisfies Query;
+
+    // keep the feed following the log through a watcher
+    const watching = feed.watch("notes", query, AbortSignal.timeout(5000));
+    expect((await nextValue(watching)).value).toEqual([]);
+
+    // commit a note, then start a second watch at once, before the feed reads the commit
+    await database.transaction(
+        async (transaction) =>
+            await transaction.insert(note).values([{ ...first, id: "a", title: "Apples" }]),
+    );
+    const second = feed.watch("notes", query, AbortSignal.timeout(5000));
+    const next = nextValue(second);
+    const head = await database.log.position();
+    const value = await next;
+    await second.return(undefined);
+    await watching.return(undefined);
+
+    // decide the second watch's first value at the commit
+    expect({
+        titles: value.value.map((item) => item.row["title"]),
+        position: value.position,
+    }).toEqual({ titles: ["Apples"], position: head });
+});
+
 test("decide a watch again at a beat", async () => {
     const simulation = testSimulation({ seed: 1, start: START });
     const database = await open({ simulation });

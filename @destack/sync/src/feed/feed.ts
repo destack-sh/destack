@@ -560,14 +560,15 @@ export class Feed implements Cache {
                   }
                 | undefined;
             while (!signal.aborted) {
-                // decide at the head, reading the result once its rows changed since the last one
+                // decide first at the committed head, then at the feed's head
                 const since = last?.changed;
+                const isFirst = last === undefined;
                 const beats = this.beats.signal;
                 const read = await this.#useShared(
                     { [name]: query },
                     EVERYONE,
                     undefined,
-                    async () => this.#head(),
+                    async () => (isFirst ? this.database.log.position() : this.#head()),
                     async (shared) => ({
                         changed: shared.changed,
                         position: present(shared.dataflow.position, "the dataflow's position"),
