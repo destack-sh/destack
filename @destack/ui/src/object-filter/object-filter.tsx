@@ -7,6 +7,7 @@ import {
     type Comparison,
     type FilterField,
     TIME_SPANS,
+    ValueType,
 } from "@destack/object";
 import type { JsonValue } from "@destack/schema";
 import * as style from "@destack/style";
@@ -1269,5 +1270,5 @@ function wordOf(
         return locale.number(value, held?.kind === "number" ? held.format : undefined);
     }
 
-    return typeof value === "string" ? value : JSON.stringify(value);
+    return ValueType.plain(held ?? ValueType.any, value, locale);
 }
