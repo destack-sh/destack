@@ -447,6 +447,40 @@ export class TextState {
         this.#tell("edit");
     }
 
+    /** Insert spans at an anchor's current offset, with the selection unchanged. */
+    insertAt(anchor: TextAnchor, spans: readonly TextSpan[]): void {
+        // insert at the anchor's offset, then put the person's selection back
+        const edges = this.#edges;
+        this.edit(() => {
+            this.select(this.#offset(anchor));
+            this.insert(spans);
+        });
+        this.restore(edges);
+    }
+
+    /** Remove a line by key with its nested blocks, with the selection unchanged. */
+    removeAt(key: string): void {
+        // leave a line someone already removed
+        const index = this.indexOf(key);
+        if (index === undefined) {
+            return;
+        }
+
+        // erase the line and its nested blocks
+        const edges = this.#edges;
+        this.edit(() => {
+            const start = this.start(nth(this.current(), index));
+            this.#change({
+                from: Math.max(start - 1, 0),
+                to: this.end(this.last(index)),
+                insert: "",
+            });
+        });
+
+        // put the selection back
+        this.restore(edges);
+    }
+
     /** Write characters over the selection, and apply Markdown shortcuts. */
     write(characters: string): void {
         this.edit(() => {

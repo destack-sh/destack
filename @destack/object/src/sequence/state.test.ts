@@ -252,7 +252,10 @@ test("select an embed before erasing it", () => {
     };
     state.write("Plan");
     state.split();
-    state.turn({ type: "embed", value: { object: page, layout: null } });
+    state.turn({
+        type: "embed",
+        value: { object: page, layout: null, width: null, align: "start" },
+    });
     state.write("Next");
     state.select(state.start(state.lineAt(state.length())));
     state.erase("backward");
@@ -269,6 +272,130 @@ test("select an embed before erasing it", () => {
             selection: { anchor: 6, head: 6, kind: "text" },
         },
     ]);
+});
+
+test("insert block lines above a line the caret starts", () => {
+    // put the caret at the start of a written line, then insert an embed there
+    const { state } = edit();
+    const page = {
+        packageId: "package-01a1075a-34ee-7343-832f-9faf3e1c456c",
+        type: "page",
+        scope: "launch",
+        id: "brief",
+    };
+    state.write("Plan");
+    state.split();
+    state.write("Notes");
+    state.select(state.start(state.lineAt(state.length())));
+    const embed = {
+        type: "embed",
+        value: { object: page, layout: null, width: null, align: "start" },
+        depth: 0,
+    };
+    state.insert([{ node: embed }]);
+
+    expect(read(state)).toEqual({
+        lines: [
+            { type: "paragraph", value: null, depth: 0, text: "Plan" },
+            { type: "embed", value: embed.value, depth: 0, text: "" },
+            { type: "paragraph", value: null, depth: 0, text: "Notes" },
+        ],
+        selection: { anchor: 7, head: 7, kind: "text" },
+    });
+});
+
+test("insert an embed where it was asked for, the caret staying", () => {
+    // anchor an empty line's caret, then type there before the embed arrives
+    const { state } = edit();
+    const page = {
+        packageId: "package-01a1075a-34ee-7343-832f-9faf3e1c456c",
+        type: "page",
+        scope: "launch",
+        id: "brief",
+    };
+    state.write("Plan");
+    state.split();
+    const asked = state.edges.head;
+    state.write("Notes");
+    const embed = {
+        type: "embed",
+        value: { object: page, layout: null, width: null, align: "start" },
+        depth: 0,
+    };
+    state.insertAt(asked, [{ node: embed }]);
+
+    expect(read(state)).toEqual({
+        lines: [
+            { type: "paragraph", value: null, depth: 0, text: "Plan" },
+            { type: "embed", value: embed.value, depth: 0, text: "" },
+            { type: "paragraph", value: null, depth: 0, text: "Notes" },
+        ],
+        selection: { anchor: 12, head: 12, kind: "text" },
+    });
+});
+
+test("remove an embed by key, the caret staying in the text after it", () => {
+    // insert an embed between two lines, then type after it
+    const { state } = edit();
+    const page = {
+        packageId: "package-01a1075a-34ee-7343-832f-9faf3e1c456c",
+        type: "page",
+        scope: "launch",
+        id: "brief",
+    };
+    state.write("Plan");
+    state.split();
+    const asked = state.edges.head;
+    state.write("Notes");
+    const embed = {
+        type: "embed",
+        value: { object: page, layout: null, width: null, align: "start" },
+        depth: 0,
+    };
+    state.insertAt(asked, [{ node: embed }]);
+    const { key } = nth(state.current(), 1);
+
+    // remove it, then remove it again as a second refusal would
+    state.removeAt(key);
+    state.removeAt(key);
+
+    // find the two lines, the caret still after "Notes"
+    expect(read(state)).toEqual({
+        lines: [
+            { type: "paragraph", value: null, depth: 0, text: "Plan" },
+            { type: "paragraph", value: null, depth: 0, text: "Notes" },
+        ],
+        selection: { anchor: 11, head: 11, kind: "text" },
+    });
+});
+
+test("remove an embed that opens the text, the caret staying in the text after it", () => {
+    // insert an embed before the first line, then type after it
+    const { state } = edit();
+    const page = {
+        packageId: "package-01a1075a-34ee-7343-832f-9faf3e1c456c",
+        type: "page",
+        scope: "launch",
+        id: "brief",
+    };
+    const asked = state.edges.head;
+    state.write("Notes");
+    const embed = {
+        type: "embed",
+        value: { object: page, layout: null, width: null, align: "start" },
+        depth: 0,
+    };
+    state.insertAt(asked, [{ node: embed }]);
+    const { key } = nth(state.current(), 0);
+
+    // remove it
+    state.removeAt(key);
+
+    // find the one line, the caret still after "Notes"
+    expect(read(state)).toEqual({
+        lines: [{ type: "paragraph", value: null, depth: 0, text: "Notes" }],
+        selection: { anchor: 6, head: 6, kind: "text" },
+    });
 });
 
 test("type in a mark toggled at the caret", () => {
