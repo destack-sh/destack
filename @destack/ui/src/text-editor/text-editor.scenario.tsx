@@ -82,7 +82,7 @@ const PLAN: readonly (readonly TextSpan[])[] = [
         { text: "beta", marks: { bold: true } },
         { text: " to the first ten teams." },
     ]),
-    line("embed", { object: BRIEF, view: null }, 0, []),
+    line("embed", { object: BRIEF, layout: null, width: null, align: "start" }, 0, []),
     line("list", { style: "bullet" }, 0, [{ text: "Invite the teams" }]),
     line("list", { style: "bullet" }, 1, [{ text: "Write the email" }]),
     line("todo", { isChecked: true }, 0, [{ text: "Pick a date" }]),
@@ -112,7 +112,7 @@ const DOCUMENT: readonly (readonly TextSpan[])[] = [
     line("callout", { icon: { icon: "lightbulb" }, color: "blue" }, 0, [
         { text: "Teams get a week of support before the launch." },
     ]),
-    line("embed", { object: BRIEF, view: null }, 0, []),
+    line("embed", { object: BRIEF, layout: null, width: null, align: "start" }, 0, []),
     line("heading", { level: 2, isToggle: false }, 0, [{ text: "Steps" }]),
     line("list", { style: "bullet" }, 0, [{ text: "Invite the teams" }]),
     line("list", { style: "bullet" }, 1, [{ text: "Write the email" }]),
@@ -246,7 +246,7 @@ function PlanPeople(): JSX.Element {
         <For each={PEOPLE}>
             {(person) => (
                 <TextEditorMenuItem
-                    node={Mention.node(personOf(person.id))}
+                    onSelect={(menu) => menu.choose(Mention.node(personOf(person.id)))}
                     textValue={person.name}
                 >
                     {person.name}

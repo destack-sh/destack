@@ -14,6 +14,7 @@ import {
     type TextEditing,
 } from "./context.ts";
 import { Chunk, createGroups, TextChunk } from "./flow.tsx";
+import { TextPictures, TextPictureViewer } from "./picture.tsx";
 
 /** The properties of rich text, with the native element's attributes. */
 export type TextProperties = Omit<JSX.HTMLAttributes<HTMLDivElement>, "class" | "children"> &
@@ -91,6 +92,7 @@ export function Text(properties: TextProperties): JSX.Element {
         properties.onOpenChange === undefined
             ? toggles.open(block, isShown)
             : properties.onOpenChange(block, isShown);
+    const pictures = new TextPictures(() => properties.blocks);
     const state: TextState = {
         components: () => ({
             ...properties.components,
@@ -105,6 +107,7 @@ export function Text(properties: TextProperties): JSX.Element {
         blocks: () => properties.blocks,
         isOpen,
         open,
+        pictures,
     };
 
     // group the blocks, then cut the groups into chunks, reusing unchanged ones
@@ -123,6 +126,9 @@ export function Text(properties: TextProperties): JSX.Element {
                     {(chunk) => <TextChunk chunk={chunk()} />}
                 </For>
             </Prose>
+
+            {/* Viewer over the pictures */}
+            <TextPictureViewer pictures={pictures} />
         </TextContext>
     );
 }

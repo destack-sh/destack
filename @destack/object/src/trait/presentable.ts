@@ -181,6 +181,16 @@ export const Presentation = Object.assign(PresentationSchema, {
         return typeof title === "string" && title !== "" ? title : undefined;
     },
 
+    /** Read an object's subtitle from its row, none when empty. */
+    subtitle(
+        presentation: Presentation,
+        row: Readonly<Record<string, JsonValue | undefined>>,
+    ): string | undefined {
+        const stored = presentation.subtitle === undefined ? undefined : row[presentation.subtitle];
+
+        return typeof stored === "string" && stored !== "" ? stored : undefined;
+    },
+
     /** Read an object's cover from its row, none without an image. */
     cover(
         presentation: Presentation,
