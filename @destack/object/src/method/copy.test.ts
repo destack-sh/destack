@@ -1,4 +1,4 @@
-import { principal } from "@destack/access";
+import { principal, through } from "@destack/access";
 import { argument, plural, t } from "@destack/locale";
 import { schema } from "@destack/schema";
 import type { TextSpan } from "../sequence/mark.ts";
@@ -17,6 +17,7 @@ import {
     tagging,
     template,
     templated,
+    tracked,
 } from "../index.ts";
 import { ActionCall } from "../declare/call.ts";
 import objectPackage from "../package.ts";
@@ -52,6 +53,41 @@ const task = defineObject(
     }),
 );
 
+/** Boards with cards in their history. */
+const board = defineObject(
+    {
+        name: "board",
+        plural: "boards",
+        title: t`${plural(argument("count"), { one: "board", other: "boards" })}`,
+        scope: [principal.space],
+        fields: { title: field.string() },
+        traits: [shareable({}), tracked({ by: "write", contents: ["cards"] })],
+    },
+    (method) => ({ create: method.create(), copy: method.copy() }),
+);
+
+/** Cards on a board, stacked under another card or at the top. */
+const card = defineObject(
+    {
+        name: "card",
+        plural: "cards",
+        title: t`${plural(argument("count"), { one: "card", other: "cards" })}`,
+        scope: [principal.space],
+        fields: {
+            board: field.reference(board, { delete: "cascade" }).local().inverse("cards"),
+            label: field.string(),
+        },
+        access: {
+            permissions: { read: through("board", "read"), write: through("board", "write") },
+        },
+        traits: [
+            nested({ in: "self", optional: true, add: "write" }),
+            orderable({ within: ["board", "parent"] }),
+        ],
+    },
+    (method) => ({ create: method.create(), copy: method.copy() }),
+);
+
 /** The object an embed shows. */
 const EMBED = schema.looseObject({ object: schema.object({ id: schema.string() }).loose() });
 
@@ -62,7 +98,7 @@ const byJson = (left: unknown, right: unknown) =>
 /** Tasks, with this package's own tags beside them. */
 const workPackage = definePackage({
     ...testIdentity,
-    objects: [...Object.values(objectPackage.objects), task],
+    objects: [...Object.values(objectPackage.objects), task, board, card],
 });
 
 test("copy a task with its sub-tasks, tags and text", async () => {
@@ -164,7 +200,7 @@ test("save a task as a template and create from it", async () => {
     // create a second launch from it, under a title of its own
     const launch2 = await work.task.create({ scope, template: plan, title: "Launch v2" });
 
-    // list the tasks people see, numbered in order, and the template's own, unnumbered
+    // list the numbered tasks and the unnumbered template root
     const read = async (templates: "exclude" | "only") => {
         const tasks = await work.task.findMany({ scope, templates, orderBy: { title: "asc" } });
 
@@ -215,6 +251,77 @@ test("create from a template first among its siblings", async () => {
     const tasks = await work.task.findMany({ scope, orderBy: { position: "asc" } });
 
     expect(tasks.map((each) => each.title)).toEqual(["Brief", "Launch", "Ship", "Close"]);
+});
+
+test("copy a sub-task right after itself", async () => {
+    // serve alice's space with a task and two sub-tasks
+    await using objects = await TestObjectStore.open({
+        packages: [workPackage],
+        owners: [principal.user.reference(Scope.universe.id, users.alice)],
+    });
+    const work = objects.as(users.alice).client(workPackage);
+    const scope = objects.scope;
+    const launch = await work.task.create({ scope, title: "Launch" });
+    const parent = task.parentOf(task, launch.id);
+    const draft = await work.task.create({ scope, title: "Draft", parent });
+    await work.task.create({ scope, title: "Review", parent });
+
+    // copy the first sub-task
+    const copy = await work.task.copy({ scope, id: draft.id });
+    const tasks = await work.task.findMany({ scope, orderBy: { position: "asc" } });
+    const under = tasks.filter((each) => each.parent?.id === launch.id);
+
+    // find the copy right after its source, under the same parent, numbered anew
+    expect({
+        order: under.map((each) => [each.title, each.id === copy.id]),
+        isNumbered: copy.number !== null && copy.number !== draft.number,
+    }).toEqual({
+        order: [
+            ["Draft", false],
+            ["Draft", true],
+            ["Review", false],
+        ],
+        isNumbered: true,
+    });
+});
+
+test("copy a board with its cards and their stacks", async () => {
+    // serve alice's space with a board of two cards, one stacking a third
+    await using objects = await TestObjectStore.open({
+        packages: [workPackage],
+        owners: [principal.user.reference(Scope.universe.id, users.alice)],
+    });
+    const work = objects.as(users.alice).client(workPackage);
+    const scope = objects.scope;
+    const plan = await work.board.create({ scope, title: "Plan" });
+    const on = { scope, board: board.reference(scope, plan.id) };
+    const idea = await work.card.create({ ...on, label: "Idea" });
+    await work.card.create({ ...on, label: "Risk" });
+    await work.card.create({ ...on, label: "Detail", parent: card.parentOf(card, idea.id) });
+
+    // copy the board
+    const copy = await work.board.copy({ scope, id: plan.id, title: "Plan v2" });
+
+    // read each board's cards and stacks
+    const cards = await work.card.findMany({ scope, orderBy: { position: "asc" } });
+    const labels = new Map(cards.map((each) => [each.id, each.label]));
+    const of = (id: string) => {
+        const held = cards.filter((each) => each.board.id === id);
+
+        return {
+            top: held.filter((each) => each.parent === null).map((each) => each.label),
+            stacked: held.flatMap((each) =>
+                each.parent === null ? [] : [[each.label, labels.get(each.parent.id)]],
+            ),
+        };
+    };
+
+    // find the copy's own cards in the source's order and stacks
+    const cardsOf = { top: ["Idea", "Risk"], stacked: [["Detail", "Idea"]] };
+    expect({ source: of(plan.id), copy: of(copy.id) }).toEqual({
+        source: cardsOf,
+        copy: cardsOf,
+    });
 });
 
 test("refuse a template outside the created object's scope", async () => {
@@ -272,9 +379,7 @@ test("keep one default template per type", async () => {
 test("refuse untemplated children of templated types", () => {
     expect(() => declareChecklist(true)).not.toThrow();
     expect(() => declareChecklist(false)).toThrow(
-        new TypeError(
-            "object 'checklist' is copied into templates of 'task', so it must be templated",
-        ),
+        new TypeError("object 'checklist' is copied into templates of 'task', so it must be templated"),
     );
 });
 
