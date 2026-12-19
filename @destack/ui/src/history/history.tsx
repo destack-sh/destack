@@ -40,8 +40,11 @@ const styles = style.create({
     history: {
         display: "contents",
     },
+    // set the preview beside the sidebar, each as tall as the dialog
     content: {
+        display: { default: "none", ":is([open])": "grid" },
         gridTemplateColumns: `minmax(0, 1fr) ${width.sidebar}`,
+        gridTemplateRows: "minmax(0, 1fr)",
         gap: 0,
         width: `min(100% - 2 * ${space[8]}, ${width.page} + ${width.sidebar} + 2 * ${space[9]})`,
         height: `calc(100dvh - 2 * ${space[8]})`,
