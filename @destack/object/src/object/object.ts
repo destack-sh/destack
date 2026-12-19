@@ -388,6 +388,12 @@ const DELETED_TIME = new ActionInput({
 /** A JSON object, as validated call inputs read. */
 const JSON_OBJECT = schema.jsonObject();
 
+/** The phase marks a history records, with the verbs that set and clear each. */
+const RECORDED_MARKS: Readonly<Record<string, readonly [MessageKind, MessageKind]>> = {
+    deletedAt: ["trash", "restore"],
+    archivedAt: ["archive", "unarchive"],
+};
+
 /** The most fields a card shows when its type names none. */
 const CARD_FIELDS = 3;
 
@@ -1371,16 +1377,26 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
 
     /** List the fields a write changed, besides unfilled read-only ones. */
     changed(before: Row | undefined, after: Row): string[] {
+        // compare each column as JSON before and after
         const encoded = Table.json(this.table, after);
         const prior = before === undefined ? {} : Table.json(this.table, before);
+        const differs = (name: string) =>
+            canonicalize(prior[name] ?? null) !== canonicalize(encoded[name] ?? null);
 
-        return Object.entries(this.fields)
+        // list the written fields, then the phase marks a history records
+        const fields = Object.entries(this.fields)
             .filter(
-                ([name, field]) =>
-                    !(field.isReadOnly && field.fill === undefined) &&
-                    canonicalize(prior[name] ?? null) !== canonicalize(encoded[name] ?? null),
+                ([name, field]) => !(field.isReadOnly && field.fill === undefined) && differs(name),
             )
             .map(([name]) => name);
+        const marks = this.recordedMarks.filter(differs);
+
+        return [...fields, ...marks];
+    }
+
+    /** The phase marks the type's history records, such as `deletedAt` in a trash. */
+    get recordedMarks(): readonly string[] {
+        return this.lifecycle.marks.filter((mark) => Object.hasOwn(RECORDED_MARKS, mark));
     }
 
     /** The fields callers write, at creation, after it, or both. */
@@ -2285,16 +2301,22 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
             );
         const before = side("before");
         const after = side("after");
-        const fields = Object.fromEntries(
-            Object.keys(this.fields).flatMap((name) => {
+        const marks = this.recordedMarks.flatMap((mark) => {
+            const value = session.fields[mark];
+
+            return value === undefined ? [] : [[mark, value] as const];
+        });
+        const fields = Object.fromEntries([
+            ...marks,
+            ...Object.keys(this.fields).flatMap((name) => {
                 const value = { before: before[name] ?? null, after: after[name] ?? null };
                 const isChanged =
                     (name in before || name in after) &&
                     canonicalize(value.before) !== canonicalize(value.after);
 
-                return isChanged ? [[name, value]] : [];
+                return isChanged ? [[name, value] as const] : [];
             }),
-        );
+        ]);
 
         // follow each edited text into the fields later editions compute from it
         const edited = new Set(session.texts);
@@ -2342,10 +2364,16 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
                 ? undefined
                 : { ...message, values: { ...message.values, field: label } };
         };
+        const marks = new Set(this.recordedMarks);
         const revised = new Set(propertyNames(upgraded.fields));
         const ordered = Object.keys(properties).filter((name) => revised.has(name));
         const names = new Set([...Object.keys(this.fields), ...ordered, ...revised]);
         const changed = [...names].flatMap((name) => {
+            // skip a phase mark, which writes its own line
+            if (marks.has(name)) {
+                return [];
+            }
+
             // skip a field the revision left as it was
             const value = fieldRevision(upgraded.fields, name);
             if (value === undefined) {
@@ -2367,8 +2395,26 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
             return message === undefined ? [] : [{ kind: "edited" as const, message, field: name }];
         });
 
+        // write each phase mark it set or cleared as its verb's event, such as "moved page to trash"
+        const phases = [...marks].flatMap((mark) => {
+            // read the mark's change and the verb it stands for
+            const value = fieldRevision(upgraded.fields, mark);
+            const [set, clear] = present(RECORDED_MARKS[mark], `the verbs of mark '${mark}'`);
+            const verb = value === undefined ? undefined : isBlank(value.after) ? clear : set;
+            const messages = verb === undefined ? undefined : KIND_MESSAGES[verb];
+
+            return messages === undefined
+                ? []
+                : [
+                      {
+                          kind: "update" as const,
+                          message: { ...messages.event, values: { objects: this.amount(1) } },
+                      },
+                  ];
+        });
+
         // write an update of unlabeled fields alone as an edit of the object
-        const [head, ...tail]: RevisionLine[] = [...changed, ...edited];
+        const [head, ...tail]: RevisionLine[] = [...phases, ...changed, ...edited];
 
         return head === undefined ? [this.event("update")] : [head, ...tail];
     }

@@ -19,6 +19,8 @@ import {
     shareable,
     textChunk,
     tracked,
+    archivable,
+    trashable,
 } from "../index.ts";
 import type { TextEdit } from "../sequence/index.ts";
 import { user } from "../../tests/fixture/schema.ts";
@@ -144,6 +146,33 @@ const card = defineObject(
         create: method.create({ permission: "write" }),
         update: method.update({ permission: "write" }),
         delete: method.delete({ permission: "write" }),
+    }),
+);
+
+/** Tickets with history that their owner trashes, restores, archives and unarchives. */
+const ticket = defineObject(
+    {
+        name: "ticket",
+        plural: "tickets",
+        title: t`${plural(argument("count"), { one: "ticket", other: "tickets" })}`,
+        scope: space,
+        fields: {
+            owner: field.reference(principal.user).caller(),
+            title: field.string().labeled(t.context("label")`title`),
+        },
+        access: {
+            permissions: { read: relation("owner"), write: relation("owner") },
+        },
+        traits: [
+            presentable({ title: "title" }),
+            tracked({ by: "write" }),
+            trashable({ within: { days: 30 }, by: "write" }),
+            archivable({ by: "write" }),
+        ],
+    },
+    (method) => ({
+        create: method.create(),
+        update: method.update(),
     }),
 );
 
@@ -367,6 +396,49 @@ test("write each revision as lines of its labeled fields", async () => {
         after: owner,
     } as const;
     expect(page.render(changed, {}, localization)).toBe(`edited ${isolate("owner")}`);
+});
+
+test("record trash, restore, archive and unarchive as revisions", async () => {
+    // trash, restore, archive and unarchive a ticket in separate sessions
+    const { call, at } = await servePages();
+    const created = await call(ticket, "create", { title: "Plan" });
+    for (const [index, verb] of (
+        ["delete", "restore", "archive", "unarchive"] as const
+    ).entries()) {
+        await at((index + 1) * 30 * MINUTE);
+        await call(ticket, verb, { id: created.id });
+    }
+
+    // record each phase mark before and after, and write it as its verb's event
+    const listed = await call(revision, "list", {});
+    const sessions = listed.items.toSorted((left, right) => left.startedAt - right.startedAt);
+    const marks = sessions
+        .slice(1)
+        .map((each) =>
+            Object.fromEntries(
+                Object.entries(each.fields).map(([name, value]) => [
+                    name,
+                    { before: value.before !== null, after: value.after !== null },
+                ]),
+            ),
+        );
+    expect(marks).toEqual([
+        { deletedAt: { before: false, after: true } },
+        { deletedAt: { before: true, after: false } },
+        { archivedAt: { before: false, after: true } },
+        { archivedAt: { before: true, after: false } },
+    ]);
+    const localization = Localization.of("en", [], { timeZone: "UTC" });
+    const texts = sessions.map((each) =>
+        ticket.lines(each, {}).map((line) => ticket.render(line, {}, localization)),
+    );
+    expect(texts).toEqual([
+        [`created ${isolate("ticket")}`],
+        [`moved ${isolate("ticket")} to trash`],
+        [`restored ${isolate("ticket")}`],
+        [`archived ${isolate("ticket")}`],
+        [`unarchived ${isolate("ticket")}`],
+    ]);
 });
 
 test("read an earlier edition's revision in the type's edition", () => {
@@ -605,7 +677,7 @@ async function servePages() {
     const world = simulation.environment("test");
 
     // store the pages, their revisions and checkpoints, and requests in one database
-    const objects = [revision, checkpoint, page, document, board, card, textChunk];
+    const objects = [revision, checkpoint, page, document, board, card, ticket, textChunk];
     const storage = await TestDatabase.create(
         defineDatabase({
             name: "main",
