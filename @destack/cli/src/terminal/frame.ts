@@ -16,7 +16,7 @@ import { t } from "@destack/locale";
 import { installation } from "@destack/installation/object";
 import { type JsonObject, type JsonValue, present, schema, type TimeScale } from "@destack/schema";
 import { ObjectReference, Subject } from "@destack/sync";
-import { Mention } from "@destack/object/markdown";
+import { Embed, Mention } from "@destack/object/markdown";
 import type { CommandContext } from "../command/context.ts";
 import type { Terminal } from "./index.ts";
 import type { DiscoveryType } from "../catalog/type.ts";
@@ -231,7 +231,7 @@ export class Frame {
 
     /** List the objects rows refer to by field and type, each reference read from its value. */
     static #references(type: ObjectType, rows: readonly JsonObject[]): Reference[] {
-        // read each row's reference fields, and the mentions in its rich text
+        // read each row's reference fields, and the mentions and embeds in its rich text
         const referred = Object.entries(type.fields).flatMap(([column, field]) => {
             const { valueType } = field;
 
@@ -247,12 +247,16 @@ export class Frame {
                     return schema
                         .array(TextSpan)
                         .parse(value)
-                        .flatMap((span) => ("node" in span ? [Mention.of(span.node)] : []))
-                        .flatMap((subject) =>
-                            subject === undefined
-                                ? []
-                                : [{ column, reference: Subject.object(subject) }],
-                        );
+                        .flatMap((span) => {
+                            const mentioned = "node" in span ? Mention.of(span.node) : undefined;
+                            const embedded = "node" in span ? Embed.of(span.node) : undefined;
+
+                            return [
+                                ...(mentioned === undefined ? [] : [Subject.object(mentioned)]),
+                                ...(embedded === undefined ? [] : [embedded]),
+                            ];
+                        })
+                        .map((reference) => ({ column, reference }));
                 }
 
                 return [];
