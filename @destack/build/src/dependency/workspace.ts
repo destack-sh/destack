@@ -1203,6 +1203,13 @@ export class WorkspacePackage {
             const image = await this.workspace.image(member, shared, this.mode, closure, () =>
                 this.#image(member, build.manifest, built, shared),
             );
+            // copy the graph onto a cached image's released root when an earlier unindexed call won the race
+            if (isIndexed) {
+                const root = (await this.#store.image(image)).root;
+                if (root !== build.manifest && !(await this.#store.isIndexed(root))) {
+                    await this.#store.copyGraph(build.manifest, root);
+                }
+            }
 
             return [member.name, { build, image }] as const;
         });
@@ -1745,8 +1752,7 @@ export class WorkspacePackage {
 
         // stamp each build at its target versions once across the workspace
         const key = `${build}\0${asked ?? ""}\0${destack}`;
-
-        return await this.workspace.release(key, async () => {
+        const stamped = await this.workspace.release(key, async () => {
             // resolve the stamped package version and write the released manifest once
             const versions = asked === undefined ? {} : { [member.name]: asked };
             const { files } = this.#store.environment;
@@ -1756,6 +1762,17 @@ export class WorkspacePackage {
 
             return await this.#store.release(build, { version, destack });
         });
+
+        // copy the graph onto a cached release when the source build was indexed after the first release
+        if (
+            stamped !== build &&
+            !(await this.#store.isIndexed(stamped)) &&
+            (await this.#store.isIndexed(build))
+        ) {
+            await this.#store.copyGraph(build, stamped);
+        }
+
+        return stamped;
     }
 
     /** Read a member's source snapshot, capturing and caching it lazily on first build. */
