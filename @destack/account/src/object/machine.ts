@@ -243,7 +243,7 @@ export const machine = defineObject(
                 declare: none(),
                 rate: none(),
             },
-            reserved: ["rotate", "serve", "replicate"],
+            reserved: ["rotate", "serve", "replicate", "write", "announce", "relay"],
         },
         traits: [trashable({ within: { days: 30 }, by: "delete" })],
     },
