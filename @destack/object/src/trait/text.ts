@@ -13,11 +13,12 @@ import {
 } from "../method/procedure.ts";
 import type { ObjectType, TextFieldName } from "../object/object.ts";
 import { TextElement, TextEdit, TextSpan } from "../sequence/index.ts";
-import { permission } from "@destack/access";
+import { intersection, permission, resource, through, union } from "@destack/access";
 import { Chunk, Containment, Undo } from "../text/chunk.ts";
 import { TEXT_READ, textChunkPolicy, textNodePolicy } from "../text/policy.ts";
 import { textChunkTable, textNodeTable } from "../text/table.ts";
 import type { TraitBehavior } from "./trait.ts";
+import { ObjectGuard } from "../object/guard.ts";
 
 import { type Message, t } from "@destack/locale";
 
@@ -27,8 +28,10 @@ export interface TextDefinition {
     readonly fields: readonly [string, ...string[]];
     /** The permission edits need. */
     readonly permission: string | undefined;
-    /** The permission reading the text. */
+    /** The permission reading the object, which checking its text needs. */
     readonly reading: string | undefined;
+    /** The permission reading each text field, by name. */
+    readonly reads: Readonly<Record<string, string>>;
 }
 
 /** The method editing an object's text fields. */
@@ -99,15 +102,25 @@ export const text: TraitBehavior<TextDefinition> = {
             .filter(([, declared]) => declared.type === "text")
             .map(([name]) => name);
         const methods = Object.values(definition.methods ?? {});
-        const readPermission = (kind: string) =>
-            methods.find((declared) => declared.kind === kind)?.permission ?? undefined;
+        const update = methods.find((declared) => declared.kind === "update")?.permission;
+
+        // read each field at its own permission, as its type's guard decides
+        const fields = first === undefined ? [] : [first, ...others];
+        const reads = Object.fromEntries(
+            fields.flatMap((name) => {
+                const read = ObjectGuard.field(definition, name);
+
+                return read === undefined ? [] : [[name, read]];
+            }),
+        );
 
         return first === undefined
             ? undefined
             : {
                   fields: [first, ...others],
-                  permission: readPermission("update"),
-                  reading: readPermission("list") ?? readPermission("get"),
+                  permission: update,
+                  reading: ObjectGuard.reading(definition),
+                  reads,
               };
     },
     columns: () => ({}),
@@ -129,10 +142,21 @@ export const text: TraitBehavior<TextDefinition> = {
             );
         }
 
-        // join the open parent relations of the text types, as an attachment joins its type's
+        // join the text types' parent relations, reading each field's rows at its permission
+        const terms = Object.entries(options.reads).map(([field, granted]) =>
+            intersection(
+                resource({
+                    "parent-package": object.packageId,
+                    "parent-type": object.name,
+                    field,
+                }),
+                through("parent", granted),
+            ),
+        );
         const contributes = [textChunkPolicy, textNodePolicy].map((policy) => ({
             policy,
             relation: "parent",
+            ...(terms.length === 0 ? {} : { permissions: { read: union(...terms) } }),
         }));
 
         return options.reading === undefined

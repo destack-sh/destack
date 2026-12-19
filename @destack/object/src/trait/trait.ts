@@ -57,6 +57,8 @@ export interface TraitPolicy {
         readonly policy: Policy;
         readonly relation: string;
         readonly members?: string;
+        /** The terms the objects add to the other policy's permissions. */
+        readonly permissions?: Readonly<Record<string, AccessExpression>>;
     }[];
     /** The types of the subject sets the trait's permissions grant to their members. */
     readonly sets?: readonly Policy[];

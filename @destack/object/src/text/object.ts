@@ -38,6 +38,7 @@ function nestedInOwner<Rows extends typeof textChunkTable | typeof textNodeTable
         ...named,
         represents: policy,
         nested: { in: "any", add: TEXT_READ },
+        attributes: policy.definition.attributes,
         relations: policy.definition.relations,
         permissions: policy.definition.permissions,
         methods,
@@ -45,7 +46,11 @@ function nestedInOwner<Rows extends typeof textChunkTable | typeof textNodeTable
             table,
             id: "id",
             scope: "scope",
-            attributes: {},
+            attributes: {
+                "parent-package": "parentPackageId",
+                "parent-type": "parentType",
+                field: "field",
+            },
             relations: {
                 parent: {
                     column: "parentId",
