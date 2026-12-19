@@ -1,9 +1,9 @@
 import { argument, plural, t } from "@destack/locale";
-import { Place, tag, tagging, customizable, tracked } from "@destack/object";
+import { customizable, link, Place, tag, tagging, tracked } from "@destack/object";
 import { comment } from "@destack/object";
 import { present } from "@destack/schema";
 import * as style from "@destack/style";
-import { type ObjectReference, ObjectTypeReference } from "@destack/sync";
+import { ObjectReference, ObjectTypeReference } from "@destack/sync";
 import { color, space } from "@destack/theme/tokens.stylex";
 import type { View } from "@destack/view/declare";
 import {
@@ -40,6 +40,14 @@ import { ObjectTag, ObjectTagRemove } from "../object-tags/index.ts";
 import { ObjectActivity } from "../object-activity/index.ts";
 import { ActionButton } from "../action/index.ts";
 import { Cluster } from "../cluster/index.ts";
+import {
+    ObjectChip,
+    ObjectChipIcon,
+    ObjectChipPreview,
+    ObjectChipTitle,
+    ObjectChipTrigger,
+} from "../object-chip/index.ts";
+import { Stack } from "../stack/index.ts";
 import { ObjectTitleInput } from "../object-header/index.ts";
 
 /** The styles of an inspector. */
@@ -186,6 +194,7 @@ export function InspectorObject(properties: InspectorObjectProperties): JSX.Elem
     return (
         <div ref={place(placed)} {...style.attrs(styles.object)}>
             {properties.children}
+            <InspectorLinks references={properties.references} />
             <InspectorActivity references={properties.references} />
         </div>
     );
@@ -266,6 +275,62 @@ function InspectorPropertiesValues(properties: {
                 {(custom) => <ObjectPropertyAdd object={custom} />}
             </Show>
         </ObjectProperties>
+    );
+}
+
+/** Render the objects linking to one object, none without any. */
+function InspectorLinks(properties: {
+    readonly references: readonly ObjectReference[];
+}): JSX.Element {
+    // find the one object
+    const found = useObjects(() => properties.references);
+    const one = () => (found().length === 1 ? found()[0] : undefined);
+
+    return <Show when={one()}>{(object) => <InspectorLinksFrom object={object()} />}</Show>;
+}
+
+/** Render the parents of the links to an object, each once. */
+function InspectorLinksFrom(properties: { readonly object: LookupObject }): JSX.Element {
+    // follow the links to the object, then read each linking object once
+    const locale = useLocale();
+    const client = useClient({ link });
+    const links = useQuery(() =>
+        client.link.findMany({
+            where: {
+                target: properties.object.type.reference(
+                    properties.object.row.scope,
+                    properties.object.row.id,
+                ),
+            },
+        }),
+    );
+    const parents = () => {
+        const all = links().map((each) => ObjectReference.parse(each.parent));
+
+        return [...new Map(all.map((each) => [ObjectReference.key(each), each])).values()];
+    };
+
+    return (
+        <Show when={parents().length > 0}>
+            <ObjectProperties>
+                <ObjectPropertiesTitle>
+                    {locale().render(t.context("title")`Linked from`)}
+                </ObjectPropertiesTitle>
+                <Stack space="1">
+                    <For each={parents()}>
+                        {(parent) => (
+                            <ObjectChip reference={parent}>
+                                <ObjectChipTrigger>
+                                    <ObjectChipIcon />
+                                    <ObjectChipTitle />
+                                </ObjectChipTrigger>
+                                <ObjectChipPreview />
+                            </ObjectChip>
+                        )}
+                    </For>
+                </Stack>
+            </ObjectProperties>
+        </Show>
     );
 }
 
