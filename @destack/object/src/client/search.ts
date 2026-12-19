@@ -36,6 +36,8 @@ export interface SearchOptions {
     readonly facets?: boolean;
     /** Context signals that boost matching hits in ranking. */
     readonly boost?: SearchBoost;
+    /** How long the search waits before asking the server, in milliseconds. */
+    readonly remoteDelay?: number;
     /** How the objects are ordered, the best match first by default. */
     readonly sort?: SearchSort;
 }
@@ -52,6 +54,7 @@ const PRESENTED: ReadonlySet<string> = new Set<keyof SearchOptions>([
     "typos",
     "facets",
     "boost",
+    "remoteDelay",
     "sort",
 ]);
 
@@ -140,7 +143,7 @@ export type SearchRequest = schema.Infer<typeof searchRequest>;
 export const SearchRequest = Object.assign(searchRequest, {
     /** Ask a scope's home to search a text, each type by reference. */
     of(scope: string, text: string, options: SearchOptions): SearchRequest {
-        const { types, ...rest } = options;
+        const { types, remoteDelay: _remoteDelay, ...rest } = options;
 
         return {
             scope,

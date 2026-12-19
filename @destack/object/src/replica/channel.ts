@@ -129,6 +129,7 @@ const Send = schema.discriminatedUnion("verb", [
         includeDeleted: schema.boolean().exactOptional(),
         facets: schema.boolean().exactOptional(),
         boost: SearchBoost.exactOptional(),
+        remoteDelay: schema.number().int().min(0).exactOptional(),
     }),
     schema.object({
         verb: schema.literal("mutate"),
@@ -269,7 +270,7 @@ const DECODER = new TextDecoder();
 const PARTIES = "parties";
 
 /** The format of a channel's frames, which a tab and a device worker of another build refuse. */
-export const CHANNEL_FORMAT = new Format("@destack/object", "channel", { current: 3, oldest: 3 });
+export const CHANNEL_FORMAT = new Format("@destack/object", "channel", { current: 4, oldest: 4 });
 
 /** A frame on the channel with its format, address, W3C trace headers, and whether to trace it. */
 export const ChannelEnvelope = schema.object({
@@ -1037,8 +1038,18 @@ export class ObjectChannel implements ObjectRemote {
         options: SearchOptions,
     ): Subscription<SearchResult> {
         // refer to each type by package and name
-        const { types, limit, where, typos, sort, includeArchived, includeDeleted, facets, boost } =
-            options;
+        const {
+            types,
+            limit,
+            where,
+            typos,
+            sort,
+            includeArchived,
+            includeDeleted,
+            facets,
+            boost,
+            remoteDelay,
+        } = options;
         const send: Send = {
             verb: "hits",
             scope,
@@ -1056,6 +1067,7 @@ export class ObjectChannel implements ObjectRemote {
             ...(includeDeleted === undefined ? {} : { includeDeleted }),
             ...(facets === undefined ? {} : { facets }),
             ...(boost === undefined ? {} : { boost }),
+            ...(remoteDelay === undefined ? {} : { remoteDelay }),
         };
 
         return this.#live(send, (value) => {
