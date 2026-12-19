@@ -36,6 +36,7 @@ import {
     TextEditorMenu,
     TextEditorMenuBlocks,
     TextEditorMenuItem,
+    TextEditorMenuItemDescription,
     type TextEditorMenuState,
     type TextEditorState,
     useTextEditor,
@@ -443,6 +444,10 @@ function ObjectTextMentions(properties: {
                     >
                         <ChoiceIcon choice={choice} />
                         {choice.title}
+                        <TextEditorMenuItemDescription>
+                            {choice.identifier}
+                            <span>{choice.typeTitle}</span>
+                        </TextEditorMenuItemDescription>
                     </TextEditorMenuItem>
                 )}
             </For>
