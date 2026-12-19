@@ -11,7 +11,7 @@ import type { CheckResult, Diagnostic } from "../diagnostic/diagnostic.ts";
 import { CheckError } from "../error/index.ts";
 import { Readme } from "../markdown/index.ts";
 import { checkPackageDirectory, Toolchain } from "../toolchain/index.ts";
-import { listChangedModules, Workspace } from "../workspace/index.ts";
+import { listChangedModules, packageDigests, Workspace } from "../workspace/index.ts";
 import { schema } from "@destack/schema";
 import type { TestPlan } from "@destack/test/plan";
 import type { TestTier } from "@destack/test/config";
@@ -149,16 +149,7 @@ export class Project {
 
         // run the package's own check last
         const own = await this.#script("check");
-
-        // record a workspace member's whole check duration for CI's schedule
-        const store = await TestStore.open(this.environment);
-        const workspace = await Workspace.read(this.directory, this.environment.files);
-        if (options.since === undefined && workspace !== undefined) {
-            const member = relative(workspace.root, this.directory) || ".";
-            await store.check(member, this.environment.clock.now() - started);
-        }
-
-        return this.#relative([
+        const diagnostics = this.#relative([
             ...formatted,
             ...typed,
             ...listed,
@@ -167,6 +158,20 @@ export class Project {
             ...linted,
             ...own,
         ]);
+
+        // record a workspace member's whole check duration and outcome for CI's schedule
+        const store = await TestStore.open(this.environment);
+        const workspace = await Workspace.read(this.directory, this.environment.files);
+        if (options.since === undefined && workspace !== undefined) {
+            const member = relative(workspace.root, this.directory) || ".";
+            const digest =
+                diagnostics.diagnostics.length === 0 && store.bucket !== undefined
+                    ? await this.digest(workspace, member)
+                    : undefined;
+            await store.check(member, this.environment.clock.now() - started, digest);
+        }
+
+        return diagnostics;
     }
 
     /** Write the generated settings, format and fix lints, then run the package's own fix. */
@@ -249,7 +254,14 @@ export class Project {
                     isScenarioRun && firstStarted !== undefined
                         ? Math.max(0, firstStarted - started)
                         : undefined;
-                await store.record(member, durations, setup);
+                const workspace = await Workspace.read(this.directory, this.environment.files);
+                const digest =
+                    options.database === undefined &&
+                    workspace !== undefined &&
+                    store.bucket !== undefined
+                        ? await this.digest(workspace, member)
+                        : undefined;
+                await store.record(member, durations, setup, digest);
             }
 
             return code;
@@ -276,6 +288,14 @@ export class Project {
         const workspace = await this.#workspace();
 
         return relative(workspace.root, this.directory) || ".";
+    }
+
+    /** Compute this package's transitive input digest in its workspace, or undefined when dirty. */
+    async digest(workspace: Workspace, member: string): Promise<string | undefined> {
+        const members = workspace.members.map((each) => relative(workspace.root, each.directory));
+        const digests = await packageDigests(workspace.root, members, this.environment);
+
+        return digests.get(member);
     }
 
     /** Dispatch an eligible run to a live `--open` session over its Unix socket, absent if none. */

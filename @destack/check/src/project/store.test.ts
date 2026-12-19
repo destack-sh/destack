@@ -112,3 +112,30 @@ test("read file, check and setup durations together without check overwriting fi
         setup: 42_000,
     });
 });
+
+test("record check and sharded test outcomes by input digest", async () => {
+    // record check and two separate shards for one input digest
+    const { store } = bucketStore();
+    await store.check("@example/notes", 4_000, "digest-1");
+    await store.record("@example/notes", new Map([["a.test.ts", 10]]), undefined, "digest-1");
+    await store.record(
+        "@example/notes",
+        new Map([
+            ["b.test.ts", 20],
+            ["c.test.ts", 30],
+        ]),
+        undefined,
+        "digest-1",
+    );
+
+    // expect both shards and the check under digest-1, and nothing under digest-2
+    const hit = (await store.read("@example/notes", "digest-1")).outcome;
+    const miss = (await store.read("@example/notes", "digest-2")).outcome;
+    expect({
+        hit: { check: hit.check, files: [...hit.files].toSorted() },
+        miss: { check: miss.check, files: [...miss.files] },
+    }).toEqual({
+        hit: { check: "pass", files: ["a.test.ts", "b.test.ts", "c.test.ts"] },
+        miss: { check: undefined, files: [] },
+    });
+});

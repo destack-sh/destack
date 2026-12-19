@@ -1,6 +1,7 @@
 import { join } from "node:path";
 import { TestDatabase } from "@destack/package";
 import { Project } from "./project.ts";
+import { packageDigests } from "../workspace/index.ts";
 import type { Environment } from "@destack/environment";
 import type { TestStore } from "./store.ts";
 
@@ -110,14 +111,28 @@ export class Schedule {
         store: TestStore,
         environment: Environment<"files" | "process" | "host">,
     ): Promise<Schedule> {
-        // read each package's test plan and last recorded durations, a few packages at once
+        // compute content-addressed input digests when a shared bucket is active
+        const digests =
+            store.bucket === undefined
+                ? new Map<string, string>()
+                : await packageDigests(root, packages, environment);
+
+        // read each package's test plan, last recorded durations and cached outcomes
         const { TestPlan } = await import("@destack/test/plan");
         const read = await eachLimited(packages, PACKAGE_CONCURRENCY, async (name) => {
             // list the package's unit, scenario and browser files alongside their databases
             const project = await Project.open(join(root, name), environment);
             const planned = await TestPlan.of(project.directory, environment.files, "dom");
-            const unitFiles = project.files(planned, { tiers: ["unit"] });
-            const allScenarioFiles = project.files(planned, { tiers: ["scenario"] });
+            const {
+                files: durations,
+                check,
+                setup,
+                outcome,
+            } = await store.read(name, digests.get(name));
+            const pending = (files: readonly string[]) =>
+                files.filter((file) => !outcome.files.has(file));
+            const unitFiles = pending(project.files(planned, { tiers: ["unit"] }));
+            const allScenarioFiles = pending(project.files(planned, { tiers: ["scenario"] }));
             const browserFiles = allScenarioFiles.filter((file) => file.includes(BROWSER_SUFFIX));
             const scenarioFiles = allScenarioFiles.filter((file) => !file.includes(BROWSER_SUFFIX));
             const byDatabase = TestDatabase.options.map(
@@ -128,11 +143,9 @@ export class Schedule {
                     .filter(([, matched]) => files.some((file) => matched.has(file)))
                     .map(([database]) => database);
 
-            // read the package's last durations in one fetch
-            const { files: durations, check, setup } = await store.read(name);
-
             return {
                 name,
+                checkOutcome: outcome.check,
                 unitFiles,
                 scenarioFiles,
                 browserFiles,
@@ -160,11 +173,13 @@ export class Schedule {
             return sum(files.map((file) => durations.get(file) ?? own ?? fileMedian));
         };
 
-        // pack package checks onto fast runners
-        const checkItems = read.map((entry) => ({
-            package: entry.name,
-            weight: entry.check ?? checkMedian,
-        }));
+        // pack package checks onto fast runners, skipping packages whose check already succeeded
+        const checkItems = read
+            .filter((entry) => entry.checkOutcome !== "pass")
+            .map((entry) => ({
+                package: entry.name,
+                weight: entry.check ?? checkMedian,
+            }));
         const check = packChecks(checkItems);
 
         // pack unit, non-browser scenario, and browser scenario packages onto their own runners
