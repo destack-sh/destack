@@ -13,12 +13,12 @@ export const SYNCED = "Synced";
 export const CLAIMED_CONDITION = "claimed";
 
 /** How far a controlled record is with its latest change, as kstatus reads a resource. */
-export const Progress = schema.enum(["current", "waiting", "approval", "failed"]);
+export const Progress = schema.enum(["current", "waiting", "stalled", "failed"]);
 /** How far a controlled record is with its latest change. */
 export type Progress = schema.Infer<typeof Progress>;
 
 /** The progress values from worst to best, which rank the conditions of a record. */
-const PROGRESS_RANK: readonly Progress[] = ["failed", "approval", "waiting", "current"];
+const PROGRESS_RANK: readonly Progress[] = ["failed", "stalled", "waiting", "current"];
 
 /** A decision on whether a condition is true, such as an entitlement allowing a use, and why. */
 export const Decision = schema.object({
@@ -147,13 +147,13 @@ export type Standing = schema.Infer<typeof Standing>;
 /** How far controlled records are with their latest change. */
 export const Status = {
     /** Read how far a record is: its worst condition's progress, current with none behind. */
-    progress(status: Status, declared: readonly string[]): Progress {
-        return Status.cause(status, declared)?.progress ?? "current";
+    progress(status: Status, declared: readonly string[], stalls: readonly string[]): Progress {
+        return Status.cause(status, declared, stalls)?.progress ?? "current";
     },
 
     /** Find the worst condition keeping a record from current, the first declared among equals. */
-    cause(status: Status, declared: readonly string[]): Standing | null {
-        const [worst] = Status.standings(status, declared)
+    cause(status: Status, declared: readonly string[], stalls: readonly string[]): Standing | null {
+        const [worst] = Status.standings(status, declared, stalls)
             .filter((standing) => standing.progress !== "current")
             .toSorted(
                 (left, right) =>
@@ -164,14 +164,14 @@ export const Status = {
     },
 
     /** List each condition's standing: the declared ones, then others at the latest generation. */
-    standings(status: Status, declared: readonly string[]): Standing[] {
+    standings(status: Status, declared: readonly string[], stalls: readonly string[]): Standing[] {
         // take each declared condition, which must be decided at every generation
         const required = declared.map((name) => {
             // drop a condition decided before the latest generation
             const found = status.conditions[name] ?? null;
             const condition =
                 found === null || found.observedGeneration < status.generation ? null : found;
-            const progress = condition === null ? "waiting" : Status.rank(condition);
+            const progress = condition === null ? "waiting" : Status.rank(condition, stalls);
 
             return { name, progress, condition };
         });
@@ -183,20 +183,24 @@ export const Status = {
                     !declared.includes(name) && condition.observedGeneration === status.generation,
             )
             .toSorted(([left], [right]) => left.localeCompare(right))
-            .map(([name, condition]) => ({ name, progress: Status.rank(condition), condition }));
+            .map(([name, condition]) => ({
+                name,
+                progress: Status.rank(condition, stalls),
+                condition,
+            }));
 
         return [...required, ...others];
     },
 
     /** Rank a decision at the latest generation by its status and reason. */
-    rank(decision: Decision): Progress {
+    rank(decision: Decision, stalls: readonly string[]): Progress {
         // fail on a false decision
         if (decision.status === "false") {
             return "failed";
         }
-        // wait on a person approving a plan
-        else if (decision.reason === AWAITING_APPROVAL) {
-            return "approval";
+        // stall on what only a person ends
+        else if (decision.status === "unknown" && stalls.includes(decision.reason)) {
+            return "stalled";
         }
         // wait on what the controller has not established yet
         else if (decision.status === "unknown") {

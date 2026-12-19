@@ -4709,17 +4709,22 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         return this.#controlled().finalizers;
     }
 
+    /** The reasons of waiting decisions that only a person ends, approval among them. */
+    get stalls(): readonly string[] {
+        return this.#controlled().stalls;
+    }
+
     /** Read how far a controlled record is with its latest change. */
     progress(row: Row): Progress {
-        return Status.progress(Controlled.status(row), this.conditions);
+        return Status.progress(Controlled.status(row), this.conditions, this.stalls);
     }
 
     /** Find the condition keeping a controlled record from current, null once it is current. */
     cause(row: Row): Standing | null {
-        return Status.cause(Controlled.status(row), this.conditions);
+        return Status.cause(Controlled.status(row), this.conditions, this.stalls);
     }
 
-    /** Read the conditions and finalizers once from the controlled trait, none without it. */
+    /** Read the conditions, finalizers and stalls once from the controlled trait. */
     #controlled(): ControlledDeclaration {
         const declared =
             this.cache.controlled ??

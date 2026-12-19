@@ -17,7 +17,7 @@ import { Trashable } from "./trashable.ts";
 import { derivePermissions, type TraitBehavior, callableTrait } from "./trait.ts";
 import { ObjectError } from "../error/error.ts";
 import { MethodBuilder } from "../method/builder.ts";
-import { Condition, Report, type Status } from "../object/status.ts";
+import { AWAITING_APPROVAL, Condition, Report, type Status } from "../object/status.ts";
 import type { TraitTable } from "../object/table.ts";
 
 /** The conditions of a controlled record, by name. */
@@ -39,6 +39,8 @@ const controlledDefinition = schema.union([
         conditions: schema.record(schema.string().min(1), schema.string().min(1)).exactOptional(),
         /** The deciding controllers that release a deleted record before it goes. */
         finalizers: schema.array(schema.string().min(1)).exactOptional(),
+        /** The reasons of waiting decisions that only a person ends. */
+        stalls: schema.array(schema.string().min(1)).exactOptional(),
         /** Whether plans at the space's approval risk wait for an approver. */
         approval: schema.literal(true).exactOptional(),
     }),
@@ -50,6 +52,8 @@ export interface ControlledDeclaration {
     readonly conditions: Readonly<Record<string, string>>;
     /** The controllers that release a deleted record before it goes. */
     readonly finalizers: readonly string[];
+    /** The reasons of waiting decisions that only a person ends, approval among them. */
+    readonly stalls: readonly string[];
 }
 
 /** How controllers reconcile records: their conditions and finalizers, and whether plans wait. */
@@ -60,6 +64,8 @@ export type ControlledDefinition =
           readonly conditions?: Readonly<Record<string, string>>;
           /** The deciding controllers that release a deleted record before it goes. */
           readonly finalizers?: readonly string[];
+          /** The reasons of waiting decisions that only a person ends. */
+          readonly stalls?: readonly string[];
           /** Whether plans at the space's approval risk wait for an approver. */
           readonly approval?: true;
       };
@@ -128,12 +134,12 @@ export const Controlled = {
         return definition !== true && definition.approval === true;
     },
 
-    /** Read a type's declared conditions with their controllers, and its finalizers. */
+    /** Read a type's declared conditions with their controllers, its finalizers and its stalls. */
     declared(options: unknown): ControlledDeclaration {
         // read the declaration, none for a bare trait
         const definition = controlledDefinition.parse(options);
         if (definition === true) {
-            return { conditions: {}, finalizers: [] };
+            return { conditions: {}, finalizers: [], stalls: [AWAITING_APPROVAL] };
         }
 
         // refuse a finalizer that decides no condition
@@ -145,7 +151,11 @@ export const Controlled = {
             throw new TypeError(`finalizer '${stranger}' must decide one of the conditions`);
         }
 
-        return { conditions, finalizers };
+        return {
+            conditions,
+            finalizers,
+            stalls: [...new Set([AWAITING_APPROVAL, ...(definition.stalls ?? [])])],
+        };
     },
 
     /** Require valid revisions and generations. */

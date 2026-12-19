@@ -4,6 +4,9 @@ import { AWAITING_APPROVAL, type Decision, Status } from "./status.ts";
 /** The conditions the records below declare, in order. */
 const CONDITIONS = ["scheduled", "admitted"];
 
+/** The reasons the records below stall on. */
+const STALLS = [AWAITING_APPROVAL, "WaitingForRelease"];
+
 /** Observe a decision at a generation. */
 function at(observedGeneration: number, decision: Decision) {
     return { ...decision, observedGeneration, changedAt: 0 };
@@ -15,6 +18,8 @@ const SYNCED = { status: "true", reason: "Synced", message: "" } as const;
 const MOVING = { status: "unknown", reason: "Moving", message: "moving" } as const;
 /** A decision waiting on approval. */
 const APPROVAL = { status: "unknown", reason: AWAITING_APPROVAL, message: "" } as const;
+/** A decision waiting on a release only a person publishes. */
+const RELEASE = { status: "unknown", reason: "WaitingForRelease", message: "release" } as const;
 /** A failed decision. */
 const BLOCKED = { status: "false", reason: "RELEASE_BLOCKED", message: "blocked" } as const;
 
@@ -22,7 +27,7 @@ const BLOCKED = { status: "false", reason: "RELEASE_BLOCKED", message: "blocked"
 function read(conditions: Status["conditions"]) {
     const status = { generation: 2, conditions };
 
-    return [Status.progress(status, CONDITIONS), Status.cause(status, CONDITIONS)];
+    return [Status.progress(status, CONDITIONS, STALLS), Status.cause(status, CONDITIONS, STALLS)];
 }
 
 test("read a record's progress from its conditions", () => {
@@ -33,6 +38,7 @@ test("read a record's progress from its conditions", () => {
         stale: read({ scheduled: at(2, SYNCED), admitted: at(1, BLOCKED) }),
         waiting: read({ scheduled: at(2, SYNCED), admitted: at(2, MOVING) }),
         approval: read({ scheduled: at(2, MOVING), admitted: at(2, APPROVAL) }),
+        release: read({ scheduled: at(2, RELEASE), admitted: at(2, MOVING) }),
         failed: read({ scheduled: at(2, MOVING), admitted: at(2, BLOCKED) }),
         current: read({ scheduled: at(2, SYNCED), admitted: at(2, SYNCED) }),
     }).toEqual({
@@ -42,11 +48,12 @@ test("read a record's progress from its conditions", () => {
         // wait without the earlier change's failure
         stale: ["waiting", { name: "admitted", progress: "waiting", condition: null }],
         waiting: ["waiting", { name: "admitted", progress: "waiting", condition: at(2, MOVING) }],
-        // rank approval over a wait, and a failure over both
+        // rank a stall over a wait, and a failure over both
         approval: [
-            "approval",
-            { name: "admitted", progress: "approval", condition: at(2, APPROVAL) },
+            "stalled",
+            { name: "admitted", progress: "stalled", condition: at(2, APPROVAL) },
         ],
+        release: ["stalled", { name: "scheduled", progress: "stalled", condition: at(2, RELEASE) }],
         failed: ["failed", { name: "admitted", progress: "failed", condition: at(2, BLOCKED) }],
         current: ["current", null],
     });
