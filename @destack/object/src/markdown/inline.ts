@@ -1,5 +1,5 @@
 import type { SyntaxNode } from "@lezer/common";
-import { type JsonObject, JsonValue, nth } from "@destack/schema";
+import { JsonValue, nth } from "@destack/schema";
 import type { TextSpan } from "../sequence/index.ts";
 import { TextValue } from "../sequence/rich.ts";
 import { Mention } from "./mention.ts";
@@ -184,7 +184,9 @@ export class Inline {
     }
 
     /** Read a paragraph that is one image, undefined for any other. */
-    image(paragraph: SyntaxNode): JsonObject | undefined {
+    image(
+        paragraph: SyntaxNode,
+    ): { readonly source: string; readonly alternative: string } | undefined {
         const { firstChild } = paragraph;
         const isAlone =
             firstChild !== null &&

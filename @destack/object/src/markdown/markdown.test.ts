@@ -2,7 +2,7 @@ import { canonicalize, type JsonValue, nth } from "@destack/schema";
 import { expect, test } from "@destack/test";
 import { Subject } from "@destack/sync";
 import type { TextBlock, TextSpan } from "../sequence/index.ts";
-import { Markdown, MarkdownParser, Mention } from "./index.ts";
+import { Embed, Markdown, MarkdownParser, Mention } from "./index.ts";
 import { CALLOUT_KINDS, CALLOUTS } from "./dialect.ts";
 import { Writer } from "./writer.ts";
 
@@ -530,6 +530,34 @@ test("roundtrip mentions as links", () => {
         written: text,
         stringified: `${text}\n\n- ${text}`,
         read: "Ask @ada today",
+    });
+});
+
+test("roundtrip embeds as images of their objects", () => {
+    // embed a page below a paragraph
+    const brief = Subject.object(
+        Subject.parse({
+            packageId: "package-01a1075a-34ee-7343-832f-9faf3e1c456c",
+            type: "page",
+            scope: "launch",
+            id: "page-01a21a7f-2e63-7660-89cf-b07f2165d270",
+        }),
+    );
+    const embed = Embed.markdown(brief, "Brief [draft]");
+    const blocks = Markdown.parse(`Plan\n\n${embed}`);
+
+    // expect the embed block, the Markdown written back, and the label alone as text
+    expect({
+        blocks: blocks.map(({ type, value }) => ({ type, value })),
+        written: Markdown.stringify(blocks, () => "Brief [draft]"),
+        read: Markdown.stringify(blocks, () => "Brief [draft]", "text"),
+    }).toEqual({
+        blocks: [
+            { type: "paragraph", value: null },
+            { type: "embed", value: { object: brief, layout: null, width: null, align: "start" } },
+        ],
+        written: `Plan\n\n![Brief \\[draft\\]](${Mention.address(brief)})`,
+        read: "Plan\n\nBrief [draft]",
     });
 });
 

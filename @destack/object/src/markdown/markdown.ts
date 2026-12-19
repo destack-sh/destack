@@ -1,6 +1,7 @@
 import type { TextBlock } from "../sequence/block.ts";
 import { type TextBlockNode, type TextSpan, TextValue } from "../sequence/index.ts";
 import { DETAILS_CLOSE, kindOfColor } from "./dialect.ts";
+import { Embed } from "./embed.ts";
 import type { MentionForm } from "./mention.ts";
 import { MarkdownParser } from "./parser.ts";
 import { addressOf, Writer } from "./writer.ts";
@@ -186,6 +187,13 @@ class BlockWriter {
             }
             case "table":
                 return this.#table(block);
+            case "embed": {
+                // write its object's label, linked to the object where the form links
+                const { object } = TextValue.embed.parse(block.value);
+                const label = this.label(object);
+
+                return [this.form === "link" ? Embed.markdown(object, label) : label];
+            }
             default:
                 return [
                     ...text
