@@ -36,7 +36,7 @@ onSqlite(
                 dialect: "sqlite",
                 format: "destack.db.database/1",
                 tables: "7187a1037ee5524581071c0e945889b0612d7a74d6db3ce35d165199dec605be",
-                triggerCacheKey: 7,
+                triggerCacheKey: 8,
                 triggers: "b626af53586159d59c78ef99198f0e315d72f43c2eb3468a30ae174e7aa1f445",
             },
             {
