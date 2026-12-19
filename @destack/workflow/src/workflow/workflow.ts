@@ -1,4 +1,4 @@
-import { none, relation, through } from "@destack/access";
+import { none, relation, through, union } from "@destack/access";
 import { space } from "@destack/account/object";
 import { Condition } from "@destack/db";
 import { defineObject, expiring, field, Limits, method, ObjectType } from "@destack/object";
@@ -348,9 +348,10 @@ function declareRun(
             access: {
                 permissions: {
                     read: relation("actor"),
-                    control: relation("actor"),
+                    control: union(relation("actor"), through("scope", "manage")),
                     advance: none(),
                 },
+                reserved: ["read"],
             },
         },
         () => ({
