@@ -17,6 +17,7 @@ import {
     nested,
     orderable,
     Place,
+    presentable,
     tablesOf,
 } from "../index.ts";
 import { openSpace, space, spacePrincipal } from "../test/space.ts";
@@ -691,6 +692,27 @@ test("order within a field and the nesting's parent", () => {
     });
 
     expect(shape.ordering).toEqual({ within: ["board", "parentId"] });
+});
+
+test("show a place on the face", () => {
+    // declare presentable shapes nested in shapes, ordered within their board and parent
+    const shape = defineObject({
+        name: "shape",
+        plural: "shapes",
+        title: t`${plural(argument("count"), { one: "shape", other: "shapes" })}`,
+        scope: space,
+        fields: { board: field.string(), title: field.string(), note: field.string() },
+        access: { permissions: ["write"] },
+        traits: [
+            nested({ in: "self", optional: true, add: "write", move: "write" }),
+            orderable({ within: ["board", "parent"] }),
+            presentable({ title: "title" }),
+        ],
+    });
+
+    // guard the note alone, so the default order needs no read
+    const fields = ["board", "parentId", "position", "title", "note"];
+    expect(fields.filter((name) => name in shape.guards)).toEqual(["note"]);
 });
 
 test("refuse a move on the ordering of nested objects", () => {

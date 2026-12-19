@@ -31,6 +31,7 @@ import {
     presentable,
     customizable,
     archivable,
+    orderable,
     selected,
     shareable,
 } from "../index.ts";
@@ -1457,7 +1458,12 @@ const crate = defineObject(
         title: t`${plural(argument("count"), { one: "crate", other: "crates" })}`,
         scope: space,
         fields: {},
-        traits: [presentable(), customizable(), archivable({ by: "write" })],
+        traits: [
+            presentable(),
+            customizable(),
+            orderable({ within: [] }),
+            archivable({ by: "write" }),
+        ],
         access: {
             permissions: { read: through("scope", "read"), write: through("scope", "read") },
         },
