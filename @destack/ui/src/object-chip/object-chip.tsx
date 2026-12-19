@@ -1,4 +1,4 @@
-import type { Choice, ObjectType } from "@destack/object";
+import type { ObjectAppearance, ObjectType } from "@destack/object";
 import { type Localization, t } from "@destack/locale";
 import * as style from "@destack/style";
 import { ObjectReference } from "@destack/sync";
@@ -22,8 +22,8 @@ import {
     useObject,
 } from "@destack/view";
 import type { FramePlacement } from "@destack/view/frame";
-import { ObjectAvatar, useChoice } from "../avatar/index.ts";
-import { ChoiceIcon } from "../choice-icon/index.ts";
+import { ObjectAvatar, useObjectAppearance } from "../avatar/index.ts";
+import { ObjectIcon } from "../choice-icon/index.ts";
 import { type ElementProperties } from "../render/index.ts";
 import { HoverCard, HoverCardContent, HoverCardTrigger } from "../hover-card/index.ts";
 import { ObjectFieldValue } from "../value-field/index.ts";
@@ -156,7 +156,7 @@ interface ObjectChipState {
     /** The object. */
     readonly reference: ObjectReference;
     /** How it looks, or how its waiting, missing or failed read shows. */
-    readonly choice: Accessor<Choice>;
+    readonly appearance: Accessor<ObjectAppearance>;
     /** Whether the object is read, which its preview needs. */
     readonly isRead: boolean;
 }
@@ -174,13 +174,13 @@ export interface ObjectChipProperties {
 
 /** Follow an object for its chip's parts, showing its read's state while unread or unreadable. */
 export function ObjectChip(properties: ObjectChipProperties): JSX.Element {
-    // show the parts with an absent choice while the read waits or after it fails
+    // show the parts with an absent appearance while the read waits or after it fails
     const locale = useLocale();
     const unread = (status: "waiting" | "failed"): ObjectChipState => ({
         get reference() {
             return properties.reference;
         },
-        choice: () => absent(properties.reference, status, locale()),
+        appearance: () => absent(status, locale()),
         isRead: false,
     });
 
@@ -224,7 +224,7 @@ export function ObjectChipTrigger(properties: ObjectChipTriggerProperties): JSX.
     const chip = useObjectChip();
     const navigation = useContext(ObjectNavigationContext);
     const rest = omit(properties, "variant", "xstyle");
-    const swatch = () => swatches[chip.choice().color ?? "accent"];
+    const swatch = () => swatches[chip.appearance().color ?? "accent"];
     const look = () => (properties.variant === "plain" ? styles.plain : styles.tint(swatch().tint));
 
     return (
@@ -242,10 +242,10 @@ export function ObjectChipIcon(): JSX.Element {
     const chip = useObjectChip();
 
     return (
-        <Show when={chip.choice().icon === undefined ? undefined : chip.choice()} keyed>
-            {(choice) => (
+        <Show when={chip.appearance().icon === undefined ? undefined : chip.appearance()} keyed>
+            {(appearance) => (
                 <span data-slot="object-chip-icon" {...style.attrs(styles.icon)}>
-                    <ChoiceIcon choice={choice} />
+                    <ObjectIcon reference={chip.reference} appearance={appearance} />
                 </span>
             )}
         </Show>
@@ -270,9 +270,9 @@ export function ObjectChipTitle(): JSX.Element {
     return (
         <span
             data-slot="object-chip-title"
-            {...style.attrs(styles.title, chip.choice().isUntitled === true && styles.untitled)}
+            {...style.attrs(styles.title, chip.appearance().isUntitled && styles.untitled)}
         >
-            {chip.choice().title}
+            {chip.appearance().title}
         </span>
     );
 }
@@ -310,7 +310,7 @@ export interface ObjectPreviewProperties {
 export function ObjectPreview(properties: ObjectPreviewProperties): JSX.Element {
     // follow the object and how it looks
     const locale = useLocale();
-    const choice = useChoice(() => properties.reference);
+    const appearance = useObjectAppearance(() => properties.reference);
     const found = useObject(() => properties.reference);
 
     return (
@@ -319,11 +319,15 @@ export function ObjectPreview(properties: ObjectPreviewProperties): JSX.Element 
                 <div data-slot="object-preview" {...style.attrs(styles.preview)}>
                     {/* Icon, title and type */}
                     <div {...style.attrs(styles.header)}>
-                        <Show when={choice()} keyed>
-                            {(shown) => <ChoiceIcon choice={shown} />}
+                        <Show when={appearance()} keyed>
+                            {(shown) => (
+                                <ObjectIcon reference={properties.reference} appearance={shown} />
+                            )}
                         </Show>
                         <div>
-                            <div {...style.attrs(text.lg, styles.heading)}>{choice()?.title}</div>
+                            <div {...style.attrs(text.lg, styles.heading)}>
+                                {appearance()?.title}
+                            </div>
                             <div {...style.attrs(text.xs, styles.type)}>
                                 {locale().capitalize(
                                     locale().render(object.type.declared.title, { count: 1 }),
@@ -333,7 +337,7 @@ export function ObjectPreview(properties: ObjectPreviewProperties): JSX.Element 
                     </div>
 
                     {/* Description */}
-                    <Show when={choice()?.description}>
+                    <Show when={appearance()?.description}>
                         {(description) => (
                             <p {...style.attrs(text.sm, styles.description)}>{description()}</p>
                         )}
@@ -376,12 +380,12 @@ function Found(properties: {
 }): JSX.Element {
     // follow how it looks, as no access while missing
     const locale = useLocale();
-    const choice = useChoice(() => properties.reference);
+    const appearance = useObjectAppearance(() => properties.reference);
     const state: ObjectChipState = {
         get reference() {
             return properties.reference;
         },
-        choice: () => choice() ?? absent(properties.reference, "missing", locale()),
+        appearance: () => appearance() ?? absent("missing", locale()),
         isRead: true,
     };
 
@@ -395,24 +399,28 @@ function label(type: ObjectType, name: string, locale: Localization): string {
     return declared === undefined ? name : locale.capitalize(locale.render(declared));
 }
 
-/** Show an object that is unread, missing or failed to read as a choice by its key. */
-function absent(
-    reference: ObjectReference,
-    status: "waiting" | "missing" | "failed",
-    locale: Localization,
-): Choice {
-    const value = ObjectReference.key(reference);
+/** Show how an unread, missing or failed object appears: blank, no access, or unavailable. */
+function absent(status: "waiting" | "missing" | "failed", locale: Localization): ObjectAppearance {
+    // start from a blank appearance
+    const blank: ObjectAppearance = {
+        title: "",
+        isUntitled: false,
+        icon: undefined,
+        color: undefined,
+        description: undefined,
+        card: {},
+    };
 
     // nothing while loading
     if (status === "waiting") {
-        return { value, title: "" };
+        return blank;
     }
     // no access when the reader lacks it
     else if (status === "missing") {
-        return { value, title: locale.render(t.context("label")`No access`) };
+        return { ...blank, title: locale.render(t.context("label")`No access`) };
     }
     // unavailable when the read failed
     else {
-        return { value, title: locale.render(t.context("label")`Unavailable`) };
+        return { ...blank, title: locale.render(t.context("label")`Unavailable`) };
     }
 }

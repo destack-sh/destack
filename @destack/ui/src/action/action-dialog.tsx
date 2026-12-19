@@ -41,12 +41,12 @@ import {
     AlertDialogHeader,
     AlertDialogTitle,
 } from "../alert-dialog/index.ts";
-import { useChoice } from "../avatar/index.ts";
+import { useObjectAppearance } from "../avatar/index.ts";
 import { Badge } from "../badge/index.ts";
 import { Button } from "../button/index.ts";
 import type { Render } from "../render/index.ts";
 import { ActionInputField } from "./action-input-field.tsx";
-import { ChoiceIcon } from "../choice-icon/index.ts";
+import { ChoiceIcon, ObjectIcon } from "../choice-icon/index.ts";
 import {
     Command,
     CommandDialog,
@@ -487,7 +487,10 @@ function ActionObjects(properties: ActionChoicesProperties): JSX.Element {
         const row = KEPT_VALUES.parse(created);
         const [reference] = present(creation.call, "the creation's call").created([row]);
         properties.onPick(
-            Choice.object(type, present(reference, "the created object"), row, context(), locale()),
+            Choice.object(
+                present(reference, "the created object"),
+                type.appearance(row, context(), locale()),
+            ),
         );
     };
 
@@ -1125,14 +1128,14 @@ function ActionChipObjects(properties: {
 }): JSX.Element {
     // follow the first object, and count the rest
     const locale = useLocale();
-    const choice = useChoice(() => properties.references[0]);
+    const appearance = useObjectAppearance(() => properties.references[0]);
     const more = () => properties.references.length - 1;
 
     return (
-        <Show when={choice()}>
+        <Show when={appearance()}>
             {(shown) => (
                 <>
-                    <ChoiceIcon choice={shown()} />
+                    <ObjectIcon reference={properties.references[0]} appearance={shown()} />
                     {shown().title}
                     <Show when={more() > 0}>
                         <span {...style.attrs(styles.count)}>+{locale().number(more())}</span>

@@ -3,10 +3,10 @@ import * as style from "@destack/style";
 import type { ObjectReference } from "@destack/sync";
 import { color, space } from "@destack/theme/tokens.stylex";
 import { type JSX, type LinkAttributes, omit, Show, useContext, useLocale } from "@destack/view";
-import type { ActionInputs, Choice } from "@destack/object";
+import { type ActionInputs, Choice } from "@destack/object";
 import { ActionButton, type ActionButtonProperties } from "../action/index.ts";
 import { ChoiceIcon } from "../choice-icon/index.ts";
-import { useChoice } from "../avatar/index.ts";
+import { useObjectAppearance } from "../avatar/index.ts";
 import {
     Item,
     ItemContent,
@@ -55,15 +55,15 @@ export interface ObjectLinkItemProperties {
 
 /** Render the link to an object as its face, opened where the frame opens it, nothing unread. */
 export function ObjectLinkItem(properties: ObjectLinkItemProperties): JSX.Element {
-    const choice = useChoice(() => properties.reference);
+    const appearance = useObjectAppearance(() => properties.reference);
     const navigation = useContext(ObjectNavigationContext);
 
     return (
-        <Show when={choice()}>
+        <Show when={appearance()}>
             {(shown) => (
                 <LinkItem
                     title={properties.title}
-                    choice={shown()}
+                    choice={Choice.object(properties.reference, shown())}
                     link={navigation?.link(properties.reference)}
                 />
             )}

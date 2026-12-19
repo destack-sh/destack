@@ -1,4 +1,4 @@
-import { Choice } from "@destack/object";
+import type { ObjectAppearance } from "@destack/object";
 import * as style from "@destack/style";
 import { ObjectReference } from "@destack/sync";
 import { color } from "@destack/theme/tokens.stylex";
@@ -13,7 +13,7 @@ import {
     useObject,
 } from "@destack/view";
 import { Avatar, AvatarFallback, type AvatarSize } from "./avatar.tsx";
-import { ChoiceIcon } from "../choice-icon/index.ts";
+import { ObjectIcon } from "../choice-icon/index.ts";
 import { Icon } from "../icon/index.ts";
 
 /** The styles of an object's avatar: the outline for none. */
@@ -73,20 +73,20 @@ function Found(properties: {
     /** How large it shows. */
     readonly size: AvatarSize | undefined;
 }): JSX.Element {
-    const choice = useChoice(() => properties.reference);
+    const appearance = useObjectAppearance(() => properties.reference);
 
     return (
         <Show
-            when={choice()?.icon === undefined ? undefined : choice()}
+            when={appearance()?.icon === undefined ? undefined : appearance()}
             fallback={
-                <Avatar size={properties.size} color={choice()?.color}>
+                <Avatar size={properties.size} color={appearance()?.color}>
                     <AvatarFallback>
-                        {Avatar.initials(choice()?.title ?? "", properties.size ?? "default")}
+                        {Avatar.initials(appearance()?.title ?? "", properties.size ?? "default")}
                     </AvatarFallback>
                 </Avatar>
             }
         >
-            {(iconed) => <ChoiceIcon choice={iconed()} />}
+            {(iconed) => <ObjectIcon reference={properties.reference} appearance={iconed()} />}
         </Show>
     );
 }
@@ -96,20 +96,22 @@ function Titled(properties: {
     /** The object. */
     readonly reference: ObjectReference;
 }): JSX.Element {
-    const choice = useChoice(() => properties.reference);
+    const appearance = useObjectAppearance(() => properties.reference);
 
     return (
         <span
             data-slot="object-title"
-            {...style.attrs(choice()?.isUntitled === true && styles.untitled)}
+            {...style.attrs(appearance()?.isUntitled === true && styles.untitled)}
         >
-            {choice()?.title}
+            {appearance()?.title}
         </span>
     );
 }
 
-/** Follow how an object's type presents it now: its title, icon and color, absent while unread. */
-export function useChoice(given: Accessor<ObjectReference>): Accessor<Choice | undefined> {
+/** Follow how an object appears through its type or the object titling it, none while unread. */
+export function useObjectAppearance(
+    given: Accessor<ObjectReference>,
+): Accessor<ObjectAppearance | undefined> {
     // follow the object by its reference alone, as a subject's relation is no part of it
     const locale = useLocale();
     const context = useActionContext();
@@ -133,7 +135,7 @@ export function useChoice(given: Accessor<ObjectReference>): Accessor<Choice | u
             : ObjectReference.parse(object.row[field]);
     });
 
-    // read its title and color as its type presents it, or as the object titling it is
+    // read how it appears as its type presents it, or as the object titling it does
     return () => {
         // read the object and the one titling it, none before either loads
         const object = found();
@@ -145,11 +147,11 @@ export function useChoice(given: Accessor<ObjectReference>): Accessor<Choice | u
         }
         // the object titling it
         else if (titled !== undefined) {
-            return Choice.object(titled.type, reference(), titled.row, context(), locale());
+            return titled.type.appearance(titled.row, context(), locale());
         }
         // the object itself
         else if (object.type.titledBy === undefined) {
-            return Choice.object(object.type, reference(), object.row, context(), locale());
+            return object.type.appearance(object.row, context(), locale());
         }
         // none while the object titling it loads
         else {
