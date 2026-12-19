@@ -92,6 +92,16 @@ export class Keyboard {
         return new Keyboard({ isCommand: COMMAND_PLATFORM.test(userAgent) });
     }
 
+    /** Check whether a key press types one character, with no shortcut modifier. */
+    static isPrintable(press: {
+        readonly key: string;
+        readonly ctrlKey: boolean;
+        readonly metaKey: boolean;
+        readonly altKey: boolean;
+    }): boolean {
+        return press.key.length === 1 && !press.ctrlKey && !press.metaKey && !press.altKey;
+    }
+
     /** List the labels of a stroke's modifiers and key the way this keyboard prints them. */
     labels(stroke: Stroke): string[] {
         // name each modifier, refusing one the syntax lacks, then the key
