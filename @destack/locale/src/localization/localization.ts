@@ -3,7 +3,7 @@ import { MessageFormat, parseMessage, validate } from "messageformat";
 import { type Direction, Locale, type LocaleTag } from "../locale/locale.ts";
 import type { Catalog } from "../message/catalog.ts";
 import { Message } from "../message/message.ts";
-import { type JsonValue, type PlainDate, present, TimeZone, type Week } from "@destack/schema";
+import { type JsonValue, PlainDate, present, TimeZone, type Week } from "@destack/schema";
 
 /**
  * An instant under today's time zone rules, 2026-01-01.
@@ -109,6 +109,8 @@ export interface Localization {
     ) => string;
     /** Write an instant relative to now in its largest whole unit, such as 3 days ago. */
     readonly relative: (time: number, now: number, format?: RelativeFormat) => string;
+    /** Write a day relative to today in whole days, such as today, tomorrow or in 3 days. */
+    readonly relativeDay: (day: PlainDate, today: PlainDate) => string;
     /** Write a length of time in milliseconds in its largest unit, such as 8.5ms or 2min. */
     readonly duration: (milliseconds: number) => string;
     /** Write text as it stands alone, its first character upper case (CLDR contextTransforms). */
@@ -309,6 +311,7 @@ export const Localization = {
                 ),
             relative: (time, now, { style = "long", precision = "second" } = {}) =>
                 relative(time, now, relatives({ style }), precision),
+            relativeDay: (day, today) => relatives().format(PlainDate.daysUntil(today, day), "day"),
             duration: (milliseconds) => duration(milliseconds, numbers),
             capitalize: (text) => capitalize(text, tag, graphemes()),
             language: (language) => present(languages().of(language), `language '${language}'`),

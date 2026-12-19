@@ -248,6 +248,21 @@ test("write instants in the localization's time zone", () => {
     ]).toEqual(["Europe/Zurich", "14:00", "21:00", "12:00"]);
 });
 
+test("write days relative to today", () => {
+    const [english, german] = [
+        Localization.of("en", [], { timeZone: "UTC" }),
+        Localization.of("de", [], { timeZone: "UTC" }),
+    ];
+
+    expect([
+        english.relativeDay("2026-10-01", "2026-10-01"),
+        english.relativeDay("2026-10-02", "2026-10-01"),
+        english.relativeDay("2026-09-30", "2026-10-01"),
+        english.relativeDay("2026-10-04", "2026-10-01"),
+        german.relativeDay("2026-10-02", "2026-10-01"),
+    ]).toEqual(["today", "tomorrow", "yesterday", "in 3 days", "morgen"]);
+});
+
 test("format relative time", () => {
     const [english, german] = [
         Localization.of("en", [], { timeZone: "UTC" }),
