@@ -54,7 +54,7 @@ import {
     TokenCache,
 } from "@destack/access/token";
 import { Bucket } from "@destack/db";
-import { Attribution } from "@destack/package/stack";
+import { Stack } from "@destack/package/stack";
 import { Authentication, Caller, CALLER_HEADER, principal } from "@destack/access";
 import {
     BearerProtocol,
@@ -188,10 +188,10 @@ export class Gateway {
     readonly #runtimes: ReadonlyMap<string, Runtime>;
     /** How the space acts for its installations' subjects under their grants. */
     readonly #tokens: TokenExchange;
-    /** The attribution of each installation's served build, read at its first exception. */
-    readonly #attributions = new Map<
+    /** The stack resolver of each installation's served build, read at its first exception. */
+    readonly #stacks = new Map<
         Identifier<"installation">,
-        { readonly manifest: Digest; readonly attribution: Promise<Attribution | undefined> }
+        { readonly manifest: Digest; readonly stack: Promise<Stack | undefined> }
     >();
 
     /** Serve a space's installations through its machine's runtimes. */
@@ -1677,7 +1677,7 @@ export class Gateway {
         await this.record({ ...emitter, build: await spec.build.digest() }, signal, body);
     }
 
-    /** Record an installation's export: stamp its emitter, attribute its frames, forward it. */
+    /** Record an installation's export: stamp its emitter, resolve its frames, forward it. */
     async record(
         emitter: {
             readonly installation: Identifier<"installation">;
@@ -1688,13 +1688,13 @@ export class Gateway {
         body: unknown,
     ): Promise<void> {
         const stamped = new OtlpExport(signal, body).stamp(emitter);
-        const attributed = await this.#attribute(stamped, emitter.installation, emitter.build);
+        const resolved = await this.#resolve(stamped, emitter.installation, emitter.build);
 
-        await this.#space.observe(signal, attributed.body);
+        await this.#space.observe(signal, resolved.body);
     }
 
-    /** Attribute an export's exception frames through its installation's build. */
-    async #attribute(
+    /** Resolve an export's exception frames through its installation's build. */
+    async #resolve(
         exported: OtlpExport,
         installationId: Identifier<"installation">,
         manifest: Digest | undefined,
@@ -1704,46 +1704,51 @@ export class Gateway {
             return exported;
         }
 
-        return exported.attribute(async (frames) => {
-            const attribution = await this.#attribution(installationId, manifest);
+        return exported.resolve(async (frames) => {
+            const stack = await this.#stack(installationId, manifest);
 
-            return attribution === undefined ? [...frames] : attribution.frames(frames);
+            return stack === undefined ? [...frames] : stack.resolve(frames);
         });
     }
 
-    /** Read an installation's served build's attribution once, replacing an earlier one. */
-    #attribution(
+    /** Read an installation's served build's stack resolver once, replacing an earlier one. */
+    #stack(
         installationId: Identifier<"installation">,
         manifest: Digest,
-    ): Promise<Attribution | undefined> {
-        // reuse the attribution of the build the installation still serves
-        const known = this.#attributions.get(installationId);
+    ): Promise<Stack | undefined> {
+        // reuse the resolver of the build the installation still serves
+        const known = this.#stacks.get(installationId);
         if (known?.manifest === manifest) {
-            return known.attribution;
+            return known.stack;
         }
 
-        // read the build and the graph attached to its manifest, forgetting a failed read
+        // read the build with any attached source maps and module graph, forgetting a failed read
         const packages = this.#space.builds;
-        const attribution = (async (): Promise<Attribution | undefined> => {
-            if (!(await packages.isIndexed(manifest))) {
+        const stack = (async (): Promise<Stack | undefined> => {
+            // check for an attached graph or source maps before reading the build
+            const [isIndexed, maps] = await Promise.all([
+                packages.isIndexed(manifest),
+                packages.maps(manifest),
+            ]);
+            if (!isIndexed && maps.size === 0) {
                 return undefined;
             }
             const [reader, modules] = await Promise.all([
                 packages.contents(manifest),
-                packages.graph(manifest),
+                isIndexed ? packages.graph(manifest) : Promise.resolve([]),
             ]);
 
-            return new Attribution(reader, modules);
+            return new Stack(reader, maps, modules);
         })();
-        const entry = { manifest, attribution };
-        this.#attributions.set(installationId, entry);
-        attribution.catch(() => {
-            if (this.#attributions.get(installationId) === entry) {
-                this.#attributions.delete(installationId);
+        const entry = { manifest, stack };
+        this.#stacks.set(installationId, entry);
+        stack.catch(() => {
+            if (this.#stacks.get(installationId) === entry) {
+                this.#stacks.delete(installationId);
             }
         });
 
-        return attribution;
+        return stack;
     }
 
     /** Identify the instance whose secret a request presents. */

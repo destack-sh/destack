@@ -232,7 +232,7 @@ test("serve a released site's scripts and assets from its bundle", async () => {
     }).toEqual({
         status: 200,
         page: `${PageHead.links({ stylesheets: [], preloads: [], script: `/.destack/chunk/${digest}.js` })}<h1>Home</h1>`,
-        script: [200, `const e=1;export{e as hydrated};\n//# sourceMappingURL=${digest}.js.map\n`],
+        script: [200, "const e=1;export{e as hydrated};"],
         asset: [200, "type"],
     });
 });
@@ -360,7 +360,7 @@ test("serve the view a route names", async () => {
             preloads: [],
             script: `${base}/.destack/chunk/${digest}.js`,
         });
-    const code = `const e=1;export{e as hydrated};\n//# sourceMappingURL=${digest}.js.map\n`;
+    const code = "const e=1;export{e as hydrated};";
     expect({
         root,
         welcome: await visit("/welcome"),

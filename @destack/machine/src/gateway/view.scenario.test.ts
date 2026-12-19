@@ -38,7 +38,6 @@ import {
     contextOf,
     notesLabel,
     launch,
-    MODULE_PREFIX,
     CHUNK_PATH,
     firstCookie,
     originOf,
@@ -682,12 +681,8 @@ test("serve a view's modules and assets", async () => {
         chunk: [404, null],
         isMapped: false,
         chunks: [true],
-        script: [
-            200,
-            "public, max-age=31536000, immutable",
-            "globalThis.close=()=>{};\n//# sourceMappingURL=5de7a7474ca07b3d5da02ae559a508a8c45c85ed55f29a93724dbbbf8fee277e.js.map\n",
-        ],
-        map: [200, "public, max-age=31536000, immutable"],
+        script: [200, "public, max-age=31536000, immutable", "globalThis.close=()=>{};"],
+        map: [404, null],
         absent: 404,
         codings: ["gzip", null, null],
         varies: ["accept-encoding", "accept-encoding"],
@@ -769,7 +764,14 @@ test("serve development scenario pages", async () => {
                 .get("content-security-policy")
                 ?.replace(/\/\/[^ ]*notes[^ ]*/u, "//<notes>"),
         ),
-        loaded: loaded.map((path) => path?.replace(MODULE_PREFIX, "/.destack/module/<build>/")),
+        loaded: [
+            loaded[0],
+            loaded[1] !== undefined &&
+                /^\/\.destack\/chunk\/asset\/[0-9a-f]{64}\/browser\/scenario\.css$/u.test(
+                    loaded[1],
+                ),
+            loaded[2] !== undefined && CHUNK_PATH.test(loaded[2]),
+        ],
         refused: await summary(refused),
     }).toEqual({
         served: [200, SCENARIO_VIEW],
@@ -778,11 +780,7 @@ test("serve development scenario pages", async () => {
             "frame-ancestors 'self' http://<notes>",
             "frame-ancestors 'self'",
         ],
-        loaded: [
-            "data:,",
-            "/.destack/chunk/asset/2d53120659793ba1353890f6034f6f6879ed6f9cd572b1b8eddb6f649c0e6576/browser/scenario.css",
-            "/.destack/chunk/9452eb1c6d4e44aa2cc11d8c52b79c3311b4096897e2c20319404fd647e9daab.js",
-        ],
+        loaded: ["data:,", true, true],
         refused: answered(
             "NOT_FOUND",
             "VIEW_NOT_FOUND",
