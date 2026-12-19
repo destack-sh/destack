@@ -11,7 +11,7 @@ import { PackageVersion } from "@destack/package";
 import { present, schema, type Identifier } from "@destack/schema";
 import { ObjectCollection, type ClientOptions } from "@destack/object/client";
 import { Scope } from "@destack/sync";
-import { anyone, principal, LinkSecret, Role } from "@destack/access";
+import { anyone, principal, LinkSecret, type ExplanationStep } from "@destack/access";
 import { TestAccess } from "@destack/access/test";
 import { page, pageDatabase, pagesPackage } from "../../tests/fixture/page.ts";
 import { openSpace, space, spacePrincipal } from "../test/space.ts";
@@ -255,33 +255,33 @@ test("share page trees", async () => {
         "authentication required: caller credential is missing",
     ]);
 
-    // explain why a reader may not write, directly or as a manager
+    // explain why a reader may not write: nothing for her, and the paths that grant it to others
     const why = await check("write");
-    const parent = `page write / through parent to page ${handbook.id} / page write-direct`;
-    const manage = "page write / page manage";
-    const managed = `${manage} / through parent to page ${handbook.id} / page manage-direct`;
-    const owner = `role ${Role.OWNER} bound on space ${spaceId}`;
-    expect([
-        why.isAllowed,
-        why.tuples.map((tuple) => [tuple.path.join(" / "), tuple.failure]),
-    ]).toEqual([
+    const direct = `write page ${onboarding.id} / write-direct page ${onboarding.id}`;
+    const parent = `write page ${onboarding.id} / parent page ${handbook.id} / write-direct page ${handbook.id}`;
+    const manage = `write page ${onboarding.id} / manage page ${onboarding.id}`;
+    const managed = `${manage} / manage-direct page ${onboarding.id}`;
+    const inherited = `${manage} / parent page ${handbook.id} / manage-direct page ${handbook.id}`;
+    expect([why.isAllowed, why.tree, why.paths.map(pathLine)]).toEqual([
         false,
+        { kind: "some", isAllowed: false, nodes: [] },
         [
-            [`page write / page write-direct / ${owner}`, "subject"],
-            ["page write / page write-direct / scope universe universe", "subject"],
-            [`${parent} / relation editor`, "subject"],
-            [`${parent} / ${owner}`, "subject"],
-            [`${parent} / scope universe universe`, "subject"],
-            [`${manage} / page manage-direct / field ownerId holding relation owner`, "subject"],
-            [`${manage} / page manage-direct / ${owner}`, "subject"],
-            [`${manage} / page manage-direct / scope universe universe`, "subject"],
-            [`${managed} / field ownerId holding relation owner`, "subject"],
-            [`${managed} / ${owner}`, "subject"],
-            [`${managed} / scope universe universe`, "subject"],
-            [`${manage} / ${owner}`, "subject"],
-            [`${manage} / scope universe universe`, "subject"],
-            [`page write / ${owner}`, "subject"],
-            ["page write / scope universe universe", "subject"],
+            `${direct} / editor page ${onboarding.id}`,
+            `${direct} / owner space ${spaceId}`,
+            `${direct} / owner universe universe`,
+            `${parent} / editor page ${handbook.id}`,
+            `${parent} / owner space ${spaceId}`,
+            `${parent} / owner universe universe`,
+            `${managed} / owner page ${onboarding.id}`,
+            `${managed} / owner space ${spaceId}`,
+            `${managed} / owner universe universe`,
+            `${inherited} / owner page ${handbook.id}`,
+            `${inherited} / owner space ${spaceId}`,
+            `${inherited} / owner universe universe`,
+            `${manage} / owner space ${spaceId}`,
+            `${manage} / owner universe universe`,
+            `write page ${onboarding.id} / owner space ${spaceId}`,
+            `write page ${onboarding.id} / owner universe universe`,
         ],
     ]);
 
@@ -575,4 +575,9 @@ function shelf(
     }[],
 ): [string, string[]][] {
     return rows.map((row) => [row.title, row.descendants.map((below) => below.title)]);
+}
+
+/** Write an explained path on one line, a step by its name and object. */
+function pathLine(steps: readonly ExplanationStep[]): string {
+    return steps.map((step) => `${step.name} ${step.object.type} ${step.object.id}`).join(" / ");
 }
