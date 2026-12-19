@@ -12,6 +12,7 @@ import {
     type LogPosition,
 } from "@destack/db";
 import type { Snapshot } from "@destack/db/database";
+import type { ColumnGuards } from "../query/node.ts";
 import type { Query } from "../query/query.ts";
 
 /** An audience that shows and reads every row. */
@@ -23,6 +24,7 @@ export const EVERYONE: Audience = {
     key: "everyone",
     visible: async (_table, rows) => new Set(rows.keys()),
     concealable: () => [],
+    guards: () => [],
     conceals: async (_table, rows) => rows.map(() => []),
     invalidates: async () => Invalidation.none,
     until: async () => undefined,
@@ -79,6 +81,8 @@ export interface Audience {
     ) => Promise<ReadonlySet<number>>;
     /** List the columns the subscriber may not read on some rows, but a permission's. */
     readonly concealable: (table: Table, permission?: string) => readonly string[];
+    /** List the permissions guarding some columns. */
+    readonly guards: ColumnGuards;
     /** List the columns the subscriber may not read on each row. */
     readonly conceals: (
         table: Table,

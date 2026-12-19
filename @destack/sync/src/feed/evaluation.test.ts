@@ -58,6 +58,11 @@ class SwitchingAudience implements Audience {
         ];
     }
 
+    /** List no guards, as conditions hide columns. */
+    guards(): readonly string[] {
+        return [];
+    }
+
     /** Hide the columns the current conditions hide. */
     conceals(table: Table, rows: readonly Row[]): Promise<readonly (readonly string[])[]> {
         return this.#current.conceals(table, rows);
@@ -127,6 +132,11 @@ class TimedAudience implements Audience {
 
     /** List no concealed columns. */
     concealable(): readonly string[] {
+        return [];
+    }
+
+    /** List no guards, as nothing is concealed. */
+    guards(): readonly string[] {
         return [];
     }
 

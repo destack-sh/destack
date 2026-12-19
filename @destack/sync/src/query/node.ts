@@ -40,6 +40,9 @@ interface Include extends QuerySelection {
 /** The column kinds sums and averages add up. */
 const SUMMED_KINDS: ReadonlySet<string> = new Set(["integer", "real", "bigint"]);
 
+/** List the permissions guarding some columns of a table. */
+export type ColumnGuards = (table: Table, columns: readonly string[]) => readonly string[];
+
 /** One node of a resolved query tree. */
 export class Node {
     /** The node's path of names, such as `tasks.comments`. */
@@ -48,7 +51,9 @@ export class Node {
     readonly table: Table;
     /** The scopes the node's rows live in. */
     readonly scopes: Query["scopes"];
-    /** The permission the subscriber also has on the rows, a root query's alone. */
+    /** The guards deciding each node's permission, absent for an unauthorized tree. */
+    readonly #guards: ColumnGuards | undefined;
+    /** The permission the subscriber also has on the rows: the named one, else its reads' guard. */
     readonly permission: string | undefined;
     /** The logged columns, by property. */
     readonly columns: Readonly<Record<string, Column>>;
@@ -115,6 +120,7 @@ export class Node {
         name: string,
         query: Query | Include,
         within: Query["scopes"],
+        guards?: ColumnGuards,
         parent?: Node,
         kind: Node["kind"] = "include",
     ) {
@@ -134,8 +140,7 @@ export class Node {
         this.kind = kind;
         this.table = table;
         this.scopes = scopes;
-        this.permission =
-            parent === undefined && "permission" in query ? query.permission : undefined;
+        this.#guards = guards;
         this.columns =
             describeLog(table) === undefined ? table[TABLE].columns : table[TABLE].logged;
         this.key = table[TABLE].key;
@@ -177,6 +182,22 @@ export class Node {
         this.#requireLookups();
         this.#requireColumns();
         this.#requireAggregate(query);
+
+        // take the permission a root query names, else the one readGuards the node's reads
+        const permission = Node.#permission(query, parent);
+        const readGuards = permission === undefined ? (guards?.(table, this.reads()) ?? []) : [];
+        if (readGuards.length > 1) {
+            throw DatabaseError.of(
+                "QUERY_INVALID",
+                `query '${name}' is invalid: reads columns guarded by '${readGuards.join("', '")}'`,
+            );
+        }
+        this.permission = permission ?? readGuards[0];
+    }
+
+    /** Read the permission a root query names, absent for any other node. */
+    static #permission(query: Query | Include, parent: Node | undefined): string | undefined {
+        return parent === undefined && "permission" in query ? query.permission : undefined;
     }
 
     /** Resolve a query's includes and measured relations, noting the logged columns they read. */
@@ -214,7 +235,7 @@ export class Node {
             query.orderBy ?? {},
             "on" in query ? Node.#describePath(query.on) : null,
             this.#followed(condition),
-            this.permission ?? null,
+            Node.#permission(query, this.parent) ?? null,
         ]);
     }
 
@@ -290,7 +311,9 @@ export class Node {
                 ...(where === undefined ? {} : { where }),
             },
             this.scopes,
+            this.#guards,
             this,
+            "include",
         );
     }
 
@@ -320,6 +343,7 @@ export class Node {
                 aggregate: { values },
             },
             this.scopes,
+            this.#guards,
             this,
             "relation",
         );
@@ -360,6 +384,7 @@ export class Node {
                 `${child.name}#join`,
                 { table: child.path.table, on },
                 this.scopes,
+                this.#guards,
                 this,
                 "join",
             ),

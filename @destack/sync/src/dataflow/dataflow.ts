@@ -178,7 +178,10 @@ export class Dataflow implements Arrangement {
         // resolve the queries into trees
         const upstream = options.upstream;
         this.roots = Object.entries(queries).map(
-            ([name, query]) => new Node(name, query, query.scopes),
+            ([name, query]) =>
+                new Node(name, query, query.scopes, (table, columns) =>
+                    options.audience.guards(table, columns),
+                ),
         );
         this.#queries = Dataflow.#described(this.roots);
         this.#capacity = options.capacity;
