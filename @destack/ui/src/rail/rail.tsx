@@ -13,7 +13,6 @@ import {
 } from "@destack/theme/tokens.stylex";
 import { transitionProperty } from "@destack/theme/motion.stylex";
 import { icons, weights } from "../icon/icons.stylex.ts";
-import { ground } from "./ground.stylex.ts";
 import { media } from "@destack/style/media.stylex";
 import {
     type Accessor,
@@ -44,6 +43,8 @@ import {
     type RenderAttributes,
     renderElement,
 } from "../render/index.ts";
+import { surfaces } from "@destack/theme/surface.stylex";
+import { surface } from "@destack/theme/surface";
 
 /** The width of the pill marking a place, half of it past the rail's edge, as chat apps draw it. */
 const PILL_WIDTH = space[2];
@@ -105,8 +106,6 @@ const styles = style.create({
         boxSizing: "content-box",
         inlineSize: `calc(${size[3]} + 2 * ${EDGE})`,
         height: VIEWPORT_HEIGHT,
-        backgroundColor: color.sidebar,
-        [ground.color]: color.sidebar,
         borderInlineEndWidth: stroke.border,
         borderInlineEndStyle: "solid",
         borderInlineEndColor: color.border,
@@ -235,7 +234,7 @@ const styles = style.create({
         borderWidth: 0,
         borderRadius: radius.full,
         backgroundColor: color.mutedForeground,
-        boxShadow: `0 0 0 ${stroke.mark} ${ground.color}`,
+        boxShadow: `0 0 0 ${stroke.mark} ${surfaces.ground}`,
         cursor: "default",
     },
     // tone the dot as the status asks
@@ -262,7 +261,7 @@ const styles = style.create({
         inlineSize: STATUS_SIZE,
         blockSize: STATUS_SIZE,
         borderRadius: radius[2],
-        boxShadow: `0 0 0 ${stroke.mark} ${ground.color}`,
+        boxShadow: `0 0 0 ${stroke.mark} ${surfaces.ground}`,
         pointerEvents: "none",
     },
     // fit a status's panels beside the rail
@@ -280,7 +279,7 @@ const styles = style.create({
         blockSize: space[4],
         paddingInline: space[1],
         borderRadius: radius.full,
-        boxShadow: `0 0 0 ${stroke.mark} ${ground.color}`,
+        boxShadow: `0 0 0 ${stroke.mark} ${surfaces.ground}`,
         backgroundColor: swatch.destructiveSolid,
         color: swatch.destructiveLabel,
         lineHeight: space[4],
@@ -305,7 +304,7 @@ const styles = style.create({
     // tint the ground in the group's color while open, its corners around its tiles'
     open: (tint: string) => ({
         backgroundColor: `color-mix(in oklab, ${tint} 50%, transparent)`,
-        [ground.color]: `color-mix(in oklab, ${tint} 50%, ${color.sidebar})`,
+        [surfaces.ground]: `color-mix(in oklab, ${tint} 50%, ${color.sidebar})`,
         borderRadius: `calc(${radius[5]} + ${space[1]})`,
         marginInline: `calc(-1 * ${space[1]})`,
         padding: space[1],
@@ -362,7 +361,7 @@ export function Rail(properties: RailElementProperties<HTMLElement>): JSX.Elemen
                 );
             },
         }),
-        styles.rail,
+        [surface.sidebar, styles.rail],
     );
 }
 

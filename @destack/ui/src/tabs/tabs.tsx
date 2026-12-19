@@ -62,6 +62,7 @@ import {
     type RenderProperties,
     defineComponent,
 } from "@destack/view/declare";
+import { surfaces } from "@destack/theme/surface.stylex";
 
 /** The activation of tabs that set none. */
 const DEFAULTS: Required<Pick<TabsAttributes, "activationMode">> = {
@@ -490,12 +491,12 @@ const marks = style.create({
     card: {
         zIndex: 1,
         backgroundColor: {
-            default: color.background,
-            ":hover": { default: null, [media.hover]: color.background },
+            default: surfaces.ground,
+            ":hover": { default: null, [media.hover]: surfaces.ground },
             [media.forcedColors]: "Highlight",
         },
         borderColor: color.border,
-        borderBlockEndColor: color.background,
+        borderBlockEndColor: surfaces.ground,
     },
     subtle: {
         backgroundColor: { default: color.selected, [media.forcedColors]: "Highlight" },

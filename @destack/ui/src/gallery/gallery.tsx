@@ -26,6 +26,7 @@ import { openItem, placeItems } from "../action/index.ts";
 import { ListState } from "../focus/index.ts";
 import { type ElementProperties, renderElement } from "../render/index.ts";
 import { type Box, CollageLayout, type Flow, type Layout } from "./layout.ts";
+import { surfaces } from "@destack/theme/surface.stylex";
 
 /** The most of a gallery's width a row is high, in percent, so a phone shows a few beside it. */
 const NARROW_SHARE = 25;
@@ -128,7 +129,7 @@ const styles = style.create({
         borderBlockStartWidth: stroke.border,
         borderBlockStartStyle: "solid",
         borderBlockStartColor: color.border,
-        backgroundColor: color.background,
+        backgroundColor: surfaces.ground,
         color: color.foreground,
         textOverflow: "ellipsis",
         whiteSpace: "nowrap",
@@ -150,7 +151,7 @@ const styles = style.create({
             default: `color-mix(in oklab, ${color.foreground} 65%, transparent)`,
             [media.forcedColors]: "Canvas",
         },
-        color: { default: color.background, [media.forcedColors]: "CanvasText" },
+        color: { default: color.inverse, [media.forcedColors]: "CanvasText" },
         fontWeight: weight.medium,
         pointerEvents: "none",
     },

@@ -23,6 +23,7 @@ import {
     defineComponent,
     type RenderProperties,
 } from "@destack/view/declare";
+import { surfaces } from "@destack/theme/surface.stylex";
 
 /** The lines of a chunk, rendered together once they come near the screen, about two screens. */
 const CHUNK_LINES = 80;
@@ -40,7 +41,7 @@ const styles = style.create({
         borderWidth: stroke.border,
         borderColor: color.border,
         borderRadius: radius[3],
-        backgroundColor: color.background,
+        backgroundColor: surfaces.ground,
         color: color.foreground,
         overflow: "hidden",
     },
@@ -89,7 +90,7 @@ const styles = style.create({
         width: NUMBER_WIDTH,
         paddingInlineStart: space[3],
         paddingInlineEnd: space[3],
-        backgroundColor: color.background,
+        backgroundColor: surfaces.ground,
         color: color.mutedForeground,
         fontVariantNumeric: "tabular-nums",
         textAlign: "end",
@@ -101,12 +102,12 @@ const styles = style.create({
         outlineWidth: { default: null, [media.forcedColors]: stroke.ring },
         outlineOffset: { default: null, [media.forcedColors]: `calc(-1 * ${stroke.ring})` },
         outlineColor: { default: null, [media.forcedColors]: "Highlight" },
-        backgroundColor: `color-mix(in oklab, ${swatch.accentTint} 45%, ${color.background})`,
+        backgroundColor: `color-mix(in oklab, ${swatch.accentTint} 45%, ${surfaces.ground})`,
         boxShadow: `inset ${stroke.mark} 0 0 ${swatch.accentMark}`,
     },
     markedNumber: {
         backgroundColor: {
-            default: `color-mix(in oklab, ${swatch.accentTint} 70%, ${color.background})`,
+            default: `color-mix(in oklab, ${swatch.accentTint} 70%, ${surfaces.ground})`,
             [media.forcedColors]: "Highlight",
         },
         boxShadow: `inset ${stroke.mark} 0 0 ${swatch.accentMark}`,

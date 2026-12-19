@@ -44,6 +44,7 @@ import {
     defineComponent,
     type RenderProperties,
 } from "@destack/view/declare";
+import { surface } from "@destack/theme/surface";
 
 /** The icon of each kind of file. */
 const ICONS = {
@@ -106,13 +107,16 @@ const styles = style.create({
         borderStyle: "solid",
         borderColor: color.border,
         borderRadius: radius[5],
-        backgroundColor: color.card,
         color: color.foreground,
     },
+    // lay the hover layer over the card's fill
     opens: {
-        backgroundColor: {
-            default: color.card,
-            ":hover": { default: null, [media.hover]: color.hover },
+        backgroundImage: {
+            default: null,
+            ":hover": {
+                default: null,
+                [media.hover]: `linear-gradient(${color.hover}, ${color.hover})`,
+            },
         },
     },
     failed: {
@@ -242,7 +246,6 @@ const styles = style.create({
     },
     actionCard: {
         borderColor: color.border,
-        backgroundColor: color.card,
     },
 });
 
@@ -329,7 +332,7 @@ export const FileItem = defineComponent({
             rest,
             () => [
                 isSmall() ? text.xs : text.sm,
-                styles.item,
+                [surface.card, styles.item],
                 isCard() ? styles.card : styles.row,
                 isSmallRow() && styles.rowSmall,
                 file.isOpenable && styles.opens,
@@ -624,7 +627,11 @@ export function FileItemAction(properties: ButtonProperties): JSX.Element {
             variant={properties.variant ?? "ghost"}
             size={properties.size ?? "sm"}
             isIconOnly={properties.isIconOnly ?? true}
-            xstyle={[styles.action, item.layout === "card" && styles.actionCard, properties.xstyle]}
+            xstyle={[
+                styles.action,
+                item.layout === "card" && [surface.card, styles.actionCard],
+                properties.xstyle,
+            ]}
         />
     );
 }

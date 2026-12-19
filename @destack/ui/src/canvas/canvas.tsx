@@ -49,6 +49,8 @@ import {
     type CanvasTool,
     useCanvas,
 } from "./state.ts";
+import { surface } from "@destack/theme/surface";
+import { surfaces } from "@destack/theme/surface.stylex";
 
 /** The canvas pixels between the dots of the grid. */
 const GRID = 24;
@@ -121,7 +123,6 @@ const styles = style.create({
         inlineSize: "100%",
         blockSize: "100%",
         minBlockSize: 0,
-        backgroundColor: color.background,
         isolation: "isolate",
     },
     viewport: {
@@ -225,7 +226,6 @@ const styles = style.create({
         borderWidth: stroke.border,
         borderStyle: "solid",
         borderColor: color.border,
-        backgroundColor: color.card,
         boxShadow: shadow.edge,
         pointerEvents: "none",
     },
@@ -248,7 +248,6 @@ const styles = style.create({
         borderWidth: stroke.border,
         borderStyle: "solid",
         borderColor: color.border,
-        backgroundColor: color.card,
         boxShadow: shadow.cast,
     },
     editor: {
@@ -264,9 +263,7 @@ const styles = style.create({
         fieldSizing: "content",
         maxBlockSize: "100%",
     },
-    arrowLabelFramed: {
-        backgroundColor: color.card,
-    },
+    arrowLabelFramed: {},
     arrowLabel: (left: string, top: string) => ({
         position: "absolute",
         left,
@@ -274,7 +271,7 @@ const styles = style.create({
         transform: "translate(-50%, -50%)",
         paddingInline: space[2],
         borderRadius: radius[2],
-        backgroundColor: color.background,
+        backgroundColor: surfaces.ground,
         whiteSpace: "pre",
         fontFamily: font.text,
         lineHeight: LINE_HEIGHT,
@@ -355,7 +352,6 @@ const styles = style.create({
         borderWidth: stroke.border,
         borderStyle: "solid",
         borderColor: color.border,
-        backgroundColor: color.popover,
         boxShadow: shadow.overlay,
     },
     // centre the toolbar, else end it where the centre would cover the zoom
@@ -423,7 +419,7 @@ export function Canvas(properties: CanvasProperties): JSX.Element {
 
     return (
         <CanvasContext value={canvas}>
-            {renderElement("div", "canvas", rest, styles.canvas, {
+            {renderElement("div", "canvas", rest, [surface.page, styles.canvas], {
                 role: "application" as const,
                 ref: canvas.handleActions(),
             })}
@@ -682,7 +678,11 @@ function BoxView(properties: {
             return [styles.note, styles.fillAt(colors().tint)];
         }
 
-        return kindOf === "frame" ? styles.frame : kindOf === "embed" ? styles.embed : null;
+        return kindOf === "frame"
+            ? [surface.card, styles.frame]
+            : kindOf === "embed"
+              ? [surface.card, styles.embed]
+              : null;
     };
 
     return (
@@ -853,7 +853,10 @@ function ArrowView(properties: { readonly shape: CanvasShape }): JSX.Element {
                         ),
                         styles.labelAt(swatches[properties.shape.style.color].text),
                         styles.textAt(textOf(properties.shape.style)),
-                        canvas.frameOf(properties.shape) !== undefined && styles.arrowLabelFramed,
+                        canvas.frameOf(properties.shape) !== undefined && [
+                            surface.card,
+                            styles.arrowLabelFramed,
+                        ],
                     )}
                 >
                     <Show
@@ -1064,57 +1067,63 @@ export function CanvasToolbar(properties: CanvasElementProperties): JSX.Element 
     const actions = useActions();
     let element: HTMLElement | undefined;
 
-    return renderElement("div", "canvas-toolbar", properties, [styles.dock, styles.bottom], {
-        ref: (created: HTMLElement) => (element = created),
-        role: "toolbar" as const,
-        get "aria-label"() {
-            return locale().render(t.context("label")`Tools`);
-        },
-        get children() {
-            return (
-                <ToggleGroup
-                    value={canvas.tool()}
-                    disallowEmptySelection
-                    onValueChange={(value: string) =>
-                        pickFrom(value, CANVAS_TOOLS, (tool) => {
-                            actions.start(useTool, element ?? null, { tool });
-                        })
-                    }
-                >
-                    <For each={canvas.tools()}>
-                        {(tool) => {
-                            // say each tool's title and its keys in a tooltip
-                            const choice = TOOLS[tool];
-                            const keys = () => actions.shortcut(useTool, { tool });
+    return renderElement(
+        "div",
+        "canvas-toolbar",
+        properties,
+        [[surface.popover, styles.dock], styles.bottom],
+        {
+            ref: (created: HTMLElement) => (element = created),
+            role: "toolbar" as const,
+            get "aria-label"() {
+                return locale().render(t.context("label")`Tools`);
+            },
+            get children() {
+                return (
+                    <ToggleGroup
+                        value={canvas.tool()}
+                        disallowEmptySelection
+                        onValueChange={(value: string) =>
+                            pickFrom(value, CANVAS_TOOLS, (tool) => {
+                                actions.start(useTool, element ?? null, { tool });
+                            })
+                        }
+                    >
+                        <For each={canvas.tools()}>
+                            {(tool) => {
+                                // say each tool's title and its keys in a tooltip
+                                const choice = TOOLS[tool];
+                                const keys = () => actions.shortcut(useTool, { tool });
 
-                            return (
-                                <Tooltip>
-                                    <TooltipTrigger
-                                        render={(attributes) => (
-                                            <ToggleGroupItem
-                                                {...attributes}
-                                                value={tool}
-                                                isIconOnly
-                                                aria-label={locale().render(choice.title)}
-                                            >
-                                                <Icon icon={choice.icon} />
-                                            </ToggleGroupItem>
-                                        )}
-                                    />
-                                    <TooltipContent>
-                                        {locale().render(choice.title)}
-                                        <Show when={keys()}>
-                                            {(shortcut) => <KbdShortcut keys={shortcut()} />}
-                                        </Show>
-                                    </TooltipContent>
-                                </Tooltip>
-                            );
-                        }}
-                    </For>
-                </ToggleGroup>
-            );
+                                return (
+                                    <Tooltip>
+                                        <TooltipTrigger
+                                            render={(attributes) => (
+                                                <ToggleGroupItem
+                                                    {...attributes}
+                                                    value={tool}
+                                                    isIconOnly
+                                                    aria-label={locale().render(choice.title)}
+                                                >
+                                                    <Icon icon={choice.icon} />
+                                                </ToggleGroupItem>
+                                            )}
+                                        />
+                                        <TooltipContent>
+                                            {locale().render(choice.title)}
+                                            <Show when={keys()}>
+                                                {(shortcut) => <KbdShortcut keys={shortcut()} />}
+                                            </Show>
+                                        </TooltipContent>
+                                    </Tooltip>
+                                );
+                            }}
+                        </For>
+                    </ToggleGroup>
+                );
+            },
         },
-    });
+    );
 }
 
 /** Render the look of the selection, or of new shapes: swatch, fill, edge and thickness. */
@@ -1132,134 +1141,142 @@ export function CanvasStylePanel(properties: CanvasElementProperties): JSX.Eleme
     // show while a person styles shapes
     return (
         <Show when={canvas.isStyling()}>
-            {renderElement("div", "canvas-style", properties, [styles.dock, styles.side], {
-                get "aria-label"() {
-                    return locale().render(t.context("label")`Style`);
-                },
-                get children() {
-                    return (
-                        <>
-                            {/* Swatches */}
-                            <div {...style.attrs(styles.palette)}>
-                                <For each={SWATCHES}>
-                                    {(each) => (
-                                        <button
-                                            type="button"
-                                            aria-label={locale().render(
-                                                SwatchName.choices[each].title,
-                                            )}
-                                            aria-pressed={
-                                                current().color === each ? "true" : "false"
-                                            }
-                                            {...style.attrs(
-                                                state.focus,
-                                                styles.color(swatches[each].mark),
-                                            )}
-                                            onClick={() => canvas.restyle({ color: each })}
-                                        />
-                                    )}
-                                </For>
-                            </div>
-
-                            {/* Fill */}
-                            <ToggleGroup
-                                value={current().fill}
-                                disallowEmptySelection
-                                aria-label={locale().render(t.context("label")`Fill`)}
-                                onValueChange={(value: string) =>
-                                    pickFrom(value, ["none", "semi", "solid"], (fill) =>
-                                        canvas.restyle({ fill }),
-                                    )
-                                }
-                            >
-                                <For each={["none", "semi", "solid"] as const}>
-                                    {(fill) => (
-                                        <ToggleGroupItem
-                                            value={fill}
-                                            isIconOnly
-                                            aria-label={locale().render(FILLS[fill])}
-                                        >
-                                            <span
-                                                {...style.attrs(
-                                                    styles.preview,
-                                                    previewOf(fill, current()),
+            {renderElement(
+                "div",
+                "canvas-style",
+                properties,
+                [[surface.popover, styles.dock], styles.side],
+                {
+                    get "aria-label"() {
+                        return locale().render(t.context("label")`Style`);
+                    },
+                    get children() {
+                        return (
+                            <>
+                                {/* Swatches */}
+                                <div {...style.attrs(styles.palette)}>
+                                    <For each={SWATCHES}>
+                                        {(each) => (
+                                            <button
+                                                type="button"
+                                                aria-label={locale().render(
+                                                    SwatchName.choices[each].title,
                                                 )}
+                                                aria-pressed={
+                                                    current().color === each ? "true" : "false"
+                                                }
+                                                {...style.attrs(
+                                                    state.focus,
+                                                    styles.color(swatches[each].mark),
+                                                )}
+                                                onClick={() => canvas.restyle({ color: each })}
                                             />
-                                        </ToggleGroupItem>
-                                    )}
-                                </For>
-                            </ToggleGroup>
+                                        )}
+                                    </For>
+                                </div>
 
-                            {/* Edge */}
-                            <ToggleGroup
-                                value={current().dash}
-                                disallowEmptySelection
-                                aria-label={locale().render(t.context("label")`Edge`)}
-                                onValueChange={(value: string) =>
-                                    pickFrom(value, ["solid", "dashed", "dotted"], (dash) =>
-                                        canvas.restyle({ dash }),
-                                    )
-                                }
-                            >
-                                <ToggleGroupItem
-                                    value="solid"
-                                    isIconOnly
-                                    aria-label={locale().render(t.context("option")`Solid`)}
+                                {/* Fill */}
+                                <ToggleGroup
+                                    value={current().fill}
+                                    disallowEmptySelection
+                                    aria-label={locale().render(t.context("label")`Fill`)}
+                                    onValueChange={(value: string) =>
+                                        pickFrom(value, ["none", "semi", "solid"], (fill) =>
+                                            canvas.restyle({ fill }),
+                                        )
+                                    }
                                 >
-                                    <Icon icon="minus" />
-                                </ToggleGroupItem>
-                                <ToggleGroupItem
-                                    value="dashed"
-                                    isIconOnly
-                                    aria-label={locale().render(t.context("option")`Dashed`)}
-                                >
-                                    <Icon icon="ellipsis" />
-                                </ToggleGroupItem>
-                                <ToggleGroupItem
-                                    value="dotted"
-                                    isIconOnly
-                                    aria-label={locale().render(t.context("option")`Dotted`)}
-                                >
-                                    <Icon icon="grip-horizontal" />
-                                </ToggleGroupItem>
-                            </ToggleGroup>
+                                    <For each={["none", "semi", "solid"] as const}>
+                                        {(fill) => (
+                                            <ToggleGroupItem
+                                                value={fill}
+                                                isIconOnly
+                                                aria-label={locale().render(FILLS[fill])}
+                                            >
+                                                <span
+                                                    {...style.attrs(
+                                                        styles.preview,
+                                                        previewOf(fill, current()),
+                                                    )}
+                                                />
+                                            </ToggleGroupItem>
+                                        )}
+                                    </For>
+                                </ToggleGroup>
 
-                            {/* Thickness */}
-                            <ToggleGroup
-                                value={current().stroke}
-                                disallowEmptySelection
-                                aria-label={locale().render(t.context("label")`Thickness`)}
-                                onValueChange={(value: string) =>
-                                    pickFrom(value, ["small", "medium", "large"], (size) =>
-                                        canvas.restyle({ stroke: size }),
-                                    )
-                                }
-                            >
-                                <ToggleGroupItem value="small">S</ToggleGroupItem>
-                                <ToggleGroupItem value="medium">M</ToggleGroupItem>
-                                <ToggleGroupItem value="large">L</ToggleGroupItem>
-                            </ToggleGroup>
+                                {/* Edge */}
+                                <ToggleGroup
+                                    value={current().dash}
+                                    disallowEmptySelection
+                                    aria-label={locale().render(t.context("label")`Edge`)}
+                                    onValueChange={(value: string) =>
+                                        pickFrom(value, ["solid", "dashed", "dotted"], (dash) =>
+                                            canvas.restyle({ dash }),
+                                        )
+                                    }
+                                >
+                                    <ToggleGroupItem
+                                        value="solid"
+                                        isIconOnly
+                                        aria-label={locale().render(t.context("option")`Solid`)}
+                                    >
+                                        <Icon icon="minus" />
+                                    </ToggleGroupItem>
+                                    <ToggleGroupItem
+                                        value="dashed"
+                                        isIconOnly
+                                        aria-label={locale().render(t.context("option")`Dashed`)}
+                                    >
+                                        <Icon icon="ellipsis" />
+                                    </ToggleGroupItem>
+                                    <ToggleGroupItem
+                                        value="dotted"
+                                        isIconOnly
+                                        aria-label={locale().render(t.context("option")`Dotted`)}
+                                    >
+                                        <Icon icon="grip-horizontal" />
+                                    </ToggleGroupItem>
+                                </ToggleGroup>
 
-                            {/* Text size */}
-                            <ToggleGroup
-                                value={current().text}
-                                disallowEmptySelection
-                                aria-label={locale().render(t.context("label")`Text size`)}
-                                onValueChange={(value: string) =>
-                                    pickFrom(value, ["small", "medium", "large", "huge"], (size) =>
-                                        canvas.restyle({ text: size }),
-                                    )
-                                }
-                            >
-                                <ToggleGroupItem value="small">S</ToggleGroupItem>
-                                <ToggleGroupItem value="medium">M</ToggleGroupItem>
-                                <ToggleGroupItem value="large">L</ToggleGroupItem>
-                                <ToggleGroupItem value="huge">XL</ToggleGroupItem>
-                            </ToggleGroup>
-                        </>
-                    );
+                                {/* Thickness */}
+                                <ToggleGroup
+                                    value={current().stroke}
+                                    disallowEmptySelection
+                                    aria-label={locale().render(t.context("label")`Thickness`)}
+                                    onValueChange={(value: string) =>
+                                        pickFrom(value, ["small", "medium", "large"], (size) =>
+                                            canvas.restyle({ stroke: size }),
+                                        )
+                                    }
+                                >
+                                    <ToggleGroupItem value="small">S</ToggleGroupItem>
+                                    <ToggleGroupItem value="medium">M</ToggleGroupItem>
+                                    <ToggleGroupItem value="large">L</ToggleGroupItem>
+                                </ToggleGroup>
+
+                                {/* Text size */}
+                                <ToggleGroup
+                                    value={current().text}
+                                    disallowEmptySelection
+                                    aria-label={locale().render(t.context("label")`Text size`)}
+                                    onValueChange={(value: string) =>
+                                        pickFrom(
+                                            value,
+                                            ["small", "medium", "large", "huge"],
+                                            (size) => canvas.restyle({ text: size }),
+                                        )
+                                    }
+                                >
+                                    <ToggleGroupItem value="small">S</ToggleGroupItem>
+                                    <ToggleGroupItem value="medium">M</ToggleGroupItem>
+                                    <ToggleGroupItem value="large">L</ToggleGroupItem>
+                                    <ToggleGroupItem value="huge">XL</ToggleGroupItem>
+                                </ToggleGroup>
+                            </>
+                        );
+                    },
                 },
-            })}
+            )}
         </Show>
     );
 }
@@ -1269,48 +1286,54 @@ export function CanvasZoom(properties: CanvasElementProperties): JSX.Element {
     const canvas = useCanvas();
     const locale = useLocale();
 
-    return renderElement("div", "canvas-zoom", properties, [styles.dock, styles.corner], {
-        get children() {
-            return (
-                <>
-                    <Button
-                        variant="ghost"
-                        isIconOnly
-                        aria-label={locale().render(t.context("action")`Zoom out`)}
-                        onClick={() => canvas.step(-1)}
-                    >
-                        <Icon icon="minus" />
-                    </Button>
-                    {/* Zoom menu */}
-                    <DropdownMenu>
-                        <DropdownMenuTrigger
-                            render={(trigger) => (
-                                <Button variant="ghost" xstyle={styles.percent} {...trigger} />
-                            )}
-                            aria-label={locale().render(t.context("label")`Zoom`)}
+    return renderElement(
+        "div",
+        "canvas-zoom",
+        properties,
+        [[surface.popover, styles.dock], styles.corner],
+        {
+            get children() {
+                return (
+                    <>
+                        <Button
+                            variant="ghost"
+                            isIconOnly
+                            aria-label={locale().render(t.context("action")`Zoom out`)}
+                            onClick={() => canvas.step(-1)}
                         >
-                            {locale().number(canvas.camera().zoom, { style: "percent" })}
-                        </DropdownMenuTrigger>
-                        <DropdownMenuContent align="center" side="top">
-                            <MenuAction action={zoomIn} />
-                            <MenuAction action={zoomOut} />
-                            <MenuAction action={resetZoom} />
-                            <MenuAction action={zoomToFit} />
-                            <MenuAction action={zoomToSelection} />
-                        </DropdownMenuContent>
-                    </DropdownMenu>
-                    <Button
-                        variant="ghost"
-                        isIconOnly
-                        aria-label={locale().render(t.context("action")`Zoom in`)}
-                        onClick={() => canvas.step(1)}
-                    >
-                        <Icon icon="plus" />
-                    </Button>
-                </>
-            );
+                            <Icon icon="minus" />
+                        </Button>
+                        {/* Zoom menu */}
+                        <DropdownMenu>
+                            <DropdownMenuTrigger
+                                render={(trigger) => (
+                                    <Button variant="ghost" xstyle={styles.percent} {...trigger} />
+                                )}
+                                aria-label={locale().render(t.context("label")`Zoom`)}
+                            >
+                                {locale().number(canvas.camera().zoom, { style: "percent" })}
+                            </DropdownMenuTrigger>
+                            <DropdownMenuContent align="center" side="top">
+                                <MenuAction action={zoomIn} />
+                                <MenuAction action={zoomOut} />
+                                <MenuAction action={resetZoom} />
+                                <MenuAction action={zoomToFit} />
+                                <MenuAction action={zoomToSelection} />
+                            </DropdownMenuContent>
+                        </DropdownMenu>
+                        <Button
+                            variant="ghost"
+                            isIconOnly
+                            aria-label={locale().render(t.context("action")`Zoom in`)}
+                            onClick={() => canvas.step(1)}
+                        >
+                            <Icon icon="plus" />
+                        </Button>
+                    </>
+                );
+            },
         },
-    });
+    );
 }
 
 // ================================================================================

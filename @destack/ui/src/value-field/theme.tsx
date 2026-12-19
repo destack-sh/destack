@@ -18,6 +18,7 @@ import { For, type JSX } from "@destack/view";
 import { present } from "@destack/schema";
 import { ToggleGroup, ToggleGroupItem } from "../toggle-group/index.ts";
 import type { ValueInputProperties } from "./value-field.tsx";
+import { surface } from "@destack/theme/surface";
 
 /** The styles of a theme's input and its cards. */
 const styles = style.create({
@@ -48,7 +49,6 @@ const styles = style.create({
         height: `calc(${size[4]} * 1.5)`,
         padding: space[2],
         borderRadius: radius[3],
-        backgroundColor: color.background,
         color: color.foreground,
         boxShadow: {
             default: `inset 0 0 0 ${stroke.border} ${color.border}`,
@@ -150,7 +150,11 @@ function ThemePreview(properties: { readonly definition: ThemeDefinition }): JSX
     };
 
     return (
-        <span aria-hidden="true" style={variables()} {...style.attrs(styles.preview)}>
+        <span
+            aria-hidden="true"
+            style={variables()}
+            {...style.attrs([surface.page, styles.preview])}
+        >
             <span {...style.attrs(text.xl, styles.sample)}>Aa</span>
             <span {...style.attrs(styles.marks)}>
                 <span {...style.attrs(styles.bar)} />

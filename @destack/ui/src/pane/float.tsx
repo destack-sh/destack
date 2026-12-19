@@ -6,6 +6,7 @@ import { Frame, type FrameBounds } from "../interaction/index.ts";
 import { FrameSides } from "../floating-panel/index.ts";
 import { LEAST, type PaneGroupState, usePaneGroup } from "./state.ts";
 import type { PaneBox, PaneFloat } from "./layout.ts";
+import { surface } from "@destack/theme/surface";
 
 /** The layers each float takes: its frame, its panes, their contents, their lines and its sides. */
 export const LAYERS = 5;
@@ -15,7 +16,6 @@ const styles = style.create({
     frame: {
         position: "absolute",
         borderRadius: radius[3],
-        backgroundColor: color.background,
         boxShadow: `0 0 0 ${stroke.border} ${color.border}, ${shadow.overlay}`,
         outlineWidth: { default: 0, [media.forcedColors]: stroke.border },
         outlineStyle: "solid",
@@ -111,7 +111,7 @@ export function PaneFrame(properties: {
                 data-slot="pane-frame"
                 aria-hidden="true"
                 {...style.attributes([
-                    styles.frame,
+                    [surface.page, styles.frame],
                     place(),
                     styles.layer(properties.height * LAYERS),
                 ])}

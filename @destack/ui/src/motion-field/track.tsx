@@ -13,6 +13,7 @@ import { MotionValueInput } from "./value.tsx";
 import { ValueField } from "../value-field/value-field.tsx";
 import { TimingField } from "../timing-field/index.ts";
 import { NumberFieldInput, NumberFieldPrefix } from "../number-field/index.ts";
+import { surfaces } from "@destack/theme/surface.stylex";
 
 /** How far an arrow moves a keyframe along its track, and with Shift held. */
 const STEPS = { small: 0.01, large: 0.1 } as const;
@@ -43,7 +44,7 @@ const styles = style.create({
         borderStyle: "solid",
         borderColor: color.foreground,
         rotate: "45deg",
-        backgroundColor: color.background,
+        backgroundColor: surfaces.ground,
         cursor: "grab",
     },
     selected: {

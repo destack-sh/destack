@@ -13,6 +13,7 @@ import {
 } from "@destack/view/declare";
 import { useFieldState } from "../field/state.ts";
 import { type ElementProperties, renderElement } from "../render/index.ts";
+import { surfaces } from "@destack/theme/surface.stylex";
 
 /** The room the plot shows around the curve's square on every side, for a curve that overshoots. */
 const ROOM = 0.25;
@@ -71,7 +72,7 @@ const styles = style.create({
     },
     // the curve's square: its time across and its progress up, lighter than the room around
     box: {
-        fill: color.background,
+        fill: surfaces.ground,
     },
     grid: {
         stroke: color.border,
@@ -99,7 +100,7 @@ const styles = style.create({
         padding: 0,
         borderWidth: stroke.ring,
         borderStyle: "solid",
-        borderColor: color.background,
+        borderColor: surfaces.ground,
         borderRadius: radius.full,
         backgroundColor: color.foreground,
         boxShadow: `0 0 0 ${stroke.border} ${color.border}`,

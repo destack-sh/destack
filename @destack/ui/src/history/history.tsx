@@ -33,6 +33,7 @@ import {
     ListBoxItemDescription,
 } from "../list-box/index.ts";
 import { type ElementProperties, renderElement } from "../render/index.ts";
+import { surface } from "@destack/theme/surface";
 
 /** The styles of a history and its parts. */
 const styles = style.create({
@@ -62,7 +63,6 @@ const styles = style.create({
         borderInlineStartWidth: stroke.border,
         borderInlineStartStyle: "solid",
         borderInlineStartColor: color.border,
-        backgroundColor: color.sidebar,
     },
     title: {
         paddingBlock: space[4],
@@ -300,7 +300,7 @@ export function HistoryPreview(properties: HistoryPreviewProperties): JSX.Elemen
 
 /** Render the column beside the preview, with the title, the versions and the restore. */
 export function HistorySidebar(properties: HistoryElementProperties<HTMLElement>): JSX.Element {
-    return renderElement("aside", "history-sidebar", properties, styles.sidebar);
+    return renderElement("aside", "history-sidebar", properties, [surface.sidebar, styles.sidebar]);
 }
 
 /** Render the history's title, Version history by default. */

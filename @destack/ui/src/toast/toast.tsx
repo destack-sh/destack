@@ -54,6 +54,7 @@ import {
     defineComponent,
 } from "@destack/view/declare";
 import { field } from "@destack/object";
+import { surface } from "@destack/theme/surface";
 
 /** The corners and edges a toaster stacks its toasts at. */
 const TOASTER_POSITIONS = {
@@ -151,7 +152,6 @@ const styles = style.create({
         borderWidth: stroke.border,
         borderColor: color.border,
         borderRadius: radius[4],
-        backgroundColor: color.popover,
         color: color.foreground,
         boxShadow: shadow.overlay,
     },
@@ -217,10 +217,10 @@ const styles = style.create({
             default: color.foreground,
             ":hover": {
                 default: null,
-                [media.hover]: `color-mix(in oklab, ${color.foreground} 85%, ${color.background})`,
+                [media.hover]: `color-mix(in oklab, ${color.foreground} 85%, ${color.inverse})`,
             },
         },
-        color: color.background,
+        color: color.inverse,
     },
     success: { color: swatch.successMark },
     error: { color: swatch.destructiveMark },
@@ -799,7 +799,7 @@ function ToastItem(properties: {
             {...swipe.attributes()}
             {...style.attrs(
                 text.sm,
-                styles.toast,
+                [surface.popover, styles.toast],
                 transition.notice,
                 edges[properties.edge],
                 styles.place(transform(), SLIDES[properties.swipe]),

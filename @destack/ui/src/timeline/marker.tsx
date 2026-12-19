@@ -39,7 +39,7 @@ const styles = style.create({
         insetBlock: 0,
         width: stroke.border,
         backgroundColor: { default: color.foreground, [media.forcedColors]: "CanvasText" },
-        color: color.background,
+        color: color.inverse,
         pointerEvents: "none",
     },
     now: {

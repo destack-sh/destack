@@ -50,6 +50,7 @@ import {
     defineComponent,
     type RenderProperties,
 } from "@destack/view/declare";
+import { surfaces } from "@destack/theme/surface.stylex";
 
 /** What a zone that sets nothing takes, and how it looks. */
 const DEFAULTS: Required<
@@ -102,7 +103,7 @@ const styles = style.create({
     dragging: {
         borderColor: { default: swatch.accentMark, [media.forcedColors]: "Highlight" },
         borderStyle: "solid",
-        backgroundColor: `color-mix(in oklab, ${swatch.accentMark} 8%, ${color.background})`,
+        backgroundColor: `color-mix(in oklab, ${swatch.accentMark} 8%, ${surfaces.ground})`,
     },
     rejecting: {
         borderColor: { default: swatch.destructiveMark, [media.forcedColors]: "CanvasText" },
@@ -132,7 +133,7 @@ const styles = style.create({
         borderStyle: "dashed",
         borderColor: { default: swatch.accentMark, [media.forcedColors]: "Highlight" },
         borderRadius: radius[3],
-        backgroundColor: `color-mix(in oklab, ${swatch.accentMark} 8%, ${color.background})`,
+        backgroundColor: `color-mix(in oklab, ${swatch.accentMark} 8%, ${surfaces.ground})`,
         fontWeight: weight.medium,
         pointerEvents: "none",
     },
@@ -143,11 +144,11 @@ const styles = style.create({
         gap: space[3],
         borderWidth: stroke.ring,
         borderRadius: radius[5],
-        boxShadow: `0 0 0 ${space[3]} ${color.background}`,
+        boxShadow: `0 0 0 ${space[3]} ${surfaces.ground}`,
     },
     overlayReject: {
         borderColor: { default: swatch.destructiveMark, [media.forcedColors]: "Highlight" },
-        backgroundColor: `color-mix(in oklab, ${color.background} 92%, transparent)`,
+        backgroundColor: `color-mix(in oklab, ${surfaces.ground} 92%, transparent)`,
         color: swatch.destructiveText,
     },
     frame: {

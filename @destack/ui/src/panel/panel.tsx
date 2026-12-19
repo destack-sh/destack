@@ -42,6 +42,7 @@ import {
 } from "../render/index.ts";
 import { Skeleton } from "../skeleton/index.ts";
 import { entryMarker } from "./marker.stylex.ts";
+import { surfaces } from "@destack/theme/surface.stylex";
 
 /** The 32-bit FNV-1a offset basis, which starts each skeleton row's hash. */
 const FNV_OFFSET = 2_166_136_261;
@@ -63,7 +64,7 @@ const styles = style.create({
     },
     input: {
         width: "100%",
-        backgroundColor: color.background,
+        backgroundColor: surfaces.ground,
         boxShadow: "none",
     },
     separator: {

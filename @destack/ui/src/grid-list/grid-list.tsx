@@ -74,6 +74,7 @@ import {
     mergeProperties,
     renderElement,
 } from "../render/index.ts";
+import { surfaces } from "@destack/theme/surface.stylex";
 
 /** The height a row is estimated at before it is measured, in pixels. */
 const ROW_HEIGHT = 36;
@@ -186,7 +187,7 @@ const styles = style.create({
     },
     // cover the rows that scroll under a heading that sticks
     covering: {
-        backgroundColor: color.background,
+        backgroundColor: surfaces.ground,
     },
     spacer: (height: string) => ({ height }),
     // leave the room of the rows out of view before it, where an element would move among rows

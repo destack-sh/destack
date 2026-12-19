@@ -55,6 +55,7 @@ import {
     defineComponent,
     type RenderProperties,
 } from "@destack/view/declare";
+import { surfaces } from "@destack/theme/surface.stylex";
 
 /** A screen too narrow for two columns. */
 const NARROW = "(width < 48rem)";
@@ -81,7 +82,7 @@ const styles = style.create({
         borderStyle: "solid",
         borderColor: color.border,
         borderRadius: radius[3],
-        backgroundColor: color.background,
+        backgroundColor: surfaces.ground,
         outlineStyle: "none",
     },
     header: {
@@ -95,7 +96,7 @@ const styles = style.create({
         paddingBlock: space[1],
         paddingInlineStart: space[2],
         paddingInlineEnd: space[2],
-        backgroundColor: color.background,
+        backgroundColor: surfaces.ground,
     },
     divided: {
         borderBlockEndWidth: stroke.border,
@@ -163,7 +164,7 @@ const styles = style.create({
         paddingBlock: 0,
         paddingInlineStart: "0.9em",
         paddingInlineEnd: "0.6em",
-        backgroundColor: color.background,
+        backgroundColor: surfaces.ground,
         color: color.mutedForeground,
         fontVariantNumeric: "tabular-nums",
         textAlign: "end",
@@ -208,17 +209,17 @@ const styles = style.create({
     addedBar: { backgroundColor: swatch.successMark },
     removedBar: { backgroundImage: HATCH },
     added: {
-        backgroundColor: `light-dark(color-mix(in oklab, ${swatch.successTint} 45%, ${color.background}), color-mix(in oklab, ${swatch.successTint} 30%, ${color.background}))`,
+        backgroundColor: `light-dark(color-mix(in oklab, ${swatch.successTint} 45%, ${surfaces.ground}), color-mix(in oklab, ${swatch.successTint} 30%, ${surfaces.ground}))`,
     },
     removed: {
-        backgroundColor: `light-dark(color-mix(in oklab, ${swatch.destructiveTint} 45%, ${color.background}), color-mix(in oklab, ${swatch.destructiveTint} 30%, ${color.background}))`,
+        backgroundColor: `light-dark(color-mix(in oklab, ${swatch.destructiveTint} 45%, ${surfaces.ground}), color-mix(in oklab, ${swatch.destructiveTint} 30%, ${surfaces.ground}))`,
     },
     addedNumber: {
-        backgroundColor: `light-dark(color-mix(in oklab, ${swatch.successTint} 70%, ${color.background}), color-mix(in oklab, ${swatch.successTint} 50%, ${color.background}))`,
+        backgroundColor: `light-dark(color-mix(in oklab, ${swatch.successTint} 70%, ${surfaces.ground}), color-mix(in oklab, ${swatch.successTint} 50%, ${surfaces.ground}))`,
         color: swatch.successTintText,
     },
     removedNumber: {
-        backgroundColor: `light-dark(color-mix(in oklab, ${swatch.destructiveTint} 70%, ${color.background}), color-mix(in oklab, ${swatch.destructiveTint} 50%, ${color.background}))`,
+        backgroundColor: `light-dark(color-mix(in oklab, ${swatch.destructiveTint} 70%, ${surfaces.ground}), color-mix(in oklab, ${swatch.destructiveTint} 50%, ${surfaces.ground}))`,
         color: swatch.destructiveTintText,
     },
     selected: {
@@ -279,7 +280,7 @@ const styles = style.create({
         padding: `calc(${space[1]} / 2)`,
         marginBlockStart: `calc(-1 * ${space[1]})`,
         borderRadius: radius[2],
-        backgroundColor: color.background,
+        backgroundColor: surfaces.ground,
         boxShadow: shadow.raised,
         fontFamily: font.text,
     },
@@ -288,7 +289,7 @@ const styles = style.create({
         borderBlockWidth: stroke.border,
         borderBlockStyle: "solid",
         borderBlockColor: color.border,
-        backgroundColor: color.background,
+        backgroundColor: surfaces.ground,
         fontFamily: font.text,
         whiteSpace: "normal",
     },

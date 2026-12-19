@@ -12,6 +12,7 @@ import {
 } from "@destack/view/declare";
 import { useFieldState } from "../field/state.ts";
 import { type ElementProperties, renderElement } from "../render/index.ts";
+import { surfaces } from "@destack/theme/surface.stylex";
 
 /** A place along one side of a box: its start, its center or its end. */
 export const AlignmentPlace = schema.enum(["start", "center", "end"]);
@@ -72,7 +73,7 @@ const styles = style.create({
         borderRadius: radius[1],
         backgroundColor: {
             default: "transparent",
-            ":hover": { default: null, [media.hover]: color.background },
+            ":hover": { default: null, [media.hover]: surfaces.ground },
         },
         color: color.mutedForeground,
         cursor: "pointer",

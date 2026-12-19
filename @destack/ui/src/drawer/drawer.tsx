@@ -45,6 +45,7 @@ import {
     defineComponent,
     type RenderProperties,
 } from "@destack/view/declare";
+import { surfaces } from "@destack/theme/surface.stylex";
 
 /** The share of the viewport a drawer grows to at most. */
 const DRAWER_EXTENT = "80dvh";
@@ -103,7 +104,7 @@ const styles = style.create({
     },
     fill: (x: string, y: string) => ({
         // cover the gap a drawer leaves at its edge as it gives way
-        boxShadow: `${x} ${y} 0 0 ${color.popover}, ${shadow.overlay}`,
+        boxShadow: `${x} ${y} 0 0 ${surfaces.ground}, ${shadow.overlay}`,
     }),
     above: (inset: string) => ({
         bottom: inset,
@@ -123,10 +124,10 @@ const corners = style.create({
 
 /** The border of a drawer against each edge, hidden over the gap it leaves there. */
 const seams = style.create({
-    top: { borderTopColor: color.popover },
-    right: { borderRightColor: color.popover },
-    bottom: { borderBottomColor: color.popover },
-    left: { borderLeftColor: color.popover },
+    top: { borderTopColor: surfaces.ground },
+    right: { borderRightColor: surfaces.ground },
+    bottom: { borderBottomColor: surfaces.ground },
+    left: { borderLeftColor: surfaces.ground },
 });
 
 /** A length a drawer snaps to. */

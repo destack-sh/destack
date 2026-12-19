@@ -189,7 +189,7 @@ const styles = style.create({
         paddingInline: space[1],
         borderRadius: radius[1],
         backgroundColor: color.foreground,
-        color: color.background,
+        color: color.inverse,
         fontWeight: weight.medium,
     },
     hoverLine: {

@@ -168,7 +168,7 @@ const styles = style.create({
         gap: space.rowGap,
         paddingInline: space.rowInset,
         borderRadius: radius[4],
-        backgroundColor: `color-mix(in oklab, ${color.muted}, ${color.background} 40%)`,
+        backgroundColor: `color-mix(in oklab, ${color.muted} 60%, transparent)`,
         color: color.foreground,
         fontWeight: weight.medium,
     },

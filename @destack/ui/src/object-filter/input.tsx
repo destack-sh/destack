@@ -12,6 +12,7 @@ import { ListBox, ListBoxItem } from "../list-box/index.ts";
 import { Popover, PopoverAnchor, PopoverContent } from "../popover/index.ts";
 import { useObjectFilter } from "./state.ts";
 import { ObjectFilterText, type ObjectFilterToken } from "./text.ts";
+import { surfaces } from "@destack/theme/surface.stylex";
 
 /** The width of an idle field: its icon, a gap and the placeholder, at the end of a bar. */
 const IDLE_WIDTH = `calc(2 * ${size[4]} + ${space[2]})`;
@@ -40,7 +41,7 @@ const styles = style.create({
         backgroundColor: {
             default: "transparent",
             ":hover": { default: null, [media.hover]: color.hover },
-            ":focus-within": color.background,
+            ":focus-within": surfaces.ground,
         },
         transitionProperty: "background-color, border-color",
         transitionDuration: motion.durationShort,

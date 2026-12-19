@@ -1,7 +1,7 @@
 import { t } from "@destack/locale";
 import * as style from "@destack/style";
 import { transition } from "@destack/theme/motion";
-import { color, space, weight } from "@destack/theme/tokens.stylex";
+import { space, weight } from "@destack/theme/tokens.stylex";
 import {
     type Accessor,
     createContext,
@@ -22,6 +22,7 @@ import {
     ResizablePanelGroup,
     type ResizablePanelGroupAttributes,
 } from "../resizable/index.ts";
+import { surface } from "@destack/theme/surface";
 
 /** The panel's share of the peek when it first opens, in percent. */
 const PANEL_SIZE = 35;
@@ -74,7 +75,6 @@ const styles = style.create({
         boxSizing: "border-box",
         height: "100%",
         overflow: "auto",
-        backgroundColor: color.sidebar,
     },
     header: {
         display: "flex",
@@ -161,17 +161,23 @@ export function PeekPanel(
                 minSize={PANEL_MINIMUM}
                 maxSize={PANEL_MAXIMUM}
             >
-                {renderElement("aside", "peek-panel", rest, [styles.panel, transition.panel], {
-                    "aria-labelledby": peek.titleId,
-                    onKeyDown: (event: KeyboardEvent) => {
-                        // close it with Escape from inside it
-                        if (event.key === "Escape" && !event.defaultPrevented) {
-                            event.preventDefault();
-                            peek.close(new OpenChange("escape-key", event));
-                        }
+                {renderElement(
+                    "aside",
+                    "peek-panel",
+                    rest,
+                    [[surface.sidebar, styles.panel], transition.panel],
+                    {
+                        "aria-labelledby": peek.titleId,
+                        onKeyDown: (event: KeyboardEvent) => {
+                            // close it with Escape from inside it
+                            if (event.key === "Escape" && !event.defaultPrevented) {
+                                event.preventDefault();
+                                peek.close(new OpenChange("escape-key", event));
+                            }
+                        },
+                        children: properties.children,
                     },
-                    children: properties.children,
-                })}
+                )}
             </ResizablePanel>
         </Show>
     );

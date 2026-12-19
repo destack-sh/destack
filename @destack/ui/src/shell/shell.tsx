@@ -27,6 +27,8 @@ import { ShellLayout } from "@destack/view/frame/layout";
 import { createElementSize } from "@destack/view/primitives/resize-observer";
 import { toggleEnd, toggleStart } from "./actions.ts";
 import { ViewStateRoot } from "../view-state/index.ts";
+import { surface } from "@destack/theme/surface";
+import { surfaces } from "@destack/theme/surface.stylex";
 
 /** The height of a shell: its host's size container. */
 const VIEWPORT_HEIGHT = "100cqh";
@@ -68,7 +70,6 @@ const styles = style.create({
         position: "relative",
         containerType: "inline-size",
         blockSize: VIEWPORT_HEIGHT,
-        backgroundColor: color.sidebar,
     },
     // stand as the size container a panel in it measures, its handle on the edge by the content
     region: {
@@ -81,7 +82,6 @@ const styles = style.create({
     },
     // stand apart from the content by a line
     start: {
-        backgroundColor: color.sidebar,
         borderInlineEndWidth: stroke.border,
         borderInlineEndStyle: "solid",
         borderInlineEndColor: color.border,
@@ -101,13 +101,15 @@ const styles = style.create({
     // draw a ground under the element below its header's band, edged atop
     card: {
         isolation: "isolate",
+        // set the page as the ground of the content
+        [surfaces.ground]: color.background,
         "::before": {
             content: "''",
             position: "absolute",
             zIndex: -1,
             insetBlock: `${size[3]} 0`,
             insetInline: 0,
-            backgroundColor: color.background,
+            backgroundColor: surfaces.ground,
             boxShadow: `0 calc(-1 * ${stroke.border}) ${color.border}`,
         },
     },
@@ -118,7 +120,6 @@ const styles = style.create({
         zIndex: 2,
         maxInlineSize: `${String(SHEET_SHARE * 100)}cqw`,
         boxShadow: shadow.overlay,
-        backgroundColor: color.background,
         "::before": { display: "none" },
     },
     // dim the content under an open sheet, closing the sheet once pressed
@@ -348,7 +349,7 @@ export function Shell(properties: ShellProperties): JSX.Element {
                     "div",
                     "shell",
                     omit(properties, "layout", "onLayoutChange", "children"),
-                    styles.shell,
+                    [surface.sidebar, styles.shell],
                     {
                         ref: setElement,
                         get children() {
@@ -439,10 +440,11 @@ function ShellRegion(
 
             return [
                 styles.region,
+                properties.region === "start" && surface.sidebar,
                 properties.region === "end" && styles.card,
                 styles[properties.region],
                 sized,
-                shell.isNarrow() && [styles.sheet, sheets[properties.region]],
+                shell.isNarrow() && [[surface.page, styles.sheet], sheets[properties.region]],
                 shell.isFolded(properties.region) && styles.folded,
             ];
         },

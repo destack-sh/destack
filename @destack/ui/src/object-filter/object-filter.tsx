@@ -73,6 +73,7 @@ import {
     defineComponent,
     type RenderProperties,
 } from "@destack/view/declare";
+import { surface } from "@destack/theme/surface";
 
 /** How many chosen values a filter lists before it counts them. */
 const LISTED = 2;
@@ -193,7 +194,6 @@ const styles = style.create({
         marginInline: `calc(-1 * ${space.popupInset})`,
         marginBlockEnd: `calc(-1 * ${space.popupInset})`,
         padding: space.popupInset,
-        backgroundColor: color.popover,
     },
     // divide the search from the matches above it
     divided: {
@@ -934,7 +934,10 @@ export function ObjectFilterAdd(properties: ObjectFilterAddProperties): JSX.Elem
                         <Show when={state.textFilter() !== undefined && typed().trim()}>
                             {(phrase) => (
                                 <CommandGroup
-                                    xstyle={[styles.search, matches().length > 0 && styles.divided]}
+                                    xstyle={[
+                                        [surface.popover, styles.search],
+                                        matches().length > 0 && styles.divided,
+                                    ]}
                                 >
                                     <CommandItem
                                         forceMount

@@ -205,7 +205,7 @@ const styles = style.create({
         paddingInline: space[3],
         borderRadius: radius[3],
         backgroundColor: color.foreground,
-        color: color.background,
+        color: color.inverse,
         textWrap: "balance",
         overflowWrap: "anywhere",
     },

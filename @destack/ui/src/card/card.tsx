@@ -2,7 +2,7 @@ import { t } from "@destack/locale";
 import { field } from "@destack/object";
 import * as style from "@destack/style";
 import { color, radius, space, stroke, swatch, weight } from "@destack/theme/tokens.stylex";
-import { surfaces } from "@destack/theme/surface.stylex";
+import { surface } from "@destack/theme/surface";
 import { text } from "@destack/theme/text";
 import { type Accessor, createContext, type JSX, omit, useContext } from "@destack/view";
 import { type ElementProperties, renderElement } from "../render/index.ts";
@@ -23,9 +23,6 @@ const styles = style.create({
         borderWidth: stroke.border,
         borderColor: color.border,
         borderRadius: radius[4],
-        backgroundColor: color.card,
-        // draw rings and gaps in the card color
-        [surfaces.ground]: color.card,
         color: color.foreground,
         // mark the card a menu is on, as a selected card
         boxShadow: {
@@ -132,7 +129,7 @@ export const Card = defineComponent({
                     "div",
                     "card",
                     omit(properties, "size"),
-                    () => [styles.card, size() === "sm" && styles.small],
+                    () => [surface.card, styles.card, size() === "sm" && styles.small],
                     {
                         get "data-size"() {
                             return size();

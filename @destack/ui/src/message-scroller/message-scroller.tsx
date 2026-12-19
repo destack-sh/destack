@@ -22,6 +22,7 @@ import {
     defineComponent,
     type RenderProperties,
 } from "@destack/view/declare";
+import { surface } from "@destack/theme/surface";
 
 /** The height a row is taken to have until it is drawn. */
 const ROW_HEIGHT = `auto calc(4 * ${size[3]})`;
@@ -97,7 +98,6 @@ const styles = style.create({
         borderWidth: stroke.border,
         borderColor: color.border,
         borderRadius: radius.full,
-        backgroundColor: color.popover,
         boxShadow: shadow.raised,
         transitionProperty: "opacity, transform, translate",
         transitionDuration: { default: motion.durationShort, [media.motionReduce]: "0s" },
@@ -344,7 +344,7 @@ export const MessageScrollerButton = defineComponent({
                     rest,
                 )}
                 xstyle={[
-                    styles.button,
+                    [surface.popover, styles.button],
                     isStart() ? styles.start : styles.end,
                     isIdle() && [styles.hidden, isStart() ? styles.hiddenStart : styles.hiddenEnd],
                     properties.xstyle,

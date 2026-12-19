@@ -30,6 +30,7 @@ import {
     defineComponent,
     type RenderProperties,
 } from "@destack/view/declare";
+import { surfaces } from "@destack/theme/surface.stylex";
 
 /** The least width of a column of fields, 128 pixels: a select with a two-word value. */
 const COLUMN_WIDTH = "8rem";
@@ -205,7 +206,7 @@ const styles = style.create({
     separatorContent: {
         position: "relative",
         paddingInline: space[2],
-        backgroundColor: color.background,
+        backgroundColor: surfaces.ground,
     },
 });
 

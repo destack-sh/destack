@@ -36,6 +36,7 @@ import {
     defineComponent,
     type RenderProperties,
 } from "@destack/view/declare";
+import { surface } from "@destack/theme/surface";
 
 /** The milliseconds a finger rests before a message shows its actions. */
 const HOLD_DELAY = 500;
@@ -220,7 +221,6 @@ const styles = style.create({
         borderWidth: stroke.border,
         borderColor: color.border,
         borderRadius: radius[3],
-        backgroundColor: color.popover,
         color: color.foreground,
         boxShadow: shadow.raised,
     },
@@ -600,7 +600,7 @@ export const MessageToolbar = defineComponent({
                 xstyle={[
                     properties.autohide !== "never" && styles.actions,
                     properties.autohide === "not-last" && styles.last,
-                    properties.placement === "float" && styles.float,
+                    properties.placement === "float" && [surface.popover, styles.float],
                     properties.placement === "float" && align() === "end" && styles.floatEnd,
                     properties.xstyle,
                 ]}

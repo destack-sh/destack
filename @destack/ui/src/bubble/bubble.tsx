@@ -18,6 +18,7 @@ import {
     defineComponent,
     type RenderProperties,
 } from "@destack/view/declare";
+import { surfaces } from "@destack/theme/surface.stylex";
 
 /** The widest a bubble grows, so the sides of a conversation stay apart. */
 const WIDEST = "80%";
@@ -97,7 +98,7 @@ const styles = style.create({
         gap: space[1],
         paddingInline: { default: space[2], ":has(button)": 0 },
         borderWidth: stroke.border,
-        borderColor: color.background,
+        borderColor: surfaces.ground,
         borderRadius: radius.full,
         backgroundColor: color.muted,
         whiteSpace: "nowrap",

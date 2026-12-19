@@ -12,6 +12,7 @@ import {
 } from "@destack/view/declare";
 import { useFieldState } from "../field/state.ts";
 import { type ElementProperties, renderElement } from "../render/index.ts";
+import { surfaces } from "@destack/theme/surface.stylex";
 
 /** How a box follows its container across and down. */
 export interface Constraints {
@@ -80,7 +81,7 @@ const styles = style.create({
         borderStyle: "solid",
         borderColor: color.border,
         borderRadius: radius[1],
-        backgroundColor: color.background,
+        backgroundColor: surfaces.ground,
     },
     edge: {
         display: "grid",

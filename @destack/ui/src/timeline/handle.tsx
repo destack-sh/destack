@@ -1,13 +1,14 @@
 import { type Direction, t } from "@destack/locale";
 import * as style from "@destack/style";
 import { state } from "@destack/theme/state";
-import { color, radius, space, stroke, swatch } from "@destack/theme/tokens.stylex";
+import { radius, space, stroke, swatch } from "@destack/theme/tokens.stylex";
 import { type JSX, omit, Show, untrack, useLocale } from "@destack/view";
 import { mergeProperties, renderElement } from "../render/index.ts";
 import { leave, type TimelineElementProperties, useTimeline, useTimelineBar } from "./state.ts";
 import type { TimelineBarDrags } from "./drag.ts";
 import { rowMarker } from "./marker.stylex.ts";
 import { places } from "./places.ts";
+import { surfaces } from "@destack/theme/surface.stylex";
 
 /** The share of an item an arrow key on its progress handle steps by. */
 const PROGRESS_STEP = 0.1;
@@ -44,7 +45,7 @@ const styles = style.create({
         borderStyle: "solid",
         borderColor: swatch.accentMark,
         borderRadius: radius.full,
-        backgroundColor: color.background,
+        backgroundColor: surfaces.ground,
         cursor: "ew-resize",
         touchAction: "none",
         zIndex: 3,
@@ -63,7 +64,7 @@ const styles = style.create({
         borderStyle: "solid",
         borderColor: swatch.accentMark,
         borderRadius: radius.full,
-        backgroundColor: color.background,
+        backgroundColor: surfaces.ground,
         cursor: "crosshair",
         zIndex: 3,
         opacity: {

@@ -17,6 +17,7 @@ import { Separator, type SeparatorProperties } from "../separator/index.ts";
 import { renderElement, type Render } from "../render/index.ts";
 import { icons } from "../icon/icons.stylex.ts";
 import { contentMarker } from "../card/marker.stylex.ts";
+import { surface } from "@destack/theme/surface";
 
 /** The looks of an item. */
 const ITEM_VARIANTS = {
@@ -152,7 +153,6 @@ const styles = style.create({
         borderStyle: "solid",
         borderColor: color.border,
         borderRadius: radius[3],
-        backgroundColor: color.card,
     },
     // centre an inset row at its minimum height, below a line
     inset: {
@@ -415,7 +415,10 @@ export const ItemGroup = defineComponent({
                     "div",
                     "item-group",
                     rest,
-                    () => [styles.group, properties.variant === "inset" && styles.insetGroup],
+                    () => [
+                        styles.group,
+                        properties.variant === "inset" && [surface.card, styles.insetGroup],
+                    ],
                     {
                         role: "list",
                         get "data-variant"() {

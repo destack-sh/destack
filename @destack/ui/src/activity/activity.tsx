@@ -18,6 +18,7 @@ import {
     defineComponent,
     type RenderProperties,
 } from "@destack/view/declare";
+import { surface } from "@destack/theme/surface";
 
 /** The icon of each kind of change, beside its line. */
 const CHANGE_ICONS: Readonly<Record<RevisionLine["kind"], IconName>> = {
@@ -98,7 +99,6 @@ const styles = style.create({
         borderStyle: "solid",
         borderColor: color.border,
         borderRadius: radius[3],
-        backgroundColor: color.card,
     },
     // end the feed with room before what follows it, such as a composer
     activity: {
@@ -198,7 +198,7 @@ const styles = style.create({
         borderBlockStartWidth: stroke.border,
         borderBlockStartStyle: "solid",
         borderBlockStartColor: color.border,
-        backgroundColor: color.background,
+        backgroundColor: surfaces.ground,
     },
 });
 
@@ -337,7 +337,7 @@ export function ActivityLine(properties: ActivityElementProperties<HTMLSpanEleme
 
 /** Render an item's words on a card. */
 export function ActivityCard(properties: ActivityElementProperties<HTMLDivElement>): JSX.Element {
-    return renderElement("div", "activity-card", properties, styles.card);
+    return renderElement("div", "activity-card", properties, [surface.card, styles.card]);
 }
 
 /** Render the words of an item, such as a comment's, as written. */

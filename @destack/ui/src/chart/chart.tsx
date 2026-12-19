@@ -62,7 +62,7 @@ const styles = style.create({
         "--ts-chart-tooltip-shadow": shadow.overlay,
         "--ts-chart-tooltip-padding": `${space[1]} ${space[2]}`,
         "--ts-chart-tooltip-font": "inherit",
-        "--ts-chart-focus-fill": color.background,
+        "--ts-chart-focus-fill": surfaces.ground,
         // draw lines a third wider than the icons' strokes on their 24 grid, 2px at the default
         "--destack-chart-line": `calc(${icons.weight} * 4px / 3)`,
         // ring marks in the ground color of the chart's surface

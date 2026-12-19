@@ -53,6 +53,7 @@ import {
 } from "../render/index.ts";
 import { useViewer, ViewerContext, type ViewerContextValue, type ViewerState } from "./state.ts";
 import { FIT, type Frame, type Place, type Point } from "./scale.ts";
+import { surfaces } from "@destack/theme/surface.stylex";
 
 /** The share of the stage a finger moves the item past to leave it. */
 const LEAVE_SHARE = 0.2;
@@ -82,7 +83,7 @@ const KEY_SCALE = 1.5;
 const IDLE = 4000;
 
 /** The room around an item: black with a little of the theme. */
-const ROOM = `color-mix(in oklab, ${color.background} 22%, black)`;
+const ROOM = `color-mix(in oklab, ${surfaces.ground} 22%, black)`;
 
 /** The shade behind what floats over an item. */
 const SHADE = "color-mix(in oklab, black 50%, transparent)";

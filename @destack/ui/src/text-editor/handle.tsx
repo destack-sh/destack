@@ -33,6 +33,7 @@ import { TopLayer } from "../layer/index.ts";
 import { type AnchorBox, Position, PositionPopover } from "../position/index.ts";
 import { mergeProperties } from "../render/index.ts";
 import { type TextEditorState, useTextEditor } from "./state.ts";
+import { surfaces } from "@destack/theme/surface.stylex";
 
 /** The gap between the handle and its line, in pixels. */
 const GAP = 4;
@@ -83,7 +84,7 @@ const styles = style.create({
         minBlockSize: 0,
         minInlineSize: 0,
         padding: 0,
-        backgroundColor: color.background,
+        backgroundColor: surfaces.ground,
         borderStyle: "solid",
         borderWidth: stroke.border,
         borderColor: color.border,

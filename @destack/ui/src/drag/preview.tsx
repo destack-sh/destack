@@ -3,6 +3,7 @@ import * as style from "@destack/style";
 import { color, shadow, stroke } from "@destack/theme/tokens.stylex";
 import { createMemo, type JSX, onSettled, Show } from "@destack/view";
 import type { DragManager } from "./drag.ts";
+import { surfaces } from "@destack/theme/surface.stylex";
 
 /** The styles of a drag's preview. */
 const styles = style.create({
@@ -21,7 +22,7 @@ const styles = style.create({
         pointerEvents: "none",
     },
     raised: {
-        backgroundColor: color.background,
+        backgroundColor: surfaces.ground,
         boxShadow: `0 0 0 ${stroke.border} ${color.border}, ${shadow.overlay}`,
     },
     place: (x: number, y: number, width: number, height: number) => ({

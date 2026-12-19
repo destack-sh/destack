@@ -62,6 +62,7 @@ import {
     volumeUp,
 } from "./actions.ts";
 import { PlayerContext, PlayerState, type PlayerSessionOptions, SKIP, usePlayer } from "./state.ts";
+import { surface } from "@destack/theme/surface";
 
 /** How long the bar stays over a film once the pointer stands still, in milliseconds. */
 const IDLE = 2500;
@@ -235,7 +236,6 @@ const styles = style.create({
         paddingBlock: space[1],
         paddingInline: space[2],
         borderRadius: radius[2],
-        backgroundColor: color.popover,
         color: color.foreground,
         boxShadow: shadow.overlay,
         fontVariantNumeric: "tabular-nums",
@@ -287,7 +287,6 @@ const styles = style.create({
         borderStyle: "solid",
         borderColor: color.border,
         borderRadius: radius[4],
-        backgroundColor: color.card,
         color: color.foreground,
     },
     picture: {
@@ -467,7 +466,10 @@ export function PlayerSeekBar(properties: PlayerElementProperties): JSX.Element 
                         {(time) => (
                             <span
                                 aria-hidden="true"
-                                {...style.attrs(text.xs, styles.preview(share(time())))}
+                                {...style.attrs(text.xs, [
+                                    surface.popover,
+                                    styles.preview(share(time())),
+                                ])}
                             >
                                 {clockTime(time(), locale())}
                             </span>
@@ -1275,7 +1277,11 @@ export function AudioPlayer(properties: AudioPlayerProperties): JSX.Element {
     const rest = omit(properties, "children", "xstyle");
 
     return (
-        <Player data-slot="audio-player" {...rest} xstyle={[styles.audio, properties.xstyle]}>
+        <Player
+            data-slot="audio-player"
+            {...rest}
+            xstyle={[[surface.card, styles.audio], properties.xstyle]}
+        >
             <PlayerAudio />
             {contentOr(properties, () => (
                 <AudioPlayerParts />

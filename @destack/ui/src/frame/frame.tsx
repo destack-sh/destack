@@ -51,6 +51,7 @@ import {
 } from "../shell/index.ts";
 import { Toaster, useToast } from "../toast/index.ts";
 import { ViewStateRoot } from "../view-state/index.ts";
+import { surface } from "@destack/theme/surface";
 
 /** The regions a page outside a shell frames its panels in, in the order it lays them out. */
 const REGIONS = ["start", "end"] as const satisfies readonly PanelRegion[];
@@ -67,7 +68,6 @@ const styles = style.create({
         flexDirection: "column",
         flexGrow: 1,
         overflow: "hidden",
-        backgroundColor: color.sidebar,
         color: color.foreground,
     },
     // let the shell's card show through a panel off the start region
@@ -82,7 +82,6 @@ const styles = style.create({
         minInlineSize: 0,
         minBlockSize: 0,
         overflow: "hidden",
-        backgroundColor: color.background,
     },
     // fill a region with a panel's frame
     region: {
@@ -149,7 +148,7 @@ export function FrameRoot(properties: FrameRootProperties): JSX.Element {
                                     {...style.attrs(
                                         text.sm,
                                         styles.fill,
-                                        styles.panel,
+                                        [surface.sidebar, styles.panel],
                                         regionOf(panel) !== "start" && styles.card,
                                     )}
                                 >
@@ -175,7 +174,12 @@ export function FrameRoot(properties: FrameRootProperties): JSX.Element {
 
                             {/* The routes of the shell's tab */}
                             <Match when={host !== null}>
-                                <div {...style.attrs(text.sm, styles.fill, styles.routes)}>
+                                <div
+                                    {...style.attrs(text.sm, styles.fill, [
+                                        surface.page,
+                                        styles.routes,
+                                    ])}
+                                >
                                     <Outlet view={properties.view} />
                                 </div>
                             </Match>
@@ -350,7 +354,7 @@ function FrameWindow(properties: { readonly view: View }): JSX.Element {
         <Shell layout={layout()} onLayoutChange={(next) => void store(next)}>
             {/* Routes */}
             <ShellContent>
-                <div {...style.attrs(text.sm, styles.routes)}>
+                <div {...style.attrs(text.sm, [surface.page, styles.routes])}>
                     <Outlet view={properties.view} />
                 </div>
             </ShellContent>

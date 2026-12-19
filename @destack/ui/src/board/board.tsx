@@ -80,6 +80,7 @@ import {
     SortableMove,
     useSortable,
 } from "../sortable/index.ts";
+import { surface } from "@destack/theme/surface";
 
 /** The name of a board's row of columns, which its container id ends in. */
 const COLUMNS = "columns";
@@ -293,7 +294,6 @@ const styles = style.create({
         paddingBlock: space[2],
         paddingInline: space[3],
         borderRadius: radius[3],
-        backgroundColor: color.card,
         boxShadow: CARD_SHADOW,
     },
     itemTitle: {
@@ -332,7 +332,6 @@ const styles = style.create({
         borderWidth: { default: 0, [media.forcedColors]: stroke.border },
         borderRadius: radius[3],
         outlineStyle: "none",
-        backgroundColor: color.card,
         boxShadow: CARD_SHADOW,
         color: color.foreground,
         font: "inherit",
@@ -2362,7 +2361,7 @@ export function BoardComposer(properties: BoardComposerProperties): JSX.Element 
                 ref={(created: HTMLTextAreaElement) => queueMicrotask(() => created.focus())}
                 onKeyDown={onKeyDown}
                 onBlur={() => (isOpen() ? board.setComposing(undefined) : undefined)}
-                {...style.attrs(text.sm, styles.composer)}
+                {...style.attrs(text.sm, [surface.card, styles.composer])}
             />
         </Show>
     );
@@ -2438,7 +2437,7 @@ export function BoardItem(properties: BoardItemProperties): JSX.Element {
             xstyle={[
                 text.sm,
                 state.focusInset,
-                styles.item,
+                [surface.card, styles.item],
                 (properties.activator ?? "item") === "item" && styles.lifting,
                 isSelected() && state.selected,
                 isSelected() && styles.selected,

@@ -33,6 +33,7 @@ import {
     defineComponent,
     type RenderProperties,
 } from "@destack/view/declare";
+import { surfaces } from "@destack/theme/surface.stylex";
 
 /** The selector of the links and triggers at the top level of a navigation menu. */
 const TOP = "[data-navigation-top]";
@@ -82,7 +83,7 @@ const styles = style.create({
         paddingInline: space.controlBase,
         borderRadius: radius[3],
         backgroundColor: {
-            default: color.background,
+            default: surfaces.ground,
             ":hover": { default: null, [media.hover]: color.hover },
             ":focus-visible": color.selected,
         },
@@ -140,7 +141,6 @@ const styles = style.create({
         borderLeftStyle: "solid",
         borderLeftWidth: stroke.border,
         borderColor: color.border,
-        backgroundColor: color.popover,
         transform: "rotate(45deg)",
     },
     link: {
@@ -600,12 +600,18 @@ export function NavigationMenuIndicator(
 ): JSX.Element {
     const menu = useNavigationMenu();
 
-    return renderElement("div", "navigation-menu-indicator", properties, styles.indicator, {
-        "aria-hidden": "true",
-        get hidden() {
-            return menu.open() === undefined;
+    return renderElement(
+        "div",
+        "navigation-menu-indicator",
+        properties,
+        [surface.popover, styles.indicator],
+        {
+            "aria-hidden": "true",
+            get hidden() {
+                return menu.open() === undefined;
+            },
         },
-    });
+    );
 }
 
 /** The properties people change in a navigation link's controls and inspector. */

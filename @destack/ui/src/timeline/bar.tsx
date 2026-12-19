@@ -43,6 +43,7 @@ import {
     defineComponent,
     type RenderProperties,
 } from "@destack/view/declare";
+import { surfaces } from "@destack/theme/surface.stylex";
 
 /** The side of a milestone's diamond in pixels, between a dot and a bar's height. */
 export const MILESTONE_PIXELS = 12;
@@ -85,7 +86,7 @@ const styles = style.create({
     },
     summary: {
         // cover the grid, unlike the translucent borders
-        backgroundColor: `color-mix(in oklab, ${color.foreground} 12%, ${color.background})`,
+        backgroundColor: `color-mix(in oklab, ${color.foreground} 12%, ${surfaces.ground})`,
         color: color.foreground,
     },
     // run along the middle of the row, whose label says what it is
@@ -97,7 +98,7 @@ const styles = style.create({
     },
     lineSummary: {
         backgroundColor: {
-            default: `color-mix(in oklab, ${color.foreground} 28%, ${color.background})`,
+            default: `color-mix(in oklab, ${color.foreground} 28%, ${surfaces.ground})`,
             [media.forcedColors]: "CanvasText",
         },
     },
@@ -128,7 +129,7 @@ const styles = style.create({
         marginInline: `${String(LINK_BEND * 2)}px`,
         paddingInline: space[1],
         borderRadius: radius[1],
-        backgroundColor: color.background,
+        backgroundColor: surfaces.ground,
         backgroundImage: {
             default: null,
             [style.when.ancestor(":hover", rowMarker)]: {
@@ -222,7 +223,7 @@ const styles = style.create({
         paddingInline: space[2],
         borderRadius: radius[1],
         backgroundColor: color.foreground,
-        color: color.background,
+        color: color.inverse,
         whiteSpace: "nowrap",
         pointerEvents: "none",
         fontVariantNumeric: "tabular-nums",

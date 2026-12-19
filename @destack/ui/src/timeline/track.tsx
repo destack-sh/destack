@@ -32,6 +32,7 @@ import { TimelineMarker, TimelineRange } from "./marker.tsx";
 import { rowMarker } from "./marker.stylex.ts";
 import { places } from "./places.ts";
 import { TimelineItem } from "./tree.ts";
+import { surfaces } from "@destack/theme/surface.stylex";
 
 /** The styles of a timeline's tracks and what stands on them by default. */
 const styles = style.create({
@@ -199,7 +200,7 @@ export function TimelineBarList(properties: TimelineBarListProperties): JSX.Elem
                                 state.window.share(state.tree.drawn(item).end) -
                                     state.window.share(state.tree.drawn(item).start),
                             ),
-                            places.fill(swatches[TimelineItem.hue(item)].mark, color.background),
+                            places.fill(swatches[TimelineItem.hue(item)].mark, surfaces.ground),
                         )}
                     />
                 )}

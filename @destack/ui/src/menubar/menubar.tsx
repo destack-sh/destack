@@ -45,6 +45,7 @@ import {
     defineComponent,
     type RenderProperties,
 } from "@destack/view/declare";
+import { surfaces } from "@destack/theme/surface.stylex";
 
 /** The selector of a menubar's triggers. */
 const TRIGGER = "[data-slot=menubar-trigger]";
@@ -63,7 +64,7 @@ const styles = style.create({
         borderWidth: stroke.border,
         borderColor: color.border,
         borderRadius: radius[3],
-        backgroundColor: color.background,
+        backgroundColor: surfaces.ground,
     },
     trigger: {
         display: "flex",

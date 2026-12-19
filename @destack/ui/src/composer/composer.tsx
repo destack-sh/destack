@@ -28,6 +28,7 @@ import {
     defineComponent,
     type RenderProperties,
 } from "@destack/view/declare";
+import { surface } from "@destack/theme/surface";
 
 /** The tallest the text grows before it scrolls. */
 const TALLEST = `calc(48 * ${space[1]})`;
@@ -137,7 +138,6 @@ const sizes = style.create({
 /** The surface of each frame. */
 const frames = style.create({
     raised: {
-        backgroundColor: color.card,
         boxShadow: shadow.raised,
     },
     muted: {
@@ -368,7 +368,13 @@ export const ComposerFrame = defineComponent({
             "div",
             "composer-frame",
             rest,
-            () => [text.sm, styles.frame, sizes[properties.size], frames[properties.variant]],
+            () => [
+                text.sm,
+                styles.frame,
+                sizes[properties.size],
+                properties.variant === "raised" && surface.card,
+                frames[properties.variant],
+            ],
             {
                 get "data-size"() {
                     return properties.size;

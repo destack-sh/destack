@@ -74,6 +74,7 @@ import {
     defineComponent,
     type RenderProperties,
 } from "@destack/view/declare";
+import { surface } from "@destack/theme/surface";
 
 /** The widest a command dialog grows, 720px. */
 const DIALOG_WIDTH = width.palette;
@@ -118,7 +119,6 @@ const styles = style.create({
         containerType: "inline-size",
         overflow: "hidden",
         borderRadius: radius[3],
-        backgroundColor: color.popover,
         color: color.foreground,
     },
     // start the icon and the words on the options' edges, past the list's inset
@@ -566,7 +566,7 @@ export function Command(properties: CommandProperties): JSX.Element {
                         <CommandHostContext value="inline">
                             {renderElement("div", "command", rest, () => [
                                 typography.text.chrome,
-                                styles.command,
+                                [surface.popover, styles.command],
                                 isDialog && dialogStyles.command,
                                 placement === "window" && windowStyles.command,
                             ])}

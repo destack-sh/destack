@@ -1,7 +1,7 @@
 import type { Axis } from "../position/index.ts";
 import * as style from "@destack/style";
-import { color } from "@destack/theme/tokens.stylex";
 import { createContext, useContext } from "@destack/view";
+import { surfaces } from "@destack/theme/surface.stylex";
 
 /** The orientation of the nearest group joining its controls, undefined outside one. */
 export const JoinContext = createContext<() => Axis | undefined>(() => undefined);
@@ -37,13 +37,13 @@ const divided = style.create({
     horizontal: {
         borderInlineEndColor: {
             default: null,
-            ":not(:nth-last-child(1 of :not([popover])))": color.background,
+            ":not(:nth-last-child(1 of :not([popover])))": surfaces.ground,
         },
     },
     vertical: {
         borderBottomColor: {
             default: null,
-            ":not(:nth-last-child(1 of :not([popover])))": color.background,
+            ":not(:nth-last-child(1 of :not([popover])))": surfaces.ground,
         },
     },
 });

@@ -12,6 +12,7 @@ import {
     defineComponent,
     type RenderProperties,
 } from "@destack/view/declare";
+import { surface } from "@destack/theme/surface";
 
 /** The width an alert takes inside a parent sized to its content, which its queries cannot read. */
 const INTRINSIC_WIDTH = `calc(14 * ${size[2]})`;
@@ -49,7 +50,6 @@ const styles = style.create({
         borderWidth: stroke.border,
         borderColor: color.border,
         borderRadius: radius[4],
-        backgroundColor: color.card,
     },
     title: {
         gridColumnStart: 2,
@@ -180,7 +180,7 @@ export const Alert = defineComponent({
             "div",
             "alert",
             rest,
-            () => [text.sm, styles.alert, variants[properties.variant]],
+            () => [text.sm, [surface.card, styles.alert], variants[properties.variant]],
             {
                 get "data-variant"() {
                     return properties.variant;
