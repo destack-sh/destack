@@ -23,7 +23,7 @@ export const idle = defineScenario({
     from: computers,
     parameters: { minute: 60_000 },
     when: [
-        { wait: "{minute}" },
+        { wait: "{minute}", times: 2 },
         {
             wait: "{minute}",
             operation: "machine.idle",

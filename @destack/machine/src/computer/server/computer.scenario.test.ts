@@ -824,7 +824,10 @@ test("follow the distribution on restart", async () => {
             .read(installation.table)
             .findMany({ where: { scope: spaceId, deletedAt: { isNull: true } } });
     const following = present(
-        (await read(home)).find((row) => row.source.kind === "distribution"),
+        (await read(home)).find(
+            (row) =>
+                row.source.kind === "distribution" && row.name === accountObject.HOME_INSTALLATION,
+        ),
         "an installation following the distribution",
     );
 
@@ -964,17 +967,24 @@ test("stop a restart's apply pass waiting for a stale access replica", async () 
         .read(installation.table)
         .findMany({ where: { scope: spaceId, deletedAt: { isNull: true } } });
     const following = present(
-        rows.find((row) => row.source.kind === "distribution"),
+        rows.find(
+            (row) =>
+                row.source.kind === "distribution" && row.name === accountObject.HOME_INSTALLATION,
+        ),
         "an installation following the distribution",
     );
     const { lag } = (await space.store()).authorizer.schema;
 
-    // restart on a newer release with the universe isolated and the replicas stale
+    // restart on a newer release with the universe isolated and the replicas stale, then wake the space
     const bundle = await world.distribution.with(following.packageId, "2099.1.0");
     const { simulation } = world;
     simulation.network.isolate(UNIVERSE_NODE);
     await simulation.jump(simulation.clock.now() + lag);
     const restarted = await home.restart({ bundle });
+    await simulation.wait(
+        restarted.machine.health.waitUp(restarted.clock.timeout(MOVE_MILLISECONDS)),
+    );
+    await restarted.machine.space(spaceId);
 
     // close the computer while the follow waits for the replicas
     await simulation.until(() =>
