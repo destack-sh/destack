@@ -1906,8 +1906,10 @@ test("fail a tab's reads and writes once its device cannot open", async () => {
         election: openElection(worker, environment),
     });
 
-    // refuse readiness and later writes with the worker's error
+    // refuse readiness, reads and later writes with the worker's error
     await expect(tab.$ready).rejects.toBe(unavailable);
+    await expect(tab.notebook.findMany()).rejects.toBe(unavailable);
+    await expect(tab.notebook.findMany().subscribe().ready).rejects.toBe(unavailable);
     await expect(tab.notebook.create({ name: "Travel" }).predicted).rejects.toBe(unavailable);
     await tab.$close();
 });
