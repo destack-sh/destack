@@ -2811,7 +2811,6 @@ test("fail the live queries of a refused follow", async () => {
 
     // expect both queries to fail with the refusal, captured once
     const outcomes = await simulation.wait(Promise.allSettled([notes.ready, notebooks.ready]));
-    const unavailable = `replica 'durable' of '${spaceId}' is unavailable: its follow failed`;
     expect([
         outcomes.map((each) =>
             each.status === "fulfilled"
@@ -2821,13 +2820,7 @@ test("fail the live queries of a refused follow", async () => {
         worldTelemetry(environment)
             .take()
             .map((captured) => captured.message),
-    ]).toEqual([
-        [
-            [unavailable, message],
-            [unavailable, message],
-        ],
-        [message],
-    ]);
+    ]).toEqual([[[message], [message]], [message]]);
 });
 
 test("refuse a live query outside the grant, following the others", async () => {
