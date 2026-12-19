@@ -7,12 +7,10 @@ import { method } from "../method/builder.ts";
 import { EventLog } from "../query/event.ts";
 import { derivePermissions, type TraitBehavior } from "./trait.ts";
 import { t } from "@destack/locale";
+import { MIN_STEP_MILLISECONDS, SeriesResult } from "../history/series.ts";
 
 /** The most keys a series groups by: four keys of a few values each stay a readable chart. */
 const MAX_GROUP_KEYS = 4;
-
-/** The narrowest step, a minute: the finest resolution a chart of a day reads. */
-const MIN_STEP_MILLISECONDS = 60_000;
 
 /** A fold of the scope's events in a time range, per step and group of key values. */
 export const SeriesQuery = schema.object({
@@ -30,31 +28,6 @@ export const SeriesQuery = schema.object({
     from: schema.number().int(),
     /** The time the events come before, in Unix microseconds. */
     before: schema.number().int(),
-});
-
-/** The folded series, each group's steps oldest first. */
-export const SeriesResult = schema.object({
-    /** The series, one per group of key values. */
-    series: schema.array(
-        schema.object({
-            /** The value of each grouping key. */
-            group: schema.record(
-                schema.string(),
-                schema.union([schema.string(), schema.number()]).nullable(),
-            ),
-            /** The steps with events. */
-            steps: schema.array(
-                schema.object({
-                    /** The step's start, in Unix microseconds. */
-                    start: schema.number(),
-                    /** The folded value. */
-                    value: schema.number(),
-                    /** The events folded. */
-                    events: schema.number().int(),
-                }),
-            ),
-        }),
-    ),
 });
 
 /** The series method an events type derives, none for another storage. */
