@@ -1,11 +1,9 @@
 import * as style from "@destack/style";
+import { fade } from "./motion.stylex.ts";
 import { motion } from "../token/tokens.stylex.ts";
 
 /** The scale an overlay grows from as it enters and shrinks to as it leaves, never from nothing. */
 const HIDDEN_SCALE = "scale(0.96)";
-
-/** The fade an overlay keeps when reduced motion drops its movement, after Emil Kowalski. */
-const REDUCED_FADE = "150ms";
 
 /** How far a panel slides in from its edge as it opens, a hint of where it came from. */
 const PANEL_OFFSET = "0.5rem";
@@ -14,7 +12,7 @@ const PANEL_OFFSET = "0.5rem";
 const PROPERTIES = "opacity, transform, display, overlay";
 
 /** A popover's fade: its entrance, and at least the reduced fade. */
-const SHORT_FADE = `max(${motion.durationShort}, ${REDUCED_FADE})`;
+const SHORT_FADE = `max(${motion.durationShort}, ${fade.reduced})`;
 
 /** A popover's fade leaving: two thirds of its entrance, as a dismissal is quick. */
 const SHORT_FADE_EXIT = `calc(${SHORT_FADE} * 2 / 3)`;
@@ -22,17 +20,14 @@ const SHORT_FADE_EXIT = `calc(${SHORT_FADE} * 2 / 3)`;
 /** A dialog's movement: two thirds of a sheet's, which travels farther, as shadcn/ui's. */
 const DIALOG_MOVE = `calc(${motion.durationMedium} * 2 / 3)`;
 
-/** A dialog's fade: its entrance, and at least the reduced fade. */
-const DIALOG_FADE = `max(${DIALOG_MOVE}, ${REDUCED_FADE})`;
-
 /** The durations of a dialog entering. */
-const DIALOG = `${DIALOG_FADE}, ${DIALOG_MOVE}, ${DIALOG_FADE}, ${DIALOG_FADE}`;
+const DIALOG = `${fade.dialog}, ${DIALOG_MOVE}, ${fade.dialog}, ${fade.dialog}`;
 
 /** The durations of a dialog leaving, two thirds of its entrance. */
-const DIALOG_EXIT = `calc(${DIALOG_FADE} * 2 / 3), calc(${DIALOG_MOVE} * 2 / 3), calc(${DIALOG_FADE} * 2 / 3), calc(${DIALOG_FADE} * 2 / 3)`;
+const DIALOG_EXIT = `calc(${fade.dialog} * 2 / 3), calc(${DIALOG_MOVE} * 2 / 3), calc(${fade.dialog} * 2 / 3), calc(${fade.dialog} * 2 / 3)`;
 
 /** A sheet's fade: its entrance, and at least the reduced fade. */
-const MEDIUM_FADE = `max(${motion.durationMedium}, ${REDUCED_FADE})`;
+const MEDIUM_FADE = `max(${motion.durationMedium}, ${fade.reduced})`;
 
 /** A sheet's fade leaving: two thirds of its entrance. */
 const MEDIUM_FADE_EXIT = `calc(${MEDIUM_FADE} * 2 / 3)`;
@@ -53,19 +48,19 @@ const MEDIUM_EXIT = `${MEDIUM_FADE_EXIT}, calc(${motion.durationMedium} * 2 / 3)
 const NOTICE_MOVE = `calc(${motion.durationMedium} * 4 / 3)`;
 
 /** A notice's fade: its slide, and at least the reduced fade. */
-const NOTICE_FADE = `max(${NOTICE_MOVE}, ${REDUCED_FADE})`;
+const NOTICE_FADE = `max(${NOTICE_MOVE}, ${fade.reduced})`;
 
 /** A notice's movement leaving: two thirds of a sheet's entrance, as Sonner's exit. */
 const NOTICE_MOVE_EXIT = `calc(${motion.durationMedium} * 2 / 3)`;
 
 /** A notice's fade leaving: its slide out, and at least two thirds of the reduced fade. */
-const NOTICE_FADE_EXIT = `max(${NOTICE_MOVE_EXIT}, calc(${REDUCED_FADE} * 2 / 3))`;
+const NOTICE_FADE_EXIT = `max(${NOTICE_MOVE_EXIT}, calc(${fade.reduced} * 2 / 3))`;
 
 /** A drawer's movement, as long and on the curve of Vaul's, which follow iOS sheets. */
 const DRAWER_EASING = "cubic-bezier(0.32, 0.72, 0, 1)";
 
 /** A drawer's fade: its slide, and at least the reduced fade. */
-const DRAWER_FADE = `max(${motion.durationLong}, ${REDUCED_FADE})`;
+const DRAWER_FADE = `max(${motion.durationLong}, ${fade.reduced})`;
 
 /** An overlay the keyboard opened or closed, which people do too often to wait for. */
 const INSTANT = ":is([data-instant])";
@@ -174,7 +169,7 @@ export const transition = style.create({
         opacity: { default: 1, "@starting-style": 0 },
         transitionProperty: "opacity, transform, translate, height",
         transitionDuration: `${NOTICE_FADE}, ${NOTICE_MOVE}, ${NOTICE_MOVE}, ${NOTICE_MOVE}`,
-        transitionTimingFunction: "ease",
+        transitionTimingFunction: motion.easingEmphasised,
     },
     /** A notice leaving, faster than it came. */
     noticeLeaving: {
