@@ -1464,13 +1464,19 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
     /** Find the unique key some fields form, each reference as its columns. */
     keyOf(this: ObjectType, fields: readonly string[]): UniqueKey {
         // read the fields' columns, each reference's from its composite, the scope aside
-        const columns = new Set(this.table[TABLE].stored(fields));
+        const stored = this.table[TABLE].stored(fields);
+        const columns = new Set(stored);
 
-        // take the identifier, or the unique constraint on exactly those columns
+        // take a key with the identifier as unique
+        if (columns.has("id")) {
+            return { on: stored };
+        }
+
+        // take the unique constraint on exactly those columns
         const constraints = Object.keys(this.definition.constraints ?? {}).map((name) =>
             this.#uniqueKeyMaybe(name),
         );
-        const found = [{ on: ["id"] }, ...constraints].find((key) => {
+        const found = constraints.find((key) => {
             const on = key?.on.filter((each) => each !== "scope") ?? [];
 
             return on.length === columns.size && on.every((each) => columns.has(each));
