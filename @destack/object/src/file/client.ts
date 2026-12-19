@@ -96,6 +96,8 @@ export interface Upload {
     readonly status: UploadStatus;
     /** Why it failed, absent for one that did not. */
     readonly reason: UploadReason | undefined;
+    /** The error it failed with, absent for one that did not. */
+    readonly error: Error | undefined;
     /** How many of its bytes arrived. */
     readonly loaded: number;
     /** Send no further part until it is resumed. */
@@ -134,6 +136,8 @@ class PartUpload implements Upload {
     #status: UploadStatus = "sending";
     /** Whether the last request got no answer. */
     #isLost = false;
+    /** Why it failed, absent for one that did not. */
+    #error: Error | undefined;
 
     /** Start sending a file. */
     constructor(body: UploadSource, input: UploadInput, options: ObjectFileClientOptions) {
@@ -150,7 +154,10 @@ class PartUpload implements Upload {
         this.done = this.#send();
         this.done.then(
             () => this.#become("done"),
-            () => this.#become(this.#cancelling.signal.aborted ? "cancelled" : "failed"),
+            (error: unknown) => {
+                this.#error = error instanceof Error ? error : new Error(String(error));
+                this.#become(this.#cancelling.signal.aborted ? "cancelled" : "failed");
+            },
         );
     }
 
@@ -162,6 +169,11 @@ class PartUpload implements Upload {
     /** Why it failed, absent for one that did not. */
     get reason(): UploadReason | undefined {
         return this.#status === "failed" ? (this.#isLost ? "connection" : "refusal") : undefined;
+    }
+
+    /** The error it failed with, absent for one that did not. */
+    get error(): Error | undefined {
+        return this.#status === "failed" ? this.#error : undefined;
     }
 
     /** The bytes that arrived. */
