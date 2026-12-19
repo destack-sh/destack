@@ -1344,12 +1344,13 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
             return guard;
         }
 
-        // show a presentable type's parent, phase marks and access attributes beside its face
+        // show a presentable type's key, parent, phase marks and access attributes beside its face
         const parent = this.parent === undefined ? [] : ["parent"];
         const attributes = Object.values(this.mapping.attributes);
-        const shown = [...guard.except, ...parent, ...this.lifecycle.marks, ...attributes];
+        const key = this.numbering === undefined ? [] : Numbered.fields(this.numbering);
+        const face = [...guard.except, ...key, ...parent, ...this.lifecycle.marks, ...attributes];
 
-        return { read: guard.read, except: [...new Set(shown)] };
+        return { read: guard.read, except: [...new Set(face)] };
     }
 
     /** Report whether rows show a reader a guarded field with personal values, unconcealed. */
