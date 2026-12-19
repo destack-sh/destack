@@ -32,6 +32,8 @@ export const card = defineObject(
     (method) => ({
         create: method.create({ permission: "manage", fields: ["title", "cover"] }),
         update: method.update({ permission: "manage", fields: ["title", "cover"] }),
+        copy: method.copy({ permission: "manage" }),
+        delete: method.delete({ permission: "manage" }),
         pin: method.mutation({ title: t`Pin`, permission: "read", input: schema.object({}) }),
     }),
 );

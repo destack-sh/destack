@@ -6,7 +6,7 @@ import { card } from "@example/board/object";
 import { DEFAULT_PAGE_LIMIT, PART_BYTES } from "@destack/object";
 import { placement } from "@destack/account/object";
 import { TestMachine } from "@destack/universe/test";
-import { schema } from "@destack/schema";
+import { present, schema } from "@destack/schema";
 import { expect, onTestFinished, single, test } from "@destack/test";
 import { testHost } from "@destack/test/host";
 import { TestDistribution } from "@destack/machine/computer/test";
@@ -176,6 +176,16 @@ test("call cards from the command line", async () => {
     const typo = await line(terminal, ["card", made.id, "updat", "--json"]);
     const { signature, parts, ...cover } = made.cover;
 
+    // copy a card and delete the copy, as a person reads them
+    const source = await create(terminal, "Trip");
+    const copied = await line(terminal, ["card", source, "copy"]);
+    const listed = await line(terminal, ["cards", "--json"]);
+    const copyId = schema
+        .array(schema.looseObject({ id: schema.string(), title: schema.string() }))
+        .parse(JSON.parse(listed.output))
+        .find((row) => row.title === "Trip" && row.id !== source)?.id;
+    const deleted = await line(terminal, ["card", present(copyId, "the copy"), "delete", "--yes"]);
+
     // print the root's help, and the help of the cards' commands
     const root = await line(terminal, []);
 
@@ -212,6 +222,8 @@ test("call cards from the command line", async () => {
         missing: (await send("--cover", "/none.png")).error,
         folder: (await send("--cover", directory)).error,
         wrong: (await send("--cover", text)).error,
+        copied,
+        deleted,
         root,
         journeys: root.output.split("\n").slice(0, 13),
         card: (await line(terminal, ["card", "--help"])).output,
@@ -279,6 +291,9 @@ test("call cards from the command line", async () => {
             "BAD_REQUEST",
             `--'cover' file '${text}' is invalid: wrong file type text/plain`,
         ),
+        // say what the copy and the delete did, the delete by the address it was given
+        copied: { code: 0, output: `Copied  card 'Trip' ${copyId}\n`, error: "" },
+        deleted: { code: 0, output: `Deleted  card ${copyId}\n`, error: "" },
         root: await line(terminal, ["help"]),
         // list the verbs by journey, a line each, then the presentable nouns by app
         journeys: [
@@ -305,6 +320,8 @@ Usage: destack card <command>
   <id>                Show one of the cards
   <id> download       Download a file
   <id> update         Edit
+  <id> copy           Duplicate
+  <id> delete         Delete
   <id> pin            Pin
   <id> relationships  Show access
   <id> grant          Share
