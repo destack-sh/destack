@@ -1,3 +1,4 @@
+import { Failure } from "@destack/error";
 import { Suspendable, suspendable } from "../trait/suspendable.ts";
 import type { ChainOptions } from "@destack/access/authorizer";
 import { CHAIN_PUBLICATION } from "@destack/access";
@@ -683,6 +684,7 @@ export class ObjectSink {
                         "destack.object.types": this.store.followed.objects.map((object) =>
                             sync.ObjectTypeReference.key(object.typeReference),
                         ),
+                        ...Failure.attributes(Failure.of(error)),
                     });
                     throw error;
                 }
