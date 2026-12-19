@@ -20,7 +20,7 @@ import {
     space,
     user,
 } from "@destack/account/object";
-import { type Localization, type LocaleTag, SOURCE_LOCALE } from "@destack/locale";
+import { type Localization, type LocaleTag } from "@destack/locale";
 import type { Display, Theme } from "@destack/theme";
 import { DatabasePersonalKeyring, EventStore } from "@destack/event/store";
 import { LocalKeyring } from "@destack/identity";
@@ -272,6 +272,8 @@ export class MemorySpace {
     static readonly #email = "example@example.test";
     /** The person's time zone, the fixtures' people's. */
     static readonly #timeZone = "Europe/Zurich";
+    /** The person's locale, English as written in Switzerland, where their time zone is. */
+    static readonly #locale: LocaleTag = "en-CH";
     /** The installation serving the view. */
     static readonly installation = schema
         .identifier("installation")
@@ -1093,7 +1095,7 @@ export class MemorySpace {
             name: MemorySpace.#name,
             email: MemorySpace.#email,
             timeZone: MemorySpace.#timeZone,
-            locale: SOURCE_LOCALE,
+            locale: MemorySpace.#locale,
         };
         const personal = { handle: MemorySpace.#handle, region: MemorySpace.#region.code };
         const now = universe.environment.clock.now();
