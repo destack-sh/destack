@@ -265,6 +265,26 @@ test("write route arguments as path texts and references", () => {
     expect(route.objects(values)).toEqual({ page: page.reference(scope, row.id), note: shown });
 });
 
+test("match path texts their parameters read", () => {
+    // declare a route of a lowercase name and a JSON filter
+    const route = defineRoute("/:name/:filter", {
+        title: t.context("title")`Filter`,
+        parameters: {
+            name: schema.string().regex(/^[a-z]+$/u),
+            filter: schema.object({ tag: schema.string() }),
+        },
+        component: async () => ({ default: () => <p /> }),
+    });
+
+    // take paths whose texts each parameter reads, as itself or as JSON, and refuse the rest
+    expect([
+        route.match('/notes/{"tag":"home"}'),
+        route.match('/.destack/{"tag":"home"}'),
+        route.match("/notes/health"),
+        route.match("/notes"),
+    ]).toEqual([{ name: "notes", filter: '{"tag":"home"}' }, null, null, null]);
+});
+
 test("bind keys to actions", () => {
     // bind s to pinning a note, and t and shift+t to opening one
     const pin = defineAction(

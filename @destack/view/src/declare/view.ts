@@ -28,7 +28,7 @@ import type { Environment } from "@destack/environment";
 import { ViewError } from "../error/error.ts";
 import type { ContextScope } from "./context.ts";
 import { type Localization, Message, Shortcut } from "@destack/locale";
-import { canonicalize, type JsonObject, present, schema } from "@destack/schema";
+import { canonicalize, type JsonObject, JsonValue, present, schema } from "@destack/schema";
 
 /** The name of the workload a build derives to render its package's views as their visitors. */
 export const VIEW_WORKLOAD = "view";
@@ -366,6 +366,36 @@ export class Route<Declared extends RouteParameters = RouteParameters> {
         return { path: this.path, objects: Object.fromEntries(objects), priority: this.priority };
     }
 
+    /** Read a path's texts: null where the pattern or a text parameter's schema refuses it. */
+    match(path: string): Readonly<Record<string, string>> | null {
+        // read the pattern
+        const texts = ViewRoute.match(this, path);
+        if (texts === null) {
+            return null;
+        }
+
+        // read each text parameter's value
+        const isRead = Object.entries(this.parameters).every(
+            ([name, parameter]) =>
+                parameter instanceof ObjectType ||
+                Route.#value(parameter, present(texts[name], `the text '${name}'`)) !== undefined,
+        );
+
+        return isRead ? texts : null;
+    }
+
+    /** Read a text as a schema's value: itself where the schema takes it, else as JSON. */
+    static #value(parameter: schema.Schema, text: string): unknown {
+        // take the text itself, else its JSON
+        const itself = parameter.safeParse(text);
+        if (itself.success) {
+            return itself.data;
+        }
+        const json = JsonValue.parse(text);
+
+        return json === undefined ? undefined : parameter.safeParse(json).data;
+    }
+
     /** Read the parameters from a path's texts, null for an object of another type. */
     read(
         texts: Readonly<Record<string, string>>,
@@ -386,8 +416,9 @@ export class Route<Declared extends RouteParameters = RouteParameters> {
             }
             // read a text as itself where the schema takes it, else as JSON
             else {
-                values[name] = parameter.parse(
-                    parameter.safeParse(text).success ? text : JSON.parse(text),
+                values[name] = present(
+                    Route.#value(parameter, text),
+                    `the parameter '${name}' of '${this.path}'`,
                 );
             }
         }
