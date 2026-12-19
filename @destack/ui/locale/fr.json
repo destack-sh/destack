@@ -2633,6 +2633,12 @@
             "locations": ["src/object-verification/object-verification.tsx"],
             "translation": "Signalé comme obsolète"
         },
+        "27olel4aif4n4": {
+            "source": "Add row",
+            "context": "action",
+            "locations": ["src/text-editor/handle.tsx"],
+            "translation": "Ajouter une ligne"
+        },
         "27qic2krpbkxk": {
             "source": "Custom",
             "context": "title",
@@ -6144,6 +6150,12 @@
             "source": "Whether each label sits beside its value or above it.",
             "locations": ["src/data-list/data-list.tsx"],
             "translation": "Si chaque libellé se place à côté de sa valeur ou au-dessus."
+        },
+        "3q39f7ibb5s6u": {
+            "source": "Add column",
+            "context": "action",
+            "locations": ["src/text-editor/handle.tsx"],
+            "translation": "Ajouter une colonne"
         },
         "3q670aeklsem9": {
             "source": "Layout",

@@ -1,5 +1,5 @@
 import { t } from "@destack/locale";
-import { nth, present } from "@destack/schema";
+import { nth, present, Uuid } from "@destack/schema";
 import { TextTable } from "@destack/object";
 import * as style from "@destack/style";
 import { color, radius, stroke, swatch } from "@destack/theme/tokens.stylex";
@@ -34,6 +34,7 @@ import { type AnchorBox, Position, PositionPopover } from "../position/index.ts"
 import { mergeProperties } from "../render/index.ts";
 import { type TextEditorState, useTextEditor } from "./state.ts";
 import { surfaces } from "@destack/theme/surface.stylex";
+import { media } from "@destack/style/media.stylex";
 
 /** The gap between the handle and its line, in pixels. */
 const GAP = 4;
@@ -44,8 +45,11 @@ const CELL_GRIP = 16;
 /** The drag item kind of an editor's lines. */
 const LINE = "text-editor-line";
 
-/** What a grip stands for: the pointed line, or the pointed cell's row or column. */
-const GRIP_TARGETS = ["line", "row", "column"] as const;
+/** What a grip stands for: a line, a row, a column or a table edge. */
+const GRIP_TARGETS = ["line", "row", "column", "bottom", "end"] as const;
+
+/** The table edges, whose grips add a row or a column. */
+const EDGES = new Set<TextEditorGripTarget>(["bottom", "end"]);
 
 /** What a grip stands for. */
 type TextEditorGripTarget = (typeof GRIP_TARGETS)[number];
@@ -90,6 +94,27 @@ const styles = style.create({
         borderWidth: stroke.border,
         borderColor: color.border,
         cursor: "pointer",
+    },
+    // a bar along a whole table edge, as long as the table
+    bottom: {
+        inlineSize: "anchor-size(width)",
+    },
+    end: {
+        blockSize: "anchor-size(height)",
+    },
+    // fill the bar with a quiet button, tinted under the pointer
+    add: {
+        inlineSize: "100%",
+        blockSize: "100%",
+        minInlineSize: `${String(CELL_GRIP)}px`,
+        minBlockSize: `${String(CELL_GRIP)}px`,
+        padding: 0,
+        borderRadius: radius[2],
+        color: color.mutedForeground,
+        backgroundColor: {
+            default: color.muted,
+            ":hover": { default: color.muted, [media.hover]: color.hover },
+        },
     },
     drop: {
         position: "fixed",
@@ -247,11 +272,11 @@ export class TextEditorHandleState {
 
     /** Select what a grip stands for: the line as a block, or the cell's row or column. */
     press(target: TextEditorGripTarget, isExtending: boolean): void {
-        // skip a hidden handle
+        // skip a hidden handle and the table edges
         const state = this.editor.state;
         const index = untrack(this.line);
         const cell = untrack(this.cell);
-        if (index === undefined) {
+        if (index === undefined || EDGES.has(target)) {
             return;
         }
 
@@ -278,6 +303,27 @@ export class TextEditorHandleState {
         }
     }
 
+    /** Add a row or a column at the pointed table's edge. */
+    add(edge: "bottom" | "end", column: string): void {
+        // select the last cell
+        const state = this.editor.state;
+        const index = untrack(this.line);
+        const lines = state.current();
+        const table = index === undefined ? undefined : TextTable.around(lines, index);
+        if (table === undefined) {
+            return;
+        }
+        const last = table.cell(table.rows.length - 1, table.value.columns.length - 1);
+        state.select(state.start(nth(lines, present(last, "the last cell"))));
+
+        // add the row or column after it
+        if (edge === "bottom") {
+            table.addRow("after", state);
+        } else {
+            table.addColumn("after", column, state);
+        }
+    }
+
     /** Read the element a grip stands beside: the line, the cell's row, or its column's top. */
     element(target: TextEditorGripTarget): HTMLElement | undefined {
         // read the line, else the pointed cell's row or its column's first cell
@@ -294,6 +340,10 @@ export class TextEditorHandleState {
         // stand nowhere outside a table
         else if (table === undefined || cell === undefined) {
             return undefined;
+        }
+        // stand beside the table
+        else if (EDGES.has(target)) {
+            return this.#lineElement(table.index)?.querySelector("table") ?? undefined;
         }
         // stand beside the row
         else if (target === "row") {
@@ -472,6 +522,16 @@ export function TextEditorHandle(): JSX.Element {
                 label={locale().render(t.context("action")`Open column menu`)}
                 isDraggable={false}
             />
+            <TextEditorTableAdd
+                state={handle}
+                edge="bottom"
+                label={locale().render(t.context("action")`Add row`)}
+            />
+            <TextEditorTableAdd
+                state={handle}
+                edge="end"
+                label={locale().render(t.context("action")`Add column`)}
+            />
 
             {/* Drop target and preview */}
             <Show when={handle.drop()}>
@@ -545,6 +605,51 @@ function TextEditorGrip(properties: {
                 xstyle={[styles.button, target !== "line" && styles.cell]}
             >
                 <Icon icon={target === "column" ? "grip" : "grip-vertical"} />
+            </Button>
+        </div>
+    );
+}
+
+/** Render the button at a table edge that adds a row or a column. */
+function TextEditorTableAdd(properties: {
+    /** The handle. */
+    readonly state: TextEditorHandleState;
+    /** The edge. */
+    readonly edge: "bottom" | "end";
+    /** The accessible label. */
+    readonly label: string;
+}): JSX.Element {
+    // center it on its edge
+    const { scheduler, random } = useEnvironment();
+    const { state: handle, edge } = properties;
+    const side = edge === "bottom" ? "bottom" : "right";
+
+    return (
+        <div
+            popover="manual"
+            data-slot="text-editor-table-add"
+            data-target={edge}
+            ref={(element: HTMLElement) => {
+                TopLayer.of(element).watch(element, scheduler);
+                handle.setContent(edge, element);
+            }}
+            onPointerLeave={(event) => handle.leave(event.relatedTarget)}
+            {...style.attrs(
+                ...Position.beside(side, "center"),
+                Position.offset(side, GAP),
+                styles.content,
+                edge === "bottom" ? styles.bottom : styles.end,
+            )}
+        >
+            <Button
+                size="sm"
+                variant="ghost"
+                isIconOnly
+                aria-label={properties.label}
+                onClick={() => handle.add(edge, Uuid.v4(random))}
+                xstyle={styles.add}
+            >
+                <Icon icon="plus" />
             </Button>
         </div>
     );
