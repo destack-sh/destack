@@ -186,6 +186,97 @@ export class TextTable {
         });
     }
 
+    /** Duplicate the selected rows below the last one, with their cells' content. */
+    duplicateRows(state: TextState): void {
+        state.edit(() => {
+            // copy every line from the first row to the last row's last nested line
+            const rows = this.rowsSelected(state);
+            const first = nth(this.rows, rows.first).index;
+            const last = state.last(nth(this.rows, rows.last).index);
+            const lines = state.current().slice(first, last + 1);
+
+            // write the copies after the last row, with the caret in the first copied cell
+            const at = state.end(last);
+            state.writeAt(
+                at,
+                lines.flatMap((line) => state.spans(line)),
+            );
+            state.select(at + 2);
+        });
+    }
+
+    /** Duplicate the selected columns after the last one, each under a new identifier. */
+    duplicateColumns(ids: readonly string[], state: TextState): void {
+        state.edit(() => {
+            // add the copied columns to the value
+            const columns = this.columnsSelected(state);
+            const copied = this.value.columns.slice(columns.first, columns.last + 1);
+            const added = copied.map((column, at) => ({ ...column, id: nth(ids, at) }));
+            state.change(this.index, {
+                ...this.value,
+                columns: this.value.columns.toSpliced(columns.last + 1, 0, ...added),
+            });
+
+            // copy each row's cells of those columns to its end, last row first
+            for (const row of this.rows.toReversed()) {
+                const spans = copied.flatMap(({ id }, at) => {
+                    // copy the cell's lines, its first line under the new column
+                    const cell = row.cells.get(id);
+                    const lines =
+                        cell === undefined ? [] : state.current().slice(cell, state.last(cell) + 1);
+
+                    return lines.flatMap((line, index) =>
+                        state.spans(
+                            index === 0
+                                ? {
+                                      ...line,
+                                      value: {
+                                          ...TextValue.tableCell.parse(line.value),
+                                          column: nth(ids, at),
+                                      },
+                                  }
+                                : line,
+                        ),
+                    );
+                });
+                state.writeAt(state.end(state.last(row.index)), spans);
+            }
+        });
+    }
+
+    /** Move a row before another, or after the last for the row count. */
+    moveRow(from: number, to: number, state: TextState): void {
+        state.edit(() => {
+            // select the row's lines, then move them before the target row or past the table
+            const row = nth(this.rows, from);
+            const target = this.rows[to]?.index ?? this.last + 1;
+            state.selectBlocks(row.index, row.index);
+            state.moveTo(target);
+        });
+    }
+
+    /** Move a column before another, or after the last for the column count. */
+    moveColumn(from: number, to: number, state: TextState): void {
+        // reorder the value's columns, which order every row's cells
+        const moved = nth(this.value.columns, from);
+        const rest = this.value.columns.toSpliced(from, 1);
+        const place = to > from ? to - 1 : to;
+        state.edit(() => {
+            state.change(this.index, { ...this.value, columns: rest.toSpliced(place, 0, moved) });
+        });
+    }
+
+    /** Clear the content of the selected cells, keeping the cells. */
+    clear(state: TextState): void {
+        state.edit(() => {
+            // erase each cell's text and nested lines, last first
+            for (const cell of this.cells(state).toSorted((left, right) => right - left)) {
+                const start = state.start(nth(state.current(), cell));
+                state.eraseAt(start, state.end(state.last(cell)));
+            }
+        });
+    }
+
     /** Remove the selected rows. */
     removeRows(state: TextState): void {
         state.edit(() => {

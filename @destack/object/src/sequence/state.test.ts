@@ -779,6 +779,71 @@ test("add and remove table columns", () => {
     ]).toEqual([["a", "d", "b", "c"], [4, 4, 4], 3, [3, 3, 3], []]);
 });
 
+test("duplicate a table row and column, then clear a cell", () => {
+    // fill the first row, copy it, copy the first column, then clear the first cell
+    const { state } = edit();
+    state.insert(TABLE);
+    state.write("Name");
+    state.indent(1);
+    state.write("Role");
+    state.indent(1);
+    state.write("Team");
+    state.table()?.duplicateRows(state);
+    const first = present(present(state.table(), "a table").cell(0, 0), "the first cell");
+    state.select(state.start(nth(state.current(), first)));
+    state.table()?.duplicateColumns(["d"], state);
+    state.table()?.clear(state);
+    const table = present(state.table(), "a table");
+
+    // expect the copied row and column with their text, and the first cell empty
+    expect([table.value.columns.map(({ id }) => id), outline(state).slice(0, 11)]).toEqual([
+        ["a", "d", "b", "c"],
+        [
+            "table",
+            "  tableRow",
+            "    tableCell",
+            "    tableCell Role",
+            "    tableCell Team",
+            "    tableCell Name",
+            "  tableRow",
+            "    tableCell Name",
+            "    tableCell Role",
+            "    tableCell Team",
+            "    tableCell Name",
+        ],
+    ]);
+});
+
+test("move a table row and column", () => {
+    // fill the first row, move it below the second, then move the last column first
+    const { state } = edit();
+    state.insert(TABLE);
+    state.write("Name");
+    state.indent(1);
+    state.write("Role");
+    state.indent(1);
+    state.write("Team");
+    present(state.table(), "a table").moveRow(0, 2, state);
+    present(state.table(), "a table").moveColumn(2, 0, state);
+    const table = present(state.table(), "a table");
+
+    // expect the filled row second, and the columns in their new order
+    expect([table.value.columns.map(({ id }) => id), outline(state).slice(0, 9)]).toEqual([
+        ["c", "a", "b"],
+        [
+            "table",
+            "  tableRow",
+            "    tableCell",
+            "    tableCell",
+            "    tableCell",
+            "  tableRow",
+            "    tableCell Name",
+            "    tableCell Role",
+            "    tableCell Team",
+        ],
+    ]);
+});
+
 test("paint whole selected rows and columns", () => {
     // select the first row's cells, then the second column's cells
     const { state } = edit();
