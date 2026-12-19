@@ -145,11 +145,13 @@ const styles = style.create({
         paddingBlockStart: space[2],
         paddingBlockEnd: space[8],
     },
-    // sit in the page's flow, its rows at the page's inset
+    // sit in the page's flow, hanging the inset and checkbox so icons line up with the text
     flow: {
         flexGrow: 0,
         paddingInline: 0,
         paddingBlockEnd: 0,
+        marginInlineStart: `calc(-1 * (${space.rowInset} + ${icon.base} + ${space.rowGap}))`,
+        marginInlineEnd: `calc(-1 * ${space.rowInset})`,
     },
     // stand as high as a row, so bands and rows share one rhythm
     heading: {
