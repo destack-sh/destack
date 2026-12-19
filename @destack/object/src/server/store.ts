@@ -5380,9 +5380,15 @@ export class ObjectStore {
         scope: string,
         view: Pick<Snapshot, "read">,
     ): Promise<string | undefined> {
-        // address the target by its identifier or key, else by the unique key its method finds it by
+        // address the target by a key with its identifier
         const { key } = object.method(name);
-        if (input.id !== undefined) {
+        if (key?.includes("id") === true) {
+            const fields = { ...input.keyed, id: schema.string().parse(input.id) };
+
+            return await ObjectStore.#keyHolder(object, key, fields, scope, view);
+        }
+        // else by its identifier, else by its method's key
+        else if (input.id !== undefined) {
             return await ObjectStore.#identifier(
                 object,
                 schema.string().parse(input.id),
