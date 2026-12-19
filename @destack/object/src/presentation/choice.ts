@@ -11,6 +11,7 @@ import type { TextSpan } from "../sequence/mark.ts";
 import type { Field } from "../field/field.ts";
 import type { Icon } from "../trait/presentable.ts";
 import type { ObjectGroup, Layout } from "./layout.ts";
+import type { ObjectAppearance } from "./appearance.ts";
 
 /** One of the values a person picks, groups or filters by, with how it looks. */
 export interface Choice {
@@ -94,15 +95,9 @@ export const Choice = {
         return { value: null, title: localization.render(title) };
     },
 
-    /** Read an object as a choice in a locale, as its type presents its row where it shows. */
-    object(
-        type: ObjectType,
-        reference: ObjectReference,
-        row: JsonObject,
-        context: ActionContext,
-        localization: Localization,
-    ): Choice {
-        return { value: reference, ...type.appearance(row, context, localization) };
+    /** Make an object a choice, valued by its reference and looking as it appears. */
+    object(reference: ObjectReference, appearance: ObjectAppearance): Choice {
+        return { value: reference, ...appearance };
     },
 
     /** Read a layout's group as a choice in a locale: none, its referenced object, or its value. */
@@ -156,7 +151,7 @@ export const Choice = {
         const updatedAt = row["updatedAt"];
 
         return {
-            ...Choice.object(type, reference, row, context, localization),
+            ...Choice.object(reference, type.appearance(row, context, localization)),
             ...(excerpt === undefined ? {} : { excerpt }),
             ...(parent === undefined ? {} : { parent }),
             ...(typeof updatedAt === "number" ? { updatedAt } : {}),
