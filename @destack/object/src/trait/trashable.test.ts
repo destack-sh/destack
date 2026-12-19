@@ -403,6 +403,7 @@ test("trash and restore with children", async () => {
     await client.folder.delete({ ...input(), id: kept.id });
     const trashed = await objects.database.select().from(page.table);
     const listed = await client.page.findMany({ scope, deleted: "only" });
+    const got = await client.page.get({ scope, id: second.id });
     const [folderRow] = await objects.database.select().from(folder.table);
     const refused = await refusal(
         client.page.create({ ...input(), parent: { id: kept.id }, title: "Third" }),
@@ -421,6 +422,7 @@ test("trash and restore with children", async () => {
     expect({
         trashed: deletedAt(trashed),
         listed: listed.map((each) => each.title),
+        got: got.title,
         refused,
         restored: deletedAt(restored),
         purged,
@@ -430,6 +432,7 @@ test("trash and restore with children", async () => {
             ["Second", secondDeleted],
         ],
         listed: ["Second"],
+        got: "Second",
         refused: [
             "PRECONDITION_FAILED",
             "OBJECT_BLOCKED",

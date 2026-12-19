@@ -327,10 +327,11 @@ class Collection<Object extends ObjectType, Objects extends ObjectType> {
         reference: Pick<ObjectReference, "id"> & Partial<Pick<ObjectReference, "scope">>,
         options?: FindInput<Object, Objects, Options, Computed>,
     ): ObjectQuery<FindResult<Object, Objects, Options>> {
-        // read the addressed object in every scope
+        // read the addressed object in its scope, else every scope, in every phase
         const opened: Omit<ObjectQueryInput, "object" | "package"> = {
             ...options,
-            scope: EVERY_SCOPE,
+            ...this.object.lifecycle.everyPhase,
+            scope: reference.scope ?? EVERY_SCOPE,
             where: this.object.match(reference.scope, reference.id),
             limit: 1,
         };
@@ -375,10 +376,11 @@ class Collection<Object extends ObjectType, Objects extends ObjectType> {
             Partial<Pick<ObjectReference, "scope">>)[],
         options?: FindInput<Object, Objects, Options, Computed>,
     ): ObjectQuery<readonly FindResult<Object, Objects, Options>[]> {
-        // read the addressed objects in every scope
+        // read the addressed objects in every scope and phase
         const addressed = references.map(({ scope, id }) => this.object.match(scope, id));
         const opened: Omit<ObjectQueryInput, "object" | "package"> = {
             ...options,
+            ...this.object.lifecycle.everyPhase,
             scope: EVERY_SCOPE,
             where: { OR: addressed },
         };

@@ -107,6 +107,19 @@ export class ObjectLifecycle<Permissions extends string = string> {
         return ObjectPhase.options.filter((phase) => allows[phase]);
     }
 
+    /** Select a read's rows in every phase, as a read by identifier does. */
+    get everyPhase(): {
+        readonly deleted?: "include";
+        readonly archived?: "include";
+        readonly templates?: "include";
+    } {
+        return {
+            ...(this.trashable === undefined ? {} : { deleted: "include" }),
+            ...(this.archivable === undefined ? {} : { archived: "include" }),
+            ...(this.templated === undefined ? {} : { templates: "include" }),
+        };
+    }
+
     /** List the columns marking the type's phases, such as `deletedAt` in a trash. */
     get marks(): readonly string[] {
         return [...new Set(this.phases.filter(hasMark).map((phase) => MARKS[phase]))];
