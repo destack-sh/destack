@@ -77,7 +77,7 @@ export const space = defineObject(
         scope: account,
         fields: {
             /** The unique address within the account. */
-            name: field.string(SpaceName),
+            name: field.string(SpaceName).labeled(t.context("label")`name`),
             /** The display text. */
             title: field
                 .string(schema.string().min(1).max(TITLE_LENGTH))
@@ -87,7 +87,10 @@ export const space = defineObject(
             /** The packages the space installs at its creation, Home among them. */
             installations: field.json(Installations),
             /** Where a person chose the space's work runs, absent to keep it on its machine. */
-            tenancy: field.enum(TENANCIES).optional(),
+            tenancy: field
+                .enum(TENANCIES)
+                .optional()
+                .labeled(t.context("label")`hosting`),
             /** What the space is for: a local or sandbox space stays on its machine. */
             role: field.enum(SPACE_ROLES).default("regular"),
             /** The resources whose entitlement the space exceeds, with why. */
