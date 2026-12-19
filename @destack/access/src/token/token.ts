@@ -174,6 +174,8 @@ export class TokenVerifier {
         string,
         { readonly set: string; readonly lookup: Promise<KeyLookup> }
     >();
+    /** Serialized key sets by object reference so cached issuers skip JSON serialization. */
+    readonly #serialized = new WeakMap<JwkSet, string>();
     /** Verified bearer tokens by audience and token string, keyed to the issuer's key set. */
     readonly #verified = new Map<
         string,
@@ -324,7 +326,7 @@ export class TokenVerifier {
                 );
             }
 
-            return { name, issuer, keys: JSON.stringify(issuer.keys) };
+            return { name, issuer, keys: this.#serialize(issuer.keys) };
         } catch (error) {
             throw Bearer.refusal(error, "TOKEN_UNAUTHENTICATED", "invalid access token");
         }
@@ -333,7 +335,7 @@ export class TokenVerifier {
     /** Find an issuer's lookup of a key set, importing a changed set's keys once. */
     #lookup(issuer: string, keys: JwkSet): Promise<KeyLookup> {
         // reuse the lookup of an unchanged set
-        const set = JSON.stringify(keys);
+        const set = this.#serialize(keys);
         const known = this.#lookups.get(issuer);
         if (known?.set === set) {
             return known.lookup;
@@ -348,6 +350,19 @@ export class TokenVerifier {
         this.#lookups.set(issuer, { set, lookup });
 
         return lookup;
+    }
+
+    /** Serialize a key set once per object reference. */
+    #serialize(keys: JwkSet): string {
+        // reuse the serialized form when the same key set object repeats
+        const cached = this.#serialized.get(keys);
+        if (cached !== undefined) {
+            return cached;
+        }
+        const serialized = JSON.stringify(keys);
+        this.#serialized.set(keys, serialized);
+
+        return serialized;
     }
 
     /** Verify a token's signature and registered claims by its trusted issuer. */
