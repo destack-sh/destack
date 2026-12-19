@@ -10,4 +10,5 @@ export * from "./recurrence.ts";
 export * from "./range.ts";
 export * from "./calendar.ts";
 export * from "./schedule.ts";
+export * from "./timing.ts";
 export * from "./hours.ts";

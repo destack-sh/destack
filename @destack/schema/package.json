@@ -15,6 +15,7 @@
     },
     "dependencies": {
         "@types/semver": "7.8.0",
+        "cron-parser": "5.7.0",
         "re2js": "2.10.0",
         "semver": "7.8.5",
         "zod": "4.6.7"
