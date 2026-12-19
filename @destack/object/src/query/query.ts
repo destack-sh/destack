@@ -1,6 +1,5 @@
 import {
     Condition,
-    DatabaseError,
     type Dialect,
     Expression,
     FindOptions,
@@ -346,32 +345,14 @@ export class RelationGraph {
             );
         }
 
-        // require the permission of the guarded columns it reads, else the one it names
+        // read the permission it names, else the one guarding its reads when it runs
         const compiled = {
             table: object.table,
             relations: this.relations,
             ...QueryDerivation.compileOptions(object, found, this, true),
         };
-        const required = permission ?? RelationGraph.#guarding(object, compiled);
 
-        return { ...compiled, ...(required === undefined ? {} : { permission: required }) };
-    }
-
-    /** Read the permission guarding the columns a query reads, none for unguarded columns. */
-    static #guarding(object: ObjectType, query: Omit<Query, "scopes">): string | undefined {
-        // collect the guards of the columns it filters, orders and groups by
-        const reads = new sync.Node("", { ...query, scopes: [] }, []).reads();
-        const guards = [...new Set(reads.flatMap((column) => object.guards[column] ?? []))];
-
-        // refuse columns guarded by different permissions, which no one listing decides
-        if (guards.length > 1) {
-            throw DatabaseError.of(
-                "QUERY_INVALID",
-                `query of ${object.name} is invalid: reads columns guarded by '${guards.join("', '")}', pass one permission`,
-            );
-        }
-
-        return guards[0];
+        return { ...compiled, ...(permission === undefined ? {} : { permission }) };
     }
 
     /** Find the first rollup counting over a relation the related types lack, absent for none. */
