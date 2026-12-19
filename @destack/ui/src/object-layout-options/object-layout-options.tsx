@@ -172,10 +172,10 @@ interface ObjectLayoutOptionsValue {
     readonly object: ObjectType;
     /** The layout. */
     readonly layout: Layout;
-    /** Change the layout's arrangement, clearing each option given as undefined. */
+    /** Arrange the layout, clearing each option given as undefined, and give the write. */
     readonly arrange: (change: {
         readonly [Key in keyof LayoutArrangement]?: LayoutArrangement[Key] | undefined;
-    }) => void;
+    }) => unknown;
 }
 
 /** The display around a part, null outside one. */
@@ -187,8 +187,8 @@ export interface ObjectLayoutOptionsProperties {
     readonly object: ObjectType;
     /** The layout. */
     readonly layout: Layout;
-    /** Take the layout as the person arranges it. */
-    readonly onLayoutChange: (layout: Layout) => void;
+    /** Take the layout as the person arranges it, giving its write. */
+    readonly onLayoutChange: (layout: Layout) => unknown;
     /** The options, such as a popover of the layout, grouping and fields. */
     readonly children: JSX.Element;
 }
@@ -325,7 +325,7 @@ export function ObjectLayoutOptionsGrouping(): JSX.Element {
                     const inner = (options.layout.groupBy ?? [])
                         .slice(1)
                         .filter((each) => each !== by);
-                    options.arrange({ groupBy: [by, ...inner], collapsed: [] });
+                    return options.arrange({ groupBy: [by, ...inner], collapsed: [] });
                 }}
             >
                 <SelectTrigger>
