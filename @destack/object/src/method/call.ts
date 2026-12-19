@@ -93,7 +93,7 @@ import { Method, type MethodConflict } from "./method.ts";
 import { Step } from "./step.ts";
 import { EventLog } from "../query/event.ts";
 import { Transitions } from "../trait/transition.ts";
-import { Orderable } from "../trait/orderable.ts";
+import { Orderable, orderable } from "../trait/orderable.ts";
 import { Property } from "../property/property.ts";
 import { template } from "../template/template.ts";
 import { ObjectRecord, BatchItem, MATCH, UPDATED_ITEM } from "./record.ts";
@@ -1949,15 +1949,22 @@ export class MethodCall<
     async copyObject(this: MethodCall<{ readonly table: Table }, unknown>): Promise<Select<Table>> {
         // take the given fields over the target's, the routing and replay fields left out
         const fields = Object.fromEntries(
-            this.object.created.flatMap((name) =>
+            [...this.object.created, ...Orderable.inputs].flatMap((name) =>
                 Object.hasOwn(this.input, name) ? [[name, this.input[name]]] : [],
             ),
         );
 
+        // place the copy right after its source unless the call places it
+        const isPlaced = Orderable.inputs.some((name) => Object.hasOwn(fields, name));
+        const isOrdered = this.object.has(orderable);
+        const target = present(this.target, "the object to copy");
+        const placed =
+            isOrdered && !isPlaced ? { after: RowRevision.parse(target).id, ...fields } : fields;
+
         return await this.copy(
             this.object,
-            this.target,
-            fields,
+            target,
+            placed,
             await this.deriveId(this.object.identity),
         );
     }
@@ -2013,7 +2020,7 @@ export class MethodCall<
         for (const child of this.objects.filter((each) => each.nestsIn(type) && each.isCopyable)) {
             const where = {
                 AND: [
-                    child.in(this.scope),
+                    { scope: this.scope },
                     { parent: child.parentOf(type, sourceId) },
                     child.lifecycle.where(phases),
                 ],
@@ -2055,26 +2062,31 @@ export class MethodCall<
             ? source
             : ((await this.authorization.redact(type, [source])).rows[0] ?? source);
         const json = Table.json(type.table, visible);
-        const names = Object.keys(type.definition.source.fields ?? {}).filter((name) =>
-            type.created.includes(name),
-        );
-        const fields = names.flatMap((name): [string, JsonValue][] => {
-            const kind = type.fields[name]?.type;
+        const fields = type.created.flatMap((name): [string, JsonValue][] => {
+            // leave out ids, a root's place, texts, states and guarded fields
+            const field = type.fields[name];
             const value = json[name];
+            const isLeft =
+                field === undefined ||
+                name === "id" ||
+                (parent === null && Orderable.inputs.includes(name)) ||
+                field.type === "text" ||
+                field.type === "state" ||
+                field.access?.write !== undefined;
 
-            return value === undefined || kind === "text" || kind === "state"
-                ? []
-                : [[name, value]];
+            return value === undefined || isLeft ? [] : [[name, value]];
         });
         const texts = await this.#texts(type, sourceId);
 
-        // point references, embeds and the parent into the tree, the overrides over them
+        // point references, embeds and parents into the copied tree
         const content = { ...Object.fromEntries(fields), ...texts };
         const values = JsonValue.object(MethodCall.#remap(JsonValue.object(content), ids));
         const nesting =
-            parent === null
-                ? {}
-                : { parent: type.parentOf(parent.type, this.#copyOf(parent, ids)) };
+            parent !== null
+                ? { parent: type.parentOf(parent.type, this.#copyOf(parent, ids)) }
+                : json["parent"] === undefined
+                  ? {}
+                  : { parent: json["parent"] };
         const input = JsonValue.object({ id, ...values, ...nesting, ...overrides });
 
         // create it as the type's create method under the type's own refusals
