@@ -61,14 +61,20 @@ export const alert = defineObject(
             /** What is wrong, such as an issue's title. */
             title: field.string(schema.string().min(1).max(ALERT_TITLE_LENGTH)),
             /** Whether it waits out the rule's pending period, fires, or resolved. */
-            status: field.state({
-                initial: "pending",
-                final: ["resolved"],
-                transitions: {
-                    fire: { from: ["pending"], to: "firing", permission: "detect" },
-                    resolve: { from: ["pending", "firing"], to: "resolved", permission: "resolve" },
-                },
-            }),
+            status: field
+                .state({
+                    initial: "pending",
+                    final: ["resolved"],
+                    transitions: {
+                        fire: { from: ["pending"], to: "firing", permission: "detect" },
+                        resolve: {
+                            from: ["pending", "firing"],
+                            to: "resolved",
+                            permission: "resolve",
+                        },
+                    },
+                })
+                .labeled(t.context("label")`status`),
             /** When it fired. */
             firedAt: field.time().optional(),
             /** When a silence released it and its response started, absent while silenced. */

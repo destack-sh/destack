@@ -78,13 +78,15 @@ export const span = defineObject(
             /** The parent span, absent for a trace's root. */
             parent: field.string().optional().references("span"),
             /** The outcome: unset, ok or error. */
-            status: field.enum(SPAN_STATUSES, {
-                unset: { title: t.context("option")`Unset` },
-                ok: { title: t.context("option")`OK`, outcome: "success" },
-                error: { title: t.context("option")`Error`, outcome: "failure" },
-            }),
+            status: field
+                .enum(SPAN_STATUSES, {
+                    unset: { title: t.context("option")`Unset` },
+                    ok: { title: t.context("option")`OK`, outcome: "success" },
+                    error: { title: t.context("option")`Error`, outcome: "failure" },
+                })
+                .labeled(t.context("label")`status`),
             /** The duration, in microseconds. */
-            duration: field.duration("microsecond"),
+            duration: field.duration("microsecond").labeled(t.context("label")`duration`),
             /** The issue an exception it recorded is grouped into. */
             issue: field.string().optional(),
             /** The session it was recorded in. */

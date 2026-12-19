@@ -76,7 +76,7 @@ export const log = defineObject(
             /** The event name, or a text body naming none. */
             name: field.string(),
             /** The severity, 1 to 24 as OpenTelemetry numbers it, 0 when unspecified. */
-            severity: field.integer(SEVERITIES),
+            severity: field.integer(SEVERITIES).labeled(t.context("label")`severity`),
             /** The trace it was emitted in, as 32 hexadecimal digits. */
             trace: field.string().optional(),
             /** The span it was emitted in, as 16 hexadecimal digits. */
@@ -88,7 +88,7 @@ export const log = defineObject(
             /** The person it acted for, whose key seals its personal attributes. */
             person: field.string().optional(),
             /** The attributes, the personal ones left out. */
-            attributes: field.json(AttributeKey),
+            attributes: field.json(AttributeKey).labeled(t.context("label")`attributes`),
         },
         access: {
             permissions: {

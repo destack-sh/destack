@@ -38,7 +38,10 @@ export const action = defineObject(
             /** The action's name. */
             name: field.string(),
             /** The view's route pattern, absent outside a view. */
-            route: field.string().optional(),
+            route: field
+                .string()
+                .optional()
+                .labeled(t.context("label")`route`),
             /** The session the action belongs to. */
             session: field.string().optional(),
             /** The trace the action was tracked in. */

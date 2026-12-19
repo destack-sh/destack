@@ -53,7 +53,7 @@ export const metric = defineObject(
             /** The instrument: sum, gauge or histogram. */
             instrument: field.enum(INSTRUMENTS),
             /** A sum's increment, a gauge's value, or a histogram's sum. */
-            value: field.number(),
+            value: field.number().labeled(t.context("label")`value`),
             /** A histogram's count of values, absent for a sum or a gauge. */
             count: field.integer().optional(),
             /** The attributes, bounded as the metric declares them. */
