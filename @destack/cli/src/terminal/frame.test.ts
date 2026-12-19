@@ -225,7 +225,7 @@ test("show rich text whole below the fields", () => {
             {
                 node: {
                     type: "embed",
-                    value: { object: launch, layout: null, width: null },
+                    value: { object: launch, layout: null, width: null, align: "start" },
                     depth: 0,
                 },
             },
