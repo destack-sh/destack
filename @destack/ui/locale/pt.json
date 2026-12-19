@@ -925,6 +925,12 @@
             "locations": ["src/object-properties/object-properties.tsx"],
             "translation": "Número"
         },
+        "1gs35icr15mr7": {
+            "source": "Save position",
+            "context": "action",
+            "locations": ["src/object-header/object-header.tsx"],
+            "translation": "Guardar posição"
+        },
         "1gsn56gtdlb75": {
             "source": "Inbox",
             "context": "title",
@@ -1962,6 +1968,7 @@
             "locations": [
                 "src/paint-picker/paint-picker.tsx",
                 "src/player/player.tsx",
+                "src/value-field/cover.tsx",
                 "src/value-field/design.scenario.tsx",
                 "src/value-field/stroke.tsx"
             ],
@@ -3367,6 +3374,12 @@
             "locations": ["src/value-field/duration.tsx"],
             "translation": "Semanas"
         },
+        "2jp60hkeccege": {
+            "source": "Cover",
+            "context": "label",
+            "locations": ["src/object-header/object-header.tsx"],
+            "translation": "Capa"
+        },
         "2jq522inbhnqf": {
             "source": "line numbers",
             "context": "label",
@@ -3455,6 +3468,12 @@
             "source": "The hue it is drawn in, such as a tag's, the accent when absent.",
             "locations": ["src/badge/badge.tsx"],
             "translation": "O tom em que é desenhado, como o de uma etiqueta; se ausente, o de destaque."
+        },
+        "2l4j0nk6rvfin": {
+            "source": "Add cover",
+            "context": "action",
+            "locations": ["src/object-header/object-header.tsx"],
+            "translation": "Adicionar capa"
         },
         "2l9mvrvlg8zaj": {
             "source": "Refuses changes where the curve cannot change now.",
@@ -5552,6 +5571,12 @@
             "locations": ["src/diff/actions.ts"],
             "translation": "Rejeitar"
         },
+        "3j7n7x17xe5ye": {
+            "source": "Change cover",
+            "context": "action",
+            "locations": ["src/object-header/object-header.tsx"],
+            "translation": "Alterar capa"
+        },
         "3ja4lqzmuc7d3": {
             "source": "yes",
             "context": "option",
@@ -6088,6 +6113,12 @@
             "context": "label",
             "locations": ["src/action/action-menu.tsx"],
             "translation": "Mais ações"
+        },
+        "3sw1un92qt78r": {
+            "source": "Reposition",
+            "context": "action",
+            "locations": ["src/object-header/object-header.tsx"],
+            "translation": "Reposicionar"
         },
         "3sw97ikc47d7v": {
             "source": "The smallest unit written, below which it is now.",
@@ -7157,6 +7188,12 @@
             "locations": ["src/relative-time/relative-time.tsx"],
             "translation": "Com o menor número de letras."
         },
+        "hi59pn24lf79": {
+            "source": "Cover position",
+            "context": "label",
+            "locations": ["src/object-header/object-header.tsx"],
+            "translation": "Posição da capa"
+        },
         "hjmzye50e7lk": {
             "source": "Quote",
             "context": "option",
@@ -7797,7 +7834,11 @@
         "rta0d4ew5vyb": {
             "source": "Cancel",
             "context": "action",
-            "locations": ["src/action/action-dialog.tsx", "src/editable/editable.tsx"],
+            "locations": [
+                "src/action/action-dialog.tsx",
+                "src/editable/editable.tsx",
+                "src/object-header/object-header.tsx"
+            ],
             "translation": "Cancelar"
         },
         "rwg5xaccjikp": {
@@ -7924,7 +7965,12 @@
         "u3wuxywryzd1": {
             "source": "Remove",
             "context": "action",
-            "locations": ["src/glyph-picker/glyph-picker.tsx", "src/value-field/list.tsx"],
+            "locations": [
+                "src/glyph-picker/glyph-picker.tsx",
+                "src/object-header/object-header.tsx",
+                "src/value-field/cover.tsx",
+                "src/value-field/list.tsx"
+            ],
             "translation": "Remover"
         },
         "uclgyt7q9rmj": {

@@ -11,6 +11,7 @@ export * from "./keybindings.tsx";
 export * from "./group.tsx";
 export * from "./state.tsx";
 export * from "./icon.tsx";
+export * from "./cover.tsx";
 export * from "./file.tsx";
 export * from "./glyph.tsx";
 export * from "./bezier.tsx";

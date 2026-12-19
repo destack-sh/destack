@@ -1,12 +1,19 @@
 import { t } from "@destack/locale";
-import { Cover, type ObjectRow, type ObjectType, Place } from "@destack/object";
-import type { ObjectReference } from "@destack/sync";
+import {
+    type ObjectRow,
+    type ObjectType,
+    Place,
+    PresentableField,
+    Presentation,
+} from "@destack/object";
+import type { Upload } from "@destack/object/client";
 import { type JsonValue, present, schema } from "@destack/schema";
 import * as style from "@destack/style";
 import { transition } from "@destack/theme/motion";
+import { state } from "@destack/theme/state";
 import { Hue } from "@destack/style";
 import { media } from "@destack/style/media.stylex";
-import { color, icon, size, space } from "@destack/theme/tokens.stylex";
+import { color, icon, radius, size, space } from "@destack/theme/tokens.stylex";
 import {
     ActionRegistry,
     createSignal,
@@ -43,17 +50,25 @@ import {
     GlyphPickerTrigger,
 } from "../glyph-picker/index.ts";
 import { Icon } from "../icon/index.ts";
-import { Popover, PopoverTrigger } from "../popover/index.ts";
+import { Popover, PopoverContent, PopoverTrigger, usePopover } from "../popover/index.ts";
 import {
     FilesContext,
     type GlyphInputProperties,
     type ObjectFiles,
+    CoverInputUpload,
+    useCoverInput,
     useGlyphInput,
 } from "../value-field/index.ts";
 import { headerMarker } from "./marker.stylex.ts";
 
 /** The state of a header with a cover, whose button adding an icon then sits below it. */
-const COVERED = ":has(> [data-slot=page-cover])";
+const COVERED = ":has(> [data-slot=page-cover], > [data-slot=object-cover])";
+
+/** The step an arrow key moves a cover by, as a slider's arrow keys step. */
+const COVER_STEP = 0.05;
+
+/** The step a page key moves a cover by, as a slider's page keys step. */
+const COVER_PAGE_STEP = 0.25;
 
 /** The styles of an object's page header: its icon, and the button adding one, shown on hover. */
 const styles = style.create({
@@ -61,15 +76,15 @@ const styles = style.create({
     header: {
         position: "relative",
     },
-    // take no room without an icon, its button then placed above the header, else below its cover
-    slot: {
-        display: {
-            default: null,
-            ":has([data-slot=object-icon-add])": {
-                default: "contents",
-                [style.when.ancestor(COVERED, headerMarker)]: "flex",
-            },
-        },
+    // sit above the header, or below a cover
+    adds: {
+        display: "flex",
+        gap: space[1],
+        position: { default: "absolute", [style.when.ancestor(COVERED, headerMarker)]: "static" },
+        insetBlockEnd: "100%",
+        insetInlineStart: 0,
+        marginInlineStart: `calc(-1 * ${space[2]})`,
+        marginBlockEnd: space[1],
     },
     // set the icon bare on the page, as a document's, its glyph in the title's column
     icon: {
@@ -80,11 +95,6 @@ const styles = style.create({
         },
     },
     add: {
-        position: { default: "absolute", [style.when.ancestor(COVERED, headerMarker)]: "static" },
-        insetBlockEnd: "100%",
-        insetInlineStart: 0,
-        marginInlineStart: `calc(-1 * ${space[2]})`,
-        marginBlockEnd: space[1],
         color: color.mutedForeground,
         opacity: {
             default: 0,
@@ -92,6 +102,33 @@ const styles = style.create({
             ":is([aria-expanded=true])": 1,
             [style.when.ancestor(":hover", headerMarker)]: { default: 0, [media.hover]: 1 },
         },
+    },
+    // stretch a cover across the header
+    cover: {
+        position: "relative",
+        justifySelf: "stretch",
+    },
+    // round the ring while moving
+    moving: {
+        borderRadius: radius[3],
+    },
+    // show the controls on hover and focus
+    controls: {
+        position: "absolute",
+        insetBlockEnd: space[2],
+        insetInlineEnd: space[2],
+        display: "flex",
+        gap: space[1],
+        opacity: {
+            default: 0,
+            ":focus-within": 1,
+            ":is([data-moving])": 1,
+            [style.when.ancestor(":hover", headerMarker)]: { default: 0, [media.hover]: 1 },
+        },
+    },
+    // space the zone in the popover
+    upload: {
+        margin: space[2],
     },
 });
 
@@ -111,14 +148,14 @@ export function ObjectHeader(properties: ObjectHeaderProperties): JSX.Element {
     const { subtitle, icon: glyph, cover } = object.presentation;
     const locale = useLocale();
 
-    // set each field through its action where the header is, the object's place
+    // set each field through its setter
     const actions = useActions();
     const reference = () => object.reference(properties.row.scope, properties.row.id);
     const [header, setHeader] = createSignal<HTMLElement | undefined>(undefined, {
         ownedWrite: true,
     });
     const set = (field: string, value: JsonValue | undefined) =>
-        actions.start(object.setter(field), header() ?? null, { [field]: value });
+        actions.start(object.setter(field), header() ?? null, { [field]: value ?? null });
 
     // write a text field, and report a failed write as a failed change
     const write = async (field: string, value: JsonValue | undefined): Promise<void> => {
@@ -138,6 +175,29 @@ export function ObjectHeader(properties: ObjectHeaderProperties): JSX.Element {
     const { clock } = useEnvironment();
     const isLocked = () => object.lifecycle.isLocked(properties.row, clock.now());
 
+    // send images to the object's files
+    const lookup = useContext(ObjectLookupContext);
+    const objects = useClient({ type: object });
+    const files: ObjectFiles = {
+        collection: objects.type,
+        get object() {
+            return reference();
+        },
+    };
+
+    // read the cover and what the header adds
+    const iconField = glyph !== undefined && "field" in glyph ? glyph.field : undefined;
+    const isCoverStored = cover?.field === PresentableField.cover;
+    const shown = () => {
+        const image = Presentation.cover(object.presentation, properties.row);
+
+        return image === undefined || cover === undefined
+            ? undefined
+            : { ...image, field: cover.field };
+    };
+    const isIconAddable = () => iconField !== undefined && properties.row[iconField] == null;
+    const isCoverAddable = () => isCoverStored && !isLocked() && shown() === undefined;
+
     return (
         <PageHeader
             {...omit(properties, "object", "row", "xstyle")}
@@ -147,26 +207,68 @@ export function ObjectHeader(properties: ObjectHeaderProperties): JSX.Element {
                 setHeader(element);
             }}
         >
-            {/* Cover */}
-            {cover !== undefined && (
-                <ObjectCover reference={reference()} row={properties.row} field={cover.field} />
-            )}
+            <FilesContext value={files}>
+                {/* Cover */}
+                <Show when={shown()}>
+                    {(image) =>
+                        isCoverStored ? (
+                            <ObjectCover
+                                value={properties.row[PresentableField.cover]}
+                                isLocked={isLocked()}
+                                onValueChange={(value) => set(PresentableField.cover, value)}
+                            />
+                        ) : (
+                            <PageCover
+                                source={present(
+                                    lookup,
+                                    "the object lookup of a mounted view",
+                                ).address(reference(), image().field)}
+                                focus={image().focus}
+                            />
+                        )
+                    }
+                </Show>
+
+                {/* Add buttons */}
+                <Show when={isIconAddable() || isCoverAddable()}>
+                    <div data-slot="object-header-add" {...style.attrs(styles.adds)}>
+                        <Show when={isIconAddable() && iconField}>
+                            {(field) => (
+                                <ObjectIcon
+                                    object={object}
+                                    row={properties.row}
+                                    field={field()}
+                                    isLocked={isLocked()}
+                                    set={set}
+                                />
+                            )}
+                        </Show>
+                        <Show when={isCoverAddable()}>
+                            <ObjectCoverAdd
+                                onValueChange={(value) => set(PresentableField.cover, value)}
+                            />
+                        </Show>
+                    </div>
+                </Show>
+            </FilesContext>
 
             {/* Icon: the object's own in a picker, else the type's; a choice's shows with its field */}
             {glyph !== undefined && !("choice" in glyph) && (
-                <PageIcon xstyle={styles.slot}>
-                    {"fixed" in glyph ? (
-                        <Glyph glyph={{ icon: glyph.fixed }} size="lg" />
-                    ) : (
-                        <ObjectIcon
-                            object={object}
-                            row={properties.row}
-                            field={glyph.field}
-                            isLocked={isLocked()}
-                            set={set}
-                        />
-                    )}
-                </PageIcon>
+                <Show when={"fixed" in glyph || !isIconAddable()}>
+                    <PageIcon>
+                        {"fixed" in glyph ? (
+                            <Glyph glyph={{ icon: glyph.fixed }} size="lg" />
+                        ) : (
+                            <ObjectIcon
+                                object={object}
+                                row={properties.row}
+                                field={glyph.field}
+                                isLocked={isLocked()}
+                                set={set}
+                            />
+                        )}
+                    </PageIcon>
+                </Show>
             )}
 
             {/* Title, read only while locked */}
@@ -216,32 +318,194 @@ export function ObjectHeader(properties: ObjectHeaderProperties): JSX.Element {
     );
 }
 
-/** Render an object's cover from its stored image, nothing without one. */
+/** Render an object's stored cover with its controls. */
 function ObjectCover(properties: {
-    /** The object's reference. */
-    readonly reference: ObjectReference;
-    /** The object. */
-    readonly row: ObjectRow;
-    /** The field storing the cover. */
-    readonly field: string;
+    /** The stored cover. */
+    readonly value: JsonValue | undefined;
+    /** Whether the object is locked. */
+    readonly isLocked: boolean;
+    /** Take the cover a person sets, none to remove it. */
+    readonly onValueChange: (value: JsonValue | undefined) => void;
 }): JSX.Element {
-    // address the image below the page's origin
-    const lookup = present(useContext(ObjectLookupContext), "the object lookup of a mounted view");
-    const cover = () => {
-        const stored = properties.row[properties.field];
+    // read the cover's image and point
+    const locale = useLocale();
+    const input = useCoverInput(properties);
 
-        return stored === undefined || stored === null ? undefined : Cover.parse(stored);
+    // move a draft point until saved
+    const [draft, setDraft] = createSignal<number | undefined>(undefined, { ownedWrite: true });
+    const [frame, setFrame] = createSignal<HTMLDivElement | undefined>(undefined, {
+        ownedWrite: true,
+    });
+    const nudge = (step: number) => {
+        const current = draft() ?? input.focus();
+        setDraft(Math.min(Math.max(current + step, 0), 1));
+    };
+    const start = () => {
+        setDraft(input.focus());
+        frame()?.focus();
+    };
+    const save = () => {
+        const moved = draft();
+        setDraft(undefined);
+        if (moved !== undefined) {
+            input.move(moved);
+        }
+    };
+    const cancel = () => setDraft(undefined);
+
+    // move the point by keys
+    const keys: Readonly<Record<string, () => void>> = {
+        ArrowUp: () => nudge(COVER_STEP),
+        ArrowDown: () => nudge(-COVER_STEP),
+        PageUp: () => nudge(COVER_PAGE_STEP),
+        PageDown: () => nudge(-COVER_PAGE_STEP),
+        Enter: save,
+        Escape: cancel,
+    };
+    const press = (event: KeyboardEvent) => {
+        const run = draft() === undefined ? undefined : keys[event.key];
+        if (run !== undefined) {
+            event.preventDefault();
+            run();
+        }
+    };
+
+    // move the point by dragging
+    const drag = (event: PointerEvent & { readonly currentTarget: HTMLDivElement }) => {
+        // follow the pointer only while moving
+        const from = draft();
+        if (from === undefined) {
+            return;
+        }
+        const element = event.currentTarget;
+        const height = element.getBoundingClientRect().height;
+        const y = event.clientY;
+        element.setPointerCapture(event.pointerId);
+
+        // scale the travel by the height
+        const move = (moved: PointerEvent) => {
+            const travel = (moved.clientY - y) / height;
+            setDraft(Math.min(Math.max(from - travel, 0), 1));
+        };
+        const stop = () => {
+            element.removeEventListener("pointermove", move);
+            element.removeEventListener("pointerup", stop);
+            element.removeEventListener("pointercancel", stop);
+        };
+        element.addEventListener("pointermove", move);
+        element.addEventListener("pointerup", stop);
+        element.addEventListener("pointercancel", stop);
     };
 
     return (
-        <Show when={cover()}>
-            {(shown) => (
-                <PageCover
-                    source={lookup.address(properties.reference, properties.field)}
-                    focus={shown().focus}
-                />
+        <Show when={input.source()}>
+            {(source) => (
+                <div data-slot="object-cover" {...style.attrs(styles.cover)}>
+                    {/* Image */}
+                    <div
+                        ref={setFrame}
+                        tabindex={draft() === undefined ? -1 : 0}
+                        aria-label={
+                            draft() === undefined
+                                ? undefined
+                                : locale().render(t.context("label")`Cover position`)
+                        }
+                        onKeyDown={press}
+                        onPointerDown={drag}
+                        {...style.attrs(draft() !== undefined && [styles.moving, state.focus])}
+                    >
+                        <PageCover source={source()} focus={draft() ?? input.focus()} />
+                    </div>
+
+                    {/* Controls */}
+                    <Show when={!properties.isLocked}>
+                        <div
+                            data-moving={draft() === undefined ? undefined : ""}
+                            {...style.attrs(styles.controls, transition.reveal)}
+                        >
+                            <Show
+                                when={draft() === undefined}
+                                fallback={
+                                    <>
+                                        <Button variant="secondary" size="sm" onClick={save}>
+                                            {locale().render(t.context("action")`Save position`)}
+                                        </Button>
+                                        <Button variant="secondary" size="sm" onClick={cancel}>
+                                            {locale().render(t.context("action")`Cancel`)}
+                                        </Button>
+                                    </>
+                                }
+                            >
+                                <Popover>
+                                    <PopoverTrigger
+                                        render={(attributes) => (
+                                            <Button {...attributes} variant="secondary" size="sm" />
+                                        )}
+                                    >
+                                        {locale().render(t.context("action")`Change cover`)}
+                                    </PopoverTrigger>
+                                    <ObjectCoverUpload send={input.send} />
+                                </Popover>
+                                <Button variant="secondary" size="sm" onClick={start}>
+                                    {locale().render(t.context("action")`Reposition`)}
+                                </Button>
+                                <Button variant="secondary" size="sm" onClick={input.remove}>
+                                    {locale().render(t.context("action")`Remove`)}
+                                </Button>
+                            </Show>
+                        </div>
+                    </Show>
+                </div>
             )}
         </Show>
+    );
+}
+
+/** Render the button adding a cover. */
+function ObjectCoverAdd(properties: {
+    /** Take the cover a person sets. */
+    readonly onValueChange: (value: JsonValue | undefined) => void;
+}): JSX.Element {
+    const locale = useLocale();
+    const input = useCoverInput({ value: undefined, onValueChange: properties.onValueChange });
+
+    return (
+        <Popover>
+            <PopoverTrigger
+                render={(attributes) => (
+                    <Button
+                        {...attributes}
+                        data-slot="object-cover-add"
+                        variant="ghost"
+                        size="sm"
+                        xstyle={[styles.add, transition.reveal]}
+                    />
+                )}
+            >
+                <Icon icon="image" />
+                {locale().render(t.context("action")`Add cover`)}
+            </PopoverTrigger>
+            <ObjectCoverUpload send={input.send} />
+        </Popover>
+    );
+}
+
+/** Render a popover sending a cover's image, closed once stored. */
+function ObjectCoverUpload(properties: {
+    /** Send an image, none outside an object being edited. */
+    readonly send: ((file: File) => Upload) | undefined;
+}): JSX.Element {
+    const locale = useLocale();
+    const popover = usePopover();
+
+    return (
+        <PopoverContent aria-label={locale().render(t.context("label")`Cover`)}>
+            <CoverInputUpload
+                send={properties.send}
+                onDone={() => popover.close()}
+                xstyle={styles.upload}
+            />
+        </PopoverContent>
     );
 }
 
