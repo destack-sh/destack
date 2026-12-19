@@ -651,21 +651,34 @@ export function TextEditorContent(properties: TextEditorContentProperties): JSX.
                 contentMarker,
                 properties.xstyle,
             ]}
-            onBeforeInput={input}
-            onKeyDown={press}
-            onCopy={copy}
-            onCut={copy}
-            onPaste={paste}
+            onBeforeInput={textOnly(input)}
+            onKeyDown={textOnly(press)}
+            onCopy={textOnly(copy)}
+            onCut={textOnly(copy)}
+            onPaste={textOnly(paste)}
             onFocusIn={() => setFocused(true)}
             onFocusOut={() => {
                 setFocused(false);
                 editor.close();
             }}
-            onCompositionStart={compose}
-            onCompositionEnd={compose}
+            onCompositionStart={textOnly(compose)}
+            onCompositionEnd={textOnly(compose)}
             onPointerDown={sweep}
         />
     );
+}
+
+/** Wrap a handler to skip the events of controls in void blocks, such as a caption input. */
+function textOnly<Handled extends Event>(
+    handler: (event: Handled) => void,
+): (event: Handled) => void {
+    return (event) => {
+        // handle the events of the editable text only
+        const { target, currentTarget } = event;
+        if (!(target instanceof Element) || target.closest("[contenteditable]") === currentTarget) {
+            handler(event);
+        }
+    };
 }
 
 /** Handle the table actions in a table. */
