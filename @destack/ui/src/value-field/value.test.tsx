@@ -54,9 +54,9 @@ test("draw each value kind", () => {
         "Urgent",
         "Done",
         "SLAuptime",
-        '{"count":1}',
-        "0, 2.5",
-        "Box· ellipse, 4, 3",
+        "count: 1",
+        "x: 0, y: 2.5",
+        "Box · geo: ellipse, size: (x: 4, y: 3)",
         "Group",
     ]);
 });

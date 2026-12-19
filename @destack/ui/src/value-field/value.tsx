@@ -5,9 +5,8 @@ import {
     ObjectFile,
     type ObjectType,
     ValueType,
-    type ValueStructure,
 } from "@destack/object";
-import { type JsonObject, type JsonValue, PlainDate, present, schema } from "@destack/schema";
+import { type JsonObject, type JsonValue, PlainDate, schema } from "@destack/schema";
 import { linkHref } from "./link.tsx";
 import { Link } from "../link/index.ts";
 import { ObjectReference } from "@destack/sync";
@@ -186,27 +185,12 @@ function draw(type: ValueType, value: JsonValue | undefined, locale: Localizatio
         );
     }
 
-    // show any other list as its items, each as its type shows it
-    const item = ActionInput.item(type);
-    if (item !== undefined) {
-        return (
-            <Cluster space="2">
-                <For each={schema.array(schema.json()).parse(value)}>
-                    {(each) => draw(item, each, locale)}
-                </For>
-            </Cluster>
-        );
-    }
-
     // show a glyph as itself, named by its emoji or icon
     const glyph = ValueType.glyph(type, value);
     if (glyph !== undefined) {
         return (
             <span {...style.attrs(styles.icon)}>
-                <Glyph
-                    glyph={glyph}
-                    label={present(ValueType.plain(type, value, locale), "a glyph's name")}
-                />
+                <Glyph glyph={glyph} label={ValueType.plain(type, value, locale)} />
             </span>
         );
     }
@@ -224,48 +208,16 @@ function draw(type: ValueType, value: JsonValue | undefined, locale: Localizatio
         );
     }
 
-    // show a struct's members, and a variant's kind before its members, an unnamed object's too
-    const structure =
-        type.kind === "struct" || type.kind === "variant" ? type : ActionInput.structure(type);
-    if (structure !== undefined) {
-        return drawStructure(
-            ValueType.structure(structure, schema.jsonObject().parse(value)),
-            locale,
-        );
-    }
-
-    // show other structure as its JSON, muted
-    return <span {...style.attrs(styles.absent, styles.title)}>{JSON.stringify(value)}</span>;
-}
-
-/** Draw a struct's given members, or a variant's kind by its icon and title before its members. */
-function drawStructure(structure: ValueStructure, locale: Localization): JSX.Element {
-    const choice = structure.kind === undefined ? undefined : Choice.of(structure.kind, locale);
+    // show a variant's kind by its icon, and any value as its plain text
+    const kind =
+        type.kind === "variant"
+            ? ValueType.structure(type, schema.jsonObject().parse(value)).kind
+            : undefined;
 
     return (
         <span {...style.attrs(styles.choice)}>
-            {/* Kind */}
-            {choice === undefined ? null : (
-                <>
-                    <ChoiceIcon choice={choice} />
-                    <span {...style.attrs(styles.title)}>{choice.title}</span>
-                </>
-            )}
-
-            {/* Members as one run of text, after the kind and between each other */}
-            <Show when={structure.members.length > 0}>
-                <span>
-                    {choice === undefined ? null : "· "}
-                    <For each={structure.members}>
-                        {(member, index) => (
-                            <>
-                                {index() > 0 ? ", " : null}
-                                {draw(member.type, member.value, locale)}
-                            </>
-                        )}
-                    </For>
-                </span>
-            </Show>
+            <Show when={kind}>{(shown) => <ChoiceIcon choice={Choice.of(shown(), locale)} />}</Show>
+            <span {...style.attrs(styles.title)}>{ValueType.plain(type, value, locale)}</span>
         </span>
     );
 }
