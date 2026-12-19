@@ -1543,11 +1543,7 @@ export class DeviceReplica<
         this.#traceReady(object, followed);
 
         // trace each read with the query's filter and the rows it found
-        const attributes = {
-            "destack.object.type": object.name,
-            "destack.scope.id": this.#readScope(object),
-            "destack.query.where": JSON.stringify(query.where ?? {}),
-        };
+        const attributes = this.#attributes(object, query);
         const read = async () =>
             await this.#instruments.span("destack.client.query.read", attributes, async (span) => {
                 const items = await this.#rows(await named, compiled);
@@ -1569,11 +1565,24 @@ export class DeviceReplica<
                             followed.ready,
                             (halt) => this.#watch(named, compiled, halt),
                             stop,
+                            attributes,
                         ),
                     signal,
                     this.#closing.signal,
                 ),
             close: () => followed.close(),
+        };
+    }
+
+    /** Describe a query for telemetry: its type, scope and filter. */
+    #attributes(
+        object: ObjectType,
+        query: Omit<ObjectQueryInput, "object" | "package">,
+    ): Readonly<Record<string, string>> {
+        return {
+            "destack.object.type": object.name,
+            "destack.scope.id": this.#readScope(object),
+            "destack.query.where": JSON.stringify(query.where ?? {}),
         };
     }
 
@@ -1603,6 +1612,7 @@ export class DeviceReplica<
         const followed = this.#follow(object, query);
         const { compiled, named } = followed;
         this.#traceReady(object, followed);
+        const attributes = this.#attributes(object, query);
 
         return {
             ready: followed.ready,
@@ -1616,6 +1626,7 @@ export class DeviceReplica<
                             followed.ready,
                             (halt) => this.#watchResults(named, compiled, halt),
                             stop,
+                            attributes,
                         ),
                     signal,
                     this.#closing.signal,
@@ -2403,13 +2414,14 @@ export class DeviceReplica<
     }
 
     /** Mark a watch's values complete once ready, skipping the incomplete pass if settled. */
-    async *#complete<Value>(
+    async *#complete<Value extends readonly unknown[]>(
         before: Promise<unknown>,
         ready: Promise<void>,
         watch: (
             signal: AbortSignal,
         ) => AsyncGenerator<{ readonly value: Value; readonly position: LogPosition }>,
         signal: AbortSignal,
+        attributes: Readonly<Record<string, string>>,
     ): AsyncGenerator<QuerySnapshot<Value>> {
         // track readiness and abort the incomplete watch as soon as the query settles
         let isSettled = false;
@@ -2446,14 +2458,33 @@ export class DeviceReplica<
             }
         }
 
-        // fail with the query's refusal
+        // fail with the query's refusal, logging it
         signal.throwIfAborted();
         if (!(await isReady)) {
-            await ready;
+            await ready.catch((error: unknown) => {
+                const message = error instanceof Error ? error.message : String(error);
+                this.#instruments.log.warn("destack.client.query.refused", {
+                    ...attributes,
+                    "error.message": message,
+                });
+                throw error;
+            });
         }
 
         // watch again from a read that has the query
+        const head = await this.$database.log.position();
+        let isFirst = true;
         for await (const snapshot of watch(signal)) {
+            // log the first complete value's rows and where it was read
+            if (isFirst) {
+                isFirst = false;
+                this.#instruments.log.info("destack.client.query.completed", {
+                    ...attributes,
+                    "destack.query.rows": snapshot.value.length,
+                    "destack.query.sequence": snapshot.position.sequence,
+                    "destack.query.ready.sequence": head.sequence,
+                });
+            }
             yield { ...snapshot, isComplete: true };
         }
     }
