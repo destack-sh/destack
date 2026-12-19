@@ -1,4 +1,5 @@
 import { swatches } from "@destack/theme/swatch";
+import { principal } from "@destack/access";
 import * as style from "@destack/style";
 import { icon, radius } from "@destack/theme/tokens.stylex";
 import { type Choice, type Icon, type ObjectAppearance, PresentableField } from "@destack/object";
@@ -12,6 +13,7 @@ import {
     useContext,
     useObject,
 } from "@destack/view";
+import { ObjectAvatar } from "../avatar/index.ts";
 import { Glyph, GlyphValue } from "../glyph/index.ts";
 import { icons } from "../icon/icons.stylex.ts";
 
@@ -44,17 +46,34 @@ const styles = style.create({
     }),
 });
 
-/** Render a choice's icon, else its color as a dot, nothing without either. */
+/** Render a choice's icon, else a person's avatar, else its color as a dot, else nothing. */
 export function ChoiceIcon(properties: {
     /** The choice. */
     readonly choice: Choice;
 }): JSX.Element {
+    // read the person or installation a choice without an icon is
+    const person = () => {
+        const reference = ObjectReference.safeParse(properties.choice.value).data;
+        const isPrincipal =
+            reference !== undefined &&
+            (principal.user.is(reference) || principal.installation.is(reference));
+
+        return properties.choice.icon === undefined && isPrincipal ? reference : undefined;
+    };
+
     return (
-        <Mark
-            icon={properties.choice.icon}
-            color={properties.choice.color}
-            image={() => ObjectReference.parse(properties.choice.value)}
-        />
+        <Show
+            when={person()}
+            fallback={
+                <Mark
+                    icon={properties.choice.icon}
+                    color={properties.choice.color}
+                    image={() => ObjectReference.parse(properties.choice.value)}
+                />
+            }
+        >
+            {(reference) => <ObjectAvatar reference={reference()} size="xs" />}
+        </Show>
     );
 }
 

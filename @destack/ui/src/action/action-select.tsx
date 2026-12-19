@@ -24,7 +24,6 @@ import { MenuActionInput } from "../menu/index.ts";
 import { Icon } from "../icon/index.ts";
 import { mergeProperties } from "../render/index.ts";
 import { ChoiceIcon } from "../choice-icon/index.ts";
-import { ObjectAvatar } from "../avatar/index.ts";
 
 /** The styles of an action's select. */
 const styles = style.create({
@@ -106,15 +105,12 @@ export function ActionSelect<Inputs extends ActionInputs>(
             {(choice) => (
                 <>
                     <Show
-                        when={choice.icon !== undefined || choice.color !== undefined}
-                        fallback={
-                            <Show
-                                when={ObjectReference.safeParse(choice.value).data}
-                                fallback={mark()}
-                            >
-                                {(reference) => <ObjectAvatar reference={reference()} size="xs" />}
-                            </Show>
+                        when={
+                            choice.icon !== undefined ||
+                            choice.color !== undefined ||
+                            ObjectReference.safeParse(choice.value).success
                         }
+                        fallback={mark()}
                     >
                         <ChoiceIcon choice={choice} />
                     </Show>
