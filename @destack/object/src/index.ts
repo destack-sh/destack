@@ -21,6 +21,7 @@ export * from "./receipt/index.ts";
 export * from "./comment/index.ts";
 export * from "./reaction/index.ts";
 export * from "./favorite/index.ts";
+export { file } from "./file/object.ts";
 export * from "./review/index.ts";
 export * from "./presence/index.ts";
 export * from "./link/index.ts";

@@ -1690,6 +1690,11 @@
             "locations": ["src/trait/verifiable.ts"],
             "translation": "bestätigt von"
         },
+        "sl3vd0v9sv1u": {
+            "source": [".input {$count :number}", ".match $count", "one {{file}}", "* {{files}}"],
+            "locations": ["src/file/object.ts"],
+            "translation": ".input {$count :number} .match $count one {{Datei}} * {{Dateien}}"
+        },
         "slqi46hce6ma": {
             "source": [
                 ".input {$count :number}",
