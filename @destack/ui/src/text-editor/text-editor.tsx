@@ -80,8 +80,6 @@ const styles = style.create({
     },
     // edit in place and preserve line breaks
     content: {
-        marginInline: `-${String(GUTTER)}px`,
-        paddingInline: `${String(GUTTER)}px`,
         outline: "none",
         whiteSpace: "pre-wrap",
         overflowWrap: "anywhere",
@@ -95,6 +93,11 @@ const styles = style.create({
         borderRadius: radius[1],
         backgroundColor: swatch.accentMark,
         pointerEvents: "none",
+    },
+    // reach into the margin a press sweeps lines from
+    gutter: {
+        marginInline: `-${String(GUTTER)}px`,
+        paddingInline: `${String(GUTTER)}px`,
     },
     // hide the caret and native selection while blocks or cells are selected
     blocking: {
@@ -739,6 +742,7 @@ export function TextEditorContent(properties: TextEditorContentProperties): JSX.
                 aria-multiline={editor.text.schema.isLine ? "false" : "true"}
                 xstyle={[
                     styles.content,
+                    !editor.text.schema.isLine && styles.gutter,
                     isBlocking() && styles.blocking,
                     contentMarker,
                     properties.xstyle,
