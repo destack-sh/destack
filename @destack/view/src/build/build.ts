@@ -34,7 +34,7 @@ import { fontPlugin } from "./font.ts";
 import { imagePlugin } from "./image.ts";
 import { islandPlugin } from "./island.ts";
 import { prerender } from "./prerender/index.ts";
-import { pagesPlugin } from "./pages.ts";
+import { stripPlugin } from "./strip.ts";
 import { VIEW_PACKAGE, viewPlugins } from "./plugin.ts";
 import { ViewError } from "../error/error.ts";
 import {
@@ -95,9 +95,11 @@ export type StaticRender = Extract<DeclaredRender, { readonly mode: "static" }>;
 /** Compile Solid components wherever modules compile, and each view's entries and pages. */
 export const viewExtension: BuildExtension = {
     transform(context) {
-        // remove static views' pages modules from browser modules, and wrap the package's islands
+        // strip runtime-foreign view modules, wrap islands, and compile Solid components
         return [
-            ...(context.runtime === "browser" ? [pagesPlugin()] : []),
+            ...(context.runtime === "browser" || context.runtime === "workerd"
+                ? [stripPlugin(context.runtime)]
+                : []),
             islandPlugin(context.directory),
             ...viewPlugins(context.server, context.mode),
             imagePlugin(context.mode, context.environment, context.cache),
