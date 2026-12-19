@@ -585,7 +585,7 @@ test("emit custom properties", () => {
         "--destack-color-background": "light-dark(#fcfdfe, #131315)",
         "--destack-color-card": "light-dark(#ffffff, #28282b)",
         "--destack-color-popover": "light-dark(#ffffff, #2e2e31)",
-        "--destack-color-sidebar": "light-dark(#f6f7f8, #0d0d0e)",
+        "--destack-color-sidebar": "light-dark(#f6f7f8, #09090b)",
         "--destack-color-foreground": "light-dark(#1f1f22, #ededf2)",
         "--destack-color-muted-foreground":
             "light-dark(color-mix(in oklab, #62636c, #3c3d43 calc(var(--destack-contrast, 0) * 100%)), color-mix(in oklab, #b7b9c2, #eaebf0 calc(var(--destack-contrast, 0) * 100%)))",
