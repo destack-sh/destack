@@ -16,6 +16,7 @@ import {
     Url,
 } from "@destack/schema";
 import type { SchemaIssue } from "@orpc/contract";
+import { defineAction } from "../declare/action.ts";
 import { refuseInput } from "../error/error.ts";
 import { Field, field, type VariantValue } from "../field/field.ts";
 import { OBJECT_SCHEMAS } from "../trait/presentable.ts";
@@ -333,6 +334,15 @@ export const property = defineObject(
             },
         },
     },
+});
+
+/** Add a property to a type's objects in the space, named after its type. */
+export const addProperty = defineAction({
+    name: "property.add",
+    title: t.context("action")`Add property`,
+    icon: "plus",
+    category: t.context("title")`Properties`,
+    input: { type: PropertyType },
 });
 
 /** A property as its type's objects read it: its key, name, builder calls and archive time. */
