@@ -47,7 +47,7 @@ import {
     PaneLayout,
     type PaneLeaf,
     type PanePlacement,
-} from "./layout.ts";
+} from "@destack/view/frame/pane";
 import { TAB_TYPE } from "./drag.ts";
 import { frameOf, LAYERS, PaneFrame } from "./float.tsx";
 import { PaneTabsList } from "./tabs.tsx";

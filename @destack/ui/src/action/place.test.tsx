@@ -6,7 +6,8 @@ import { render, stubPopovers } from "@destack/view/test";
 import { FileItem } from "../file-item/index.ts";
 import { Gallery, GalleryItem, GridLayout } from "../gallery/index.ts";
 import { GridList, GridListState, GridListProvider } from "../grid-list/index.ts";
-import { PaneGroup, PaneLayout } from "../pane/index.ts";
+import { PaneGroup } from "../pane/index.ts";
+import { PaneLayout } from "@destack/view/frame/pane";
 import { Tabs, TabsList, TabsTrigger } from "../tabs/index.ts";
 import { Tree, TreeItem, TreeItemLabel } from "../tree/index.ts";
 

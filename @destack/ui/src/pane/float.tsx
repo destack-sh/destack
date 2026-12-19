@@ -5,7 +5,7 @@ import { type JSX, untrack, useEnvironment, useLocale } from "@destack/view";
 import { Frame, type FrameBounds } from "../interaction/index.ts";
 import { FrameSides } from "../floating-panel/index.ts";
 import { LEAST, type PaneGroupState, usePaneGroup } from "./state.ts";
-import type { PaneBox, PaneFloat } from "./layout.ts";
+import type { PaneBox, PaneFloat } from "@destack/view/frame/pane";
 import { surface } from "@destack/theme/surface";
 
 /** The layers each float takes: its frame, its panes, their contents, their lines and its sides. */

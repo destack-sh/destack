@@ -3,6 +3,7 @@ import {
     type Action,
     type ActionInput,
     type ActionInputs,
+    addProperty,
     type Choice,
     type Field,
     type ObjectRow,
@@ -65,7 +66,6 @@ import {
     CollapsibleIndicator,
     CollapsibleTrigger,
 } from "../collapsible/index.ts";
-import { addProperty } from "./actions.ts";
 import { type ElementProperties, mergeProperties, renderElement } from "../render/index.ts";
 import {
     ObjectFieldValue,

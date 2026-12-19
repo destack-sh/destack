@@ -16,7 +16,7 @@ import {
 } from "../tabs/index.ts";
 import { usePane } from "./state.ts";
 import { PANE_TYPE, TAB_TYPE } from "./drag.ts";
-import { type PaneItem, PaneLayout } from "./layout.ts";
+import { type PaneItem, PaneLayout } from "@destack/view/frame/pane";
 
 /** The styles of a pane's tabs. */
 const styles = style.create({

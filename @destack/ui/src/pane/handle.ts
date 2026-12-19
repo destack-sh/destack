@@ -27,7 +27,7 @@ import {
     PaneLayout,
     type PanePlace,
     type PaneSide,
-} from "./layout.ts";
+} from "@destack/view/frame/pane";
 
 /** The sides a tab moves to in a pane of its own, as a choice writes them. */
 const SIDES: readonly PaneSide[] = ["start", "end", "top", "bottom"];

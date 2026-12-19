@@ -12,7 +12,6 @@ import {
     PaneHeader,
     PaneContent,
     PaneGroup,
-    PaneLayout,
     PaneMove,
     PaneTab,
     usePane,
@@ -20,6 +19,7 @@ import {
     Pane,
     TAB_TYPE,
 } from "./index.ts";
+import { PaneLayout } from "@destack/view/frame/pane";
 import { Overflow, OverflowMenu } from "../overflow/index.ts";
 
 /** The styles of the examples' windows. */

@@ -7,14 +7,13 @@ import {
     PaneContent,
     PaneEmpty,
     PaneGroup,
-    PaneLayout,
-    type PaneChange,
     type PaneGroupState,
     type PaneMove,
     PaneTabsList,
     usePane,
     usePaneGroup,
 } from "./index.ts";
+import { PaneLayout, type PaneChange } from "@destack/view/frame/pane";
 import { Overflow, OverflowMenu } from "../overflow/index.ts";
 import { Tabs } from "../tabs/index.ts";
 

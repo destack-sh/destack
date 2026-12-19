@@ -2,7 +2,7 @@ import { t } from "@destack/locale";
 import { untrack, useLocale } from "@destack/view";
 import { Draggable, type DragOperation, type DragTarget, Droppable } from "../drag/index.ts";
 import { type PaneEntry, type PaneGroupState, PaneMove, type PaneWindow } from "./state.ts";
-import { PaneLayout, type PanePlace, type PaneSide } from "./layout.ts";
+import { PaneLayout, type PanePlace, type PaneSide } from "@destack/view/frame/pane";
 
 /** The type of a tab as it is dragged. */
 export const TAB_TYPE = "tab";

@@ -31,7 +31,7 @@ import {
     type PaneNode,
     type PanePlace,
     type PanePlacement,
-} from "./layout.ts";
+} from "@destack/view/frame/pane";
 
 /** The elements a change of the layout morphs: the panes, their tabs and what the tabs show. */
 const MORPHED = "[data-slot=pane], [data-slot=tabs-item], [data-slot=pane-host]";
