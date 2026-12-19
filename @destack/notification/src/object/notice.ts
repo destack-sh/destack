@@ -101,6 +101,7 @@ export const notice = defineObject(
                 create: through("parent", "read"),
                 write: none(),
             },
+            reserved: ["read", "write"],
         },
         traits: [
             nested({ in: "any", add: "notify", on: { trait: "tracked", by: "read" } }),

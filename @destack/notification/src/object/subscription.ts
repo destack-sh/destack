@@ -49,6 +49,7 @@ export const subscription = defineObject(
                 write: intersection(relation("owner"), through("parent", "subscribe")),
                 subscribe: through("parent", "read"),
             },
+            reserved: ["write"],
         },
         traits: [nested({ in: "any", add: "subscribe", on: { trait: "tracked", by: "read" } })],
     },
