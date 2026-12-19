@@ -809,10 +809,10 @@ class ScenarioTab {
         // fail on an error the page throws, or a script it fails to load
         const { promise: failed, reject: refuse } = Promise.withResolvers<never>();
         const onError = (error: Error) => {
+            // report the stack, which shows where an error without a message threw
+            const thrown = error.stack ?? `${error.name}: ${error.message}`;
             refuse(
-                new TypeError(`scenario page threw while loading: ${error.message}`, {
-                    cause: error,
-                }),
+                new TypeError(`scenario page threw while loading: '${thrown}'`, { cause: error }),
             );
         };
         const onResponse = (response: Response) => {
