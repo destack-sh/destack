@@ -356,7 +356,7 @@ export class ActionRegistry {
     /** Find the nearest target of actions around an element, undefined for none. */
     targetAt(element: Element | null): ActionTarget | undefined;
     /** Prompt the person for missing inputs through a part of the page until it stops. */
-    prompt(prompt: ActionPrompt): () => void;
+    prompt(prompt: ActionPrompt, questions: ActionQuestions = "all"): () => void;
     /** Report results to the person through a part of the page until it stops. */
     report(report: ActionReport): () => void;
     /** List the key combinations that run an action: the person's, else the view's or its own. */

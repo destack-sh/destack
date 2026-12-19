@@ -38,6 +38,7 @@ import {
     type ActionInputs,
     type ActionResolution,
     type ActionType,
+    type ActionWithin,
     Choice,
     creating,
     defineAction,
@@ -85,6 +86,9 @@ const ENTER_KINDS: ReadonlySet<ActionType["kind"]> = new Set([
     "email",
     "phone",
 ]);
+
+/** The kinds of input a person picks from a list. */
+const PICKED_KINDS: ReadonlySet<ActionType["kind"]> = new Set(["object", "choice", "person"]);
 
 /** The elements that run actions where the person was before they reached them. */
 const RUNNERS = "[data-action], [role=menu], [role=dialog]";
@@ -239,8 +243,32 @@ export interface ActionQuestion {
     readonly isAgain: boolean;
 }
 
+/** What a person is asked before an action runs. */
+export const ActionQuestion = {
+    /** Read the one input left to pick from a list, none for several or for others. */
+    pick(question: ActionQuestion): ActionInput | undefined {
+        const [single, ...others] = question.asked;
+
+        return others.length === 0 && single !== undefined && PICKED_KINDS.has(single.type.kind)
+            ? single
+            : undefined;
+    },
+
+    /** Report whether a question stands beside its control: a pick, or a form creating nothing. */
+    isBeside(question: ActionQuestion): boolean {
+        const isCreation = question.action.call?.isCreation === true;
+
+        return (
+            question.anchor !== null && (ActionQuestion.pick(question) !== undefined || !isCreation)
+        );
+    },
+};
+
 /** Ask a person before an action runs, answering what they give, absent once they cancel. */
 export type ActionPrompt = (question: ActionQuestion) => Promise<ActionAnswer | undefined>;
+
+/** The questions a prompt answers: all, or those beside a control, which create nothing. */
+export type ActionQuestions = "all" | "beside";
 
 /** What a person answers a question with. */
 export const ActionAnswer = schema.object({
@@ -334,7 +362,8 @@ export class ActionRegistry {
     /** What the pointer rests on, null off the page. */
     #pointer: Element | null = null;
     /** The parts of the page prompting the person, the latest last. */
-    #prompts: readonly ActionPrompt[] = [];
+    #prompts: readonly { readonly prompt: ActionPrompt; readonly questions: ActionQuestions }[] =
+        [];
     /** The parts of the page reporting failures to the person, the latest last. */
     #reports: readonly ActionReport[] = [];
     /** The questions the registry's runs wait on, which make the runs started meanwhile nested. */
@@ -1104,7 +1133,7 @@ export class ActionRegistry {
     /** Read the condition of sharing a field's value with every target, absent for none. */
     async #within(
         action: Action,
-        shared: string,
+        shared: ActionWithin,
         element: Element | null,
     ): Promise<JsonCondition | undefined> {
         // read the targets' rows in their space
@@ -1122,11 +1151,13 @@ export class ActionRegistry {
         const rows = await this.#read(live, client.$source.connection);
 
         // take the one value they all share, none where any lacks it or they differ
-        const ids = new Set(rows.map((row) => ObjectReference.safeParse(row[shared]).data?.id));
+        const ids = new Set(
+            rows.map((row) => ObjectReference.safeParse(row[shared.field]).data?.id),
+        );
         const [id] = ids;
 
         return ids.size === 1 && id !== undefined && rows.length === targets.length
-            ? { [shared]: { id } }
+            ? { [shared.as]: { id } }
             : undefined;
     }
 
@@ -1455,19 +1486,23 @@ export class ActionRegistry {
     }
 
     /** Prompt the person for missing inputs through a part of the page until it stops. */
-    prompt(prompt: ActionPrompt): () => void {
-        this.#prompts = [...this.#prompts, prompt];
+    prompt(prompt: ActionPrompt, questions: ActionQuestions = "all"): () => void {
+        const entry = { prompt, questions };
+        this.#prompts = [...this.#prompts, entry];
 
         return () => {
-            this.#prompts = this.#prompts.filter((each) => each !== prompt);
+            this.#prompts = this.#prompts.filter((each) => each !== entry);
         };
     }
 
     /** Answer a question through the page's latest prompt, refusing without a part that prompts. */
     async answer(question: ActionQuestion): Promise<ActionAnswer | undefined> {
-        // prompt through the latest part
+        // prompt through the latest part that answers it
         const [missing] = question.asked;
-        const prompt = this.#prompts.at(-1);
+        const isBeside = ActionQuestion.isBeside(question);
+        const prompt = this.#prompts.findLast(
+            (each) => each.questions === "all" || isBeside,
+        )?.prompt;
         if (prompt === undefined) {
             const key = DeclarationReference.key(question.action.reference);
             throw new TypeError(

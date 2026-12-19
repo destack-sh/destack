@@ -29,6 +29,7 @@ export { useConnect, useOrigin, usePackage } from "./view.ts";
 export { LocaleContext, useLocale } from "./locale.ts";
 export {
     type ActionPrompt,
+    type ActionQuestions,
     type ActionEvent,
     type ActionChange,
     type ActionReport,
@@ -36,7 +37,7 @@ export {
     type ActionHandler,
     ActionHost,
     ActionAnswer,
-    type ActionQuestion,
+    ActionQuestion,
     ActionRegistry,
     type ActionTarget,
     handle,
