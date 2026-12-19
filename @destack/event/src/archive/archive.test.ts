@@ -106,7 +106,7 @@ const line = testKind({
 
 /** The driver's failure writing a log line once its table is gone, by dialect. */
 const MISSING_LINE_TABLE = {
-    sqlite: { name: "SQLiteError", message: "no such table: example__meters__event_line" },
+    sqlite: { name: "SQLiteError", message: "no such table: main.example__meters__event_line" },
     postgresql: {
         name: "PostgresError",
         message: 'relation "example__meters__event_line" does not exist',
