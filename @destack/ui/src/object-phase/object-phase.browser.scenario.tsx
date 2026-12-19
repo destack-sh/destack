@@ -22,7 +22,10 @@ export const objectPhaseTemplatesEmpty = defineScenario({
     name: "templatesEmpty",
     parameters: {},
     when: [{ set: { path: "/phases", query: { phase: "template" } } }],
-    then: [{ count: { role: "button", name: "New template" }, is: 1 }],
+    then: [
+        { count: { role: "button", name: "New template" }, is: 1 },
+        { count: { text: "No templates" }, is: 1 },
+    ],
 });
 
 /** Make the first note template, which the templates then list under Notes. */
