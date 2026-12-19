@@ -503,6 +503,8 @@ export class LocalUniverse {
                     break;
                 }
                 if (!isFresh) {
+                    // build the apps against the platform this start serves
+                    await this.#phase("apps publish", () => this.#publishApps());
                     yield;
 
                     // wait for a manifest that ships other releases
@@ -561,7 +563,7 @@ export class LocalUniverse {
         }
         await this.#phase("liveness", () => this.#wait(LIVENESS, this.#regions(), signal));
 
-        // sign the operator in, then reuse one device for invitations, seeding, publishing and observability
+        // sign the operator in, then reuse one device for invitations, seeding and observability
         await this.#phase("login", () => this.#login());
         await using device = await ComputerDevice.open({
             home: this.home.directory,
@@ -570,16 +572,26 @@ export class LocalUniverse {
         });
         await this.#phase("accept owner", () => this.#acceptOwner(device));
         await this.#seed(device, initial);
-        await this.#phase("apps publish", () => this.publishApps(device));
 
         return true;
     }
 
-    /** Publish the apps from their checkouts' HEADs, built against the serving platform. */
-    async publishApps(device: ComputerDevice): Promise<void> {
+    /**
+     * Publish the apps from their checkouts' HEADs, built against the serving platform.
+     *
+     * A failed app fails the start, as a stage serving apps built for another platform is broken.
+     */
+    async #publishApps(): Promise<void> {
         // read the main universe's app checkouts
         const release = new Profile("release");
         const main = new MachineHome(release, release.universe, this.environment.host.home);
+
+        // open the signed-in operator's device
+        await using device = await ComputerDevice.open({
+            home: this.home.directory,
+            environment: this.environment,
+            universe: this.home.universe,
+        });
 
         // publish each app's HEAD against the serving platform
         await Promise.all(
