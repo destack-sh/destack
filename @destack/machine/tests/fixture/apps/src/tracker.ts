@@ -26,7 +26,7 @@ export const team = defineObject(
             permissions: {
                 read: union(relation("owner"), relation("member")),
                 write: union(relation("owner"), relation("member")),
-                manage: relation("owner"),
+                manage: union(relation("owner"), through("scope", "manage")),
             },
         },
         traits: [shareable({ by: "manage" })],

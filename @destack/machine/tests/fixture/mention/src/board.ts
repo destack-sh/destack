@@ -53,7 +53,7 @@ export const card = defineObject(
             relations: { viewer: { subjects: [principal.user] } },
             permissions: {
                 read: union(relation("owner"), relation("viewer")),
-                manage: relation("owner"),
+                manage: union(relation("owner"), through("scope", "manage")),
             },
         },
         traits: [shareable({ by: "manage" }), tracked({ by: "read" })],

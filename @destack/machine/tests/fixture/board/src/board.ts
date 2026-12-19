@@ -1,5 +1,5 @@
 import { space } from "@destack/account/object";
-import { principal, relation, union } from "@destack/access";
+import { principal, relation, union, through } from "@destack/access";
 import { defineAction, defineObject, field, selected } from "@destack/object";
 import { argument, plural, t } from "@destack/locale";
 import { schema } from "@destack/schema";
@@ -24,7 +24,7 @@ export const card = defineObject(
             relations: { viewer: { subjects: [principal.user] } },
             permissions: {
                 read: union(relation("owner"), relation("viewer")),
-                manage: relation("owner"),
+                manage: union(relation("owner"), through("scope", "manage")),
             },
         },
         traits: [shareable({ by: "manage" })],
