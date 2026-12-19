@@ -1,9 +1,10 @@
-import { Glyph, Icon, Keybindings, ObjectFile } from "@destack/object";
+import { Cover, Glyph, Icon, Keybindings, ObjectFile } from "@destack/object";
 import { Shortcut } from "@destack/locale";
 import { Hours, PlainTime } from "@destack/schema";
 import { ThemeDefinition } from "@destack/theme";
 import { PaletteSources } from "@destack/view/palette";
 import { createContext, useContext } from "@destack/view";
+import { CoverInput } from "./cover.tsx";
 import { FileInput } from "./file.tsx";
 import { GlyphInput } from "./glyph.tsx";
 import { keybindingTexts, KeybindingsInput } from "./keybindings.tsx";
@@ -19,6 +20,7 @@ const KIT_INPUTS = new SchemaInputs([
     defineSchemaInput({ schema: Icon, placement: "inline", render: GlyphInput }),
     defineSchemaInput({ schema: Glyph, placement: "inline", render: GlyphInput }),
     defineSchemaInput({ schema: ObjectFile, placement: "inline", render: FileInput }),
+    defineSchemaInput({ schema: Cover, placement: "block", render: CoverInput }),
     defineSchemaInput({ schema: PlainTime, placement: "inline", render: PlainTimeInput }),
     defineSchemaInput({ schema: Hours, placement: "inline", render: HoursInput }),
     defineSchemaInput({ schema: PaletteSources, placement: "rows", render: PaletteSourcesInput }),
