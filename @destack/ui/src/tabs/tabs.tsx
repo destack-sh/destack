@@ -405,6 +405,8 @@ const looks = style.create({
         alignSelf: "stretch",
         marginBlockStart: space[1],
         marginBlockEnd: `calc(-1 * ${stroke.border})`,
+        // center the words on the strip, as its buttons center, by the room above and the floor
+        paddingBlockEnd: `calc(${space[1]} + ${stroke.border})`,
         borderEndStartRadius: 0,
         borderEndEndRadius: 0,
         backgroundColor: {
@@ -508,9 +510,13 @@ function groundOf(variant: TabsVariant): style.Styles {
     return [variant === "default" && surface.track, variants[variant]];
 }
 
-/** Read the styles of a variant's selected mark: a lifted segment by default. */
+/** Read the styles of a variant's selected mark: a lifted segment by default, a page for a card. */
 function markOf(variant: TabsVariant): style.Styles {
-    return [variant === "default" && surface.segment, marks[variant]];
+    return [
+        variant === "default" && surface.segment,
+        variant === "card" && surface.page,
+        marks[variant],
+    ];
 }
 
 /** The direction of each orientation's list above or beside the panels. */
