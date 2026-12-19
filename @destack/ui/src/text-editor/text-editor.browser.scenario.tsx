@@ -214,3 +214,68 @@ export const textEditorReviewSuggestions = defineScenario({
         },
     ],
 });
+
+/** Write a plan by keys alone: a nested list, a heading, then move, duplicate and turn it back. */
+export const textEditorWriteByKeys = defineScenario({
+    of: TextEditor,
+    interaction: viewInteraction,
+    name: "writeByKeys",
+    from: textEditorEmpty,
+    parameters: {},
+    when: [
+        // write a list, nest one item and lift the next back out
+        { click: notes },
+        ..."- Venue".split("").map((key) => ({ press: key })),
+        { press: "Enter" },
+        ..."Hall".split("").map((key) => ({ press: key })),
+        { press: "Tab" },
+        { press: "Enter" },
+        ..."Food".split("").map((key) => ({ press: key })),
+        {
+            press: "Shift+Tab",
+            then: [
+                {
+                    texts: { css: "[data-type]" },
+                    is: ["Venue", "Hall", "Food"],
+                },
+                {
+                    texts: { css: "li li [data-type]" },
+                    is: ["Hall"],
+                },
+            ],
+        },
+
+        // leave the list by Enter on an empty item, and make the next line a heading
+        { press: "Enter" },
+        { press: "Enter" },
+        ..."Budget".split("").map((key) => ({ press: key })),
+        {
+            press: "ControlOrMeta+Alt+1",
+            then: [{ texts: { css: "[data-type=heading]" }, is: ["Budget"] }],
+        },
+
+        // move the heading to the top, then duplicate it
+        { press: "ControlOrMeta+Shift+ArrowUp" },
+        { press: "ControlOrMeta+Shift+ArrowUp" },
+        { press: "ControlOrMeta+Shift+ArrowUp" },
+        {
+            press: "ControlOrMeta+d",
+            then: [
+                {
+                    texts: { css: "[data-type]" },
+                    is: ["Budget", "Budget", "Venue", "Hall", "Food"],
+                },
+            ],
+        },
+
+        // turn the heading back into text by Backspace at its start
+        { press: "Home" },
+        {
+            press: "Backspace",
+            then: [
+                { texts: { css: "[data-type=heading]" }, is: ["Budget"] },
+                { texts: { css: "[data-type=paragraph]" }, is: ["Budget"] },
+            ],
+        },
+    ],
+});

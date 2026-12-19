@@ -1,3 +1,4 @@
+import { ObjectReference } from "@destack/sync";
 import { RICH_TEXT, TextSchema, type TextTransaction, TextType } from "@destack/object";
 import type { Submission } from "@destack/object/client";
 import { expect, onTestFinished, test } from "@destack/test";
@@ -7,6 +8,10 @@ import { present } from "@destack/schema";
 import { TEXT_EDITOR_BLOCKS, type TextEditorBlock } from "./block.tsx";
 import { TextEditorState } from "./state.ts";
 import { TEXT_EDITOR_MARKS } from "./mark.tsx";
+
+/** A page's address at the shell's origin. */
+const PAGE_ADDRESS =
+    "https://florian.destack.sh/home/object/package-01900000-0000-7000-8000-000000000001/page/space-1/page-1";
 
 /** The kit's block kinds and marks. */
 const KIT = { kinds: TEXT_EDITOR_BLOCKS, marks: TEXT_EDITOR_MARKS };
@@ -62,7 +67,7 @@ test("paste lines as lines", () => {
     const editor = edit();
     editor.state.write("AD");
     editor.state.select(1);
-    editor.paste(clipboard({ "text/plain": "B\r\nC1\nC2" }));
+    editor.paste(clipboard({ "text/plain": "B\r\nC1\nC2" }), null);
 
     expect(read(editor)).toEqual({
         lines: [
@@ -79,9 +84,9 @@ test("link pasted addresses", () => {
     const editor = edit();
     editor.state.write("Read the plan ");
     editor.state.select(9, 13);
-    editor.paste(clipboard({ "text/plain": "https://destack.sh/plan" }));
+    editor.paste(clipboard({ "text/plain": "https://destack.sh/plan" }), null);
     editor.state.select(14);
-    editor.paste(clipboard({ "text/plain": " https://destack.sh " }));
+    editor.paste(clipboard({ "text/plain": " https://destack.sh " }), null);
     editor.state.write("!");
 
     expect(editor.state.current()[0]?.spans).toEqual([
@@ -93,12 +98,35 @@ test("link pasted addresses", () => {
     ]);
 });
 
+test("mention pasted addresses of the shell's objects", () => {
+    // read one page at the shell's origin, then paste it and an address elsewhere
+    const page = ObjectReference.parse({
+        packageId: "package-01900000-0000-7000-8000-000000000001",
+        type: "page",
+        scope: "space-1",
+        id: "page-1",
+    });
+    const shell = { object: (href: string) => (href === PAGE_ADDRESS ? page : undefined) };
+    const editor = edit();
+    editor.state.write("See ");
+    editor.paste(clipboard({ "text/plain": PAGE_ADDRESS }), shell);
+    editor.paste(clipboard({ "text/plain": "https://destack.sh" }), shell);
+
+    // put the page as a mention and a space, and link the other
+    expect(editor.state.current()[0]?.spans).toEqual([
+        { text: "See " },
+        { node: { type: "mention", value: page } },
+        { text: " " },
+        { text: "https://destack.sh", marks: { link: { href: "https://destack.sh" } } },
+    ]);
+});
+
 test("paste Markdown lines as blocks", () => {
     // paste a heading, a nested list and a quote into the middle of a line
     const editor = edit();
     editor.state.write("AD");
     editor.state.select(1);
-    editor.paste(clipboard({ "text/plain": "B\n\n## Plan\n- one\n  - **two**\n> C" }));
+    editor.paste(clipboard({ "text/plain": "B\n\n## Plan\n- one\n  - **two**\n> C" }), null);
 
     expect(read(editor)).toEqual({
         lines: [
@@ -130,7 +158,7 @@ test("copy and paste lines with nodes and marks", () => {
     editor.state.select(editor.state.length());
     editor.state.split();
     editor.state.split();
-    editor.paste(copied);
+    editor.paste(copied, null);
 
     expect([
         isCopied,
@@ -205,7 +233,7 @@ test("copy, paint and clear selected cells", () => {
     // fill a table from a pasted grid, then select from the first cell to the middle one
     const editor = edit();
     editor.apply(kind("table"));
-    editor.paste(clipboard({ "text/plain": "a\tb\tc\nd\te\tf" }));
+    editor.paste(clipboard({ "text/plain": "a\tb\tc\nd\te\tf" }), null);
     const table = present(editor.state.table(), "a table");
     const cell = (row: number, column: number) =>
         present(editor.state.current()[present(table.cell(row, column), "a cell")], "a line");
@@ -255,7 +283,7 @@ test("write each verb as one transaction", () => {
 
         return new TextEditorState(text, KIT);
     });
-    editor.paste(clipboard({ "text/plain": "# Plan\n- **one**\n- two" }));
+    editor.paste(clipboard({ "text/plain": "# Plan\n- **one**\n- two" }), null);
     editor.state.select(editor.state.length());
     editor.state.split();
     editor.state.split();
