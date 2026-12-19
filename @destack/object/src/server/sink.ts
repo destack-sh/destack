@@ -66,6 +66,8 @@ export class ObjectSink {
     #tablesByScope:
         | { readonly stamp: string; readonly scopes: Map<string, ReadonlySet<Table>> }
         | undefined;
+    /** Digests of unchanged replica requests, keyed by replica key and canonical payload. */
+    readonly #digests = new Map<string, { readonly canonical: string; readonly digest: Digest }>();
 
     /** Follow the replicas a store's subscriber asks for into its database. */
     constructor(store: ObjectStore) {
@@ -535,15 +537,16 @@ export class ObjectSink {
                     subscription,
                     home,
                 })),
-            ].map(async (request) => ({
-                ...request,
-                key: ObjectSink.#key(request.subscription),
-                scope: request.subscription.scope,
-                digest: await Digest.json(
-                    { action: request.action, subscription: request.subscription },
-                    this.store.environment.crypto,
-                ),
-            })),
+            ].map(async (request) => {
+                const key = ObjectSink.#key(request.subscription);
+
+                return {
+                    ...request,
+                    key,
+                    scope: request.subscription.scope,
+                    digest: await this.#requestDigest(key, request.action, request.subscription),
+                };
+            }),
         );
 
         // write the requests whose digest changed, and remove the ones no longer asked for
@@ -552,6 +555,11 @@ export class ObjectSink {
         );
         const changed = requests.filter((request) => stored.get(request.key) !== request.digest);
         const kept = new Set(requests.map((request) => request.key));
+        for (const key of this.#digests.keys()) {
+            if (!kept.has(key)) {
+                this.#digests.delete(key);
+            }
+        }
         const removed = [...stored.keys()].filter((key) => !kept.has(key));
         if (changed.length > 0 || removed.length > 0) {
             await database.transaction(async (transaction) => {
@@ -581,6 +589,25 @@ export class ObjectSink {
         }
 
         return reads;
+    }
+
+    /** Digest a replica request, reusing the cached digest while its payload matches. */
+    async #requestDigest(
+        key: string,
+        action: "follow" | "drop",
+        subscription: sync.SubscriptionRecord,
+    ): Promise<Digest> {
+        // reuse the cached digest when the serialized request is unchanged
+        const payload = { action, subscription };
+        const canonical = canonicalize(payload);
+        const cached = this.#digests.get(key);
+        if (cached !== undefined && cached.canonical === canonical) {
+            return cached.digest;
+        }
+        const digest = await Digest.json(payload, this.store.environment.crypto);
+        this.#digests.set(key, { canonical, digest });
+
+        return digest;
     }
 
     /** Read the watched changes since the last listing up to a sequence, absent to list afresh. */
