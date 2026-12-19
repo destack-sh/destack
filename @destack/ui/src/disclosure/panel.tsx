@@ -1,5 +1,6 @@
 import * as style from "@destack/style";
 import { motion } from "@destack/theme/tokens.stylex";
+import { transitionProperty } from "@destack/theme/motion.stylex";
 import type { Accessor, JSX } from "@destack/view";
 
 /** The clip of a panel while its disclosure opens, which keeps focus rings whole after. */
@@ -14,7 +15,7 @@ export const disclosure = style.create({
         "::details-content": {
             display: "grid",
             gridTemplateRows: { default: "0fr", ":is([open])": "1fr" },
-            transitionProperty: "grid-template-rows, content-visibility",
+            transitionProperty: transitionProperty.disclosure,
             transitionDuration: motion.durationMedium,
             transitionTimingFunction: motion.easingStandard,
             transitionBehavior: "allow-discrete",
