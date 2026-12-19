@@ -153,7 +153,7 @@ function ObjectPhaseList<Row extends ObjectRow>(properties: {
         query.phase() === "template" && object.lifecycle.templated !== undefined;
     const isShown = () => !query.isEmpty() || isCreatable();
     const phases = useContext(ObjectPhaseContext);
-    phases?.add(() => !isShown());
+    phases?.add(() => query.isEmpty());
     const locale = useLocale();
     const count = () => query.groups().reduce((total, group) => total + group.rows.length, 0);
 
@@ -173,19 +173,21 @@ function ObjectPhaseList<Row extends ObjectRow>(properties: {
                 <ObjectPhaseDescription query={query} />
 
                 {/* Objects, templates with their schedule */}
-                <ObjectLayoutContent query={query}>
-                    <ObjectLayoutDisplay query={query} scroll="page">
-                        <ObjectLayoutList>
-                            {(item) => (
-                                <ObjectLayoutListItem {...item}>
-                                    <Show when={query.phase() === "template"}>
-                                        <ObjectPhaseSchedule row={item.item} />
-                                    </Show>
-                                </ObjectLayoutListItem>
-                            )}
-                        </ObjectLayoutList>
-                    </ObjectLayoutDisplay>
-                </ObjectLayoutContent>
+                <Show when={!query.isEmpty()}>
+                    <ObjectLayoutContent query={query}>
+                        <ObjectLayoutDisplay query={query} scroll="page">
+                            <ObjectLayoutList>
+                                {(item) => (
+                                    <ObjectLayoutListItem {...item}>
+                                        <Show when={query.phase() === "template"}>
+                                            <ObjectPhaseSchedule row={item.item} />
+                                        </Show>
+                                    </ObjectLayoutListItem>
+                                )}
+                            </ObjectLayoutList>
+                        </ObjectLayoutDisplay>
+                    </ObjectLayoutContent>
+                </Show>
             </Section>
         </Show>
     );
