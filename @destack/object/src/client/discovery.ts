@@ -24,8 +24,8 @@ export const discovery = defineObject(
             store: field.string(DiscoveryStore).immutable(),
             /** The device, login or space the store is reached through. */
             key: field.string(schema.string().min(1)).immutable(),
-            /** The store's description, absent where its home serves none. */
-            description: field.json(StoreDescription).optional(),
+            /** The store's description. */
+            description: field.json(StoreDescription),
         },
         constraints: {
             store: { kind: "index", on: ["store", "key"], unique: true },
