@@ -11,6 +11,7 @@ import {
     createUniqueId,
     For,
     type JSX,
+    Loading,
     omit,
     onSettled,
     Show,
@@ -132,8 +133,22 @@ export interface ChartProperties<
     readonly render?: Render;
 }
 
-/** Draw a chart as an SVG in the theme's colors. */
+/** Draw a chart as an SVG in the theme's colors, once its definition and table arrive. */
 export function Chart<
+    Datum,
+    XValue extends ChartValue = ChartValue,
+    YValue extends ChartValue = ChartValue,
+    Row = Datum,
+>(properties: ChartProperties<Datum, XValue, YValue, Row>): JSX.Element {
+    return (
+        <Loading>
+            <ChartScene {...properties} />
+        </Loading>
+    );
+}
+
+/** Draw a chart's scene, its definition and table read once at setup. */
+function ChartScene<
     Datum,
     XValue extends ChartValue = ChartValue,
     YValue extends ChartValue = ChartValue,
