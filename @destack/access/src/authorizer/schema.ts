@@ -241,7 +241,7 @@ export class AccessSchema {
         }
 
         // index the permissions the policies list as reserved, elevated, administrative or moving
-        this.reserved = AccessSchema.#listedPermissions(types, "reserved");
+        this.reserved = AccessSchema.#reservedPermissions(types);
         this.elevated = AccessSchema.#elevatedPermissions(types);
         this.suspended = AccessSchema.#listedPermissions(types, "suspended");
         this.moving = AccessSchema.#listedPermissions(types, "moving");
@@ -1923,6 +1923,32 @@ export class AccessSchema {
                     }),
                 ),
             ),
+        );
+    }
+
+    /** Collect the reserved permissions' keys, with each permission that only aliases one. */
+    static #reservedPermissions(types: readonly Policy[]): Set<string> {
+        return new Set(
+            types.flatMap((type) => {
+                // reserve a listed permission, then each alias, aliases of aliases as the set grows
+                const { permissions } = type.definition;
+                const reserved = new Set(type.definition.reserved ?? []);
+                for (const name of reserved) {
+                    for (const [alias, expression] of Object.entries(permissions)) {
+                        if (expression.kind === "permission" && expression.name === name) {
+                            reserved.add(alias);
+                        }
+                    }
+                }
+
+                return [...reserved].map((name) =>
+                    PermissionReference.key({
+                        packageId: type.definition.packageId,
+                        type: type.definition.name,
+                        name,
+                    }),
+                );
+            }),
         );
     }
 
