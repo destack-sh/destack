@@ -483,6 +483,7 @@ export class Outbox {
             for (const entry of mutations) {
                 this.#pushing.set(entry.id, "pushing");
             }
+            let isAnswered = false;
             try {
                 const { remote, chain } = present(
                     await this.#store.remoteOf(nth(nth(mutations, 0).calls, 0)),
@@ -502,22 +503,31 @@ export class Outbox {
                             { mutations, chain, origin },
                             signal,
                         );
+                        isAnswered = true;
                         await this.#record(result, edits, { home, written, origins });
                     },
                     { kind: "client" },
                 );
                 backoff.reset();
             } catch (error) {
-                // stop on abort, reject the push's mutations on a refusal no retry passes, else retry
+                // read the failure and whether a retry passes it
                 const failure = CallError.of(error);
                 const isConflict = failure?.code === "CONFLICT";
                 const refusal = failure === undefined ? undefined : Failure.of(failure);
                 const isRefused =
                     Replay.failure(error) !== undefined ||
                     (refusal !== undefined && PERSON_REFUSALS.has(refusal.reason));
+                // stop on abort
                 if (signal.aborted) {
                     throw signal.reason;
-                } else if (refusal !== undefined && isRefused) {
+                }
+                // release the mutations and fail loudly on a local error after the home's answer
+                else if (isAnswered) {
+                    this.prediction.release(mutations.map((each) => each.id));
+                    throw error;
+                }
+                // reject the push's mutations on a refusal no retry passes
+                else if (refusal !== undefined && isRefused) {
                     await this.#refuse(
                         mutations.map((each) => each.id),
                         refusal,
