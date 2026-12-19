@@ -156,7 +156,7 @@ const REPLICA_TABLES = {
 function keysRead(isCaller: boolean) {
     return new Statement((value, database) =>
         database
-            .select({ key: replicaKey.key })
+            .select({ key: replicaKey.key, concealed: replicaKey.concealed })
             .from(replicaKey)
             .innerJoin(
                 replicaSubscription,
@@ -561,13 +561,13 @@ export class ReplicaSet {
         return sql`EXISTS (SELECT 1 FROM ${replicaKey} INNER JOIN ${replicaSubscription} ON ${replicaSubscription.name} = ${replicaKey.name} AND ${replicaSubscription.scope} = ${replicaKey.scope} WHERE ${replicaKey.table} = ${sqlName} AND ${replicaKey.key} = ${key} AND ${seen})`;
     }
 
-    /** List the keys of some rows of a table that the replicas a reader sees include. */
+    /** Map the keys a reader's replicas include to the columns their source concealed. */
     async keysIncluded(
         table: Table,
         rows: readonly Row[],
         target: string,
         caller: Subject | undefined,
-    ): Promise<ReadonlySet<string>> {
+    ): Promise<ReadonlyMap<string, readonly string[]>> {
         // bind the rows' keys and the reader, then read the included ones
         const { database } = this;
         const values = {
@@ -580,7 +580,19 @@ export class ReplicaSet {
             caller === undefined ? REPLICA_KEYS.readers : REPLICA_KEYS.callers
         ).select(database, values);
 
-        return new Set(included.map((row) => row.key));
+        // conceal a column only where every replica holding the key concealed it
+        const concealed = new Map<string, readonly string[]>();
+        for (const row of included) {
+            const other = concealed.get(row.key);
+            concealed.set(
+                row.key,
+                other === undefined
+                    ? row.concealed
+                    : other.filter((column) => row.concealed.includes(column)),
+            );
+        }
+
+        return concealed;
     }
 
     /** Match the replicas a reader of a scope sees: decided for its readers, or the caller. */
