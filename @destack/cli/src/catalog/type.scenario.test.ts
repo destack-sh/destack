@@ -313,6 +313,7 @@ Usage: destack card <command>
   <id> grant          Share
   <id> revoke         Remove access
   <id> explain        Explain
+  <id> revert         Revert
   <id> detach         Detach
   <id> attach         Attach
   <id> retitle-ideas  Retitle to Ideas
@@ -408,6 +409,43 @@ test("copy and template a card from the command line", async () => {
         created: 0,
         live: ["Plans", "Plans", "Plans v2"],
         templates: ["Plans"],
+    });
+});
+
+test("delete an attached file by its identifier", async () => {
+    // attach a file to a card
+    const terminal = await open(boardHome);
+    const parent = await create(terminal, "Lisbon");
+    const { files } = testHost();
+    const directory = await files.makeTemporaryDirectory("destack-cli-file-");
+    onTestFinished(() => files.remove(directory, { recursive: true }));
+    const notes = join(directory, "notes.txt");
+    await files.writeTextFile(notes, "notes");
+    const attached = await line(terminal, [
+        "file",
+        "create",
+        "--parent",
+        parent,
+        "--content",
+        notes,
+        "--name",
+        "notes.txt",
+        "--json",
+    ]);
+    const id = Printed.parse(JSON.parse(attached.output)).id;
+
+    // delete the file by its identifier, listing the files before and after
+    const listed = async () =>
+        counted(JSON.parse((await line(terminal, ["files", "--parent", parent, "--json"])).output));
+    const before = await listed();
+    const deleted = await line(terminal, ["file", id, "delete", "--yes"]);
+    const after = await listed();
+
+    // see the delete find the file's parent
+    expect({ before, deleted, after }).toEqual({
+        before: 1,
+        deleted: { code: 0, output: `Deleted  file ${id}\n`, error: "" },
+        after: 0,
     });
 });
 
