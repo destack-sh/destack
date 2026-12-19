@@ -73,6 +73,7 @@
         "./primitives/video": "./src/primitives/video.ts",
         "./motion": "./src/motion/index.ts",
         "./frame/layout": "./src/frame/layout.ts",
+        "./frame/pane": "./src/frame/pane.ts",
         "./setting": "./src/setting/index.ts",
         "./document": "./src/document/index.ts",
         "./styles": "./src/styles/styles.ts",
