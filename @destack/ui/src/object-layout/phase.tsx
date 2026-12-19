@@ -112,30 +112,32 @@ export function ObjectLayoutTemplates<Row extends ObjectRow>(properties: {
     /** The objects the layout shows, in its phase. */
     readonly query: LayoutQuery<Row>;
 }): JSX.Element {
-    // read the type and its template creation, which stay for the part's lifetime
+    // read the type, which stays for the part's lifetime
     const query = untrack(() => properties.query);
     const { type } = query.catalog;
-    const create = Object.hasOwn(type.methods, "createTemplate") ? "createTemplate" : undefined;
+    const isTemplated = type.lifecycle.templated !== undefined;
     const locale = useLocale();
     const plurals = () => locale().render(type.declared.title, { count: 2 });
 
     return (
-        <Show when={query.phase() === "template" ? create : undefined}>
-            {(name) => (
-                <Banner>
-                    <Icon icon="layout-template" />
-                    <BannerDescription>
-                        {locale().render(t`These ${argument("type")} are templates.`, {
-                            type: plurals(),
-                        })}
-                    </BannerDescription>
+        <Show when={query.phase() === "template" && isTemplated}>
+            <Banner>
+                <Icon icon="layout-template" />
+                <BannerDescription>
+                    {locale().render(t`These ${argument("type")} are templates.`, {
+                        type: plurals(),
+                    })}
+                </BannerDescription>
 
-                    {/* Create a template */}
-                    <BannerAction>
-                        <ActionButton action={type.action(name())} variant="outline" size="sm" />
-                    </BannerAction>
-                </Banner>
-            )}
+                {/* Create a template */}
+                <BannerAction>
+                    <ActionButton
+                        action={type.action("createTemplate")}
+                        variant="outline"
+                        size="sm"
+                    />
+                </BannerAction>
+            </Banner>
         </Show>
     );
 }
