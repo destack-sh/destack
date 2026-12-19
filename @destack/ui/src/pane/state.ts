@@ -4,11 +4,14 @@ import type { Localization } from "@destack/locale";
 import { present } from "@destack/schema";
 import {
     type Accessor,
+    action,
     createContext,
     createEffect,
     createMemo,
+    createOptimistic,
     createSignal,
     createUniqueId,
+    flush,
     type JSX,
     onCleanup,
     untrack,
@@ -123,9 +126,9 @@ export interface PaneInset {
     readonly bottom: number;
 }
 
-/** A layout shown ahead of the owner's, and the owner's layout it was made of. */
-interface PanePrediction {
-    /** The owner's layout the prediction was made of. */
+/** A layout asked of the owner, and the owner's layout it was made of. */
+interface PaneRequest {
+    /** The owner's layout the request was made of. */
     readonly given: PaneLayout;
     /** The layout after the change. */
     readonly next: PaneLayout;
@@ -145,7 +148,7 @@ export interface PaneClosed {
 export interface PaneGroupOptions {
     /** Where each pane is, and what it has open. */
     readonly layout: PaneLayout;
-    /** Save a change of the layout, a refusal of a promise it gives reported. */
+    /** Save a change of the layout, giving the write the layout shows until it settles. */
     readonly onLayoutChange?: (change: PaneChange) => unknown;
     /** What an item is called, its value by default. */
     readonly label?: (item: PaneItem) => JSX.Element;
@@ -205,12 +208,12 @@ export class PaneGroupState {
     readonly #setInsets: (
         change: (insets: ReadonlyMap<string, PaneInset>) => ReadonlyMap<string, PaneInset>,
     ) => void;
-    /** Read the last change and the layout it was made of, shown until the owner gives another. */
-    readonly #pending: Accessor<PanePrediction | undefined>;
-    /** Replace the last change. */
-    readonly #setPending: (prediction: PanePrediction) => void;
-    /** The last change, at once for the next one, as signals show writes after a flush. */
-    #latest: PanePrediction | undefined;
+    /** Read the owner's layout, or the one asked of it until the owner's write settles. */
+    readonly #shown: Accessor<PaneLayout>;
+    /** Show a layout until the owner's write of it settles. */
+    readonly #show: (next: PaneLayout, settled: Promise<unknown>) => Promise<void>;
+    /** The last request, at once for the next one, as signals show writes after a flush. */
+    #latest: PaneRequest | undefined;
     /** The element of the group. */
     #element: HTMLElement | undefined;
 
@@ -220,11 +223,13 @@ export class PaneGroupState {
         this.options = options;
         this.manager = manager;
         this.prefix = createUniqueId();
-        const [pending, setPending] = createSignal<PanePrediction | undefined>(undefined, {
-            ownedWrite: true,
+        const [owned, setOwned] = createOptimistic(() => options.layout);
+        this.#shown = owned;
+        this.#show = action(function* (next: PaneLayout, settled: Promise<unknown>) {
+            // show the layout until the owner's write settles
+            setOwned(next);
+            yield settled;
         });
-        this.#pending = pending;
-        this.#setPending = (prediction) => void setPending(prediction);
         // show one pane where they do not fit, none before they are laid out
         const [size, setSize] = createSignal<PaneSize | undefined>(undefined, {
             ownedWrite: true,
@@ -305,12 +310,9 @@ export class PaneGroupState {
         return handlePanes(this, locale);
     }
 
-    /** Read the layout: the last change until the owner gives another, else the owner's. */
+    /** Read the layout: the owner's, or the one asked of it until the owner's write settles. */
     layout(): PaneLayout {
-        const pending = this.#pending();
-        const given = this.options.layout;
-
-        return pending?.given === given ? pending.next : given;
+        return this.#shown();
     }
 
     /** Report whether a person changes nothing here, as nothing handles a change. */
@@ -320,14 +322,25 @@ export class PaneGroupState {
 
     /** Change the layout, shown at once while the owner saves the change. */
     change(change: PaneChange): void {
-        // show the change until the owner gives another layout, reporting the owner's failure
+        // apply it to the last request on the owner's layout, else to the owner's layout
         const given = untrack(() => this.options.layout);
         const before = this.#latest?.given === given ? this.#latest.next : given;
         const next = PaneLayout.apply(before, change);
+
+        // ask the owner, showing the layout until its write settles
         if (next !== before) {
-            this.#latest = { given, next };
-            this.#setPending(this.#latest);
-            Promise.resolve(this.options.onLayoutChange?.(change)).catch(reportError);
+            const request = { given, next };
+            this.#latest = request;
+            const settled = Promise.resolve(this.options.onLayoutChange?.(change));
+            flush();
+            this.#show(next, settled)
+                .catch(reportError)
+                .finally(() => {
+                    // forget a request once it settles, unless another followed
+                    if (this.#latest === request) {
+                        this.#latest = undefined;
+                    }
+                });
         }
     }
 

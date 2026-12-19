@@ -1,6 +1,6 @@
 import { expect, onTestFinished, test } from "@destack/test";
 import { ActionRegistry, createSignal, Errored, flush, type JSX } from "@destack/view";
-import { render, stubPopovers } from "@destack/view/test";
+import { render, stubPopovers, wait } from "@destack/view/test";
 import {
     Pane,
     PaneHeader,
@@ -47,6 +47,12 @@ function renderGroup(start: PaneLayout, onMove?: (move: PaneMove) => void) {
     return { container, layout, change, built, actions };
 }
 
+/** Let each layout write settle, as the page does between a person's steps. */
+async function settled(): Promise<void> {
+    await wait(0);
+    flush();
+}
+
 /** Press a key on an element. */
 function press(element: Element | null, key: string): void {
     element?.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
@@ -72,18 +78,18 @@ test("build content once", () => {
     });
 });
 
-test("manage tabs", () => {
+test("manage tabs", async () => {
     const { container, layout } = renderGroup(PaneLayout.of(["a", "b"]));
     const tab = (name: string) =>
         [...container.querySelectorAll<HTMLElement>("[role=tab]")].find(
             (each) => each.textContent === name,
         );
     tab("b")?.click();
-    flush();
+    await settled();
     const selected = PaneLayout.panes(layout()).map((pane) => PaneLayout.selected(pane)?.id);
     for (let count = 0; count < 2; count += 1) {
         container.querySelector<HTMLElement>("[data-slot=tabs-close]")?.click();
-        flush();
+        await settled();
     }
 
     // keep the last pane, empty
@@ -185,23 +191,24 @@ function openIn(layout: PaneLayout): readonly string[] {
     return PaneLayout.panes(layout).map(({ items }) => items.map(({ value }) => value).join(" "));
 }
 
-test("edit layout by keys", () => {
+test("edit layout by keys", async () => {
     const { container, layout } = renderGroup(PaneLayout.of(["a", "b"]));
     const tab = (name: string) =>
         [...container.querySelectorAll<HTMLElement>("[role=tab]")].find(
             (each) => each.textContent === name,
         );
     const states = [openIn(layout())];
-    const act = (name: string, key: string, keys: KeyboardEventInit): void => {
+    const act = async (name: string, key: string, keys: KeyboardEventInit): Promise<void> => {
         tab(name)?.focus();
         flush();
         shortcut(tab(name), key, keys);
+        await settled();
         states.push(openIn(layout()));
     };
-    act("a", "ArrowRight", { ctrlKey: true, shiftKey: true });
-    act("a", "w", { ctrlKey: true });
-    act("b", "T", { ctrlKey: true, shiftKey: true });
-    act("a", "\\", { ctrlKey: true });
+    await act("a", "ArrowRight", { ctrlKey: true, shiftKey: true });
+    await act("a", "w", { ctrlKey: true });
+    await act("b", "T", { ctrlKey: true, shiftKey: true });
+    await act("a", "\\", { ctrlKey: true });
 
     expect(states).toEqual([["a b"], ["b a"], ["b"], ["b a"], ["b a", "a"]]);
 });
@@ -237,7 +244,7 @@ test("apply same-moment changes in order", () => {
     ]);
 });
 
-test("open a closed pane's tabs again", () => {
+test("open a closed pane's tabs again", async () => {
     let state: PaneGroupState | undefined;
     const [layout, setLayout] = createSignal(PaneLayout.of(["a"], ["b", "c"]));
     const Probe = (): JSX.Element => {
@@ -258,11 +265,11 @@ test("open a closed pane's tabs again", () => {
         </PaneGroup>
     ));
     state?.remove("pane-2");
-    flush();
+    await settled();
     state?.reopen();
-    flush();
+    await settled();
     state?.reopen();
-    flush();
+    await settled();
 
     expect(openIn(layout())).toEqual(["a c b"]);
 });
