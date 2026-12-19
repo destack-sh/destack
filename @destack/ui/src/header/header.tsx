@@ -18,16 +18,15 @@ const styles = style.create({
         gap: space.rowGap,
         flexShrink: 0,
         minWidth: 0,
-        // stand as high as a large control, its first icon at the pane's inset as every bar's
+        // stand as high as a large control, its first glyph at the pane's inset as every bar's
         blockSize: size[3],
-        paddingInline: space[2],
+        paddingInlineStart: `calc(${space[2]} + ${space.rowInset})`,
+        paddingInlineEnd: space[2],
     },
-    // line the icon up with the icons of rows
     icon: {
         [icons.size]: icon.base,
         display: "inline-flex",
         flexShrink: 0,
-        marginInlineStart: space.rowInset,
     },
     // fill the row, and line the text up with the rows' text
     title: {
@@ -35,10 +34,6 @@ const styles = style.create({
         minWidth: 0,
         margin: 0,
         paddingInlineEnd: space[2],
-        paddingInlineStart: {
-            default: space.rowInset,
-            [style.when.siblingBefore(":is(*)", iconMarker)]: 0,
-        },
         overflow: "hidden",
         textOverflow: "ellipsis",
         whiteSpace: "nowrap",
