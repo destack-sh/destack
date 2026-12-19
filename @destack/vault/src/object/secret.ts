@@ -110,7 +110,7 @@ export const secret = defineObject(
                 provision: none(),
             },
             elevated: { reveal: sudo },
-            reserved: ["use", "access"],
+            reserved: ["use", "access", "read"],
             suspended: ["create", "read", "list", "write", "delete", "purge"],
         },
         traits: [
