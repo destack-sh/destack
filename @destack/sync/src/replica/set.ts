@@ -48,7 +48,7 @@ type ReplicaLiving = Record<string, string[]>;
 /** A replica's position row without its key. */
 export type ReplicaPosition = Omit<Select<typeof replicaPosition>, "name" | "scope">;
 
-/** A replica's mark: the position its last page brought, or the failure that ended its follow. */
+/** A replica's mark: the position of its last page, or the failure that ended its follow. */
 const ReplicaMark = schema.union([
     schema.object({
         /** The home position the replica applied. */
@@ -63,7 +63,7 @@ const ReplicaMark = schema.union([
         at: schema.number(),
     }),
 ]);
-/** A replica's mark: the position its last page brought, or the failure that ended its follow. */
+/** A replica's mark: the position of its last page, or the failure that ended its follow. */
 type ReplicaMark = schema.Infer<typeof ReplicaMark>;
 
 /** The layout digest of each replicated table, by SQL name. */
@@ -1190,7 +1190,7 @@ export class ReplicaSet {
         );
     }
 
-    /** Mark a replica with the home position a page brought, announced at once. */
+    /** Mark a replica with the home position of a page, announced at once. */
     mark(followed: { readonly name: string; readonly scope: string }, position: LogPosition): void {
         const { database } = this;
         const marked: ReplicaMark = { position, at: database.state.clock.now() };
