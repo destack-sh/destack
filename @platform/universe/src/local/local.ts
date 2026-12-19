@@ -631,7 +631,7 @@ export class LocalUniverse {
             .toSorted();
     }
 
-    /** Clone a checkout's committed HEAD into the universe's releases, updating an earlier clone. */
+    /** Clone a checkout's committed HEAD into the universe's releases, or update its clone. */
     async #clone(checkout: string): Promise<string> {
         // update an earlier clone in place, as the machine's warm compilers run in it
         const path = join(this.directory, RELEASES_DIRECTORY, basename(checkout));
