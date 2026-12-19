@@ -4,12 +4,25 @@ import {
     type FindResult,
     type ObjectType,
     type revision,
+    type TextSelection,
     type TextSpan,
 } from "@destack/object";
 import { present } from "@destack/schema";
 import { comment } from "@destack/object";
 import type { ObjectReference } from "@destack/sync";
-import { createMemo, For, type JSX, Match, Show, Switch, useLocale } from "@destack/view";
+import {
+    createContext,
+    createEffect,
+    createMemo,
+    createSignal,
+    For,
+    type JSX,
+    Match,
+    Show,
+    Switch,
+    useContext,
+    useLocale,
+} from "@destack/view";
 import {
     Composer,
     ComposerFooter,
@@ -17,7 +30,13 @@ import {
     ComposerInput,
     ComposerSubmit,
 } from "../composer/index.ts";
+import * as style from "@destack/style";
+import type { Hue } from "@destack/style";
+import { stroke } from "@destack/theme/tokens.stylex";
+import { swatches } from "@destack/theme/swatch";
 import { ObjectAvatar, ObjectTitle } from "../avatar/index.ts";
+import { Button } from "../button/index.ts";
+import { Icon } from "../icon/index.ts";
 import { RelativeTime } from "../relative-time/index.ts";
 import { Text } from "../text/index.ts";
 import {
@@ -30,8 +49,10 @@ import {
     ActivityChanges,
     ActivityItem,
     ActivityLine,
+    ActivityQuote,
     ActivityText,
     ActivityTime,
+    ActivityVerb,
 } from "./activity.tsx";
 
 /** The rich text a comment's body holds, as the comment type declares it. */
@@ -40,24 +61,77 @@ const COMMENT_TEXT = present(comment.fields["body"]?.textSchema, "the comment bo
 /** The name of a comment composer's text in its form. */
 const COMMENT_FIELD = "comment";
 
+/** The hue of comment threads in text highlights and card rings. */
+export const THREAD_HUE: Hue = "yellow";
+
+/** The styles of threads. */
+const styles = style.create({
+    // set a thread's button at the end of its line
+    end: {
+        marginInlineStart: "auto",
+    },
+    // ring the thread the person points at in the hue of its text
+    focused: (mark: string) => ({
+        borderColor: mark,
+        boxShadow: `0 0 0 ${stroke.border} ${mark}`,
+    }),
+});
+
 /** The fields of a comment the activity draws. */
 export interface ActivityCommentRow {
     /** The comment's id. */
     readonly id: string;
+    /** The scope it lives in. */
+    readonly scope: string;
     /** The person who wrote it. */
     readonly author: ObjectReference;
     /** When it was written, in milliseconds since the epoch. */
     readonly createdAt: number;
     /** Its words. */
     readonly body: readonly TextSpan[];
+    /** The text it comments on, null for a comment on the whole object. */
+    readonly selection: TextSelection | null;
+    /** The thread's first comment, null for a first comment itself. */
+    readonly thread: ObjectReference | null;
+    /** When its thread was resolved, null while open. */
+    readonly resolvedAt: number | null;
+    /** Who resolved its thread, null while open. */
+    readonly resolvedBy: ObjectReference | null;
 }
+
+/** The threads of an activity and the verbs that answer and close them. */
+export interface ActivityThreads {
+    /** Read a selection's current words, absent while unknown. */
+    readonly quote: (selection: TextSelection) => string | undefined;
+    /** Report whether the threads take replies and resolutions now. */
+    readonly isAnswerable: () => boolean;
+    /** Report whether the person points at a thread, such as with the caret in its text. */
+    readonly isFocused: (first: ActivityCommentRow) => boolean;
+    /** Reply in a thread. */
+    readonly reply: (first: ActivityCommentRow, words: string) => void;
+    /** Resolve an open thread. */
+    readonly resolve: (first: ActivityCommentRow) => void;
+    /** Reopen a resolved thread. */
+    readonly reopen: (first: ActivityCommentRow) => void;
+}
+
+/** The threads of the activity around, null where nothing answers them. */
+export const ActivityThreadsContext = createContext<ActivityThreads | null>(null);
 
 /** A session of changes to an object, as its query finds it. */
 export type ActivitySessionRow = FindResult<typeof revision, typeof revision>;
 
-/** A comment or a session of changes, at the time it happened. */
+/** A thread of comments: its first comment and the replies after it, oldest first. */
+interface ActivityThreadRow {
+    /** The first comment. */
+    readonly first: ActivityCommentRow;
+    /** The replies. */
+    readonly replies: readonly ActivityCommentRow[];
+}
+
+/** A thread or a session of changes, at the time it started. */
 type ActivityEntry =
-    | { readonly kind: "comment"; readonly time: number; readonly row: ActivityCommentRow }
+    | { readonly kind: "thread"; readonly time: number; readonly row: ActivityThreadRow }
     | { readonly kind: "session"; readonly time: number; readonly row: ActivitySessionRow };
 
 /** The verbs of activity entries. */
@@ -67,21 +141,29 @@ const ActivityEntry = {
         comments: readonly ActivityCommentRow[],
         sessions: readonly ActivitySessionRow[],
     ): ActivityEntry[] {
-        // place each comment at its writing, and each session at its start
+        // gather each thread's replies under its first comment
+        const threads = comments
+            .filter((row) => row.thread === null)
+            .map((first) => ({
+                first,
+                replies: comments.filter((row) => row.thread?.id === first.id),
+            }));
+
+        // place each thread at its first comment, and each session at its start
         const entries: ActivityEntry[] = [
-            ...comments.map((row) => ({ kind: "comment" as const, time: row.createdAt, row })),
+            ...threads.map((row) => ({ kind: "thread" as const, time: row.first.createdAt, row })),
             ...sessions.map((row) => ({ kind: "session" as const, time: row.startedAt, row })),
         ];
 
         return entries.toSorted((left, right) => left.time - right.time);
     },
 
-    /** Read an entry's comment, none for a session. */
-    comment(entry: ActivityEntry): ActivityCommentRow | undefined {
-        return entry.kind === "comment" ? entry.row : undefined;
+    /** Read an entry's thread, none for a session. */
+    thread(entry: ActivityEntry): ActivityThreadRow | undefined {
+        return entry.kind === "thread" ? entry.row : undefined;
     },
 
-    /** Read an entry's session, none for a comment. */
+    /** Read an entry's session, none for a thread. */
     session(entry: ActivityEntry): ActivitySessionRow | undefined {
         return entry.kind === "session" ? entry.row : undefined;
     },
@@ -101,13 +183,17 @@ export function ActivityTimeline(properties: {
     return (
         <For
             each={ActivityEntry.merge(properties.comments, properties.sessions)}
-            keyed={(entry) => `${entry.kind} ${entry.row.id}`}
+            keyed={(entry) =>
+                `${entry.kind} ${entry.kind === "thread" ? entry.row.first.id : entry.row.id}`
+            }
         >
             {(entry) => (
                 <Switch>
-                    {/* Comment */}
-                    <Match when={ActivityEntry.comment(entry())}>
-                        {(row) => <ActivityComment comment={row()} />}
+                    {/* Thread of comments */}
+                    <Match when={ActivityEntry.thread(entry())}>
+                        {(thread) => (
+                            <ActivityThread first={thread().first} replies={thread().replies} />
+                        )}
                     </Match>
 
                     {/* Session of changes */}
@@ -126,24 +212,168 @@ export function ActivityTimeline(properties: {
     );
 }
 
-/** Render a comment: its author's avatar beside a card of their title, time and words. */
-export function ActivityComment(properties: { readonly comment: ActivityCommentRow }): JSX.Element {
+/** Render a thread: one line once resolved, else its card of comments. */
+export function ActivityThread(properties: {
+    /** The first comment. */
+    readonly first: ActivityCommentRow;
+    /** The replies, oldest first. */
+    readonly replies: readonly ActivityCommentRow[];
+}): JSX.Element {
+    // read who resolved the thread and when, absent while open
+    const locale = useLocale();
+    const threads = useContext(ActivityThreadsContext);
+    const resolution = () => {
+        const { resolvedAt, resolvedBy } = properties.first;
+
+        return resolvedAt === null || resolvedBy === null ? undefined : { resolvedAt, resolvedBy };
+    };
+
+    return (
+        <Show
+            when={resolution()}
+            fallback={<ActivityThreadCard first={properties.first} replies={properties.replies} />}
+        >
+            {(resolved) => (
+                <ActivityItem>
+                    <ActivityBadge>
+                        <Icon icon="circle-check" />
+                    </ActivityBadge>
+                    <ActivityBody>
+                        <ActivityLine>
+                            <ActivityActor>
+                                <ObjectTitle reference={resolved().resolvedBy} />
+                            </ActivityActor>
+                            <ActivityVerb>{locale().render(t`resolved a thread`)}</ActivityVerb>
+                            <ActivityTime>
+                                <RelativeTime value={resolved().resolvedAt} length="narrow" />
+                            </ActivityTime>
+
+                            {/* Reopen, while the object takes comments */}
+                            <Show when={threads?.isAnswerable() === true ? threads : undefined}>
+                                {(verbs) => (
+                                    <Button
+                                        size="sm"
+                                        variant="ghost"
+                                        xstyle={styles.end}
+                                        onClick={() => verbs().reopen(properties.first)}
+                                    >
+                                        {locale().render(t.context("action")`Reopen`)}
+                                    </Button>
+                                )}
+                            </Show>
+                        </ActivityLine>
+                    </ActivityBody>
+                </ActivityItem>
+            )}
+        </Show>
+    );
+}
+
+/** Render a thread's card with its replies and a reply field. */
+export function ActivityThreadCard(properties: {
+    /** The first comment. */
+    readonly first: ActivityCommentRow;
+    /** The replies, oldest first. */
+    readonly replies: readonly ActivityCommentRow[];
+}): JSX.Element {
+    // quote the text it comments on, where the activity reads it
+    const locale = useLocale();
+    const threads = useContext(ActivityThreadsContext);
+    const quote = () => {
+        const selection = properties.first.selection;
+
+        return threads === null || selection === null ? undefined : threads.quote(selection);
+    };
+
+    // show the thread the person points at
+    const isFocused = () => threads?.isFocused(properties.first) === true;
+    const [card, setCard] = createSignal<HTMLDivElement>();
+    createEffect(
+        () => (isFocused() ? card() : undefined),
+        (element) => {
+            element?.scrollIntoView({ block: "nearest" });
+        },
+    );
+
     return (
         <ActivityItem>
             <ActivityBadge>
-                <ObjectAvatar reference={properties.comment.author} size="sm" />
+                <ObjectAvatar reference={properties.first.author} size="sm" />
             </ActivityBadge>
             <ActivityBody>
-                <ActivityCard>
+                <ActivityCard
+                    ref={setCard}
+                    data-focused={isFocused() ? "" : undefined}
+                    xstyle={isFocused() ? styles.focused(swatches[THREAD_HUE].mark) : undefined}
+                >
+                    {/* First comment, with a resolve button */}
                     <ActivityLine>
                         <ActivityActor>
-                            <ObjectTitle reference={properties.comment.author} />
+                            <ObjectTitle reference={properties.first.author} />
                         </ActivityActor>
                         <ActivityTime>
-                            <RelativeTime value={properties.comment.createdAt} length="narrow" />
+                            <RelativeTime value={properties.first.createdAt} length="narrow" />
                         </ActivityTime>
+                        <Show when={threads?.isAnswerable() === true ? threads : undefined}>
+                            {(verbs) => (
+                                <Button
+                                    size="sm"
+                                    variant="ghost"
+                                    isIconOnly
+                                    aria-label={locale().render(t.context("action")`Resolve`)}
+                                    xstyle={styles.end}
+                                    onClick={() => verbs().resolve(properties.first)}
+                                >
+                                    <Icon icon="check" />
+                                </Button>
+                            )}
+                        </Show>
                     </ActivityLine>
-                    <ActivityCommentBody body={properties.comment.body} />
+                    <Show when={quote()}>
+                        {(words) => <ActivityQuote>{words()}</ActivityQuote>}
+                    </Show>
+                    <ActivityCommentBody body={properties.first.body} />
+
+                    {/* Replies */}
+                    <For each={properties.replies} keyed={(reply) => reply.id}>
+                        {(reply) => (
+                            <>
+                                <ActivityLine>
+                                    <ObjectAvatar reference={reply().author} size="xs" />
+                                    <ActivityActor>
+                                        <ObjectTitle reference={reply().author} />
+                                    </ActivityActor>
+                                    <ActivityTime>
+                                        <RelativeTime value={reply().createdAt} length="narrow" />
+                                    </ActivityTime>
+                                </ActivityLine>
+                                <ActivityCommentBody body={reply().body} />
+                            </>
+                        )}
+                    </For>
+
+                    {/* Reply field */}
+                    <Show when={threads?.isAnswerable() === true ? threads : undefined}>
+                        {(verbs) => (
+                            <Composer
+                                onSubmit={(event) => {
+                                    // send the words, unless blank
+                                    const words = ActivityComposerForm.take(event);
+                                    if (words !== "") {
+                                        verbs().reply(properties.first, words);
+                                    }
+                                }}
+                            >
+                                <ComposerFrame size="sm">
+                                    <ComposerInput
+                                        name={COMMENT_FIELD}
+                                        aria-label={locale().render(t.context("label")`Reply`)}
+                                        placeholder={locale().render(t.context("label")`Reply…`)}
+                                    />
+                                </ComposerFrame>
+                            </Composer>
+                        )}
+                    </Show>
                 </ActivityCard>
             </ActivityBody>
         </ActivityItem>
@@ -211,11 +441,13 @@ export function ActivitySession(properties: {
                             keyed={(line) => ("field" in line ? line.field : line.kind)}
                         >
                             {(line) => (
-                                <ActivityChange
-                                    object={properties.object}
-                                    line={line()}
-                                    properties={properties.properties}
-                                />
+                                <ActivityLine>
+                                    <ActivityChange
+                                        object={properties.object}
+                                        line={line()}
+                                        properties={properties.properties}
+                                    />
+                                </ActivityLine>
                             )}
                         </For>
                     </ActivityChanges>
@@ -229,22 +461,12 @@ export function ActivitySession(properties: {
 export function ActivityComposer(properties: {
     readonly onComment: (text: string) => void;
 }): JSX.Element {
-    // send the words the form holds
+    // send the form's words, unless blank
     const locale = useLocale();
     const send = (event: SubmitEvent) => {
-        // find the form's text area
-        const form = event.currentTarget;
-        const field =
-            form instanceof HTMLFormElement ? form.elements.namedItem(COMMENT_FIELD) : null;
-        if (!(field instanceof HTMLTextAreaElement)) {
-            throw new TypeError("a comment composer needs its text area");
-        }
-
-        // send the words, unless blank, and clear them
-        const text = field.value.trim();
+        const text = ActivityComposerForm.take(event);
         if (text !== "") {
             properties.onComment(text);
-            field.value = "";
         }
     };
 
@@ -263,3 +485,23 @@ export function ActivityComposer(properties: {
         </Composer>
     );
 }
+
+/** The verbs of a comment composer's form. */
+const ActivityComposerForm = {
+    /** Take a submitted form's trimmed words and clear its text area. */
+    take(event: SubmitEvent): string {
+        // find the form's text area
+        const form = event.currentTarget;
+        const field =
+            form instanceof HTMLFormElement ? form.elements.namedItem(COMMENT_FIELD) : null;
+        if (!(field instanceof HTMLTextAreaElement)) {
+            throw new TypeError("a comment composer needs its text area");
+        }
+
+        // read the words, then clear them
+        const words = field.value.trim();
+        field.value = "";
+
+        return words;
+    },
+};

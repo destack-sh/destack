@@ -29,6 +29,9 @@ const CHANGE_ICONS: Readonly<Record<RevisionLine["kind"], IconName>> = {
     edited: "pencil",
 };
 
+/** The most lines of quoted words an item shows. */
+const QUOTE_LINES = 2;
+
 /** The styles of an activity and its parts. */
 const styles = style.create({
     actor: {
@@ -43,11 +46,12 @@ const styles = style.create({
     },
     // the words of a change, its values standing out from them
     change: {
+        // flow its words and values into the line
+        display: "contents",
         color: color.mutedForeground,
     },
-    // set a value apart from the words before it
+    // mark a value among the words
     value: {
-        marginInlineStart: space[1],
         color: color.foreground,
         fontWeight: weight.medium,
     },
@@ -69,6 +73,18 @@ const styles = style.create({
     text: {
         whiteSpace: "pre-wrap",
         color: color.foreground,
+    },
+    // set quoted words off by a bar, such as the text a comment selects
+    quote: {
+        borderInlineStartWidth: stroke.mark,
+        borderInlineStartStyle: "solid",
+        borderInlineStartColor: color.border,
+        paddingInlineStart: space[2],
+        color: color.mutedForeground,
+        overflow: "hidden",
+        display: "-webkit-box",
+        WebkitBoxOrient: "vertical",
+        WebkitLineClamp: QUOTE_LINES,
     },
     // set an item's words apart on a card, such as a comment's
     card: {
@@ -328,6 +344,13 @@ export function ActivityText(properties: ActivityElementProperties<HTMLDivElemen
     return renderElement("div", "activity-text", properties, styles.text);
 }
 
+/** Render words an item quotes, such as the text a comment selects. */
+export function ActivityQuote(
+    properties: ActivityElementProperties<HTMLQuoteElement>,
+): JSX.Element {
+    return renderElement("blockquote", "activity-quote", properties, styles.quote);
+}
+
 /** Render who did something in a line, such as their avatar and name. */
 export function ActivityActor(properties: ActivityElementProperties<HTMLSpanElement>): JSX.Element {
     return renderElement("span", "activity-actor", properties, styles.actor);
@@ -336,6 +359,11 @@ export function ActivityActor(properties: ActivityElementProperties<HTMLSpanElem
 /** Render when something happened in a line, such as a relative time. */
 export function ActivityTime(properties: ActivityElementProperties<HTMLSpanElement>): JSX.Element {
     return renderElement("span", "activity-time", properties, styles.time);
+}
+
+/** Render the muted words of a line, such as what someone did. */
+export function ActivityVerb(properties: ActivityElementProperties<HTMLSpanElement>): JSX.Element {
+    return renderElement("span", "activity-verb", properties, styles.change);
 }
 
 /** The properties of one change of an object's revision. */
