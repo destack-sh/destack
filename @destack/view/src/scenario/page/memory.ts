@@ -631,11 +631,12 @@ export class MemorySpace {
             signal,
         );
 
-        // call and connect at the origin of the page, as a browser does
+        // call and connect at the origin of the page, on the device's link, as a browser does
         const root = new URL(environment.navigation.currentEntry.url).origin;
+        const network = this.machine.network(environment.network);
         const origin = (path: string): Endpoint => ({
             url: `${root}${path}`,
-            fetch: async (request) => await environment.network.fetch(request),
+            fetch: async (request) => await network.fetch(request),
         });
 
         // load the view's code, as a browser does before it renders
