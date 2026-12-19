@@ -117,6 +117,7 @@ const board = defineObject(
     (method) => ({
         create: method.create(),
         update: method.update(),
+        copy: method.copy(),
     }),
 );
 
@@ -702,6 +703,23 @@ test("record and revert a board's cards as its history", async () => {
         noted,
         ["revert", ["cards"]],
     ]);
+});
+
+test("record a copy in its own history, none in its source's", async () => {
+    // create a board, then copy it in a later session
+    const { call, at } = await servePages();
+    const created = await call(board, "create", { title: "Plan" });
+    await at(30 * MINUTE);
+    const copied = await call(board, "copy", { id: created.id });
+
+    // record the source's creation alone, and the copy's own creation
+    const revisions = await call(revision, "list", {});
+    const kinds = (id: string) =>
+        revisions.items.filter((each) => each.parent.id === id).map((each) => each.kind);
+    expect({ source: kinds(created.id), copy: kinds(copied.id) }).toEqual({
+        source: ["create"],
+        copy: ["create"],
+    });
 });
 
 test("record a body edit as a change of its document", async () => {
