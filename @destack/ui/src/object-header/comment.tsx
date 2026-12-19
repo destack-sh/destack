@@ -1,6 +1,5 @@
 import { t } from "@destack/locale";
 import { comment, type ObjectType, type TextAnchor } from "@destack/object";
-import type { Hue } from "@destack/style";
 import {
     createEffect,
     createMemo,
@@ -12,6 +11,8 @@ import {
     useLocale,
     useActions,
     useQuery,
+    untrack,
+    useSelection,
 } from "@destack/view";
 import type { AnchorBox } from "../position/index.ts";
 import { ActionButton } from "../action/index.ts";
@@ -22,6 +23,7 @@ import {
     ComposerInput,
     ComposerSubmit,
 } from "../composer/index.ts";
+import { THREAD_HUE } from "../activity/index.ts";
 import { COMMENT_CHANGE } from "../object-activity/index.ts";
 import { Popover, PopoverContent } from "../popover/index.ts";
 import {
@@ -30,9 +32,6 @@ import {
     TextEditorHighlights,
     useTextEditor,
 } from "../text-editor/index.ts";
-
-/** The hue of commented text, as notes and highlighters mark it. */
-const COMMENT_HUE: Hue = "yellow";
 
 /** The name of the comment's words in its form. */
 const COMMENT_FIELD = "comment";
@@ -91,12 +90,20 @@ export function ObjectTextComments(properties: ObjectTextCommentsProperties): JS
                           key: row.id,
                           anchor: selection.anchor,
                           head: selection.head,
-                          color: COMMENT_HUE,
+                          color: THREAD_HUE,
                           title: words,
                       },
                   ];
         }),
     );
+
+    // point the entry at the thread under the caret, or at none once it leaves all threads
+    const selection = useSelection();
+    const point = (key: string | undefined) => {
+        const rows = untrack(comments);
+        const row = key === undefined ? undefined : rows.find((each) => each.id === key);
+        selection.focus(row === undefined ? null : comment.reference(row.scope, row.id));
+    };
 
     // start a thread on the selected text with the comment action
     const [draft, setDraft] = createSignal<ObjectTextDraft | undefined>(undefined, {
@@ -160,7 +167,7 @@ export function ObjectTextComments(properties: ObjectTextCommentsProperties): JS
     return (
         <>
             {/* Open threads over the text */}
-            <TextEditorHighlights ranges={ranges()} />
+            <TextEditorHighlights ranges={ranges()} onActiveChange={point} />
 
             {/* The first comment of a new thread, below the selected text */}
             <Popover

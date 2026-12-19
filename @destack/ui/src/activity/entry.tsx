@@ -12,7 +12,9 @@ import { comment } from "@destack/object";
 import type { ObjectReference } from "@destack/sync";
 import {
     createContext,
+    createEffect,
     createMemo,
+    createSignal,
     For,
     type JSX,
     Match,
@@ -29,6 +31,9 @@ import {
     ComposerSubmit,
 } from "../composer/index.ts";
 import * as style from "@destack/style";
+import type { Hue } from "@destack/style";
+import { stroke } from "@destack/theme/tokens.stylex";
+import { swatches } from "@destack/theme/swatch";
 import { ObjectAvatar, ObjectTitle } from "../avatar/index.ts";
 import { Button } from "../button/index.ts";
 import { Icon } from "../icon/index.ts";
@@ -56,12 +61,20 @@ const COMMENT_TEXT = present(comment.fields["body"]?.textSchema, "the comment bo
 /** The name of a comment composer's text in its form. */
 const COMMENT_FIELD = "comment";
 
+/** The hue of comment threads, as their text's highlight and their card's ring show it. */
+export const THREAD_HUE: Hue = "yellow";
+
 /** The styles of threads. */
 const styles = style.create({
     // set a thread's button at the end of its line
     end: {
         marginInlineStart: "auto",
     },
+    // ring the thread the person points at in the hue of its text
+    focused: (mark: string) => ({
+        borderColor: mark,
+        boxShadow: `0 0 0 ${stroke.border} ${mark}`,
+    }),
 });
 
 /** The fields of a comment the activity draws. */
@@ -92,6 +105,8 @@ export interface ActivityThreads {
     readonly quote: (selection: TextSelection) => string | undefined;
     /** Report whether the threads take replies and resolutions now. */
     readonly isAnswerable: () => boolean;
+    /** Report whether the person points at a thread, such as with the caret in its text. */
+    readonly isFocused: (first: ActivityCommentRow) => boolean;
     /** Reply in a thread. */
     readonly reply: (first: ActivityCommentRow, words: string) => void;
     /** Resolve an open thread. */
@@ -270,13 +285,27 @@ export function ActivityThreadCard(properties: {
         return threads === null || selection === null ? undefined : threads.quote(selection);
     };
 
+    // show the thread the person points at
+    const isFocused = () => threads?.isFocused(properties.first) === true;
+    const [card, setCard] = createSignal<HTMLDivElement>();
+    createEffect(
+        () => (isFocused() ? card() : undefined),
+        (element) => {
+            element?.scrollIntoView({ block: "nearest" });
+        },
+    );
+
     return (
         <ActivityItem>
             <ActivityBadge>
                 <ObjectAvatar reference={properties.first.author} size="sm" />
             </ActivityBadge>
             <ActivityBody>
-                <ActivityCard>
+                <ActivityCard
+                    ref={setCard}
+                    data-focused={isFocused() ? "" : undefined}
+                    xstyle={isFocused() ? styles.focused(swatches[THREAD_HUE].mark) : undefined}
+                >
                     {/* First comment, with a resolve button */}
                     <ActivityLine>
                         <ActivityActor>

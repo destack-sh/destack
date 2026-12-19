@@ -10,6 +10,7 @@ import {
 import { comment } from "@destack/object";
 import { TaskGroup } from "@destack/environment";
 import type { ObjectClient } from "@destack/object/client";
+import type { ObjectReference } from "@destack/sync";
 import {
     type Accessor,
     type ActionChange,
@@ -25,6 +26,7 @@ import {
     useLocale,
     useActions,
     useQuery,
+    useSelection,
     useTextField,
     untrack,
 } from "@destack/view";
@@ -80,7 +82,14 @@ export function ObjectActivity(properties: ObjectActivityProperties): JSX.Elemen
         properties.object.attaches(comment) &&
         !properties.object.lifecycle.isLocked(properties.row, clock.now());
     const actions = useActions();
-    const threads = new ObjectActivityThreads(client, actions, isCommentable, () => undefined);
+    const selection = useSelection();
+    const threads = new ObjectActivityThreads(
+        client,
+        actions,
+        isCommentable,
+        selection.focused,
+        () => undefined,
+    );
     const send = (words: string): void => {
         // report a refusal through the person's failed actions
         void client.comment
@@ -198,6 +207,8 @@ class ObjectActivityThreads implements ActivityThreads {
     readonly #actions: ActionRegistry;
     /** Whether the object takes comments now. */
     readonly #isCommentable: Accessor<boolean>;
+    /** The object the person points at in the entry, such as a thread under the caret. */
+    readonly #focused: Accessor<ObjectReference | null>;
     /** Read the words a selection holds. */
     readonly #quote: (selection: TextSelection) => string | undefined;
 
@@ -206,18 +217,31 @@ class ObjectActivityThreads implements ActivityThreads {
         client: ObjectClient<{ readonly comment: typeof comment }>,
         actions: ActionRegistry,
         isCommentable: Accessor<boolean>,
+        focused: Accessor<ObjectReference | null>,
         quote: (selection: TextSelection) => string | undefined,
     ) {
         // set the client and actions the verbs answer through
         this.#client = client;
         this.#actions = actions;
         this.#isCommentable = isCommentable;
+        this.#focused = focused;
         this.#quote = quote;
     }
 
     /** Answer the same threads, quoting through another reader. */
     quoting(quote: (selection: TextSelection) => string | undefined): ObjectActivityThreads {
-        return new ObjectActivityThreads(this.#client, this.#actions, this.#isCommentable, quote);
+        return new ObjectActivityThreads(
+            this.#client,
+            this.#actions,
+            this.#isCommentable,
+            this.#focused,
+            quote,
+        );
+    }
+
+    /** Report whether the person points at a thread, such as with the caret in its text. */
+    isFocused(first: ActivityCommentRow): boolean {
+        return this.#focused()?.id === first.id;
     }
 
     /** Read the words a selection holds now, absent while unknown. */
