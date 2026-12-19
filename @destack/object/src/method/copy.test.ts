@@ -1,4 +1,4 @@
-import { principal } from "@destack/access";
+import { principal, through } from "@destack/access";
 import { argument, plural, t } from "@destack/locale";
 import { schema } from "@destack/schema";
 import type { TextSpan } from "../sequence/mark.ts";
@@ -17,6 +17,7 @@ import {
     tagging,
     template,
     templated,
+    tracked,
 } from "../index.ts";
 import { ActionCall } from "../declare/call.ts";
 import objectPackage from "../package.ts";
@@ -52,6 +53,41 @@ const task = defineObject(
     }),
 );
 
+/** Boards whose history holds their cards, as a canvas's holds its shapes. */
+const board = defineObject(
+    {
+        name: "board",
+        plural: "boards",
+        title: t`${plural(argument("count"), { one: "board", other: "boards" })}`,
+        scope: [principal.space],
+        fields: { title: field.string() },
+        traits: [shareable({}), tracked({ by: "write", contents: ["cards"] })],
+    },
+    (method) => ({ create: method.create(), copy: method.copy() }),
+);
+
+/** Cards on a board, in a stack under another card or at its top. */
+const card = defineObject(
+    {
+        name: "card",
+        plural: "cards",
+        title: t`${plural(argument("count"), { one: "card", other: "cards" })}`,
+        scope: [principal.space],
+        fields: {
+            board: field.reference(board, { delete: "cascade" }).local().inverse("cards"),
+            label: field.string(),
+        },
+        access: {
+            permissions: { read: through("board", "read"), write: through("board", "write") },
+        },
+        traits: [
+            nested({ in: "self", optional: true, add: "write" }),
+            orderable({ within: ["board", "parent"] }),
+        ],
+    },
+    (method) => ({ create: method.create(), copy: method.copy() }),
+);
+
 /** The object an embed shows. */
 const EMBED = schema.looseObject({ object: schema.object({ id: schema.string() }).loose() });
 
@@ -62,7 +98,7 @@ const byJson = (left: unknown, right: unknown) =>
 /** Tasks, with this package's own tags beside them. */
 const workPackage = definePackage({
     ...testIdentity,
-    objects: [...Object.values(objectPackage.objects), task],
+    objects: [...Object.values(objectPackage.objects), task, board, card],
 });
 
 test("copy a task with its sub-tasks, tags and text", async () => {
@@ -246,6 +282,45 @@ test("copy a sub-task right after itself", async () => {
             ["Review", false],
         ],
         isNumbered: true,
+    });
+});
+
+test("copy a board with its cards and their stacks", async () => {
+    // serve alice's space with a board of two cards, one stacking a third
+    await using objects = await TestObjectStore.open({
+        packages: [workPackage],
+        owners: [principal.user.reference(Scope.universe.id, users.alice)],
+    });
+    const work = objects.as(users.alice).client(workPackage);
+    const scope = objects.scope;
+    const plan = await work.board.create({ scope, title: "Plan" });
+    const on = { scope, board: board.reference(scope, plan.id) };
+    const idea = await work.card.create({ ...on, label: "Idea" });
+    await work.card.create({ ...on, label: "Risk" });
+    await work.card.create({ ...on, label: "Detail", parent: card.parentOf(card, idea.id) });
+
+    // copy the board
+    const copy = await work.board.copy({ scope, id: plan.id, title: "Plan v2" });
+
+    // read each board's top cards in order, and the card each stacked card sits under
+    const cards = await work.card.findMany({ scope, orderBy: { position: "asc" } });
+    const labels = new Map(cards.map((each) => [each.id, each.label]));
+    const of = (id: string) => {
+        const held = cards.filter((each) => each.board.id === id);
+
+        return {
+            top: held.filter((each) => each.parent === null).map((each) => each.label),
+            stacked: held.flatMap((each) =>
+                each.parent === null ? [] : [[each.label, labels.get(each.parent.id)]],
+            ),
+        };
+    };
+
+    // find the copy holding its own cards, in the source's order and stacks
+    const cardsOf = { top: ["Idea", "Risk"], stacked: [["Detail", "Idea"]] };
+    expect({ source: of(plan.id), copy: of(copy.id) }).toEqual({
+        source: cardsOf,
+        copy: cardsOf,
     });
 });
 

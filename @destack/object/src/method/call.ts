@@ -128,8 +128,11 @@ interface Copy {
     readonly sourceId: string;
     /** The copy's identifier, chosen before any copy is created. */
     readonly id: string;
-    /** The type and source identifier of its parent in the copy, null for the root. */
-    readonly parent: { readonly type: ObjectType; readonly sourceId: string } | null;
+    /** Where it goes: as the call places it, under its parent's copy, or as its source stands. */
+    readonly place:
+        | { readonly kind: "call" }
+        | { readonly kind: "parent"; readonly type: ObjectType; readonly sourceId: string }
+        | { readonly kind: "source" };
 }
 
 /** A row's identifier and revision, which a write matches. */
@@ -1986,7 +1989,7 @@ export class MethodCall<
         id: string,
     ): Promise<Select<Table>> {
         // plan the root under its identifier and the rest of the tree under fresh ones
-        const plan = await this.#plan(type, source, null, id);
+        const plan = await this.#plan(type, source, { kind: "call" }, id);
         const ids = new Map(
             plan.map((copy) => [
                 ObjectReference.key(copy.type.reference(this.scope, copy.sourceId)),
@@ -2010,51 +2013,73 @@ export class MethodCall<
         return present(rows[0], "the copy of the root");
     }
 
-    /** Plan the copies of an object and of the children whose types copy, parents first. */
+    /** Plan the copies of an object, its children and its contents, parents first. */
     async #plan(
         this: MethodCall,
         type: ObjectType,
         source: Row,
-        parent: Copy["parent"],
+        place: Copy["place"],
         id: string,
     ): Promise<Copy[]> {
         // plan the object under its identifier
         const sourceId = RowRevision.parse(source).id;
-        const plan: Copy[] = [{ type, source, sourceId, id, parent }];
-
-        // plan the children whose types copy, scoped and filtered by read authorization
+        const plan: Copy[] = [{ type, source, sourceId, id, place }];
         const isTemplate = type.lifecycle.phase(source, this.now) === "template";
         const phases = isTemplate ? TEMPLATE_PHASES : LIVE_PHASES;
-        for (const child of this.objects.filter((each) => each.nestsIn(type) && each.isCopyable)) {
-            const where = {
-                AND: [
-                    { scope: this.scope },
-                    { parent: child.parentOf(type, sourceId) },
-                    child.lifecycle.where(phases),
-                ],
-            };
-            const matched = await this.read<Table>(child.table).findMany({ where });
-            const table = child.table[TABLE];
-            const rows = matched.map((record) => table.row(record));
-            const children =
-                this.isPredicted || child.reading === undefined
-                    ? matched
-                    : await this.authorization
-                          .filter(child, child.reading, rows)
-                          .then(({ rows: kept }) => {
-                              const allowed = new Set(kept.map((row) => row["id"]));
 
-                              return matched.filter((record) => allowed.has(record["id"]));
-                          });
-            for (const each of children) {
+        // plan the children whose types copy, under the object's copy
+        const under = { kind: "parent", type, sourceId } as const;
+        for (const child of this.objects.filter((each) => each.nestsIn(type) && each.isCopyable)) {
+            const parent = { parent: child.parentOf(type, sourceId) };
+            for (const each of await this.#readable(child, parent, phases)) {
                 const childId = await this.deriveId(child.identity);
-                plan.push(
-                    ...(await this.#plan(child, Row.parse(each), { type, sourceId }, childId)),
-                );
+                plan.push(...(await this.#plan(child, each, under, childId)));
+            }
+        }
+
+        // plan each copyable top content where its source stands
+        const contents = this.relations
+            .contents(type)
+            .filter((each) => each.type.isCopyable && !each.type.nestsIn(type));
+        for (const content of contents) {
+            const owned = { [content.reference]: { id: sourceId } };
+            const top =
+                content.type.fields["parent"] === undefined ? {} : { parent: { isNull: true } };
+            for (const each of await this.#readable(content.type, { ...owned, ...top }, phases)) {
+                const contentId = await this.deriveId(content.type.identity);
+                plan.push(...(await this.#plan(content.type, each, { kind: "source" }, contentId)));
             }
         }
 
         return plan;
+    }
+
+    /** Read the scoped rows of a type in some phases that match, as the caller may read them. */
+    async #readable(
+        this: MethodCall,
+        type: ObjectType,
+        match: OpenCondition,
+        phases: readonly ObjectPhase[],
+    ): Promise<Row[]> {
+        // read the matching rows in the phases
+        const where = { AND: [{ scope: this.scope }, match, type.lifecycle.where(phases)] };
+        const matched = await this.read<Table>(type.table).findMany({ where });
+        if (this.isPredicted || type.reading === undefined) {
+            return matched.map((record) => Row.parse(record));
+        }
+
+        // keep the rows the caller may read
+        const table = type.table[TABLE];
+        const { rows: kept } = await this.authorization.filter(
+            type,
+            type.reading,
+            matched.map((record) => table.row(record)),
+        );
+        const allowed = new Set(kept.map((row) => row["id"]));
+
+        return matched
+            .filter((record) => allowed.has(record["id"]))
+            .map((record) => Row.parse(record));
     }
 
     /** Create one copy of a plan, its references pointing into the tree. */
@@ -2065,7 +2090,7 @@ export class MethodCall<
         ids: ReadonlyMap<string, string>,
     ): Promise<Select<Table>> {
         // redact guarded and sensitive fields before copying values and texts
-        const { type, source, sourceId, id, parent } = copy;
+        const { type, source, sourceId, id, place } = copy;
         const visible = this.isPredicted
             ? source
             : ((await this.authorization.redact(type, [source])).rows[0] ?? source);
@@ -2077,7 +2102,7 @@ export class MethodCall<
             const isLeft =
                 field === undefined ||
                 name === "id" ||
-                (parent === null && Orderable.inputs.includes(name)) ||
+                (place.kind === "call" && Orderable.inputs.includes(name)) ||
                 field.type === "text" ||
                 field.type === "state" ||
                 field.access?.write !== undefined;
@@ -2090,8 +2115,8 @@ export class MethodCall<
         const content = { ...Object.fromEntries(fields), ...texts };
         const values = JsonValue.object(MethodCall.#remap(JsonValue.object(content), ids));
         const nesting =
-            parent !== null
-                ? { parent: type.parentOf(parent.type, this.#copyOf(parent, ids)) }
+            place.kind === "parent"
+                ? { parent: type.parentOf(place.type, this.#copyOf(place, ids)) }
                 : json["parent"] === undefined
                   ? {}
                   : { parent: json["parent"] };
