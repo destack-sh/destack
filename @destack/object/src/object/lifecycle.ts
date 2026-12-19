@@ -147,6 +147,13 @@ export class ObjectLifecycle<Permissions extends string = string> {
         return !this.allows({ kind: "update", mutates: true }, this.phase(row, at));
     }
 
+    /** Report whether a row is a template, whatever other phase it is in. */
+    isTemplate(row: Readonly<Record<string, unknown>>): boolean {
+        const mark = row[MARKS.template];
+
+        return this.phases.includes("template") && mark !== undefined && mark !== null;
+    }
+
     /** Read the phase of a row at a time: the first one the row is in. */
     phase(row: Readonly<Record<string, unknown>>, now: number): ObjectPhase {
         const found = this.phases.find((phase) => this.#is(phase, row, now));
