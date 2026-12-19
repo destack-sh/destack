@@ -84,10 +84,10 @@ test("take dropped pasted and chosen files", () => {
     expect({ taken, refusals }).toEqual({
         taken: [["a.png"], ["c.pdf"]],
         refusals: [
-            "b.zip is another kind of file",
+            "b.zip is the wrong kind of file.",
             "",
-            "d.png is larger than 1 kB",
-            "d.png is larger than 1 kB",
+            "d.png is too large. Choose a file under 1 kB.",
+            "d.png is too large. Choose a file under 1 kB.",
         ],
     });
 });
@@ -199,7 +199,7 @@ test("localize requests and refusals", () => {
     ).toEqual([
         "Datei hierher ziehen oder auswählen",
         "PDF oder Bilder, bis zu 5 MB",
-        "a.txt hat einen anderen Dateityp",
+        "a.txt hat den falschen Dateityp.",
     ]);
 });
 
@@ -222,7 +222,11 @@ test("limit count size and type", () => {
 
     expect({ taken, refusals }).toEqual({
         taken: [["d.txt", "e.txt"]],
-        refusals: ["b.txt is smaller than 2 bytes", "No drafts", "Choose up to 3 files"],
+        refusals: [
+            "b.txt is too small. Choose a file over 2 bytes.",
+            "No drafts",
+            "Choose up to 3 files",
+        ],
     });
 });
 
@@ -330,7 +334,7 @@ test("refuse folders", () => {
         refusal: zone
             .querySelector("[data-slot=dropzone-refusal]")
             ?.textContent.replace(ISOLATES, ""),
-    }).toEqual({ taken: [["a.txt"]], refusal: "trip is a folder" });
+    }).toEqual({ taken: [["a.txt"]], refusal: "trip is a folder. Choose a file." });
 });
 
 test("ignore a disabled field", () => {

@@ -46,7 +46,7 @@ export function describeReason(refusal: Refusal, locale: Localization): string {
     if (message !== undefined) {
         return message;
     } else if (reason === "type") {
-        return locale.render(t`Another kind of file`);
+        return locale.render(t`Wrong kind of file`);
     } else if (reason === "folder") {
         return locale.render(t.context("option")`A folder`);
     } else if (reason === "size") {
@@ -69,17 +69,17 @@ export function describeRefusal(refusal: Refusal, locale: Localization): string 
     if (message !== undefined) {
         return message;
     } else if (reason === "type") {
-        return locale.render(t`${file.name} is another kind of file`);
+        return locale.render(t`${file.name} is the wrong kind of file.`);
     } else if (reason === "folder") {
-        return locale.render(t`${file.name} is a folder`);
+        return locale.render(t`${file.name} is a folder. Choose a file.`);
     } else if (reason === "size") {
         const most = FileSize.write(limits.size ?? 0, locale.number);
 
-        return locale.render(t`${file.name} is larger than ${most}`);
+        return locale.render(t`${file.name} is too large. Choose a file under ${most}.`);
     } else if (reason === "minimum") {
         const least = FileSize.write(limits.minimum ?? 0, locale.number);
 
-        return locale.render(t`${file.name} is smaller than ${least}`);
+        return locale.render(t`${file.name} is too small. Choose a file over ${least}.`);
     }
 
     return describeCount(limits.count ?? 1, locale);

@@ -295,7 +295,7 @@ test("show refusal reasons", () => {
             ?.textContent.replace(ISOLATES, "");
     });
 
-    expect(told).toEqual(["Another kind of file", "Larger than 1 MB", "Choose one file"]);
+    expect(told).toEqual(["Wrong kind of file", "Larger than 1 MB", "Choose one file"]);
 });
 
 test("move through files by keys", () => {
