@@ -81,6 +81,9 @@ const RESULT_WORDS: Readonly<Record<string, string | undefined>> = {
 /** The word that downloads an object's file. */
 const DOWNLOAD = "download";
 
+/** The word that checks a permission on an object. */
+const CAN = "can";
+
 /** The ending of a file being saved, until it is whole. */
 const PARTIAL = ".partial";
 
@@ -771,6 +774,7 @@ function objectCommand(noun: DiscoveryType): CommandBody {
             command: (id) => ({
                 ...getCommand(noun, id),
                 commands: Object.fromEntries([
+                    [CAN, canCommand(noun, id)] satisfies [string, Command],
                     ...(fileFields(noun.type).length === 0
                         ? []
                         : [[DOWNLOAD, downloadCommand(noun, id)] satisfies [string, Command]]),
@@ -856,6 +860,92 @@ function downloadCommand(noun: DiscoveryType, id: string): Command {
                     ? JSON.stringify({ path, size: file.size, type: file.type })
                     : context.terminal.event("Saved", "done", path),
             );
+        },
+    };
+}
+
+/** Build the command that checks a permission on an object. */
+function canCommand(noun: DiscoveryType, id: string): Command {
+    return {
+        description: "Check a permission",
+        isJson: true,
+        arguments: [
+            {
+                name: "permission",
+                usage: "permission",
+                complete: async () => [...noun.type.permissions],
+            },
+        ],
+        options: {
+            as: {
+                type: "string",
+                description: "The person to check, you by default",
+                argument: "@handle|email",
+            },
+        },
+        async run({ arguments: given, options, isJson: json }, context) {
+            // read the object's scope
+            const permission = schema.string().parse(given["permission"]);
+            const as = CommandOption.string(options["as"], "as");
+            const row = await noun.find(id, context);
+            const { scope, ...object } = noun.type.reference(
+                schema.string().parse(row["scope"]),
+                schema.string().parse(row["id"]),
+            );
+
+            // check the permission
+            const remote = await noun.client(context, scope);
+            const explanation = await remote.check({
+                scope,
+                object,
+                permission,
+                ...(as === undefined ? {} : { subject: await context.subject(as) }),
+            });
+            if (json) {
+                await context.terminal.print(JSON.stringify(explanation));
+                return;
+            }
+
+            // write the answer and its gate
+            const { terminal } = context;
+            const who = as ?? "you";
+            const lines = [
+                explanation.isAllowed
+                    ? terminal.event("yes", "done", `${who} can ${permission} ${noun.name} ${id}`)
+                    : terminal.event(
+                          "no",
+                          "failed",
+                          `${who} cannot ${permission} ${noun.name} ${id}`,
+                      ),
+                ...(explanation.gate === undefined
+                    ? []
+                    : [terminal.event("gate", "step", explanation.gate)]),
+            ];
+
+            // show the shortest allowing path
+            const allowing = [
+                ...new Set(
+                    explanation.tuples
+                        .filter(({ failure }) => failure === undefined)
+                        .toSorted((left, right) => left.path.length - right.path.length)
+                        .map(({ path }) => path.join(" / ")),
+                ),
+            ];
+            const [shortest, ...others] = allowing;
+            if (shortest !== undefined) {
+                const more = others.length === 0 ? undefined : `${others.length} more with --json`;
+                lines.push(terminal.event("via", "step", shortest, more));
+            }
+
+            // show the near misses
+            lines.push(
+                ...explanation.tuples.flatMap(({ path, failure }) =>
+                    failure !== undefined && failure !== "subject"
+                        ? [terminal.event(failure, "step", path.join(" / "))]
+                        : [],
+                ),
+            );
+            await terminal.print(lines.join("\n"));
         },
     };
 }

@@ -313,6 +313,7 @@ Usage: destack card <command>
   new                 New card
   new-ideas           New Ideas Card
   <id>                Show one of the cards
+  <id> can            Check a permission
   <id> download       Download a file
   <id> update         Edit
   <id> pin            Pin

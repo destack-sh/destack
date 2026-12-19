@@ -76,6 +76,14 @@ destack user @me invitations
 destack user @me accept --invitation invitation-…
 ```
 
+`<noun> <id> can <permission>` checks a permission on an object for you, or for another person with `--as`.
+It shows the shortest path that allows it, or every path with `--json`.
+
+```sh
+destack space desk can write
+destack space desk can read --as ada@example.com
+```
+
 ### Apps
 
 #### Installations

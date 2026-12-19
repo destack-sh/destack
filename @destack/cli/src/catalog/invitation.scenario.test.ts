@@ -49,6 +49,10 @@ test("share a space", async () => {
     expect([shared.code, shared.error]).toEqual([0, ""]);
     const invitation = Invitation.schema.parse(JSON.parse(shared.output));
 
+    // check the owner's write and the invitee's read
+    const own = await terminal.run(["space", "desk", "can", "write"]);
+    const asked = await terminal.run(["space", "desk", "can", "read", "--as", OTHER_EMAIL]);
+
     // sign the person up, then list their invitations, accept one, and list again
     const signed = await terminal.signIn(SIGN_UP, OTHER_EMAIL, [], typed);
     const before = await terminal.run(["switch", "desk"]);
@@ -57,12 +61,19 @@ test("share a space", async () => {
     const accepted = await terminal.run(accept);
     const none = await terminal.run(INVITATIONS);
     expect({
+        own: [own.code, own.output],
+        asked: [asked.code, asked.output],
         signed: [signed.code, signed.error],
         pending: [pending.code, pending.error, invitationIds(pending.output)],
         accepted: [accepted.code, accepted.error],
         none: invitationIds(none.output),
         switched: [before.code, (await terminal.run(["switch", "desk"])).output],
     }).toEqual({
+        own: [
+            0,
+            `yes  you can write space desk\nvia  space write / relation owner on account ${world.owner.account} enclosing it 5 more with --json\n`,
+        ],
+        asked: [0, `no  ${OTHER_EMAIL} cannot read space desk\n`],
         signed: [0, `Sent  a code to '${OTHER_EMAIL}'\n`],
         pending: [0, "", [invitation.id]],
         accepted: [0, ""],
