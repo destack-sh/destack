@@ -18,7 +18,7 @@ export interface TrafficCount {
     readonly installation?: Identifier<"installation">;
     /** The requests it served. */
     readonly requests: number;
-    /** The bytes its requests brought into the machine. */
+    /** The bytes its requests sent into the machine. */
     readonly ingress: number;
     /** The bytes its responses sent out of the machine. */
     readonly egress: number;
