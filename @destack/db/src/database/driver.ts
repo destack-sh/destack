@@ -298,20 +298,42 @@ export class DatabaseDriver {
         sequence: () => Promise<number | undefined> = async () => undefined,
         changed: (value: Value) => number = () => 1,
     ): Promise<Value> {
-        // create the session log's missing triggers first
-        const { sessionLog } = this.state;
+        // create the missing lazy SQLite log triggers first
+        const { triggerLog } = this.state;
+        const activeLog =
+            triggerLog === undefined || triggerLog.isComplete ? undefined : triggerLog;
+        const candidates =
+            activeLog === undefined
+                ? undefined
+                : this.state.cascade([...tables, ...scripted], "DELETE");
+        const isUnknownTables = tables.size > 0 && statement.tables.length === 0;
         const triggers =
-            sessionLog === undefined || sessionLog.isComplete
+            activeLog === undefined || candidates === undefined || isUnknownTables
                 ? []
-                : sessionLog.create(this.state.cascade([...tables, ...scripted], "DELETE"));
+                : activeLog.create(candidates);
         const run =
-            triggers.length === 0
-                ? operation
-                : async (session: Session) => {
-                      await session.exec(triggers.join(";\n"));
+            activeLog !== undefined && candidates !== undefined && isUnknownTables
+                ? async (session: Session) => {
+                      // filter to tables present in sqlite_schema when raw SQL targets unknown tables
+                      const rows = await session.values(
+                          "SELECT name FROM sqlite_schema WHERE type = 'table'",
+                          [],
+                      );
+                      const existing = new Set(rows.map(([name]) => schema.string().parse(name)));
+                      const created = activeLog.create(candidates, existing);
+                      if (created.length > 0) {
+                          await session.exec(created.join(";\n"));
+                      }
 
                       return await operation(session);
-                  };
+                  }
+                : triggers.length === 0
+                  ? operation
+                  : async (session: Session) => {
+                        await session.exec(triggers.join(";\n"));
+
+                        return await operation(session);
+                    };
 
         // record the tables in the enclosing transaction
         const transaction = this.transaction;
@@ -335,9 +357,9 @@ export class DatabaseDriver {
         const result = await this.run(run, statement);
 
         // keep the triggers that exist
-        if (sessionLog?.isUnchecked === true) {
+        if (triggerLog?.isUnchecked === true) {
             const rows = await this.values(TEMPORARY_TRIGGERS);
-            sessionLog.check(new Set(rows.map(([table]) => schema.string().parse(table))));
+            triggerLog.check(new Set(rows.map(([table]) => schema.string().parse(table))));
         }
 
         // announce a commit that changed rows or wrote the log

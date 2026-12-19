@@ -4,7 +4,14 @@ import { sql } from "../sql/index.ts";
 import type { DatabaseConnection } from "../database/connection.ts";
 import { DatabaseError } from "../error/error.ts";
 import { FullTextIndex } from "../search/fulltext.ts";
-import { readTables, readTimes, requireScope, type TableState, writeState } from "./state.ts";
+import {
+    localName,
+    readTables,
+    readTimes,
+    requireScope,
+    type TableState,
+    writeState,
+} from "./state.ts";
 import { STATE } from "../log/format.ts";
 import { literal, quote } from "../dialect/quote.ts";
 import { relation } from "../table/namespace.ts";
@@ -95,68 +102,122 @@ async function applySteps(
             ...(step.rebuild === undefined ? [] : [step.rebuild.table.name]),
         ]),
     );
-    await database.transaction(async (transaction) => {
-        // serialise the appliers and refuse a moved plan
-        await transaction.run(sql.raw(script.lock));
-        await requireCurrent(transaction, plan, manager);
-
-        // convert rows after the triggers, then contract the tables, installing a rebuilt table's triggers again
-        const pending = [
-            ...plan.steps
-                .filter((each) => each.phase === "rows")
-                .flatMap((step) => step.statements),
-            ...plan.steps
-                .filter((each) => each.phase === "contract")
-                .flatMap((step) => step.statements),
-            ...plan.restored,
-        ];
-        const recorded = plan.state.map((state) =>
-            writeState(state, manager, appliedAt, database.state.namespace),
-        );
-
-        // combine table changes and recorded state into one script when no row conversion follows
-        if (pending.length === 0) {
-            await runStatements(transaction, [...script.changes, ...recorded], manager, written);
-            transaction.state.logging = "unknown";
-            requireScope(scope, await transaction.log.scope());
-        }
-        // run table changes first, check the log owner, then convert rows and record state
-        else {
-            await runStatements(transaction, script.changes, manager, written);
-            transaction.state.logging = "unknown";
-            requireScope(scope, await transaction.log.scope());
-            await runStatements(transaction, [...pending, ...recorded], manager, written);
-        }
-
-        // fill the new full-text indexes of SQLite with the converted rows' tokens
-        for (const step of plan.steps) {
-            if (step.indexed !== undefined) {
-                await FullTextIndex.fill(transaction.driver.session, step.indexed);
+    const { triggerLog, namespace } = database.state;
+    const savedTriggers = triggerLog?.snapshot();
+    try {
+        await database.transaction(async (transaction) => {
+            // restore trigger state at the start of each retry attempt, then serialise appliers
+            if (savedTriggers !== undefined) {
+                triggerLog?.restore(savedTriggers);
             }
-        }
+            await transaction.driver.session.run(script.lock, []);
+            await requireCurrent(transaction, plan, manager);
 
-        // require every converted value to pass its column's schema, since reads trust stored values
-        for (const step of plan.steps) {
-            if (step.converted !== undefined) {
-                await requireConverted(transaction, step.converted, plan.state, plan.dialect);
-            }
-        }
+            // drop installed TEMP log triggers for tables whose schema is changing
+            const changed = [
+                ...plan.dropped,
+                ...plan.state.flatMap((state) =>
+                    state.moved?.table === undefined
+                        ? [state.table.name]
+                        : [state.table.name, state.moved.table],
+                ),
+            ].map((name) => localName(name, namespace));
+            const tableChanges = [
+                ...(triggerLog === undefined ? [] : triggerLog.drop(changed)),
+                ...script.changes,
+            ];
+            const planLogs =
+                triggerLog === undefined
+                    ? undefined
+                    : new Map(
+                          plan.state.flatMap((state) =>
+                              state.log === undefined
+                                  ? []
+                                  : [[localName(state.table.name, namespace), state.log] as const],
+                          ),
+                      );
 
-        // require valid references after a rebuild
-        if (isRebuilt) {
-            const violations = await transaction.execute(
-                sql`PRAGMA foreign_key_check`,
-                schema.looseObject({ table: schema.string() }),
+            // convert rows after the triggers, then contract the tables, installing a rebuilt table's triggers again
+            const pending = [
+                ...plan.steps
+                    .filter((each) => each.phase === "rows")
+                    .flatMap((step) => step.statements),
+                ...plan.steps
+                    .filter((each) => each.phase === "contract")
+                    .flatMap((step) => step.statements),
+                ...plan.restored,
+            ];
+            const recorded = plan.state.map((state) =>
+                writeState(state, manager, appliedAt, database.state.namespace),
             );
-            if (violations.length > 0) {
-                const tables = [...new Set(violations.map((row) => row.table))].join(", ");
-                throw DatabaseError.of(
-                    "MIGRATION_BROKEN",
-                    `migration leaves foreign key violations in '${tables}'`,
+
+            // combine table changes and recorded state into one script when no row conversion follows
+            if (pending.length === 0) {
+                await runStatements(
+                    transaction,
+                    [...tableChanges, ...recorded],
+                    manager,
+                    new Set(),
                 );
+                for (const table of written) {
+                    transaction.driver.transaction?.scripted.add(table);
+                }
+                if (planLogs !== undefined) {
+                    triggerLog?.add(planLogs, true);
+                }
+                transaction.state.logging = "unknown";
+                requireScope(scope, await transaction.log.scope());
             }
+            // run table changes first, check the log owner, then convert rows and record state
+            else {
+                await runStatements(transaction, tableChanges, manager, new Set());
+                if (planLogs !== undefined) {
+                    triggerLog?.add(planLogs, true);
+                }
+                transaction.state.logging = "unknown";
+                requireScope(scope, await transaction.log.scope());
+                await runStatements(transaction, [...pending, ...recorded], manager, written);
+                if (isRebuilt && planLogs !== undefined) {
+                    triggerLog?.add(planLogs, true);
+                }
+            }
+
+            // fill the new full-text indexes of SQLite with the converted rows' tokens
+            for (const step of plan.steps) {
+                if (step.indexed !== undefined) {
+                    await FullTextIndex.fill(transaction.driver.session, step.indexed);
+                }
+            }
+
+            // require every converted value to pass its column's schema, since reads trust stored values
+            for (const step of plan.steps) {
+                if (step.converted !== undefined) {
+                    await requireConverted(transaction, step.converted, plan.state, plan.dialect);
+                }
+            }
+
+            // require valid references after a rebuild
+            if (isRebuilt) {
+                const violations = await transaction.execute(
+                    sql`PRAGMA foreign_key_check`,
+                    schema.looseObject({ table: schema.string() }),
+                );
+                if (violations.length > 0) {
+                    const tables = [...new Set(violations.map((row) => row.table))].join(", ");
+                    throw DatabaseError.of(
+                        "MIGRATION_BROKEN",
+                        `migration leaves foreign key violations in '${tables}'`,
+                    );
+                }
+            }
+        });
+    } catch (error) {
+        // restore the pre-migration trigger state on rollback
+        if (savedTriggers !== undefined) {
+            triggerLog?.restore(savedTriggers);
         }
-    });
+        throw error;
+    }
 }
 
 /** Run a manager's statements in order as one script, reporting the one that fails. */

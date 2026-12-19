@@ -62,6 +62,8 @@ export class DurableObjectQuery implements SqliteQueryClient {
     readonly limits = DURABLE_OBJECT_LIMITS;
     /** Durable Object SQLite storage has a single exclusive writer. */
     readonly isExclusive = true;
+    /** Durable Object SQLite forbids TEMP triggers via SQLITE_AUTH. */
+    readonly triggers = "persistent" as const;
     /** The object's one storage host, which the object's clients share. */
     readonly host: DurableObjectDatabaseHost;
     /** How the statements run. */

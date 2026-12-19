@@ -95,6 +95,8 @@ export interface PlanInput {
     readonly dialect: Dialect;
     /** Whether a SQLite database keeps its change log on disk or in session-scoped memory. */
     readonly log?: LogDurability;
+    /** How SQLite log triggers are installed: lazily as TEMP triggers, or persistently. */
+    readonly triggers?: "lazy" | "persistent";
     /** The database's namespace in a shared SQLite store, a prefix of the states' names. */
     readonly namespace?: string;
     /** The applied tables whose declared state differs, by applied name. */
@@ -205,12 +207,13 @@ export function planTables(input: PlanInput): TablePlan {
         throw unreachablePlan(problems);
     }
 
-    // reinstall the changed tables' triggers around the steps
+    // reinstall the changed tables' triggers around the steps, leaving lazy SQLite log triggers out
     const log = input.log ?? "durable";
     const isSession = dialect === "sqlite" && log === "session";
+    const isLazyLog = isSession || (dialect === "sqlite" && input.triggers === "lazy");
     const isCreated = input.existing.includes(relation(STATE, input.namespace));
     const isLegacyLog = isSession && input.existing.includes(relation(LOG, input.namespace));
-    const installedTriggers = isSession ? TRIGGERS.filter((set) => set !== logTriggers) : TRIGGERS;
+    const installedTriggers = isLazyLog ? TRIGGERS.filter((set) => set !== logTriggers) : TRIGGERS;
     const triggers = reinstallTriggers(
         [...applied, ...followed],
         [...declared, ...followed],

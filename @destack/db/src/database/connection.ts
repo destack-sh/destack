@@ -68,7 +68,7 @@ import {
     type LogDurability,
 } from "../log/schema.ts";
 import type { ChangeDescription } from "../log/description.ts";
-import { SessionLog } from "../sqlite/log.ts";
+import { SqliteTriggerLog } from "../sqlite/log.ts";
 import { Commit, typedChannel, type Channel } from "../channel/channel.ts";
 import { Tracker, TRACKER_CHANNEL } from "../tracker/tracker.ts";
 import type { Dialect } from "../dialect/dialect.ts";
@@ -445,20 +445,18 @@ export class DatabaseConnection<
                 ({ outcome } = migrated);
                 const { plan } = migrated;
 
-                // create the session log's TEMP tables
-                if (this.state.log === "session" && this.dialect === "sqlite") {
-                    const isStarted = this.state.sessionLog !== undefined;
-                    const sessionLog = new SessionLog(
-                        sessionLogs(tables, options),
-                        this.state.namespace,
-                    );
-                    await this.driver.session.exec(sessionLog.tables.join(";\n"));
-                    this.state.sessionLog = sessionLog;
-                    this.state.logging = "logged";
+                // register lazy SQLite log triggers and create TEMP log tables for session logs
+                if (this.dialect === "sqlite" && this.state.triggerLog !== undefined) {
+                    this.state.triggerLog.add(triggerLogs(tables, options));
+                    if (this.state.log === "session") {
+                        await this.driver.session.exec(this.state.triggerLog.tables.join(";\n"));
+                        this.state.logging = "logged";
 
-                    // start a new epoch for a new session, whose positions restart
-                    if (!isStarted) {
-                        await this.log.renew();
+                        // start a new epoch for a new session, whose positions restart
+                        if (!this.state.triggerLog.isStarted) {
+                            this.state.triggerLog.isStarted = true;
+                            await this.log.renew();
+                        }
                     }
                 }
                 span.setAttributes({
@@ -498,6 +496,7 @@ export class DatabaseConnection<
             replicated,
             others,
             log,
+            triggers,
             ...declaring
         } = options;
         const { build } = environment;
@@ -532,6 +531,7 @@ export class DatabaseConnection<
             format: DATABASE_FORMAT.tag,
             ...described,
             ...(log === "session" ? { log } : {}),
+            ...(dialect === "sqlite" && triggers === "persistent" ? { triggers } : {}),
             ...(others.length === 0 ? {} : { left: others }),
             ...(purged.length === 0 ? {} : { purged }),
         };
@@ -579,7 +579,13 @@ export class DatabaseConnection<
             scope.span("destack.database.stamp", {}, () =>
                 DatabaseConnection.stamp(
                     tables,
-                    { ...options, replicated, others, log: this.state.log },
+                    {
+                        ...options,
+                        replicated,
+                        others,
+                        log: this.state.log,
+                        triggers: this.state.triggers,
+                    },
                     this.dialect,
                     this.state.environment,
                     describe,
@@ -792,6 +798,7 @@ export class DatabaseConnection<
             })),
             dialect: this.dialect,
             log: this.state.log,
+            triggers: this.state.triggers,
             ...(namespace === undefined ? {} : { namespace }),
         });
 
@@ -999,6 +1006,8 @@ export interface StampOptions extends Omit<MigrateOptions, "scope"> {
     readonly others: readonly string[];
     /** Whether a SQLite database keeps its change log on disk or in session-scoped memory. */
     readonly log?: LogDurability;
+    /** How SQLite log triggers are installed: lazily as TEMP triggers, or persistently. */
+    readonly triggers?: "lazy" | "persistent";
 }
 
 /** Whether a connection writes its database, or only reads one others write unseen. */
@@ -1026,6 +1035,8 @@ export interface DatabaseConnectionOptions {
     readonly dialect: Dialect;
     /** Whether a SQLite database keeps its change log on disk or in session-scoped memory. */
     readonly log?: LogDurability;
+    /** How SQLite log triggers are installed: lazily as TEMP triggers, or persistently. */
+    readonly triggers?: "lazy" | "persistent";
     /** The SQL names of the tables the database replicates from elsewhere. */
     readonly replicated: ReadonlySet<string>;
     /** The namespace of the database's relations, absent for none. */
@@ -1109,6 +1120,8 @@ export class DatabaseConnectionState {
     readonly #dialect: Dialect;
     /** Whether a SQLite database keeps its change log on disk or in session-scoped memory. */
     readonly log: LogDurability;
+    /** How SQLite log triggers are installed: lazily as TEMP triggers, or persistently. */
+    readonly triggers: "lazy" | "persistent";
     /** Whether the database announces its logged tables' commits itself. */
     readonly #isAnnouncing: boolean;
     /** The prepared query of each query shape, such as a snapshot's reads. */
@@ -1123,8 +1136,8 @@ export class DatabaseConnectionState {
     cipher: ColumnCipher | undefined = undefined;
     /** Whether the database has a log, unknown until a write first looks. */
     logging: Logging = "unknown";
-    /** The SQLite session log, absent for any other log. */
-    sessionLog: SessionLog | undefined = undefined;
+    /** The SQLite lazy log triggers, absent for PostgreSQL and persistent SQLite. */
+    readonly triggerLog: SqliteTriggerLog | undefined;
     /** The end of the latest serialized work, which the next one waits for. */
     #serialized: Promise<unknown> = Promise.resolve();
     /** The operations to finish before close. */
@@ -1185,6 +1198,16 @@ export class DatabaseConnectionState {
         this.schema = options.schema;
         this.#dialect = options.dialect;
         this.log = options.log ?? "durable";
+        this.triggers =
+            options.dialect === "sqlite"
+                ? this.log === "session"
+                    ? "lazy"
+                    : (options.triggers ?? "persistent")
+                : "persistent";
+        this.triggerLog =
+            options.dialect === "sqlite" && this.triggers === "lazy"
+                ? new SqliteTriggerLog(new Map(), options.namespace)
+                : undefined;
         this.#isAnnouncing = options.announcer === "database";
 
         // watch commits on the log channel, then declare the tables
@@ -1256,6 +1279,7 @@ export class DatabaseConnectionState {
             this.#tables.set(table[TABLE].sqlName, table);
         }
         this.#derive();
+        this.triggerLog?.add(triggerLogs(added));
 
         // add the new tables without change triggers to the unlogged ones
         for (const table of added.filter((each) => each[TABLE].retention === "none")) {
@@ -1286,6 +1310,7 @@ export class DatabaseConnectionState {
 
         // derive the rest again and stop watching the removed ones
         this.#derive();
+        this.triggerLog?.remove(removed);
         this.commits.undeclare(removed);
     }
 
@@ -1565,9 +1590,9 @@ export function requireDistinct(tables: readonly Table[], dialect: Dialect): voi
 }
 
 /** List each logged table's change description, by SQL name. */
-function sessionLogs(
+function triggerLogs(
     tables: readonly Table[],
-    options: MigrateOptions,
+    options: Pick<MigrateOptions, "local" | "states"> = {},
 ): Map<string, ChangeDescription> {
     // collect declared, local and stored tables
     const logs = new Map<string, ChangeDescription>();

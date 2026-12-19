@@ -25,6 +25,8 @@ export interface SqliteQueryClient {
     readonly limits: SqlLimits;
     /** Whether no other connection can write to this SQLite database (e.g. `:memory:` or DO). */
     readonly isExclusive?: boolean;
+    /** How SQLite log triggers install: lazily as TEMP triggers, or persistently. */
+    readonly triggers?: "lazy" | "persistent";
     /** The prepared statement cache, when the engine reports statement work directly. */
     readonly statements?: { work: StatementWork | undefined };
     /** Read every row as an array of values, integers exact where the engine stores them. */

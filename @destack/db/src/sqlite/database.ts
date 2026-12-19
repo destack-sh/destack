@@ -52,6 +52,7 @@ export class SqliteDatabase<
                     announcer: "connection",
                     tables: declared,
                     dialect: "sqlite",
+                    triggers: client.triggers ?? "lazy",
                     ...(options.log === undefined ? {} : { log: options.log }),
                     replicated: "tables" in tables ? tables.replicated : new Set(),
                     name: options.name,

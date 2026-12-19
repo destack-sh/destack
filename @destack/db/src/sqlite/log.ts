@@ -17,25 +17,34 @@ const FUNCTION_ARGUMENT_LIMIT = 127;
 /** The most key and value pairs of one JSON function call. */
 const JSON_PAIR_LIMIT = Math.floor((FUNCTION_ARGUMENT_LIMIT - 1) / 2);
 
+/** The trigger suffixes a logged SQLite table installs. */
+const TRIGGER_SUFFIXES = ["insert", "update", "move", "delete"] as const;
+
 /** The SQLite log: its tables and a table's change triggers. */
 export const sqliteLog: LogDialect = {
-    triggerCacheKey: 7,
+    triggerCacheKey: 8,
     create: (namespace) => createSQLiteLog(namespace),
     install: (table, description, namespace) =>
         sqliteLogTriggers(table, description, (name) => quote(relation(name, namespace))),
     remove: (table) =>
-        ["insert", "update", "move", "delete"].map(
+        TRIGGER_SUFFIXES.map(
             (suffix) => `DROP TRIGGER IF EXISTS ${quote(`${table}__change_${suffix}`)}`,
         ),
 };
 
-/** A connection's SQLite session log, which creates each table's triggers at its first write. */
-export class SessionLog {
+/** A connection's lazy SQLite log triggers, created on each table's first write. */
+export class SqliteTriggerLog {
     /** The schema of the logged tables, absent for the main one. */
     readonly #namespace: string | undefined;
 
     /** The tables without triggers yet, by SQL name. */
     readonly #lazy: Map<string, ChangeDescription>;
+
+    /** The tables whose TEMP triggers are installed on this connection, by SQL name. */
+    readonly #installed = new Set<string>();
+
+    /** Whether a session-scoped log has created its TEMP tables and renewed its epoch. */
+    isStarted = false;
 
     /** Whether some triggers wait for a commit to keep them. */
     #isUnchecked = false;
@@ -61,16 +70,87 @@ export class SessionLog {
         return this.#isUnchecked;
     }
 
+    /** Register logged tables whose TEMP triggers will be created on first write. */
+    add(logs: ReadonlyMap<string, ChangeDescription>, isReset = false): void {
+        for (const [table, description] of logs) {
+            if (isReset) {
+                this.#installed.delete(table);
+                this.#lazy.set(table, description);
+            } else if (!this.#installed.has(table)) {
+                this.#lazy.set(table, description);
+            }
+        }
+    }
+
+    /** Drop installed TEMP triggers for tables whose schema is changing. */
+    drop(tables: Iterable<string>): readonly string[] {
+        const statements: string[] = [];
+        for (const table of tables) {
+            if (this.#installed.delete(table)) {
+                const name = relation(table, this.#namespace);
+                for (const suffix of TRIGGER_SUFFIXES) {
+                    statements.push(
+                        `DROP TRIGGER IF EXISTS temp.${quote(`${name}__change_${suffix}`)}`,
+                    );
+                }
+            }
+        }
+
+        return statements;
+    }
+
+    /** Capture the current lazy and installed trigger sets before a migration. */
+    snapshot(): {
+        readonly lazy: Map<string, ChangeDescription>;
+        readonly installed: Set<string>;
+        readonly isUnchecked: boolean;
+    } {
+        return {
+            lazy: new Map(this.#lazy),
+            installed: new Set(this.#installed),
+            isUnchecked: this.#isUnchecked,
+        };
+    }
+
+    /** Restore lazy and installed trigger sets after a rolled back migration. */
+    restore(saved: {
+        readonly lazy: ReadonlyMap<string, ChangeDescription>;
+        readonly installed: ReadonlySet<string>;
+        readonly isUnchecked: boolean;
+    }): void {
+        // restore both sets and the unchecked flag
+        this.#lazy.clear();
+        for (const [table, description] of saved.lazy) {
+            this.#lazy.set(table, description);
+        }
+        this.#installed.clear();
+        for (const table of saved.installed) {
+            this.#installed.add(table);
+        }
+        this.#isUnchecked = saved.isUnchecked;
+    }
+
+    /** Forget dropped tables so their triggers are not created. */
+    remove(tables: Iterable<string>): void {
+        for (const table of tables) {
+            this.#lazy.delete(table);
+            this.#installed.delete(table);
+        }
+    }
+
     /** Create the missing triggers of some tables, as statements to run before a write. */
-    create(tables: Iterable<string>): readonly string[] {
-        // write each missing table's triggers
+    create(tables: Iterable<string>, existing?: ReadonlySet<string>): readonly string[] {
+        // write each missing table's triggers, skipping tables absent from sqlite_schema when filtered
         const name = (table: string) => quote(relation(table, this.#namespace));
         const statements = [...tables].flatMap((table) => {
+            // skip tables absent from sqlite_schema or without a pending trigger
+            const target = relation(table, this.#namespace);
+            if (existing !== undefined && !existing.has(target)) {
+                return [];
+            }
             const log = this.#lazy.get(table);
 
-            return log === undefined
-                ? []
-                : sqliteLogTriggers(relation(table, this.#namespace), log, name, true);
+            return log === undefined ? [] : sqliteLogTriggers(target, log, name, true);
         });
 
         // check them at the next commit
@@ -84,6 +164,7 @@ export class SessionLog {
         for (const table of this.#lazy.keys()) {
             if (listed.has(relation(table, this.#namespace))) {
                 this.#lazy.delete(table);
+                this.#installed.add(table);
             }
         }
         this.#isUnchecked = false;

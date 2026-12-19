@@ -417,18 +417,22 @@ test("reinstall changed triggers", async () => {
     await database.migrate([taskOne], { scope: TEST_SCOPE });
     const added = await database.migrate([taskOne, note], { scope: TEST_SCOPE });
 
-    // install the notes' triggers and leave the tasks' in place
+    // install the notes' persistent triggers on PostgreSQL, and none for lazy SQLite log triggers
+    const isPersistent = database.dialect !== "sqlite";
     expect({
         dropped: triggered(added.before, [taskOne, note]),
         created: triggered(added.after, [taskOne, note]),
-    }).toEqual({ dropped: [], created: [table(note)] });
+    }).toEqual({ dropped: [], created: isPersistent ? [table(note)] : [] });
 
-    // drop and install the tasks' triggers once their table changes, leaving the notes' in place
+    // drop and install the tasks' persistent triggers once their table changes, leaving the notes' in place
     const changed = await database.migrate([taskTwo, note], { scope: TEST_SCOPE });
     expect({
         dropped: triggered(changed.before, [taskOne, note]),
         created: triggered(changed.after, [taskOne, note]),
-    }).toEqual({ dropped: [table(taskOne)], created: [table(taskOne)] });
+    }).toEqual({
+        dropped: [table(taskOne)],
+        created: isPersistent ? [table(taskOne)] : [],
+    });
 });
 
 test("drop the triggers of retired aggregates", async () => {
