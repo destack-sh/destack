@@ -27,9 +27,12 @@ import {
 } from "./action.ts";
 import {
     type Accessor,
+    action,
     createContext,
     createMemo,
+    createOptimistic,
     createSignal,
+    flush,
     handle,
     untrack,
     useContext,
@@ -289,18 +292,10 @@ export interface CanvasMove {
     readonly after: string | null;
 }
 
-/** A write of one shape to a canvas's owner, which the canvas shows until the owner does. */
+/** A write of one shape to a canvas's owner, which the canvas shows until the write settles. */
 type CanvasWrite =
     | { readonly kind: "set"; readonly id: string; readonly shape: CanvasShape }
     | { readonly kind: "remove"; readonly id: string };
-
-/** The shapes a canvas shows over its owner's while they settle, and the ones it hides. */
-interface CanvasOverrides {
-    /** The shapes over the owner's, by identifier. */
-    readonly shapes: ReadonlyMap<string, CanvasShape>;
-    /** The identifiers of the owner's shapes to leave out. */
-    readonly removals: ReadonlySet<string>;
-}
 
 /** One gesture's writes to a canvas's shapes, which their owner applies as one. */
 export interface CanvasChange {
@@ -400,12 +395,14 @@ export class CanvasState {
     readonly guides: Accessor<readonly CanvasGuide[]>;
     /** The shapes the eraser passed over, which its release removes. */
     readonly erasing: Accessor<readonly string[]>;
-    /** Set the shapes over the owner's, and the ones to leave out. */
-    readonly #setOverrides: (overrides: CanvasOverrides) => void;
     /** The shapes a person edits in flight, which the next commit settles. */
     readonly #edits = new Map<string, CanvasShape>();
-    /** The last write of each shape to the owner, until the owner shows it. */
-    readonly #writes = new Map<string, CanvasWrite>();
+    /** Show the shapes in flight. */
+    readonly #showEdits: (edits: ReadonlyMap<string, CanvasShape>) => void;
+    /** The last write of each shape to the owner, shown until the write settles. */
+    readonly #writes: Accessor<ReadonlyMap<string, CanvasWrite>>;
+    /** Tell the owner a change, shown until the write settles. */
+    readonly #tell: (change: CanvasChange) => Promise<void>;
     /** Whether the camera shows the shapes yet: after their first fit, or a person's move. */
     #isPlaced = false;
     /** Whether a person moved the camera, which stops a resize from fitting the shapes again. */
@@ -433,10 +430,8 @@ export class CanvasState {
     constructor(options: CanvasOptions) {
         // keep the camera, tool, selection and edits in flight here, the shapes with the owner
         const owned = { ownedWrite: true };
-        const [overrides, setOverrides] = createSignal<CanvasOverrides>(
-            { shapes: new Map(), removals: new Set() },
-            owned,
-        );
+        const [edits, showEdits] = createSignal<ReadonlyMap<string, CanvasShape>>(new Map(), owned);
+        const [writes, setWrites] = createOptimistic<ReadonlyMap<string, CanvasWrite>>(new Map());
         const [camera, setCamera] = createSignal<CanvasCamera>({ x: 0, y: 0, zoom: 1 }, owned);
         const [tool, setTool] = createSignal<CanvasTool>("select", owned);
         const [selection, setSelection] = createSignal<readonly string[]>([], owned);
@@ -456,7 +451,25 @@ export class CanvasState {
         this.view = view;
         this.guides = guides;
         this.erasing = erasing;
-        this.#setOverrides = (next) => void setOverrides(next);
+        this.#showEdits = (next) => void showEdits(next);
+        this.#writes = writes;
+        this.#tell = action(function* (change: CanvasChange) {
+            // show each shape written over the ones before, until the write settles
+            const { added, updated, removed } = change;
+            setWrites((before) => {
+                // set the added and updated shapes, then mark the removed ones
+                const next = new Map(before);
+                for (const shape of [...added, ...updated]) {
+                    next.set(shape.id, { kind: "set", id: shape.id, shape });
+                }
+                for (const id of removed) {
+                    next.set(id, { kind: "remove", id });
+                }
+
+                return next;
+            });
+            yield options.onShapesChange?.(change);
+        });
         this.#setCamera = (next) => void setCamera(next);
         this.#setTool = (next) => void setTool(next);
         this.#setSelection = (next) => {
@@ -478,8 +491,19 @@ export class CanvasState {
 
         // read the shapes with the edits in flight over them, and index them
         this.shapes = createMemo(() => {
-            // lay the overrides over the owner's shapes, without the removals
-            const { shapes, removals } = overrides();
+            // lay the edits in flight over the writes, over the owner's shapes
+            const written = [...writes().values()];
+            const shapes = new Map([
+                ...written.flatMap((write) =>
+                    write.kind === "set" ? [[write.id, write.shape] as const] : [],
+                ),
+                ...edits(),
+            ]);
+            const removals = new Set(
+                written
+                    .filter((write) => write.kind === "remove" && !edits().has(write.id))
+                    .map(({ id }) => id),
+            );
             const owners = options.shapes.filter((shape) => !removals.has(shape.id));
             const known = new Set(owners.map((shape) => shape.id));
             const added = [...shapes.values()].filter(
@@ -1134,29 +1158,13 @@ export class CanvasState {
         for (const shape of shapes) {
             this.#edits.set(shape.id, shape);
         }
-        this.#show();
+        this.#showEdits(new Map(this.#edits));
     }
 
     /** Drop the shapes in flight, back to the writes over the owner's shapes. */
     revert(): void {
         this.#edits.clear();
-        this.#show();
-    }
-
-    /** Show the edits in flight over the writes, over the owner's shapes. */
-    #show(): void {
-        // split the writes into set shapes and removals
-        const writes = [...this.#writes.values()];
-        const set = writes.flatMap((write) =>
-            write.kind === "set" ? [[write.id, write.shape] as const] : [],
-        );
-        const removals = writes.filter((write) => write.kind === "remove").map(({ id }) => id);
-
-        // lay the edits in flight over them
-        this.#setOverrides({
-            shapes: new Map([...set, ...this.#edits]),
-            removals: new Set(removals.filter((id) => !this.#edits.has(id))),
-        });
+        this.#showEdits(new Map());
     }
 
     /** Tell the owner the shapes a person settled on, the ones that changed alone. */
@@ -1168,10 +1176,11 @@ export class CanvasState {
     #takeEdits(): CanvasShape[] {
         // keep each shape that differs from the one under it
         const owners = new Map(this.options.shapes.map((shape) => [shape.id, shape]));
+        const writes = untrack(this.#writes);
         const settled = [...this.#edits.values()]
             .map((shape) => CanvasState.#settle(shape))
             .filter((shape) => {
-                const write = this.#writes.get(shape.id);
+                const write = writes.get(shape.id);
                 const under =
                     write === undefined
                         ? owners.get(shape.id)
@@ -1186,39 +1195,20 @@ export class CanvasState {
         return settled;
     }
 
-    /** Tell the owner a change as one write, showing it until the owner does. */
+    /** Tell the owner a change as one write, showing it until the write settles. */
     #write(change: CanvasChange): void {
         // skip a change of nothing, or a canvas without an owner to tell
         const { added, updated, removed, moves } = change;
-        const onShapesChange = this.options.onShapesChange;
         const count = added.length + updated.length + removed.length + moves.length;
-        if (count === 0 || onShapesChange === undefined) {
+        if (count === 0 || this.options.onShapesChange === undefined) {
             return;
         }
 
-        // show the change until the owner settles it
-        const writes: CanvasWrite[] = [
-            ...[...added, ...updated].map(
-                (shape) => ({ kind: "set", id: shape.id, shape }) as const,
-            ),
-            ...removed.map((id) => ({ kind: "remove", id }) as const),
-        ];
-        for (const write of writes) {
-            this.#writes.set(write.id, write);
-        }
-        this.#show();
-
-        // drop each write once the owner settles it, unless a later one replaced it
+        // tell the owner between flushes, so writes around it land at once
         // NOTE #Incomplete: a move's new order shows once the owner has it
-        const settle = (): void => {
-            for (const write of writes) {
-                if (this.#writes.get(write.id) === write) {
-                    this.#writes.delete(write.id);
-                }
-            }
-            this.#show();
-        };
-        onShapesChange(change).then(settle, settle);
+        flush();
+        this.#tell(change).catch(reportError);
+        flush();
     }
 
     /** Change one shape at once. */

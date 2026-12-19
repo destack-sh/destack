@@ -1,7 +1,7 @@
 import { present } from "@destack/schema";
 import { expect, test } from "@destack/test";
 import { ObjectReference } from "@destack/sync";
-import { createRoot } from "@destack/view";
+import { createRoot, flush } from "@destack/view";
 import {
     type CanvasChange,
     type CanvasDraft,
@@ -37,6 +37,26 @@ function pointOf({ x, y }: { readonly x: number; readonly y: number }): number[]
 /** The box form the tests draw. */
 const BOX: CanvasForm = { kind: "box", width: 40, height: 40, outline: "rectangle" };
 
+/** Flush after each call to a canvas, as the event loop does between a person's events. */
+function flushed(canvas: CanvasState): CanvasState {
+    return new Proxy(canvas, {
+        get(target, key) {
+            // call a method on the canvas itself, then flush
+            const value: unknown = Reflect.get(target, key, target);
+            if (typeof value !== "function") {
+                return value;
+            }
+
+            return (...parameters: unknown[]) => {
+                const result: unknown = Reflect.apply(value, target, parameters);
+                flush();
+
+                return result;
+            };
+        },
+    });
+}
+
 /** Run a canvas over some shapes, recording each change it tells its owner, and its parts. */
 function canvasOf(shapes: readonly CanvasShape[]) {
     const writes: CanvasChange[] = [];
@@ -70,7 +90,7 @@ function canvasOf(shapes: readonly CanvasShape[]) {
             }),
     );
 
-    return { canvas, writes, orders, drafts, changes, deletes };
+    return { canvas: flushed(canvas), writes, orders, drafts, changes, deletes };
 }
 
 /** Lock shapes once selected, answering each change's lock. */
@@ -200,10 +220,10 @@ test("nudge the selection by a screen pixel, or ten, at the camera's zoom", () =
     canvas.nudge("right", "small");
     canvas.nudge("down", "large");
 
-    // move the unlocked shape, each nudge settling at once
+    // move the unlocked shape, each nudge from where the one before shows it
     expect(changes.map(({ id, x, y }) => ({ id, x, y }))).toEqual([
         { id: "a", x: 1, y: 0 },
-        { id: "a", x: 0, y: 10 },
+        { id: "a", x: 1, y: 10 },
     ]);
 });
 
