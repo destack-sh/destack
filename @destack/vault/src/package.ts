@@ -14,7 +14,7 @@ export default definePackage({
     capabilities: [
         {
             name: "main",
-            reason: t`Provision the space's vaults`,
+            reason: t`Set up vaults for this space`,
             on: "install",
             grants: {
                 space: {
