@@ -9,13 +9,19 @@ import {
     WebSocketUpgrade,
     waitAborted,
 } from "@destack/environment";
-import { CONNECTION_SCOPE_PARAMETER, ObjectStorePath, ScopePath } from "@destack/object";
+import {
+    CONNECTION_SCOPE_PARAMETER,
+    ObjectError,
+    ObjectStorePath,
+    PackageMount,
+    ScopePath,
+} from "@destack/object";
 import { ObjectConnection } from "@destack/object/client";
 import type { ObjectStore } from "@destack/object/server";
 import { Health, ObjectConnectionHost, Server } from "@destack/object/server";
 import type { PackageId } from "@destack/package";
 import { ResourceContext } from "@destack/resource/context";
-import { present } from "@destack/schema";
+import { present, schema } from "@destack/schema";
 import { Scope, type Subject } from "@destack/sync";
 import type { MemoryPort } from "./port.ts";
 
@@ -28,16 +34,42 @@ const SWITCHING_PROTOCOLS = 101;
 /** How long a home's server drains its calls as the page closes it, a tenth of a second. */
 const DRAIN_MILLISECONDS = 100;
 
-/** The machine of a memory space, which serves the homes over memory sockets. */
+/** A request from a browser's driver, its body in base64. */
+export const MachineRequest = schema.object({
+    /** The method, such as `PUT`. */
+    method: schema.string().min(1),
+    /** The URL. */
+    url: schema.url(),
+    /** The headers. */
+    headers: schema.record(schema.string(), schema.string()),
+    /** The body, null for none. */
+    body: schema.base64().nullable(),
+});
+/** A request from a browser's driver. */
+export type MachineRequest = schema.Infer<typeof MachineRequest>;
+
+/** A response to a browser's driver, its body in base64. */
+export const MachineResponse = schema.object({
+    /** The status. */
+    status: schema.number().int(),
+    /** The headers. */
+    headers: schema.record(schema.string(), schema.string()),
+    /** The body. */
+    body: schema.base64(),
+});
+/** A response to a browser's driver. */
+export type MachineResponse = schema.Infer<typeof MachineResponse>;
+
+/** The machine of a memory space, serving its homes over memory sockets and requests. */
 export class MemoryMachine {
     /** The person, whom every socket comes from. */
     readonly #person: Subject;
     /** The environment the servers and connections run in. */
     readonly #environment: Environment;
-    /** The served homes by scope: each one's server and the host keeping its sockets. */
+    /** The served homes by scope: a server per package and their sockets. */
     readonly #homes = new Map<
         string,
-        { readonly server: Server; readonly sockets: ObjectConnectionHost }
+        { readonly servers: ReadonlyMap<string, Server>; readonly sockets: ObjectConnectionHost }
     >();
     /** The port to the framing page, which homes the space, or null on that page. */
     readonly #host: MemoryPort | null;
@@ -57,27 +89,70 @@ export class MemoryMachine {
 
     /** Serve a home at its scopes' paths, as a machine serves the scopes it homes. */
     serve(home: ObjectStore, scopes: readonly string[]): void {
-        // serve the home's first package, which answers the store's connection as every package does
-        const handler = present(home.packages[0], `a package of the home of '${home.scope}'`);
+        // serve each package of the home
         const sockets = new ObjectConnectionHost(this.#environment.telemetry);
-        const server = Server.start({
-            environment: this.#environment,
-            ...handler,
-            // serve every scope at the universe's home, as the scopes people own live there
-            ...(home.scope === Scope.universe.id ? {} : { scopes: [home.scope] }),
-            resources: new ResourceContext(),
-            health: new Health(`memory:${home.scope}`, this.#environment.telemetry),
-            drainTimeout: DRAIN_MILLISECONDS,
-            hibernation: sockets.hibernation,
-            authorizeMachine: async () => {},
-            authenticate: async () => this.#authenticate(handler.package.id),
-        });
-        sockets.serve(handler.package.id, server);
+        const servers = new Map(
+            home.packages.map((handler) => [
+                handler.package.id,
+                Server.start({
+                    environment: this.#environment,
+                    ...handler,
+                    // serve every scope at the universe's home, as the scopes people own live there
+                    ...(home.scope === Scope.universe.id ? {} : { scopes: [home.scope] }),
+                    resources: new ResourceContext(),
+                    health: new Health(`memory:${home.scope}`, this.#environment.telemetry),
+                    drainTimeout: DRAIN_MILLISECONDS,
+                    hibernation: sockets.hibernation,
+                    authorizeMachine: async () => {},
+                    authenticate: async () => this.#authenticate(handler.package.id),
+                }),
+            ]),
+        );
 
-        // route each scope's sockets to it
+        // connect through the first package
+        const [first] = servers;
+        const [packageId, server] = present(first, `a package of the home of '${home.scope}'`);
+        sockets.serve(packageId, server);
+
+        // route each scope's sockets and requests to it
         for (const scope of scopes) {
-            this.#homes.set(scope, { server, sockets });
+            this.#homes.set(scope, { servers, sockets });
         }
+    }
+
+    /** Answer a request to a home's package below its scope's path. */
+    async fetch(request: Request): Promise<Response> {
+        // find the scope's home
+        const url = new URL(request.url);
+        const scoped = present(ScopePath.parse(url.pathname), `the scope of '${url.pathname}'`);
+        const home = present(this.#homes.get(scoped.scope), `the home of '${scoped.scope}'`);
+
+        // refuse an unserved package
+        url.pathname = scoped.path;
+        const mounted = present(PackageMount.of(new Request(url, request)), "the package mount");
+        const server = home.servers.get(mounted.packageId);
+        if (server === undefined) {
+            throw ObjectError.of("PACKAGE_NOT_FOUND", `package '${mounted.packageId}' not found`);
+        }
+
+        return await server.fetch(mounted.request);
+    }
+
+    /** Answer a base64 request from a browser's driver. */
+    async exchange(sent: MachineRequest): Promise<MachineResponse> {
+        // answer the request
+        const body = sent.body === null ? null : Uint8Array.fromBase64(sent.body);
+        const request = new Request(sent.url, { method: sent.method, headers: sent.headers, body });
+        const response = await this.fetch(request);
+
+        // read the answer whole
+        const bytes = new Uint8Array(await response.arrayBuffer());
+
+        return {
+            status: response.status,
+            headers: Object.fromEntries(response.headers),
+            body: bytes.toBase64(),
+        };
     }
 
     /** Connect the device to a scope's home, opening enclosing homes' connections as asked. */
@@ -150,7 +225,9 @@ export class MemoryMachine {
 
     /** Close the homes' servers. */
     async close(): Promise<void> {
-        const servers = new Set([...this.#homes.values()].map(({ server }) => server));
+        const servers = new Set(
+            [...this.#homes.values()].flatMap((home) => [...home.servers.values()]),
+        );
         await Promise.all([...servers].map(async (server) => server.close()));
     }
 
@@ -183,7 +260,9 @@ export class MemoryMachine {
 
         // confine the upgrade to the scope its path names, as a machine's gateway does
         const { scope } = present(ScopePath.parse(new URL(url).pathname), `the scope of '${url}'`);
-        const { server, sockets } = present(this.#homes.get(scope), `the home of '${scope}'`);
+        const { servers, sockets } = present(this.#homes.get(scope), `the home of '${scope}'`);
+        const [first] = servers.values();
+        const server = present(first, `the connecting server of '${scope}'`);
         const confined = new URL(`${MEMORY_ORIGIN}${ObjectStorePath.connect}`);
         confined.searchParams.set(CONNECTION_SCOPE_PARAMETER, scope);
         const upgrade = WebSocketUpgrade.to(confined.href, protocols);

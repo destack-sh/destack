@@ -33,6 +33,7 @@ import { ScenarioAddress } from "./address.ts";
 import { Matrix } from "./matrix.ts";
 import { MemoryPort, type MemoryPortHost } from "./port.ts";
 import type { MemorySpace } from "./memory.ts";
+import type { MachineRequest, MachineResponse } from "./machine.ts";
 import { ViewHost } from "../../page/context.ts";
 import { LOG_PARAMETER } from "../../declare/context.ts";
 
@@ -236,6 +237,11 @@ export class SyntheticScreen {
     /** Read the memory space of the view. */
     memory(): MemorySpace {
         return this.#frame.memory();
+    }
+
+    /** Answer a browser driver's request at the device's machine. */
+    async fetch(request: MachineRequest): Promise<MachineResponse> {
+        return await this.#frame.memory().machine.exchange(request);
     }
 
     /** Take one step on the page as a person would. */
