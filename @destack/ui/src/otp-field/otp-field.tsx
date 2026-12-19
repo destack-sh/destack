@@ -270,6 +270,19 @@ export function OtpField(given: OtpFieldProperties): JSX.Element {
         () => field?.isInvalid() === true || properties["aria-invalid"] === "true",
     );
 
+    // bind autofocus and adopt any pre-hydration digits already typed into the input
+    const focus = autofocus();
+    const bind = (element: HTMLInputElement): void => {
+        // adopt digits typed into an SSR-rendered OTP input before hydration
+        if (element.value !== "" && otp.value() === "") {
+            otp.input(element);
+        }
+        if (element.ownerDocument.activeElement === element) {
+            otp.focus(element, true);
+        }
+        focus(element);
+    };
+
     return (
         <OtpFieldContext value={otp}>
             <div
@@ -283,7 +296,7 @@ export function OtpField(given: OtpFieldProperties): JSX.Element {
                     rest,
                     [styles.input, inputMarker],
                     mergeProperties(field?.attributes() ?? {}, {
-                        ref: autofocus(),
+                        ref: bind,
                         autocomplete: "one-time-code" as const,
                         get inputmode() {
                             return code.pattern === DIGITS
