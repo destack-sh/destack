@@ -68,7 +68,14 @@ import { ObjectTitleInput } from "../object-header/index.ts";
 const styles = style.create({
     // line a lone add button's icon up with the labels, as a property's
     add: {
+        alignSelf: "flex-start",
         marginInlineStart: `calc(-1 * ${space[2]})`,
+    },
+    // space the files from the add button, as a group's rows from its title
+    files: {
+        display: "flex",
+        flexDirection: "column",
+        gap: space[2],
     },
     inspector: {
         display: "flex",
@@ -527,7 +534,11 @@ function InspectorFiles(properties: { readonly object: LookupObject }): JSX.Elem
             <ObjectPropertiesTitle>
                 {locale().capitalize(locale().render(file.title, { count: 2 }))}
             </ObjectPropertiesTitle>
-            <Dropzone variant="plain" onFiles={(dropped) => uploads.send(dropped)}>
+            <Dropzone
+                variant="plain"
+                onFiles={(dropped) => uploads.send(dropped)}
+                xstyle={styles.files}
+            >
                 {/* Files and uploads */}
                 <Show when={files().length > 0 || uploads.list().length > 0}>
                     <FileItemGroup
