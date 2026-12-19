@@ -61,7 +61,7 @@ export function PaneTabsList(properties: PaneTabsListProperties): JSX.Element {
             render={(list) => (
                 <TabsList
                     {...list}
-                    variant={properties.variant ?? "line"}
+                    variant={properties.variant ?? "card"}
                     sizing={properties.sizing ?? "fit"}
                 />
             )}
