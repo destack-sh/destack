@@ -39,7 +39,7 @@ import { HIGHEST_ASSURANCE, type StepUp } from "../context/elevation.ts";
 import { accessRelationship } from "../relationship/table.ts";
 import { Relationship } from "../relationship/relationship.ts";
 import type { Creation } from "./authorization.ts";
-import { OWNER_ROLE } from "../role/table.ts";
+import { accessRole, OWNER_ROLE } from "../role/table.ts";
 import { earliest, Access, type Related } from "./access.ts";
 import { TupleCondition } from "./condition.ts";
 import type { Decision, Explanation } from "./decision.ts";
@@ -1377,38 +1377,33 @@ export class Authorizer {
             throw AccessError.of("OBJECT_NOT_FOUND", `${target.type} '${target.id}' not found`);
         }
 
-        // decide the authority by the permission's tree, and by each tuple alone
+        // decide the authority by the permission's tree, explained for the caller
         const blocked = await this.#gate(snapshot, permission, mapping, found, access);
         const tree = await reader.tree(permission, found);
-        const tuples = Tree.flatten(tree).flatMap((tuple) => {
-            // drop relation sets the caller is no member of
-            const failed = access.authority.failure(tuple, access);
-            const isSet =
-                tuple.subject.relation !== undefined &&
-                tuple.subject.id === tuple.object.id &&
-                tuple.subject.type === tuple.object.type &&
-                tuple.subject.packageId === tuple.object.packageId;
-            if (isSet && failed !== undefined) {
-                return [];
-            }
 
-            return [
-                {
-                    path: [...tuple.path],
-                    object: tuple.object,
-                    subject: tuple.subject,
-                    ...(tuple.role === undefined ? {} : { role: tuple.role.id }),
-                    ...(failed === undefined ? {} : { failure: failed }),
-                },
-            ];
-        });
+        // read the names of the roles the tree binds
+        const ids = new Set(
+            Tree.flatten(tree).flatMap((tuple) =>
+                tuple.path.filter((step) => step.kind === "role").map((step) => step.name),
+            ),
+        );
+        const rows = await snapshot.select(
+            accessRole,
+            ["id"],
+            [...ids].map((id) => [id]),
+        );
+        const roles = new Map<string, string>([
+            [OWNER_ROLE.id, OWNER_ROLE.name],
+            ...rows.map((row): [string, string] => [row.id, row.name]),
+        ]);
 
         return {
             permission,
             object: target,
             isAllowed: blocked === undefined && Tree.permits(tree, access),
             ...(blocked === undefined ? {} : { gate: blocked }),
-            tuples,
+            tree: Tree.explain(tree, access, roles),
+            paths: Tree.paths(tree, access, roles),
         };
     }
 

@@ -2,7 +2,7 @@ import { AccessContext } from "../context/context.ts";
 import { type ObjectReference, type ObjectTypeReference, Scope, Subject } from "@destack/sync";
 import { type Match, Predicate, type Row, TABLE, type SelectRecord } from "@destack/db";
 import { type Snapshot } from "@destack/db/database";
-import { found, schema } from "@destack/schema";
+import { found, present, schema } from "@destack/schema";
 import { AccessError } from "../error/index.ts";
 import { CONTAINED, type AccessExpression } from "../declare/expression.ts";
 import { PermissionReference } from "../declare/permission.ts";
@@ -11,6 +11,7 @@ import { Relationship } from "../relationship/relationship.ts";
 import type { RoleBinding, accessRelationship } from "../relationship/table.ts";
 import type { Access } from "./access.ts";
 import type { Authorizer } from "./authorizer.ts";
+import type { ExplanationNode, ExplanationStep } from "./decision.ts";
 import { TupleCondition } from "./condition.ts";
 import { TableMapping } from "./mapping.ts";
 
@@ -34,7 +35,7 @@ export interface Tuple {
     /** The object the relationship, field or role binding sits on. */
     readonly object: ObjectReference;
     /** How the permission leads to the tuple: permissions, arrows, then the relation or role. */
-    readonly path: readonly string[];
+    readonly path: readonly ExplanationStep[];
 }
 
 /** The tuples of an expression on a row, combined like the expression's branches. */
@@ -85,7 +86,7 @@ interface Trail {
     /** The conditions of the arrows followed. */
     readonly arrows: readonly TupleCondition[];
     /** The steps taken. */
-    readonly path: readonly string[];
+    readonly path: readonly ExplanationStep[];
 }
 
 /** Collect the tuple trees of a permission on rows of one mapped type, once for all callers. */
@@ -163,7 +164,7 @@ export class Reader {
     async ownership(row: Row, mapping: TableMapping): Promise<Tree> {
         await this.#prefetch(mapping, [row]);
 
-        return Tree.any(await this.#bound(null, mapping, row, { arrows: [], path: ["ownership"] }));
+        return Tree.any(await this.#bound(null, mapping, row, { arrows: [], path: [] }));
     }
 
     /** Collect the tuple tree of a permission on one row, of the permission's type by default. */
@@ -222,7 +223,7 @@ export class Reader {
                           subject,
                           object,
                           arrows: trail.arrows,
-                          path: [...trail.path, `scope ${object.type} ${object.id}`],
+                          path: [...trail.path, { kind: "owner" as const, name: "owner", object }],
                       },
                   ];
         });
@@ -471,7 +472,14 @@ export class Reader {
         const expression = this.#authorizer.schema.expression(permission);
         const step = {
             ...trail,
-            path: [...trail.path, `${permission.type} ${permission.name}`],
+            path: [
+                ...trail.path,
+                {
+                    kind: "permission" as const,
+                    name: permission.name,
+                    object: Reader.object(mapping, row),
+                },
+            ],
         };
 
         // evaluate the expression and covering role bindings in parallel
@@ -593,7 +601,16 @@ export class Reader {
                 object,
                 path: [
                     ...trail.path,
-                    `set ${subject.relation} of ${subject.type} ${subject.id} in ${subject.scope}`,
+                    {
+                        kind: "relation" as const,
+                        name: subject.relation,
+                        object: {
+                            packageId: subject.packageId,
+                            type: subject.type,
+                            scope: subject.scope,
+                            id: subject.id,
+                        },
+                    },
                 ],
             })),
         );
@@ -642,7 +659,10 @@ export class Reader {
         }
 
         // grant the scope's containment set, a global scope's also by its universe reference
-        const marked = { ...trail, path: [...trail.path, CONTAINED] };
+        const marked = {
+            ...trail,
+            path: [...trail.path, { kind: "contained" as const, name: CONTAINED, object }],
+        };
         const contained = Reader.#containment(object, expression.principals, marked);
         const global =
             definition.scope === true && definition.isGlobal === true
@@ -707,13 +727,7 @@ export class Reader {
 
         return related === undefined
             ? Tree.some([])
-            : this.#permission(target.policy.permission(grantedBy), target, related, {
-                  ...trail,
-                  path: [
-                      ...trail.path,
-                      `grants on ${referenced.type} ${TableMapping.text(row, columns.id)}`,
-                  ],
-              });
+            : this.#permission(target.policy.permission(grantedBy), target, related, trail);
     }
 
     /** Collect the tree of who sees the relationships of a row's referenced object. */
@@ -753,20 +767,13 @@ export class Reader {
             concealed === undefined
                 ? [target.policy.visibility, definition.grantedBy]
                 : [concealed.grantedBy];
-        const step = {
-            ...trail,
-            path: [
-                ...trail.path,
-                `shares of ${referenced.type} ${TableMapping.text(row, columns.id)}`,
-            ],
-        };
 
         return Tree.some(
             await Promise.all(
                 names
                     .filter((name): name is string => name !== undefined)
                     .map((name) =>
-                        this.#permission(target.policy.permission(name), target, related, step),
+                        this.#permission(target.policy.permission(name), target, related, trail),
                     ),
             ),
         );
@@ -788,7 +795,10 @@ export class Reader {
                 {
                     subject,
                     object: Reader.object(mapping, row),
-                    path: [...trail.path, `field ${field.column} holding relation ${name}`],
+                    path: [
+                        ...trail.path,
+                        { kind: "relation" as const, name, object: Reader.object(mapping, row) },
+                    ],
                     arrows: trail.arrows,
                 },
             ];
@@ -800,7 +810,7 @@ export class Reader {
         const members = {
             subject: { ...object, relation: name },
             object,
-            path: [...trail.path, `set ${name}`],
+            path: [...trail.path, { kind: "relation" as const, name, object }],
             arrows: trail.arrows,
         };
 
@@ -811,7 +821,7 @@ export class Reader {
                     subject: entry.subject,
                     condition: new TupleCondition(entry),
                     object,
-                    path: [...trail.path, `relation ${name}`],
+                    path: [...trail.path, { kind: "relation" as const, name, object }],
                     arrows: trail.arrows,
                 })),
             members,
@@ -941,7 +951,11 @@ export class Reader {
                         arrows: [...trail.arrows, new TupleCondition(entry)],
                         path: [
                             ...trail.path,
-                            `through relation ${expression.relation} to ${target.policy.definition.name} ${entry.subject.id}`,
+                            {
+                                kind: "through" as const,
+                                name: expression.relation,
+                                object: Reader.object(target, related),
+                            },
                         ],
                     },
                 ),
@@ -998,7 +1012,7 @@ export class Reader {
         const singleId = ids.length === 1 && !expression.transitive ? ids[0] : undefined;
         if (singleId !== undefined && trail.arrows.length === 0) {
             const scopeKeys = this.#scopes.map((scopeObject) => Reader.#objectKey(scopeObject));
-            const key = `${PermissionReference.key(targetPermission)}\0${within}\0${column}\0${singleId}\0${expression.relation}\0${scopeKeys.join("\0")}\0${trail.path.join("\0")}`;
+            const key = `${PermissionReference.key(targetPermission)}\0${within}\0${column}\0${singleId}\0${expression.relation}\0${scopeKeys.join("\0")}\0${JSON.stringify(trail.path)}`;
             const pending = this.#throughTrees.get(key);
             if (pending !== undefined) {
                 return pending;
@@ -1013,7 +1027,11 @@ export class Reader {
                             ...trail,
                             path: [
                                 ...trail.path,
-                                `through ${expression.relation} to ${target.policy.definition.name} ${schema.string().parse(related[target.id])}`,
+                                {
+                                    kind: "through" as const,
+                                    name: expression.relation,
+                                    object: Reader.object(target, related),
+                                },
                             ],
                         }),
                     );
@@ -1035,7 +1053,11 @@ export class Reader {
                     ...trail,
                     path: [
                         ...trail.path,
-                        `through ${expression.relation} to ${target.policy.definition.name} ${schema.string().parse(related[target.id])}`,
+                        {
+                            kind: "through" as const,
+                            name: expression.relation,
+                            object: Reader.object(target, related),
+                        },
                     ],
                 }),
             );
@@ -1064,7 +1086,7 @@ export class Reader {
                           ...trail,
                           path: [
                               ...trail.path,
-                              `${CONTAINED} in ${object.type} ${object.id} enclosing it`,
+                              { kind: "contained" as const, name: CONTAINED, object },
                           ],
                       }),
                   ],
@@ -1084,7 +1106,11 @@ export class Reader {
                                       object,
                                       path: [
                                           ...trail.path,
-                                          `relation ${entry.relation} on ${object.type} ${object.id} enclosing it`,
+                                          {
+                                              kind: "relation" as const,
+                                              name: entry.relation,
+                                              object,
+                                          },
                                       ],
                                       arrows: trail.arrows,
                                   },
@@ -1124,7 +1150,7 @@ export class Reader {
             object: entry.object,
             path: [
                 ...trail.path,
-                `role ${entry.roleId} bound on ${entry.object.type} ${entry.object.id}`,
+                { kind: "role" as const, name: entry.roleId, object: entry.object },
             ],
             arrows: trail.arrows,
         }));
@@ -1483,6 +1509,9 @@ export class Reader {
     }
 }
 
+/** The explanation of a tree with nothing for the caller, which refuses. */
+const EMPTY: ExplanationNode = { kind: "some", isAllowed: false, nodes: [] };
+
 /** Read and decide tuple trees. */
 export const Tree = {
     /** List every grant in a tree, for indexing and expiry. */
@@ -1519,6 +1548,100 @@ export const Tree = {
     /** Allow through any of some tuples. */
     any(tuples: readonly Tuple[]): Tree {
         return { kind: "any", tuples };
+    },
+
+    /** Explain a tree for a caller, without other subjects' tuples. */
+    explain(tree: Tree, access: Access, roles: ReadonlyMap<string, string>): ExplanationNode {
+        // keep the tuples of the caller and the sets the caller is in
+        if (tree.kind === "any") {
+            const nodes = tree.tuples.flatMap((tuple): ExplanationNode[] => {
+                const failure = access.authority.failure(tuple, access);
+                if (failure === "subject") {
+                    return [];
+                }
+
+                return [
+                    {
+                        kind: "tuple",
+                        isAllowed: failure === undefined,
+                        steps: Tree.steps(tuple, roles),
+                        subject: tuple.subject,
+                        ...(failure === undefined ? {} : { failure }),
+                    },
+                ];
+            });
+
+            return Tree.union(nodes);
+        }
+        // keep the branches of a union with something for the caller
+        else if (tree.kind === "some") {
+            const nodes = tree.trees.map((branch) => Tree.explain(branch, access, roles));
+
+            return Tree.union(nodes);
+        }
+        // keep every branch of an intersection
+        else if (tree.kind === "all") {
+            const nodes = tree.trees.map((branch) => Tree.explain(branch, access, roles));
+            if (nodes.every((node) => Tree.isEmpty(node))) {
+                return EMPTY;
+            }
+
+            return { kind: "all", isAllowed: nodes.every((node) => node.isAllowed), nodes };
+        }
+        // keep both sides of an exclusion
+        else if (tree.kind === "except") {
+            const include = Tree.explain(tree.include, access, roles);
+            const exclude = Tree.explain(tree.exclude, access, roles);
+            const isAllowed = include.isAllowed && !exclude.isAllowed;
+            if (Tree.isEmpty(include)) {
+                return EMPTY;
+            }
+
+            return { kind: "except", isAllowed, include, exclude };
+        }
+        // decide a condition as the tree does
+        else {
+            return { kind: "condition", isAllowed: Tree.permits(tree, access), on: tree.kind };
+        }
+    },
+
+    /** List the distinct paths of a tree's tuples for other subjects than the caller. */
+    paths(tree: Tree, access: Access, roles: ReadonlyMap<string, string>): ExplanationStep[][] {
+        // collect each distinct path of other subjects' tuples
+        const paths = new Map<string, ExplanationStep[]>();
+        for (const tuple of Tree.flatten(tree)) {
+            if (access.authority.failure(tuple, access) === "subject") {
+                paths.set(JSON.stringify(tuple.path), Tree.steps(tuple, roles));
+            }
+        }
+
+        return [...paths.values()];
+    },
+
+    /** Report whether an explained node has nothing for the caller. */
+    isEmpty(node: ExplanationNode): boolean {
+        return node.kind === "some" && node.nodes.length === 0;
+    },
+
+    /** Read a tuple's steps, each role by its name. */
+    steps(tuple: Tuple, roles: ReadonlyMap<string, string>): ExplanationStep[] {
+        return tuple.path.map((step) =>
+            step.kind === "role"
+                ? { ...step, name: present(roles.get(step.name), `the name of role ${step.name}`) }
+                : step,
+        );
+    },
+
+    /** Combine explained nodes into one flat union, one node as it is. */
+    union(nodes: readonly ExplanationNode[]): ExplanationNode {
+        // splice inner unions, then take one node as it is
+        const kept = nodes.flatMap((node) => (node.kind === "some" ? node.nodes : [node]));
+        const [first, ...rest] = kept;
+        if (first !== undefined && rest.length === 0) {
+            return first;
+        }
+
+        return { kind: "some", isAllowed: kept.some((node) => node.isAllowed), nodes: kept };
     },
 };
 

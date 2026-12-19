@@ -30,6 +30,7 @@ import {
 } from "../test/fixture.ts";
 import { openFixture, sessionCredential } from "../test/database.ts";
 import { TestAccess } from "../test/access.ts";
+import type { ExplanationStep } from "./decision.ts";
 import { type Reader, Tree } from "./tuple.ts";
 import { relationship } from "../declare/principal.ts";
 import { isListed, listRows } from "../test/listing.ts";
@@ -725,41 +726,49 @@ test("explain grants", async () => {
             access,
         );
 
-        return [
-            explanation.isAllowed,
-            explanation.tuples.map((tuple) => [tuple.path.join(" / "), tuple.failure ?? "permits"]),
-        ];
+        return { ...explanation, paths: explanation.paths.map(pathLine) };
     };
-    const visitor: AccessContext = AccessContext.of(Caller.anonymous(), NOW);
-    expect(await explain(visitor)).toEqual([
-        false,
-        [
-            ["node read / node write / field owner holding relation owner", "subject"],
-            [
-                "node read / node write / through parent to node b / node write-descendant / field owner holding relation owner",
-                "subject",
-            ],
-            [
-                "node read / node write / through parent to node b / node write-descendant / scope universe universe",
-                "subject",
-            ],
-            [
-                "node read / node write / through parent to node a / node write-descendant / field owner holding relation owner",
-                "subject",
-            ],
-            [
-                "node read / node write / through parent to node a / node write-descendant / scope universe universe",
-                "subject",
-            ],
-            [
-                "node read / node write / node manage / field owner holding relation owner",
-                "subject",
-            ],
-            ["node read / node write / node manage / scope universe universe", "subject"],
-            ["node read / node write / scope universe universe", "subject"],
-            ["node read / relation viewer", "linkSecret"],
-            ["node read / scope universe universe", "subject"],
+
+    // expect the viewer link alone, which needs its secret, and the paths of other subjects
+    const object = node.reference("personal", "c");
+    const tree = (isAllowed: boolean) => ({
+        kind: "tuple",
+        isAllowed,
+        steps: [
+            { kind: "permission", name: "read", object },
+            { kind: "relation", name: "viewer", object },
         ],
+        subject: anyone.reference("*", "*"),
+        ...(isAllowed ? {} : { failure: "linkSecret" }),
+    });
+    const visitor: AccessContext = AccessContext.of(Caller.anonymous(), NOW);
+    const paths = [
+        "read node c / write node c / owner node c",
+        "read node c / write node c / editor node c",
+        "read node c / write node c / subtree-editor node c",
+        "read node c / write node c / parent node b / write-descendant node b / owner node b",
+        "read node c / write node c / parent node b / write-descendant node b / subtree-editor node b",
+        "read node c / write node c / parent node b / write-descendant node b / owner universe universe",
+        "read node c / write node c / parent node a / write-descendant node a / owner node a",
+        "read node c / write node c / parent node a / write-descendant node a / subtree-editor node a",
+        "read node c / write node c / parent node a / write-descendant node a / owner universe universe",
+        "read node c / write node c / manage node c / owner node c",
+        "read node c / write node c / manage node c / owner universe universe",
+        "read node c / write node c / owner universe universe",
+        "read node c / viewer node c",
+        "read node c / auditor node c",
+        "read node c / owner universe universe",
+    ];
+    expect([
+        await explain(visitor),
+        await explain({ ...visitor, linkSecrets: [linkSecret] }),
+    ]).toEqual([
+        { permission: node.permission("read"), object, isAllowed: false, tree: tree(false), paths },
+        { permission: node.permission("read"), object, isAllowed: true, tree: tree(true), paths },
     ]);
-    expect((await explain({ ...visitor, linkSecrets: [linkSecret] }))[0]).toBe(true);
 });
+
+/** Write an explained path on one line, a step by its name and object. */
+function pathLine(steps: readonly ExplanationStep[]): string {
+    return steps.map((step) => `${step.name} ${step.object.type} ${step.object.id}`).join(" / ");
+}
