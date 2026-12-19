@@ -30,6 +30,11 @@
             "locations": ["src/setting/group.ts"],
             "translation": "Búsqueda"
         },
+        "135ybm01y9cve": {
+            "source": "Reload to open the new version.",
+            "locations": ["src/declare/state.ts"],
+            "translation": "Recarga para abrir la nueva versión."
+        },
         "13fkn5acl6tv1": {
             "source": "Text size",
             "context": "title",
@@ -104,6 +109,12 @@
             "locations": ["src/setting/display.ts"],
             "translation": "Enorme"
         },
+        "1m3vsqhaghqqz": {
+            "source": "New version",
+            "context": "title",
+            "locations": ["src/declare/state.ts"],
+            "translation": "Nueva versión"
+        },
         "1n02jj4vv989y": {
             "source": "Enter an email address",
             "locations": ["src/form/form.ts"],
@@ -115,39 +126,16 @@
             "locations": ["src/setting/display.ts"],
             "translation": "Reducido"
         },
-        "1qwnj4l9moxvy": {
-            "source": "Allow to continue",
-            "context": "title",
-            "locations": ["src/declare/state.ts"],
-            "translation": "Permítelo para continuar"
-        },
         "1sc1ly2ehc2s6": {
             "source": "Try again in a moment.",
             "locations": ["src/declare/state.ts"],
             "translation": "Vuelve a intentarlo en un momento."
-        },
-        "1sva77bvg696s": {
-            "source": "Ask whoever runs this space to share it with you.",
-            "locations": ["src/declare/state.ts"],
-            "translation": "Pide a quien gestiona este espacio que lo comparta contigo."
-        },
-        "1uptvt0hs8r2g": {
-            "source": "You don't have access",
-            "context": "title",
-            "locations": ["src/declare/state.ts"],
-            "translation": "No tienes acceso"
         },
         "1vd93sl80zmub": {
             "source": "Results",
             "context": "title",
             "locations": ["src/palette/setting.ts"],
             "translation": "Resultados"
-        },
-        "1vvavu98cpjs9": {
-            "source": "Not available right now",
-            "context": "title",
-            "locations": ["src/declare/state.ts"],
-            "translation": "No disponible ahora mismo"
         },
         "1x4bmhlbgvb41": {
             "source": "Enter a value",
@@ -159,6 +147,11 @@
             "context": "option",
             "locations": ["src/setting/display.ts"],
             "translation": "Más"
+        },
+        "1ydegyp06b66q": {
+            "source": "The app opens in a moment.",
+            "locations": ["src/declare/state.ts"],
+            "translation": "La app se abre en un momento."
         },
         "207vrtn1zkt4f": {
             "source": "The widths you dragged panels and side panels to.",
@@ -188,6 +181,12 @@
             "context": "title",
             "locations": ["src/page/action.ts"],
             "translation": "Editar"
+        },
+        "28l37z3hmvha1": {
+            "source": "Approval required",
+            "context": "title",
+            "locations": ["src/declare/state.ts"],
+            "translation": "Se necesita aprobación"
         },
         "29cs396xpu45w": {
             "source": "Largest",
@@ -235,21 +234,10 @@
             "locations": ["src/palette/setting.ts"],
             "translation": "Atajo de la paleta de comandos"
         },
-        "2kv6i6enqh00n": {
-            "source": "A newer version is open",
-            "context": "title",
-            "locations": ["src/declare/state.ts"],
-            "translation": "Hay una versión más reciente abierta"
-        },
         "2l9jvapyl1pia": {
             "source": "How much moves on the screen.",
             "locations": ["src/setting/display.ts"],
             "translation": "Cuánto se mueve en la pantalla."
-        },
-        "2m0hz2q20s96w": {
-            "source": "Your session ended, so sign in again.",
-            "locations": ["src/declare/state.ts"],
-            "translation": "Tu sesión ha terminado, así que vuelve a iniciar sesión."
         },
         "2mm9kd00p3ifn": {
             "source": "The sections you folded in inspectors and property panels.",
@@ -267,10 +255,10 @@
             "locations": ["src/setting/layout.ts"],
             "translation": "Diseños"
         },
-        "2um0p28ysag5d": {
-            "source": "There is no page at this address, or it moved.",
+        "2qs3loa8sq45i": {
+            "source": "Ask the owner of this space for access.",
             "locations": ["src/declare/state.ts"],
-            "translation": "No hay ninguna página en esta dirección, o se ha movido."
+            "translation": "Pide acceso al propietario de este espacio."
         },
         "2uqi7r1jh0hl2": {
             "source": "Choose one of the options",
@@ -299,6 +287,17 @@
             "locations": ["src/setting/layout.ts"],
             "translation": "Secciones"
         },
+        "2y6720qirq6hp": {
+            "source": "This platform does not run its version.",
+            "locations": ["src/declare/state.ts"],
+            "translation": "Esta plataforma no ejecuta su versión."
+        },
+        "30diom4s04k6g": {
+            "source": "Not found",
+            "context": "title",
+            "locations": ["src/declare/state.ts"],
+            "translation": "No encontrado"
+        },
         "31pp9mmchggm8": {
             "source": "Light",
             "context": "option",
@@ -311,17 +310,23 @@
             "locations": ["src/scope/search.ts"],
             "translation": "app"
         },
+        "34q8vpeuqku4f": {
+            "source": "Unavailable",
+            "context": "title",
+            "locations": ["src/declare/state.ts"],
+            "translation": "No disponible"
+        },
         "3ch9gihenslde": {
             "source": "Keyboard",
             "context": "title",
             "locations": ["src/setting/group.ts"],
             "translation": "Teclado"
         },
-        "3hc4umwzadxcy": {
-            "source": "Nothing here",
+        "3e5zvjon9sj2r": {
+            "source": "Error",
             "context": "title",
             "locations": ["src/declare/state.ts"],
-            "translation": "Aquí no hay nada"
+            "translation": "Error"
         },
         "3jeckbgj8zj0": {
             "source": "How much fits on the screen.",
@@ -339,6 +344,12 @@
             "locations": ["src/setting/display.ts"],
             "translation": "Completo"
         },
+        "3khfr4kivztck": {
+            "source": "Outdated app",
+            "context": "title",
+            "locations": ["src/declare/state.ts"],
+            "translation": "App obsoleta"
+        },
         "3lgugfp3h3t7y": {
             "source": "IBM Plex Mono",
             "context": "option",
@@ -350,21 +361,16 @@
             "locations": ["src/form/form.ts"],
             "translation": "Introduce {$p0} o menos"
         },
-        "3q0w5dfpol3ya": {
-            "source": "This needs your approval.",
-            "locations": ["src/declare/state.ts"],
-            "translation": "Esto necesita tu aprobación."
-        },
         "3q670aeklsem9": {
             "source": "Layout",
             "context": "title",
             "locations": ["src/setting/group.ts"],
             "translation": "Diseño"
         },
-        "3r2a60z80k80t": {
-            "source": "Reload to continue with it.",
+        "3r3y00sxgn02k": {
+            "source": "Allow the app to continue.",
             "locations": ["src/declare/state.ts"],
-            "translation": "Recarga para continuar con ella."
+            "translation": "Permite que la app continúe."
         },
         "3rd3yhlnmhy0j": {
             "source": "Spacious",
@@ -388,12 +394,6 @@
             "source": "Results for “{$p0}”",
             "locations": ["src/scope/search.ts"],
             "translation": "Resultados de «{$p0}»"
-        },
-        "3u593kvupkrx4": {
-            "source": "Something went wrong",
-            "context": "title",
-            "locations": ["src/declare/state.ts"],
-            "translation": "Algo salió mal"
         },
         "3uzymu9m6axi2": {
             "source": "Enter a web address",
@@ -421,16 +421,15 @@
             "locations": ["src/palette/setting.ts"],
             "translation": "Abre la paleta aunque Destack esté en segundo plano."
         },
-        "5cvwryyz26fh": {
-            "source": "This app needs an update",
-            "context": "title",
-            "locations": ["src/declare/state.ts"],
-            "translation": "Esta app necesita una actualización"
-        },
         "5itpbnbl3vmc": {
             "source": "The commands you ran in each palette, which rank first.",
             "locations": ["src/palette/setting.ts"],
             "translation": "Los comandos que ejecutaste en cada paleta, que aparecen primero."
+        },
+        "7ac0wt0fmxrb": {
+            "source": "Sign in to continue.",
+            "locations": ["src/declare/state.ts"],
+            "translation": "Inicia sesión para continuar."
         },
         "7zxo7ele80wv": {
             "source": "Open in Peek",
@@ -473,21 +472,17 @@
             "locations": ["src/setting/window.ts"],
             "translation": "Lo que abre una ventana nueva."
         },
+        "i1z95uz37vvm": {
+            "source": "No access",
+            "context": "title",
+            "locations": ["src/declare/state.ts"],
+            "translation": "Sin acceso"
+        },
         "iy4ghwb7w5ky": {
             "source": "Sidebars",
             "context": "title",
             "locations": ["src/setting/sidebar.ts"],
             "translation": "Barras laterales"
-        },
-        "jrdioogzdg1s": {
-            "source": "Try again later.",
-            "locations": ["src/declare/state.ts"],
-            "translation": "Inténtalo de nuevo más tarde."
-        },
-        "jxun7a4fxud8": {
-            "source": "This opens in a moment.",
-            "locations": ["src/declare/state.ts"],
-            "translation": "Se abrirá en un momento."
         },
         "kadp7j6451in": {
             "source": "Atkinson Hyperlegible",
@@ -582,27 +577,27 @@
             "locations": ["src/setting/group.ts"],
             "translation": "General"
         },
-        "vdxk9vkaikm7": {
-            "source": "Sign in to continue",
-            "context": "title",
-            "locations": ["src/declare/state.ts"],
-            "translation": "Inicia sesión para continuar"
-        },
         "vpsw1v5yol8r": {
             "source": "Large",
             "context": "option",
             "locations": ["src/setting/display.ts"],
             "translation": "Grande"
         },
+        "wza72oypo2ml": {
+            "source": "Session ended",
+            "context": "title",
+            "locations": ["src/declare/state.ts"],
+            "translation": "Sesión terminada"
+        },
+        "ymw9s7cdhgc1": {
+            "source": "No page has this address.",
+            "locations": ["src/declare/state.ts"],
+            "translation": "Ninguna página tiene esta dirección."
+        },
         "yzidyxnbu7ec": {
             "source": "Add at least {$p0}",
             "locations": ["src/form/form.ts"],
             "translation": "Añade al menos {$p0}"
-        },
-        "z58o6gu4zf2v": {
-            "source": "Its version no longer runs here.",
-            "locations": ["src/declare/state.ts"],
-            "translation": "Su versión ya no funciona aquí."
         }
     }
 }

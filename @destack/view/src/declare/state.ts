@@ -27,38 +27,38 @@ const STATES: Readonly<
 > = {
     starting: {
         title: t.context("title")`Starting`,
-        description: t`This opens in a moment.`,
+        description: t`The app opens in a moment.`,
     },
     unavailable: {
-        title: t.context("title")`Not available right now`,
-        description: t`Try again later.`,
+        title: t.context("title")`Unavailable`,
+        description: t`Try again in a moment.`,
     },
     "not-found": {
-        title: t.context("title")`Nothing here`,
-        description: t`There is no page at this address, or it moved.`,
+        title: t.context("title")`Not found`,
+        description: t`No page has this address.`,
     },
     forbidden: {
-        title: t.context("title")`You don't have access`,
-        description: t`Ask whoever runs this space to share it with you.`,
+        title: t.context("title")`No access`,
+        description: t`Ask the owner of this space for access.`,
     },
     unauthorized: {
-        title: t.context("title")`Sign in to continue`,
-        description: t`Your session ended, so sign in again.`,
+        title: t.context("title")`Session ended`,
+        description: t`Sign in to continue.`,
     },
     ungranted: {
-        title: t.context("title")`Allow to continue`,
-        description: t`This needs your approval.`,
+        title: t.context("title")`Approval required`,
+        description: t`Allow the app to continue.`,
     },
     outdated: {
-        title: t.context("title")`A newer version is open`,
-        description: t`Reload to continue with it.`,
+        title: t.context("title")`New version`,
+        description: t`Reload to open the new version.`,
     },
     unsupported: {
-        title: t.context("title")`This app needs an update`,
-        description: t`Its version no longer runs here.`,
+        title: t.context("title")`Outdated app`,
+        description: t`This platform does not run its version.`,
     },
     failed: {
-        title: t.context("title")`Something went wrong`,
+        title: t.context("title")`Error`,
         description: t`Try again in a moment.`,
     },
 };
