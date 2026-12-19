@@ -1,5 +1,13 @@
 import { Hue } from "@destack/style";
-import type { MethodCallOf, NextOf, ObjectReconciliation, ResultOf } from "@destack/object";
+import {
+    type Decision,
+    type MethodCallOf,
+    type NextOf,
+    type ObjectReconciliation,
+    Report,
+    type ResultOf,
+    SYNCED,
+} from "@destack/object";
 import { accessRelationship, principal } from "@destack/access";
 import { type Call, Scope } from "@destack/sync";
 import type { SelectRecord } from "@destack/db";
@@ -21,6 +29,15 @@ import {
 import type { Installations } from "../object/installations.ts";
 import { AccountError } from "../error/error.ts";
 
+/** The readiness of a space its machine serves. */
+const SERVING: Decision = { status: "true", reason: SYNCED, message: "" };
+
+/** The readiness of a space while its machine starts it. */
+const STARTING: Decision = {
+    status: "unknown",
+    reason: "Starting",
+    message: "its machine starts it",
+};
 /** Implement spaces, each installing the platform's installations. */
 export function implementSpace(
     installations: Installations,
@@ -81,6 +98,13 @@ export function implementSpace(
                     },
                 ],
                 reconcile: (reconciliation) => place(reconciliation, entitlement),
+            },
+            {
+                name: SERVE_CONTROLLER,
+                // decide a live space ready once its machine reports serving it
+                when: { deletedAt: { isNull: true } },
+                reads: [{ table: placement.table, fields: ["status"], on: { id: "spaceId" } }],
+                reconcile: ready,
             },
         ],
     });
@@ -219,6 +243,30 @@ async function place(
             calls.push(await placementCall(reader, crypto, taken, entitlement));
         }
     }
+    if (calls.length > 0) {
+        await reconciliation.mutate(calls);
+    }
+}
+
+/** Decide each space ready once its machine serves it, else starting. */
+async function ready(reconciliation: ObjectReconciliation<typeof space>): Promise<void> {
+    // read the placements of the spaces
+    const placements = await reconciliation.database
+        .snapshot()
+        .read(placement.table)
+        .findMany({ where: { space: { id: { in: reconciliation.rows.map((row) => row.id) } } } });
+    const serving = new Set<string>(
+        placements.filter((row) => row.status === "serving").map((row) => row.space.id),
+    );
+
+    // record each decision once
+    const calls = reconciliation.rows.flatMap((row) => {
+        const report = { decision: serving.has(row.id) ? SERVING : STARTING };
+
+        return Report.isRecorded(row, report, READY_CONDITION)
+            ? []
+            : [Report.call(space, row, report, READY_CONDITION)];
+    });
     if (calls.length > 0) {
         await reconciliation.mutate(calls);
     }
