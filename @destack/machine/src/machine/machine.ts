@@ -836,6 +836,26 @@ export class Machine {
         };
 
         return {
+            wait: async (subscription, signal) => {
+                // wake the space for an initial snapshot or an explicit wait position
+                if (subscription.after === undefined || subscription.waiting !== undefined) {
+                    return;
+                }
+
+                // leave an asleep local on-demand space asleep until a request or move activates it
+                while (!signal.aborted) {
+                    await health.waitUp(signal);
+                    const row = await readPlacement();
+                    if (
+                        partitions.policy.kind !== "on-demand" ||
+                        row?.machine.id !== machineId ||
+                        partitions.get(spaceId) !== undefined
+                    ) {
+                        return;
+                    }
+                    await waitActiveOrMoved(JSON.stringify(row), signal);
+                }
+            },
             stream: async function* (subscription, signal) {
                 // follow the space where the directory places it
                 let isStreamed = false;
@@ -844,16 +864,6 @@ export class Machine {
                     await health.waitUp(signal);
                     const row = await readPlacement();
                     const from = row === undefined ? undefined : JSON.stringify(row);
-
-                    // leave an asleep local on-demand space asleep until a request or move activates it
-                    if (
-                        partitions.policy.kind === "on-demand" &&
-                        row?.machine.id === machineId &&
-                        partitions.get(spaceId) === undefined
-                    ) {
-                        await waitActiveOrMoved(present(from, "a placed space's snapshot"), signal);
-                        continue;
-                    }
                     const stack = await connectStack();
 
                     // stream its rows, waiting out a move or a stop of this machine's serving
