@@ -74,7 +74,7 @@ export const textStyles = style.create({
     fading: {
         animationDuration: motion.durationMedium,
         animationName: rise,
-        animationTimingFunction: "ease-out",
+        animationTimingFunction: motion.easingEmphasised,
     },
     // reveal with the first line
     marked: {
@@ -84,13 +84,13 @@ export const textStyles = style.create({
         },
         transitionDuration: motion.durationLong,
         transitionProperty: "opacity",
-        transitionTimingFunction: "ease-out",
+        transitionTimingFunction: motion.easingEmphasised,
     },
     waiting: {
         opacity: { default: 0, ":is([data-revealed])": 1 },
         animationDuration: motion.durationLong,
         animationName: { default: "none", ":is([data-revealed])": rise },
-        animationTimingFunction: "ease-out",
+        animationTimingFunction: motion.easingEmphasised,
     },
     // a selected block, with the accent over its background
     selected: {
