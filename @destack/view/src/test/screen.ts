@@ -304,6 +304,16 @@ export class BrowserScreen {
             await this.#focus(step.fill, true);
             await (step.value === "" ? keyboard.press("Delete") : keyboard.insertText(step.value));
         }
+        // paste files into the target through a synthetic paste event
+        else if ("paste" in step) {
+            const { frame, locator } = await this.#enter(step.paste);
+            await this.#call(frame, "screen", "paste", [locator, step.files]);
+        }
+        // drop files onto the target through synthetic drag events
+        else if ("drop" in step) {
+            const { frame, locator } = await this.#enter(step.drop);
+            await this.#call(frame, "screen", "drop", [locator, step.files]);
+        }
         // refuse a run step, which the page's actions turn into input first
         else {
             throw new TypeError(`a screen takes no '${Object.keys(step).join(", ")}' step`);

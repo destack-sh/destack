@@ -17,6 +17,18 @@ export const Modifier = schema.enum(["Shift", "Control", "Alt", "Meta", "Control
 /** A modifier key a person holds across steps. */
 export type Modifier = schema.Infer<typeof Modifier>;
 
+/** A file on the clipboard: its name, media type and bytes. */
+export const ClipboardFile = schema.object({
+    /** The file's name, such as `plan.png`. */
+    name: schema.string().min(1),
+    /** The media type, such as `image/png`. */
+    type: schema.string().min(1),
+    /** The bytes, in base64. */
+    base64: schema.base64(),
+});
+/** A file on the clipboard. */
+export type ClipboardFile = schema.Infer<typeof ClipboardFile>;
+
 /** A person by name, such as `alice`. */
 const Actor = schema.string().regex(/^[a-z][a-zA-Z0-9]*$/u);
 
@@ -100,6 +112,22 @@ export const Step = schema.union([
         run: schema.string().min(1),
         /** The element it runs at, the focused element when absent. */
         target: Locator.exactOptional(),
+        /** The person. */
+        as: Actor.exactOptional(),
+    }),
+    schema.object({
+        /** Paste files into the element. */
+        paste: Locator,
+        /** The files on the clipboard. */
+        files: schema.array(ClipboardFile).min(1),
+        /** The person. */
+        as: Actor.exactOptional(),
+    }),
+    schema.object({
+        /** Drop files onto the element's center, as a drag from the desktop does. */
+        drop: Locator,
+        /** The files dragged. */
+        files: schema.array(ClipboardFile).min(1),
         /** The person. */
         as: Actor.exactOptional(),
     }),

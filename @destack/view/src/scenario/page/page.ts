@@ -270,6 +270,14 @@ export class SyntheticScreen {
         } else if ("fill" in step) {
             this.#keyboard.fill(await this.screen.find(step.fill), step.value);
         }
+        // paste files into the target, focused first as a browser does
+        else if ("paste" in step) {
+            await this.screen.paste(step.paste, step.files);
+        }
+        // drop files onto the target
+        else if ("drop" in step) {
+            await this.screen.drop(step.drop, step.files);
+        }
         // refuse composing without a browser's input method
         else if ("compose" in step) {
             throw new TypeError(
