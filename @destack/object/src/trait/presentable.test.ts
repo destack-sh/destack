@@ -201,6 +201,23 @@ test("refuse a cover patched without its focus", async () => {
     ]);
 });
 
+test("remove a cover by null", async () => {
+    // create a board with a cover, then clear it
+    const world = testSimulation().environment("test");
+    const { store, file } = await openBoards(world);
+    const caller = userContext(users.frank, spaceId, { environment: world }).access();
+    const mutate = async (call: ReturnType<typeof board.call>) =>
+        await store.mutate(caller, { id: RequestId.create(world), calls: [call] });
+    const [created] = await mutate(
+        board.call("create", { spaceId, name: "Roadmap", cover: { file, focus: 0.4 } }),
+    );
+    const id = schema.looseObject({ id: schema.string() }).parse(created).id;
+    const [cleared] = await mutate(board.call("update", { spaceId, id, cover: null }));
+
+    // find the board without its cover
+    expect(schema.jsonObject().parse(cleared)["cover"]).toBe(null);
+});
+
 test("derive PRESENT from list", () => {
     const card = defineObject(
         {
