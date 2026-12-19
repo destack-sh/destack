@@ -34,6 +34,10 @@ export const SimulationImage = Object.assign(image, {
         readonly files: FileSystem;
         /** When the store was opened, which marks the builds that failed in this opening. */
         readonly openedAt: number;
+        /** The process id written to the build lock file so waiting runs can name its holder. */
+        readonly pid?: number;
+        /** Optional callback notified when this process waits on a held build lock. */
+        readonly onWait?: (message: string) => void;
     }): SimulationImageStore {
         // read each image from disk once per process, built under its lock by one process
         const built = new Map<string, Promise<SimulationImage>>();
@@ -69,10 +73,16 @@ export interface SimulationImageStore {
 async function readOrBuild(
     key: string,
     build: (directory: string) => Promise<SimulationImage>,
-    disk: { readonly directory: string; readonly files: FileSystem; readonly openedAt: number },
+    disk: {
+        readonly directory: string;
+        readonly files: FileSystem;
+        readonly openedAt: number;
+        readonly pid?: number;
+        readonly onWait?: (message: string) => void;
+    },
 ): Promise<SimulationImage> {
     // read a built image, one builder at a time otherwise
-    const { files, openedAt } = disk;
+    const { files, openedAt, pid, onWait } = disk;
     const entry = `${disk.directory}/${entryOf(key)}`;
     const record = `${entry}.json`;
     const read = async () =>
@@ -83,7 +93,22 @@ async function readOrBuild(
     if (found !== undefined) {
         return found;
     }
-    await using _building = await files.lock(`${entry}.build`, "exclusive");
+
+    // acquire the build lock, naming the holding pid when another process already holds it
+    const lockPath = `${entry}.build`;
+    let acquired = await files.tryLock(lockPath, "exclusive");
+    if (acquired === undefined) {
+        const holder = (
+            (await files.readTextFile(lockPath).catch(FileSystemError.absent)) ?? ""
+        ).trim();
+        const detail = holder === "" ? "" : ` (held by pid ${holder})`;
+        onWait?.(`waiting on image lock '${key}'${detail}`);
+        acquired = await files.lock(lockPath, "exclusive");
+    }
+    await using _building = acquired;
+    if (pid !== undefined) {
+        await files.writeTextFile(lockPath, `${String(pid)}\n`);
+    }
     const rebuilt = await read();
     if (rebuilt !== undefined) {
         return rebuilt;
