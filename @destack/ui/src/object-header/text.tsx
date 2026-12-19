@@ -8,9 +8,10 @@ import {
     type ObjectFile,
     type ObjectType,
     type TextAnchor,
+    type TextLine,
 } from "@destack/object";
 import type { ObjectClient, Upload } from "@destack/object/client";
-import { schema } from "@destack/schema";
+import { present, schema } from "@destack/schema";
 import { Mention } from "@destack/object/markdown";
 import { Subject } from "@destack/sync";
 import {
@@ -55,6 +56,9 @@ import { ObjectTextCommentButton, ObjectTextComments } from "./comment.tsx";
 
 /** The part of a new object's row the menu embeds: its identifier. */
 const CREATED = schema.looseObject({ id: schema.string().min(1) });
+
+/** The object an embed line shows. */
+const EMBEDDED = schema.looseObject({ object: schema.looseObject({ id: schema.string() }) });
 
 /** The most objects an @ offers: as many as a short list shows without scrolling. */
 const MENTIONS = 8;
@@ -427,6 +431,7 @@ function ObjectTextChild(properties: ObjectTextOwner): JSX.Element {
     const { object } = properties;
     const client = useClient({ child: object });
     const navigation = useContext(ObjectNavigationContext);
+    const editor = useTextEditor();
     const locale = useLocale();
     const action = object.action("create");
     const title = () => locale().render(action.title);
@@ -442,7 +447,6 @@ function ObjectTextChild(properties: ObjectTextOwner): JSX.Element {
         const created = client.$mutation(change, (mutation) =>
             mutation.call(object, "create", { parent }),
         );
-        // NOTE #Robustness: a refused create leaves its card behind
         created.then(undefined, (error: unknown) => globalThis.reportError(error));
 
         // put its card where the slash was
@@ -464,6 +468,11 @@ function ObjectTextChild(properties: ObjectTextOwner): JSX.Element {
                 },
             ],
         });
+
+        // remove its card once the space refuses it
+        const shows = (line: TextLine) => EMBEDDED.safeParse(line.value).data?.object.id === id;
+        const key = present(editor.state.current().find(shows), "the created card's line").key;
+        created.then(undefined, () => editor.state.removeAt(key));
 
         // enter it to write its title
         navigation?.enter(child);
