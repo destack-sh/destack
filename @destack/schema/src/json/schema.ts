@@ -109,6 +109,20 @@ const ANNOTATIONS = ["title", "description", "deprecated", "examples"] as const;
 /** The options of any JSON value's description in canonical text, compared with a node's. */
 const JSON_VALUE_TEXT = canonicalize(JSON_DESCRIPTION.anyOf);
 
+/** What JSON Schema nodes describe. */
+export const JsonSchema = {
+    /** Decide whether a node describes any JSON value, as `schema.json()` does. */
+    isValue(node: JsonSchema): boolean {
+        // compare the options of a node with only annotations beside them
+        const { $schema: _schema, anyOf, ...rest } = node;
+        const isAnnotated = Object.keys(rest).every((key) =>
+            ANNOTATIONS.some((annotation) => annotation === key),
+        );
+
+        return isAnnotated && anyOf !== undefined && canonicalize(anyOf) === JSON_VALUE_TEXT;
+    },
+};
+
 /** The keywords a string node may have. */
 const STRING_KEYWORDS = [
     "type",
@@ -569,7 +583,7 @@ function validator(node: JsonSchema, context: ImportContext): z.ZodType<JsonValu
     const { type } = node;
 
     // build any JSON value
-    if (isJsonValue(node)) {
+    if (JsonSchema.isValue(node)) {
         return json();
     }
     // follow a reference, with the keywords beside it too, as Draft 2020-12 applies both
@@ -607,17 +621,6 @@ function validator(node: JsonSchema, context: ImportContext): z.ZodType<JsonValu
     else {
         throw new TypeError(`json schema ${JSON.stringify(node)} has no type`);
     }
-}
-
-/** Decide whether a node describes any JSON value, as `toJsonSchema` describes `schema.json()`. */
-function isJsonValue(node: JsonSchema): boolean {
-    // compare the options of a node with only annotations beside them
-    const { $schema: _schema, anyOf, ...rest } = node;
-    const isAnnotated = Object.keys(rest).every((key) =>
-        ANNOTATIONS.some((annotation) => annotation === key),
-    );
-
-    return isAnnotated && anyOf !== undefined && canonicalize(anyOf) === JSON_VALUE_TEXT;
 }
 
 /** Build the validator of one type. */
