@@ -288,11 +288,14 @@ export class TestPlan {
             (target) => (target.kind === "node") === (runtime === "node"),
         );
         const isNative = options.isWatch !== true && transforms.length === 0;
+        const preload = fileURLToPath(import.meta.resolve("@destack/package/bun/preload"));
+        const execArgv = runtime === "bun" ? [`--preload=${preload}`] : undefined;
         const projects = await Promise.all(
-            targets.map((target) => this.#project(target, environment, resolver, isNative)),
+            targets.map((target) =>
+                this.#project(target, environment, resolver, isNative, execArgv),
+            ),
         );
         const conditions = { conditions: ["bun"], externalConditions: ["bun"] };
-        const preload = fileURLToPath(import.meta.resolve("@destack/package/bun/preload"));
 
         return defineConfiguration(
             {
@@ -303,7 +306,7 @@ export class TestPlan {
                     projects,
                     environment: "node",
                     // preload Bun's module transformer in every worker fork regardless of bunfig.toml
-                    ...(runtime === "bun" ? { execArgv: [`--preload=${preload}`] } : {}),
+                    ...(execArgv === undefined ? {} : { execArgv }),
                     // rerun a watching run on any change to the sources, as pages load modules outside the tests' imports
                     forceRerunTriggers: [...configDefaults.forceRerunTriggers, "**/src/**"],
                 },
@@ -319,6 +322,7 @@ export class TestPlan {
         environment: Environment<"files" | "process">,
         resolver: Resolver,
         isNative: boolean,
+        execArgv: readonly string[] | undefined,
     ): Promise<ProjectConfiguration> {
         // name the target's tests, which its database names further, with its setups
         const { tier, kind: runs, database, files, setups } = target;
@@ -353,6 +357,8 @@ export class TestPlan {
                 test: {
                     ...test,
                     include: [...files],
+                    // pass Bun's module preload explicitly, as extends: false drops the root execArgv
+                    ...(execArgv === undefined ? {} : { execArgv: [...execArgv] }),
                     ...(runs === "server" ? { environment: "node" } : {}),
                 },
             },
