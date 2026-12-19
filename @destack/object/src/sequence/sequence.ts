@@ -153,7 +153,7 @@ export class TextSequence {
         if ("insert" in edit) {
             return this.#insert(edit.insert, edit.run, edit.start, edit.after);
         }
-        // delete or restore the named pieces
+        // delete or restore the target pieces
         else if ("delete" in edit) {
             return this.#set(edit.delete);
         } else if ("restore" in edit) {
@@ -174,7 +174,7 @@ export class TextSequence {
                 edit.mark,
             ]);
         }
-        // remove the named marks
+        // remove the target marks
         else {
             const removed = new Set(edit.unmark.map((mark) => mark.id));
 
@@ -548,9 +548,9 @@ export class TextSequence {
         }
         // add the removed marks back
         else if ("unmark" in edit) {
-            const named = new Set(edit.unmark.map((mark) => mark.id));
+            const targets = new Set(edit.unmark.map((mark) => mark.id));
 
-            return before.marks.filter((mark) => named.has(mark.id)).map((mark) => ({ mark }));
+            return before.marks.filter((mark) => targets.has(mark.id)).map((mark) => ({ mark }));
         }
         // move each run of moved pieces back after its preceding element
         else if ("move" in edit) {
@@ -564,7 +564,7 @@ export class TextSequence {
             }));
         }
 
-        // restore the named pieces a deletion found visible, or delete those a restoration found deleted
+        // restore the visible target pieces of a deletion, or delete the deleted ones of a restoration
         const parts = before.#covered("delete" in edit ? edit.delete : edit.restore);
         if ("delete" in edit) {
             const visible = parts.filter((part) => TextSequence.isVisible(part));
@@ -802,13 +802,13 @@ export class TextSequence {
             return [];
         }
 
-        // walk the text, deleting named visible pieces and inserting named restored ones
-        const named = "delete" in edit ? edit.delete : edit.restore;
+        // walk the text, deleting visible target pieces and inserting restored ones
+        const targets = "delete" in edit ? edit.delete : edit.restore;
         const changes: TextChange[] = [];
         let cursor = 0;
-        for (const part of this.#cutAt(named).runs) {
+        for (const part of this.#cutAt(targets).runs) {
             // remove a deleted visible part, insert a restored deleted one, and step over the rest
-            const piece = TextSequence.#coverer(named, part);
+            const piece = TextSequence.#coverer(targets, part);
             const length = TextSequence.length(part);
             const isVisible = TextSequence.isVisible(part);
             if (piece !== undefined && "delete" in edit && isVisible) {
@@ -1095,18 +1095,18 @@ export class TextSequence {
         );
     }
 
-    /** Set the named pieces of runs to tombstones or back to characters and nodes. */
-    #set(named: readonly TextRun[]): TextSequence {
-        // leave the sequence unchanged when no pieces are named
-        if (named.length === 0) {
+    /** Set the target pieces of runs to tombstones or back to characters and nodes. */
+    #set(targets: readonly TextRun[]): TextSequence {
+        // leave the sequence unchanged without target pieces
+        if (targets.length === 0) {
             return this;
         }
 
-        // delete or restore each named piece, resolving covering pieces in O(1) by run name
-        const namedByRun = TextSequence.#index(named);
-        const set = this.#cutAt(named).runs.map((part): TextRun => {
+        // delete or restore each target piece, finding covering pieces in O(1) by run name
+        const targetByRun = TextSequence.#index(targets);
+        const set = this.#cutAt(targets).runs.map((part): TextRun => {
             // match the part against indexed pieces of the same run
-            const piece = TextSequence.#covererByRun(namedByRun, part);
+            const piece = TextSequence.#covererByRun(targetByRun, part);
             if (piece === undefined) {
                 return part;
             } else if (!("node" in piece) && typeof piece.text === "number") {
@@ -1122,15 +1122,15 @@ export class TextSequence {
     }
 
     /** Move the listed pieces after an element, refusing an element inside them. */
-    #move(named: readonly TextRun[], after: TextElement | undefined): TextSequence {
+    #move(targets: readonly TextRun[], after: TextElement | undefined): TextSequence {
         // split the moved pieces from the rest, in order
-        const namedByRun = TextSequence.#index(named);
-        const cut = this.#cutAt(named);
+        const targetByRun = TextSequence.#index(targets);
+        const cut = this.#cutAt(targets);
         const moved = cut.runs.filter(
-            (part) => TextSequence.#covererByRun(namedByRun, part) !== undefined,
+            (part) => TextSequence.#covererByRun(targetByRun, part) !== undefined,
         );
         const rest = cut.runs.filter(
-            (part) => TextSequence.#covererByRun(namedByRun, part) === undefined,
+            (part) => TextSequence.#covererByRun(targetByRun, part) === undefined,
         );
         if (after !== undefined && moved.some((part) => TextSequence.contains(part, after))) {
             throw new RangeError(
@@ -1157,18 +1157,18 @@ export class TextSequence {
 
     /** Group the listed pieces into adjacent stretches, each with its preceding element. */
     #stretches(
-        named: readonly TextRun[],
+        targets: readonly TextRun[],
     ): { readonly pieces: readonly TextRun[]; readonly after: TextElement | undefined }[] {
         // start a stretch at each listed piece after an unlisted one
-        const namedByRun = TextSequence.#index(named);
+        const targetByRun = TextSequence.#index(targets);
         const stretches: { pieces: TextRun[]; after: TextElement | undefined }[] = [];
         let previous: TextRun | undefined;
         let isInside = false;
-        for (const part of this.#cutAt(named).runs) {
-            const isNamed = TextSequence.#covererByRun(namedByRun, part) !== undefined;
-            if (isNamed && isInside) {
+        for (const part of this.#cutAt(targets).runs) {
+            const isTarget = TextSequence.#covererByRun(targetByRun, part) !== undefined;
+            if (isTarget && isInside) {
                 stretches.at(-1)?.pieces.push(part);
-            } else if (isNamed) {
+            } else if (isTarget) {
                 const after =
                     previous === undefined
                         ? undefined
@@ -1178,27 +1178,27 @@ export class TextSequence {
                           };
                 stretches.push({ pieces: [part], after });
             }
-            isInside = isNamed;
+            isInside = isTarget;
             previous = part;
         }
 
         return stretches;
     }
 
-    /** Read the parts of the sequence the named pieces cover, in sequence order, as they stand. */
-    #covered(named: readonly TextRun[]): TextRun[] {
-        const namedByRun = TextSequence.#index(named);
+    /** Read the parts of the sequence the target pieces cover, in sequence order, as they stand. */
+    #covered(targets: readonly TextRun[]): TextRun[] {
+        const targetByRun = TextSequence.#index(targets);
 
-        return this.#cutAt(named).runs.filter(
-            (part) => TextSequence.#covererByRun(namedByRun, part) !== undefined,
+        return this.#cutAt(targets).runs.filter(
+            (part) => TextSequence.#covererByRun(targetByRun, part) !== undefined,
         );
     }
 
-    /** Cut the sequence at the edges of the named pieces, refusing a piece whose end it lacks. */
-    #cutAt(named: readonly TextRun[]): TextSequence {
+    /** Cut the sequence at the edges of the target pieces, refusing a piece whose end it lacks. */
+    #cutAt(targets: readonly TextRun[]): TextSequence {
         // validate every piece's endpoints and collect interior cut offsets per run in one pass
         const cutsByRun = new Map<string, Set<number>>();
-        for (const piece of named) {
+        for (const piece of targets) {
             const firstOffset = piece.start;
             const lastOffset = piece.start + TextSequence.length(piece) - 1;
             const runs = this.runsOf(piece.run, firstOffset, lastOffset + 1);
@@ -1480,10 +1480,10 @@ export class TextSequence {
         });
     }
 
-    /** Group named pieces by run name for O(1) run lookup. */
-    static #index(named: readonly TextRun[]): Map<string, TextRun[]> {
+    /** Group target pieces by run name for O(1) run lookup. */
+    static #index(targets: readonly TextRun[]): Map<string, TextRun[]> {
         const byRun = new Map<string, TextRun[]>();
-        for (const piece of named) {
+        for (const piece of targets) {
             const list = byRun.get(piece.run);
             if (list === undefined) {
                 byRun.set(piece.run, [piece]);
@@ -1495,19 +1495,19 @@ export class TextSequence {
         return byRun;
     }
 
-    /** Find the indexed named piece covering a whole part of the sequence, absent for none. */
+    /** Find the indexed target piece covering a whole part of the sequence, absent for none. */
     static #covererByRun(
-        namedByRun: ReadonlyMap<string, readonly TextRun[]>,
+        targetByRun: ReadonlyMap<string, readonly TextRun[]>,
         part: TextRun,
     ): TextRun | undefined {
-        const candidates = namedByRun.get(part.run);
+        const candidates = targetByRun.get(part.run);
 
         return candidates === undefined ? undefined : TextSequence.#coverer(candidates, part);
     }
 
-    /** Find the named piece covering a whole part of the sequence, absent for none. */
-    static #coverer(named: readonly TextRun[], part: TextRun): TextRun | undefined {
-        return named.find(
+    /** Find the target piece covering a whole part of the sequence, absent for none. */
+    static #coverer(targets: readonly TextRun[], part: TextRun): TextRun | undefined {
+        return targets.find(
             (piece) =>
                 piece.run === part.run &&
                 part.start >= piece.start &&

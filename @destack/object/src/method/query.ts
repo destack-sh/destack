@@ -338,7 +338,7 @@ export class ViewSource implements ObjectSource {
         }));
         const isComputed = (conjunct: Condition) =>
             [...Predicate.fields(Condition.resolve(conjunct, fields))].some((name) =>
-                ViewSource.#isNamed(name, names),
+                ViewSource.#isComputed(name, names),
             );
 
         return {
@@ -349,12 +349,12 @@ export class ViewSource implements ObjectSource {
 
     /** Decide whether an order sorts by computed values. */
     static #compares(order: Order, names: ReadonlySet<string>): boolean {
-        return order.some((key) => ViewSource.#isNamed(key.column, names));
+        return order.some((key) => ViewSource.#isComputed(key.column, names));
     }
 
     /** Decide whether a field is one of some computed values or a JSON key inside one. */
-    static #isNamed(name: string, names: ReadonlySet<string>): boolean {
-        return names.has(JsonKey.split(name)?.column ?? name);
+    static #isComputed(field: string, computed: ReadonlySet<string>): boolean {
+        return computed.has(JsonKey.split(field)?.column ?? field);
     }
 
     /** List the relations and conditions an expression's lookups and rollups read. */

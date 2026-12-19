@@ -856,9 +856,9 @@ function membersOf(object: JsonObject, around: JsonObject): ActionInput[] {
 /** Read what a schema takes: its plain kind, or JSON of it where it is named or of no kind. */
 function plainOr(description: JsonObject, plain: "text" | "boolean" | undefined): ActionType {
     // keep a named schema, such as a color's, whatever JSON it is, so its own input shows
-    const isNamed = typeof description["$ref"] === "string";
+    const isReference = typeof description["$ref"] === "string";
 
-    return plain === undefined || isNamed
+    return plain === undefined || isReference
         ? { kind: "json", schema: description }
         : plain === "text"
           ? { kind: plain, form: "plain" }

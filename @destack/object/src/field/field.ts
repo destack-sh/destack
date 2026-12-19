@@ -1724,8 +1724,8 @@ export class Field<Configuration extends FieldConfiguration = FieldConfiguration
         return [this.source, ...modifiers, ...guarded, ...related, ...inverted];
     }
 
-    /** Whether the field stores JSON of a named schema, such as a list of texts. */
-    get isNamed(): boolean {
+    /** Whether the field stores JSON of one of the object schemas, such as a list of texts. */
+    get isObjectSchema(): boolean {
         const { source } = this;
 
         return (

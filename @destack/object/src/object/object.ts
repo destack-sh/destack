@@ -3393,7 +3393,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
                 const field = this.#fieldOf(name);
                 const isSet =
                     field?.label !== undefined &&
-                    (SET_TYPES.has(field.type) || field.isNamed || images.has(name));
+                    (SET_TYPES.has(field.type) || field.isObjectSchema || images.has(name));
                 if (isSet && !setters.has(name)) {
                     setters.set(name, method);
                 }
