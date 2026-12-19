@@ -1,6 +1,6 @@
 import { canonicalize, Digest, schema } from "@destack/schema";
 import { Failure } from "@destack/error";
-import { Caller } from "@destack/access";
+import { Caller, Explanation } from "@destack/access";
 import { DeclarationName, graph, PackageVersion, PackageId } from "@destack/package";
 import { InstallationName } from "../installation/name.ts";
 import { Location, ViewPage } from "../address/address.ts";
@@ -17,6 +17,8 @@ import {
     Aggregate,
     MutationOutcome,
     Subscription,
+    AccessName,
+    Subject,
 } from "@destack/sync";
 import type { ObjectType } from "../object/object.ts";
 
@@ -303,6 +305,20 @@ export const ApplyResult = schema.object({
 /** The position a target's replica reached once it applied pushed pages. */
 export type ApplyResult = schema.Infer<typeof ApplyResult>;
 
+/** A check of one permission on one object, with why it holds or fails. */
+export const CheckRequest = schema.object({
+    /** The scope with the object. */
+    scope: schema.string().min(1),
+    /** The object to check. */
+    object: ObjectReference.omit({ scope: true }),
+    /** The permission to check, reading by default. */
+    permission: AccessName.exactOptional(),
+    /** The subject to check, the caller by default. */
+    subject: Subject.exactOptional(),
+});
+/** A check of one permission on one object. */
+export type CheckRequest = schema.Infer<typeof CheckRequest>;
+
 /** The procedures a client replica or a database replicating the served one uses. */
 export const objectStoreProcedures = {
     push: Procedure.of({
@@ -551,6 +567,14 @@ export const objectStoreProcedures = {
     })
         .input(SearchRequest)
         .output(SearchResult),
+    check: Procedure.of({
+        package: DEFINING_PACKAGE,
+        authentication: "public",
+        permission: "rows",
+        audit: false,
+    })
+        .input(CheckRequest)
+        .output(Explanation),
 };
 
 /** The procedures a client replica or a database replicating the served one uses. */

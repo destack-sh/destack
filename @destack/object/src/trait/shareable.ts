@@ -1,14 +1,11 @@
 import {
-    AccessContext,
     type AccessExpression,
     anyone,
-    Caller,
     permission,
     principal,
     relation,
     through,
     union,
-    Explanation,
     Invitation,
     Relationship,
 } from "@destack/access";
@@ -16,7 +13,6 @@ import { AccessName, type ObjectReference, Subject } from "@destack/sync";
 import type * as sync from "@destack/sync";
 import { Digest, Instant, schema } from "@destack/schema";
 import { type Message, t } from "@destack/locale";
-import { CallError } from "../error/call.ts";
 import { ObjectError } from "../error/error.ts";
 import { field } from "../field/field.ts";
 import type { MethodCall } from "../method/call.ts";
@@ -117,14 +113,6 @@ export const RelationshipFields = {
     relationshipId: schema.string().min(1),
 };
 
-/** The fields selecting what an explanation covers. */
-export const ExplainFields = {
-    /** The permission to explain, by default reading. */
-    permission: AccessName.exactOptional(),
-    /** The subject with the access to explain, by default the caller. */
-    subject: Subject.exactOptional(),
-};
-
 /** The methods sharing derives from an object's grant permission. */
 export type ShareableMethodMap<Grant> = [Grant] extends [string]
     ? {
@@ -135,7 +123,6 @@ export type ShareableMethodMap<Grant> = [Grant] extends [string]
           }>;
           readonly grant: Method<{ kind: "grant"; permission: string; mutates: true }>;
           readonly revoke: Method<{ kind: "revoke"; permission: string; mutates: true }>;
-          readonly explain: Method<{ kind: "explain"; permission: string; mutates: false }>;
       }
     : {};
 
@@ -379,10 +366,6 @@ export const shareable = callableTrait("shareable", shareableTrait);
 
 /** The procedures sharing derives. */
 export type ShareableProcedures<Object extends ObjectType> = {
-    explain: Procedure<
-        schema.Object<TargetFields<Object> & typeof ExplainFields>,
-        typeof Explanation
-    >;
     relationships: Procedure<
         schema.Object<TargetFields<Object> & typeof PageFields>,
         ReturnType<typeof ListPage.schema<typeof Relationship.schema>>
@@ -576,21 +559,6 @@ export const Shareable = {
                     return {};
                 },
             ),
-            explain: defineMethod<SharingConfiguration>({
-                title: t.context("action")`Explain`,
-                kind: "explain",
-                permission: read,
-                mutates: false,
-                target: "id",
-                result: "value",
-                isPredicted: false,
-                procedure: (_name, schemas) => ({
-                    route: { method: "GET", path: "/{id}/access" },
-                    input: schemas.target.extend(ExplainFields),
-                    output: Explanation,
-                }),
-                handler: (context) => Shareable.explain(context),
-            }),
         };
     },
 
@@ -617,68 +585,6 @@ export const Shareable = {
             handler,
             ...(inverse === undefined ? {} : { inverse }),
         });
-    },
-
-    /** Explain a subject's permission on an object. */
-    async explain(context: SharingContext): Promise<Explanation> {
-        // resolve access in the governing scope
-        const { authorization } = context;
-        const { authorizer, snapshot } = authorization;
-        const { permission: asked, subject } = schema.object(ExplainFields).parse(context.input);
-        const object = context.object;
-        const target = context.reference();
-        const scope = authorizer.chain.governingScope(target);
-        const access = await authorization.in(scope);
-        const explained = () =>
-            asked === undefined ? Shareable.requireReading(object) : object.permission(asked);
-
-        // explain another subject's access only to grantors
-        if (subject !== undefined) {
-            const grant = object.policy.definition.grantedBy;
-            const granting =
-                grant === undefined
-                    ? undefined
-                    : await authorizer.check(snapshot, object.permission(grant), target, access);
-            if (granting?.isAllowed !== true) {
-                throw ObjectError.of(
-                    "EXPLAIN_DENIED",
-                    `access explanation of ${object.name} is forbidden: needs '${grant}'`,
-                );
-            }
-            const resolved = await authorizer.resolve(
-                snapshot,
-                scope,
-                AccessContext.of(Caller.of(subject), context.now),
-            );
-
-            return authorizer.explain(snapshot, explained(), target, resolved);
-        }
-        // explain the caller's access to an object it may read
-        else {
-            const reading = await authorizer.check(
-                snapshot,
-                Shareable.requireReading(object),
-                target,
-                access,
-            );
-            if (!reading.isAllowed) {
-                throw CallError.missing(object.name, target.id);
-            }
-
-            return authorizer.explain(snapshot, explained(), target, access);
-        }
-    },
-
-    /** Read the permission reading an object of a type needs. */
-    requireReading(object: ObjectType) {
-        if (object.reading === undefined) {
-            throw ObjectError.of(
-                "READING_REQUIRED",
-                `object of ${object.name} to read is required`,
-            );
-        }
-
-        return object.reading;
     },
 
     /** Read the page a sharing listing asks for, bound to its object. */

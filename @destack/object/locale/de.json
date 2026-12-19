@@ -825,12 +825,6 @@
             "locations": ["src/tag/tagging.ts"],
             "translation": ".input {$count :number} .match $count one {{Tagging}} * {{Taggings}}"
         },
-        "2hpte27ahuxhw": {
-            "source": "Explain",
-            "context": "action",
-            "locations": ["src/trait/shareable.ts"],
-            "translation": "Erklären"
-        },
         "2i0tviouidp9r": {
             "source": "title",
             "context": "label",

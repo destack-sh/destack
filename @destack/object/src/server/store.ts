@@ -31,6 +31,7 @@ import {
     decisionTables,
     type TableMapping,
     Manager,
+    type Explanation,
 } from "@destack/access";
 // NOTE #Cleanup: fold object's Authorization into access's, or name it for what it adds, to drop this import
 import * as accessControl from "@destack/access";
@@ -138,6 +139,7 @@ import {
     type StoreDescription,
     ObjectTypeEntry,
     ObjectQueryInput,
+    type CheckRequest,
 } from "../replica/replica.ts";
 import { Branch, type BranchEntry, type BranchType } from "../branch/index.ts";
 import { MethodCall, RowRevision, type ResultsOf, type Run } from "../method/call.ts";
@@ -2708,6 +2710,13 @@ export class ObjectStore {
                     options,
                 );
             }),
+            check: store.check.handler(async ({ input, context }) => {
+                // enter the scope, refusing a type outside the caller's protocol
+                await this.enter(context, input.scope, false);
+                this.requireProtocolType(context, input.object);
+
+                return await this.check(context.access(input.scope), input);
+            }),
             broadcast: store.broadcast.handler(async ({ input, context }) => {
                 // send as the request's caller, in the scope it entered, refusing a type outside its protocol
                 this.requireProtocolType(context, input.object);
@@ -4688,6 +4697,23 @@ export class ObjectStore {
         const types = options.types ?? this.objects.filter((type) => type.isSearchableIn(scope));
 
         return this.searchIndex.search(caller, scope, text, { ...options, types });
+    }
+
+    /** Check a subject's permission on an object, with why it holds or fails. */
+    async check(caller: AccessContext, request: CheckRequest): Promise<Explanation> {
+        // explain by the object type's policy in the object's scope
+        const object = this.requireType(request.object);
+        const authorization = await this.authorize(
+            Transaction.reading(this.database),
+            request.scope,
+            caller,
+        );
+
+        return await authorization.explain(
+            object,
+            { ...request.object, scope: request.scope },
+            request,
+        );
     }
 
     /** Authorize a caller for work this store serves: an unmoved scope, in its partition. */

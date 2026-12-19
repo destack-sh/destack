@@ -1,4 +1,4 @@
-import { Caller } from "@destack/access";
+import { Caller, type Explanation } from "@destack/access";
 import { ObjectStorePath } from "../declare/store.ts";
 import { ScopePath } from "../declare/mount.ts";
 import { TelemetryScope } from "@destack/telemetry";
@@ -58,13 +58,14 @@ import {
     objectStoreProcedures,
     type StoreDescription,
     type ObjectStoreProcedures,
+    type CheckRequest,
 } from "./replica.ts";
 import type { graph, Kind } from "@destack/package";
 import { ObjectFileClient } from "../file/client.ts";
 import type { SearchRequest, SearchResult } from "../client/search.ts";
 
 /** The format of a store's connection, offered and selected as a WebSocket subprotocol. */
-export const STORE_FORMAT = new Format("@destack/object", "store", { current: 14, oldest: 14 });
+export const STORE_FORMAT = new Format("@destack/object", "store", { current: 15, oldest: 15 });
 
 /** The text frame a client probes its socket's liveness with, which the server's host answers. */
 export const CONNECTION_PING = "ping";
@@ -365,6 +366,11 @@ export class ObjectConnection implements ObjectRemote {
     /** Search a scope at its home. */
     async search(request: SearchRequest, signal?: AbortSignal): Promise<SearchResult> {
         return this.#call((store) => store.search(request, signal === undefined ? {} : { signal }));
+    }
+
+    /** Check a permission on an object at its scope's home, with why it holds or fails. */
+    async check(request: CheckRequest, signal?: AbortSignal): Promise<Explanation> {
+        return this.#call((store) => store.check(request, signal === undefined ? {} : { signal }));
     }
 
     /** Send an unstored event to an object's readers, as a signing principal or the caller. */

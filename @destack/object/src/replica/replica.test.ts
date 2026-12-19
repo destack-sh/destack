@@ -2954,7 +2954,7 @@ test("derive shared partition roles", () => {
     expect({
         relations: Object.keys(shared.policy.definition.relations).toSorted(),
         sharing: Object.keys(shared.methods).filter((name) =>
-            ["relationships", "grant", "revoke", "explain"].includes(name),
+            ["relationships", "grant", "revoke"].includes(name),
         ),
     }).toEqual({
         relations: ["commenter", "editor", "owner", "scope", "viewer"],
@@ -2977,11 +2977,11 @@ test("derive shared partition roles", () => {
                     },
                 },
                 () => ({
-                    explain: Shareable.methods({
+                    grant: Shareable.methods({
                         grant: "manage",
                         read: "read",
                         isPartition: false,
-                    }).explain,
+                    }).grant,
                 }),
             ),
         ),

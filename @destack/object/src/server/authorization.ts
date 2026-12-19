@@ -1,4 +1,4 @@
-import { ReplicaSet, Scope, SyncError, type ObjectReference } from "@destack/sync";
+import { ReplicaSet, Scope, SyncError, type ObjectReference, type Subject } from "@destack/sync";
 import type { Environment } from "@destack/environment";
 import { type Manager, AccessContext, Caller, type Permission } from "@destack/access";
 import { ObjectError } from "../error/error.ts";
@@ -718,6 +718,64 @@ export class Authorization extends access.Authorization {
             reference.id,
             await resolve(reference.id),
         );
+    }
+
+    /** Explain a subject's permission on an object, the caller's reading by default. */
+    async explain(
+        object: ObjectType,
+        target: ObjectReference,
+        asked: { readonly permission?: string; readonly subject?: Subject } = {},
+    ): Promise<access.Explanation> {
+        // resolve access in the governing scope
+        const { authorizer, snapshot } = this;
+        const scope = authorizer.chain.governingScope(target);
+        const resolved = await this.in(scope);
+        const reading = Authorization.#reading(object);
+        const permission =
+            asked.permission === undefined ? reading : object.permission(asked.permission);
+
+        // explain another subject's access only to grantors
+        if (asked.subject !== undefined) {
+            const grant = object.policy.definition.grantedBy;
+            const granting =
+                grant === undefined
+                    ? undefined
+                    : await authorizer.check(snapshot, object.permission(grant), target, resolved);
+            if (granting?.isAllowed !== true) {
+                throw ObjectError.of(
+                    "EXPLAIN_DENIED",
+                    `access explanation of ${object.name} is forbidden: needs '${grant}'`,
+                );
+            }
+            const subject = await authorizer.resolve(
+                snapshot,
+                scope,
+                AccessContext.of(Caller.of(asked.subject), this.#resolvedContext.now),
+            );
+
+            return authorizer.explain(snapshot, permission, target, subject);
+        }
+        // explain the caller's access to an object it may read
+        else {
+            const read = await authorizer.check(snapshot, reading, target, resolved);
+            if (!read.isAllowed) {
+                throw CallError.missing(object.name, target.id);
+            }
+
+            return authorizer.explain(snapshot, permission, target, resolved);
+        }
+    }
+
+    /** Read the permission reading an object of a type needs. */
+    static #reading(object: ObjectType): Permission {
+        if (object.reading === undefined) {
+            throw ObjectError.of(
+                "READING_REQUIRED",
+                `object of ${object.name} to read is required`,
+            );
+        }
+
+        return object.reading;
     }
 
     /** Decide whether an object type's rows live in or publish to the authorized scope. */

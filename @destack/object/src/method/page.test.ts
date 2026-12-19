@@ -1,6 +1,6 @@
 import { worldTelemetry } from "../test/world.ts";
 import { testSimulation, testEvents, TestObjectStore } from "../test/index.ts";
-import { users } from "../../tests/fixture/user.ts";
+import { userContext, users } from "../../tests/fixture/user.ts";
 import { implementPackage } from "../server/index.ts";
 import { expect, onTestFinished, refusal, test } from "@destack/test";
 import { asc, isNull } from "@destack/db";
@@ -59,7 +59,13 @@ async function servePages(world: Environment) {
     const connect = (headers: Record<string, string>) =>
         ObjectCollection.http(pagesPackage, endpoint(headers), world);
 
-    return { as: (user: Identifier<"user">) => served.as(user), connect, endpoint, database };
+    return {
+        as: (user: Identifier<"user">) => served.as(user),
+        connect,
+        endpoint,
+        database,
+        store: served.store,
+    };
 }
 
 /** Replicate a user's pages on a device. */
@@ -114,10 +120,19 @@ test("share page trees", async () => {
     // run in a world of its own
     const world = testSimulation().environment("test");
 
-    const { as, connect } = await servePages(world);
+    const { as, connect, store } = await servePages(world);
     const alice = as(users.alice).client(pagesPackage);
     const bob = as(users.bob).client(pagesPackage);
     const carol = as(users.carol).client(pagesPackage);
+
+    // check carol's access to the onboarding page as alice
+    const check = (permission: string) =>
+        store.check(userContext(users.alice, spaceId, { environment: world }).access(), {
+            scope: spaceId,
+            object: page.reference(spaceId, onboarding.id),
+            permission,
+            subject: principal.user.reference("universe", users.carol),
+        });
 
     // build a tree of pages private to its owner
     const create = (title: string, parentId?: string) =>
@@ -237,12 +252,7 @@ test("share page trees", async () => {
     ]);
 
     // explain why a reader may not write, directly or as a manager
-    const why = await alice.page.explain({
-        spaceId,
-        id: onboarding.id,
-        permission: "write",
-        subject: principal.user.reference("universe", users.carol),
-    });
+    const why = await check("write");
     const parent = `page write / through parent to page ${handbook.id} / page write-direct`;
     const manage = "page write / page manage";
     const managed = `${manage} / through parent to page ${handbook.id} / page manage-direct`;
@@ -291,16 +301,7 @@ test("share page trees", async () => {
         title: "Welcome",
     });
     expect(renamed.title).toBe("Welcome");
-    expect(
-        (
-            await alice.page.explain({
-                spaceId,
-                id: onboarding.id,
-                permission: "write",
-                subject: principal.user.reference("universe", users.carol),
-            })
-        ).isAllowed,
-    ).toBe(true);
+    expect((await check("write")).isAllowed).toBe(true);
 });
 
 test("call verbs taken off a collection", async () => {
