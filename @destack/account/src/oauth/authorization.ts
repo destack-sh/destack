@@ -11,6 +11,7 @@ import { Failure } from "@destack/error";
 import type { ObjectStore } from "@destack/object/server";
 import { schema } from "@destack/schema";
 import { RequestId, Scope, Subject } from "@destack/sync";
+import { TelemetryScope } from "@destack/telemetry";
 import { OAUTH_ERROR_CODES, OAuthError, SECOND_MILLISECONDS } from "../authentication/token.ts";
 import {
     AuthorizationRequestDecision,
@@ -115,7 +116,7 @@ export interface AuthorizationOptions {
     /** The account objects, which store requests, consents, codes and devices' clients. */
     readonly objects: Pick<ObjectStore, "mutate" | "as" | "database" | "environment">;
     /** The clock, the randomness of codes, WebCrypto and optional network for CIMD. */
-    readonly environment: Pick<Environment, "clock" | "crypto" | "random"> & {
+    readonly environment: Pick<Environment, "clock" | "crypto" | "random" | "telemetry"> & {
         readonly network?: Pick<Environment["network"], "fetch">;
     };
     /** The sign-in page, which continues a request once the person signs in. */
@@ -146,10 +147,13 @@ export interface AuthorizationReview {
 export class AuthorizationEndpoint {
     /** What the endpoint reads and stores with. */
     readonly #options: AuthorizationOptions;
+    /** The telemetry its refusals log to. */
+    readonly #scope: TelemetryScope;
 
     /** Answer authorization requests. */
     constructor(options: AuthorizationOptions) {
         this.#options = options;
+        this.#scope = TelemetryScope.of(import.meta.destack.package, options.environment.telemetry);
     }
 
     /** Answer an authorization request: a sign-in, a consent, or the code at the client. */
@@ -508,7 +512,7 @@ export class AuthorizationEndpoint {
         }
         // refuse to interact when the client asked for no prompt (OIDC Core 3.1.2.6)
         else if (stored.prompts.includes("none") && isLoginDue) {
-            throw OAuthError.of("LOGIN_REQUIRED", "login is required: the person must sign in");
+            throw OAuthError.of("LOGIN_REQUIRED", AuthorizationEndpoint.#cause(headers, session));
         }
         // refuse to ask for consent when the client asked for no prompt
         else if (stored.prompts.includes("none") && isConsentDue) {
@@ -652,7 +656,7 @@ export class AuthorizationEndpoint {
         }
 
         // show the refusal on the sign-in page, as Ory Hydra's error URL does
-        const { message } = Failure.of(error);
+        const { message } = this.#log(error);
         const url = new URL(this.#options.signIn);
         url.searchParams.set("error", OAUTH_ERROR_CODES[error.reason]);
         url.searchParams.set("error_description", message);
@@ -717,6 +721,30 @@ export class AuthorizationEndpoint {
         const { database, environment } = this.#options;
 
         return (await Session.read(id, database, environment.clock.now())).session;
+    }
+
+    /** Log a refusal with its reason. */
+    #log(error: unknown): Failure {
+        const failure = Failure.of(error);
+        this.#scope.log.warn("destack.oauth.refused", {
+            "destack.error.reason": failure.reason,
+            "error.message": failure.message,
+        });
+
+        return failure;
+    }
+
+    /** Describe why a request without a prompt needs a sign-in, as its refusal's message. */
+    static #cause(headers: Headers, session: Session | undefined): string {
+        // tell a missing credential from one that reads no session
+        const hasCredential = headers.has("cookie") || headers.has("authorization");
+        if (session !== undefined) {
+            return "login is required: the person's sign-in is too old or too weak";
+        } else if (hasCredential) {
+            return "login is required: the credential reads no live session";
+        } else {
+            return "login is required: the request presents no credential";
+        }
     }
 
     /** Report whether a person signed in before the request must sign in again. */
@@ -789,7 +817,7 @@ export class AuthorizationEndpoint {
         if (!OAuthError.is(error)) {
             throw error;
         }
-        const { message } = Failure.of(error);
+        const { message } = this.#log(error);
 
         return found(
             this.#location(stored, {
