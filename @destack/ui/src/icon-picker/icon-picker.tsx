@@ -15,6 +15,7 @@ import {
     omit,
     Show,
     useContext,
+    useEnvironment,
     useLocale,
 } from "@destack/view";
 import {
@@ -190,7 +191,8 @@ export const IconPicker = defineComponent({
         const locale = useLocale();
         const rest = omit(properties, "onIconSelect", "columns", "cell");
         const autocomplete = new AutocompleteState({});
-        const icons = createMemo(async () => await loadIcons());
+        const { scheduler } = useEnvironment();
+        const icons = createMemo(async () => await scheduler.task(loadIcons));
         const fit = new ColumnFit(() => properties.columns);
         const grid = new GridListState<CoreIconName>({
             sections: () =>
