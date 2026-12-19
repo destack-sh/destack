@@ -1,6 +1,6 @@
 import { expect, test } from "@destack/test";
 import { createSignal, flush } from "@destack/view";
-import { markup, render } from "@destack/view/test";
+import { markup, render, wait } from "@destack/view/test";
 import {
     Editable,
     EditableCancel,
@@ -225,7 +225,7 @@ test("show a submitted text until the owner's write settles", async () => {
     flush();
     read.push(title.read());
     written.resolve();
-    await Promise.resolve();
+    await wait(0);
     flush();
     read.push(title.read());
 

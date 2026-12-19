@@ -10,8 +10,11 @@ import { state } from "@destack/theme/state";
 import { color, radius, space } from "@destack/theme/tokens.stylex";
 import {
     type Accessor,
+    action,
     createContext,
     createControllableSignal,
+    createOptimistic,
+    isPromiseLike,
     createSignal,
     flush,
     type JSX,
@@ -138,7 +141,7 @@ export type EditableAttributes = EditableElementProperties & {
     /** Handle the text as it is typed. */
     readonly onValueChange?: (value: string) => void;
     /** Commit the text a person submits, and settle once the write settles. */
-    readonly onValueCommitted?: (value: string) => Promise<void> | void;
+    readonly onValueCommitted?: (value: string) => unknown;
     /** Handle the text as it was, as a person leaves the change. */
     readonly onValueReverted?: (value: string) => void;
     /** Whether the text is being changed. */
@@ -165,14 +168,6 @@ export type EditableAttributes = EditableElementProperties & {
     readonly form?: string;
 };
 
-/** A text a person types or submits, and the committed text it began from. */
-interface EditableDraft {
-    /** The text typed or submitted. */
-    readonly text: string;
-    /** The committed text when the change began. */
-    readonly from: string;
-}
-
 /** A text and whether it is being changed. */
 export class EditableState {
     /** The text. */
@@ -185,16 +180,16 @@ export class EditableState {
     readonly properties: RenderProperties<EditableAttributes, typeof EDITABLE_PROPERTIES>;
     /** The element around it. */
     element: HTMLElement | undefined;
-    /** The committed text: the owner's value, or the control's while uncontrolled. */
-    readonly #committed: Accessor<string>;
     /** Set the committed text while uncontrolled. */
     readonly #setCommitted: (value: string) => void;
+    /** The committed text, or the text submitted until its owner's write settles. */
+    readonly #shown: Accessor<string>;
+    /** Show a submitted text until the owner's write of it settles. */
+    readonly #show: (text: string, settled: Promise<unknown>) => Promise<void>;
     /** Set whether the text is being changed. */
     readonly #setEdited: (isEdited: boolean) => void;
-    /** The text typed, or the text submitted until the committed text changes. */
-    readonly #draft: Accessor<EditableDraft | undefined>;
-    /** Set the text typed or submitted. */
-    readonly #setDraft: (draft: EditableDraft | undefined) => void;
+    /** Set the text typed. */
+    readonly #setDraft: (draft: string) => void;
     /** The text before the change. */
     #before = "";
     /** Whether the next text shown starts the change it mounted with. */
@@ -211,28 +206,27 @@ export class EditableState {
             value: () => properties.value ?? "",
             defaultValue: untrack(() => properties.defaultValue) ?? "",
         });
-        const [draft, setDraft] = createSignal<EditableDraft | undefined>(undefined, {
-            ownedWrite: true,
-        });
+        const [draft, setDraft] = createSignal("", { ownedWrite: true });
+        const [shown, setShown] = createOptimistic(() => committed());
         const [isEdited, setEdited] = createControllableSignal<boolean>({
             isControlled: () => "edit" in properties,
             value: () => properties.edit === true,
             defaultValue: untrack(() => properties.defaultEdit) === true,
             onChange: (next) => properties.onEditChange?.(next),
         });
-        // show the draft while edited, or after submit until the committed text changes
-        this.value = () => {
-            const shown = draft();
-            const isShown = shown !== undefined && (isEdited() || committed() === shown.from);
-
-            return isShown ? shown.text : committed();
-        };
+        // show the draft while edited, else the committed or submitted text
+        this.value = () => (isEdited() ? draft() : shown());
         this.isEdited = isEdited;
         this.properties = properties;
         this.field = fieldState;
-        this.#committed = committed;
         this.#setCommitted = setCommitted;
-        this.#draft = draft;
+        this.#shown = shown;
+        this.#show = action(function* (text: string, settled: Promise<unknown>) {
+            // show the text until the owner's write settles
+            setShown(text);
+            setCommitted(text);
+            yield settled;
+        });
         this.#setDraft = setDraft;
         this.#setEdited = setEdited;
         this.#isMounting = untrack(isEdited);
@@ -259,16 +253,16 @@ export class EditableState {
 
     /** Type text. */
     type(text: string): void {
-        this.#setDraft({ text, from: this.#before });
+        this.#setDraft(text);
         this.properties.onValueChange?.(text);
         flush();
     }
 
     /** Remember the text a change begins with, also where the owner begins it. */
     remember(): void {
-        const committed = untrack(this.#committed);
+        const committed = untrack(this.#shown);
         this.#before = committed;
-        this.#setDraft({ text: committed, from: committed });
+        this.#setDraft(committed);
     }
 
     /** Commit the change, or put back a required text left empty. */
@@ -283,25 +277,25 @@ export class EditableState {
         if (this.properties.required === true && text.trim() === "") {
             this.cancel();
         }
-        // commit a changed text, and show the text until the owner's write settles
+        // end the change, then tell the owner the changed text
         else if (text !== this.#before) {
-            const submitted = untrack(this.#draft);
             this.#setEdited(false);
-            this.#setCommitted(text);
+            flush();
             const settled = this.properties.onValueCommitted?.(text);
-            Promise.resolve(settled).then(
-                () => this.#settle(submitted),
-                (error: unknown) => {
-                    this.#settle(submitted);
-                    globalThis.reportError(error);
-                },
-            );
+
+            // show it until a write the owner returns settles
+            if (isPromiseLike(settled)) {
+                this.#show(text, Promise.resolve(settled)).catch(reportError);
+            }
+            // else commit it at once
+            else {
+                this.#setCommitted(text);
+            }
             flush();
         }
         // end an unchanged one
         else {
             this.#setEdited(false);
-            this.#setDraft(undefined);
             flush();
         }
     }
@@ -312,19 +306,11 @@ export class EditableState {
             // tell the owner that the typed text is undone
             const isTyped = untrack(this.value) !== this.#before;
             this.#setEdited(false);
-            this.#setDraft(undefined);
             if (isTyped) {
                 this.properties.onValueChange?.(this.#before);
             }
             this.properties.onValueReverted?.(this.#before);
             flush();
-        }
-    }
-
-    /** Clear a submitted draft once its write settles, unless another draft began. */
-    #settle(submitted: EditableDraft | undefined): void {
-        if (untrack(this.#draft) === submitted) {
-            this.#setDraft(undefined);
         }
     }
 
