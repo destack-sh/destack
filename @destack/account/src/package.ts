@@ -92,7 +92,7 @@ export default definePackage({
     capabilities: [
         {
             name: "main",
-            reason: t`Manage accounts, roles and machines in the universe`,
+            reason: t`Manage accounts, roles and machines`,
             on: "install",
             grants: {
                 space: {
