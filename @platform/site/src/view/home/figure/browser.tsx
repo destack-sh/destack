@@ -4,6 +4,7 @@ import { color, stroke } from "@destack/theme/tokens.stylex";
 
 import { chrome } from "./chrome.stylex";
 import { palette } from "../../palette.stylex";
+import { surfaces } from "@destack/theme/surface.stylex";
 
 /** A mock narrower than a phone screen, which then takes its phone layout. */
 const NARROW = "@container (max-width: 479px)";
@@ -12,7 +13,7 @@ const NARROW = "@container (max-width: 479px)";
 export const browserStyles = style.create({
     browser: {
         // paint the page area in the page colour, as a browser shows the site's background
-        backgroundColor: color.background,
+        backgroundColor: surfaces.ground,
         borderBlockWidth: stroke.border,
         borderColor: color.border,
         // square the window on phones, where it runs edge to edge

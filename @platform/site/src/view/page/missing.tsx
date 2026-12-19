@@ -12,6 +12,7 @@ import { lattice } from "../layout/lattice.stylex";
 import { menu } from "../layout/navigation";
 import { typography } from "../layout/type";
 import { typeScale } from "../layout/type.stylex";
+import { surfaces } from "@destack/theme/surface.stylex";
 
 /** Properties for a missing page notice. */
 type MissingPageProperties = {
@@ -124,8 +125,8 @@ const styles = style.create({
     },
     link: {
         backgroundColor: {
-            default: `color-mix(in srgb, ${color.background} 70%, transparent)`,
-            ":hover": { default: null, [media.hover]: color.background },
+            default: `color-mix(in srgb, ${surfaces.ground} 70%, transparent)`,
+            ":hover": { default: null, [media.hover]: surfaces.ground },
         },
         borderRadius: "999px",
         color: color.foreground,

@@ -47,6 +47,7 @@ import {
     drills,
     notes,
 } from "./story";
+import { surfaces } from "@destack/theme/surface.stylex";
 
 /** The welcome page's rich text, read from its Markdown, its callout waving in orange. */
 const WELCOME = Markdown.parse(welcome).map((block): TextBlock =>
@@ -604,7 +605,7 @@ function Person(properties: { initial: string; hue: Hue }) {
 /** The app view styles. */
 const styles = style.create({
     view: {
-        backgroundColor: color.background,
+        backgroundColor: surfaces.ground,
         color: color.foreground,
         containerType: "inline-size",
         display: "flex",

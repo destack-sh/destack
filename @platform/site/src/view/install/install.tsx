@@ -12,6 +12,7 @@ import { createCopy } from "../layout/copy";
 import { typeScale } from "../layout/type.stylex";
 import { typography } from "../layout/type";
 import { brand } from "../brand";
+import { surfaces } from "@destack/theme/surface.stylex";
 
 /** The detected system and published build the download field shows. */
 type Desktop = Pick<ReturnType<typeof createDownloads>, "system" | "selected">;
@@ -182,7 +183,7 @@ const styles = style.create({
     field: {
         alignItems: "center",
         backgroundColor: {
-            default: color.background,
+            default: surfaces.ground,
             ":hover": { default: null, [media.hover]: color.muted },
         },
         borderColor: `color-mix(in srgb, ${color.foreground} 16%, transparent)`,

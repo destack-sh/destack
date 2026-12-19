@@ -9,6 +9,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@destack/ui/popover";
 import { ToggleGroup, ToggleGroupItem } from "@destack/ui/toggle-group";
 import { createSignal, onSettled, useEnvironment } from "@destack/view";
 import { typeScale } from "./type.stylex";
+import { surfaces } from "@destack/theme/surface.stylex";
 
 /** The browser storage key of the visitor's look. */
 const LOOK_KEY = "destack-look";
@@ -166,7 +167,7 @@ const styles = style.create({
         width: "100%",
     },
     tile: {
-        backgroundColor: color.background,
+        backgroundColor: surfaces.ground,
         borderColor: color.border,
         borderRadius: radius["3"],
         borderStyle: "solid",

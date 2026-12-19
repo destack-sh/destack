@@ -3,12 +3,13 @@ import { frame } from "@destack/style/frame.stylex";
 import { color, stroke } from "@destack/theme/tokens.stylex";
 import * as style from "@destack/style";
 import { media } from "@destack/style/media.stylex";
+import { surfaces } from "@destack/theme/surface.stylex";
 
 /** The page's ground, for what covers what scrolls under it. */
 export const paper = style.create({
     /** A patch of page over what scrolls under it. */
     patch: {
-        backgroundColor: color.background,
+        backgroundColor: surfaces.ground,
     },
 });
 
@@ -95,7 +96,7 @@ export const lattice = style.create({
 
     /** A solid window on the sky, edge to edge on phones. */
     card: {
-        backgroundColor: color.background,
+        backgroundColor: surfaces.ground,
         borderColor: color.border,
         borderBlockWidth: stroke.border,
         borderInlineWidth: { default: stroke.border, [media.maxMd]: 0 },

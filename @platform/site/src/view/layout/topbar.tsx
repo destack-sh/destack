@@ -27,6 +27,7 @@ import { createMediaQuery } from "@destack/view/primitives/media";
 import { openMenu } from "./action";
 import { typography } from "./type";
 import { LookMenu } from "./look";
+import { surfaces } from "@destack/theme/surface.stylex";
 
 /** Render the global site navigation. */
 export function TopBar(properties: { readonly path: string }) {
@@ -384,7 +385,7 @@ const styles = style.create({
         width: "2.75rem",
     },
     menu: {
-        backgroundColor: color.background,
+        backgroundColor: surfaces.ground,
         borderWidth: 0,
         color: color.foreground,
         fontFamily: font.text,
@@ -396,7 +397,7 @@ const styles = style.create({
         overscrollBehavior: "contain",
         padding: `0 ${measure.inset} 2rem`,
         width: "100vw",
-        "::backdrop": { backgroundColor: color.background },
+        "::backdrop": { backgroundColor: surfaces.ground },
     },
     menuHeader: {
         alignItems: "center",
