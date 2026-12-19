@@ -3,7 +3,9 @@ import { argument, plural, t } from "@destack/locale";
 import { defineObject, field } from "@destack/object";
 import { Scope } from "@destack/sync";
 import { expect, test } from "@destack/test";
-import { ObjectProperty } from "./index.ts";
+import { ActionRegistry } from "@destack/view";
+import { render, wait } from "@destack/view/test";
+import { ObjectProperty, ObjectPropertyLines } from "./index.ts";
 
 /** A shape set by its position, size, turn, lock and name. */
 const shape = defineObject(
@@ -21,6 +23,7 @@ const shape = defineObject(
             rotation: field.number().labeled(t`rotation`),
             isLocked: field.boolean().labeled(t`locked`),
             depth: field.number().labeled(t`depth`),
+            fill: field.string().labeled(t`fill`),
         },
         access: { permissions: { read: none(), write: none() } },
     },
@@ -47,5 +50,21 @@ test("pair neighbouring numbers into lines", () => {
         ["rotation"],
         ["isLocked"],
         ["depth"],
+    ]);
+});
+
+test("set the fields on the rows it shows", async () => {
+    // draw a shape's lines with no place around them
+    const actions = new ActionRegistry();
+    const row = { id: "shape-1", scope: Scope.universe.id, name: "Disc", fill: "red" };
+    const { container } = render(() => <ObjectPropertyLines object={shape} rows={[row]} />, {
+        actions,
+    });
+    await wait(0);
+
+    // expect the fill's pill to set the shown shape
+    const pill = container.querySelector("[data-slot=action-select]");
+    expect(actions.targets(shape.setter("fill"), pill)).toEqual([
+        shape.reference(Scope.universe.id, "shape-1"),
     ]);
 });

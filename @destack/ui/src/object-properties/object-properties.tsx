@@ -7,6 +7,7 @@ import {
     type Field,
     type ObjectRow,
     type ObjectType,
+    Place,
     Property,
     property,
     PropertyField,
@@ -28,6 +29,7 @@ import {
     type JSX,
     LayoutCatalog,
     createSignal,
+    place,
     Show,
     useActions,
     useContext,
@@ -134,6 +136,10 @@ const NUMBER_FORMATS = [
 
 /** The styles of an object's properties. */
 const styles = style.create({
+    // leave the lines in their container's layout
+    lines: {
+        display: "contents",
+    },
     group: {
         display: "flex",
         flexDirection: "column",
@@ -319,7 +325,7 @@ export function ObjectPropertiesValues(
 
 /** The properties of an object's property. */
 export interface ObjectPropertyProperties {
-    /** The type whose field it shows, set on the objects its place gives. */
+    /** The type whose field it shows. */
     readonly object: ObjectType;
     /** The objects, one or several set together. */
     readonly rows: readonly ObjectRow[];
@@ -469,16 +475,25 @@ export function ObjectPropertyLines(
         ObjectProperty.lines(properties.object, properties.object.properties),
     );
 
+    // set the fields on the rows it shows
+    const current = place(() =>
+        Place.current(
+            ...properties.rows.map((row) => properties.object.reference(row.scope, row.id)),
+        ),
+    );
+
     return (
-        <For each={lines()}>
-            {(names) => (
-                <ObjectPropertyLine
-                    object={properties.object}
-                    rows={properties.rows}
-                    names={names}
-                />
-            )}
-        </For>
+        <div ref={current} {...style.attrs(styles.lines)}>
+            <For each={lines()}>
+                {(names) => (
+                    <ObjectPropertyLine
+                        object={properties.object}
+                        rows={properties.rows}
+                        names={names}
+                    />
+                )}
+            </For>
+        </div>
     );
 }
 
