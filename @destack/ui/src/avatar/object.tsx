@@ -12,7 +12,7 @@ import {
     useLocale,
     useObject,
 } from "@destack/view";
-import { Avatar, AvatarFallback, type AvatarSize } from "./avatar.tsx";
+import { Avatar, AvatarFallback, type AvatarShape, type AvatarSize } from "./avatar.tsx";
 import { ObjectIcon } from "../choice-icon/index.ts";
 import { Icon } from "../icon/index.ts";
 
@@ -33,6 +33,10 @@ export interface ObjectAvatarProperties {
     readonly reference: ObjectReference | null;
     /** How large it shows. */
     readonly size?: AvatarSize | undefined;
+    /** Its shape, round by default. */
+    readonly shape?: AvatarShape | undefined;
+    /** The styles a caller adds, such as filling a tile. */
+    readonly xstyle?: style.Styles;
 }
 
 /** Render an object as its icon, else the initials of its title, a dashed outline for none. */
@@ -43,8 +47,21 @@ export function ObjectAvatar(properties: ObjectAvatarProperties): JSX.Element {
             fallback={<Icon icon="circle-user-dashed" size="1.5em" xstyle={styles.none} />}
         >
             {(reference) => (
-                <Loading fallback={<Avatar size={properties.size} />}>
-                    <Found reference={reference()} size={properties.size} />
+                <Loading
+                    fallback={
+                        <Avatar
+                            size={properties.size}
+                            shape={properties.shape}
+                            xstyle={properties.xstyle}
+                        />
+                    }
+                >
+                    <Found
+                        reference={reference()}
+                        size={properties.size}
+                        shape={properties.shape}
+                        xstyle={properties.xstyle}
+                    />
                 </Loading>
             )}
         </Show>
@@ -72,6 +89,10 @@ function Found(properties: {
     readonly reference: ObjectReference;
     /** How large it shows. */
     readonly size: AvatarSize | undefined;
+    /** Its shape. */
+    readonly shape: AvatarShape | undefined;
+    /** The styles a caller adds. */
+    readonly xstyle: style.Styles | undefined;
 }): JSX.Element {
     const appearance = useObjectAppearance(() => properties.reference);
 
@@ -79,7 +100,12 @@ function Found(properties: {
         <Show
             when={appearance()?.icon === undefined ? undefined : appearance()}
             fallback={
-                <Avatar size={properties.size} color={appearance()?.color}>
+                <Avatar
+                    size={properties.size}
+                    shape={properties.shape}
+                    color={appearance()?.color}
+                    xstyle={properties.xstyle}
+                >
                     <AvatarFallback>
                         {Avatar.initials(appearance()?.title ?? "", properties.size ?? "default")}
                     </AvatarFallback>

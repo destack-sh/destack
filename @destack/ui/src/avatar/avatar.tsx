@@ -168,6 +168,9 @@ export interface AvatarState {
 /** The size of an avatar, from smallest to largest. */
 export type AvatarSize = keyof typeof AVATAR_SIZES;
 
+/** The shape of an avatar. */
+export type AvatarShape = keyof typeof AVATAR_SHAPES;
+
 /** The properties of an element of an avatar, the native element's attributes included. */
 export type AvatarElementProperties<Attributes> = Omit<Attributes, "class"> & ElementProperties;
 
