@@ -40,16 +40,27 @@ function isJson(value: unknown): value is JsonValue {
     }
     // take an array of JSON values
     else if (Array.isArray(value)) {
-        return value.every(isJson);
+        for (let index = 0; index < value.length; index += 1) {
+            if (!isJson(value[index])) {
+                return false;
+            }
+        }
+
+        return true;
     }
     // take a plain object of JSON values
     else if (typeof value === "object") {
         const prototype: unknown = Object.getPrototypeOf(value);
+        if (prototype !== Object.prototype && prototype !== null) {
+            return false;
+        }
+        for (const key in value) {
+            if (Object.hasOwn(value, key) && !isJson(Reflect.get(value, key))) {
+                return false;
+            }
+        }
 
-        return (
-            (prototype === Object.prototype || prototype === null) &&
-            Object.values(value).every(isJson)
-        );
+        return true;
     }
     // refuse anything else
     else {
