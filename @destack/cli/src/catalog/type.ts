@@ -64,6 +64,7 @@ const CREATE = "create";
 const RESULT_WORDS: Readonly<Record<string, string | undefined>> = {
     create: "Created",
     update: "Updated",
+    copy: "Copied",
     delete: "Deleted",
     purge: "Purged",
     restore: "Restored",
@@ -1272,11 +1273,20 @@ async function renderResult(
     addressed: string | undefined,
     acting: ActionContext,
 ): Promise<string> {
-    // show what a method returned as it is, unless it answers its object
+    // read the method's word, and the object or the state it answers
+    const declared = noun.type.method(method);
     const row = schema.jsonObject().safeParse(result);
-    const word = RESULT_WORDS[noun.type.method(method).kind];
+    const word = RESULT_WORDS[declared.kind];
     const to = noun.type.transition(method)?.to;
-    if (noun.type.method(method).result !== "object" || !row.success) {
+
+    // say what a method answering no object did to the object it addressed
+    if (word !== undefined && declared.result === "value") {
+        const frame = new Frame(context.terminal, acting, new Map());
+
+        return frame.event(word, noun.name, noun.type, {}, addressed);
+    }
+    // show what a method returned as it is, unless it answers its object
+    else if (declared.result !== "object" || !row.success) {
         return JSON.stringify(result);
     }
     // say the state a transition moved the object to
