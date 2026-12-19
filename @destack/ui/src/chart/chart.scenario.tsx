@@ -9,8 +9,14 @@ import {
     areaY,
     barX,
     barY,
+    chartAxis,
+    ChartFigure,
+    ChartLegend,
+    ChartLegendItem,
+    ChartLegendKey,
+    ChartLegendLabel,
+    ChartLegendValue,
     chartMark,
-    colorLegend,
     defineChart,
     dot,
     group,
@@ -18,6 +24,7 @@ import {
     text,
 } from "./index.ts";
 import { pie, polar, radialArc } from "./module/polar.ts";
+import { For, type JSX } from "@destack/view";
 import { scaleBand } from "./module/scales/band.ts";
 import { scaleLinear } from "./module/scales/linear.ts";
 import { scalePoint } from "./module/scales/point.ts";
@@ -53,6 +60,12 @@ const NOTES = [
     { title: "Reading list", words: 220, edits: 8 },
 ] as const;
 
+/** The two notebooks of the monthly notes, in the order they take the palette's colors. */
+const TWO = ["Work", "Trips"] as const;
+
+/** All four notebooks, in the order they take the palette's colors. */
+const FOUR = ["Work", "Trips", "Recipes", "Reading"] as const;
+
 /** The notes written each month in the work notebook. */
 const WORK = WRITTEN.filter((row) => row.notebook === "Work");
 
@@ -77,29 +90,30 @@ export const chartLine = defineScenario({
     name: "line",
     layout: "padded",
     render: () => (
-        <Chart
-            label="Notes written each month by notebook"
-            definition={defineChart({
-                marks: [
-                    lineY(WRITTEN, { x: "month", y: "notes", z: "notebook" }),
-                    dot(LATEST, { x: "month", y: "notes", color: "notebook", r: 4 }),
-                ],
-                scales: {
-                    x: MONTHS,
-                    y: { scale: scaleLinear, nice: true, grid: true },
-                },
-                color: { legend: colorLegend() },
-                tooltip: MONTH_TOOLTIP,
-            })}
-            table={{
-                rows: WRITTEN,
-                columns: [
-                    { key: "month", label: "Month" },
-                    { key: "notebook", label: "Notebook" },
-                    { key: "notes", label: "Notes" },
-                ],
-            }}
-        />
+        <Notebooks series={TWO}>
+            <Chart
+                label="Notes written each month by notebook"
+                definition={defineChart({
+                    marks: [
+                        lineY(WRITTEN, { x: "month", y: "notes", z: "notebook" }),
+                        dot(LATEST, { x: "month", y: "notes", color: "notebook", r: 4 }),
+                    ],
+                    scales: {
+                        x: MONTHS,
+                        y: { scale: scaleLinear, nice: true, grid: true },
+                    },
+                    tooltip: MONTH_TOOLTIP,
+                })}
+                table={{
+                    rows: WRITTEN,
+                    columns: [
+                        { key: "month", label: "Month" },
+                        { key: "notebook", label: "Notebook" },
+                        { key: "notes", label: "Notes" },
+                    ],
+                }}
+            />
+        </Notebooks>
     ),
 });
 
@@ -124,6 +138,55 @@ export const chartArea = defineScenario({
                 tooltip,
             })}
         />
+    ),
+});
+
+/** The notes written each month by notebook in a compact chart, its legend with totals. */
+export const chartCompact = defineScenario({
+    of: Chart,
+    name: "compact",
+    layout: "padded",
+    render: () => (
+        <ChartFigure series={TWO} xstyle={compact.figure}>
+            {/* Totals, keyed as the lines */}
+            <ChartLegend>
+                <ChartLegendItem series="Work">
+                    <ChartLegendKey />
+                    <ChartLegendLabel>Work</ChartLegendLabel>
+                    <ChartLegendValue>93</ChartLegendValue>
+                </ChartLegendItem>
+                <ChartLegendItem series="Trips">
+                    <ChartLegendKey />
+                    <ChartLegendLabel>Trips</ChartLegendLabel>
+                    <ChartLegendValue>36</ChartLegendValue>
+                </ChartLegendItem>
+            </ChartLegend>
+
+            {/* Notes by month, labelled at its ends */}
+            <Chart
+                label="Notes written each month by notebook"
+                height={120}
+                definition={defineChart({
+                    marks: [
+                        lineY(WRITTEN, {
+                            x: "month",
+                            y: "notes",
+                            z: "notebook",
+                            color: "notebook",
+                        }),
+                    ],
+                    scales: {
+                        x: {
+                            scale: () => scalePoint(),
+                            axis: chartAxis.ends(["Jan", "Apr"]),
+                        },
+                        y: { scale: scaleLinear, nice: true, grid: true, axis: false },
+                    },
+                    margin: { left: 0, right: 0 },
+                    tooltip: MONTH_TOOLTIP,
+                })}
+            />
+        </ChartFigure>
     ),
 });
 
@@ -189,37 +252,45 @@ export const chartPie = defineScenario({
     name: "pie",
     layout: "padded",
     render: () => (
-        <Chart
-            label="Share of notes per notebook"
-            height={240}
-            definition={defineChart({
-                marks: [
-                    polar({
-                        inset: 8,
-                        marks: [
-                            radialArc(pie(NOTEBOOKS, { value: "notes" }), {
-                                innerRadius: ({ radius }) => radius * 0.6,
-                                ...chartMark.arc,
-                                color: "notebook",
-                                key: "notebook",
-                            }),
-                        ],
-                        scales: { angle: null, radius: null },
-                    }),
-                ],
-                scales: { x: null, y: null },
-                color: { legend: colorLegend() },
-                tooltip,
-            })}
-            table={{
-                rows: NOTEBOOKS,
-                columns: [
-                    { key: "notebook", label: "Notebook" },
-                    { key: "notes", label: "Notes" },
-                ],
-            }}
-        />
+        <Notebooks series={FOUR}>
+            <Chart
+                label="Share of notes per notebook"
+                height={240}
+                definition={defineChart({
+                    marks: [
+                        polar({
+                            inset: 8,
+                            marks: [
+                                radialArc(pie(NOTEBOOKS, { value: "notes" }), {
+                                    innerRadius: ({ radius }) => radius * 0.6,
+                                    ...chartMark.arc,
+                                    color: "notebook",
+                                    key: "notebook",
+                                }),
+                            ],
+                            scales: { angle: null, radius: null },
+                        }),
+                    ],
+                    scales: { x: null, y: null },
+                    tooltip,
+                })}
+                table={{
+                    rows: NOTEBOOKS,
+                    columns: [
+                        { key: "notebook", label: "Notebook" },
+                        { key: "notes", label: "Notes" },
+                    ],
+                }}
+            />
+        </Notebooks>
     ),
+});
+
+/** The styles of the compact chart: an inspector's width, its stats above its plot. */
+const compact = style.create({
+    figure: {
+        width: "20rem",
+    },
 });
 
 /** The styles of the chart card: its width and its headline figure. */
@@ -302,27 +373,28 @@ export const chartStackedBar = defineScenario({
     name: "stackedBar",
     layout: "padded",
     render: () => (
-        <Chart
-            label="Notes written each month by notebook"
-            height={240}
-            xstyle={card.wide}
-            definition={defineChart({
-                marks: [
-                    barY(WRITTEN, {
-                        x: "month",
-                        y: "notes",
-                        color: "notebook",
-                        ...chartMark.stackedBar,
-                    }),
-                ],
-                scales: {
-                    x: { scale: () => scaleBand().padding(0.4) },
-                    y: { scale: scaleLinear, nice: true, grid: true },
-                },
-                color: { legend: colorLegend() },
-                tooltip: MONTH_TOOLTIP,
-            })}
-        />
+        <Notebooks series={TWO}>
+            <Chart
+                label="Notes written each month by notebook"
+                height={240}
+                xstyle={card.wide}
+                definition={defineChart({
+                    marks: [
+                        barY(WRITTEN, {
+                            x: "month",
+                            y: "notes",
+                            color: "notebook",
+                            ...chartMark.stackedBar,
+                        }),
+                    ],
+                    scales: {
+                        x: { scale: () => scaleBand().padding(0.4) },
+                        y: { scale: scaleLinear, nice: true, grid: true },
+                    },
+                    tooltip: MONTH_TOOLTIP,
+                })}
+            />
+        </Notebooks>
     ),
 });
 
@@ -404,29 +476,30 @@ export const chartLines = defineScenario({
     name: "lines",
     layout: "padded",
     render: () => (
-        <Chart
-            label="Notes written each month in four notebooks"
-            height={260}
-            definition={defineChart({
-                marks: [
-                    lineY(MONTHLY, { x: "month", y: "notes", z: "notebook" }),
-                    dot(MONTHLY_LATEST, { x: "month", y: "notes", color: "notebook", r: 4 }),
-                    text(MONTHLY_LATEST, {
-                        x: "month",
-                        y: "at",
-                        text: "notes",
-                        anchor: "start",
-                        dx: 10,
-                    }),
-                ],
-                scales: {
-                    x: MONTHS,
-                    y: { scale: scaleLinear, nice: true, grid: true },
-                },
-                color: { legend: colorLegend() },
-                tooltip: MONTH_TOOLTIP,
-            })}
-        />
+        <Notebooks series={FOUR}>
+            <Chart
+                label="Notes written each month in four notebooks"
+                height={260}
+                definition={defineChart({
+                    marks: [
+                        lineY(MONTHLY, { x: "month", y: "notes", z: "notebook" }),
+                        dot(MONTHLY_LATEST, { x: "month", y: "notes", color: "notebook", r: 4 }),
+                        text(MONTHLY_LATEST, {
+                            x: "month",
+                            y: "at",
+                            text: "notes",
+                            anchor: "start",
+                            dx: 10,
+                        }),
+                    ],
+                    scales: {
+                        x: MONTHS,
+                        y: { scale: scaleLinear, nice: true, grid: true },
+                    },
+                    tooltip: MONTH_TOOLTIP,
+                })}
+            />
+        </Notebooks>
     ),
 });
 
@@ -436,28 +509,29 @@ export const chartGroupedBar = defineScenario({
     name: "groupedBar",
     layout: "padded",
     render: () => (
-        <Chart
-            label="Notes written each month by notebook, side by side"
-            height={240}
-            xstyle={card.wide}
-            definition={defineChart({
-                marks: [
-                    barY(WRITTEN, {
-                        x: "month",
-                        y: "notes",
-                        color: "notebook",
-                        layout: group(),
-                        ...chartMark.bar,
-                    }),
-                ],
-                scales: {
-                    x: { scale: () => scaleBand().padding(0.3) },
-                    y: { scale: scaleLinear, nice: true, grid: true },
-                },
-                color: { legend: colorLegend() },
-                tooltip: MONTH_TOOLTIP,
-            })}
-        />
+        <Notebooks series={TWO}>
+            <Chart
+                label="Notes written each month by notebook, side by side"
+                height={240}
+                xstyle={card.wide}
+                definition={defineChart({
+                    marks: [
+                        barY(WRITTEN, {
+                            x: "month",
+                            y: "notes",
+                            color: "notebook",
+                            layout: group(),
+                            ...chartMark.bar,
+                        }),
+                    ],
+                    scales: {
+                        x: { scale: () => scaleBand().padding(0.3) },
+                        y: { scale: scaleLinear, nice: true, grid: true },
+                    },
+                    tooltip: MONTH_TOOLTIP,
+                })}
+            />
+        </Notebooks>
     ),
 });
 
@@ -619,3 +693,30 @@ export const chartCanvas = defineScenario({
         />
     ),
 });
+
+/** Render a chart of notebooks with their legend above it. */
+function Notebooks(properties: {
+    /** The notebooks, in the order they take the palette's colors. */
+    readonly series: readonly string[];
+    /** The chart. */
+    readonly children: JSX.Element;
+}): JSX.Element {
+    return (
+        <ChartFigure series={properties.series}>
+            {/* Legend */}
+            <ChartLegend>
+                <For each={properties.series}>
+                    {(notebook) => (
+                        <ChartLegendItem series={notebook}>
+                            <ChartLegendKey />
+                            <ChartLegendLabel>{notebook}</ChartLegendLabel>
+                        </ChartLegendItem>
+                    )}
+                </For>
+            </ChartLegend>
+
+            {/* Chart */}
+            {properties.children}
+        </ChartFigure>
+    );
+}

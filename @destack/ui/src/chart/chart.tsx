@@ -2,7 +2,7 @@ import { renderElement, type Render } from "../render/index.ts";
 import * as style from "@destack/style";
 import "./chart.css";
 import { icons } from "../icon/icons.stylex.ts";
-import { color, radius, shadow, space, stroke, swatch } from "@destack/theme/tokens.stylex";
+import { color, radius, shadow, space, stroke } from "@destack/theme/tokens.stylex";
 import { surfaces } from "@destack/theme/surface.stylex";
 import { Reference } from "@destack/style";
 import { text } from "@destack/theme/text";
@@ -16,9 +16,17 @@ import {
     onSettled,
     Show,
     untrack,
+    useContext,
     useLocale,
 } from "@destack/view";
-import type { ChartPoint, ChartTheme, ChartValue, DomChartDefinition } from "@tanstack/charts";
+import type {
+    ChartColorOptions,
+    ChartPoint,
+    ChartTheme,
+    ChartValue,
+    DomChartDefinition,
+} from "@tanstack/charts";
+import { CHART_PALETTE, ChartSeriesContext } from "./legend.tsx";
 import { createChartRendererAdapter } from "@tanstack/charts/adapter/renderer";
 import { createCanvasChartRenderer } from "@tanstack/charts/canvas";
 import { renderChartSvg } from "@tanstack/charts/svg";
@@ -41,13 +49,7 @@ const THEME: ChartTheme = {
     muted: color.foreground,
     grid: color.foreground,
     background: "transparent",
-    palette: [
-        swatch.series1Mark,
-        swatch.series2Mark,
-        swatch.series3Mark,
-        swatch.series4Mark,
-        swatch.series5Mark,
-    ],
+    palette: CHART_PALETTE,
 };
 
 /** The styles of a chart, its surface, its tooltip and its table. */
@@ -175,6 +177,7 @@ function ChartScene<
             : createSvgChartRenderer<Datum, XValue, YValue>(renderChartSvg);
 
     // lay the scene out as at the default text size, and grow it with the text
+    const series = useContext(ChartSeriesContext);
     const locale = useLocale();
     const textLength = new Length(() => TEXT_SIZE);
     const scale = (): number => (textLength.pixels() ?? BASE_TEXT) / BASE_TEXT;
@@ -182,7 +185,7 @@ function ChartScene<
         properties.height === undefined && properties.aspectRatio !== undefined;
     const height = (): number => (properties.height ?? DEFAULT_HEIGHT) / scale();
     const options = () => ({
-        definition: themed(properties.definition),
+        definition: themed(properties.definition, series?.() ?? null),
         renderer,
         ariaLabel: properties.label,
         idPrefix: prefix,
@@ -279,10 +282,15 @@ function ChartScene<
     });
 }
 
-/** Give a definition the theme's scene colors under any it sets itself. */
+/** Give a definition the theme's scene colors, and its figure's series order, under its own. */
 function themed<Datum, XValue extends ChartValue, YValue extends ChartValue>(
     definition: DomChartDefinition<Datum, XValue, YValue>,
+    series: readonly string[] | null,
 ): DomChartDefinition<Datum, XValue, YValue> {
+    // color the figure's series in its order, as its legend keys them
+    const colored = <Spec extends { readonly color?: ChartColorOptions }>(spec: Spec) =>
+        series === null ? spec : { ...spec, color: { ...spec.color, domain: series } };
+
     // theme a responsive definition's every build
     if ("chart" in definition) {
         const build = definition.chart;
@@ -290,14 +298,15 @@ function themed<Datum, XValue extends ChartValue, YValue extends ChartValue>(
         return {
             ...definition,
             chart: (context) => {
-                const spec = build(context);
+                const spec = colored(build(context));
 
                 return { ...spec, theme: { ...THEME, ...spec.theme } };
             },
         };
     }
+    const spec = colored(definition);
 
-    return { ...definition, theme: { ...THEME, ...definition.theme } };
+    return { ...spec, theme: { ...THEME, ...spec.theme } };
 }
 
 /** Write one cell of a chart's table. */
