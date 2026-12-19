@@ -55,7 +55,7 @@ import { DeviceReplica } from "./index.ts";
 import { Observable } from "../client/observable.ts";
 import { ObjectConnectionState } from "../replica/remote.ts";
 import { CallError } from "../error/call.ts";
-import { CHANNEL_FORMAT, ObjectChannel } from "../replica/channel.ts";
+import { ObjectChannel } from "../replica/channel.ts";
 import { ObjectStore, implementPackage } from "../server/index.ts";
 import { serveNotes, spaceId } from "../../tests/fixture/device.ts";
 import { space, spacePrincipal, openSpace } from "../test/space.ts";
@@ -390,34 +390,6 @@ test("show a write in a follow opened alongside it", async () => {
     // show the created notebook in the follow's first value
     expect((await travel.read()).map((row) => row.name)).toEqual(["Travel"]);
     await written;
-});
-
-test("refuse a node of another format", async () => {
-    // tell the party a node of an older format serves the channel
-    const { environment, party } = await openParty();
-    const older = broadcastChannel("destack:notes", environment);
-    onTestFinished(() => older.close());
-    const errors: unknown[] = [];
-    const report = globalThis.reportError;
-    globalThis.reportError = (error: unknown) => errors.push(error);
-    onTestFinished(() => {
-        globalThis.reportError = report;
-    });
-    older.notify({
-        format: "destack.object.channel/0",
-        to: "parties",
-        trace: {},
-        frame: { kind: "serving", connection: { status: "online" }, waiting: 0, refusals: [] },
-    });
-
-    // fail the party's later write, its prediction and its answer, with the format it refused
-    const message = `the channel is unavailable: format "destack.object.channel/0" is not ${CHANNEL_FORMAT.tag}`;
-    const submission = party.mutate(spaceId, notebook, "create", { name: "Travel" });
-    await expect(submission.predicted).rejects.toThrow(message);
-    await expect(Promise.resolve(submission)).rejects.toThrow(message);
-    expect(errors.map((error) => (error instanceof Error ? error.message : error))).toEqual([
-        message,
-    ]);
 });
 
 test("deliver stored telemetry once its origin takes it", async () => {

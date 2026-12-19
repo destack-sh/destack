@@ -1629,8 +1629,23 @@ export class ObjectChannel implements ObjectRemote {
                             return;
                         }
 
-                        // refuse a frame of another build's format, which this build cannot read
-                        if (addressed.format !== CHANNEL_FORMAT.tag) {
+                        // skip an older build's frame, as its page yields the device to this one
+                        const version = CHANNEL_FORMAT.compare(addressed.format);
+                        if (version === "older") {
+                            return;
+                        }
+                        // refuse a newer build's frame, as a later page leads the device
+                        else if (version === "newer") {
+                            refuse(
+                                ObjectError.of(
+                                    "BUILD_CONFLICT",
+                                    `cannot read the channel: a later page runs format '${String(addressed.format)}'`,
+                                ),
+                            );
+                            return;
+                        }
+                        // refuse a frame of no channel format
+                        else if (version === undefined) {
                             const format = JSON.stringify(addressed.format) ?? "none";
                             refuse(
                                 ObjectChannel.#unavailable(
