@@ -1,13 +1,21 @@
-import { LocalTextBuffer, type ObjectRow, type ObjectType, TextSchema } from "@destack/object";
+import {
+    type Field,
+    LocalTextBuffer,
+    type ObjectRow,
+    type ObjectType,
+    TextSchema,
+} from "@destack/object";
 import { type JsonValue, present, schema } from "@destack/schema";
 import {
     ActionRegistry,
     createEffect,
     type JSX,
     onSettled,
+    Show,
     untrack,
     useActions,
     useAppearance,
+    useEnvironment,
     useLocale,
 } from "@destack/view";
 import * as style from "@destack/style";
@@ -44,6 +52,14 @@ export interface ObjectTitleInputProperties {
     readonly readonly?: boolean;
 }
 
+/** The text field titling an object, by name. */
+interface TitleField {
+    /** The field's name. */
+    readonly name: string;
+    /** The field. */
+    readonly field: Field;
+}
+
 /** Render an object's title, edited in place when a field titles it, untitled while empty. */
 export function ObjectTitleInput(properties: ObjectTitleInputProperties): JSX.Element {
     // read the text field titling it, which stays for the title's lifetime, none for a reference
@@ -54,6 +70,47 @@ export function ObjectTitleInput(properties: ObjectTitleInputProperties): JSX.El
         title === undefined || field === undefined || field.isObjectReference
             ? undefined
             : { name: title, field };
+    const appearance = useAppearance(object);
+    const shown = () => appearance(properties.row);
+
+    // read it only where asked, or while the object's phase refuses changes
+    const { clock } = useEnvironment();
+    const isEditable = () =>
+        properties.readonly !== true && !object.lifecycle.isLocked(properties.row, clock.now());
+
+    // show a read-only, derived or referenced title, grayed while untitled
+    return (
+        <Show
+            when={isEditable() ? titled : undefined}
+            fallback={
+                <span {...style.attrs(shown().isUntitled && styles.untitled)}>{shown().title}</span>
+            }
+        >
+            {(found) => (
+                <TitleEditor
+                    object={object}
+                    row={properties.row}
+                    titled={found()}
+                    isAutofocus={untrack(() => properties.autofocus === true)}
+                />
+            )}
+        </Show>
+    );
+}
+
+/** Edit an object's title in place, as one line of the page's editor group. */
+function TitleEditor(properties: {
+    /** The object's type. */
+    readonly object: ObjectType;
+    /** The object. */
+    readonly row: ObjectRow;
+    /** The text field titling it. */
+    readonly titled: TitleField;
+    /** Whether it takes the focus once shown, unless a field has it. */
+    readonly isAutofocus: boolean;
+}): JSX.Element {
+    // read the object's type and its title field, which stay for the editor's lifetime
+    const { object, titled, isAutofocus } = untrack(() => ({ ...properties }));
     const appearance = useAppearance(object);
 
     // write the field through its action where the title is, and report a failed write
@@ -71,11 +128,6 @@ export function ObjectTitleInput(properties: ObjectTitleInputProperties): JSX.El
     // read the title shown while the field is empty
     const shown = () => appearance(properties.row);
     const locale = useLocale();
-
-    // show a read-only, derived or referenced title, grayed while untitled
-    if (titled === undefined || properties.readonly === true) {
-        return <span {...style.attrs(shown().isUntitled && styles.untitled)}>{shown().title}</span>;
-    }
 
     // edit the title as one line of the page's editor group
     const { name } = titled;
@@ -110,7 +162,6 @@ export function ObjectTitleInput(properties: ObjectTitleInputProperties): JSX.El
     };
 
     // take the focus once shown, unless a field has it
-    const isAutofocus = untrack(() => properties.autofocus === true);
     onSettled(() => {
         const content = element?.querySelector<HTMLElement>("[contenteditable]");
         if (isAutofocus && content !== undefined && content !== null && isFocusFree(content)) {

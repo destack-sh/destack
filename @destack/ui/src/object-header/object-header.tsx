@@ -273,16 +273,11 @@ export function ObjectHeader(properties: ObjectHeaderProperties): JSX.Element {
 
             {/* Title, read only while locked */}
             <PageTitle>
-                <Show
-                    when={!isLocked()}
-                    fallback={<ObjectTitleInput object={object} row={properties.row} readonly />}
-                >
-                    <ObjectTitleInput
-                        object={object}
-                        row={properties.row}
-                        autofocus={untrack(() => appearance(properties.row).isUntitled)}
-                    />
-                </Show>
+                <ObjectTitleInput
+                    object={object}
+                    row={properties.row}
+                    autofocus={untrack(() => appearance(properties.row).isUntitled)}
+                />
             </PageTitle>
 
             {/* Description: a text field's characters, else a string */}
