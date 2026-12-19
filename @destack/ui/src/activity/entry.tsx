@@ -26,12 +26,10 @@ import {
     ActivityBody,
     ActivityChange,
     ActivityChangeIcon,
-    type ActivityChangeProperties,
+    ActivityCard,
     ActivityChanges,
-    ActivityField,
     ActivityItem,
     ActivityLine,
-    ActivityValue,
     ActivityText,
     ActivityTime,
 } from "./activity.tsx";
@@ -128,7 +126,7 @@ export function ActivityTimeline(properties: {
     );
 }
 
-/** Render a comment: its author's avatar and title, its time and its words. */
+/** Render a comment: its author's avatar beside a card of their title, time and words. */
 export function ActivityComment(properties: { readonly comment: ActivityCommentRow }): JSX.Element {
     return (
         <ActivityItem>
@@ -136,15 +134,17 @@ export function ActivityComment(properties: { readonly comment: ActivityCommentR
                 <ObjectAvatar reference={properties.comment.author} size="sm" />
             </ActivityBadge>
             <ActivityBody>
-                <ActivityLine>
-                    <ActivityActor>
-                        <ObjectTitle reference={properties.comment.author} />
-                    </ActivityActor>
-                    <ActivityTime>
-                        <RelativeTime value={properties.comment.createdAt} length="narrow" />
-                    </ActivityTime>
-                </ActivityLine>
-                <ActivityCommentBody body={properties.comment.body} />
+                <ActivityCard>
+                    <ActivityLine>
+                        <ActivityActor>
+                            <ObjectTitle reference={properties.comment.author} />
+                        </ActivityActor>
+                        <ActivityTime>
+                            <RelativeTime value={properties.comment.createdAt} length="narrow" />
+                        </ActivityTime>
+                    </ActivityLine>
+                    <ActivityCommentBody body={properties.comment.body} />
+                </ActivityCard>
             </ActivityBody>
         </ActivityItem>
     );
@@ -193,28 +193,17 @@ export function ActivitySession(properties: {
                     <ActivityActor>
                         <ObjectTitle reference={properties.session.caller} />
                     </ActivityActor>
-                    <Show
-                        when={lines().length === 1}
-                        fallback={
-                            <ActivityChange
-                                object={properties.object}
-                                line={properties.object.event("update")}
-                                properties={properties.properties}
-                            />
-                        }
-                    >
-                        <SessionChange
-                            object={properties.object}
-                            line={lines()[0]}
-                            properties={properties.properties}
-                        />
-                    </Show>
+                    <ActivityChange
+                        object={properties.object}
+                        line={lines().length === 1 ? lines()[0] : properties.object.event("update")}
+                        properties={properties.properties}
+                    />
                     <ActivityTime>
                         <RelativeTime value={properties.session.endedAt} length="narrow" />
                     </ActivityTime>
                 </ActivityLine>
 
-                {/* Several changes, each field's label beside its value */}
+                {/* Several changes, one sentence each */}
                 <Show when={lines().length > 1}>
                     <ActivityChanges>
                         <For
@@ -222,7 +211,7 @@ export function ActivitySession(properties: {
                             keyed={(line) => ("field" in line ? line.field : line.kind)}
                         >
                             {(line) => (
-                                <SessionChange
+                                <ActivityChange
                                     object={properties.object}
                                     line={line()}
                                     properties={properties.properties}
@@ -233,16 +222,6 @@ export function ActivitySession(properties: {
                 </Show>
             </ActivityBody>
         </ActivityItem>
-    );
-}
-
-/** Render one change of a session: a field's label and value, else the change in words. */
-function SessionChange(properties: ActivityChangeProperties): JSX.Element {
-    return (
-        <Show when={"field" in properties.line} fallback={<ActivityChange {...properties} />}>
-            <ActivityField {...properties} />
-            <ActivityValue {...properties} />
-        </Show>
     );
 }
 
