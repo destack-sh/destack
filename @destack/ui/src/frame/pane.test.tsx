@@ -90,6 +90,7 @@ function showBoard(answers: readonly Response[], panel?: string) {
         toast: () => {},
         dismiss: () => {},
         close: () => {},
+        type: () => {},
     });
     const { container } = render(() => (
         <ViewMountContext value={() => mount}>
