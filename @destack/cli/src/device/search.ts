@@ -63,9 +63,8 @@ export const searchCommand: CommandBody = {
         },
     },
     async run({ arguments: { query: text }, options, isJson: json }, context) {
-        // connect to the active space's object store
-        const location = await context.locate();
-        const session = await context.session();
+        // locate the active space and open the person's session in parallel
+        const [location, session] = await Promise.all([context.locate(), context.session()]);
         const connection = session.connection(
             objectPackage,
             location.placement.space,
@@ -74,18 +73,21 @@ export const searchCommand: CommandBody = {
         );
         context.defer(() => connection.close("the command finished"));
 
-        // read the asked types and apps
-        const described = await connection.types(location.placement.space);
+        // resolve type and app filters only when asked, skipping the types round trip otherwise
         const typeOption = options["type"];
         const typeNames = parseNames(typeof typeOption === "string" ? typeOption : undefined);
+        const appOption = options["app"];
+        const appNames = parseNames(typeof appOption === "string" ? appOption : undefined);
+        const described =
+            typeNames === undefined && appNames === undefined
+                ? []
+                : await connection.types(location.placement.space);
         const types =
             typeNames === undefined
                 ? undefined
                 : described
                       .filter((entry) => typeNames.has(entry.name))
                       .map((entry) => ({ packageId: entry.package.id, type: entry.name }));
-        const appOption = options["app"];
-        const appNames = parseNames(typeof appOption === "string" ? appOption : undefined);
         const packages =
             appNames === undefined
                 ? undefined
