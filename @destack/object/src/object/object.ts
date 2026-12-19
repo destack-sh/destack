@@ -94,7 +94,7 @@ import type { AuditAction } from "../audit/action.ts";
 import { Action } from "../declare/action.ts";
 import { type ActionKeysDefinition, METHOD_KEYBINDINGS } from "../declare/keybinding.ts";
 import { ActionCall } from "../declare/call.ts";
-import { ActionInput } from "../declare/input.ts";
+import { ActionInput, type ActionWithin } from "../declare/input.ts";
 import { current } from "../declare/variable.ts";
 import { Comparison } from "../filter/comparison.ts";
 import { FilterField } from "../filter/filter.ts";
@@ -331,7 +331,7 @@ interface ObjectCache<Self extends ObjectType = ObjectType> {
     /** The methods callers call, described with the schema parts they share. */
     methods?: MethodDescriptions;
     /** The references held within a field their row shares with their target, by reference. */
-    withinFields?: ReadonlyMap<string, string>;
+    withinFields?: ReadonlyMap<string, ActionWithin>;
 }
 
 /** How far back each window of finished objects goes, a month as 30 days. */
@@ -3947,24 +3947,28 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
     }
 
     /** The references held within a field their row shares with their target, by reference. */
-    get withinFields(): ReadonlyMap<string, string> {
+    get withinFields(): ReadonlyMap<string, ActionWithin> {
         this.cache.withinFields ??= new Map(
-            Object.entries(this.fields).flatMap(([name, field]): [string, string][] => {
-                // require a reference to one type under the shared name on the row and its target
-                const shared = field.within;
-                if (shared === undefined) {
+            Object.entries(this.fields).flatMap(([name, field]): [string, ActionWithin][] => {
+                // require the row's shared field and the target's to reach one type
+                const { within } = field;
+                if (within === undefined) {
                     return [];
                 }
                 const target = field.target?.();
-                const own = this.fields[shared];
-                const theirs = target?.fields[shared];
-                const isShared =
-                    own?.type === "reference" &&
-                    theirs?.type === "reference" &&
-                    own.target?.() === theirs.target?.();
-                if (target === undefined || !isShared) {
+                const own = this.fields[within];
+                const shared = target === undefined ? undefined : field.shared;
+                const theirs =
+                    shared?.as === "parent"
+                        ? target?.parent?.object
+                        : target?.fields[within]?.target?.();
+                if (
+                    shared === undefined ||
+                    own?.type !== "reference" ||
+                    own.target?.() !== theirs
+                ) {
                     throw new TypeError(
-                        `reference '${name}' of '${this.name}' is invalid: '${this.name}' and its target must both reference one type as '${shared}'`,
+                        `reference '${name}' of '${this.name}' is invalid: '${this.name}' and its target must both reference one type as '${within}'`,
                     );
                 }
 
@@ -4001,14 +4005,14 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
             } else if (row === undefined) {
                 throw ObjectError.of("REFERENCE_NOT_FOUND", `${target.name} '${id}' not found`);
             }
-            const theirs = ObjectType.#idOf(row[shared]);
-            const ours = ObjectType.#idOf(after[shared]);
+            const theirs = ObjectType.#idOf(row[shared.as]);
+            const ours = ObjectType.#idOf(after[shared.field]);
 
             // keep a match, clear a reference the shared field moved off, refuse any other
             const isMoved =
                 before !== null &&
                 ObjectType.#idOf(before[name]) === id &&
-                ObjectType.#idOf(before[shared]) !== ours;
+                ObjectType.#idOf(before[shared.field]) !== ours;
             if (theirs === ours) {
                 continue;
             } else if (isMoved) {
@@ -4016,7 +4020,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
             } else {
                 throw ObjectError.of(
                     "REFERENCE_INVALID",
-                    `${name} '${id}' is invalid: it is in ${shared} '${theirs ?? "none"}', not '${ours ?? "none"}'`,
+                    `${name} '${id}' is invalid: it is in ${shared.field} '${theirs ?? "none"}', not '${ours ?? "none"}'`,
                 );
             }
         }

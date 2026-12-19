@@ -126,6 +126,14 @@ export type ActionType =
     | Exclude<ValueType, { readonly kind: "object" }>
     | (Extract<ValueType, { readonly kind: "object" }> & ActionObjects);
 
+/** The field picked objects share with the objects an action is on, by its name on each. */
+export interface ActionWithin {
+    /** The field on the objects the action is on, such as a task's project. */
+    readonly field: string;
+    /** The same value's field on the picked objects, such as a milestone's parent. */
+    readonly as: string;
+}
+
 /** Where an input's objects come from, and which of them it takes. */
 export interface ActionObjects {
     /** Where they come from. */
@@ -133,7 +141,7 @@ export interface ActionObjects {
     /** The condition they meet for the action to apply, absent for any. */
     readonly where: JsonCondition | undefined;
     /** The field they share with the objects the action is on, absent for none. */
-    readonly within: string | undefined;
+    readonly within: ActionWithin | undefined;
     /** The field referring to the objects the action is on, absent for none. */
     readonly under: string | undefined;
     /** The condition of the object a form starts at, absent for none. */
@@ -751,7 +759,7 @@ export const ActionInputDescription = schema.object({
     /** The condition an object meets. */
     where: Condition.schema.exactOptional(),
     /** The field an object shares with the objects the action is on. */
-    within: schema.string().exactOptional(),
+    within: schema.object({ field: schema.string(), as: schema.string() }).exactOptional(),
     /** The field of an object referring to the objects the action is on. */
     under: schema.string().exactOptional(),
     /** The condition of the object a form starts at. */

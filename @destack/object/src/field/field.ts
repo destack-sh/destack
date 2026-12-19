@@ -1,7 +1,12 @@
 import { ObjectReference, ObjectTypeReference, Subject } from "@destack/sync";
 import type { IconName } from "@destack/icon";
 import type { SchemaIssue } from "@orpc/contract";
-import { ActionInput, type ActionType, type InputPresence } from "../declare/input.ts";
+import {
+    ActionInput,
+    type ActionType,
+    type ActionWithin,
+    type InputPresence,
+} from "../declare/input.ts";
 import { ValueType } from "../presentation/value.ts";
 import { NumberInput } from "../declare/number.ts";
 import { TimeUnit } from "./unit.ts";
@@ -1161,12 +1166,29 @@ export class Field<Configuration extends FieldConfiguration = FieldConfiguration
         return ValueType.any;
     }
 
+    /** The field targets share with the row: their own of the same name, else their parent. */
+    get shared(): ActionWithin | undefined {
+        // share nothing outside a reference within a field
+        const { within } = this;
+        const target = this.type === "reference" ? this.target?.() : undefined;
+        if (within === undefined || target === undefined) {
+            return undefined;
+        }
+        // share the field the target has of the same name
+        else if (Object.hasOwn(target.fields, within)) {
+            return { field: within, as: within };
+        }
+        // share the target's parent where it nests, else nothing for its type to refuse
+        else {
+            return target.parent === undefined ? undefined : { field: within, as: "parent" };
+        }
+    }
+
     /** Build the action input the field takes: objects picked, else a value of its type. */
     actionInput(name: string, presence?: InputPresence): ActionInput {
         // pick objects of a reference's type within the field's scope, or of its types anywhere
         const { valueType } = this;
-        const within =
-            this.type === "reference" && this.target !== undefined ? this.within : undefined;
+        const within = this.shared;
         const type: ActionType =
             valueType.kind === "object"
                 ? {

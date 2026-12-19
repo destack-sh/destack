@@ -3,7 +3,7 @@ import { argument, plural, t } from "@destack/locale";
 import { schema } from "@destack/schema";
 import { Scope } from "@destack/sync";
 import { expect, refusal, test } from "@destack/test";
-import { defineObject, definePackage, field } from "../index.ts";
+import { defineObject, definePackage, field, nested } from "../index.ts";
 import { TestObjectStore, testIdentity } from "../test/index.ts";
 import { users } from "../../tests/fixture/user.ts";
 
@@ -144,4 +144,81 @@ test("refuse a milestone held within a field its target lacks", () => {
             "reference 'milestone' of 'issue' is invalid: 'issue' and its target must both reference one type as 'team'",
         ),
     );
+});
+
+test("keep a card's stage in its project, as stages nest in projects", async () => {
+    // nest stages in projects
+    const stage = defineObject(
+        {
+            name: "stage",
+            plural: "stages",
+            title: t`${plural(argument("count"), { one: "stage", other: "stages" })}`,
+            scope: [principal.space],
+            fields: { name: field.string(schema.string().min(1)) },
+            traits: [nested({ in: project, add: "write" })],
+            access,
+        },
+        (method) => ({ create: method.create() }),
+    );
+
+    // keep a card's stage in the card's project
+    const card = defineObject(
+        {
+            name: "card",
+            plural: "cards",
+            title: t`${plural(argument("count"), { one: "card", other: "cards" })}`,
+            scope: [principal.space],
+            fields: {
+                title: field.string(schema.string().min(1)),
+                project: field.reference(project, { delete: "keep" }).local().optional(),
+                stage: field
+                    .reference(stage, { delete: "keep", within: "project" })
+                    .local()
+                    .optional(),
+            },
+            access,
+        },
+        (method) => ({ create: method.create() }),
+    );
+    const board = definePackage({ ...testIdentity, objects: [project, stage, card] });
+
+    // serve alice's space, with a stage in each of two projects
+    await using objects = await TestObjectStore.open({
+        packages: [board],
+        owners: [principal.user.reference(Scope.universe.id, users.alice)],
+    });
+    const client = objects.as(users.alice).client(board);
+    const scope = objects.scope;
+    const launch = await client.project.create({ scope, name: "Launch" });
+    const migration = await client.project.create({ scope, name: "Migration" });
+    const beta = await client.stage.create({ scope, name: "Beta", parent: { id: launch.id } });
+    const cutover = await client.stage.create({
+        scope,
+        name: "Cutover",
+        parent: { id: migration.id },
+    });
+
+    // take the launch's stage, and refuse the migration's
+    const kept = await client.card.create({
+        scope,
+        title: "Notes",
+        project: { id: launch.id },
+        stage: { id: beta.id },
+    });
+    const refused = await refusal(
+        client.card.create({
+            scope,
+            title: "Notes",
+            project: { id: launch.id },
+            stage: { id: cutover.id },
+        }),
+    );
+    expect({ kept: kept.stage?.id, refused }).toEqual({
+        kept: beta.id,
+        refused: [
+            "BAD_REQUEST",
+            "REFERENCE_INVALID",
+            `stage '${cutover.id}' is invalid: it is in project '${migration.id}', not '${launch.id}'`,
+        ],
+    });
 });
