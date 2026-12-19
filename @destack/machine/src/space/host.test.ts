@@ -130,3 +130,49 @@ test("eager policy activates all stored and placed spaces on sync and never idle
     expect(started).toEqual([spaceA, spaceB]);
     expect(await host.sweepIdle(999_999)).toBe(0);
 });
+
+test("waitActive resolves once an asleep space activates or its caller aborts", async () => {
+    // set up an on-demand host with an asleep space
+    const environment = testHost();
+    const machineId = Identifier.create("machine", environment);
+    const space = Identifier.create("space", environment);
+    const health = new Health(machineId, environment.telemetry);
+    health.set("up", "enabled");
+    const { storage } = fakeStorage([]);
+    const host = new SpacePartitionHost<HostedPartition>({
+        machineId,
+        health,
+        storage,
+        policy: { kind: "on-demand", idleMilliseconds: 500 },
+        start: async (id) => ({
+            id,
+            restartIfRoleChanged: async () => "primary",
+            isIdle: () => true,
+            close: async () => {},
+            destroy: async () => {},
+        }),
+        prune: async () => {},
+        capture: (error) => {
+            throw error;
+        },
+        now: () => 1_000,
+    });
+
+    // aborting a wait resolves without activating the space
+    const cancelled = new AbortController();
+    const aborted = host.waitActive(space, cancelled.signal);
+    cancelled.abort();
+    await aborted;
+    expect(host.get(space)).toBeUndefined();
+
+    // activating the space wakes a waiter without a second start
+    let isAwake = false;
+    const waiting = host.waitActive(space).then(() => {
+        isAwake = true;
+    });
+    await Promise.resolve();
+    expect(isAwake).toBe(false);
+    await host.activate(space);
+    await waiting;
+    expect(isAwake).toBe(true);
+});

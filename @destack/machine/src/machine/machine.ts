@@ -811,16 +811,29 @@ export class Machine {
 
         // follow a space at the stack package of the machine serving it, once this machine serves
         const spaceId = schema.identifier("space").parse(scope);
-        const stackOf = async (signal: AbortSignal) => {
-            // wait until this machine serves, refusing while it pauses, then call the space as itself
-            await this.health.waitUp(signal);
+        const readPlacement = () => this.#placement(spaceId);
+        const placed = async () => {
+            const row = await readPlacement();
 
-            return this.connection(installationPackage, spaceId);
+            return row === undefined ? undefined : JSON.stringify(row);
         };
-        const placed = () => this.#placed(spaceId);
         const moved = (from: string | undefined, signal: AbortSignal) =>
-            this.database.log.waitUntil(async () => (await placed()) !== from, signal);
+            this.database.log.waitUntil(async () => (await placed()) !== from, signal, {
+                tables: [accountObject.placement.table],
+            });
         const isServing = () => this.health.status === "up";
+        const { health, partitions, id: machineId } = this;
+        const connectStack = () => this.connection(installationPackage, spaceId);
+        const waitActiveOrMoved = async (from: string, signal: AbortSignal) => {
+            // wait until the asleep local space activates or moves away, cancelling the other wait
+            const group = new AbortController();
+            const linked = AbortSignal.any([signal, group.signal]);
+            try {
+                await Promise.race([partitions.waitActive(spaceId, linked), moved(from, linked)]);
+            } finally {
+                group.abort();
+            }
+        };
 
         return {
             stream: async function* (subscription, signal) {
@@ -828,8 +841,20 @@ export class Machine {
                 let isStreamed = false;
                 while (!signal.aborted) {
                     // wait until this machine serves, then read where the directory places the space
-                    const stack = await stackOf(signal);
-                    const from = await placed();
+                    await health.waitUp(signal);
+                    const row = await readPlacement();
+                    const from = row === undefined ? undefined : JSON.stringify(row);
+
+                    // leave an asleep local on-demand space asleep until a request or move activates it
+                    if (
+                        partitions.policy.kind === "on-demand" &&
+                        row?.machine.id === machineId &&
+                        partitions.get(spaceId) === undefined
+                    ) {
+                        await waitActiveOrMoved(present(from, "a placed space's snapshot"), signal);
+                        continue;
+                    }
+                    const stack = await connectStack();
 
                     // stream its rows, waiting out a move or a stop of this machine's serving
                     try {
@@ -863,13 +888,11 @@ export class Machine {
         };
     }
 
-    /** Read a space's placement in the directory as JSON, to see it change. */
-    async #placed(spaceId: Identifier<"space">): Promise<string | undefined> {
-        const row = await this.directory.snapshot
+    /** Read a space's placement row in the directory, absent when unplaced. */
+    #placement(spaceId: Identifier<"space">) {
+        return this.directory.snapshot
             .read(accountObject.placement.table)
             .findFirst({ where: { space: { id: spaceId } } });
-
-        return row === undefined ? undefined : JSON.stringify(row);
     }
 
     /** Verify the universe's or a space's token for a package, its binding left to the caller. */

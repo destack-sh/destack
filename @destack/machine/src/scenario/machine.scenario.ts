@@ -31,7 +31,7 @@ export const restart = defineScenario({
             operation: "machine.restart",
             times: "{restarts}",
             then: [
-                { spans: { name: "destack.space.start", host: "home" }, count: "{restarts * 4}" },
+                { spans: { name: "destack.space.start", host: "home" }, count: "{restarts * 2}" },
             ],
         },
     ],

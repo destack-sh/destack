@@ -62,6 +62,8 @@ export class SpacePartitionHost<Partition extends HostedPartition> {
     readonly #active = new Map<Identifier<"space">, Promise<Partition>>();
     /** Last touch timestamp per active space for idle eviction. */
     readonly #touched = new Map<Identifier<"space">, number>();
+    /** Callbacks awaiting a space's activation, by space identifier. */
+    readonly #waiters = new Map<Identifier<"space">, Set<() => void>>();
     /** Host options. */
     readonly #options: SpacePartitionHostOptions<Partition>;
 
@@ -84,6 +86,33 @@ export class SpacePartitionHost<Partition extends HostedPartition> {
     /** Return an active partition promise if already started. */
     get(space: Identifier<"space">): Promise<Partition> | undefined {
         return this.#active.get(space);
+    }
+
+    /** Wait until a space is activated, returning immediately when already active or aborted. */
+    waitActive(space: Identifier<"space">, signal?: AbortSignal): Promise<void> {
+        if (this.#active.has(space) || signal?.aborted === true) {
+            return Promise.resolve();
+        }
+
+        return new Promise<void>((resolve) => {
+            // register the waiter and remove it if the caller aborts first
+            let set = this.#waiters.get(space);
+            if (set === undefined) {
+                set = new Set();
+                this.#waiters.set(space, set);
+            }
+            const wake = () => {
+                // remove this waiter and resolve its promise
+                set.delete(wake);
+                if (set.size === 0) {
+                    this.#waiters.delete(space);
+                }
+                signal?.removeEventListener("abort", wake);
+                resolve();
+            };
+            set.add(wake);
+            signal?.addEventListener("abort", wake, { once: true });
+        });
     }
 
     /** Activate a space partition on demand, deduplicating concurrent starts. */
@@ -121,6 +150,13 @@ export class SpacePartitionHost<Partition extends HostedPartition> {
             this.#touched.delete(space);
         });
         this.#active.set(space, starting);
+        const waiters = this.#waiters.get(space);
+        if (waiters !== undefined) {
+            this.#waiters.delete(space);
+            for (const wake of waiters) {
+                wake();
+            }
+        }
 
         return starting;
     }
@@ -237,6 +273,14 @@ export class SpacePartitionHost<Partition extends HostedPartition> {
 
     /** Close every active partition, refusing with any that failed to close. */
     async closeAll(): Promise<void> {
+        // release any callers waiting on asleep spaces
+        for (const waiters of this.#waiters.values()) {
+            for (const wake of waiters) {
+                wake();
+            }
+        }
+        this.#waiters.clear();
+
         // await every starting partition even if one failed
         const started = await Promise.allSettled(
             [...this.#active].map(async ([id, partition]) => ({ id, partition: await partition })),
