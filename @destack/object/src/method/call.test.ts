@@ -58,6 +58,7 @@ const slip = defineObject(
         },
         access: {
             permissions: { read: relation("borrower"), issue: none() },
+            reserved: ["read"],
         },
     },
     (method) => ({

@@ -37,6 +37,7 @@ export const project = defineObject(
                 write: union(relation("owner"), relation("member")),
                 manage: relation("owner"),
             },
+            reserved: ["manage"],
         },
         traits: [trashable({ within: { days: 30 }, by: "manage" }), shareable({ by: "manage" })],
     },

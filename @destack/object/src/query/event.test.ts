@@ -55,6 +55,7 @@ const visit = defineObject(
         },
         access: {
             permissions: { read: relation("visitor"), create: none(), visit: relation("visitor") },
+            reserved: ["read", "visit"],
         },
     },
     (method) => ({

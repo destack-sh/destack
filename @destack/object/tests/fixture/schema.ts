@@ -72,6 +72,7 @@ export const team = defineObject({
     access: {
         relations: { member: { subjects: [user] } },
         permissions: { read: relation("owner"), write: relation("owner") },
+        reserved: ["read", "write"],
     },
     traits: [shareable({ by: "write" })],
 });
@@ -120,6 +121,7 @@ export const task = defineObject(
                 manage: relation("owner"),
                 tidy: through("scope", "manage"),
             },
+            reserved: ["manage"],
         },
         traits: [trashable({ within: { minutes: 1 }, by: "write" }), shareable({ by: "write" })],
     },

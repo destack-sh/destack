@@ -76,6 +76,7 @@ const poster = defineObject(
         attachments: [tag.attach({ by: "read" })],
         access: {
             permissions: { read: relation("owner") },
+            reserved: ["read"],
         },
     },
     (method) => ({ create: method.create({ permission: "read" }) }),
@@ -163,6 +164,7 @@ const photo = defineObject(
         attachments: [remark.attach({ by: "read" }), marker.attach({ by: "read" })],
         access: {
             permissions: { read: relation("owner") },
+            reserved: ["read"],
         },
     },
     (method) => ({
@@ -181,6 +183,7 @@ const task = defineObject(
         fields: { owner: field.reference(principal.user).caller() },
         access: {
             permissions: { read: relation("owner") },
+            reserved: ["read"],
         },
     },
     (method) => ({ create: method.create({ permission: "read" }) }),
@@ -229,6 +232,7 @@ const board = defineObject(
                 read: union(relation("owner"), relation("viewer")),
                 manage: relation("owner"),
             },
+            reserved: ["manage"],
         },
         traits: [shareable({ by: "manage" })],
     },

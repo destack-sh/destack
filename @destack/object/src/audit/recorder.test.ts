@@ -265,6 +265,7 @@ const locker = defineObject(
         fields: { owner: field.reference(principal.user).caller(), version: field.integer() },
         access: {
             permissions: { read: relation("owner") },
+            reserved: ["read"],
         },
         traits: [audited({ reads: true })],
     },

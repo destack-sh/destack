@@ -353,6 +353,7 @@ const mention = defineObject(
         access: {
             relations: { recipient: { subjects: [principal.user] } },
             permissions: { read: relation("recipient"), create: none() },
+            reserved: ["read"],
         },
     },
     (method) => ({
@@ -999,6 +1000,7 @@ test("filter replicated rows by permission", async () => {
                     create: none(),
                     write: none(),
                 },
+                reserved: ["use"],
             },
         },
         (method) => ({

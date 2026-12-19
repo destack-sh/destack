@@ -129,6 +129,7 @@ const photo = defineObject({
     },
     access: {
         permissions: { read: relation("owner"), write: relation("owner") },
+        reserved: ["read", "write"],
     },
 });
 

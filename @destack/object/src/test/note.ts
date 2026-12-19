@@ -99,7 +99,10 @@ export const edit = defineObject(
             /** Nothing beyond the keys. */
             data: field.json(schema.object({})),
         },
-        access: { permissions: { read: relation("editor"), create: relation("editor") } },
+        access: {
+            permissions: { read: relation("editor"), create: relation("editor") },
+            reserved: ["read", "create"],
+        },
     },
     (method) => ({
         list: method.list(),
