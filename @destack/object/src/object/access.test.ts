@@ -321,6 +321,9 @@ test("guard columns by field", () => {
         updatedByScope: "read",
         updatedByType: "read",
     });
+
+    // need a separate permission only for the note, guarded past read
+    expect(card.concealable(card.reading?.name)).toEqual(["note"]);
 });
 
 test("reveal personal fields guarded by read", () => {

@@ -1054,9 +1054,7 @@ export class ObjectTypeIndex {
 
     /** List an object type's guarded fields, but those a permission reads. */
     concealable(table: Table, permission?: string): readonly string[] {
-        const guards = Object.entries(this.#objects.get(table)?.guards ?? {});
-
-        return guards.flatMap(([column, guard]) => (guard === permission ? [] : [column]));
+        return this.#objects.get(table)?.concealable(permission) ?? [];
     }
 
     /** List the permissions guarding some columns of an object type. */

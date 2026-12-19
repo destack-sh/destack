@@ -56,10 +56,7 @@ export const Published = {
     /** Refuse objects guarding fields past their read, or reading other rows. */
     require(object: ObjectType): void {
         // refuse a field guarded by another permission than the type's read
-        const reading = object.reading?.name;
-        const [guarded] = Object.entries(object.guards).flatMap(([column, guard]) =>
-            guard === reading ? [] : [column],
-        );
+        const [guarded] = object.concealable(object.reading?.name);
         if (guarded !== undefined) {
             throw new TypeError(
                 `published object '${object.name}' is invalid: field '${guarded}' is guarded`,

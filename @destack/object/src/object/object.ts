@@ -1318,6 +1318,13 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         return this.#leaves;
     }
 
+    /** List the guarded columns, but those a permission reads. */
+    concealable(permission: string | undefined): readonly string[] {
+        return Object.entries(this.guards).flatMap(([column, guard]) =>
+            guard === permission ? [] : [column],
+        );
+    }
+
     /** The read permission each guarded column needs, in column order. */
     get guards(): Readonly<Record<string, string>> {
         this.cache.guards ??= ObjectType.#guards(
