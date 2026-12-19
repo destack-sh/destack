@@ -792,9 +792,44 @@ export class TableDefinition<
                 );
             }
         }
-        this.#constraints.set(dialect, constraints);
+        // drop each plain index whose columns lead another index or unique constraint
+        const kept = constraints.filter(
+            (constraint) =>
+                !(constraint instanceof Index) ||
+                !constraints.some(
+                    (other) =>
+                        other !== constraint && TableDefinition.#isCovered(constraint, other),
+                ),
+        );
+        this.#constraints.set(dialect, kept);
 
-        return constraints;
+        return kept;
+    }
+
+    /** Decide whether another constraint serves every lookup a plain index serves. */
+    static #isCovered(index: Index, other: TableConstraint): boolean {
+        // compare only a plain index over columns, and a full index or unique constraint
+        const isPlain =
+            !index.isUnique &&
+            index.predicate === undefined &&
+            !index.isSparse &&
+            index.columns.every((key) => key instanceof Column);
+        const covering =
+            other instanceof Unique
+                ? other.columns
+                : other instanceof Index && other.predicate === undefined && !other.isSparse
+                  ? other.columns
+                  : undefined;
+        if (!isPlain || covering === undefined || covering.length < index.columns.length) {
+            return false;
+        }
+
+        // cover it by the same leading columns, keeping one of two equal plain indexes by name
+        const isLeading = index.columns.every((key, position) => key === covering[position]);
+        const isTie =
+            other instanceof Index && !other.isUnique && covering.length === index.columns.length;
+
+        return isLeading && (!isTie || index.name > other.name);
     }
 
     /** Write the columns a row has in JSON form, leaving out concealed ones. */

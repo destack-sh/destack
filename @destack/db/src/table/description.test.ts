@@ -134,6 +134,36 @@ test("rebuild a table from state", async () => {
     );
 });
 
+test("drop each plain index another index or unique constraint covers", () => {
+    // index a pair uniquely, then its first column, the pair, the second, and a part of the first
+    const tagging = defineTable(
+        "describe_tagging",
+        {
+            id: text("id").primaryKey(),
+            parent: text("parent").notNull(),
+            tag: text("tag").notNull(),
+        },
+        {
+            constraints: (columns) => [
+                unique("describe_tagging_once").on(columns.parent, columns.tag),
+                index("describe_tagging_parent").on(columns.parent),
+                index("describe_tagging_pair").on(columns.parent, columns.tag),
+                index("describe_tagging_tag").on(columns.tag),
+                index("describe_tagging_open")
+                    .on(columns.parent)
+                    .where({ tag: { isNotNull: true } }),
+            ],
+        },
+    );
+
+    // keep the second column's and the partial index, the unique constraint serving the rest
+    const { indexes } = describeTable(tagging, "postgresql");
+    expect(indexes.map((each) => each.name).toSorted()).toEqual([
+        "destack__db__describe_tagging_open",
+        "destack__db__describe_tagging_tag",
+    ]);
+});
+
 test("refuse shared constraint names", () => {
     // declare a unique constraint and an index under one name
     const label = defineTable(
@@ -142,7 +172,7 @@ test("refuse shared constraint names", () => {
         {
             constraints: (columns) => [
                 unique("label_code").on(columns.code),
-                index("label_code").on(columns.code),
+                index("label_code").on(columns.code, columns.id),
             ],
         },
     );
