@@ -1,4 +1,4 @@
-import { ObjectAppearance, type ObjectType } from "@destack/object";
+import { AWAITING_APPROVAL, ObjectAppearance, type ObjectType } from "@destack/object";
 import type { DeviceClient } from "@destack/object/device";
 import type { CommandContext } from "../command/context.ts";
 import { CliError } from "../error/index.ts";
@@ -81,7 +81,7 @@ export class ObjectWatch {
             // show the condition it waits on, and how to approve a plan
             else if (cause !== null && !json) {
                 const hint =
-                    cause.progress === "approval"
+                    cause.condition?.reason === AWAITING_APPROVAL
                         ? `approve it with 'destack approvals'`
                         : undefined;
                 const title = isDelete ? "Removing" : "Waiting";
