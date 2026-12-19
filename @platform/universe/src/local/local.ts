@@ -682,15 +682,19 @@ export class LocalUniverse {
 
     /** Accept the universe's invitation to own the platform's organization. */
     async #acceptOwner(device: ComputerDevice): Promise<void> {
+        // list the operator's invitations to own an organization
         const words = ["user", "@me", "invitations", "--json"];
         const { items } = schema
             .object({ items: schema.array(Invitation.schema) })
             .parse(JSON.parse(await this.cli(words, device)));
         const owning = items.filter(
-            (each) =>
-                each.relationship.object.type === "organization" &&
-                each.relationship.relation === "owner",
+            ({ relationship }) =>
+                relationship.object.type === "organization" &&
+                "relation" in relationship &&
+                relationship.relation === "owner",
         );
+
+        // accept each one
         for (const invitation of owning) {
             await this.cli(["user", "@me", "accept", "--invitation", invitation.id], device);
         }
