@@ -490,7 +490,12 @@ export class Outbox {
                 );
                 await this.#instruments.span(
                     "destack.outbox.push",
-                    { "destack.outbox.mutations": mutations.length },
+                    {
+                        "destack.outbox.mutations": mutations.length,
+                        "destack.outbox.calls": mutations.flatMap((each) =>
+                            each.calls.map((call) => `${call.type.type}.${call.method}`),
+                        ),
+                    },
                     async () => {
                         const result = await remote.push(
                             home,
