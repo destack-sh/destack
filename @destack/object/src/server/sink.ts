@@ -773,6 +773,7 @@ export class ObjectSink {
         const outbox = this.store.outbox;
         const prediction = outbox?.prediction;
         const { synced } = following;
+        const wait = publisher.wait;
         try {
             // follow the replica until stopped
             const followed = replica.follow(
@@ -793,6 +794,18 @@ export class ObjectSink {
                     lag: this.store.authorizer.schema.lag,
                     network: this.store.environment.network,
                     received: (page) => this.store.receive(page),
+                    ...(wait === undefined
+                        ? {}
+                        : {
+                              wait: (from, waitSignal, subscription) =>
+                                  wait(
+                                      {
+                                          ...present(subscription, "the followed subscription"),
+                                          ...from,
+                                      },
+                                      waitSignal,
+                                  ),
+                          }),
                     ...(prediction === undefined ? {} : { prediction }),
                     ...(outbox === undefined
                         ? {}
