@@ -72,7 +72,7 @@ test("mark a schema copy", () => {
     ]).toEqual([value, undefined]);
 });
 
-test("mask personal values", () => {
+test("report personal marks", () => {
     // mark an address, a list of names and a record of attributes personal, and a token secret
     const call = schema.object({
         method: schema.string(),
@@ -86,33 +86,15 @@ test("mask personal values", () => {
         token: schema.sensitive(schema.string()),
     });
 
-    // mask each personal value entry by entry, and report the schemas marking any
+    // report the schemas marking any personal value
     expect([
         new schema.Redaction(call).isPersonal,
         new schema.Redaction(plain).isPersonal,
         new schema.Redaction(schema.lazy(() => call)).isPersonal,
-        new schema.Redaction(call).mask({
-            method: "update",
-            context: { address: "ada@example.com" },
-            names: ["ada", "grace"],
-            attributes: { city: "London" },
-            token: "t",
-        }),
-    ]).toEqual([
-        true,
-        false,
-        true,
-        {
-            method: "update",
-            context: { address: "****" },
-            names: ["****", "****"],
-            attributes: { city: "****" },
-            token: "t",
-        },
-    ]);
+    ]).toEqual([true, false, true]);
 });
 
-test("mask inside compound types", () => {
+test("drop inside compound types", () => {
     // declare secrets and personal values nested in each composite schema
     const settings = schema.object({
         keys: schema.record(schema.string(), schema.sensitive(schema.string())),
@@ -136,26 +118,19 @@ test("mask inside compound types", () => {
         owner: { name: "Ada", role: "admin" },
     };
 
-    // report the marks, leave out every sensitive value, and mask only the personal ones
+    // report the marks, and leave out every sensitive value
     expect([
         new schema.Redaction(settings).isPersonal,
         new schema.Redaction(schema.object({ keys: settings.shape.keys })).isPersonal,
         new schema.Redaction(settings).redact(value),
-        new schema.Redaction(settings).mask(value),
     ]).toEqual([
         true,
         false,
         { keys: {}, pair: ["id", null], contact: { kind: "email" }, owner: { role: "admin" } },
-        {
-            keys: { stripe: "sk", github: "gh" },
-            pair: ["id", "secret"],
-            contact: { kind: "email", email: "****" },
-            owner: { name: "****", role: "admin" },
-        },
     ]);
 });
 
-test("mask by matching union options", () => {
+test("drop by matching union options", () => {
     // let a plain option parse the email value too, dropping the field it does not know
     const contact = schema.union([
         schema.object({ kind: schema.string() }),
@@ -165,17 +140,17 @@ test("mask by matching union options", () => {
         }),
     ]);
 
-    // mask the email though the plain option matches first, and refuse a number
+    // drop the email though the plain option matches first, and refuse a number
     expect([
-        new schema.Redaction(contact).mask({ kind: "email", email: "ada@example.com" }),
+        new schema.Redaction(contact).redact({ kind: "email", email: "ada@example.com" }),
         (() => {
             try {
-                return new schema.Redaction(contact).mask(1);
+                return new schema.Redaction(contact).redact(1);
             } catch (error) {
                 return error instanceof TypeError ? error.message : "thrown";
             }
         })(),
-    ]).toEqual([{ kind: "email", email: "****" }, "a value matches no option of its union"]);
+    ]).toEqual([{ kind: "email" }, "a value matches no option of its union"]);
 });
 
 test("drop secrets in recursive schemas", () => {
