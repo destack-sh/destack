@@ -1,5 +1,6 @@
 import type { TextInlineNode } from "@destack/object";
 import * as style from "@destack/style";
+import * as typography from "@destack/theme/text";
 import { color, space } from "@destack/theme/tokens.stylex";
 import {
     type Accessor,
@@ -18,6 +19,8 @@ import {
     ListBoxGroup,
     ListBoxGroupLabel,
     ListBoxItem,
+    ListBoxItemDescription,
+    type ListBoxElementProperties,
     Typeahead,
     TypeaheadState,
 } from "../list-box/index.ts";
@@ -31,6 +34,14 @@ const styles = style.create({
         display: "flex",
         alignItems: "center",
         gap: space[2],
+    },
+    description: {
+        display: "flex",
+        flexShrink: 0,
+        alignItems: "center",
+        gap: space[2],
+        marginInlineStart: "auto",
+        color: color.mutedForeground,
     },
     icon: {
         width: "1em",
@@ -231,6 +242,19 @@ export function TextEditorMenuItem(properties: TextEditorMenuItemProperties): JS
         >
             {properties.children}
         </ListBoxItem>
+    );
+}
+
+/** Render the details at an item's end, such as an object's identifier and type. */
+export function TextEditorMenuItemDescription(
+    properties: ListBoxElementProperties<JSX.HTMLAttributes<HTMLSpanElement>>,
+): JSX.Element {
+    return (
+        <ListBoxItemDescription
+            data-slot="text-editor-menu-item-description"
+            {...properties}
+            xstyle={[typography.text.xs, styles.description, properties.xstyle]}
+        />
     );
 }
 
