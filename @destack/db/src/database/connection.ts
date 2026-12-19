@@ -1100,6 +1100,8 @@ export class DatabaseConnectionState {
     readonly commitGroup = new CommitGroup();
     /** The process's latest read of the log, which its followers share. */
     readonly tail = new LogTail<SequencedEntry>();
+    /** Digests of logged table layouts computed once per connection. */
+    readonly layouts = new Map<Table, Promise<string>>();
     /** Open a channel of a name to the database's other connections, absent for a sole writer. */
     readonly openChannel: ((name: string) => Channel<unknown>) | undefined;
     /** The database's namespace in a shared SQLite store, absent for a separate database. */

@@ -124,6 +124,24 @@ export class Log {
         return (await Digest.json(described, crypto)).slice(0, LAYOUT_LENGTH);
     }
 
+    /** Digest a table's logged layout once per database connection. */
+    layout(table: Table): Promise<string> {
+        // reuse the layout digest computed earlier on this connection
+        const cached = this.database.state.layouts.get(table);
+        if (cached !== undefined) {
+            return cached;
+        }
+        const computed = Log.layout(table, this.database.state.environment.crypto).catch(
+            (error: unknown) => {
+                this.database.state.layouts.delete(table);
+                throw error;
+            },
+        );
+        this.database.state.layouts.set(table, computed);
+
+        return computed;
+    }
+
     /** Read a table's row images before their first change between two sequences, by key. */
     async images(
         table: Table,
