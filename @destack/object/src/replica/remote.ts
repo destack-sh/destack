@@ -13,13 +13,7 @@ import { Failure } from "@destack/error";
 import { Message } from "@destack/locale";
 import { Refusal, SyncError } from "@destack/sync";
 import { waitAborted, TaskGroup } from "@destack/environment";
-import type {
-    ApplyResult,
-    PresentRequest,
-    PresentResult,
-    PushResult,
-    StoreDescription,
-} from "./replica.ts";
+import type { ApplyResult, PushResult, StoreDescription } from "./replica.ts";
 import type { SearchRequest, SearchResult } from "../client/search.ts";
 import type { ObjectDescription } from "../object/description.ts";
 import type { Digest } from "@destack/schema";
@@ -220,11 +214,6 @@ export interface ObjectRemote extends sync.Publisher {
     readonly call: (scope: string, call: sync.Call, signer?: Signer) => Promise<JsonValue>;
     /** Search a scope at its home. */
     readonly search: (request: SearchRequest, signal?: AbortSignal) => Promise<SearchResult>;
-    /** Stream object presentations by reference under PRESENT until aborted. */
-    readonly present?: (
-        request: PresentRequest,
-        signal?: AbortSignal,
-    ) => AsyncIterable<PresentResult>;
     /** Send an unstored event to an object's readers, as a signing principal or the caller. */
     readonly broadcast: (
         scope: string,
