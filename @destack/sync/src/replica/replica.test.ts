@@ -2291,7 +2291,10 @@ test("fail a wait on a failed replica until it follows again", async () => {
             () => undefined,
             (error: unknown) => {
                 const failure = Failure.of(error);
-                const cause = error instanceof Error ? Failure.of(error.cause).message : undefined;
+                const cause =
+                    error instanceof Error && error.cause !== undefined
+                        ? Failure.of(error.cause).message
+                        : undefined;
 
                 return [failure.reason, failure.message, cause];
             },
@@ -2336,11 +2339,7 @@ test("fail a wait on a failed replica until it follows again", async () => {
 
     // expect the follow failure on the replica until the next follow
     expect({ refused, elapsed, passed }).toEqual({
-        refused: [
-            "REPLICA_UNAVAILABLE",
-            "replica 'notes' of 'inbox' is unavailable: its follow failed",
-            "relation 'id' is invalid: undeclared by 'scope'",
-        ],
+        refused: ["QUERY_INVALID", "relation 'id' is invalid: undeclared by 'scope'", undefined],
         elapsed: 0,
         passed: undefined,
     });
