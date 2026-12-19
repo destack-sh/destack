@@ -557,9 +557,10 @@ export async function mount(
             }
 
             // read the language beside the view's code, loading only its root component before rendering
+            //  report a failed load to the view's boundary
             const [catalogs] = await Promise.all([
                 fetchCatalogs(context, root, view.package.id, environment),
-                view.component.preload(),
+                view.component.preload().catch(reportError),
             ]);
             const [localization, setLocalization] = createSignal(
                 Localization.of(context.locale, catalogs, { timeZone: context.timeZone }),
