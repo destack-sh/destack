@@ -1,7 +1,8 @@
 import { type Action, Choice, ObjectGroup, type ObjectRow, type ObjectType } from "@destack/object";
 import * as style from "@destack/style";
+import { Hue } from "@destack/style";
 import type { ObjectReference } from "@destack/sync";
-import { PlainDate, present, schema, TimeZone } from "@destack/schema";
+import { type JsonObject, PlainDate, present, schema, TimeZone } from "@destack/schema";
 import { text } from "@destack/theme/text";
 import { space } from "@destack/theme/tokens.stylex";
 import {
@@ -18,6 +19,7 @@ import {
     useActions,
     useAppearance,
     useContext,
+    useEnvironment,
     useLocale,
     useSelection,
 } from "@destack/view";
@@ -78,6 +80,8 @@ import {
     Timeline,
     TimelineAxis,
     TimelineBody,
+    TimelineCell,
+    TimelineColumn,
     TimelineCorner,
     TimelineGrid,
     TimelineHeader,
@@ -104,6 +108,9 @@ const ENTRY_HEIGHT = 36;
 
 /** The length of an event placed by a single time, an hour as calendars create one by default. */
 const HOUR = 60 * 60 * 1000;
+
+/** The width of a value's column beside a timeline's bars, a short value such as a status. */
+const VALUE_COLUMN = "8rem";
 
 /** The styles of a layout's displays. */
 const styles = style.create({
@@ -830,26 +837,47 @@ function ObjectLayoutCalendarDays(): JSX.Element {
     };
     const isDate = () => present(object.fields[by()], `the field '${by()}'`).type === "date";
     const timed = () => (object.timed?.start === by() ? object.timed : undefined);
+    const { clock } = useEnvironment();
+    const moment = () => ({ now: clock.now(), timeZone: locale().timeZone });
+    const endField = () => {
+        const end = timed()?.end;
+
+        return end !== undefined && "field" in end ? end.field : undefined;
+    };
 
     // place each object over its period, its whole day, or the hour its time starts
     const events = createMemo((): CalendarEvent[] =>
         display.rows().flatMap((row): CalendarEvent[] => {
-            // leave out an object without a value, and place a date over its whole day
+            // read the value and the title
             const value = row[by()];
             const title = appearance(row).title;
+
+            // leave out an object without a value
             if (value === undefined || value === null) {
                 return [];
-            } else if (isDate()) {
-                const day = PlainDate.parse(value);
-
-                return [{ key: row.id, title, start: day, end: day }];
             }
+            // span a date through the type's end day, else its own day
+            else if (isDate()) {
+                const day = PlainDate.parse(value);
+                const field = endField();
+                const end = field === undefined ? null : row[field];
 
+                return [
+                    {
+                        key: row.id,
+                        title,
+                        start: day,
+                        end: end === null || end === undefined ? day : PlainDate.parse(end),
+                    },
+                ];
+            }
             // place a time over the type's period, else the hour it starts
-            const period = timed()?.period(row);
-            const start = schema.number().parse(value);
+            else {
+                const period = timed()?.period(row, moment());
+                const start = schema.number().parse(value);
 
-            return [{ key: row.id, title, start, end: period?.end ?? start + HOUR }];
+                return [{ key: row.id, title, start, end: period?.end ?? start + HOUR }];
+            }
         }),
     );
     const { rowOf, reference } = display;
@@ -864,8 +892,12 @@ function ObjectLayoutCalendarDays(): JSX.Element {
     const isMovable = () =>
         timed() === undefined ? object.isSettable(by()) : updater() !== undefined;
     const onEventChange = (event: CalendarEvent) => {
+        // read the times, the updater and the end field
         const times = timed();
         const update = updater();
+        const field = endField();
+
+        // move a period of instants
         if (
             times !== undefined &&
             update !== undefined &&
@@ -874,9 +906,19 @@ function ObjectLayoutCalendarDays(): JSX.Element {
         ) {
             actions.start(update, element ?? null, {
                 ...update.on([reference(event.key)]),
-                ...times.values({ start: event.start, end: event.end }),
+                ...times.values({ start: event.start, end: event.end }, moment()),
             });
-        } else {
+        }
+        // move a span of days by its start day and end day
+        else if (update !== undefined && field !== undefined && typeof event.start === "string") {
+            actions.start(update, element ?? null, {
+                ...update.on([reference(event.key)]),
+                [by()]: event.start,
+                [field]: event.end,
+            });
+        }
+        // move a value by its setter
+        else {
             const setter = object.setter(by());
             actions.start(setter, element ?? null, {
                 ...setter.on([reference(event.key)]),
@@ -949,13 +991,27 @@ function ObjectLayoutTimelineBars(): JSX.Element {
     const navigation = useObjectNavigation();
     const appearance = useAppearance(object);
     const timed = present(object.timed, `the times of ${object.name}`);
+    const { clock } = useEnvironment();
+    const moment = () => ({ now: clock.now(), timeZone: locale().timeZone });
+
+    // color each bar by its state, where the type has one
+    const state = Object.entries(object.fields).find(([, field]) => field.type === "state");
+    const colorOf = (row: JsonObject): { readonly color?: Hue } => {
+        const value = state === undefined ? undefined : row[state[0]];
+        const color =
+            state === undefined || typeof value !== "string"
+                ? undefined
+                : state[1].choice(value, locale()).color;
+
+        return color === undefined ? {} : { color: Hue.parse(color) };
+    };
     const items = createMemo((): TimelineItem[] =>
         display.rows().flatMap((row) => {
-            const period = timed.period(row);
+            const period = timed.period(row, moment());
 
             return period === undefined
                 ? []
-                : [{ key: row.id, label: appearance(row).title, ...period }];
+                : [{ key: row.id, label: appearance(row).title, ...colorOf(row), ...period }];
         }),
     );
     const { rowOf, reference } = display;
@@ -970,7 +1026,7 @@ function ObjectLayoutTimelineBars(): JSX.Element {
             const end = present(item.end, `the end of '${item.key}'`);
             actions.start(action, element ?? null, {
                 ...action.on([reference(item.key)]),
-                ...timed.values({ start, end }),
+                ...timed.values({ start, end }, moment()),
             });
         }
     };
@@ -991,6 +1047,15 @@ function ObjectLayoutTimelineBars(): JSX.Element {
                 <TimelineCorner>
                     {locale().capitalize(locale().render(object.declared.title, { count: 1 }))}
                 </TimelineCorner>
+
+                {/* Values the layout shows */}
+                <For each={query.fields()}>
+                    {(name) => (
+                        <TimelineColumn width={VALUE_COLUMN}>
+                            <ObjectFieldLabel object={object} name={name} />
+                        </TimelineColumn>
+                    )}
+                </For>
                 <TimelineAxis />
             </TimelineHeader>
 
@@ -1002,6 +1067,18 @@ function ObjectLayoutTimelineBars(): JSX.Element {
                     {(node) => (
                         <TimelineRow>
                             <TimelineRowLabel>{node().item.label}</TimelineRowLabel>
+                            <For each={query.fields()}>
+                                {(name) => (
+                                    <TimelineCell>
+                                        <ObjectFieldValue
+                                            object={object}
+                                            row={rowOf(node().item.key)}
+                                            name={name}
+                                            properties={query.catalog.properties()}
+                                        />
+                                    </TimelineCell>
+                                )}
+                            </For>
                             <TimelineTrack />
                         </TimelineRow>
                     )}
