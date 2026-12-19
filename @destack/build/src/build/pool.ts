@@ -1,4 +1,4 @@
-import { resolve, sep } from "node:path";
+import { basename, resolve, sep } from "node:path";
 import { locateWorkspace } from "@destack/package/bun";
 import { type Digest, nth, present } from "@destack/schema";
 import type { Toolchain } from "@destack/package/toolchain";
@@ -76,12 +76,19 @@ export class CompilerPool implements AsyncDisposable {
     readonly #compilers;
     /** The npm installations opened so far, by their locked releases and conversion. */
     readonly #installations = new Map<string, NpmInstallation>();
+    /** Optional callback notified whenever a compile or conversion step finishes. */
+    readonly #onProgress: ((phase: string) => void) | undefined;
 
     /** Store compilers running a toolchain into a store. */
-    private constructor(store: LocalBuildStore, toolchain: () => Promise<Toolchain>) {
+    private constructor(
+        store: LocalBuildStore,
+        toolchain: () => Promise<Toolchain>,
+        onProgress?: (phase: string) => void,
+    ) {
         // keep the store, the toolchain, the fingerprint and the scope
         this.store = store;
         this.#read = toolchain;
+        this.#onProgress = onProgress;
         this.fingerprint = CompilerFingerprint.of(store.environment);
         this.#scope = TelemetryScope.of(import.meta.destack.package, store.environment.telemetry);
         this.#compilers = this.#scope.metric.upDownCounter("destack.compiler.count", {
@@ -99,8 +106,9 @@ export class CompilerPool implements AsyncDisposable {
     static async open(
         store: LocalBuildStore,
         toolchain: () => Promise<Toolchain>,
+        options?: { readonly onProgress?: (phase: string) => void },
     ): Promise<CompilerPool> {
-        return new CompilerPool(store, toolchain);
+        return new CompilerPool(store, toolchain, options?.onProgress);
     }
 
     /** Take the npm installation of a lockfile's releases, opened once per lockfile. */
@@ -141,7 +149,10 @@ export class CompilerPool implements AsyncDisposable {
 
         // run it as long work its world tracks, then admit the work the freed core lets run
         try {
-            return await this.store.environment.scheduler.run(work, { isLong: true });
+            const result = await this.store.environment.scheduler.run(work, { isLong: true });
+            this.#onProgress?.("npm");
+
+            return result;
         } finally {
             this.#scheduled -= 1;
             this.#admit();
@@ -199,7 +210,13 @@ export class CompilerPool implements AsyncDisposable {
         directory: string,
         work: (compiler: Compiler) => Promise<Result>,
     ): Promise<Result> {
-        return await this.#lease(directory, async (warm) => await work(await warm.compiler));
+        const result = await this.#lease(
+            directory,
+            async (warm) => await work(await warm.compiler),
+        );
+        this.#onProgress?.(basename(directory));
+
+        return result;
     }
 
     /** Run work on a package's compiler, keeping it warm until released. */
