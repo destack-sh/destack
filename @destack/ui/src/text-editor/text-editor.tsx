@@ -1,4 +1,5 @@
 import { nth, present, Uuid } from "@destack/schema";
+import { useShell } from "@destack/view/frame";
 import {
     Keybinding,
     type TextBlock,
@@ -155,12 +156,15 @@ export type TextEditorContentProperties = Omit<
     readonly placeholder?: string;
     /** Whether people only read the text, as an earlier version shows it, as on a textarea. */
     readonly readonly?: boolean;
+    /** Take files pasted or dropped at the caret, such as to send and embed them. */
+    readonly onFiles?: (files: readonly File[]) => void;
 };
 
 /** Render a text's lines for editing. */
 export function TextEditorContent(properties: TextEditorContentProperties): JSX.Element {
     // track the DOM selection, and restore it after each change while focused
     const editor = useTextEditor();
+    const shell = useShell();
     const actions = useActions();
     const [redrawn, setRedrawn] = createSignal<ReadonlyMap<string, number>>(new Map(), {
         ownedWrite: true,
@@ -185,6 +189,21 @@ export function TextEditorContent(properties: TextEditorContentProperties): JSX.
               readonly redrawn: ReturnType<typeof redrawn>;
           }
         | undefined;
+
+    // give files to their taker, else paste the transfer as text
+    const take = (transfer: DataTransfer) => {
+        const files = [...transfer.files];
+        // give the files
+        if (properties.onFiles !== undefined && files.length > 0) {
+            properties.onFiles(files);
+        }
+        // paste the text
+        else {
+            editor.paste(transfer, shell);
+        }
+    };
+
+    // follow the DOM selection into the text
     const follow = () => {
         // read the DOM selection, except while composing
         //  or while the DOM selection is older than the text's
@@ -483,7 +502,7 @@ export function TextEditorContent(properties: TextEditorContentProperties): JSX.
                     editor.state.select(dropped.from);
                 }
                 if (event.dataTransfer !== null) {
-                    editor.paste(event.dataTransfer);
+                    take(event.dataTransfer);
                 }
                 break;
             }
@@ -592,8 +611,25 @@ export function TextEditorContent(properties: TextEditorContentProperties): JSX.
         follow();
         event.preventDefault();
         if (event.clipboardData !== null) {
-            editor.paste(event.clipboardData);
+            take(event.clipboardData);
         }
+    };
+
+    // take files dropped from outside at the drop point
+    const drop = (event: DragEvent) => {
+        // leave other drops to the input they become
+        const element = untrack(editor.content);
+        if (!hasFiles(event) || event.dataTransfer === null || element === undefined) {
+            return;
+        }
+        event.preventDefault();
+
+        // put the caret where the files land, then take them
+        const position = element.ownerDocument.caretPositionFromPoint(event.clientX, event.clientY);
+        if (position !== null && element.contains(position.offsetNode)) {
+            editor.state.select(editor.offsetAt(element, position.offsetNode, position.offset));
+        }
+        take(event.dataTransfer);
     };
 
     // sweep lines into a block selection from a press beside them
@@ -629,7 +665,7 @@ export function TextEditorContent(properties: TextEditorContentProperties): JSX.
     // render the rich text for editing
     return (
         <Text
-            {...omit(properties, "placeholder", "readonly", "xstyle")}
+            {...omit(properties, "placeholder", "readonly", "onFiles", "xstyle")}
             blocks={editor.blocks()}
             editing={editing}
             isOpen={(block) => editor.isOpen(block)}
@@ -656,6 +692,8 @@ export function TextEditorContent(properties: TextEditorContentProperties): JSX.
             onCopy={textOnly(copy)}
             onCut={textOnly(copy)}
             onPaste={textOnly(paste)}
+            onDragOver={textOnly(allowFiles)}
+            onDrop={textOnly(drop)}
             onFocusIn={() => setFocused(true)}
             onFocusOut={() => {
                 setFocused(false);
@@ -666,6 +704,18 @@ export function TextEditorContent(properties: TextEditorContentProperties): JSX.
             onPointerDown={sweep}
         />
     );
+}
+
+/** Allow a drop of files over the text. */
+function allowFiles(event: DragEvent): void {
+    if (hasFiles(event)) {
+        event.preventDefault();
+    }
+}
+
+/** Decide whether a drag has files, such as one from the desktop. */
+function hasFiles(event: DragEvent): boolean {
+    return event.dataTransfer?.types.includes("Files") === true;
 }
 
 /** Wrap a handler to skip the events of controls in void blocks, such as a caption input. */
