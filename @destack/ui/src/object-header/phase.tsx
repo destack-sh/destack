@@ -29,6 +29,11 @@ const PHASES: Readonly<
         icon: "archive",
         variant: "default",
     },
+    template: {
+        title: t`This ${argument("type")} is a template.`,
+        icon: "layout-template",
+        variant: "default",
+    },
 };
 
 /** The properties of an object's phase banner. */
@@ -39,7 +44,7 @@ export interface ObjectPhaseBannerProperties {
     readonly row: ObjectRow;
 }
 
-/** Tell that an object is in the trash or archived, with the actions taking it out. */
+/** Tell that an object is in the trash, archived or a template, with the actions taking it out. */
 export function ObjectPhaseBanner(properties: ObjectPhaseBannerProperties): JSX.Element {
     // read the type and the actions out of each phase, which stay for the banner's lifetime
     const object = untrack(() => properties.object);

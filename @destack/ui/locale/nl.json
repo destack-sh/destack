@@ -5264,6 +5264,11 @@
             "locations": ["src/icon-picker/icon-picker.tsx"],
             "translation": "Pictogrammen laden…"
         },
+        "3epnnwso058ik": {
+            "source": "This {$type} is a template.",
+            "locations": ["src/object-header/phase.tsx"],
+            "translation": "Dit item ({$type}) is een sjabloon."
+        },
         "3eqv9vbvevgfv": {
             "source": "Link",
             "context": "label",
