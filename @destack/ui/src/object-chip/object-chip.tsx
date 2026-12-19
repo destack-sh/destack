@@ -417,10 +417,18 @@ function absent(status: "waiting" | "missing" | "failed", locale: Localization):
     }
     // no access when the reader lacks it
     else if (status === "missing") {
-        return { ...blank, title: locale.render(t.context("label")`No access`) };
+        return {
+            ...blank,
+            title: locale.render(t.context("label")`No access`),
+            icon: { icon: "lock" },
+        };
     }
     // unavailable when the read failed
     else {
-        return { ...blank, title: locale.render(t.context("label")`Unavailable`) };
+        return {
+            ...blank,
+            title: locale.render(t.context("label")`Unavailable`),
+            icon: { icon: "triangle-exclamation-point" },
+        };
     }
 }

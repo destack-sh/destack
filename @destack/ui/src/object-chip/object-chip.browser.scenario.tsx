@@ -13,6 +13,9 @@ import {
 /** The chips of the long page: enough to show the cost of each chip's preview. */
 const MANY_CHIPS = 200;
 
+/** A note identifier that no note has. */
+const MISSING_NOTE = "note-01996ab0-0000-7000-8000-0000000000ff";
+
 /** Two notes mentioned in a sentence, one tinted by its color, one plain. */
 export const objectChipNotes = defineScenario({
     of: wiki,
@@ -40,6 +43,20 @@ export const objectChipPreview = defineScenario({
             count: { text: "Anything that breaks the product for people, until it is fixed." },
             is: 1,
         },
+    ],
+});
+
+/** A mention of a note the reader cannot read, shown with a lock. */
+export const objectChipMissing = defineScenario({
+    of: wiki,
+    interaction: viewInteraction,
+    name: "missing",
+    parameters: {},
+    render: () => <Missing />,
+    when: WIKI_CALLS,
+    then: [
+        { count: { text: "No access" }, is: 1 },
+        { count: { css: "[data-slot=object-chip-icon] [data-slot=icon]" }, is: 1 },
     ],
 });
 
@@ -76,6 +93,30 @@ function ManyMentions(): JSX.Element {
                     </ObjectChip>
                 )}
             </For>
+        </p>
+    );
+}
+
+/** Render a chip of a note that does not exist. */
+function Missing(): JSX.Element {
+    // read a note for its space
+    const client = useClient({ note });
+    const notes = useQuery(() => client.note.findMany({ limit: 1 }));
+
+    return (
+        <p>
+            Read{" "}
+            <For each={notes()}>
+                {(each) => (
+                    <ObjectChip reference={note.reference(each.scope, MISSING_NOTE)}>
+                        <ObjectChipTrigger variant="plain">
+                            <ObjectChipIcon />
+                            <ObjectChipTitle />
+                        </ObjectChipTrigger>
+                    </ObjectChip>
+                )}
+            </For>{" "}
+            first.
         </p>
     );
 }
