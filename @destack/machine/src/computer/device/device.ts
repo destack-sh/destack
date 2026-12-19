@@ -135,6 +135,8 @@ export interface DeviceOptions {
     readonly environment: Environment<"files" | "host" | "server">;
     /** The origin of the universe people sign in at. */
     readonly universe: string;
+    /** The migrated SQLite templates by migration stamp, reused across open memory replicas. */
+    readonly templates?: Map<string, Promise<Uint8Array>>;
 }
 
 /** This computer's device: its identity, local objects, people's credentials and client verbs. */
@@ -165,6 +167,8 @@ export class ComputerDevice<
     readonly environment: Environment<"files" | "host" | "server">;
     /** This computer's record on loopback, cached once per device opening. */
     #computer: Promise<Awaited<ReturnType<Loopback["computer"]>>> | undefined;
+    /** The migrated SQLite templates by migration stamp, reused across open memory replicas. */
+    readonly #templates: Map<string, Promise<Uint8Array>> | undefined;
 
     /** Take a device's local objects, and build the credential of its people. */
     private constructor(
@@ -180,6 +184,7 @@ export class ComputerDevice<
         this.local = fields.local;
         this.#fetch = (request) => options.environment.network.fetch(request);
         this.environment = options.environment;
+        this.#templates = options.templates;
         this.issuer = new Issuer(
             UniverseOrigin.issuer(options.universe),
             this.#fetch,
@@ -733,6 +738,7 @@ export class ComputerDevice<
         // store the objects in memory, closed after the client
         const database = await connectBunSqlite(":memory:", DeviceReplica.tables(objects), {
             environment: this.environment,
+            ...(this.#templates === undefined ? {} : { images: this.#templates }),
         });
         stack.defer(() => database.close());
 
@@ -807,6 +813,7 @@ export class ComputerDevice<
         // store the objects in memory
         const database = await connectBunSqlite(":memory:", DeviceReplica.tables(objects), {
             environment: this.environment,
+            ...(this.#templates === undefined ? {} : { images: this.#templates }),
         });
         stack.defer(() => database.close());
         await DeviceReplica.migrate(database, this.id, objects);

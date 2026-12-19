@@ -433,6 +433,9 @@ export class Computer implements AsyncDisposable {
                         open: (tables) =>
                             connectBunSqlite(":memory:", tables, {
                                 environment: options.environment,
+                                ...(options.templates === undefined
+                                    ? {}
+                                    : { images: options.templates }),
                             }),
                     }),
                     domain: LOOPBACK_DOMAIN,
@@ -626,6 +629,7 @@ export class Computer implements AsyncDisposable {
                 home: options.directory,
                 environment: options.environment,
                 universe: options.universe,
+                ...(options.templates === undefined ? {} : { templates: options.templates }),
             },
             { ...options.localObjects, login, deviceSetting, discovery, signIn },
             options.keychain,
@@ -641,7 +645,10 @@ export class Computer implements AsyncDisposable {
         const database: SqliteDatabase = await connectBunSqlite(
             join(options.directory, MACHINE_FILE),
             Computer.database,
-            { environment: options.environment },
+            {
+                environment: options.environment,
+                ...(options.templates === undefined ? {} : { images: options.templates }),
+            },
         );
         stack.defer(() => database.close());
         await database.migrate(Computer.database.tables, { scope: machineId });

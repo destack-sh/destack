@@ -849,6 +849,7 @@ export class TestWorld implements Driver<MachineStep, MachineObservation> {
         const objects = Object.fromEntries(installed.map(({ type }) => [type.name, type]));
         const database = await connectBunSqlite(":memory:", DeviceReplica.tables(objects), {
             environment,
+            images: this.distribution.templates,
         });
         await DeviceReplica.migrate(database, this.owner.home, objects);
         const client = await DeviceReplica.open({

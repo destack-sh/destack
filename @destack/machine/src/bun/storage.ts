@@ -126,7 +126,10 @@ export class BunSpaceStorage implements SpaceStorage, AsyncDisposable {
             environment: options.environment,
             tracker: new Tracker(options.environment, undefined),
             memory: (tables) =>
-                connectBunSqlite(":memory:", tables, { environment: options.environment }),
+                connectBunSqlite(":memory:", tables, {
+                    environment: options.environment,
+                    ...(options.templates === undefined ? {} : { images: options.templates }),
+                }),
         });
 
         return new BunSpaceStorage(options, { ...declared, databases, sockets, providers });
