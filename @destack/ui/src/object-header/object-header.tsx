@@ -184,9 +184,9 @@ export function ObjectHeader(properties: ObjectHeaderProperties): JSX.Element {
     const { clock } = useEnvironment();
     const isLocked = () => object.lifecycle.isLocked(properties.row, clock.now());
 
-    // send images to the object's files
+    // send images to the object's files, at the store of its scope
     const lookup = useContext(ObjectLookupContext);
-    const objects = useClient({ type: object });
+    const objects = useClient({ type: object }, { scope: () => properties.row.scope });
     const files: ObjectFiles = {
         collection: objects.type,
         get object() {
@@ -535,7 +535,7 @@ function ObjectIcon(properties: {
     }));
     const { icon: glyph, color: tint } = object.presentation;
     const locale = useLocale();
-    const objects = useClient({ type: object });
+    const objects = useClient({ type: object }, { scope: () => properties.row.scope });
 
     // send images to the collection of the object shown now, where its icons take images
     const hasImages = glyph !== undefined && "limits" in glyph && glyph.limits !== undefined;
