@@ -40,6 +40,9 @@ import {
     removeBlock,
     removeColumns,
     removeRows,
+    duplicateRows,
+    duplicateColumns,
+    clearCells,
     duplicateBlock,
     indentLine,
     linkText,
@@ -762,6 +765,24 @@ function tableHandlers(editor: TextEditorState): ((element: Element) => void)[] 
         }),
         handle(addColumnAfter, {
             run: () => editor.state.table()?.addColumn("after", column(), editor.state),
+            isEnabled: isTable,
+        }),
+        handle(duplicateRows, {
+            run: () => editor.state.table()?.duplicateRows(editor.state),
+            isEnabled: isTable,
+        }),
+        handle(duplicateColumns, {
+            run: () => {
+                // name each copied column anew
+                const table = editor.state.table();
+                const columns = table?.columnsSelected(editor.state);
+                const count = columns === undefined ? 0 : columns.last - columns.first + 1;
+                table?.duplicateColumns(Array.from({ length: count }, column), editor.state);
+            },
+            isEnabled: isTable,
+        }),
+        handle(clearCells, {
+            run: () => editor.state.table()?.clear(editor.state),
             isEnabled: isTable,
         }),
         handle(removeRows, {

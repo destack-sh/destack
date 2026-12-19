@@ -3470,6 +3470,12 @@
             "locations": ["src/value-field/duration.tsx"],
             "translation": "Semaines"
         },
+        "2jm1q7axu8o7q": {
+            "source": "Duplicate row",
+            "context": "action",
+            "locations": ["src/text-editor/actions.ts"],
+            "translation": "Dupliquer la ligne"
+        },
         "2jp60hkeccege": {
             "source": "Cover",
             "context": "label",
@@ -3487,6 +3493,12 @@
             "context": "action",
             "locations": ["src/object-filter/actions.ts"],
             "translation": "Effacer les filtres"
+        },
+        "2jsjyfz8q2gk8": {
+            "source": "Duplicate column",
+            "context": "action",
+            "locations": ["src/text-editor/actions.ts"],
+            "translation": "Dupliquer la colonne"
         },
         "2jsz5afppgcu0": {
             "source": "Sort by…",
@@ -3860,6 +3872,12 @@
             "context": "option",
             "locations": ["src/color-picker/name.ts"],
             "translation": "magenta"
+        },
+        "2p7zcmi9jp5k4": {
+            "source": "Clear contents",
+            "context": "action",
+            "locations": ["src/text-editor/actions.ts"],
+            "translation": "Effacer le contenu"
         },
         "2payearnetnjc": {
             "source": "The space between the elements and between their rows.",

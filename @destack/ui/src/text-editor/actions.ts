@@ -272,6 +272,36 @@ export const addColumnAfter = defineAction({
     focus: "any",
 });
 
+/** Duplicate the selected rows below them. */
+export const duplicateRows = defineAction({
+    name: "text.duplicateRows",
+    title: t.context("action")`Duplicate row`,
+    icon: "copy",
+    category: t.context("title")`Table`,
+    input: { items: items.exactOptional() },
+    focus: "any",
+});
+
+/** Duplicate the selected columns after them. */
+export const duplicateColumns = defineAction({
+    name: "text.duplicateColumns",
+    title: t.context("action")`Duplicate column`,
+    icon: "copy",
+    category: t.context("title")`Table`,
+    input: { items: items.exactOptional() },
+    focus: "any",
+});
+
+/** Clear the content of the selected cells. */
+export const clearCells = defineAction({
+    name: "text.clearCells",
+    title: t.context("action")`Clear contents`,
+    icon: "eraser",
+    category: t.context("title")`Table`,
+    input: { items: items.exactOptional() },
+    focus: "any",
+});
+
 /** Remove the selected rows. */
 export const removeRows = defineAction({
     name: "text.removeRows",
