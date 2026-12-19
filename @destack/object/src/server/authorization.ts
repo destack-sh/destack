@@ -320,34 +320,22 @@ export class Authorization extends access.Authorization {
             scope: isTarget ? scope : ObjectType.scopeOf(row),
         }));
         const others = scoped.filter((entry) => entry.scope !== scope);
-        let passed: ReadonlySet<number>;
         let below: ReadonlyMap<string, Access> = new Map();
-        // check replicas like local rows
-        if (replicas === "checked") {
-            passed = new Set();
-        }
-        // pass the durable replicas the caller's replica includes, which propagated rows are not
-        else if (
-            object.storage === "durable" &&
-            object.propagated === undefined &&
-            others.length > 0
-        ) {
-            const included = await new ReplicaSet(this.transaction.database).keysIncluded(
-                table,
-                others.map((entry) => entry.row),
-                scope,
-                Caller.principal(this.context()),
-            );
-            passed = new Set(
-                others
-                    .filter((entry) => included.has(Key.name(table, entry.row)))
-                    .map((entry) => entry.position),
-            );
-        }
-        // pass no other scope's rows
-        else {
-            passed = new Set();
-        }
+
+        // pass rows the caller's replicas include
+        const included =
+            replicas === "checked"
+                ? new Map<string, readonly string[]>()
+                : await this.#replicaKeys(
+                      object,
+                      others.map((entry) => entry.row),
+                      scope,
+                  );
+        const passed = new Set(
+            others
+                .filter((entry) => included.has(Key.name(table, entry.row)))
+                .map((entry) => entry.position),
+        );
 
         // resolve the scope's ancestors and the enclosed scopes of the rows left
         const ancestors = new Set(
@@ -411,6 +399,30 @@ export class Authorization extends access.Authorization {
             below: [...below.keys()],
             refused,
         };
+    }
+
+    /** Map the keys of rows the caller's replicas include to the columns their source concealed. */
+    async #replicaKeys(
+        object: ObjectType,
+        rows: readonly Row[],
+        scope: string,
+    ): Promise<ReadonlyMap<string, readonly string[]>> {
+        // leave propagated rows and rows of the scope to their checks
+        const others = rows.filter((row) => ObjectType.scopeOf(row) !== scope);
+        if (
+            object.storage !== "durable" ||
+            object.propagated !== undefined ||
+            others.length === 0
+        ) {
+            return new Map();
+        }
+
+        return await new ReplicaSet(this.transaction.database).keysIncluded(
+            object.table,
+            others,
+            scope,
+            Caller.principal(this.context()),
+        );
     }
 
     /** The call's scope and the scopes containing it, nearest first. */
@@ -988,30 +1000,40 @@ export class Authorization extends access.Authorization {
             permissions.set(permission, [...(permissions.get(permission) ?? []), name]);
         }
 
-        // decide the rows of the scopes below in their chains
+        // take the columns a source concealed on the rows the caller's replicas include
+        const table = object.table;
         const scope = this.access.scope;
-        const others = rows
-            .map((row) => ObjectType.scopeOf(row))
+        const replicaKeys = await this.#replicaKeys(object, rows, scope);
+        for (const [position, row] of rows.entries()) {
+            hidden[position]?.push(...(replicaKeys.get(Key.name(table, row)) ?? []));
+        }
+
+        // decide the other rows, in their scope's chain for scopes below
+        const decided = rows.flatMap((row, position) =>
+            replicaKeys.has(Key.name(table, row)) ? [] : [{ row, position }],
+        );
+        const others = decided
+            .map(({ row }) => ObjectType.scopeOf(row))
             .filter((other) => other !== scope);
         const below =
             permissions.size === 0 || others.length === 0
                 ? undefined
                 : await this.descend(scope, [...new Set(others)], reader?.snapshot);
 
-        // check each distinct read permission once over every row read by its key
+        // check each distinct read permission once over every decided row read by its key
         const moments: (number | undefined)[] = [];
         for (const [permission, names] of permissions) {
             const readable = await this.checkRows(
                 object.permission(permission),
                 scope,
-                rows,
+                decided.map(({ row }) => row),
                 reader,
                 below,
             );
             moments.push(readable.until);
-            for (const [position, fields] of hidden.entries()) {
-                if (!readable.permitted.has(position)) {
-                    fields.push(...names);
+            for (const [index, { position }] of decided.entries()) {
+                if (!readable.permitted.has(index)) {
+                    hidden[position]?.push(...names);
                 }
             }
         }
