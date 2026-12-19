@@ -1592,6 +1592,12 @@
             ],
             "translation": "Adicionar"
         },
+        "1r9zlr21xhaxf": {
+            "source": "Inside",
+            "context": "title",
+            "locations": ["src/inspector/inspector.tsx"],
+            "translation": "Dentro"
+        },
         "1rc7wgzfn0pao": {
             "source": "Table",
             "context": "option",

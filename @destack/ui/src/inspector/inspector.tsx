@@ -1,5 +1,6 @@
 import { argument, plural, t } from "@destack/locale";
 import {
+    Choice,
     customizable,
     file,
     link,
@@ -33,6 +34,7 @@ import {
     useObjects,
     useQuery,
     useSelection,
+    untrack,
 } from "@destack/view";
 import { ChoiceIcon } from "../choice-icon/index.ts";
 import { Button } from "../button/index.ts";
@@ -54,14 +56,9 @@ import { ObjectTag, ObjectTagRemove } from "../object-tags/index.ts";
 import { ObjectActivity } from "../object-activity/index.ts";
 import { ActionButton } from "../action/index.ts";
 import { Cluster } from "../cluster/index.ts";
-import {
-    ObjectChip,
-    ObjectChipIcon,
-    ObjectChipPreview,
-    ObjectChipTitle,
-    ObjectChipTrigger,
-} from "../object-chip/index.ts";
-import { Stack } from "../stack/index.ts";
+import { ObjectNavigationContext } from "../object-chip/index.ts";
+import { LinkList, LinkListItem } from "../link-list/index.ts";
+import { useObjectAppearance } from "../avatar/index.ts";
 import { Dropzone, DropzoneOverlay, DropzoneTrigger } from "../dropzone/index.ts";
 import { FileItem, FileItemGroup } from "../file-item/index.ts";
 import { ObjectUploads } from "../object-upload/index.ts";
@@ -214,6 +211,7 @@ export function InspectorObject(properties: InspectorObjectProperties): JSX.Elem
     return (
         <div ref={place(placed)} {...style.attrs(styles.object)}>
             {properties.children}
+            <InspectorChildren references={properties.references} />
             <InspectorBacklinks references={properties.references} />
             <InspectorActivity references={properties.references} />
         </div>
@@ -309,6 +307,60 @@ function InspectorPropertiesValues(properties: {
     );
 }
 
+/** Render the objects inside one object of a tree type, none without any. */
+function InspectorChildren(properties: {
+    readonly references: readonly ObjectReference[];
+}): JSX.Element {
+    // find the one object, of a tree type
+    const found = useObjects(() => properties.references);
+    const one = () => {
+        const [first] = found();
+
+        return found().length === 1 && first?.type.tree !== undefined ? first : undefined;
+    };
+
+    return <Show when={one()}>{(object) => <InspectorChildrenOf object={object()} />}</Show>;
+}
+
+/** Render the objects whose parent is an object. */
+function InspectorChildrenOf(properties: { readonly object: LookupObject }): JSX.Element {
+    // read the objects under the object, in their type's order
+    const locale = useLocale();
+    const client = useClient({ object: untrack(() => properties.object.type) });
+    const id = createMemo(() => properties.object.row.id);
+    const children = useQuery(() =>
+        client.object.findMany({
+            where: { parent: { id: id() } },
+            ...(properties.object.type.order === undefined
+                ? {}
+                : { orderBy: properties.object.type.order }),
+        }),
+    );
+
+    return (
+        <Show when={children().length > 0}>
+            <ObjectProperties>
+                <ObjectPropertiesTitle>
+                    {locale().render(t.context("title")`Inside`)}
+                </ObjectPropertiesTitle>
+                <LinkList>
+                    <For each={children()}>
+                        {(child) => (
+                            <InspectorItem
+                                reference={ObjectReference.parse({
+                                    ...properties.object.type.typeReference,
+                                    scope: child["scope"],
+                                    id: child["id"],
+                                })}
+                            />
+                        )}
+                    </For>
+                </LinkList>
+            </ObjectProperties>
+        </Show>
+    );
+}
+
 /** Render the objects linking to one object, none without any. */
 function InspectorBacklinks(properties: {
     readonly references: readonly ObjectReference[];
@@ -347,20 +399,31 @@ function InspectorBacklinksOf(properties: { readonly object: LookupObject }): JS
                 <ObjectPropertiesTitle>
                     {locale().render(t.context("title")`Linked from`)}
                 </ObjectPropertiesTitle>
-                <Stack space="1">
-                    <For each={parents()}>
-                        {(parent) => (
-                            <ObjectChip reference={parent}>
-                                <ObjectChipTrigger>
-                                    <ObjectChipIcon />
-                                    <ObjectChipTitle />
-                                </ObjectChipTrigger>
-                                <ObjectChipPreview />
-                            </ObjectChip>
-                        )}
-                    </For>
-                </Stack>
+                <LinkList>
+                    <For each={parents()}>{(parent) => <InspectorItem reference={parent} />}</For>
+                </LinkList>
             </ObjectProperties>
+        </Show>
+    );
+}
+
+/** Render an object as a row of its icon and title, linking its page, nothing unread. */
+function InspectorItem(properties: { readonly reference: ObjectReference }): JSX.Element {
+    // read how the object shows, and where it opens
+    const appearance = useObjectAppearance(() => properties.reference);
+    const navigation = useContext(ObjectNavigationContext);
+
+    return (
+        <Show when={appearance()}>
+            {(shown) => (
+                <LinkListItem
+                    ref={place(() => Place.current(properties.reference))}
+                    choice={Choice.object(properties.reference, shown())}
+                    link={navigation?.link(properties.reference)}
+                >
+                    {shown().title}
+                </LinkListItem>
+            )}
         </Show>
     );
 }
