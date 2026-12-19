@@ -455,27 +455,46 @@ export class TestDistribution implements ReleaseRegistry, AsyncDisposable {
         );
     }
 
+    /** Read a cached distribution build for one commit and fixture map, if its layer exists. */
+    static async #cachedBuild(
+        commit: string,
+        fixtures: Readonly<Record<string, string>>,
+    ): Promise<{ readonly path: string; readonly build: DistributionBuild | undefined }> {
+        // key the cached build by commit and sorted fixture entries
+        const host = testHost();
+        const entries = Object.entries(fixtures).toSorted(([one], [other]) =>
+            one.localeCompare(other),
+        );
+        const key = await Digest.json({ commit, fixtures: entries }, host.crypto);
+        const path = join(await host.files.cacheDirectory(), "distribution", `${key}.json`);
+        if (await host.files.exists(path)) {
+            const cached = DistributionBuild.parse(JSON.parse(await host.files.readTextFile(path)));
+            if (await host.files.exists(cached.layer)) {
+                return { path, build: cached };
+            }
+        }
+
+        return { path, build: undefined };
+    }
+
     /** Build the shipped packages and the fixtures, then write the layer. */
     static async #build(fixtures: Readonly<Record<string, string>>): Promise<DistributionBuild> {
         // reuse the cached distribution build when running on the warmed commit
         const host = testHost();
         const commit = host.process.variables[DISTRIBUTION_COMMIT_VARIABLE];
-        let cachePath: string | undefined;
-        if (commit !== undefined && commit !== "") {
-            const entries = Object.entries(fixtures).toSorted(([one], [other]) =>
-                one.localeCompare(other),
-            );
-            const key = await Digest.json({ commit, fixtures: entries }, host.crypto);
-            cachePath = join(await host.files.cacheDirectory(), "distribution", `${key}.json`);
-            if (await host.files.exists(cachePath)) {
-                const cached = DistributionBuild.parse(
-                    JSON.parse(await host.files.readTextFile(cachePath)),
-                );
-                if (await host.files.exists(cached.layer)) {
-                    return cached;
-                }
-            }
+        const isCommit = commit !== undefined && commit !== "";
+        const cached = isCommit ? await TestDistribution.#cachedBuild(commit, fixtures) : undefined;
+        if (cached?.build !== undefined) {
+            return cached.build;
         }
+        const cachePath = cached?.path;
+
+        // reuse the base distribution build when only extra package fixtures need compiling
+        const extras = Object.entries(fixtures);
+        const base =
+            isCommit && extras.length > 0
+                ? (await TestDistribution.#cachedBuild(commit, {})).build
+                : undefined;
 
         // open the workspace over the run's store
         const { span } = TelemetryScope.of(import.meta.destack.package, host.telemetry);
@@ -494,6 +513,33 @@ export class TestDistribution implements ReleaseRegistry, AsyncDisposable {
                 (name) => [name, release] as const,
             ),
         );
+        const compile = (name: string, directory: string, version: Version) =>
+            span("destack.test.setup.package", { "destack.package.name": name }, () =>
+                TestDistribution.compile(workspace, directory, version, bundled),
+            );
+
+        // compile only the extra fixtures when the base distribution and layer are already cached
+        if (base !== undefined) {
+            const scenario: Record<string, string> = { ...base.scenario };
+            await TestDistribution.#phase("build", () =>
+                Promise.all(
+                    extras.map(async ([name, directory]) => {
+                        scenario[name] = (await compile(name, directory, FIXTURE_RELEASE)).image;
+                    }),
+                ),
+            );
+            const result: DistributionBuild = {
+                built: base.built,
+                scenario,
+                layer: base.layer,
+            };
+            if (cachePath !== undefined) {
+                await host.files.mkdir(join(cachePath, ".."), { recursive: true });
+                await host.files.writeTextFile(cachePath, JSON.stringify(result));
+            }
+
+            return result;
+        }
 
         // list the packages the distribution ships, at this version with their members
         const shipped = [
@@ -515,16 +561,12 @@ export class TestDistribution implements ReleaseRegistry, AsyncDisposable {
         );
         const scenarios = [
             ...SCENARIO_FIXTURES.map((name) => [name, new TestFixture(name).directory] as const),
-            ...Object.entries(fixtures),
+            ...extras,
         ];
 
         // build an image of each package at once
         const built: Record<string, Digest> = {};
         const scenario: Record<string, string> = {};
-        const compile = (name: string, directory: string, version: Version) =>
-            span("destack.test.setup.package", { "destack.package.name": name }, () =>
-                TestDistribution.compile(workspace, directory, version, bundled),
-            );
         await TestDistribution.#phase("build", () =>
             Promise.all([
                 ...shipped.map(async ([name, directory]) => {
