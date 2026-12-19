@@ -671,8 +671,19 @@ export class ObjectSink {
                     await waitAborted(until);
                 }
             } catch (error) {
-                // follow the revised request
+                // log a refused follow with the types the store follows, then fail
                 if (error !== revised.signal.reason) {
+                    const { log: telemetry } = TelemetryScope.of(
+                        import.meta.destack.package,
+                        this.store.environment.telemetry,
+                    );
+                    telemetry.warn("destack.replica.refused", {
+                        "destack.replica.key": key,
+                        "destack.replica.publication": request.subscription.publication,
+                        "destack.object.types": this.store.followed.objects.map((object) =>
+                            sync.ObjectTypeReference.key(object.typeReference),
+                        ),
+                    });
                     throw error;
                 }
             } finally {
