@@ -1,11 +1,11 @@
 import { space } from "@destack/account/object";
 import { principal, relation, union, through } from "@destack/access";
-import { defineAction, defineObject, field, selected } from "@destack/object";
+import { defineAction, defineObject, field, selected, templated } from "@destack/object";
 import { argument, plural, t } from "@destack/locale";
 import { schema } from "@destack/schema";
 import { shareable } from "@destack/object";
 
-/** Cards their owner shares with viewers, who pin them in place. */
+/** Cards their owner shares with viewers, who pin them in place and copy or template them. */
 export const card = defineObject(
     {
         name: "card",
@@ -27,12 +27,13 @@ export const card = defineObject(
                 manage: union(relation("owner"), through("scope", "manage")),
             },
         },
-        traits: [shareable({ by: "manage" })],
+        traits: [shareable({ by: "manage" }), templated({ by: "manage" })],
     },
     (method) => ({
         create: method.create({ permission: "manage", fields: ["title", "cover"] }),
         update: method.update({ permission: "manage", fields: ["title", "cover"] }),
         pin: method.mutation({ title: t`Pin`, permission: "read", input: schema.object({}) }),
+        copy: method.copy({ permission: "manage" }),
     }),
 );
 
