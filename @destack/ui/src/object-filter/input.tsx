@@ -42,7 +42,7 @@ const styles = style.create({
             ":hover": { default: null, [media.hover]: color.hover },
             ":focus-within": color.background,
         },
-        transitionProperty: "background-color, border-color, flex-basis",
+        transitionProperty: "background-color, border-color",
         transitionDuration: motion.durationShort,
         transitionTimingFunction: motion.easingStandard,
     },
