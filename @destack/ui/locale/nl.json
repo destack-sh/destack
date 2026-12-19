@@ -222,6 +222,11 @@
             "locations": ["src/activity/entry.tsx", "src/object-header/comment.tsx"],
             "translation": "Opmerking"
         },
+        "13mk39fn0b9z0": {
+            "source": "resolved a thread",
+            "locations": ["src/activity/entry.tsx"],
+            "translation": "heeft een draad opgelost"
+        },
         "13nz0i2dxe3t9": {
             "source": "Connecting",
             "context": "label",
@@ -1585,6 +1590,12 @@
             "locations": ["src/checkbox/checkbox.tsx"],
             "translation": "Toont de status, die niemand kan veranderen, zonder waarde zoals de groep."
         },
+        "1rl48471jrj1t": {
+            "source": "Reply",
+            "context": "label",
+            "locations": ["src/activity/entry.tsx"],
+            "translation": "Beantwoorden"
+        },
         "1rs3j3n8jpo2i": {
             "source": "Reverse",
             "context": "option",
@@ -2767,6 +2778,12 @@
             "context": "action",
             "locations": ["src/event-calendar/actions.ts"],
             "translation": "Dag tonen"
+        },
+        "2ag7v2qhjk1wg": {
+            "source": "Reopen",
+            "context": "action",
+            "locations": ["src/activity/entry.tsx"],
+            "translation": "Heropenen"
         },
         "2agn81dhet700": {
             "source": "Format",
@@ -6366,6 +6383,12 @@
             "locations": ["src/alert/alert.tsx"],
             "translation": "Hoe dringend de melding is, wat de kleur en de aankondiging bepaalt."
         },
+        "41a7p27l7tyz": {
+            "source": "Resolve",
+            "context": "action",
+            "locations": ["src/activity/entry.tsx"],
+            "translation": "Oplossen"
+        },
         "42j7jwvcpjy4": {
             "source": "Round",
             "context": "option",
@@ -6453,6 +6476,12 @@
             "context": "option",
             "locations": ["src/page/page.tsx"],
             "translation": "Formulier"
+        },
+        "5w44jjypf7p3": {
+            "source": "Reply…",
+            "context": "label",
+            "locations": ["src/activity/entry.tsx"],
+            "translation": "Beantwoorden…"
         },
         "5y1o8ehjxcpy": {
             "source": "Layer {$p0}",

@@ -2,7 +2,6 @@ import { t } from "@destack/locale";
 import { comment, type ObjectType, type TextAnchor } from "@destack/object";
 import type { Hue } from "@destack/style";
 import {
-    type ActionChange,
     createEffect,
     createMemo,
     createSignal,
@@ -23,6 +22,7 @@ import {
     ComposerInput,
     ComposerSubmit,
 } from "../composer/index.ts";
+import { COMMENT_CHANGE } from "../object-activity/index.ts";
 import { Popover, PopoverContent } from "../popover/index.ts";
 import {
     commentText,
@@ -36,12 +36,6 @@ const COMMENT_HUE: Hue = "yellow";
 
 /** The name of the comment's words in its form. */
 const COMMENT_FIELD = "comment";
-
-/** The change a new thread makes, as a refusal reports it. */
-const COMMENT_CHANGE: ActionChange = {
-    key: "comment-create",
-    message: (which) => comment.message("create", which, comment.amount(1)),
-};
 
 /** The properties of an object text's comments. */
 export interface ObjectTextCommentsProperties {
