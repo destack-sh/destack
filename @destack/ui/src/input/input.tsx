@@ -165,7 +165,11 @@ export const Input = defineComponent({
         let target: HTMLInputElement | undefined;
         let typed: string | undefined;
         onSettled(() => {
-            if (target !== undefined && typed !== undefined && target.value === target.defaultValue) {
+            if (
+                target !== undefined &&
+                typed !== undefined &&
+                target.value === target.defaultValue
+            ) {
                 target.value = typed;
                 target.dispatchEvent(new InputEvent("input", { bubbles: true }));
             }
