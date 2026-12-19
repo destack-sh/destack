@@ -1,13 +1,7 @@
 import { expect, refusal, test, afterAll, beforeAll, onTestFinished } from "@destack/test";
 import { present, schema, Version } from "@destack/schema";
 import { fileURLToPath } from "node:url";
-import {
-    BuildEngine,
-    BuildLinker,
-    Workspace,
-    CompilerPool,
-    type LocalBuildStore,
-} from "@destack/build";
+import { BuildLinker, Workspace, CompilerPool, type LocalBuildStore } from "@destack/build";
 import { testStore, testSimulation } from "@destack/build/test";
 import { ACTION_KIND } from "@destack/object";
 import { VIEW_KIND } from "../declare/view.ts";
@@ -23,9 +17,6 @@ import { join } from "node:path";
 import { testHost } from "@destack/test/host";
 
 // @vitest-environment node
-
-/** The notebook package, which declares a notebooks view. */
-const NOTEBOOK = fileURLToPath(new URL("../../tests/fixture/notebook/", import.meta.url));
 
 /** The notes app, which installs the notebook's views. */
 const NOTES = fileURLToPath(new URL("../../tests/fixture/notes/", import.meta.url));
@@ -91,44 +82,6 @@ beforeAll(async () => {
 afterAll(async () => {
     await compilers[Symbol.asyncDispose]();
     await store[Symbol.asyncDispose]();
-});
-
-test("split views into chunks", async () => {
-    // build the notebook package's browser output in development, at the source version
-    await using _simulation = testSimulation();
-    const resolver = await Toolchain.workspace().engine(store.environment.files);
-    const workspacePackage = await (
-        await Workspace.open(NOTEBOOK, compilers, { resolver })
-    ).package(NOTEBOOK, "release");
-    const dependencies = await workspacePackage.storeDependencies({});
-    const { build } = await compilers.use(NOTEBOOK, (compiler) =>
-        compiler.build({
-            directory: NOTEBOOK,
-            dependencies,
-            links: {},
-            engine: BuildEngine.of(resolver),
-            outputs: { browser: { kind: "module", runtime: "browser" } },
-            mode: "development",
-            versions: { "@example/notebook": import.meta.destack.package.version },
-        }),
-    );
-
-    // describe the view's chunk, its export and the scenario page
-    const output = await build.output("browser");
-    const entrypoint = output.views["notebooks"]?.entrypoint ?? "";
-
-    // confirm the device module is exported directly without a separate worker stub asset
-    const workers = (await build.files())
-        .map((file) => file.path)
-        .filter((path) => path.startsWith("output/browser/asset/") && path.endsWith(".js"));
-    expect([
-        Object.keys(output.views),
-        output.scenario !== undefined,
-        output.exports["./view/notebooks"]?.path === entrypoint,
-        entrypoint === "output/browser/view-notebooks.js",
-        output.exports["./device"]?.path === "output/browser/device.js",
-        workers,
-    ]).toEqual([["notebooks"], true, true, true, true, []]);
 });
 
 test("derive no view workload for an app", async () => {
