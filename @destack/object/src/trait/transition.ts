@@ -142,6 +142,11 @@ export const Transitions = {
         const machine = present(context.object.fields[field]?.machine, `state field '${field}'`);
         const target = present(context.target, "the object");
         const from = schema.string().parse(target[field]);
+
+        // move a machine moving freely under the update's permission
+        if (machine.moves === "any") {
+            return;
+        }
         const name = StateMachine.between(machine, from, to);
         if (name === undefined) {
             throw Transitions.blocked(
@@ -190,7 +195,10 @@ export const Transitions = {
             const { machine } = declared;
             const to = input[field];
 
-            return machine === undefined || to === undefined || to === machine.initial
+            return machine === undefined ||
+                machine.moves === "any" ||
+                to === undefined ||
+                to === machine.initial
                 ? []
                 : [{ field, machine, to: schema.string().parse(to) }];
         });
@@ -227,6 +235,8 @@ export const Transitions = {
             mutates: true,
             ...(transition.fields === undefined ? {} : { fields: transition.fields }),
             ...(transition.visibility === undefined ? {} : { visibility: transition.visibility }),
+            ...(transition.title === undefined ? {} : { title: transition.title }),
+            ...(transition.icon === undefined ? {} : { icon: transition.icon }),
             transition: { field, from: transition.from, to: transition.to },
             inverse: (step) => {
                 // find the transition leading back

@@ -445,6 +445,7 @@ const SET_TYPES: ReadonlySet<FieldType> = new Set([
     "number",
     "boolean",
     "time",
+    "duration",
     "date",
     "enum",
     "state",
@@ -2107,9 +2108,9 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         return Object.fromEntries([...fixed, ...grouped]);
     }
 
-    /** Read whether an object reaches some values by its state machines' transitions. */
+    /** Read whether an object reaches some values by the moves its state machines allow. */
     allows(row: JsonObject, values: JsonObject): boolean {
-        // allow an unchanged state, else require a transition
+        // allow an unchanged state, else require a move the machine allows
         return Object.entries(values).every(([name, value]) => {
             const machine = this.fields[name]?.machine;
             const from = row[name];
@@ -2119,7 +2120,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
                 value === from ||
                 (typeof from === "string" &&
                     typeof value === "string" &&
-                    StateMachine.between(machine, from, value) !== undefined)
+                    StateMachine.allows(machine, from, value))
             );
         });
     }
@@ -4995,7 +4996,10 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
             .filter(([, declared]) => declared.written === true)
             .map(([name]) => name);
         const states = fields
-            .filter(([, declared]) => declared.machine !== undefined)
+            .filter(
+                ([, declared]) =>
+                    declared.machine !== undefined && declared.machine.moves !== "any",
+            )
             .map(([name]) => name);
 
         // refuse an update of a field written only at creation

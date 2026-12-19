@@ -95,7 +95,7 @@ export const Step = {
         return JsonValue.equals(left ?? null, right ?? null);
     },
 
-    /** Decide whether restoring a step moves each state it changed back along a transition. */
+    /** Decide whether restoring a step moves each state it changed back as its machine allows. */
     isReversible(step: Step, names: readonly string[]): boolean {
         return names.every((name) => {
             // pass a field that is no state, or a state the step left as it was
@@ -108,7 +108,7 @@ export const Step = {
             return (
                 typeof from === "string" &&
                 typeof to === "string" &&
-                StateMachine.between(machine, from, to) !== undefined
+                StateMachine.allows(machine, from, to)
             );
         });
     },

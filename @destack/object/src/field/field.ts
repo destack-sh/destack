@@ -176,12 +176,14 @@ export interface FieldAccess {
 
 /** A state machine a field follows. */
 export interface StateMachine {
-    /** The state new objects start in, which only transitions change. */
+    /** The state new objects start in. */
     readonly initial: string;
     /** The states the work ends in, such as done, which a transition such as reopen may leave. */
     readonly final: readonly string[];
     /** How each state looks, by state, as stored without it. */
     readonly states?: Readonly<Record<string, ChoiceDefinition>>;
+    /** The moves an update makes: only those transitions make, the default, or any. */
+    readonly moves?: "transitions" | "any";
     /** Transitions by method name. */
     readonly transitions: Readonly<
         Record<
@@ -197,6 +199,10 @@ export interface StateMachine {
                 readonly fields?: readonly string[];
                 /** Who may call the transition, clients too when it declares none. */
                 readonly visibility?: MethodVisibility;
+                /** What the transition's action reads as, such as Start, absent for no action. */
+                readonly title?: Message;
+                /** The icon of the transition's action. */
+                readonly icon?: IconName;
             }
         >
     >;
@@ -212,14 +218,15 @@ export const StateMachine = {
         return `${name}ChangedAt`;
     },
 
-    /** List a machine's states: the initial one, then those its transitions leave or enter. */
+    /** List a machine's states: the initial one, then those it describes or transitions touch. */
     states(machine: StateMachine): [string, ...string[]] {
-        // list what transitions leave and enter beside the initial state
+        // list the described states, then what transitions leave and enter, beside the initial state
         const touched = Object.values(machine.transitions).flatMap((each) => [
             ...each.from,
             each.to,
         ]);
-        const others = new Set(touched);
+        const described = machine.moves === "any" ? Object.keys(machine.states ?? {}) : [];
+        const others = new Set([...described, ...touched]);
         others.delete(machine.initial);
 
         return [machine.initial, ...others];
@@ -234,8 +241,21 @@ export const StateMachine = {
         return found?.[0];
     },
 
-    /** List the states an object moves to from a state: itself, then those transitions enter. */
+    /** Read whether an update moves an object from one state to another. */
+    allows(machine: StateMachine, from: string, to: string): boolean {
+        return (
+            from === to ||
+            machine.moves === "any" ||
+            StateMachine.between(machine, from, to) !== undefined
+        );
+    },
+
+    /** List the states an object moves to from a state: itself, then those it reaches. */
     next(machine: StateMachine, from: string): string[] {
+        // reach every state of a machine moving freely
+        if (machine.moves === "any") {
+            return [from, ...StateMachine.states(machine).filter((state) => state !== from)];
+        }
         const entered = Object.values(machine.transitions).flatMap((transition) =>
             transition.from.includes(from) ? [transition.to] : [],
         );
@@ -2605,6 +2625,9 @@ export class StateField<Machine extends StateMachine = StateMachine> extends Fie
         // list the states, refusing to describe one no transition reaches
         const names = StateMachine.states(machine);
         const unknown = Object.keys(machine.states ?? {}).find((name) => !names.includes(name));
+        if (machine.moves === "any" && machine.states === undefined) {
+            throw new TypeError("state machine is invalid: moving freely, it describes its states");
+        }
         if (unknown !== undefined) {
             throw new TypeError(`state '${unknown}' is invalid: no transition reaches it`);
         }

@@ -7,7 +7,7 @@ import { Scope, type Call, RequestId } from "@destack/sync";
 import { expect, onTestFinished, test, refusal } from "@destack/test";
 import { ObjectRemote } from "../client/index.ts";
 import { DeviceReplica, type DeviceClient } from "../device/index.ts";
-import { field } from "../field/field.ts";
+import { field, StateMachine } from "../field/field.ts";
 import { defineObject } from "../object/index.ts";
 import type { Layout } from "../presentation/layout.ts";
 import type { Simulation } from "@destack/environment/simulation";
@@ -41,6 +41,46 @@ const task = defineObject(
                         cancel: { from: ["open"], to: "canceled", permission: "write" },
                         reopen: { from: ["done"], to: "open", permission: "write" },
                         archive: { from: ["done"], to: "archived", permission: "write" },
+                    },
+                })
+                .labeled(t`status`),
+        },
+        access: {
+            permissions: {
+                read: through("device", "use"),
+                create: through("device", "use"),
+                write: through("device", "use"),
+            },
+        },
+    },
+    (method) => ({
+        create: method.create({ fields: ["title", "status"] }),
+        update: method.update(),
+    }),
+);
+
+/** A device's chores, which move between any of their states. */
+const chore = defineObject(
+    {
+        name: "chore",
+        plural: "chores",
+        title: t`${plural(argument("count"), { one: "chore", other: "chores" })}`,
+        scope: device,
+        storage: "local",
+        fields: {
+            title: field.string(),
+            status: field
+                .state({
+                    initial: "todo",
+                    final: ["done"],
+                    moves: "any",
+                    states: {
+                        todo: { title: t`To do` },
+                        started: { title: t`Started` },
+                        done: { title: t`Done` },
+                    },
+                    transitions: {
+                        complete: { from: ["todo", "started"], to: "done", permission: "write" },
                     },
                 })
                 .labeled(t`status`),
@@ -177,6 +217,29 @@ test("allow the values a state's transitions reach", () => {
     expect(allowed).toEqual([true, true, false, true]);
 });
 
+test("move state freely when the machine allows any move", async () => {
+    // create a chore started, finish it, then move it back, which no transition does
+    const tasks = await openTasks();
+    const created = await tasks.chore.create({ title: "Sweep", status: "started" }).predicted;
+    await tasks.chore.complete({ id: created.id });
+    await tasks.chore.update({ id: created.id, status: "started" });
+    const moved = await tasks.chore.findFirst({ where: { id: created.id } });
+
+    // offer every state from any state, and allow every move
+    const machine = present(chore.fields.status.machine, "the chore's machine");
+    expect({
+        created: created.status,
+        moved: moved?.status,
+        next: StateMachine.next(machine, "done"),
+        allows: chore.allows({ status: "done" }, { status: "todo" }),
+    }).toEqual({
+        created: "started",
+        moved: "started",
+        next: ["done", "todo", "started"],
+        allows: true,
+    });
+});
+
 test("create in a state one transition reaches", async () => {
     // create a task done, which completing an open one reaches, and refuse one archived, which nothing reaches at once
     const tasks = await openTasks();
@@ -225,17 +288,17 @@ test("undo along transitions", () => {
 /** Store a device's tasks in memory, as the device. */
 async function openTasks(
     simulation: Simulation = testSimulation(),
-): Promise<DeviceClient<{ task: typeof task }>> {
+): Promise<DeviceClient<{ task: typeof task; chore: typeof chore }>> {
     const environment = simulation.environment("device");
     const database = await connectBunSqlite(":memory:", [], { environment });
     onTestFinished(() => database.close());
     const id = Identifier.create("device", environment);
     const caller = principal.device.reference(Scope.universe.id, id);
-    await DeviceReplica.migrate(database, caller.id, { task });
+    await DeviceReplica.migrate(database, caller.id, { task, chore });
     const client = await DeviceReplica.open({
         environment,
         database,
-        objects: { task },
+        objects: { task, chore },
         scope: caller.id,
         caller,
         device: caller,
