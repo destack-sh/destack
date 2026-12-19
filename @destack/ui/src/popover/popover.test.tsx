@@ -132,7 +132,7 @@ test("anchor a popover only while it shows", () => {
     expect({ closed, opening, hidden, unmounted: document.adoptedStyleSheets.length }).toEqual({
         closed: { anchor: null, anchored: null, sheets: 0 },
         opening: { anchor: name, anchored: name, sheets: 1 },
-        hidden: { anchor: name, anchored: null, sheets: 0 },
+        hidden: { anchor: null, anchored: null, sheets: 0 },
         unmounted: 0,
     });
 });

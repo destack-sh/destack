@@ -90,11 +90,11 @@ test("share anchor names", () => {
     const one = state();
     detachPopover();
 
-    // add a sheet per attached overlay, the anchor keeping its name
+    // add a sheet per attached overlay, the anchor keeping its name while one remains
     expect({ attached, one, none: state() }).toEqual({
         attached: { anchor: "--tip", tooltip: "--tip", popover: "--tip", sheets: 2 },
         one: { anchor: "--tip", tooltip: null, popover: "--tip", sheets: 1 },
-        none: { anchor: "--tip", tooltip: null, popover: null, sheets: 0 },
+        none: { anchor: null, tooltip: null, popover: null, sheets: 0 },
     });
 });
 

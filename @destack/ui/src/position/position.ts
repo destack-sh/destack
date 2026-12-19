@@ -15,12 +15,6 @@ const ANCHOR_AREA = "self-block-end span-self-inline-end";
 /** The gap between an overlay and the screen's edges in pixels, the second spacing step. */
 const EDGE = 8;
 
-/** The inset keeping an overlay the edge's gap below the screen's top, past a trigger there. */
-const KEEP_START = `max(0px, calc(${EDGE}px - anchor(start)))`;
-
-/** The inset keeping an overlay the edge's gap above the screen's foot, past a trigger there. */
-const KEEP_END = `max(0px, calc(${EDGE}px - anchor(end)))`;
-
 /** The axes things run along, as a person chooses one. */
 export const AXES = {
     horizontal: { title: t.context("option")`Horizontal` },
@@ -149,7 +143,6 @@ const areas = style.create({
     },
     "right-start": {
         marginBlockStart: 0,
-        insetBlockStart: KEEP_START,
         marginBlockEnd: space[1],
         marginInline: space[1],
         positionArea: "self-inline-end span-self-block-end",
@@ -167,7 +160,6 @@ const areas = style.create({
     "right-end": {
         marginBlockStart: space[1],
         marginBlockEnd: 0,
-        insetBlockEnd: KEEP_END,
         marginInline: space[1],
         positionArea: "self-inline-end span-self-block-start",
         positionTryFallbacks: "flip-inline, flip-block, flip-block flip-inline",
@@ -201,7 +193,6 @@ const areas = style.create({
     },
     "left-start": {
         marginBlockStart: 0,
-        insetBlockStart: KEEP_START,
         marginBlockEnd: space[1],
         marginInline: space[1],
         positionArea: "self-inline-start span-self-block-end",
@@ -219,7 +210,6 @@ const areas = style.create({
     "left-end": {
         marginBlockStart: space[1],
         marginBlockEnd: 0,
-        insetBlockEnd: KEEP_END,
         marginInline: space[1],
         positionArea: "self-inline-start span-self-block-start",
         positionTryFallbacks: "flip-inline, flip-block, flip-block flip-inline",
@@ -316,11 +306,17 @@ export const Position = {
             }
             isAttached = false;
 
-            // drop the overlay's sheet, the anchor keeping its name for the overlays sharing it
+            // drop the overlay's sheet
             content.removeAttribute(ANCHORED_ATTRIBUTE);
             document.adoptedStyleSheets = document.adoptedStyleSheets.filter(
                 (each) => each !== sheet,
             );
+
+            // drop the anchor's name once no other overlay shares it
+            const sharing = document.querySelector(`[${ANCHORED_ATTRIBUTE}="${CSS.escape(name)}"]`);
+            if (sharing === null) {
+                anchor.removeAttribute(ANCHOR_ATTRIBUTE);
+            }
         };
     },
 
