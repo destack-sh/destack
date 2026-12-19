@@ -31,6 +31,7 @@ import {
     createSignal,
     createUniqueId,
     For,
+    Loading,
     onCleanup,
     onSettled,
     type JSX,
@@ -78,6 +79,7 @@ import { Field, FieldLabel, FieldSizeContext } from "../field/index.ts";
 import type { LabelProperties } from "../label/index.ts";
 import { Input } from "../input/index.ts";
 import { ChoiceIcon } from "../choice-icon/index.ts";
+import { Loader } from "../loader/index.ts";
 import { ListState, tabbablesIn } from "../focus/index.ts";
 import {
     type Anchor,
@@ -1478,7 +1480,8 @@ export function MenuMedia(properties: MenuElementProperties<HTMLSpanElement>): J
     // open the menu's room for media while the row shows some
     useMenu().addMedia();
 
-    return renderElement("span", "menu-media", properties, styles.media);
+    // hide it from the row's name, which its text gives
+    return renderElement("span", "menu-media", properties, styles.media, { "aria-hidden": "true" });
 }
 
 /** Render the choice an item shows at its end, such as the one its submenu holds. */
@@ -1887,9 +1890,18 @@ export function MenuEntryInput(properties: MenuEntryProperties): JSX.Element {
                             />
                             <MenuSeparator />
                         </Show>
-                        <MenuChoices input={followed} isRepeated={pick().isRepeated} run={run} />
-                        <MenuChoiceOffer input={followed} run={run} />
-                        <MenuEmpty />
+                        {/* Load the choices at each opening, showing the loader meanwhile */}
+                        <Show when={menu.root().isOpen()}>
+                            <Loading fallback={<Loader />}>
+                                <MenuChoices
+                                    input={followed}
+                                    isRepeated={pick().isRepeated}
+                                    run={run}
+                                />
+                                <MenuChoiceOffer input={followed} run={run} />
+                                <MenuEmpty />
+                            </Loading>
+                        </Show>
                     </>
                 )}
             </Match>
