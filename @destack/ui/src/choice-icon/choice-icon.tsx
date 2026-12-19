@@ -4,7 +4,14 @@ import { icon, radius } from "@destack/theme/tokens.stylex";
 import { type Choice, type Icon, type ObjectAppearance, PresentableField } from "@destack/object";
 import type { SwatchName } from "@destack/style";
 import { ObjectReference } from "@destack/sync";
-import { createMemo, type JSX, ObjectLookupContext, Show, useContext } from "@destack/view";
+import {
+    createMemo,
+    type JSX,
+    ObjectLookupContext,
+    Show,
+    useContext,
+    useObject,
+} from "@destack/view";
 import { Glyph, GlyphValue } from "../glyph/index.ts";
 import { icons } from "../icon/icons.stylex.ts";
 
@@ -76,8 +83,16 @@ function Mark(properties: {
     /** Read the object whose stored image the icon is. */
     readonly image: () => ObjectReference;
 }): JSX.Element {
-    // show an image icon from the object it is on
+    // follow the object an image icon is stored on, as the row of its own type
     const lookup = useContext(ObjectLookupContext);
+    const holder = () => {
+        const chosen = properties.icon;
+
+        return chosen !== undefined && "file" in chosen ? properties.image() : undefined;
+    };
+    const stored = lookup === null ? () => undefined : useObject(holder);
+
+    // show an image icon from the object it is on
     const glyph = createMemo(
         (): GlyphValue | undefined => {
             const chosen = properties.icon;
@@ -88,7 +103,11 @@ function Mark(properties: {
             }
             // show a stored image from the object it is on
             else if (lookup !== null) {
-                return { source: lookup.address(properties.image(), PresentableField.icon) };
+                const object = stored();
+
+                return object === undefined
+                    ? undefined
+                    : { source: lookup.address(object, PresentableField.icon, chosen.file) };
             }
             // refuse a stored image outside a mounted view
             else {
