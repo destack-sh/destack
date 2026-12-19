@@ -134,10 +134,10 @@ export function lintConfiguration(
             "unicorn/no-thenable": "off",
             "eslint/no-control-regex": "off",
 
-            // single-letter names outside indices, vector components and the message tag
+            // single-letter names outside indices, vector components, SVG's radius and the message tag
             "eslint/id-length": [
                 "error",
-                { min: 2, exceptions: ["i", "j", "x", "y", "z", "_", "t"] },
+                { min: 2, exceptions: ["i", "j", "x", "y", "z", "r", "_", "t"] },
             ],
 
             // lowercase single-word or kebab-case file names
