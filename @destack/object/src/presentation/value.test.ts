@@ -2,7 +2,7 @@ import { through } from "@destack/access";
 import { argument, LocaleTag, Localization, plural, SOURCE_LOCALE, t } from "@destack/locale";
 import { type JsonValue, schema, TimeZone } from "@destack/schema";
 import { expect, test } from "@destack/test";
-import { defineObject, field } from "../index.ts";
+import { Cover, defineObject, field, Icon, ObjectFile } from "../index.ts";
 import { space } from "../test/space.ts";
 import { TextSpan } from "../sequence/mark.ts";
 import { PLAIN_TEXT } from "../sequence/schema.ts";
@@ -99,3 +99,60 @@ function timed(name: string, value: number) {
 
     return type.kind === "time" ? [type, ValueType.milliseconds(type, value)] : type;
 }
+
+test("read the stored file a value is or holds", () => {
+    // declare fields holding files
+    const poster = defineObject({
+        name: "poster",
+        plural: "posters",
+        title: t`${plural(argument("count"), { one: "poster", other: "posters" })}`,
+        scope: space,
+        fields: {
+            attachment: field.json(ObjectFile),
+            cover: field.json(Cover),
+            icon: field.json(Icon),
+            note: field.json(schema.object({ file: schema.string() })),
+        },
+        access: { permissions: { read: through("scope", "read") } },
+    });
+    const file = ObjectFile.parse({
+        parts: [],
+        size: 0,
+        name: "dusk.png",
+        type: "image/png",
+        image: null,
+        signature: "AAAA",
+    });
+    const read = (name: string, value: JsonValue) =>
+        ValueType.file(poster.valueType(name, {}), value);
+
+    // read each value's file
+    expect([
+        read("attachment", file),
+        read("cover", { file, focus: 0.5 }),
+        read("icon", { file }),
+        read("icon", { emoji: "🗺️" }),
+        read("note", { file: "dusk.png" }),
+    ]).toEqual([file, file, file, undefined, undefined]);
+
+    // refuse a cover without its image
+    expect(() => read("cover", { focus: 0.5 })).toThrow(
+        JSON.stringify(
+            [
+                {
+                    expected: "object",
+                    code: "invalid_type",
+                    path: ["file"],
+                    message: "Invalid input: expected object, received undefined",
+                },
+            ],
+            null,
+            2,
+        ),
+    );
+
+    // write a cover as its image's name
+    expect(ValueType.plain(poster.valueType("cover", {}), { file, focus: 0.5 }, SOURCE)).toBe(
+        "dusk.png",
+    );
+});
