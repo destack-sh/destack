@@ -1,6 +1,6 @@
 import { principal } from "@destack/access";
 import { user } from "@destack/account/object";
-import { type Row, Table, TABLE } from "@destack/db";
+import { Table, TABLE } from "@destack/db";
 import { argument, type Localization, SOURCE_LOCALIZATION, t } from "@destack/locale";
 import {
     Chunk,
@@ -116,12 +116,16 @@ async function notify(
         current.map((each) => [Subject.key(each.recipient), `${each.packageId}:${each.name}`]),
     );
 
-    // read the host of an untitled nested object
+    // read the host of an untitled object under a parent
     const record = type.table[TABLE].encode(row);
-    const isUntitled =
-        type.parent !== undefined &&
+    const { parent: outer } = Table.record(type.table, row);
+    const isHosted =
+        typeof outer === "object" &&
+        outer !== null &&
         ObjectAppearance.titled(type, record, SOURCE_LOCALIZATION) === undefined;
-    const host = isUntitled ? await readHost(call, type, row) : undefined;
+    const host = isHosted
+        ? await readHost(call, ObjectReference.parse(Object.assign({ scope: call.scope }, outer)))
+        : undefined;
 
     // render the title and the lines
     const title = (locale: Localization) => {
@@ -292,16 +296,11 @@ async function notify(
     return {};
 }
 
-/** Read the type and record of a nested object's host. */
+/** Read the type and record of an object's host. */
 async function readHost(
     call: MethodCallOf<typeof notice, "notify">,
-    type: ObjectType,
-    row: Row,
+    parent: ObjectReference,
 ): Promise<{ readonly type: ObjectType; readonly record: JsonObject }> {
-    // read the parent reference from the row's record
-    const { parent: reference } = Table.record(type.table, row);
-    const parent = ObjectReference.parse(Object.assign({ scope: call.scope }, reference));
-
     // read the host's type in the space, then its row
     const host = call.requireType(parent);
     const hosted = present(

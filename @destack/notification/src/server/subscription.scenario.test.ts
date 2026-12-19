@@ -1,6 +1,6 @@
 import { expect, test } from "@destack/test";
 import { subscription } from "../object/index.ts";
-import { draft, journal } from "../test/notes.ts";
+import { draft, journal, outline } from "../test/notes.ts";
 import { TestNotification } from "../test/notification.ts";
 
 test("notify subscribers following all of each session of changes", async () => {
@@ -79,4 +79,25 @@ test("subscribe the author of an object only they read", async () => {
         [],
         [[fixture.subject("alice").id, "author", "participating"]],
     ]);
+});
+
+test("notify of changes to an untitled top outline", async () => {
+    await using fixture = await TestNotification.open();
+    const { scope } = fixture;
+    const created = await fixture.call("alice", outline.call("create", { ...scope }));
+    const editor = { relation: "editor", subject: fixture.subject("bob") };
+    await fixture.call("alice", outline.call("grant", { ...scope, id: created.id, ...editor }));
+    await fixture.simulation.idle();
+
+    // follow all of the outline as alice, then set its goal as bob
+    const parent = { packageId: outline.package.id, type: outline.name, id: created.id };
+    await fixture.call("alice", subscription.call("create", { ...scope, parent, level: "all" }));
+    await fixture.wait(2);
+    const current = await fixture.call("bob", outline.call("get", { ...scope, id: created.id }));
+    await fixture.call("bob", outline.call("update", { ...outline.target(current), goal: "Ship" }));
+    await fixture.simulation.idle();
+
+    // expect the change noticed, with no host read for a top outline
+    const notices = (await fixture.notices()).map((row) => row.name);
+    expect(notices).toEqual(["changed"]);
 });

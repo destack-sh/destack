@@ -7,6 +7,7 @@ import {
     defineObject,
     definePackage,
     field,
+    nested,
     selected,
     tracked,
 } from "@destack/object";
@@ -172,6 +173,42 @@ export const draft = defineObject(
     (method) => ({
         create: method.create({ permission: "manage", fields: ["title", "folder"] }),
         update: method.update({ fields: ["title", "assignee", "status"] }),
+    }),
+    { package: NOTES },
+);
+
+/** Outlines, each a top outline or nested in another, untitled until named. */
+export const outline = defineObject(
+    {
+        name: "outline",
+        plural: "outlines",
+        title: t`${plural(argument("count"), { one: "outline", other: "outlines" })}`,
+        scope: space,
+        fields: {
+            /** The principal who created the outline. */
+            owner: field.subject().caller(),
+            /** The title, absent until named. */
+            title: field.string().optional(),
+            /** The outline's goal, absent until set. */
+            goal: field.string().optional(),
+        },
+        access: {
+            relations: { editor: { subjects: [principal.user] } },
+            permissions: {
+                read: union(relation("owner"), relation("editor")),
+                write: union(relation("owner"), relation("editor")),
+                manage: union(relation("owner"), through("scope", "manage")),
+            },
+        },
+        traits: [
+            nested({ in: "self", optional: true, add: "write" }),
+            shareable({ by: "manage" }),
+            tracked({ by: "write", session: { minutes: 1 } }),
+        ],
+    },
+    (method) => ({
+        create: method.create({ permission: "manage", fields: ["title"] }),
+        update: method.update({ fields: ["title", "goal"] }),
     }),
     { package: NOTES },
 );
@@ -371,7 +408,7 @@ const NOTES_CATALOG: Catalog = {
 
 /** The documents package's handle. */
 export const notesPackage = definePackage(
-    { ...testIdentity, objects: [document, folder, draft, journal] },
+    { ...testIdentity, objects: [document, folder, draft, journal, outline] },
     { package: NOTES },
 );
 
