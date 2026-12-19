@@ -18,6 +18,7 @@ import {
     type Accessor,
     createDeferred,
     createEffect,
+    createMemo,
     createSignal,
     isPending,
     onCleanup,
@@ -105,7 +106,8 @@ export function useSearch(
             paused(typed);
         }
     });
-    const settled = () => (text() === undefined ? undefined : active());
+    // search again only on a new settled text
+    const settled = createMemo(() => (text() === undefined ? undefined : active()));
 
     // the choices listed last, reused while they look the same
     let shown: readonly Choice[] = [];
