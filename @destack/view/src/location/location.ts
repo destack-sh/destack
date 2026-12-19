@@ -19,13 +19,14 @@ import { useEnvironment, useMount, ViewHost } from "../page/context.ts";
 /** The most objects one entry selects: a large canvas whole, about 1 MB of references. */
 const SELECTION_LENGTH = 10_000;
 
-/** The state of a view's history entry: the objects its path addresses, and the selection. */
 /** The schema of a view's history entry's state. */
 const locationState = schema.object({
     /** The objects, by the name of the route parameter addressing each. */
     objects: schema.record(schema.string(), ObjectReference),
     /** The objects the person selects in the entry, in the order they selected them. */
     selection: schema.array(ObjectReference).max(SELECTION_LENGTH),
+    /** The object the person points at in the entry, such as the thread under the caret. */
+    focus: ObjectReference.nullable(),
 });
 
 /** The state of a view's history entry: the objects its path addresses, and the selection. */
@@ -41,7 +42,7 @@ export const LocationState = Object.assign(locationState, {
     /** Read an entry's state, empty for an entry without state. */
     read(entry: NavigationEntry): LocationState {
         return entry.state === undefined || entry.state === null
-            ? { objects: {}, selection: [] }
+            ? { objects: {}, selection: [], focus: null }
             : LocationState.parse(entry.state);
     },
 });
@@ -218,12 +219,14 @@ export function useLocation<State extends schema.Object>(
         const { href, objects, isSameParameters } = untrack(() => locate(destination));
         const history = options.history ?? (isSameParameters ? "replace" : "push");
 
-        // move with the objects the path addresses, and on a replace with the selection
+        // move with the objects the path addresses, and on a replace with the selection and focus
         const current = LocationState.read(navigation.currentEntry);
-        const selection = history === "replace" ? current.selection : [];
+        const isReplace = history === "replace";
+        const selection = isReplace ? current.selection : [];
+        const focus = isReplace ? current.focus : null;
         navigation.navigate(href, {
             history,
-            state: { objects, selection } satisfies LocationState,
+            state: { objects, selection, focus } satisfies LocationState,
         });
     };
     const navigate = Object.assign(move, {
