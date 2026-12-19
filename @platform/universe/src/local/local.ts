@@ -626,16 +626,21 @@ export class LocalUniverse {
             .toSorted();
     }
 
-    /** Clone a checkout's committed HEAD into the universe's releases. */
+    /** Clone a checkout's committed HEAD into the universe's releases, updating an earlier clone. */
     async #clone(checkout: string): Promise<string> {
-        // replace the clone of a setup that stopped early
-        const { files } = this.environment;
+        // update an earlier clone in place, as the machine's warm compilers run in it
         const path = join(this.directory, RELEASES_DIRECTORY, basename(checkout));
-        if (await files.exists(path)) {
-            await files.remove(path, { recursive: true });
+        if (await this.environment.files.exists(path)) {
+            const fetch = ["git", "-C", path, "fetch", "--quiet", checkout, "HEAD"];
+            await Command.run(this.environment, fetch, {});
+            const reset = ["git", "-C", path, "reset", "--quiet", "--hard", "FETCH_HEAD"];
+            await Command.run(this.environment, reset, {});
         }
-        const clone = ["git", "clone", "--quiet", checkout, path];
-        await Command.run(this.environment, clone, {});
+        // else clone it
+        else {
+            const clone = ["git", "clone", "--quiet", checkout, path];
+            await Command.run(this.environment, clone, {});
+        }
 
         return path;
     }
