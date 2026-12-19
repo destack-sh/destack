@@ -236,7 +236,7 @@ export class Dataflow implements Arrangement {
     /** Refuse nodes reading columns the audience may conceal. */
     #requireUnconcealable(audience: Audience): void {
         for (const node of this.nodes) {
-            const concealable = audience.concealable(node.table);
+            const concealable = audience.concealable(node.table, node.permission);
             const read = node.reads().filter((name) => concealable.includes(name));
             if (read.length > 0) {
                 throw DatabaseError.of(

@@ -77,8 +77,8 @@ export interface Audience {
         position: LogPosition,
         permission?: string,
     ) => Promise<ReadonlySet<number>>;
-    /** List the columns of a table the subscriber may not read on some rows. */
-    readonly concealable: (table: Table) => readonly string[];
+    /** List the columns the subscriber may not read on some rows, but a permission's. */
+    readonly concealable: (table: Table, permission?: string) => readonly string[];
     /** List the columns the subscriber may not read on each row. */
     readonly conceals: (
         table: Table,
