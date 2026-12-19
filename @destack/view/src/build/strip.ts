@@ -22,6 +22,15 @@ const UNAVAILABLE_COMPONENT = `() => Promise.reject(new Error("view components c
 /** A static import or re-export targeting a JSX/TSX view module. */
 const VIEW_MODULE = /\.[jt]sx$/u;
 
+/** The declaration calls whose modules must stay headless on workerd. */
+const DECLARATION_CALLS = new Set([
+    "definePackage",
+    "defineView",
+    "defineRoute",
+    "defineRoutes",
+    "definePhaseRoute",
+]);
+
 /** One source span replacement produced by view stripping. */
 interface Edit {
     /** Start offset in the source text. */
@@ -35,9 +44,7 @@ interface Edit {
 /** Strip runtime-foreign modules from view and route declarations for a target runtime. */
 export function stripPlugin(runtime: StripRuntime): Plugin {
     const code =
-        runtime === "browser"
-            ? /defineView/u
-            : /define(?:View|Route|Routes|PhaseRoute)|\.[jt]sx["']/u;
+        runtime === "browser" ? /defineView/u : /define(?:Package|View|Route|Routes|PhaseRoute)/u;
 
     return {
         name: `${VIEW_PACKAGE}/strip`,
@@ -95,19 +102,19 @@ function collectEdits(
     // collect removals and component replacements in one AST pass
     const edits: Edit[] = [];
     const isWorkerd = runtime === "workerd";
+    let hasDeclaration = false;
+    let viewImport: string | undefined;
 
-    // refuse static runtime imports of JSX/TSX view modules on workerd
-    const refuseViewImport = (specifier: string | undefined, kind: string | undefined): void => {
+    // record the first static runtime import of a JSX/TSX view module on workerd
+    const recordViewImport = (specifier: string | undefined, kind: string | undefined): void => {
         if (
             isWorkerd &&
+            viewImport === undefined &&
             kind !== "type" &&
             specifier !== undefined &&
             VIEW_MODULE.test(specifier)
         ) {
-            throw ViewError.of(
-                "SOURCE_INVALID",
-                `module '${path}' is invalid: static import '${specifier}' pulls a view module into workerd; load components lazily with () => import(...)`,
-            );
+            viewImport = specifier;
         }
     };
 
@@ -148,23 +155,26 @@ function collectEdits(
                         (specifier) =>
                             specifier.type === "ImportSpecifier" && specifier.importKind === "type",
                     ));
-            refuseViewImport(node.source.value, isTypeOnly ? "type" : node.importKind);
+            recordViewImport(node.source.value, isTypeOnly ? "type" : node.importKind);
         },
         ExportNamedDeclaration(node) {
             const isTypeOnly =
                 node.exportKind === "type" ||
                 (node.specifiers.length > 0 &&
                     node.specifiers.every((specifier) => specifier.exportKind === "type"));
-            refuseViewImport(node.source?.value, isTypeOnly ? "type" : node.exportKind);
+            recordViewImport(node.source?.value, isTypeOnly ? "type" : node.exportKind);
         },
         ExportAllDeclaration(node) {
-            refuseViewImport(node.source.value, node.exportKind);
+            recordViewImport(node.source.value, node.exportKind);
         },
         CallExpression(node) {
             if (node.callee.type !== "Identifier") {
                 return;
             }
             const { name } = node.callee;
+            if (DECLARATION_CALLS.has(name)) {
+                hasDeclaration = true;
+            }
 
             // strip static server properties on browser and workerd, plus components on workerd
             if (name === "defineView") {
@@ -228,6 +238,14 @@ function collectEdits(
             }
         },
     }).visit(program);
+
+    // refuse static .tsx/.jsx imports in declaration modules on workerd
+    if (isWorkerd && hasDeclaration && viewImport !== undefined) {
+        throw ViewError.of(
+            "SOURCE_INVALID",
+            `module '${path}' is invalid: static import '${viewImport}' pulls a view module into workerd; load components lazily with () => import(...)`,
+        );
+    }
 
     return edits;
 }

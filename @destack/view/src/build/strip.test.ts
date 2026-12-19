@@ -106,7 +106,7 @@ test("skip modules without view declarations on workerd", () => {
     expect(stripView(`export const value = 1;`, "plain.ts", "workerd")).toBe(undefined);
 });
 
-test("refuse static .tsx imports on workerd", () => {
+test("refuse static .tsx imports in declaration modules on workerd", () => {
     // static default import from a route declaration
     const route = [
         `import StartRoute from "./start.tsx";`,
@@ -118,7 +118,11 @@ test("refuse static .tsx imports on workerd", () => {
     );
 
     // static named import from a package declaration
-    const packageSource = `import { HOME_ICON } from "./view/installation/icon.tsx";\nexport const icon = HOME_ICON;\n`;
+    const packageSource = [
+        `import { definePackage } from "@destack/object";`,
+        `import { HOME_ICON } from "./view/installation/icon.tsx";`,
+        `export default definePackage({ name: "home", icon: HOME_ICON });`,
+    ].join("\n");
     expect(() => stripView(packageSource, "src/package.ts", "workerd")).toThrow(
         "module 'src/package.ts' is invalid: static import './view/installation/icon.tsx' pulls a view module into workerd",
     );
@@ -128,7 +132,25 @@ test("refuse static .tsx imports on workerd", () => {
         `import type { StartProps } from "./start.tsx";`,
         `import { type OtherProps } from "./other.tsx";`,
         `export { type StartProps } from "./start.tsx";`,
+        `import { defineRoute } from "@destack/view/declare";`,
+        `export const start = defineRoute("/", { title: "Start", component: () => import("./start.tsx") });`,
         `export type Props = StartProps & OtherProps;`,
     ].join("\n");
-    expect(stripView(typed, "src/view/main/route.ts", "workerd")).toBe(undefined);
+    expect(stripView(typed, "src/view/main/route.ts", "workerd")?.code.split("\n")).toEqual([
+        `import type { StartProps } from "./start.tsx";`,
+        `import { type OtherProps } from "./other.tsx";`,
+        `export { type StartProps } from "./start.tsx";`,
+        `import { defineRoute } from "@destack/view/declare";`,
+        `export const start = defineRoute("/", { title: "Start", component: ${UNAVAILABLE} });`,
+        `export type Props = StartProps & OtherProps;`,
+    ]);
+
+    // allow library barrels without declaration calls to re-export .tsx modules
+    const barrel = [
+        `export * from "./asset.ts";`,
+        `export * from "./image.tsx";`,
+        `export * from "./preview.ts";`,
+        `export * from "./capture.tsx";`,
+    ].join("\n");
+    expect(stripView(barrel, "src/media/index.ts", "workerd")).toBe(undefined);
 });
