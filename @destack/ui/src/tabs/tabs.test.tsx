@@ -2,7 +2,15 @@ import { expect, test } from "@destack/test";
 import { createSignal, Errored, flush, For, type JSX } from "@destack/view";
 import { markup, render } from "@destack/view/test";
 import { tabsTriggerDisabled } from "./tabs.scenario.tsx";
-import { Tabs, TabsClose, TabsItem, TabsList, TabsTrigger } from "./tabs.tsx";
+import {
+    Tabs,
+    TabsClose,
+    TabsContent,
+    TabsItem,
+    TabsList,
+    TabsPanels,
+    TabsTrigger,
+} from "./tabs.tsx";
 import { type TabsState, useTabs } from "./index.ts";
 
 test("show only the selected panel", () => {
@@ -17,6 +25,53 @@ test("show only the selected panel", () => {
             '<div data-slot="tabs-content" role="tabpanel" id="id-1-panel-preview" aria-labelledby="id-1-tab-preview" tabindex="0" hidden="" data-hidden="" data-orientation="horizontal"></div>' +
             '<div data-slot="tabs-content" role="tabpanel" id="id-1-panel-history" aria-labelledby="id-1-tab-history" tabindex="0" hidden="" data-hidden="" data-orientation="horizontal"></div></div>',
     );
+});
+
+test("keep stacked panels, focusing a chosen panel's autofocus field", () => {
+    const view = render(() => (
+        <Tabs defaultValue="a">
+            <TabsList>
+                <TabsTrigger value="a">A</TabsTrigger>
+                <TabsTrigger value="b">B</TabsTrigger>
+            </TabsList>
+            <TabsPanels>
+                <TabsContent value="a">
+                    <input aria-label="first" autofocus />
+                </TabsContent>
+                <TabsContent value="b">
+                    <input aria-label="second" autofocus />
+                </TabsContent>
+            </TabsPanels>
+        </Tabs>
+    ));
+    const panels = () =>
+        [...view.container.querySelectorAll("[data-slot=tabs-content]")].map((panel) => [
+            panel.hasAttribute("hidden"),
+            panel.hasAttribute("data-hidden"),
+            panel.querySelector("input")?.getAttribute("aria-label"),
+        ]);
+    const before = panels();
+
+    // choose the second tab, which focuses its field
+    view.container.querySelector<HTMLElement>("[role=tab][data-value=b]")?.click();
+    flush();
+
+    // both panels stay rendered, the other one hidden by its style
+    expect({
+        before,
+        after: panels(),
+        focused: document.activeElement?.getAttribute("aria-label"),
+    }).toEqual({
+        before: [
+            [false, false, "first"],
+            [false, true, "second"],
+        ],
+        after: [
+            [false, true, "first"],
+            [false, false, "second"],
+        ],
+        focused: "second",
+    });
 });
 
 /** Render tabs that close, the first pinned by having no close button. */

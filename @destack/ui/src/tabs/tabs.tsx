@@ -340,6 +340,22 @@ const styles = style.create({
     panel: {
         flex: 1,
     },
+    // stack the panels in one cell, so the tallest sets the size
+    panels: {
+        display: "grid",
+        flex: 1,
+    },
+    // lay a stacked panel's parts in a column, so one can fill the height
+    stacked: {
+        display: "flex",
+        flexDirection: "column",
+        gridArea: "1 / 1",
+        minWidth: 0,
+    },
+    // keep a stacked panel's size while another tab shows
+    concealed: {
+        visibility: "hidden",
+    },
 });
 
 /** The ground of each variant's list. */
@@ -1100,38 +1116,74 @@ export function TabsTitle(
     );
 }
 
-/** Render the panel of a tab, hidden and empty while another tab is selected. */
+/** Whether the panels around are stacked in tab panels, which keep them all. */
+const TabsPanelsContext = createContext(false);
+
+/** Render tab panels in one cell, each kept while hidden, so the tabs keep the tallest size. */
+export function TabsPanels(
+    properties: TabsElementProperties<JSX.HTMLAttributes<HTMLDivElement>>,
+): JSX.Element {
+    return (
+        <TabsPanelsContext value={true}>
+            {renderElement("div", "tabs-panels", properties, [styles.panels])}
+        </TabsPanelsContext>
+    );
+}
+
+/** Render the panel of a tab, hidden while another tab is selected, and empty unless stacked. */
 export function TabsContent(
     properties: TabsValueProperties<JSX.HTMLAttributes<HTMLDivElement>>,
 ): JSX.Element {
-    // read whether its tab is selected
+    // read whether its tab is selected, and whether its panel stays while hidden
     const strip = useTabs();
+    const isStacked = useContext(TabsPanelsContext);
     const rest = omit(properties, "value", "children");
     const isSelected = () => strip.value() === properties.value;
 
-    return renderElement("div", "tabs-content", rest, [state.focus, styles.panel], {
-        role: "tabpanel" as const,
-        get id() {
-            return strip.panelId(properties.value);
-        },
-        get "aria-labelledby"() {
-            return strip.tabId(properties.value);
-        },
-        tabindex: 0,
-        get hidden() {
-            return !isSelected();
-        },
-        get "data-hidden"() {
-            return isSelected() ? undefined : "";
-        },
-        // render the content only while its tab is selected
-        get children() {
-            return <Show when={isSelected()}>{properties.children}</Show>;
-        },
-        get "data-orientation"() {
-            return strip.properties.orientation;
-        },
+    // focus a stacked panel's autofocus field as its tab is chosen, as a dialog does on open
+    let element: HTMLElement | undefined;
+    createEffect(isSelected, (isShown, wasShown) => {
+        if (isStacked && isShown && wasShown === false) {
+            element?.querySelector<HTMLElement>("[autofocus]")?.focus({ preventScroll: true });
+        }
     });
+
+    return renderElement(
+        "div",
+        "tabs-content",
+        rest,
+        () => [
+            state.focus,
+            styles.panel,
+            isStacked && styles.stacked,
+            isStacked && !isSelected() && styles.concealed,
+        ],
+        {
+            ref: (created: HTMLElement) => (element = created),
+            role: "tabpanel" as const,
+            get id() {
+                return strip.panelId(properties.value);
+            },
+            get "aria-labelledby"() {
+                return strip.tabId(properties.value);
+            },
+            tabindex: 0,
+            // hide a stacked panel by its style, which keeps its size, else by the attribute
+            get hidden() {
+                return !isStacked && !isSelected();
+            },
+            get "data-hidden"() {
+                return isSelected() ? undefined : "";
+            },
+            // render the content while its tab is selected, or always when stacked
+            get children() {
+                return <Show when={isStacked || isSelected()}>{properties.children}</Show>;
+            },
+            get "data-orientation"() {
+                return strip.properties.orientation;
+            },
+        },
+    );
 }
 
 /** The properties of tabs, its native attributes included. */
