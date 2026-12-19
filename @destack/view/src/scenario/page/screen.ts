@@ -7,6 +7,14 @@ import type { ClipboardFile } from "../step.ts";
 import type { Locator } from "../locator.ts";
 import { OBSERVED_STATES, type Observation } from "../observation.ts";
 
+/**
+ * The calls a diagnostic outside any owner shows.
+ *
+ * A flush or write reaches Solid's emitter through a few framework calls, then the caller's own.
+ * Forty frames reach through an event dispatched inside an effect, up to the write that ran it.
+ */
+const CALL_DEPTH = 40;
+
 /** The global a page exposes the parts a browser's driver calls on. */
 export const TEST_GLOBAL = "destackTest";
 
@@ -94,6 +102,35 @@ interface ScreenDiagnostic {
     readonly scopes: readonly string[];
 }
 
+/** Read where a diagnostic sits: its components and line, else the calls that raised a non-rate. */
+function placeOf(event: {
+    readonly ownerPath?: readonly string[];
+    readonly loc?: string;
+    readonly data?: RateData;
+}): string {
+    // read the nearest components and the source line
+    const owned = [
+        ...(event.ownerPath ?? []).filter((name) => name.startsWith("<")).slice(-PLACE_DEPTH),
+        ...(event.loc === undefined ? [] : [event.loc]),
+    ];
+
+    // else read every call past Solid's emitter, by their function names
+    const limit = Error.stackTraceLimit;
+    Error.stackTraceLimit = Number.POSITIVE_INFINITY;
+    const calls = (new Error().stack ?? "").split("\n").map((line) => line.trim());
+    Error.stackTraceLimit = limit;
+    const emitter = calls.findIndex((line) => line.startsWith("at emitDiagnostic "));
+    const callers = calls
+        .slice(emitter + 1)
+        .map((line) => line.replace(/^at /u, "").replace(/ \(.*\)$/u, ""))
+        .slice(0, CALL_DEPTH);
+
+    // place a rate at its scopes, which list what drives it
+    const isRate = typeof event.data?.["windowMs"] === "number";
+
+    return (owned.length > 0 || isRate ? owned : callers).join(" › ");
+}
+
 /** The count and window of a rate diagnostic, as Solid reports them. */
 type RateData = Readonly<Record<string, unknown>> | undefined;
 
@@ -157,12 +194,7 @@ export class Screen {
                 source: typeof compute === "function" ? compute.toString() : undefined,
                 writes: [],
                 scopes: [],
-                place: [
-                    ...(event.ownerPath ?? [])
-                        .filter((name) => name.startsWith("<"))
-                        .slice(-PLACE_DEPTH),
-                    ...(event.loc === undefined ? [] : [event.loc]),
-                ].join(" › "),
+                place: placeOf(event),
             };
 
             // hold a fanout for the run that raised it, which Solid tells next
@@ -222,17 +254,40 @@ export class Screen {
     /** Scroll the element a locator matches into view, and read the viewport point on it. */
     async point(
         locator: Locator,
-        position?: { readonly x: number; readonly y: number },
+        position: { readonly x: number; readonly y: number } | undefined,
+        isPressed: boolean,
     ): Promise<{ readonly x: number; readonly y: number }> {
         // scroll the element into view as a person does before pointing at it
         const element = await this.find(locator);
         element.scrollIntoView({ block: "nearest", inline: "nearest" });
-        const box = element.getBoundingClientRect();
 
-        return {
+        // wait for a view transition to end, as the page takes no pointer while one runs
+        const document = element.ownerDocument;
+        while (document.documentElement.matches(":active-view-transition")) {
+            await Screen.#turn();
+        }
+        const box = element.getBoundingClientRect();
+        const point = {
             x: box.left + (position?.x ?? box.width / 2),
             y: box.top + (position?.y ?? box.height / 2),
         };
+
+        // refuse a point another element covers, which takes the free pointer instead
+        const hit = document.elementFromPoint(point.x, point.y);
+        if (!isPressed && hit !== null && hit !== element && !element.contains(hit)) {
+            const layers = document
+                .elementsFromPoint(point.x, point.y)
+                .map((each) => Screen.#label(each))
+                .join(" over ");
+            const phase = document.documentElement.matches(":active-view-transition")
+                ? "in a view transition"
+                : "at rest";
+            throw new TypeError(
+                `pointing at ${JSON.stringify(locator)} is invalid: '${Screen.#describe(hit)}' covers it, its point '${String(Math.round(point.x))}', '${String(Math.round(point.y))}' reaching '${layers}' '${phase}'`,
+            );
+        }
+
+        return point;
     }
 
     /** Move the focus to the element a locator matches, as the keyboard does. */
@@ -458,6 +513,40 @@ export class Screen {
         }
 
         return transfer;
+    }
+
+    /** Wait one turn of the event loop through a message, which a paused clock leaves running. */
+    static async #turn(): Promise<void> {
+        // post a message to a channel and wait for it to arrive
+        const channel = new MessageChannel();
+        const turned = new Promise<void>((resolve) => {
+            channel.port1.addEventListener("message", () => resolve(), { once: true });
+        });
+        channel.port1.start();
+        channel.port2.postMessage(undefined);
+        await turned;
+        channel.port1.close();
+    }
+
+    /** Describe an element by its tag, slot and label, then its nearest slotted ancestor's. */
+    static #describe(element: Element): string {
+        // read the element, then the nearest slotted ancestor around it
+        const slotted = element.parentElement?.closest("[data-slot]");
+
+        return slotted === null || slotted === undefined
+            ? Screen.#label(element)
+            : `${Screen.#label(element)} in ${Screen.#label(slotted)}`;
+    }
+
+    /** Label an element by its tag, slot and accessible label. */
+    static #label(element: Element): string {
+        return [
+            element.tagName.toLowerCase(),
+            element.getAttribute("data-slot") ?? "",
+            element.getAttribute("aria-label") ?? "",
+        ]
+            .filter((part) => part !== "")
+            .join(" ");
     }
 
     /** Describe what a loading element shows, or a frame's page and what it shows and loads. */

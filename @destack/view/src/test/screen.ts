@@ -86,6 +86,8 @@ export class BrowserScreen {
     readonly time: ScreenTime;
     /** The mouse, finger or pen the steps point with. */
     readonly #pointer: BrowserPointer;
+    /** Whether the pointer holds a button, which sends its moves to the element that took it. */
+    #isPressed = false;
     /** The errors the page threw or logged since it opened. */
     readonly #errors: string[];
     /** The server's answer to the page's load. */
@@ -256,8 +258,10 @@ export class BrowserScreen {
             await this.#pointerMove(step.pointerMove, step.position);
         } else if ("pointerDown" in step) {
             await this.#pointer.down(step.pointerDown.button ?? "primary");
+            this.#isPressed = true;
         } else if ("pointerUp" in step) {
             await this.#pointer.up();
+            this.#isPressed = false;
         } else if ("wheel" in step) {
             const { deltaX = 0, deltaY = 0 } = step.wheel;
             await this.#scroll(() => this.page.mouse.wheel(deltaX, deltaY));
@@ -574,7 +578,7 @@ export class BrowserScreen {
         const to = await this.#telemetry.span("destack.test.screen.locate", {}, async () => {
             const { frame, locator, offset } = await this.#enter(target);
             const point = Point.parse(
-                await this.#call(frame, "screen", "point", [locator, position]),
+                await this.#call(frame, "screen", "point", [locator, position, this.#isPressed]),
             );
 
             return { x: offset.x + point.x, y: offset.y + point.y };
