@@ -80,20 +80,25 @@ export function useSearch(
         isDisposed = true;
     });
     createEffect(text, (typed) => {
+        // settle a text on a microtask so mount effects complete first
         const current = ++generation;
-        // reset to leading when the text clears
-        if (typed === undefined) {
-            paused.clear();
-            isLeading = true;
-        }
-        // settle the leading text on a microtask so mount effects complete first
-        else if (isLeading) {
-            isLeading = false;
+        const settle = (value: string | undefined) =>
             queueMicrotask(() => {
                 if (!isDisposed && generation === current) {
-                    setActive(typed);
+                    setActive(value);
                 }
             });
+
+        // settle a cleared or blank text at once, the next text leading again
+        if (typed === undefined || typed.trim() === "") {
+            paused.clear();
+            isLeading = true;
+            settle(typed);
+        }
+        // settle the leading text at once
+        else if (isLeading) {
+            isLeading = false;
+            settle(typed);
         }
         // search a later text once typing pauses
         else {
