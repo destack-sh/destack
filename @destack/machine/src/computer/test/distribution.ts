@@ -84,6 +84,18 @@ export const LAYER_VARIABLE = "DESTACK_MACHINE_LAYER";
 /** The run variable with the images of the packages only scenarios install, by name. */
 export const SCENARIOS_VARIABLE = "DESTACK_MACHINE_SCENARIOS";
 
+/** The commit SHA of a pre-built distribution in the cache directory. */
+const DISTRIBUTION_COMMIT_VARIABLE = "DESTACK_WARM_COMMIT";
+
+/** A distribution's built images, scenario images and layer directory. */
+const DistributionBuild = schema.object({
+    built: schema.record(schema.string(), Digest),
+    scenario: schema.record(schema.string(), schema.string()),
+    layer: schema.string(),
+});
+/** A distribution's built images, scenario images and layer directory. */
+type DistributionBuild = schema.Infer<typeof DistributionBuild>;
+
 /** The platform packages a test distribution ships, built from the workspace as releases are. */
 export const PLATFORM_PACKAGES = [
     "@destack/vault",
@@ -263,10 +275,11 @@ export class TestDistribution implements ReleaseRegistry, AsyncDisposable {
     /** Warm the build store, layer, and test images once before CI shards fan out. */
     static async warm(
         setup?: (project: TestProject) => Promise<() => Promise<void>>,
+        packageRoot?: string,
     ): Promise<void> {
         // warm the full setup (build, layer, space images, and scenario images) when given
         if (setup !== undefined) {
-            const root = fileURLToPath(new URL("../../../", import.meta.url));
+            const root = packageRoot ?? fileURLToPath(new URL("../../../", import.meta.url));
             const provided: Record<string, unknown> = {
                 targets: { database: "sqlite" },
                 tier: "scenario",
@@ -443,16 +456,29 @@ export class TestDistribution implements ReleaseRegistry, AsyncDisposable {
     }
 
     /** Build the shipped packages and the fixtures, then write the layer. */
-    static async #build(fixtures: Readonly<Record<string, string>>): Promise<{
-        /** The images of the runtime, desktop, platform packages, shipped fixtures and members. */
-        readonly built: Record<string, Digest>;
-        /** The images of the scenario fixtures, by name. */
-        readonly scenario: Record<string, string>;
-        /** The directory of the layer every computer ships. */
-        readonly layer: string;
-    }> {
+    static async #build(fixtures: Readonly<Record<string, string>>): Promise<DistributionBuild> {
+        // reuse the cached distribution build when running on the warmed commit
+        const host = testHost();
+        const commit = host.process.variables[DISTRIBUTION_COMMIT_VARIABLE];
+        let cachePath: string | undefined;
+        if (commit !== undefined && commit !== "") {
+            const entries = Object.entries(fixtures).toSorted(([one], [other]) =>
+                one.localeCompare(other),
+            );
+            const key = await Digest.json({ commit, fixtures: entries }, host.crypto);
+            cachePath = join(await host.files.cacheDirectory(), "distribution", `${key}.json`);
+            if (await host.files.exists(cachePath)) {
+                const cached = DistributionBuild.parse(
+                    JSON.parse(await host.files.readTextFile(cachePath)),
+                );
+                if (await host.files.exists(cached.layer)) {
+                    return cached;
+                }
+            }
+        }
+
         // open the workspace over the run's store
-        const { span } = TelemetryScope.of(import.meta.destack.package, testHost().telemetry);
+        const { span } = TelemetryScope.of(import.meta.destack.package, host.telemetry);
         await using store = await testStore();
         await using compilers = await CompilerPool.open(store, async () => Toolchain.workspace());
         const workspace = await Workspace.open(
@@ -538,7 +564,14 @@ export class TestDistribution implements ReleaseRegistry, AsyncDisposable {
             TestDistribution.write(await TestDistribution.bundled(store, built, []), store),
         );
 
-        return { built, scenario, layer };
+        // record the distribution build for sibling CI shards running on the same commit
+        const result: DistributionBuild = { built, scenario, layer };
+        if (cachePath !== undefined) {
+            await host.files.mkdir(join(cachePath, ".."), { recursive: true });
+            await host.files.writeTextFile(cachePath, JSON.stringify(result));
+        }
+
+        return result;
     }
 
     /** Measure one phase of a run's setup as an info span. */
