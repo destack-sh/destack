@@ -5,7 +5,7 @@ import { space } from "@destack/account/object";
 import { defineObject, field } from "@destack/object";
 import { PackageId, PackageVersion } from "@destack/package";
 import { Digest } from "@destack/schema";
-import { ObjectReference, Scope } from "@destack/sync";
+import { Scope } from "@destack/sync";
 import { expect, test } from "@destack/test";
 import { ViewContext } from "../declare/context.ts";
 import { ObjectLookup } from "./lookup.ts";
@@ -30,13 +30,11 @@ const CONTEXT = ViewContext.parse({
     user: principal.user.reference(Scope.universe.id, "user-01996ab0-0000-7000-8000-000000000001"),
 });
 
-/** A project in the test space. */
-const PROJECT = ObjectReference.parse({
-    packageId: "package-01996ab0-0000-7000-8000-000000000002",
-    type: "project",
+/** A project in the test space, as its row stores it. */
+const PROJECT = {
     scope: "space-01996ab0-0000-7000-8000-000000000001",
     id: "project-01996ab0-0000-7000-8000-000000000003",
-});
+};
 
 /** The package of the test types. */
 const NOTES = PackageVersion.parse({
@@ -65,7 +63,7 @@ function never(): never {
     throw new TypeError("the test view reaches nothing");
 }
 
-test("address an object's file in the store keeping it", () => {
+test("address an object's file version in the store of its type's package", () => {
     // look objects up below the test origin
     const detached = ViewMount.detached({
         context: CONTEXT,
@@ -78,9 +76,17 @@ test("address an object's file in the store keeping it", () => {
         origin: (path) => ({ url: new URL(path, ORIGIN).href, fetch: never }),
     });
 
-    // address it below its scope and package, as the store serves it
-    expect(lookup.address(PROJECT, "icon")).toBe(
-        `${ORIGIN}/.destack/space-01996ab0-0000-7000-8000-000000000001/package-01996ab0-0000-7000-8000-000000000002/store/file/space-01996ab0-0000-7000-8000-000000000001/project/project-01996ab0-0000-7000-8000-000000000003/icon`,
+    // address it below its scope and package, as the store serves it, at its version
+    const file = {
+        parts: [],
+        size: 0,
+        name: "icon.png",
+        type: "image/png",
+        image: null,
+        signature: "a+b/c=",
+    };
+    expect(lookup.address({ type: project, row: PROJECT }, "icon", file)).toBe(
+        `${ORIGIN}/.destack/space-01996ab0-0000-7000-8000-000000000001/package-01996ab0-0000-7000-8000-000000000002/store/file/space-01996ab0-0000-7000-8000-000000000001/project/project-01996ab0-0000-7000-8000-000000000003/icon?v=a%2Bb%2Fc%3D`,
     );
 });
 
