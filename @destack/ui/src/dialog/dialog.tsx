@@ -66,7 +66,9 @@ const styles = style.create({
     // start icons at the text's size again, as a layer of its own whatever it opens from
     content: {
         [icons.size]: "1em",
-        display: { default: "none", ":is([open])": "grid" },
+        // stack its parts in a column, so a part with no minimum height shrinks to fit
+        display: { default: "none", ":is([open])": "flex" },
+        flexDirection: "column",
         gap: space[4],
         width: `min(100% - 2 * ${space[4]}, ${DIALOG_WIDTH})`,
         maxWidth: "none",
