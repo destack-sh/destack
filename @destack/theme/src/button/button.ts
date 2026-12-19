@@ -83,6 +83,10 @@ export const buttonColors = style.create({
     ghost: {
         color: color.foreground,
     },
+    quiet: {
+        color: color.mutedForeground,
+        fontWeight: weight.regular,
+    },
     link: {
         backgroundColor: "transparent",
         color: swatch.accentText,
