@@ -609,10 +609,10 @@ test("wait for positions", async () => {
     const position = (await database.log.position()).sequence;
 
     // return at once for a known position
-    await waitFor(database, position);
+    await waitFor(database, position, other);
 
     // wake on this connection's next commit
-    await waitFor(database, position + 1, () =>
+    await waitFor(database, position + 1, other, () =>
         database.transaction((transaction) =>
             transaction
                 .insert(note)
@@ -621,8 +621,8 @@ test("wait for positions", async () => {
         ),
     );
 
-    // wake on another connection's commit
-    await waitFor(database, position + 2, () =>
+    // wake on another connection's commit, reporting its head read on failure
+    await waitFor(database, position + 2, other, () =>
         other.transaction((transaction) =>
             transaction
                 .insert(note)
@@ -642,15 +642,17 @@ test("wait for positions", async () => {
 async function waitFor(
     database: DatabaseConnection,
     sequence: number,
+    witness: DatabaseConnection,
     write: () => Promise<unknown> = async () => {},
 ): Promise<void> {
-    // start waiting before the write, reporting the commit watch's state on failure
+    // start waiting before the write, reporting the commit watch's state and the head on failure
     const controller = new AbortController();
-    const waited = database.log.wait(sequence, controller.signal).catch((error: unknown) => {
+    const waited = database.log.wait(sequence, controller.signal).catch(async (error: unknown) => {
         const { commits } = database.state;
         const position = JSON.stringify(commits.position ?? null);
+        const head = await witness.log.position();
         throw new Error(
-            `wait for ${sequence} failed: watch at ${commits.sequence}, position ${position}, complete '${commits.isComplete}', listening '${commits.isListening}', generation '${commits.generation}'`,
+            `wait for ${sequence} failed: watch at ${commits.sequence}, head at ${head.sequence}, position ${position}, complete '${commits.isComplete}', listening '${commits.isListening}', generation '${commits.generation}'`,
             { cause: error },
         );
     });
