@@ -939,7 +939,7 @@ test("deliver mentions", async () => {
             notification: first.notification.id,
             scope: home,
             content: {
-                title: "Mentioned in ⁨Launch plan⁩",
+                title: "Mentioned in Launch plan",
                 body: "@bob, tighten the intro",
             },
             notice: { scope: fixture.scope.spaceId, id: first.notice.id },
@@ -997,7 +997,7 @@ test("deliver mentions", async () => {
         )),
     ]).toEqual([
         1,
-        [["bob@example.test", "Mentioned in ⁨Draft⁩", "@bob, see the draft", "string"]],
+        [["bob@example.test", "Mentioned in Draft", "@bob, see the draft", "string"]],
         ["desktop", "push"],
         ["desktop", "email", "push"],
     ]);
@@ -1163,7 +1163,7 @@ test("translate emails and summaries", async () => {
     ]).toEqual([
         2,
         [
-            ["Dokument geändert", "edited \u2068document\u2069"],
+            ["Dokument geändert", "edited document"],
             ["Geplante Zusammenfassung", "1 Änderung"],
         ],
     ]);

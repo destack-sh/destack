@@ -72,7 +72,7 @@ test("notify mentions and replies", async () => {
     // carry who mentioned carol and the start of the comment's text
     const mentioned = nth(await fixture.list("carol", notice), 0);
     expect([mentioned.change, mentioned.thread]).toEqual([
-        { title: "⁨Comment⁩ on ⁨Launch plan⁩", text: "@carol@example.test, tighten the intro" },
+        { title: "Comment on Launch plan", text: "@carol@example.test, tighten the intro" },
         first.id,
     ]);
 
@@ -182,7 +182,7 @@ test("notify duplicate mentions once", async () => {
             "comment",
             "mention",
             {
-                title: "⁨Comment⁩ on ⁨Launch plan⁩",
+                title: "Comment on Launch plan",
                 text: "@bob@example.test, @bob@example.test: tighten the intro",
             },
         ],
