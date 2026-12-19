@@ -1,5 +1,5 @@
 import { space } from "@destack/account/object";
-import { principal, relation, through, union } from "@destack/access";
+import { through, relation, principal, union } from "@destack/access";
 import { defineObject, field } from "@destack/object";
 import { schema } from "@destack/schema";
 import { nested, shareable } from "@destack/object";
@@ -23,7 +23,7 @@ export const workspace = defineObject(
             permissions: {
                 read: union(relation("owner"), relation("member")),
                 write: union(relation("owner"), relation("member")),
-                manage: relation("owner"),
+                manage: union(relation("owner"), through("scope", "manage")),
             },
         },
         traits: [shareable({ by: "manage" })],

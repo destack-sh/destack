@@ -5,7 +5,14 @@ import { type Crypto, WebSocketUpgrade } from "@destack/environment";
 import accountPackage from "@destack/account/package";
 import { APPROVING, type TestPerson } from "@destack/account/test";
 import { space } from "@destack/account/object";
-import { type PermissionReference, principal, relation, Role } from "@destack/access";
+import {
+    type PermissionReference,
+    principal,
+    relation,
+    Role,
+    through,
+    union,
+} from "@destack/access";
 import type { Session, UserIdentity } from "@destack/account/client";
 import { InstallationOrigin, SpaceAddress, SpaceOrigin } from "@destack/account/address";
 import type { ComputerDevice } from "../../computer/device/index.ts";
@@ -85,7 +92,10 @@ export const note = defineObject(
             title: field.string(schema.string().min(1)),
         },
         access: {
-            permissions: { read: relation("owner"), manage: relation("owner") },
+            permissions: {
+                read: union(relation("owner"), through("scope", "manage")),
+                manage: union(relation("owner"), through("scope", "manage")),
+            },
         },
     },
     (method) => ({
@@ -187,7 +197,10 @@ export const task = defineObject(
             }),
         },
         access: {
-            permissions: { read: relation("owner"), manage: relation("owner") },
+            permissions: {
+                read: union(relation("owner"), through("scope", "manage")),
+                manage: union(relation("owner"), through("scope", "manage")),
+            },
         },
         traits: [presentable({})],
     },

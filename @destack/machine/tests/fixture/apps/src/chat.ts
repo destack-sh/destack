@@ -1,5 +1,5 @@
 import { space } from "@destack/account/object";
-import { intersection, principal, relation, through, union } from "@destack/access";
+import { through, intersection, relation, principal, union } from "@destack/access";
 import { defineObject, field } from "@destack/object";
 import { schema } from "@destack/schema";
 import { nested, shareable } from "@destack/object";
@@ -33,6 +33,7 @@ export const presence = defineObject(
                 read: through("parent", "join"),
                 write: intersection(relation("principal"), through("parent", "join")),
             },
+            reserved: ["write"],
         },
         traits: [nested({ in: "any", add: "join" })],
     },
@@ -61,7 +62,7 @@ export const channel = defineObject(
             permissions: {
                 read: union(relation("owner"), relation("member")),
                 write: union(relation("owner"), relation("member")),
-                manage: relation("owner"),
+                manage: union(relation("owner"), through("scope", "manage")),
             },
         },
         traits: [shareable({ by: "manage" })],

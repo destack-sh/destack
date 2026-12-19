@@ -1,4 +1,4 @@
-import { principal, relation, through } from "@destack/access";
+import { principal, relation, through, union } from "@destack/access";
 import { space } from "@destack/account/object";
 import { argument, plural, t } from "@destack/locale";
 import { defineObject, field, nested, tracked } from "@destack/object";
@@ -15,7 +15,7 @@ export const binder = defineObject({
         owner: field.reference(principal.user).caller(),
     },
     access: {
-        permissions: { read: relation("owner") },
+        permissions: { read: union(relation("owner"), through("scope", "manage")) },
     },
 });
 
