@@ -1,6 +1,7 @@
 import { Localization, SOURCE_LOCALE } from "@destack/locale";
 import { expect, test } from "@destack/test";
-import { field, RICH_TEXT } from "@destack/object";
+import { field, Glyph, RICH_TEXT } from "@destack/object";
+import { schema } from "@destack/schema";
 import { Mention } from "@destack/object/markdown";
 import { ObjectReference, Subject } from "@destack/sync";
 import { Cell } from "./cell.ts";
@@ -60,6 +61,18 @@ test("write a variant's kind before its members", () => {
         Cell.of(FORM.valueType, { kind: "group" }, surfaceOf(true), 0).text,
         Cell.of(FORM.valueType, box, surfaceOf(false), 0).text,
     ]).toEqual(["Box · Ellipse, 0, 2.5", "Group", JSON.stringify(box)]);
+});
+
+test("write a glyph and a list by their items", () => {
+    // write an icon by its name, an emoji as itself, and a list of numbers item by item
+    const glyph = field.json(Glyph).valueType;
+    const numbers = field.json(schema.array(schema.number())).valueType;
+
+    expect([
+        Cell.of(glyph, { icon: "brain-off" }, surfaceOf(true), 0).text,
+        Cell.of(glyph, { emoji: "🧠" }, surfaceOf(true), 0).text,
+        Cell.of(numbers, [1200, 3.5], surfaceOf(true), 0).text,
+    ]).toEqual(["brain-off", "🧠", "1,200, 3.5"]);
 });
 
 test("write rich text as the Markdown a text flag reads", () => {

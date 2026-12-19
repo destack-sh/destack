@@ -128,11 +128,19 @@ export const Cell = {
         else if (type.kind === "language" || type.kind === "zone" || type.kind === "url") {
             return Cell.plain(ValueType.text(type, value, surface.localization));
         }
-        // write text as it reads, a list of texts as a list, and other structure as JSON, dim
+        // write text as it reads
         else if (type.kind === "text" || type.kind === "message") {
             return Cell.plain(textOf(type, value, surface.localization));
-        } else if (ActionInput.item(type)?.kind === "text") {
-            return Cell.plain(schema.array(schema.string()).parse(value).join(", "));
+        }
+
+        // write a list as its items, each as its type writes it
+        const item = ActionInput.item(type);
+        if (item !== undefined) {
+            const items = schema.array(schema.json()).parse(value);
+
+            return Cell.plain(
+                items.map((each) => Cell.of(item, each, surface, now).text).join(", "),
+            );
         }
 
         // write a struct's members, a variant's kind before its members, an unnamed object's too
@@ -148,6 +156,13 @@ export const Cell = {
             );
         }
 
+        // write a glyph or a file as its plain text
+        const plain = ValueType.plain(type, value, surface.localization);
+        if (plain !== undefined) {
+            return Cell.plain(plain);
+        }
+
+        // write untyped JSON as it is, dim
         return { ...Cell.plain(JSON.stringify(value)), paint: dim };
     },
 
