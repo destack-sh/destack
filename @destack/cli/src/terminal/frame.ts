@@ -2,6 +2,7 @@ import {
     type ActionContext,
     Casing,
     Choice,
+    Address,
     Location,
     ObjectAppearance,
     type ObjectGroup,
@@ -206,11 +207,26 @@ export class Frame {
         return new Frame(terminal, acting, references);
     }
 
-    /** Label a mention in a field by its object's label, else by its id. */
+    /** Label a mention in a field by its object's handle or label, else by its id. */
     #mention(field: string, subject: Subject): string {
         const referenced = this.references.get(field)?.get(subject.id);
 
-        return referenced === undefined ? subject.id : this.label(referenced);
+        // write an addressed object's address without its sigil
+        if (referenced?.address !== undefined) {
+            const parts = Address.parts(Address.parse(referenced.address));
+
+            return parts.account === undefined
+                ? referenced.address
+                : Address.of({
+                      ...parts,
+                      account: undefined,
+                      path: [parts.account, ...parts.path],
+                  });
+        }
+        // write any other object's label, else its id
+        else {
+            return referenced === undefined ? subject.id : this.label(referenced);
+        }
     }
 
     /** Read the identifier a reference or person field's value refers to, none for no value. */
