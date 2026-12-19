@@ -615,6 +615,23 @@ export function TextEditorContent(properties: TextEditorContentProperties): JSX.
         }
     };
 
+    // take files dropped from outside at the point they land, as text drops come as input
+    const drop = (event: DragEvent) => {
+        // leave other drops to the input they become
+        const element = untrack(editor.content);
+        if (!hasFiles(event) || event.dataTransfer === null || element === undefined) {
+            return;
+        }
+        event.preventDefault();
+
+        // put the caret where the files land, then take them
+        const position = element.ownerDocument.caretPositionFromPoint(event.clientX, event.clientY);
+        if (position !== null && element.contains(position.offsetNode)) {
+            editor.state.select(editor.offsetAt(element, position.offsetNode, position.offset));
+        }
+        take(event.dataTransfer);
+    };
+
     // sweep lines into a block selection from a press beside them
     const sweep = (event: PointerEvent) => {
         // start in a gutter of the content with the primary button
@@ -675,6 +692,8 @@ export function TextEditorContent(properties: TextEditorContentProperties): JSX.
             onCopy={textOnly(copy)}
             onCut={textOnly(copy)}
             onPaste={textOnly(paste)}
+            onDragOver={textOnly(allowFiles)}
+            onDrop={textOnly(drop)}
             onFocusIn={() => setFocused(true)}
             onFocusOut={() => {
                 setFocused(false);
@@ -685,6 +704,18 @@ export function TextEditorContent(properties: TextEditorContentProperties): JSX.
             onPointerDown={sweep}
         />
     );
+}
+
+/** Allow a drop of files over the text. */
+function allowFiles(event: DragEvent): void {
+    if (hasFiles(event)) {
+        event.preventDefault();
+    }
+}
+
+/** Report whether a drag carries files, as one from the desktop does. */
+function hasFiles(event: DragEvent): boolean {
+    return event.dataTransfer?.types.includes("Files") === true;
 }
 
 /** Wrap a handler to skip the events of controls in void blocks, such as a caption input. */
