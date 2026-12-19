@@ -7263,6 +7263,12 @@
             "locations": ["src/value-field/text.tsx"],
             "translation": "Maiuscole e minuscole"
         },
+        "j154y4wn93i3": {
+            "source": "Uploads",
+            "context": "label",
+            "locations": ["src/object-header/text.tsx"],
+            "translation": "Caricamenti"
+        },
         "jddzdqoezctn": {
             "source": "Both",
             "context": "option",

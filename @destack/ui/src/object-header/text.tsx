@@ -6,11 +6,16 @@ import {
     type MethodMessage,
     type ObjectFile,
     type ObjectType,
+    type TextAnchor,
 } from "@destack/object";
+import type { ObjectClient, Upload } from "@destack/object/client";
 import { schema } from "@destack/schema";
 import { Mention } from "@destack/object/markdown";
 import { Subject } from "@destack/sync";
 import {
+    type Accessor,
+    createContext,
+    type MutationClient,
     createSignal,
     For,
     type JSX,
@@ -35,6 +40,7 @@ import {
     TextEditorMenuBlocks,
     TextEditorMenuItem,
     type TextEditorMenuState,
+    type TextEditorState,
     useTextEditor,
     useTextEditorMenu,
 } from "../text-editor/index.ts";
@@ -42,6 +48,7 @@ import { ListBoxGroup, ListBoxGroupLabel } from "../list-box/index.ts";
 import { createFilePicker } from "@destack/view/primitives/upload";
 import { Icon } from "../icon/index.ts";
 import { ObjectNavigationContext } from "../object-chip/index.ts";
+import { FileItem, FileItemGroup } from "../file-item/index.ts";
 
 /** The part of a new object's row the menu embeds: its identifier. */
 const CREATED = schema.looseObject({ id: schema.string().min(1) });
@@ -94,49 +101,53 @@ export function ObjectText(properties: ObjectTextProperties): JSX.Element {
         <Show when={text()} keyed>
             {(buffer) => (
                 <TextEditor text={buffer} kinds={TEXT_EDITOR_BLOCKS} marks={TEXT_EDITOR_MARKS}>
-                    {/* Offers */}
+                    <ObjectTextUploadsProvider object={object} scope={properties.scope} id={id}>
+                        {/* Text, taking pasted and dropped files, then the files on their way */}
+                        <ObjectTextContent
+                            object={object}
+                            scope={properties.scope}
+                            id={id}
+                            aria-label={locale().capitalize(locale().render(label))}
+                            placeholder={properties.placeholder}
+                            readonly={isReadonly()}
+                        />
 
-                    {/* Text, taking pasted and dropped files */}
-                    <ObjectTextContent
-                        object={object}
-                        scope={properties.scope}
-                        id={id}
-                        aria-label={locale().capitalize(locale().render(label))}
-                        placeholder={properties.placeholder}
-                        readonly={isReadonly()}
-                    />
-
-                    {/* Menus, bubble and handle, for editing */}
-                    <Show when={!isReadonly()}>
-                        <TextEditorMenu
-                            trigger="/"
-                            aria-label={locale().render(t.context("title")`Blocks`)}
-                        >
-                            {/* New child, in a type nested in itself */}
-                            <Show
-                                when={
-                                    object.tree !== undefined &&
-                                    Object.hasOwn(object.methods, "create")
-                                }
+                        {/* Menus, bubble and handle, for editing */}
+                        <Show when={!isReadonly()}>
+                            <TextEditorMenu
+                                trigger="/"
+                                aria-label={locale().render(t.context("title")`Blocks`)}
                             >
-                                <ObjectTextChild object={object} scope={properties.scope} id={id} />
-                            </Show>
-                            <TextEditorMenuBlocks />
+                                {/* New child, in a type nested in itself */}
+                                <Show
+                                    when={
+                                        object.tree !== undefined &&
+                                        Object.hasOwn(object.methods, "create")
+                                    }
+                                >
+                                    <ObjectTextChild
+                                        object={object}
+                                        scope={properties.scope}
+                                        id={id}
+                                    />
+                                </Show>
+                                <TextEditorMenuBlocks />
 
-                            {/* Files, in a type that takes them */}
-                            <Show when={object.attaches(file)}>
-                                <ObjectTextMedia object={object} scope={properties.scope} id={id} />
-                            </Show>
+                                {/* Files, in a type that takes them */}
+                                <Show when={object.attaches(file)}>
+                                    <ObjectTextMedia />
+                                </Show>
 
-                            {/* Objects the search finds, to embed */}
-                            <ObjectTextEmbeds id={id} />
-                        </TextEditorMenu>
-                        <ObjectTextMentions id={id} />
-                        <TextEditorBubble>
-                            <TextEditorBubbleActions />
-                        </TextEditorBubble>
-                        <TextEditorHandle />
-                    </Show>
+                                {/* Objects the search finds, to embed */}
+                                <ObjectTextEmbeds id={id} />
+                            </TextEditorMenu>
+                            <ObjectTextMentions id={id} />
+                            <TextEditorBubble>
+                                <TextEditorBubbleActions />
+                            </TextEditorBubble>
+                            <TextEditorHandle />
+                        </Show>
+                    </ObjectTextUploadsProvider>
                 </TextEditor>
             )}
         </Show>
@@ -164,27 +175,54 @@ function ObjectTextContent(
         readonly readonly: boolean;
     },
 ): JSX.Element {
-    const send = useObjectTextFiles(properties);
+    const uploads = useObjectTextUploads();
+    const locale = useLocale();
 
     return (
-        <TextEditorContent
-            aria-label={properties["aria-label"]}
-            placeholder={properties.placeholder}
-            readonly={properties.readonly}
-            {...(properties.object.attaches(file) ? { onFiles: send } : {})}
-        />
+        <>
+            {/* Text */}
+            <TextEditorContent
+                aria-label={properties["aria-label"]}
+                placeholder={properties.placeholder}
+                readonly={properties.readonly}
+                {...(properties.object.attaches(file)
+                    ? { onFiles: (files: readonly File[]) => uploads.send(files) }
+                    : {})}
+            />
+
+            {/* Files on their way, each with its progress */}
+            <Show when={uploads.list().length > 0}>
+                <FileItemGroup aria-label={locale().render(t.context("label")`Uploads`)}>
+                    <For each={uploads.list()}>
+                        {(entry) => (
+                            <FileItem
+                                file={{
+                                    name: entry.file.name,
+                                    size: entry.file.size,
+                                    type: entry.file.type,
+                                }}
+                                source={entry.file}
+                                upload={entry.upload}
+                                onRetry={() => uploads.retry(entry)}
+                                onRemove={() => uploads.remove(entry)}
+                            />
+                        )}
+                    </For>
+                </FileItemGroup>
+            </Show>
+        </>
     );
 }
 
 /** Render the Media items, which pick images or any files to send and embed. */
-function ObjectTextMedia(properties: ObjectTextOwner): JSX.Element {
+function ObjectTextMedia(): JSX.Element {
     // pick files after the menu closes, then send them
     const locale = useLocale();
-    const send = useObjectTextFiles(properties);
+    const uploads = useObjectTextUploads();
     const pick = (menu: TextEditorMenuState, accept: string) => {
         menu.clear();
         const picker = createFilePicker({ accept, multiple: true });
-        picker.selectFiles((chosen) => send(chosen.map((each) => each.file)));
+        picker.selectFiles((chosen) => uploads.send(chosen.map((each) => each.file)));
     };
 
     return (
@@ -210,35 +248,106 @@ function ObjectTextMedia(properties: ObjectTextOwner): JSX.Element {
     );
 }
 
-/** Send files as files under an object, embedding each where it was asked for once it arrives. */
-function useObjectTextFiles(properties: ObjectTextOwner): (files: readonly File[]) => void {
-    // send through the file type's client, and embed in the open editor
-    const client = useClient({ file });
-    const editor = useTextEditor();
+/** A file an object's text sends, until it lands in the text as an embed. */
+interface ObjectTextUpload {
+    /** The file. */
+    readonly file: File;
+    /** The upload sending it. */
+    readonly upload: Upload;
+    /** Where in the text it was asked for. */
+    readonly asked: TextAnchor;
+}
 
-    return (files) => {
-        // note where they were asked for, then send each file's bytes
-        const asked = editor.state.edges.head;
-        const sent = Promise.all(
-            files.map((each) =>
-                client.file
-                    .upload(each, { name: each.name, type: each.type })
-                    .done.then((content) => ({ content, name: each.name })),
-            ),
-        );
+/** The files an object's text sends: each batch lands where it was asked for once it arrives. */
+class ObjectTextUploads {
+    /** The files on their way, and failed ones until they are sent again or removed. */
+    readonly list: Accessor<readonly ObjectTextUpload[]>;
+    /** Update the list from its latest value, flushed or pending. */
+    readonly #setList: (
+        change: (list: readonly ObjectTextUpload[]) => readonly ObjectTextUpload[],
+    ) => void;
+    /** The object whose text it is. */
+    readonly #owner: ObjectTextOwner;
+    /** The client the files and their objects go through. */
+    readonly #client: ObjectClient<{ readonly file: typeof file }> & MutationClient;
+    /** The editor the files land in. */
+    readonly #editor: TextEditorState;
 
-        // add each as a file under the object, then embed them all where they were asked for
-        const added = sent.then(async (arrived) => {
-            const embeds = await Promise.all(arrived.map((each) => add(each)));
-            editor.state.insertAt(asked, embeds);
+    /** Send files under an object, through its client, into its editor. */
+    constructor(
+        owner: ObjectTextOwner,
+        client: ObjectClient<{ readonly file: typeof file }> & MutationClient,
+        editor: TextEditorState,
+    ) {
+        // start with no files
+        const [list, setList] = createSignal<readonly ObjectTextUpload[]>([], {
+            ownedWrite: true,
         });
-        added.then(undefined, (error: unknown) => globalThis.reportError(error));
-    };
+        this.list = list;
+        this.#setList = setList;
+        this.#owner = owner;
+        this.#client = client;
+        this.#editor = editor;
+    }
 
-    // add one file, answering the embed of it
-    async function add(arrived: { readonly content: ObjectFile; readonly name: string }) {
+    /** Send files as one batch, where the caret is now. */
+    send(files: readonly File[]): void {
+        this.#start(files, this.#editor.state.edges.head);
+    }
+
+    /** Send a failed file again, to where it was asked for. */
+    retry(entry: ObjectTextUpload): void {
+        this.#drop(entry);
+        this.#start([entry.file], entry.asked);
+    }
+
+    /** Stop sending a file and remove it. */
+    remove(entry: ObjectTextUpload): void {
+        entry.upload.cancel();
+        this.#drop(entry);
+    }
+
+    /** Start a batch, which lands its arrived files together once every file settles. */
+    #start(files: readonly File[], asked: TextAnchor): void {
+        // list each file with its upload
+        const entries = files.map((each) => ({
+            file: each,
+            upload: this.#client.file.upload(each, { name: each.name, type: each.type }),
+            asked,
+        }));
+        this.#setList((list) => [...list, ...entries]);
+
+        // add the arrived files as objects, embed them, and keep the failed ones listed
+        const landed = Promise.allSettled(entries.map((each) => each.upload.done)).then(
+            async (settled) => {
+                // take the files that arrived
+                const arrived = entries.flatMap((each, index) => {
+                    const result = settled[index];
+
+                    return result?.status === "fulfilled"
+                        ? [{ entry: each, content: result.value }]
+                        : [];
+                });
+
+                // embed them together where they were asked for, then unlist them
+                const embeds = await Promise.all(
+                    arrived.map((each) => this.#add(each.entry, each.content)),
+                );
+                if (embeds.length > 0) {
+                    this.#editor.state.insertAt(asked, embeds);
+                }
+                for (const { entry } of arrived) {
+                    this.#drop(entry);
+                }
+            },
+        );
+        landed.then(undefined, (error: unknown) => globalThis.reportError(error));
+    }
+
+    /** Add an arrived file under the object, answering its embed. */
+    async #add(entry: ObjectTextUpload, content: ObjectFile) {
         // create the file under the object
-        const created = client.$mutation(
+        const created = this.#client.$mutation(
             {
                 key: `${file.name}-create`,
                 message: (which: MethodMessage) => file.message("create", which, file.amount(1)),
@@ -246,22 +355,56 @@ function useObjectTextFiles(properties: ObjectTextOwner): (files: readonly File[
             (mutation) =>
                 mutation.call(file, "create", {
                     parent: {
-                        packageId: properties.object.package.id,
-                        type: properties.object.name,
-                        id: properties.id,
+                        packageId: this.#owner.object.package.id,
+                        type: this.#owner.object.name,
+                        id: this.#owner.id,
                     },
-                    content: arrived.content,
-                    name: arrived.name,
+                    content,
+                    name: entry.file.name,
                     description: "",
                 }),
         );
         const { id } = CREATED.parse(await created.predicted);
-        const object = { packageId: file.package.id, type: file.name, scope: properties.scope, id };
+        const object = {
+            packageId: file.package.id,
+            type: file.name,
+            scope: this.#owner.scope,
+            id,
+        };
 
         return {
             node: { type: "embed", value: { object, layout: null, width: null }, depth: 0 },
         } as const;
     }
+
+    /** Remove a file from the list. */
+    #drop(entry: ObjectTextUpload): void {
+        this.#setList((list) => list.filter((each) => each !== entry));
+    }
+}
+
+/** The uploads of the object text around, absent outside one. */
+const ObjectTextUploadsContext = createContext<ObjectTextUploads | null>(null);
+
+/** Give an object text's parts one owner of the files it sends. */
+function ObjectTextUploadsProvider(
+    properties: ObjectTextOwner & { readonly children: JSX.Element },
+): JSX.Element {
+    const uploads = new ObjectTextUploads(properties, useClient({ file }), useTextEditor());
+
+    return (
+        <ObjectTextUploadsContext value={uploads}>{properties.children}</ObjectTextUploadsContext>
+    );
+}
+
+/** Read the uploads of the object text around. */
+function useObjectTextUploads(): ObjectTextUploads {
+    const uploads = useContext(ObjectTextUploadsContext);
+    if (uploads === null) {
+        throw new TypeError("an object text's parts need an object text around them");
+    }
+
+    return uploads;
 }
 
 /** Render the item that adds an object under this one and embeds its card, such as New page. */
