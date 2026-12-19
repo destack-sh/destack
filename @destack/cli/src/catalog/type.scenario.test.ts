@@ -322,8 +322,8 @@ Usage: destack card <command>
   <id> grant          Share
   <id> invite         Invite
   <id> revoke         Remove access
-  <id> explain        Explain
   <id> revert         Revert
+  <id> series         Read series
   <id> detach         Detach
   <id> attach         Attach
   <id> retitle-ideas  Retitle to Ideas
