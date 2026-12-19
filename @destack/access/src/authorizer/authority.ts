@@ -124,24 +124,21 @@ export class Authority {
 
     /** Read why one tuple fails to allow the authority, absent when it allows it. */
     failure(tuple: Tuple, access: Access): TupleFailure | undefined {
-        // require each followed arrow to pass
+        // require the subject to match
         const context = access.context;
-        if (tuple.arrows.some((arrow) => arrow.failure(context) !== undefined)) {
-            return "arrow";
+        if (!this.isMember(tuple.subject)) {
+            return "subject";
         }
-        // match the subject of a field
-        else if (tuple.condition === undefined) {
-            return this.isMember(tuple.subject) ? undefined : "subject";
+        // require each followed arrow to pass
+        else if (tuple.arrows.some((arrow) => arrow.failure(context) !== undefined)) {
+            return "arrow";
         }
         // require a bound role to grant the permission, or everything for ownership
         else if (tuple.role && !access.binds(tuple.role)) {
             return "role";
         }
 
-        // require the relationship to pass and the subject to match
-        return (
-            tuple.condition.failure(context) ??
-            (this.isMember(tuple.subject) ? undefined : "subject")
-        );
+        // require the relationship to pass
+        return tuple.condition?.failure(context);
     }
 }
