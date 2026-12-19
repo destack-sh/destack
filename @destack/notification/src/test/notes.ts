@@ -62,7 +62,7 @@ export const document = defineObject(
             permissions: {
                 read: union(relation("owner"), relation("editor"), relation("viewer")),
                 write: union(relation("owner"), relation("editor")),
-                manage: relation("owner"),
+                manage: union(relation("owner"), through("scope", "manage")),
             },
         },
         traits: [shareable({ by: "manage" }), tracked({ by: "read" })],
@@ -96,7 +96,13 @@ export const journal = defineObject(
             /** The title. */
             title: field.string(schema.string().min(1)),
         },
-        access: { permissions: { read: relation("owner"), manage: relation("owner") } },
+        access: {
+            permissions: {
+                read: relation("owner"),
+                manage: union(relation("owner"), through("scope", "manage")),
+            },
+            reserved: ["read"],
+        },
         traits: [tracked({ by: "manage", session: { minutes: 1 } })],
     },
     (method) => ({
@@ -123,7 +129,7 @@ export const folder = defineObject(
             relations: { editor: { subjects: [principal.user] } },
             permissions: {
                 read: union(relation("owner"), relation("editor")),
-                manage: relation("owner"),
+                manage: union(relation("owner"), through("scope", "manage")),
             },
         },
         traits: [shareable({ by: "manage" }), tracked({ by: "read" })],
@@ -158,7 +164,7 @@ export const draft = defineObject(
             permissions: {
                 read: union(relation("owner"), relation("editor"), through("folder", "read")),
                 write: union(relation("owner"), relation("editor")),
-                manage: relation("owner"),
+                manage: union(relation("owner"), through("scope", "manage")),
             },
         },
         traits: [shareable({ by: "manage" }), tracked({ by: "write", session: { minutes: 1 } })],
