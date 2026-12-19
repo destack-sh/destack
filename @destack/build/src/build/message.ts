@@ -240,21 +240,89 @@ export interface MessageOutput {
     readonly write: (chunk: Uint8Array) => Promise<void> | void;
 }
 
-/** Read length-prefixed messages from writeMessage without copying chunks. */
+/** Parse a compiler message by its kind without trying unrelated union branches. */
+export function parseCompilerMessage(value: unknown): CompilerMessage {
+    if (typeof value === "object" && value !== null && "kind" in value) {
+        const { kind } = value;
+        if (kind === "read" || kind === "write") {
+            return CacheRequest.parse(value);
+        } else if (kind === "result") {
+            return BuildResponse.parse(value);
+        } else if (kind === "start") {
+            return CompilerStart.parse(value);
+        }
+    }
+
+    return CompilerMessage.parse(value);
+}
+
+/** Parse a host message by its kind without trying unrelated union branches. */
+export function parseHostMessage(value: unknown): HostMessage {
+    if (typeof value === "object" && value !== null && "kind" in value) {
+        const { kind } = value;
+        if (kind === "cached") {
+            return CacheResponse.parse(value);
+        } else if (kind === "request") {
+            return TracedRequest.parse(value);
+        }
+    }
+
+    return HostMessage.parse(value);
+}
+
+/** Validate a framed message's byte length against the host's bound. */
+function requireMessageSize(size: number): void {
+    if (!size) {
+        throw BuildError.of("COMPILER_BROKEN", "empty compiler message");
+    } else if (size > MAX_MESSAGE_BYTES) {
+        throw BuildError.of(
+            "COMPILER_BROKEN",
+            `compiler message of ${size} bytes exceeds ${MAX_MESSAGE_BYTES}`,
+        );
+    }
+}
+
+/** Read length-prefixed messages from writeMessage without copying contiguous chunks. */
 export async function* readMessages<Message>(
     stream: AsyncIterable<Uint8Array>,
     read: (value: unknown) => Message,
 ): AsyncGenerator<Message> {
-    // read message headers and bodies from the stream
-    let buffer = Buffer.allocUnsafe(HEADER_BYTES);
+    // reuse one header buffer and allocate a payload buffer only when a message spans chunks
+    const header = Buffer.allocUnsafe(HEADER_BYTES);
+    let buffer: Buffer = header;
     let offset = 0;
     let isHeader = true;
 
-    // fill each header and payload once, including messages split across stream chunks
+    // read each header and payload, slicing contiguous frames directly out of the stream chunk
     for await (const chunk of stream) {
         let position = 0;
+        let view: DataView | undefined;
         while (position < chunk.length) {
-            const length = Math.min(buffer.length - offset, chunk.length - position);
+            const remaining = chunk.length - position;
+
+            // read a contiguous header directly from the chunk
+            if (isHeader && offset === 0 && remaining >= HEADER_BYTES) {
+                view ??= new DataView(chunk.buffer, chunk.byteOffset, chunk.byteLength);
+                const size = view.getUint32(position, true);
+                position += HEADER_BYTES;
+                requireMessageSize(size);
+
+                // decode a contiguous payload directly without allocating or copying
+                if (chunk.length - position >= size) {
+                    const frame = chunk.subarray(position, position + size);
+                    position += size;
+                    yield read(deserialize(frame));
+                }
+                // allocate once for a payload split across stream chunks
+                else {
+                    buffer = Buffer.allocUnsafe(size);
+                    isHeader = false;
+                }
+                continue;
+            }
+
+            // copy the next slice into the current header or split-payload buffer
+            const length = Math.min(buffer.length - offset, remaining);
             buffer.set(chunk.subarray(position, position + length), offset);
             offset += length;
             position += length;
@@ -265,21 +333,14 @@ export async function* readMessages<Message>(
             // allocate the payload described by the completed header
             if (isHeader) {
                 const size = buffer.readUInt32LE();
-                if (!size) {
-                    throw BuildError.of("COMPILER_BROKEN", "empty compiler message");
-                } else if (size > MAX_MESSAGE_BYTES) {
-                    throw BuildError.of(
-                        "COMPILER_BROKEN",
-                        `compiler message of ${size} bytes exceeds ${MAX_MESSAGE_BYTES}`,
-                    );
-                }
+                requireMessageSize(size);
                 buffer = Buffer.allocUnsafe(size);
                 isHeader = false;
             }
             // release the complete payload before reading the next header
             else {
                 yield read(deserialize(buffer));
-                buffer = Buffer.allocUnsafe(HEADER_BYTES);
+                buffer = header;
                 isHeader = true;
             }
             offset = 0;

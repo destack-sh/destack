@@ -19,7 +19,7 @@ import {
     type BuildResponse,
     type BuildResult,
     type CacheRequest,
-    CompilerMessage,
+    parseCompilerMessage,
     readMessages,
     type RequestedBuild,
     writeMessage,
@@ -423,9 +423,7 @@ export class Compiler implements AsyncDisposable {
         input: WritableStreamDefaultWriter<Uint8Array>,
         started: PromiseWithResolvers<void>,
     ): Promise<void> {
-        for await (const message of readMessages(sandbox.stdout, (value) =>
-            CompilerMessage.parse(value),
-        )) {
+        for await (const message of readMessages(sandbox.stdout, parseCompilerMessage)) {
             // drop the output of a compiler that stopped or was replaced, whose request already failed
             if (this.#sandbox !== sandbox || this.#stopping) {
                 return;

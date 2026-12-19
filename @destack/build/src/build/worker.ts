@@ -67,7 +67,7 @@ import { HostCache } from "./host-cache.ts";
 import {
     type BuildRequest,
     type BuildResponse,
-    HostMessage,
+    parseHostMessage,
     readMessages,
     writeMessage,
     type RequestedBuild,
@@ -263,9 +263,7 @@ export class CompilerWorker implements AsyncDisposable {
         // tell the host the compiler loaded, then read its messages
         await writeMessage(stdout, { kind: "start" });
         let responding = Promise.resolve();
-        for await (const message of readMessages(stdin.readable, (value) =>
-            HostMessage.parse(value),
-        )) {
+        for await (const message of readMessages(stdin.readable, parseHostMessage)) {
             // deliver the host's cache answers at once
             if (message.kind === "cached") {
                 cache.answer(message);
