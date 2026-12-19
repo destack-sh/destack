@@ -23,6 +23,7 @@ import { receipt } from "./receipt/receipt.ts";
 import { comment } from "./comment/comment.ts";
 import { reaction } from "./reaction/reaction.ts";
 import { favorite } from "./favorite/favorite.ts";
+import { file } from "./file/object.ts";
 import { review } from "./review/review.ts";
 import { presence } from "./presence/presence.ts";
 
@@ -55,6 +56,7 @@ export default definePackage({
         comment,
         reaction,
         favorite,
+        file,
         review,
         presence,
         link,

@@ -775,6 +775,12 @@
             "locations": ["src/trait/bindable.ts"],
             "translation": "Vincular consumidor"
         },
+        "2fmc41jtfo5pn": {
+            "source": "description",
+            "context": "label",
+            "locations": ["src/file/object.ts"],
+            "translation": "descrição"
+        },
         "2fq8vuuml7rix": {
             "source": "This was deleted, or you can no longer see it.",
             "locations": ["src/error/error.ts"],
@@ -926,7 +932,7 @@
         "2oy8fyg3032ec": {
             "source": "name",
             "context": "label",
-            "locations": ["src/property/property.ts", "src/tag/tag.ts"],
+            "locations": ["src/file/object.ts", "src/property/property.ts", "src/tag/tag.ts"],
             "translation": "nome"
         },
         "2q4nw3owcwd7c": {
@@ -1264,6 +1270,12 @@
             "context": "option",
             "locations": ["src/filter/comparison.ts"],
             "translation": "começa com"
+        },
+        "3j2l50bg8rts0": {
+            "source": "Delete file",
+            "context": "action",
+            "locations": ["src/file/object.ts"],
+            "translation": "Excluir arquivo"
         },
         "3j9atg3gzd9k4": {
             "source": "Drop",
@@ -1707,6 +1719,11 @@
             "context": "label",
             "locations": ["src/trait/verifiable.ts"],
             "translation": "verificado por"
+        },
+        "sl3vd0v9sv1u": {
+            "source": [".input {$count :number}", ".match $count", "one {{file}}", "* {{files}}"],
+            "locations": ["src/file/object.ts"],
+            "translation": ".input {$count :number} .match $count one {{arquivo}} * {{arquivos}}"
         },
         "slqi46hce6ma": {
             "source": [
