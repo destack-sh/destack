@@ -292,7 +292,7 @@ export class Project {
 
     /** Compute this package's transitive input digest in its workspace, or undefined when dirty. */
     async digest(workspace: Workspace, member: string): Promise<string | undefined> {
-        const members = workspace.members.map((each) => relative(workspace.root, each.directory));
+        const members = workspace.members.map((each) => each.directory);
         const digests = await packageDigests(workspace.root, members, this.environment);
 
         return digests.get(member);
