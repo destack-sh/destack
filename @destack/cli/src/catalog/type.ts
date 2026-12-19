@@ -11,7 +11,7 @@ import {
     QueryPhase,
 } from "@destack/object";
 import { principal } from "@destack/access";
-import { ObjectTypeReference, Scope, type Subject } from "@destack/sync";
+import { type ObjectReference, ObjectTypeReference, Scope, type Subject } from "@destack/sync";
 import {
     Identifier,
     type JsonObject,
@@ -27,7 +27,7 @@ import {
     CommandOption,
     type CommandCall,
 } from "../command/command.ts";
-import { Interrupt } from "../command/failure.ts";
+import { CommandFailure, Interrupt } from "../command/failure.ts";
 import type { CommandContext } from "../command/context.ts";
 import type { Live } from "../terminal/index.ts";
 
@@ -42,8 +42,16 @@ import {
     type PackageImplementationDescription,
 } from "@destack/object";
 import { TERMINAL_SOURCE } from "../terminal/terminal.ts";
-import { type Action, type ActionCall, type ActionContext, Address, Method } from "@destack/object";
+import {
+    type Action,
+    type ActionCall,
+    type ActionContext,
+    Address,
+    Method,
+    ObjectAppearance,
+} from "@destack/object";
 import { Frame } from "../terminal/frame.ts";
+import { ExplanationTree } from "../terminal/explanation.ts";
 import { FeedPage } from "../terminal/display/feed.ts";
 import { Pager } from "../terminal/pager.ts";
 import { type Environment, FileSystemError, Pipe } from "@destack/environment";
@@ -263,6 +271,23 @@ export class DiscoveryType {
         const remote = await this.client(context);
 
         return { remote, row: await this.#titled(remote, value) };
+    }
+
+    /** Label an object by its noun and title, else its noun and id. */
+    async label(object: ObjectReference, context: CommandContext): Promise<string> {
+        // read the object at the store of its scope
+        const remote = await this.client(context, object.scope);
+        try {
+            const { row } = await this.#get(remote, object.id);
+
+            return `${this.name} ${ObjectAppearance.label(this.type, row, context.terminal.localization)}`;
+        } catch (error) {
+            // write the type and id of an object the person cannot read
+            if (new CommandFailure(error).code === "NOT_FOUND") {
+                return `${this.name} ${object.id}`;
+            }
+            throw error;
+        }
     }
 
     /** Get an object's row through the type's get method at a store. */
@@ -943,46 +968,24 @@ function canCommand(noun: DiscoveryType, id: string): Command {
                 return;
             }
 
-            // write the answer and its gate
-            const { terminal } = context;
-            const who = as ?? "you";
-            const lines = [
-                explanation.isAllowed
-                    ? terminal.event("yes", "done", `${who} can ${permission} ${noun.name} ${id}`)
-                    : terminal.event(
-                          "no",
-                          "failed",
-                          `${who} cannot ${permission} ${noun.name} ${id}`,
-                      ),
-                ...(explanation.gate === undefined
-                    ? []
-                    : [terminal.event("gate", "step", explanation.gate)]),
-            ];
+            // label each object of the steps by its noun, the universe by its type
+            const discovery = await context.discovery();
+            const objects = ExplanationTree.objects(explanation);
+            const labels = await Promise.all(
+                objects.map(async (reference) => {
+                    const entry = discovery.noun(reference);
+                    const label =
+                        entry === undefined
+                            ? reference.type
+                            : await (await entry.open(context)).label(reference, context);
 
-            // show the shortest allowing path
-            const allowing = [
-                ...new Set(
-                    explanation.tuples
-                        .filter(({ failure }) => failure === undefined)
-                        .toSorted((left, right) => left.path.length - right.path.length)
-                        .map(({ path }) => path.join(" / ")),
-                ),
-            ];
-            const [shortest, ...others] = allowing;
-            if (shortest !== undefined) {
-                const more = others.length === 0 ? undefined : `${others.length} more with --json`;
-                lines.push(terminal.event("via", "step", shortest, more));
-            }
-
-            // show the near misses
-            lines.push(
-                ...explanation.tuples.flatMap(({ path, failure }) =>
-                    failure !== undefined && failure !== "subject"
-                        ? [terminal.event(failure, "step", path.join(" / "))]
-                        : [],
-                ),
+                    return [ExplanationTree.key(reference), label] as const;
+                }),
             );
-            await terminal.print(lines.join("\n"));
+
+            // draw the answer and its tree
+            const tree = new ExplanationTree(context.terminal, explanation, new Map(labels));
+            await context.terminal.print(tree.draw(as ?? "you", `${noun.name} ${id}`));
         },
     };
 }

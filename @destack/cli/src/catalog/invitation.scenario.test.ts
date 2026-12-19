@@ -45,39 +45,66 @@ test("share a space", async () => {
     const terminal = await TestCli.open(await world.computer(HOME), world.owner, { NO_COLOR: "1" });
     await terminal.space("desk");
     const words = ["space", "desk", "invite", "--relation", "editor", "--subject", OTHER_EMAIL];
-    const shared = await terminal.run([...words, "--json"]);
-    expect([shared.code, shared.error]).toEqual([0, ""]);
-    const invitation = Invitation.schema.parse(JSON.parse(shared.output));
+    const invite = await terminal.run([...words, "--json"]);
+    expect([invite.code, invite.error]).toEqual([0, ""]);
+    const invitation = Invitation.schema.parse(JSON.parse(invite.output));
 
     // check the owner's write and the invitee's read
     const own = await terminal.run(["space", "desk", "can", "write"]);
-    const asked = await terminal.run(["space", "desk", "can", "read", "--as", OTHER_EMAIL]);
+    const other = await terminal.run(["space", "desk", "can", "read", "--as", OTHER_EMAIL]);
 
     // sign the person up, then list their invitations, accept one, and list again
-    const signed = await terminal.signIn(SIGN_UP, OTHER_EMAIL, [], typed);
-    const before = await terminal.run(["switch", "desk"]);
-    const pending = await terminal.run(INVITATIONS);
-    const accept = ["user", "@me", "accept", "--invitation", invitation.id];
-    const accepted = await terminal.run(accept);
-    const none = await terminal.run(INVITATIONS);
+    const signUp = await terminal.signIn(SIGN_UP, OTHER_EMAIL, [], typed);
+    const early = await terminal.run(["switch", "desk"]);
+    const invitations = await terminal.run(INVITATIONS);
+    const accept = await terminal.run(["user", "@me", "accept", "--invitation", invitation.id]);
+    const after = await terminal.run(INVITATIONS);
+
+    // check the invitee's write on the owner's desk by its address
+    const desk = await terminal.run(["space", terminal.address("desk"), "can", "write"]);
     expect({
         own: [own.code, own.output],
-        asked: [asked.code, asked.output],
-        signed: [signed.code, signed.error],
-        pending: [pending.code, pending.error, invitationIds(pending.output)],
-        accepted: [accepted.code, accepted.error],
-        none: invitationIds(none.output),
-        switched: [before.code, (await terminal.run(["switch", "desk"])).output],
+        other: [other.code, other.output],
+        signUp: [signUp.code, signUp.error],
+        invitations: [invitations.code, invitations.error, invitationIds(invitations.output)],
+        accept: [accept.code, accept.error],
+        after: invitationIds(after.output),
+        desk: [desk.code, desk.output, desk.error],
+        switch: [early.code, (await terminal.run(["switch", "desk"])).output],
     }).toEqual({
         own: [
             0,
-            `yes  you can write space desk\nvia  space write / relation owner on account ${world.owner.account} enclosing it 5 more with --json\n`,
+            [
+                "yes  you can write space desk",
+                `     ├─ ✓ owner on account ${world.owner.handle}`,
+                `     ├─ ✓ owner role on account ${world.owner.handle}`,
+                "     ├─ ✗ signed-in role on universe  the role does not grant it",
+                `     └─ ✓ owner on user ${world.owner.email}`,
+                "",
+            ].join("\n"),
         ],
-        asked: [0, `no  ${OTHER_EMAIL} cannot read space desk\n`],
-        signed: [0, `Sent  a code to '${OTHER_EMAIL}'\n`],
-        pending: [0, "", [invitation.id]],
-        accepted: [0, ""],
-        none: [],
-        switched: [1, `Switched  to space '${terminal.address("desk")}'\n`],
+        other: [
+            0,
+            [
+                `no  ${OTHER_EMAIL} cannot read space desk`,
+                "others  have it as commenter, viewer, owner, machine, home, editor",
+                "",
+            ].join("\n"),
+        ],
+        signUp: [0, `Sent  a code to '${OTHER_EMAIL}'\n`],
+        invitations: [0, "", [invitation.id]],
+        accept: [0, ""],
+        after: [],
+        desk: [
+            0,
+            [
+                `yes  you can write space ${terminal.address("desk")}`,
+                "     ├─ ✓ editor",
+                "     └─ ✗ signed-in role on universe  the role does not grant it",
+                "",
+            ].join("\n"),
+            "",
+        ],
+        switch: [1, `Switched  to space '${terminal.address("desk")}'\n`],
     });
 });
