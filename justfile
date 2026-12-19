@@ -120,6 +120,7 @@ warm:
     set -euo pipefail
     root="{{justfile_directory()}}"
     (cd "$root/@destack/machine" && bun --conditions=development --preload @destack/package/bun/preload src/computer/test/warm.ts --base)
+    (cd "$root/@destack/machine" && bun --conditions=development --preload @destack/package/bun/preload src/computer/test/warm.ts --no-collect --scenario home)
     (cd "$root/@destack/machine" && bun --conditions=development --preload @destack/package/bun/preload src/computer/test/warm.ts --no-collect) &
     machine_pid=$!
     (cd "$root/@destack/cli" && bun --conditions=development --preload @destack/package/bun/preload src/test/warm.ts --no-collect) &
