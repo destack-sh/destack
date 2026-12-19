@@ -54,6 +54,7 @@ import {
     schema,
     type JsonObject,
     JsonValue,
+    type Timing,
 } from "@destack/schema";
 import { trace } from "@destack/telemetry";
 import type { Action } from "../declare/action.ts";
@@ -1993,6 +1994,17 @@ export class MethodCall<
         const reference = this.object.reference(this.scope, schema.string().parse(root["id"]));
 
         return await this.#template(templateId, title, reference, values);
+    }
+
+    /** Save a copy of the target as a template under a title, repeating on a timing. */
+    async repeat(this: MethodCall, title: string, timing: Timing): Promise<ObjectReference> {
+        // save the target as a template, then repeat the template
+        const saved = await this.saveTemplate(title, {});
+        await this.mutate(this.self, [
+            template.call("repeat", { ...template.in(this.scope), id: saved.id, timing }),
+        ]);
+
+        return saved;
     }
 
     /** Create a template of the type over a new root, titled as the template. */

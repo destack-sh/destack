@@ -1,6 +1,6 @@
 import { boolean, identifier } from "@destack/db";
 import { t } from "@destack/locale";
-import { schema } from "@destack/schema";
+import { schema, Timing } from "@destack/schema";
 import { ObjectReference } from "@destack/sync";
 import { field } from "../field/field.ts";
 import { method } from "../method/builder.ts";
@@ -27,6 +27,14 @@ const SAVE_TEMPLATE_INPUT = {
     values: field.json(schema.record(schema.string(), schema.json())).optional(),
 };
 
+/** The input of repeating an object from a template of it. */
+const REPEAT_INPUT = {
+    /** What people pick the template by. */
+    title: SAVE_TEMPLATE_INPUT.title,
+    /** When the template creates the object again. */
+    timing: field.json(Timing).labeled(t.context("label")`schedule`, "repeat"),
+};
+
 /** The input of creating a template over a new root. */
 const CREATE_TEMPLATE_INPUT = { title: SAVE_TEMPLATE_INPUT.title };
 
@@ -39,6 +47,14 @@ export type TemplatedMethodMap<Definition> = {
         kind: "custom";
         permission: NonNullable<TraitPermissionOf<Definition>>;
         input: InputOf<typeof SAVE_TEMPLATE_INPUT>;
+        output: typeof ObjectReference;
+        mutates: true;
+    }>;
+} & {
+    readonly [Name in "repeat" as Definition extends TraitPermission ? Name : never]: Method<{
+        kind: "custom";
+        permission: NonNullable<TraitPermissionOf<Definition>>;
+        input: InputOf<typeof REPEAT_INPUT>;
         output: typeof ObjectReference;
         mutates: true;
     }>;
@@ -64,6 +80,7 @@ const templatedTrait: TraitBehavior<TraitPermission> = {
     constraints: () => [],
     methods: (options) => ({
         saveTemplate: Templated.saveTemplate(options.by),
+        repeat: Templated.repeat(options.by),
         createTemplate: Templated.createTemplate(options.by),
     }),
 };
@@ -108,6 +125,20 @@ export const Templated = {
                 output: ObjectReference,
             })
             .replace((call) => call.createTemplate(call.input.title));
+    },
+
+    /** Declare repeating an object: a template of it, created again on a timing. */
+    repeat<const Permission extends string>(permission: Permission) {
+        return method
+            .mutation({
+                title: t.context("action")`Repeat`,
+                icon: "repeat",
+                permission,
+                isPredicted: false,
+                input: REPEAT_INPUT,
+                output: ObjectReference,
+            })
+            .replace((call) => call.repeat(call.input.title, call.input.timing));
     },
 
     /** Declare saving a copy of an object as a new template's root. */

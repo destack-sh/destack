@@ -1278,6 +1278,38 @@ test("offer field setters", () => {
     });
 });
 
+test("offer a duration setter", () => {
+    // declare a chore whose estimate people set as a length of time
+    const chore = defineObject(
+        {
+            name: "chore",
+            plural: "chores",
+            title: t`${plural(argument("count"), { one: "chore", other: "chores" })}`,
+            scope: device,
+            fields: {
+                estimate: field
+                    .duration("millisecond")
+                    .optional()
+                    .labeled(t`estimate`),
+            },
+            access: { permissions: { write: none(), create: none() } },
+        },
+        (method) => ({ edit: method.update({ fields: ["estimate"] }) }),
+    );
+    const action = chore.setter("estimate");
+
+    expect({
+        name: action.name,
+        inputs: action.inputs.map(({ name, type }) => [name, type.kind]),
+    }).toEqual({
+        name: "chore.setEstimate",
+        inputs: [
+            ["target", "object"],
+            ["estimate", "duration"],
+        ],
+    });
+});
+
 test("give a method's action its own icon, else its kind's", () => {
     // declare methods of each kind, one with an icon of its own
     const pin = defineObject(
@@ -1497,7 +1529,7 @@ test("offer saving a templated object as a template", () => {
         .actions([{ id: "page-1" }], [], PERSON)
         .map(({ name, inputs }) => [name, inputs.map((input) => [input.name, input.presence])]);
 
-    // duplicate without asking, and ask a template's title
+    // duplicate without asking, ask a template's title, and ask how often to repeat
     expect(actions).toEqual([
         [
             "page.copy",
@@ -1512,6 +1544,14 @@ test("offer saving a templated object as a template", () => {
                 ["target", "required"],
                 ["title", "required"],
                 ["values", "optional"],
+            ],
+        ],
+        [
+            "page.repeat",
+            [
+                ["target", "required"],
+                ["title", "required"],
+                ["timing", "required"],
             ],
         ],
     ]);

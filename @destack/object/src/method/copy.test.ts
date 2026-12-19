@@ -1,6 +1,6 @@
 import { principal, through } from "@destack/access";
 import { argument, plural, t } from "@destack/locale";
-import { present, schema } from "@destack/schema";
+import { PlainDate, present, schema, TimeZone } from "@destack/schema";
 import type { TextSpan } from "../sequence/mark.ts";
 import { Scope } from "@destack/sync";
 import { expect, test } from "@destack/test";
@@ -23,7 +23,7 @@ import {
 import { ActionCall } from "../declare/call.ts";
 import { RelationGraph } from "../query/query.ts";
 import objectPackage from "../package.ts";
-import { TestObjectStore, testIdentity } from "../test/index.ts";
+import { settleControl, TestObjectStore, testIdentity } from "../test/index.ts";
 import { userContext, users } from "../../tests/fixture/user.ts";
 
 /** Tasks with sub-tasks, tags, a description, and the task each one waits on. */
@@ -98,6 +98,9 @@ const card = defineObject(
 
 /** The object an embed shows. */
 const EMBED = schema.looseObject({ object: schema.object({ id: schema.string() }).loose() });
+
+/** A day in milliseconds. */
+const DAY = 86_400_000;
 
 /** Order rows by their JSON form. */
 const byJson = (left: unknown, right: unknown) =>
@@ -538,6 +541,56 @@ test("keep one default template per type", async () => {
         first: ["Plan"],
         second: ["Brief"],
         cleared: [],
+    });
+});
+
+test("repeat a template on its timing", async () => {
+    // serve alice's space with a task repeating a week from tomorrow at nine
+    await using objects = await TestObjectStore.open({
+        packages: [workPackage],
+        owners: [principal.user.reference(Scope.universe.id, users.alice)],
+    });
+    const work = objects.as(users.alice).client(workPackage);
+    const templates = objects.as(users.alice).client(objectPackage).template;
+    const scope = objects.scope;
+    const review = await work.task.create({ scope, title: "Weekly review" });
+    const now = objects.environment.clock.now();
+    const monday = TimeZone.date("UTC", now);
+    const plan = await work.task.repeat({
+        scope,
+        id: review.id,
+        title: "Weekly review",
+        timing: {
+            timing: "calendar",
+            rule: { frequency: "daily", interval: 7 },
+            startsOn: PlainDate.add(monday, { days: 1 }),
+            at: "09:00",
+            timezone: "UTC",
+        },
+    });
+    const first = TimeZone.instant("UTC", PlainDate.add(monday, { days: 1 }), "09:00");
+
+    // create the task again once due, none before
+    const titles = async () => {
+        const tasks = await work.task.findMany({ scope, templates: "exclude" });
+
+        return tasks.map(({ title }) => title);
+    };
+    const next = async () => (await templates.get({ scope, id: plan.id })).nextAt;
+    await settleControl(objects.store);
+    const before = { tasks: await titles(), nextAt: await next() };
+    await objects.simulation.jump(first);
+    await settleControl(objects.store);
+    const due = { tasks: await titles(), nextAt: await next() };
+
+    // stop repeating
+    await templates.repeat({ scope, id: plan.id });
+    const stopped = await templates.get({ scope, id: plan.id });
+
+    expect({ before, due, stopped: [stopped.timing, stopped.nextAt] }).toEqual({
+        before: { tasks: ["Weekly review"], nextAt: first },
+        due: { tasks: ["Weekly review", "Weekly review"], nextAt: first + 7 * DAY },
+        stopped: [null, null],
     });
 });
 
