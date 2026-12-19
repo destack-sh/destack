@@ -61,7 +61,8 @@ interface TextEditorCell {
 /** The styles of an editor's handle. */
 const styles = style.create({
     content: {
-        display: "flex",
+        // lay out only while open, as a closed popover stays hidden
+        display: { default: null, ":popover-open": "flex" },
         alignItems: "center",
         gap: 0,
         inset: "auto",
