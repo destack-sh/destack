@@ -24,6 +24,7 @@ const BROWSER: ReadonlySet<string> = new Set([
     "object-activity",
     "object-chip",
     "object-layout",
+    "object-phase",
     "object-term",
 ]);
 

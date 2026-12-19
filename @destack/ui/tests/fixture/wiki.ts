@@ -13,7 +13,7 @@ import {
     term,
 } from "@destack/object";
 import { schema } from "@destack/schema";
-import { defineRoute, defineView } from "@destack/view/declare";
+import { definePhaseRoute, defineRoute, defineView } from "@destack/view/declare";
 
 /** A note of a space, which can be a term of the space's dictionary. */
 export const note = defineObject(
@@ -51,7 +51,10 @@ export const wiki = defineView({
     title: t.context("title")`Wiki`,
     objects: [note, term, template, layout, property, revision],
     component: () => import("./root.tsx"),
-    routes: [defineRoute("/terms", { collection: term, component: () => import("./terms.tsx") })],
+    routes: [
+        defineRoute("/terms", { collection: term, component: () => import("./terms.tsx") }),
+        definePhaseRoute(() => import("./phases.tsx")),
+    ],
 });
 
 /** Write two notes, the first a term with an alias. */
