@@ -83,7 +83,7 @@ export const ObjectDisplay = Object.assign(kinds, {
 
             return ObjectCalendarDisplay.query(display, query, by, timeZone, window);
         } else if (display.kind === "timeline") {
-            return present(type.timed, `the times of ${type.name}`).query(query, window);
+            return present(type.timed, `the times of ${type.name}`).query(query, timeZone, window);
         } else if (display.kind === "feed") {
             return ObjectFeedDisplay.query(query);
         }
