@@ -14,8 +14,18 @@ const TARGET_SCENARIO_MILLISECONDS = 35_000;
 /** The most check or unit runners a schedule uses. */
 const MAX_FAST_RUNNERS = 10;
 
-/** The most scenario runners a schedule uses. */
-const MAX_SCENARIO_RUNNERS = 32;
+/** The most independent scenario runners a schedule uses. */
+const MAX_SCENARIO_RUNNERS = 20;
+
+/** The most distribution scenario runners a schedule uses. */
+const MAX_DISTRIBUTION_RUNNERS = 24;
+
+/** The packages whose scenarios restore the shared test distribution built by `just warm`. */
+const DISTRIBUTION_PACKAGES: ReadonlySet<string> = new Set([
+    "@destack/machine",
+    "@destack/cli",
+    "@destack/desktop",
+]);
 
 /** The most browser runners a schedule uses. */
 const MAX_BROWSER_RUNNERS = 6;
@@ -85,8 +95,10 @@ export class Schedule {
     readonly check: readonly CheckRunner[];
     /** The runners running unit tests. */
     readonly unit: readonly TestRunner[];
-    /** The runners running non-browser scenario tests. */
+    /** The runners running independent non-browser scenario tests. */
     readonly scenario: readonly TestRunner[];
+    /** The runners running distribution-backed scenario tests (`machine`, `cli`, `desktop`). */
+    readonly distribution: readonly TestRunner[];
     /** The runners running browser scenario tests. */
     readonly browser: readonly TestRunner[];
 
@@ -95,12 +107,14 @@ export class Schedule {
         readonly check: readonly CheckRunner[];
         readonly unit: readonly TestRunner[];
         readonly scenario: readonly TestRunner[];
+        readonly distribution: readonly TestRunner[];
         readonly browser: readonly TestRunner[];
     }) {
         // store the runners for each tier
         this.check = runners.check;
         this.unit = runners.unit;
         this.scenario = runners.scenario;
+        this.distribution = runners.distribution;
         this.browser = runners.browser;
     }
 
@@ -218,27 +232,51 @@ export class Schedule {
                           false,
                       ),
             );
+        // pack independent and distribution-backed scenarios separately so only dependents wait on build
+        const independentEntries = read.filter(
+            (entry) => entry.scenarioFiles.length > 0 && !DISTRIBUTION_PACKAGES.has(entry.name),
+        );
         const scenarioTotal = sum(
-            read
-                .filter((entry) => entry.scenarioFiles.length > 0)
-                .map((entry) => entry.setup + weighFiles(entry.scenarioFiles, entry.durations)),
+            independentEntries.map(
+                (entry) => entry.setup + weighFiles(entry.scenarioFiles, entry.durations),
+            ),
         );
         const scenarioTarget = Math.max(
             TARGET_SCENARIO_MILLISECONDS,
             Math.ceil(scenarioTotal / MAX_SCENARIO_RUNNERS),
         );
-        const scenarioItems: TierItem[] = read
-            .filter((entry) => entry.scenarioFiles.length > 0)
-            .flatMap((entry) =>
-                splitItems(
-                    entry,
-                    entry.scenarioFiles,
-                    fileMedian,
-                    scenarioTarget,
-                    MAX_SCENARIO_RUNNERS,
-                    entry.browserFiles.length > 0,
-                ),
-            );
+        const scenarioItems: TierItem[] = independentEntries.flatMap((entry) =>
+            splitItems(
+                entry,
+                entry.scenarioFiles,
+                fileMedian,
+                scenarioTarget,
+                MAX_SCENARIO_RUNNERS,
+                entry.browserFiles.length > 0,
+            ),
+        );
+        const distributionEntries = read.filter(
+            (entry) => entry.scenarioFiles.length > 0 && DISTRIBUTION_PACKAGES.has(entry.name),
+        );
+        const distributionTotal = sum(
+            distributionEntries.map(
+                (entry) => entry.setup + weighFiles(entry.scenarioFiles, entry.durations),
+            ),
+        );
+        const distributionTarget = Math.max(
+            TARGET_SCENARIO_MILLISECONDS,
+            Math.ceil(distributionTotal / MAX_DISTRIBUTION_RUNNERS),
+        );
+        const distributionItems: TierItem[] = distributionEntries.flatMap((entry) =>
+            splitItems(
+                entry,
+                entry.scenarioFiles,
+                fileMedian,
+                distributionTarget,
+                MAX_DISTRIBUTION_RUNNERS,
+                entry.browserFiles.length > 0,
+            ),
+        );
         const browserTotal = sum(
             read
                 .filter((entry) => entry.browserFiles.length > 0)
@@ -269,6 +307,12 @@ export class Schedule {
                 scenarioItems,
                 TARGET_SCENARIO_MILLISECONDS,
                 MAX_SCENARIO_RUNNERS,
+            ),
+            distribution: packTests(
+                "test.scenario",
+                distributionItems,
+                TARGET_SCENARIO_MILLISECONDS,
+                MAX_DISTRIBUTION_RUNNERS,
             ),
             browser: packTests(
                 "test.browser",
