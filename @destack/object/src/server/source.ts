@@ -792,7 +792,7 @@ export class ObjectSource {
         const follow = (feed: dataflow.Feed) =>
             this.#replicating(feed, {
                 subscription,
-                caller: Caller.principal(reader),
+                subject: reader.subject,
                 audience,
                 generation,
                 compile,
@@ -892,12 +892,12 @@ export class ObjectSource {
         };
     }
 
-    /** Follow queries over their scope's chain and the replicas a caller sees below it. */
+    /** Follow queries over their scope's chain and the subject's replicas below it. */
     async *#replicating(
         feed: dataflow.Feed,
         followed: {
             readonly subscription: sync.Subscription;
-            readonly caller: Subject | undefined;
+            readonly subject: Subject | undefined;
             readonly audience: Follower;
             readonly generation: number;
             readonly compile: (parameters: JsonObject) => Compilation;
@@ -911,17 +911,22 @@ export class ObjectSource {
         },
     ): AsyncGenerator<sync.Page> {
         // read the reader's replicas and compile over them
-        const { subscription, caller, audience, generation, compile, signal } = followed;
+        const { subscription, subject, audience, generation, compile, signal } = followed;
         const { database } = this.store;
         const { scope } = subscription;
-        let held = await new sync.ReplicaSet(database).tables(scope, caller);
+        let replicas = await new sync.ReplicaSet(database).tables(scope, subject);
         let parameters = subscription.parameters;
         let refusals: Compilation["refusals"] = {};
         const queries = (requested: JsonObject) => {
             const compiled = compile(requested);
             refusals = compiled.refusals;
 
-            return ObjectSource.#withReplicas(compiled.queries, held);
+            return Object.fromEntries(
+                Object.entries(compiled.queries).map(([name, query]) => [
+                    name,
+                    sync.Node.widen(query, replicas),
+                ]),
+            );
         };
 
         // reshape the stream when the reader's replicas or the scope's chain change
@@ -934,17 +939,18 @@ export class ObjectSource {
         const watched = database.log
             .waitUntil(
                 async (tables) => {
-                    // reshape over the replicas the reader holds anew
-                    const current = canonicalize(held);
+                    // reshape over the reader's replicas anew
+                    const current = canonicalize(replicas);
                     const chain = canonicalize(audience.chain);
                     if ([...tables].some((table) => names.has(table))) {
-                        held = await new sync.ReplicaSet(database).tables(scope, caller);
+                        replicas = await new sync.ReplicaSet(database).tables(scope, subject);
                     }
                     if (tables.has(scopes)) {
                         await audience.refresh();
                     }
                     const isChanged =
-                        canonicalize(held) !== current || canonicalize(audience.chain) !== chain;
+                        canonicalize(replicas) !== current ||
+                        canonicalize(audience.chain) !== chain;
                     if (isChanged) {
                         stream?.reshape(queries(parameters));
                     }
@@ -979,7 +985,7 @@ export class ObjectSource {
         const streaming = AbortSignal.any([signal, failed.signal]);
         const subscribed = feed.subscribe(queries(parameters), followed.after, streaming, {
             audience,
-            scopes: [...new Set([...audience.chain, ...held.map((each) => each.scope)])],
+            scopes: [...new Set([...audience.chain, ...replicas.map((each) => each.scope)])],
             ...(subscription.pending === undefined ? {} : { pending: subscription.pending }),
             drain: followed.drain,
             ...(request === undefined ? {} : { request }),
@@ -995,7 +1001,9 @@ export class ObjectSource {
             let sent: Compilation["refusals"] = {};
             for await (const page of subscribed) {
                 // reflect the refusals once they change
-                const read = [...new Set([...audience.chain, ...held.map((each) => each.scope)])];
+                const read = [
+                    ...new Set([...audience.chain, ...replicas.map((each) => each.scope)]),
+                ];
                 const isChanged = canonicalize(refusals) !== canonicalize(sent);
                 sent = refusals;
                 const reflected =
@@ -1007,7 +1015,10 @@ export class ObjectSource {
                                   refusals,
                               ),
                           };
-                yield { ...page, scopes: read, ...reflected };
+
+                // stamp the scopes and the replicas on each page
+                // NOTE #Performance: send the replicas only on change once the list grows
+                yield { ...page, scopes: read, replicas: [...replicas], ...reflected };
             }
         } finally {
             watching.abort();
@@ -2283,32 +2294,6 @@ export class ObjectSource {
         );
 
         return Object.keys(refusals).length === 0 ? asked : { ...asked, refusals };
-    }
-
-    /** Widen each query to the scopes a held replica has rows of a table of its tree for. */
-    static #withReplicas(
-        queries: Record<string, sync.Query>,
-        held: Awaited<ReturnType<sync.ReplicaSet["tables"]>>,
-    ): Record<string, sync.Query> {
-        return Object.fromEntries(
-            Object.entries(queries).map(([name, query]) => {
-                // take a query of every scope
-                if (query.scopes === "every") {
-                    return [name, query];
-                }
-
-                // add each replicated scope with a table of the query's tree, its includes reading them too
-                const tables = sync.Node.tables(query).map((table) => table[TABLE].sqlName);
-                const replicated = held.filter((replica) =>
-                    tables.some((table) => replica.tables.includes(table)),
-                );
-                const scopes = [
-                    ...new Set([...query.scopes, ...replicated.map((replica) => replica.scope)]),
-                ];
-
-                return [name, { ...query, scopes }];
-            }),
-        );
     }
 }
 

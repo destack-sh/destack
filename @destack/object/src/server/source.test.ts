@@ -42,6 +42,7 @@ import {
     replicaScope,
     replicaTables,
     type Page,
+    type ReplicaTables,
 } from "@destack/sync";
 import { expect, onTestFinished, test, refusal } from "@destack/test";
 import {
@@ -486,7 +487,18 @@ test("refuse follows during a drain", async () => {
     ]);
 });
 
-test("follow mentions as replicas", async () => {
+test.for([
+    { name: "alice", owner: "alice", granted: undefined, isSent: true },
+    { name: "a token granted the home", owner: "alice", granted: "home", isSent: true },
+    { name: "a token granted another mention", owner: "alice", granted: "another", isSent: false },
+    { name: "alice from bob's replica", owner: "bob", granted: undefined, isSent: false },
+    {
+        name: "a token from alice's and bob's replicas",
+        owner: "both",
+        granted: "home",
+        isSent: true,
+    },
+] as const)("follow mentions as replicas as $name", async ({ owner, granted, isSent }) => {
     // run in a world of its own
     const world = testSimulation().environment("test");
 
@@ -514,6 +526,8 @@ test("follow mentions as replicas", async () => {
         origin: { package: mention.package },
     });
     const alice = principal.user.reference("universe", users.alice);
+    const bob = principal.user.reference("universe", users.bob);
+    const token = principal.client.reference(Scope.universe.id, "client-alice");
     const [created] = await store.mutate(
         AccessContext.of(Caller.of(spacePrincipal(other)), world.clock.now()),
         {
@@ -528,6 +542,14 @@ test("follow mentions as replicas", async () => {
         },
     );
     const { id } = schema.looseObject({ id: schema.string() }).parse(created);
+    const [bobs] = await store.mutate(
+        AccessContext.of(Caller.of(spacePrincipal(other)), world.clock.now()),
+        {
+            id: RequestId.create(world),
+            calls: [mention.call("create", { spaceId: other, recipient: bob, text: "@bob" })],
+        },
+    );
+    const forBob = schema.looseObject({ id: schema.string() }).parse(bobs).id;
 
     // follow the home's mentions as alice, then store the mention in a replica decided for her below the home, as a follow on her behalf writes it
     const listed = async () => {
@@ -540,7 +562,7 @@ test("follow mentions as replicas", async () => {
                 ),
             );
 
-        return items.map((item) => item.id);
+        return items.map((item) => item.id).toSorted();
     };
     const following = new AbortController();
     onTestFinished(() => following.abort());
@@ -554,80 +576,144 @@ test("follow mentions as replicas", async () => {
             }),
             revision: FOLLOWER_REVISION,
         },
-        subjectContext(alice, spaceId, { environment: world, signal: following.signal }),
+        granted === undefined
+            ? subjectContext(alice, spaceId, { environment: world, signal: following.signal })
+            : subjectContext(alice, spaceId, {
+                  environment: world,
+                  signal: following.signal,
+                  actors: [token],
+                  grants: [
+                      await new TestAccess(database, world).replicateGrant(
+                          alice,
+                          token,
+                          [
+                              {
+                                  permission: mention.permission("read"),
+                                  scope: spaceId,
+                                  ...(granted === "another"
+                                      ? { objectId: Identifier.create("mention", world) }
+                                      : {}),
+                              },
+                          ],
+                          world.clock.now(),
+                      ),
+                  ],
+              }),
     );
     const first = await pages.next();
     const before = await listed();
     const table = mention.table[TABLE].sqlName;
-    await database.transaction(async (replicating) => {
-        await replicating
-            .insert(replica)
-            .values(
+    // store a mention of the other space in a replica decided for a subject
+    const replicate = async (name: string, subject: Subject, key: string) =>
+        await database.transaction(async (replicating) => {
+            await replicating
+                .insert(replica)
+                .values(
+                    Table.completeRow(
+                        replica,
+                        Table.values(replica, { name, scope: other, tables: [table] }),
+                    ),
+                );
+            await replicating.insert(replicaScope).values(
                 Table.completeRow(
-                    replica,
-                    Table.values(replica, { name: "mentions", scope: other, tables: [table] }),
+                    replicaScope,
+                    Table.values(replicaScope, {
+                        name,
+                        scope: other,
+                        table,
+                        living: other,
+                    }),
                 ),
             );
-        await replicating.insert(replicaScope).values(
-            Table.completeRow(
-                replicaScope,
-                Table.values(replicaScope, {
-                    name: "mentions",
-                    scope: other,
-                    table,
-                    living: other,
-                }),
-            ),
-        );
-        await replicating.insert(replicaSubscription).values(
-            ReplicaSet.subscriptionColumns(
-                { name: "mentions", scope: other },
-                {
-                    name: "mentions",
-                    publication: DURABLE_PUBLICATION,
-                    scope: other,
-                    target: spaceId,
-                    subject: alice,
-                    parameters: {},
-                },
-                "caller",
-                "pull",
-            ),
-        );
-        await replicating.insert(replicaKey).values(
-            Table.completeRow(
-                replicaKey,
-                Table.values(replicaKey, {
-                    name: "mentions",
-                    scope: other,
-                    table,
-                    key: JSON.stringify([table, id]),
-                    concealed: [],
-                }),
-            ),
-        );
-    });
+            await replicating.insert(replicaSubscription).values(
+                ReplicaSet.subscriptionColumns(
+                    { name, scope: other },
+                    {
+                        name,
+                        publication: DURABLE_PUBLICATION,
+                        scope: other,
+                        target: spaceId,
+                        subject,
+                        parameters: {},
+                    },
+                    "caller",
+                    "pull",
+                ),
+            );
+            await replicating.insert(replicaKey).values(
+                Table.completeRow(
+                    replicaKey,
+                    Table.values(replicaKey, {
+                        name,
+                        scope: other,
+                        table,
+                        key: JSON.stringify([table, key]),
+                        concealed: [],
+                    }),
+                ),
+            );
+        });
 
-    // list the replicated mention in the home, and send it to the follower once the replica appears
-    const inserted = async () => {
+    // store the mention for alice or bob, and bob's own for him beside it
+    if (owner === "alice" || owner === "both") {
+        await replicate("mentions", alice, id);
+    }
+    if (owner === "bob") {
+        await replicate("mentions", bob, id);
+    }
+    if (owner === "both") {
+        await replicate("mentions-bob", bob, forBob);
+    }
+
+    // mark the end of the replica's pages with a mention in the home
+    const [marked] = await store.mutate(
+        AccessContext.of(Caller.of(spacePrincipal(spaceId)), world.clock.now()),
+        {
+            id: RequestId.create(world),
+            calls: [mention.call("create", { spaceId, recipient: alice, text: "mark" })],
+        },
+    );
+    const mark = schema.looseObject({ id: schema.string() }).parse(marked).id;
+
+    // send the follower alice's replica with the mention in it, else reach the mark
+    const followed = async () => {
+        const changes: unknown[][] = [];
+        let replicas: readonly ReplicaTables[] = [];
         for await (const page of pages) {
-            const changes = page.changes.filter((change) => change.table === table);
-            if (changes.length > 0) {
-                return changes.map((change) => [
+            // collect the replicated rows of the page
+            replicas = page.replicas ?? replicas;
+            const rows = page.changes.filter((change) => change.table === table);
+            const elsewhere = rows.filter((change) => change.row["scope"] !== spaceId);
+            changes.push(
+                ...elsewhere.map((change) => [
                     change.operation,
                     change.row["id"],
                     change.row["scope"],
-                ]);
+                ]),
+            );
+
+            // end at the page with the replicas, or at the mark
+            if (replicas.length > 0 || elsewhere.length < rows.length) {
+                return { changes, replicas };
             }
         }
 
-        return [];
+        return { changes, replicas };
     };
-    expect([first.done, before, await listed(), await inserted()]).toEqual([
+    const sent = isSent ? [["insert", id, other]] : [];
+    const replicas = owner === "bob" ? [] : [{ scope: other, tables: [table] }];
+    expect([
+        first.done,
+        first.done === true ? undefined : first.value.replicas,
+        before,
+        await listed(),
+        await followed(),
+    ]).toEqual([
         false,
         [],
-        [id],
-        [["insert", id, other]],
+        [],
+        owner === "bob" ? [mark] : [id, mark].toSorted(),
+        { changes: sent, replicas: replicas },
     ]);
 });
 
