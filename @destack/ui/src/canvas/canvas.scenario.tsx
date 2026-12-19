@@ -32,7 +32,7 @@ const LINK: CanvasStyle = {
 };
 
 /** A release plan: a frame of steps joined by arrows, a decision, a note and a sketch. */
-const PLAN: readonly CanvasShape[] = [
+export const PLAN: readonly CanvasShape[] = [
     {
         id: "frame",
         parent: null,
