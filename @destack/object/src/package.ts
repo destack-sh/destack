@@ -20,6 +20,7 @@ import { template } from "./template/template.ts";
 import { property } from "./property/property.ts";
 import { draft } from "./draft/draft.ts";
 import { receipt } from "./receipt/receipt.ts";
+import { preview } from "./preview/preview.ts";
 import { comment } from "./comment/comment.ts";
 import { reaction } from "./reaction/reaction.ts";
 import { favorite } from "./favorite/favorite.ts";
@@ -53,6 +54,7 @@ export default definePackage({
         property,
         draft,
         receipt,
+        preview,
         comment,
         reaction,
         favorite,

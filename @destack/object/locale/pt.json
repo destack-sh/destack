@@ -1359,6 +1359,21 @@
             "locations": ["src/method/message.ts"],
             "translation": "mudou o estado de {$objects}"
         },
+        "3k0w3dryghbqi": {
+            "source": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{preview}}",
+                "* {{previews}}"
+            ],
+            "locations": ["src/preview/preview.ts"],
+            "translation": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{pré-visualização}}",
+                "* {{pré-visualizações}}"
+            ]
+        },
         "3k3fernljvvzc": {
             "source": "Specify",
             "context": "action",

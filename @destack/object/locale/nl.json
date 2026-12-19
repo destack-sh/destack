@@ -1359,6 +1359,21 @@
             "locations": ["src/method/message.ts"],
             "translation": "heeft de status van {$objects} gewijzigd"
         },
+        "3k0w3dryghbqi": {
+            "source": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{preview}}",
+                "* {{previews}}"
+            ],
+            "locations": ["src/preview/preview.ts"],
+            "translation": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{voorbeeld}}",
+                "* {{voorbeelden}}"
+            ]
+        },
         "3k3fernljvvzc": {
             "source": "Specify",
             "context": "action",
