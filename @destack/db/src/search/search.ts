@@ -53,6 +53,35 @@ export interface Excerpt {
     readonly firstNode: number;
 }
 
+/** The passages of texts, cut for showing where a search found an object. */
+export const Excerpt = {
+    /** Cut the passage at a text's start, from its first line with words, undefined for none. */
+    start(text: string, length: number = EXCERPT_LENGTH): Excerpt | undefined {
+        // find the first line with words, counting the nodes before it
+        let nodes = 0;
+        for (const raw of text.split(LINE_END)) {
+            const line = raw.replace(/\s+/gu, " ").trim();
+            const isEmpty = line.replaceAll(NODE, "").trim() === "";
+
+            // cut a line with words at a space within the length
+            if (!isEmpty) {
+                const last = line.slice(0, length).lastIndexOf(" ");
+                const end =
+                    line.length <= length || last === -1 ? Math.min(length, line.length) : last;
+                const ending = end >= line.length ? "" : "…";
+
+                return { text: `${line.slice(0, end)}${ending}`, firstNode: nodes };
+            }
+            // count the nodes of a line without words
+            else {
+                nodes += line.split(NODE).length - 1;
+            }
+        }
+
+        return undefined;
+    },
+};
+
 /** What someone searches for, matched alike in SQLite, PostgreSQL and memory. */
 export class Search {
     /** The words, folded. */

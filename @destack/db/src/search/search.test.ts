@@ -1,5 +1,5 @@
 import { expect, test } from "@destack/test";
-import { Search } from "./search.ts";
+import { Excerpt, Search } from "./search.ts";
 
 /** Mark the matched places of texts by brackets, with the score before them. */
 function mark(query: string, ...texts: readonly string[]): string | undefined {
@@ -135,6 +135,22 @@ test("cut a passage", () => {
         { text: "Done", firstNode: 0 },
         { text: "…京都庁で手紙を買う。東京…", firstNode: 0 },
         undefined,
+        undefined,
+    ]);
+});
+
+test("cut the passage at a text's start", () => {
+    const text = "\n\ufffc\nTwo minutes of film, then the margins.\nDone";
+
+    expect([
+        Excerpt.start(text, 12),
+        Excerpt.start(text),
+        Excerpt.start("Short"),
+        Excerpt.start("\n \n"),
+    ]).toEqual([
+        { text: "Two minutes…", firstNode: 1 },
+        { text: "Two minutes of film, then the margins.", firstNode: 1 },
+        { text: "Short", firstNode: 0 },
         undefined,
     ]);
 });
