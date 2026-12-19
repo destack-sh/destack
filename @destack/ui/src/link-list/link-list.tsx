@@ -30,7 +30,6 @@ const styles = style.create({
         justifyContent: "flex-start",
         gap: space[2],
         paddingInline: space[4],
-        color: color.mutedForeground,
     },
 });
 
@@ -123,6 +122,6 @@ export function LinkListAction<Inputs extends ActionInputs>(
     properties: ActionButtonProperties<Inputs>,
 ): JSX.Element {
     return (
-        <ActionButton variant="ghost" {...properties} xstyle={[styles.action, properties.xstyle]} />
+        <ActionButton variant="quiet" {...properties} xstyle={[styles.action, properties.xstyle]} />
     );
 }
