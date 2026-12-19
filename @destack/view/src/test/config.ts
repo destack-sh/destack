@@ -8,6 +8,10 @@ import { fileURLToPath } from "node:url";
 /** The Solid libraries views use, whose JSX the view's transforms compile, never Bun. */
 const SOLID_LIBRARIES = /\/node_modules\/(?:solid-js|@solidjs\/[^/]+)\//u;
 
+/** Non-test, non-UI TypeScript modules loaded natively by Bun when driving Chromium. */
+const NATIVE_TYPESCRIPT =
+    /^(?!.*\/@destack\/(?:test|view|ui|style|theme)\/src\/)(?!.*\/src\/view\/)(?!.*\.stylex\.ts$).*(?<!\.test|\.scenario)\.ts$/u;
+
 /** How a test configuration compiles components beside its DOM. */
 export interface ViewTestOptions {
     /** Compile components to hydrate pages a server rendered. */
@@ -63,8 +67,13 @@ export function defineConfiguration(
                 environment: isBrowser
                     ? "node"
                     : fileURLToPath(new URL("environment.ts", import.meta.url)),
-                // compile the Solid libraries views use through the view's transforms, as an app reaches them only through view
-                server: { deps: { inline: [SOLID_LIBRARIES] } },
+                // compile Solid libraries through view's transforms; load plain core .ts natively when driving Chromium
+                server: {
+                    deps: {
+                        inline: [SOLID_LIBRARIES],
+                        ...(isBrowser ? { external: [NATIVE_TYPESCRIPT] } : {}),
+                    },
+                },
                 // fail a test outside the browser on a warning or error it logs, and give each DOM test its own window
                 ...(isBrowser
                     ? {}
