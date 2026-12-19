@@ -1,12 +1,15 @@
-import { LocaleTag, type Localization, Message, t } from "@destack/locale";
+import { argument, LocaleTag, type Localization, Message, plural, t } from "@destack/locale";
 import {
     Email,
     type JsonObject,
     JsonValue,
     Phone,
     PlainDate,
+    type PlainTime,
     schema,
     SchemaReference,
+    type RecurrenceFrequency,
+    Timing,
     TimeZone,
     toJsonSchema,
     Url,
@@ -31,7 +34,57 @@ const YES = t.context("option")`yes`;
 const NO = t.context("option")`no`;
 
 /** The named schemas whose values read as one short text: a glyph, an icon, a file, a cover. */
-const SCALAR_SCHEMAS = new Set(["object.glyph", "object.icon", "object.file", "object.cover"]);
+const SCALAR_SCHEMAS = new Set([
+    "object.glyph",
+    "object.icon",
+    "object.file",
+    "object.cover",
+    "schema.timing",
+]);
+
+/** How often a calendar timing repeats, by its frequency. */
+const REPEATS = {
+    daily: t`${plural(argument("count"), { one: "every day", other: "every # days" })}`,
+    weekly: t`${plural(argument("count"), { one: "every week", other: "every # weeks" })}`,
+    monthly: t`${plural(argument("count"), { one: "every month", other: "every # months" })}`,
+    yearly: t`${plural(argument("count"), { one: "every year", other: "every # years" })}`,
+} satisfies Record<RecurrenceFrequency, Message<"count">>;
+
+/** A repeat on some weekdays. */
+const REPEAT_ON = t`${argument("repeat")} on ${argument("days")}`;
+
+/** A repeat on Monday to Friday. */
+const REPEAT_WEEKDAYS = t`${argument("repeat")} on weekdays`;
+
+/** The weekdays of a week, Monday to Friday, as a rule lists them. */
+const WEEKDAYS = "1,2,3,4,5";
+
+/** Every day of a week, as a rule lists them. */
+const EVERY_DAY = "1,2,3,4,5,6,7";
+
+/** A repeat at a time of day. */
+const REPEAT_AT = t`${argument("repeat")} at ${argument("time")}`;
+
+/** A repeat after some hours. */
+const REPEAT_HOURS = t`${plural(argument("count"), { one: "every hour", other: "every # hours" })}`;
+
+/** A repeat after some minutes. */
+const REPEAT_MINUTES = t`${plural(argument("count"), { one: "every minute", other: "every # minutes" })}`;
+
+/** A repeat within the hours of a day. */
+const REPEAT_BETWEEN = t`${argument("repeat")} from ${argument("first")} to ${argument("last")}`;
+
+/** The first time of day, where a day's repeats start by default. */
+const MIDNIGHT = "00:00";
+
+/** The last time of day, where a day's repeats end by default. */
+const LAST_MINUTE = "23:59";
+
+/** A minute in milliseconds. */
+const MINUTE = 60_000;
+
+/** A Monday, to write weekday names from. */
+const MONDAY = "2024-01-01";
 
 /** What a value is: its kind, and what reading, drawing and taking one need. */
 export type ValueType =
@@ -203,9 +256,9 @@ export const ValueType = {
         ) {
             return ValueType.text(type, value, localization);
         }
-        // write another object or a principal by its id
+        // write another object or a principal by its id, a local one's as stored
         else if (type.kind === "object" || type.kind === "person") {
-            return ObjectReference.parse(value).id;
+            return typeof value === "string" ? value : ObjectReference.parse(value).id;
         }
         // write a struct's and a variant's members
         else if (type.kind === "struct" || type.kind === "variant") {
@@ -322,6 +375,11 @@ function plainJson(
     value: JsonValue,
     localization: Localization,
 ): string {
+    // write a timing as how often it repeats
+    if (SchemaReference.root(type.schema) === "schema.timing") {
+        return plainTiming(Timing.parse(value), localization);
+    }
+
     // write a glyph as its emoji or icon name, and a stored file by its name
     const glyph = ValueType.glyph(type, value);
     const file = ValueType.file(type, value);
@@ -366,6 +424,67 @@ function plainJson(
     return branch === undefined
         ? plainShape(value, localization)
         : ValueType.plain(branch, value, localization);
+}
+
+/** Write a timing as how often it repeats, such as every week on Monday at 09:00. */
+function plainTiming(timing: Timing, localization: Localization): string {
+    // write a one-off by its time, an interval by its length, and cron as written
+    if (timing.timing === "once") {
+        return localization.date(timing.startsAt, { dateStyle: "medium", timeStyle: "short" });
+    } else if (timing.timing === "interval") {
+        return localization.capitalize(plainEvery(timing.interval / MINUTE, localization));
+    } else if (timing.timing === "cron") {
+        return timing.cron;
+    }
+
+    // write how often the rule repeats, or the gap between a day's repeats
+    const { rule, startsOn, at, every, lastAt } = timing;
+    const repeat =
+        every === undefined
+            ? localization.render(REPEATS[rule.frequency], { count: rule.interval ?? 1 })
+            : plainEvery(every, localization);
+    const days =
+        rule.frequency === "weekly" ? (rule.byDay ?? [{ day: PlainDate.dayOfWeek(startsOn) }]) : [];
+    const names = days.map(({ day }) =>
+        localization.plainDate(PlainDate.add(MONDAY, { days: day - 1 }), { weekday: "long" }),
+    );
+    const picked = days.map(({ day }) => day).join();
+
+    // write every day as none, Monday to Friday as weekdays, else each day
+    const on =
+        names.length === 0 || picked === EVERY_DAY
+            ? repeat
+            : picked === WEEKDAYS
+              ? localization.render(REPEAT_WEEKDAYS, { repeat })
+              : localization.render(REPEAT_ON, { repeat, days: localization.list(names) });
+    const clock = (time: PlainTime) =>
+        localization.date(TimeZone.instant(TimeZone.utc, MONDAY, time), {
+            hour: "numeric",
+            minute: "2-digit",
+            timeZone: TimeZone.utc,
+        });
+
+    // write the time of day, or the hours a day's repeats span unless the whole day
+    const isWholeDay = at === MIDNIGHT && lastAt === undefined;
+    const written =
+        every === undefined
+            ? localization.render(REPEAT_AT, { repeat: on, time: clock(at) })
+            : isWholeDay
+              ? on
+              : localization.render(REPEAT_BETWEEN, {
+                    repeat: on,
+                    first: clock(at),
+                    last: clock(lastAt ?? LAST_MINUTE),
+                });
+
+    return localization.capitalize(written);
+}
+
+/** Write a repeat after some minutes, in whole hours where it fits. */
+function plainEvery(minutes: number, localization: Localization): string {
+    return minutes % 60 === 0
+        ? localization.render(REPEAT_HOURS, { count: minutes / 60 })
+        : localization.render(REPEAT_MINUTES, { count: minutes });
 }
 
 /** Write a struct's members as pairs, and a variant's kind before them. */

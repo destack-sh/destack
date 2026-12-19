@@ -1,6 +1,6 @@
 import { through } from "@destack/access";
 import { argument, LocaleTag, Localization, plural, SOURCE_LOCALE, t } from "@destack/locale";
-import { type JsonValue, schema, TimeZone } from "@destack/schema";
+import { type JsonValue, schema, TimeZone, Timing } from "@destack/schema";
 import { expect, test } from "@destack/test";
 import { Cover, defineObject, field, Icon, ObjectFile } from "../index.ts";
 import { space } from "../test/space.ts";
@@ -69,6 +69,16 @@ test("name a language and a time zone in the reader's locale", () => {
 test("read a relation's values as objects", () => {
     // read a relation no field declares as objects
     expect(textChunk.valueType("parent")).toEqual({ kind: "object", types: "any" });
+});
+
+test("write a reference as its identifier, a local one as stored", () => {
+    const reference = request.reference("space-1", "request-1");
+    const type = { kind: "object", types: "any" } as const;
+
+    expect({
+        reference: ValueType.plain(type, reference, SOURCE),
+        local: ValueType.plain(type, "project-1", SOURCE),
+    }).toEqual({ reference: "request-1", local: "project-1" });
 });
 
 test("read a text's blocks as plain text", () => {
@@ -201,4 +211,57 @@ test("write every structure as plain text", () => {
             ValueType.isScalar(sheet.valueType(name, {})),
         ),
     ).toEqual([false, false, false, false, false]);
+});
+
+test("write a timing as how often it repeats", () => {
+    // declare a repeating report
+    const report = defineObject({
+        name: "report",
+        plural: "reports",
+        title: t`${plural(argument("count"), { one: "report", other: "reports" })}`,
+        scope: space,
+        fields: { timing: field.json(Timing) },
+        access: { permissions: { read: through("scope", "read") } },
+    });
+    const plain = Localization.of(SOURCE_LOCALE, [], { timeZone: "UTC", bidiIsolation: "none" });
+    const write = (timing: Timing) =>
+        ValueType.plain(report.valueType("timing", {}), timing, plain);
+    const calendar = { timing: "calendar", startsOn: "2026-03-23", timezone: "UTC" } as const;
+
+    // write calendar rules in words, intervals by their length, one-offs by their time
+    expect([
+        write({ ...calendar, rule: { frequency: "weekly" }, at: "09:00" }),
+        write({
+            ...calendar,
+            rule: { frequency: "weekly", interval: 2, byDay: [{ day: 1 }, { day: 4 }] },
+            at: "14:30",
+        }),
+        write({ ...calendar, rule: { frequency: "daily" }, at: "08:00" }),
+        write({ ...calendar, rule: { frequency: "monthly", interval: 3 }, at: "10:00" }),
+        write({ ...calendar, rule: { frequency: "daily" }, at: "00:00", every: 60 }),
+        write({
+            ...calendar,
+            rule: { frequency: "weekly", byDay: [1, 2, 3, 4, 5].map((day) => ({ day })) },
+            at: "09:00",
+            every: 120,
+            lastAt: "17:00",
+        }),
+        write({ timing: "interval", interval: 3_600_000, startsAt: 0 }),
+        write({ timing: "interval", interval: 900_000, startsAt: 0 }),
+        write({ timing: "cron", cron: "0 9 * * 1-5", timezone: "UTC" }),
+        write({ timing: "once", startsAt: Date.UTC(2026, 2, 23, 9) }),
+        ValueType.isScalar(report.valueType("timing", {})),
+    ]).toEqual([
+        "Every week on Monday at 9:00 AM",
+        "Every 2 weeks on Monday and Thursday at 2:30 PM",
+        "Every day at 8:00 AM",
+        "Every 3 months at 10:00 AM",
+        "Every hour",
+        "Every 2 hours on weekdays from 9:00 AM to 5:00 PM",
+        "Every hour",
+        "Every 15 minutes",
+        "0 9 * * 1-5",
+        "Mar 23, 2026 at 9:00 AM",
+        true,
+    ]);
 });
