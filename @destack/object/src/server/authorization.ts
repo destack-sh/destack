@@ -1030,14 +1030,15 @@ export class Authorization extends access.Authorization {
         rows: readonly Row[],
     ): Promise<{ readonly rows: Row[]; readonly isRevealing: boolean }> {
         // return rows unchanged when the type has neither guarded nor sensitive fields
-        if (object.guarded.length === 0 && object.sensitive.length === 0) {
+        const guarded = Object.keys(object.guards);
+        if (guarded.length === 0 && object.sensitive.length === 0) {
             return { rows: [...rows], isRevealing: false };
         }
 
         // decide the guarded fields the caller may not read on each row
         const table = object.table[TABLE];
         const hidden =
-            object.guarded.length === 0
+            guarded.length === 0
                 ? rows.map((): string[] => [])
                 : (await this.concealed(object, rows)).hidden;
 

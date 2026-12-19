@@ -323,6 +323,31 @@ test("guard columns by field", () => {
     });
 });
 
+test("reveal personal fields guarded by read", () => {
+    // declare contacts showing their name alone to callers without read
+    const contact = defineObject({
+        name: "contact",
+        plural: "contacts",
+        title: t`${plural(argument("count"), { one: "contact", other: "contacts" })}`,
+        scope: space,
+        fields: {
+            name: field.string(),
+            phone: field.string().personal(),
+        },
+        access: {
+            permissions: ["read"],
+            guard: { read: "read", except: ["name"] },
+        },
+    });
+
+    // reveal a shown phone, though only the type's read guards it
+    const row = { name: "Ada", phone: "+41 00 000 00 00" };
+    expect([contact.reveals([row], [[]]), contact.reveals([row], [["phone"]])]).toEqual([
+        true,
+        false,
+    ]);
+});
+
 /** Declare cards with a guard and validate them, as serving them does. */
 function validateCard(guard: { readonly read: string; readonly except: readonly string[] }): void {
     defineObject({

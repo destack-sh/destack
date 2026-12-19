@@ -6009,7 +6009,7 @@ export class ObjectStore {
         else {
             const read = isPlainRow(executed) ? executed : Row.parse(executed);
             let row: Row;
-            if (object.guarded.length === 0 && object.sensitive.length === 0) {
+            if (Object.keys(object.guards).length === 0 && object.sensitive.length === 0) {
                 row = read;
             } else {
                 const stored = table[TABLE].row(read);

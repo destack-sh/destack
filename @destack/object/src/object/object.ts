@@ -1318,11 +1318,6 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         return this.#leaves;
     }
 
-    /** The columns needing a separate read permission. */
-    get guarded(): readonly string[] {
-        return Object.keys(this.guards);
-    }
-
     /** The read permission each guarded column needs, in column order. */
     get guards(): Readonly<Record<string, string>> {
         this.cache.guards ??= ObjectType.#guards(
@@ -1352,7 +1347,9 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
 
     /** Report whether rows show a reader a guarded field with personal values, unconcealed. */
     reveals(rows: readonly Row[], hidden: readonly (readonly string[])[]): boolean {
-        const personal = this.guarded.filter((name) => this.table[TABLE].personal.has(name));
+        const personal = Object.keys(this.guards).filter((name) =>
+            this.table[TABLE].personal.has(name),
+        );
 
         return zip(rows, hidden).some(([row, fields]) =>
             personal.some((name) => row[name] !== undefined && !fields.includes(name)),

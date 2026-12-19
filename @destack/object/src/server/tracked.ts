@@ -81,7 +81,7 @@ export const TrackedHistory = {
         const before = encode(change.before);
         const after = encode(change.after);
         const texts = changed.filter((name) => object.text.includes(name));
-        const guarded = new Set(object.guarded);
+        const guarded = new Set(Object.keys(object.guards));
         const values = changed
             .filter(
                 (name) =>
