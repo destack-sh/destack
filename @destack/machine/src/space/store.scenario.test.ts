@@ -1,5 +1,5 @@
 import { TaskGroup } from "@destack/environment";
-import { EVERY_SCOPE, Shape, PackageMount } from "@destack/object";
+import { EVERY_SCOPE, Shape, PackageMount, SpaceMount } from "@destack/object";
 import {
     principal,
     AccessContext,
@@ -43,6 +43,7 @@ import { TABLE, and, eq } from "@destack/db";
 import * as accountObject from "@destack/account/object";
 import type { Login } from "@destack/account/native";
 import type { TestPerson } from "@destack/account/test";
+import notificationPackage from "@destack/notification/package";
 import { notice } from "@destack/notification/object";
 import * as stackObject from "@destack/installation/object";
 import { ObjectCollection } from "@destack/object/client";
@@ -531,6 +532,22 @@ test("project mentions across computers", async () => {
     expect(await read()).toEqual([
         ["@owner@example.test a question for you", "Mentioned in Remark on Launch", "1 mention"],
     ]);
+
+    // list it as its recipient in the home, as their inbox does
+    const login = await home.signIn(OWNER_EMAIL);
+    const { credential } = await home.device.session(login.id);
+    const partition = { partition: world.owner.home };
+    const token = await credential.token(notificationPackage.id, partition);
+    const inbox = ObjectCollection.http(
+        notificationPackage,
+        {
+            url: `${SpaceMount.url(home.endpoint, world.owner.home)}${PackageMount.path(notificationPackage.id)}`,
+            headers: { authorization: `Bearer ${token}` },
+        },
+        home.device.environment,
+    );
+    const listed = await inbox.notice.findMany({ scope: world.owner.home });
+    expect(listed.map((row) => row.title)).toEqual(["Mentioned in Remark on Launch"]);
 });
 
 test("follow the profile of each person who grants into a space", async () => {
