@@ -225,7 +225,9 @@ async function notify(
         const text = isQuoted ? passage : "";
         const change = (locale: Localization) => ({ title: title(locale), text });
         const body = (locale: Localization) =>
-            text === "" ? lines.map((line) => locale.render(line.message)).join(", ") : text;
+            text === ""
+                ? lines.map((line) => type.render(line, properties, locale)).join(", ")
+                : text;
         const groups = Map.groupBy(recipients, (entry) => `${entry.reason}:${entry.thread}`);
         for (const entries of groups.values()) {
             const { reason, thread } = present(entries[0], "a group's first person");
