@@ -217,6 +217,38 @@ test("create from a template first among its siblings", async () => {
     expect(tasks.map((each) => each.title)).toEqual(["Brief", "Launch", "Ship", "Close"]);
 });
 
+test("copy a sub-task right after itself", async () => {
+    // serve alice's space with a task and two sub-tasks
+    await using objects = await TestObjectStore.open({
+        packages: [workPackage],
+        owners: [principal.user.reference(Scope.universe.id, users.alice)],
+    });
+    const work = objects.as(users.alice).client(workPackage);
+    const scope = objects.scope;
+    const launch = await work.task.create({ scope, title: "Launch" });
+    const parent = task.parentOf(task, launch.id);
+    const draft = await work.task.create({ scope, title: "Draft", parent });
+    await work.task.create({ scope, title: "Review", parent });
+
+    // copy the first sub-task
+    const copy = await work.task.copy({ scope, id: draft.id });
+    const tasks = await work.task.findMany({ scope, orderBy: { position: "asc" } });
+    const under = tasks.filter((each) => each.parent?.id === launch.id);
+
+    // find the copy right after its source, under the same parent, numbered anew
+    expect({
+        order: under.map((each) => [each.title, each.id === copy.id]),
+        isNumbered: copy.number !== null && copy.number !== draft.number,
+    }).toEqual({
+        order: [
+            ["Draft", false],
+            ["Draft", true],
+            ["Review", false],
+        ],
+        isNumbered: true,
+    });
+});
+
 test("refuse a template outside the created object's scope", async () => {
     // serve alice's space with a template, and a reference to it in another scope
     await using objects = await TestObjectStore.open({
