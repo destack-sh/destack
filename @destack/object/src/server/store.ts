@@ -853,15 +853,22 @@ export class ObjectStore {
             return;
         }
 
-        // compile the catalog again with them
-        const compiled = this.#compile(
-            this.servers,
-            this.isolates,
-            [...this.#established, ...added],
-            "establish",
+        // compile the catalog once with the newly established policies added
+        const start = this.#startCompile();
+        const next = [...this.#established, ...added];
+        const combined = [...(this.#compiling.policies ?? []), ...next];
+        const catalog = Catalog.compile(
+            {
+                ...this.#compiling,
+                servers: this.servers,
+                isolates: this.isolates,
+                policies: combined,
+            },
+            this.#catalog,
         );
-        this.#established = compiled.established;
-        this.#catalog = compiled.catalog;
+        this.#recordCompile("establish", catalog, this.#catalog, start);
+        this.#established = next;
+        this.#catalog = catalog;
     }
 
     /** Compile a catalog of some servers and isolates, with the established policies they leave. */
@@ -940,6 +947,16 @@ export class ObjectStore {
         servers: readonly PackageServer[],
         isolates: readonly Isolate[],
     ): readonly (PackageHandler & { readonly objects: ObjectStore })[] {
+        // skip recompilation when the servers and isolates are unchanged
+        if (
+            servers.length === this.servers.length &&
+            isolates.length === this.isolates.length &&
+            servers.every((each, index) => each === this.servers[index]) &&
+            isolates.every((each, index) => each === this.isolates[index])
+        ) {
+            return this.packages;
+        }
+
         // compile the new catalog, reusing the current one's reads of unchanged servers
         const compiled = this.#compile(servers, isolates, this.#established, "apply");
         const { catalog } = compiled;
