@@ -976,6 +976,12 @@
             "locations": ["src/method/message.ts"],
             "translation": "«{$action}» no ha funcionado"
         },
+        "2tcjor6rmmgio": {
+            "source": "comment",
+            "context": "label",
+            "locations": ["src/comment/comment.ts"],
+            "translation": "comentario"
+        },
         "2txwhno2pduki": {
             "source": "Move {$objects} to trash?",
             "locations": ["src/method/message.ts"],
@@ -1296,7 +1302,7 @@
         "3kh4blb7tq2qg": {
             "source": "author",
             "context": "label",
-            "locations": ["src/trait/record.ts"],
+            "locations": ["src/comment/comment.ts", "src/trait/record.ts"],
             "translation": "autor"
         },
         "3lb31w0wwap9v": {
