@@ -558,6 +558,18 @@
             "locations": ["src/setting/display.ts"],
             "translation": "Muito grande"
         },
+        "sxq4plcytza5": {
+            "source": "Link copied",
+            "context": "title",
+            "locations": ["src/frame/shell.tsx"],
+            "translation": "Link copiado"
+        },
+        "u1939tpfa9f8": {
+            "source": "Copy link",
+            "context": "action",
+            "locations": ["src/frame/shell.tsx"],
+            "translation": "Copiar link"
+        },
         "up5n3w813uce": {
             "source": "Shortcuts",
             "context": "title",
