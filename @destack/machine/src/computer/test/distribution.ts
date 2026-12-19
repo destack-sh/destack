@@ -124,8 +124,8 @@ const TEST_COMMIT = "0".repeat(40);
 /** How long a region home may take to serve its forge: 30 s for a fresh home's deploy. */
 const FORGE_MILLISECONDS = 30_000;
 
-/** The most bytes `TestDistribution.warm` keeps in the shared build store: 2 GiB (~2.5 commits). */
-const WARM_MAX_BYTES = 2 * 1024 * 1024 * 1024;
+/** The most bytes `TestDistribution.warm` keeps in the shared build store: 1 GiB (~1 commit). */
+const WARM_MAX_BYTES = 1024 * 1024 * 1024;
 
 /** The most scenario image child processes `TestDistribution.warm` runs at once. */
 const WARM_CONCURRENCY = 4;
