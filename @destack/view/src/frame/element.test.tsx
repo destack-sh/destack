@@ -103,6 +103,7 @@ function showBoard(options: {
         toast: () => {},
         dismiss: () => {},
         close: () => {},
+        type: () => {},
     });
     const { container } = render(() => (
         <MountRoot mount={mount}>

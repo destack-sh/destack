@@ -67,6 +67,8 @@ export interface FrameShell {
     readonly start: (action: DeclarationReference) => void;
     /** Close the app. */
     readonly close: () => void;
+    /** Take the keys typed in the app after it opened the palette. */
+    readonly type: (text: string) => void;
 }
 
 /** A framed app as its shell sees it: what it shows and runs, and its status. */
@@ -118,6 +120,8 @@ export class Frame {
     #element: HTMLElement | undefined;
     /** The channel the app opened last, awaited by requests. */
     #channel = Promise.withResolvers<FrameChannel<"shell">>();
+    /** The log of the app's open channel. */
+    #log: Log | null = null;
     /** Whether the app opened a channel since it last loaded. */
     #isOpen = false;
     /** The edge the focus enters the app at once it shows, none while nothing waits. */
@@ -204,6 +208,7 @@ export class Frame {
 
                 return null;
             },
+            "keys.forward": ({ text }: { readonly text: string }) => this.#shell.type(text),
             "focus.leave": ({ direction }: { readonly direction: FrameDirection }) =>
                 this.#shell.blur(direction),
             "size.set": ({ height }: { readonly height: number }) => this.#set.size(height),
@@ -339,6 +344,7 @@ export class Frame {
     #open(channel: FrameChannel<"shell">, log: Log): void {
         // log the channel
         log.info("destack.frame.opened", this.#attributes());
+        this.#log = log;
 
         // forget what the app said before, and forward the shell's keybindings and lifecycle
         this.#set.failure(null);
@@ -413,6 +419,19 @@ export class Frame {
         else {
             this.#entering = edge;
         }
+    }
+
+    /** Type early keys into the app. */
+    type(text: string): void {
+        this.#channel.promise
+            .then((channel) => {
+                channel.notify("focus.type", { text });
+                this.#log?.info("destack.frame.typed", {
+                    ...this.#attributes(),
+                    "destack.frame.length": text.length,
+                });
+            })
+            .catch(reportError);
     }
 
     /** Move focus onto the frame and into the app's element at an edge. */

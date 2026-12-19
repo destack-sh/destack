@@ -144,6 +144,7 @@ async function frameShell(path: string) {
             "actions.set": ignore,
             "action.run": () => null,
             "focus.leave": ignore,
+            "keys.forward": ignore,
             "size.set": ignore,
             "status.show": ignore,
             "status.hide": ignore,

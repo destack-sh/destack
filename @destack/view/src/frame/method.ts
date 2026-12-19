@@ -15,7 +15,7 @@ import { FramePlacement } from "./placement.ts";
 export { FramePlacement };
 
 /** The format of the protocol both sides of a frame speak. */
-export const FRAME_FORMAT = new Format("@destack/view", "frame", { current: 17, oldest: 17 });
+export const FRAME_FORMAT = new Format("@destack/view", "frame", { current: 18, oldest: 18 });
 
 /** A side of a frame: the framed app, or the shell around it. */
 export type FrameSide = "frame" | "shell";
@@ -238,6 +238,11 @@ export const FRAME_METHODS = {
         from: "shell",
         parameters: schema.object({ edge: schema.enum(FRAME_EDGES) }),
     }),
+    /** Type early keys into the app's focused field. */
+    "focus.type": FrameMethod.define({
+        from: "shell",
+        parameters: schema.object({ text: schema.string() }),
+    }),
     /** Set how present the app is. */
     "lifecycle.set": FrameMethod.define({
         from: "shell",
@@ -320,6 +325,11 @@ export const FRAME_METHODS = {
     "focus.leave": FrameMethod.define({
         from: "frame",
         parameters: schema.object({ direction: schema.enum(FRAME_DIRECTIONS) }),
+    }),
+    /** Forward keys typed in the app after it opened the palette. */
+    "keys.forward": FrameMethod.define({
+        from: "frame",
+        parameters: schema.object({ text: schema.string() }),
     }),
     /** Set the height of the app's content, which an embedding frame takes. */
     "size.set": FrameMethod.define({

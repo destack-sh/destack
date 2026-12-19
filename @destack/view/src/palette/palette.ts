@@ -18,7 +18,7 @@ import type { Identifier } from "@destack/schema";
 import { type ActionRegistry, palette, redo, undo } from "../page/action.ts";
 import type { FrameResult } from "../frame/method.ts";
 import { Keyboard, type Localization } from "@destack/locale";
-import { type Accessor, createSignal } from "../solid/reactive.ts";
+import { type Accessor, createSignal, untrack } from "../solid/reactive.ts";
 import { createContext, useContext } from "../solid/context.ts";
 
 /** The event a standard action the desktop's Edit menu chooses arrives as, its name the detail. */
@@ -50,6 +50,10 @@ export class Palette {
     readonly #localization: () => Localization;
     /** Set where the palette is open. */
     readonly #setOpening: (opening: PaletteOpening | null) => void;
+    /** The early keys waiting for the palette's window. */
+    #typed = "";
+    /** The palette window's writer. */
+    #typing: ((text: string) => void) | null = null;
 
     /** Serve the palette over a page with its handled actions and its package's declared ones. */
     constructor(options: {
@@ -76,6 +80,12 @@ export class Palette {
         const listener = (event: KeyboardEvent) => {
             // leave the keys to the open palette
             if (this.opening() !== null) {
+                // take the early keys
+                if (Keyboard.isPrintable(event) && !Palette.#isField(event.target)) {
+                    event.preventDefault();
+                    this.type(event.key);
+                }
+
                 return;
             }
 
@@ -150,7 +160,39 @@ export class Palette {
 
     /** Open the palette over a focus, at an action when one is asked for. */
     open(focus: Element | null, action?: DeclarationReference): void {
+        this.#typed = "";
         this.#setOpening({ focus, action: action ?? null });
+    }
+
+    /** Send text to the open palette's window, else keep it until the window follows. */
+    type(text: string): void {
+        // drop text while the palette is closed
+        if (untrack(this.opening) === null) {
+            return;
+        }
+
+        // send it to the window, else wait
+        if (this.#typing !== null) {
+            this.#typing(text);
+        } else {
+            this.#typed += text;
+        }
+    }
+
+    /** Send the early keys and later text to a window until stopped. */
+    follow(write: (text: string) => void): () => void {
+        // send the early keys
+        if (this.#typed !== "") {
+            write(this.#typed);
+            this.#typed = "";
+        }
+        this.#typing = write;
+
+        return () => {
+            if (this.#typing === write) {
+                this.#typing = null;
+            }
+        };
     }
 
     /** Address the palette view of a space's Home over a location, at the open palette's action. */

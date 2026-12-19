@@ -60,6 +60,13 @@ function shellKey(key: string, name: string): Keybinding {
     };
 }
 
+/** Type a key in the app's window, false if a listener took it. */
+function type(key: string): boolean {
+    return window.dispatchEvent(
+        new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }),
+    );
+}
+
 /** Ignore a call the test does not follow. */
 function ignore(): undefined {
     return undefined;
@@ -103,6 +110,7 @@ async function connect(actions: ActionRegistry, panel: string | null = null) {
     const prompted: FrameQuestion[] = [];
     const toasted: (FrameToast | string)[] = [];
     const failed: Failure[] = [];
+    const forwarded: string[] = [];
     const isOpened = Promise.withResolvers<void>();
     const channel = new FrameChannel<"shell">(
         await connected.promise,
@@ -121,6 +129,7 @@ async function connect(actions: ActionRegistry, panel: string | null = null) {
                 return null;
             },
             "focus.leave": ignore,
+            "keys.forward": ({ text }) => void forwarded.push(text),
             "size.set": ignore,
             "status.show": ignore,
             "status.hide": ignore,
@@ -154,6 +163,7 @@ async function connect(actions: ActionRegistry, panel: string | null = null) {
         prompted,
         toasted,
         failed,
+        forwarded,
         preview,
         isOpened: isOpened.promise,
     };
@@ -317,14 +327,22 @@ test("run the shell's keys in the shell after the app's own", async () => {
     });
 });
 
-test("open the shell's palette from the app", async () => {
-    // run the palette in the app, as its search button does
+test("open the shell's palette from the app, forwarding the keys typed until focus leaves", async () => {
+    // open the palette, then type before and after a blur
     const actions = new ActionRegistry();
-    const { ran } = await connect(actions);
+    const { ran, forwarded } = await connect(actions);
     await actions.run(palette, null);
-    await vi.waitFor(() => expect(ran).toHaveLength(1));
+    const taken = ["o", "f", "Enter"].map(type);
+    window.dispatchEvent(new FocusEvent("blur"));
+    type("x");
+    await vi.waitFor(() => expect(forwarded).toHaveLength(2));
 
-    expect(ran).toEqual([{ action: palette.reference, input: {} }]);
+    // forward printable keys until the blur
+    expect({ ran, forwarded, taken }).toEqual({
+        ran: [{ action: palette.reference, input: {} }],
+        forwarded: ["o", "f"],
+        taken: [false, false, true],
+    });
 });
 
 test("prompt in the shell from a framed panel, running the action with the answer", async () => {
@@ -396,6 +414,7 @@ test("show a mounted panel the entry its frame kept, and the objects kept in it 
         toast: ignore,
         dismiss: ignore,
         close: ignore,
+        type: ignore,
     });
     frame.show({ key: "entry-2", path: "/task-1", index: 1, state: null, type: "push" });
     frame.connect(
@@ -467,6 +486,7 @@ test("connect a mounted app to its frame over a port, focus staying in its eleme
         toast: ignore,
         dismiss: ignore,
         close: ignore,
+        type: ignore,
     });
     const { log } = TelemetryScope.of(import.meta.destack.package, testHost().telemetry);
     const logged = vi.spyOn(log, "info");
@@ -508,4 +528,12 @@ test("connect a mounted app to its frame over a port, focus staying in its eleme
             { "destack.frame.kind": "mount", "destack.frame.title": "Tasks" },
         ],
     });
+
+    // type into the next focused field
+    const field = document.createElement("input");
+    element.append(field);
+    frame.type("off");
+    await frame.navigate(TASK);
+    field.focus();
+    expect(field.value).toBe("off");
 });
