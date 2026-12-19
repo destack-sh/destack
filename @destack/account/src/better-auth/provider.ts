@@ -40,7 +40,6 @@ const GitHubUser = schema.looseObject({
     login: schema.string(),
     name: schema.string().nullable(),
     email: schema.string().nullable(),
-    avatar_url: schema.string().exactOptional(),
 });
 
 /** A GitHub user's email addresses as its API answers them. */
@@ -61,7 +60,6 @@ const GoogleClaims = schema.looseObject({
     email: schema.string().exactOptional(),
     email_verified: schema.boolean().exactOptional(),
     name: schema.string().exactOptional(),
-    picture: schema.string().exactOptional(),
 });
 
 /** The claims of a Microsoft ID token a sign-in reads (Microsoft identity platform ID tokens). */
@@ -123,7 +121,7 @@ const PROVIDERS: Readonly<Record<ProviderId, Provider>> = {
             // read the user, whose public email GitHub shows only once verified
             const read = (path: string) => github(path, tokens, environment);
             const person = GitHubUser.parse(await read("/user"));
-            const profile = { ...person, name: person.name ?? undefined, image: person.avatar_url };
+            const profile = { ...person, name: person.name ?? undefined };
             if (person.email !== null) {
                 return { ...profile, email: person.email, emailVerified: true };
             }
@@ -171,7 +169,6 @@ const PROVIDERS: Readonly<Record<ProviderId, Provider>> = {
                 ...claims,
                 id: claims.sub,
                 emailVerified: claims.email_verified ?? false,
-                image: claims.picture,
             };
         },
     },

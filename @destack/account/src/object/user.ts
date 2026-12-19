@@ -10,7 +10,14 @@ import {
 } from "@destack/access";
 import { and, eq, isNull, type SQL, type SelectRecord } from "@destack/db";
 import type { DatabaseConnection } from "@destack/db/database";
-import { defineObject, field, trashable, shareable, suspendable } from "@destack/object";
+import {
+    defineObject,
+    field,
+    presentable,
+    trashable,
+    shareable,
+    suspendable,
+} from "@destack/object";
 import { argument, LocaleTag, plural, t } from "@destack/locale";
 import { type Identifier, schema, TimeZone } from "@destack/schema";
 import { Subject } from "@destack/sync";
@@ -19,6 +26,9 @@ import { sudo } from "../authentication/sudo.ts";
 import { DisplayName } from "./display-name.ts";
 import { Recipient } from "./recipient.ts";
 import { AccountError } from "../error/error.ts";
+
+/** The largest picture of a person: 5 MiB, a 2000 px square JPEG with room to spare. */
+const PICTURE_BYTES = 5 * 1024 * 1024;
 
 /** The longest text a handle check accepts, beyond which nothing is a handle. */
 const HANDLE_INPUT_LENGTH = 256;
@@ -40,8 +50,6 @@ export const user = defineObject(
                 .guard({ read: "act" }),
             /** Whether the user proved control of the email address. */
             emailVerified: field.boolean().default(false).guard({ read: "act" }).hidden(),
-            /** The profile image URL. */
-            image: field.string().optional().hidden(),
             /** The login the sign-in provider knows the user by. */
             login: field.string().optional().guard({ read: "act" }).hidden(),
             /** The time zone the user lives in, public. */
@@ -82,6 +90,7 @@ export const user = defineObject(
             elevated: { delegate: sudo, impersonate: sudo, delete: sudo, manage: sudo },
         },
         traits: [
+            presentable({ title: "name", icon: { accept: ["image/*"], size: PICTURE_BYTES } }),
             trashable({ within: { days: 30 }, by: "delete" }),
             shareable({ by: "delegate" }),
             suspendable({ by: "manage", read: "act" }),
@@ -89,7 +98,7 @@ export const user = defineObject(
     },
     (method) => ({
         update: method.update({
-            fields: ["name", "image", "timeZone", "locale"],
+            fields: ["name", "icon", "timeZone", "locale"],
         }),
 
         suggestHandle: method.query({
