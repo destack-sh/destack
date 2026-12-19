@@ -643,7 +643,7 @@ export class SearchIndex {
                     const row = describedById.get(document.objectId);
                     if (row !== undefined) {
                         const shown = Object.entries(row).filter(
-                            ([column]) => !object.guarded.includes(column),
+                            ([column]) => object.guards[column] === undefined,
                         );
                         permitted.set(document.id, {
                             type: object,

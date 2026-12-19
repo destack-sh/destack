@@ -1318,9 +1318,13 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         return this.#leaves;
     }
 
-    /** The columns needing a separate read permission. */
+    /** The columns guarded by a permission other than the type's read. */
     get guarded(): readonly string[] {
-        return Object.keys(this.guards);
+        const reading = this.reading?.name;
+
+        return Object.entries(this.guards).flatMap(([column, guard]) =>
+            guard === reading ? [] : [column],
+        );
     }
 
     /** The read permission each guarded column needs, in column order. */

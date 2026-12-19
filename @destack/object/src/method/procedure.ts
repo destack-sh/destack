@@ -731,7 +731,7 @@ const ObjectProcedure = {
             ...Object.fromEntries(
                 readable.map(([name, column]) => [
                     name,
-                    isAmong(name, object.guarded) ? column.exactOptional() : column,
+                    isAmong(name, Object.keys(object.guards)) ? column.exactOptional() : column,
                 ]),
             ),
             ...Object.fromEntries(object.text.map((name) => [name, schema.array(TextSpan)])),
