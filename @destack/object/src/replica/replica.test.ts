@@ -2330,7 +2330,7 @@ test("replicate related accounts' chains", async () => {
     });
 });
 
-test("replicate an account brought earlier", async () => {
+test("replicate an account another replica included first", async () => {
     // run in a world of its own
     const world = testSimulation().environment("test");
 
