@@ -33,6 +33,7 @@ import { ScenarioAddress } from "./address.ts";
 import { Matrix } from "./matrix.ts";
 import { MemoryPort, type MemoryPortHost } from "./port.ts";
 import type { MemorySpace } from "./memory.ts";
+import type { MachineRequest, MachineResponse } from "./machine.ts";
 import { ViewHost } from "../../page/context.ts";
 import { LOG_PARAMETER } from "../../declare/context.ts";
 
@@ -238,6 +239,11 @@ export class SyntheticScreen {
         return this.#frame.memory();
     }
 
+    /** Answer a request at the device's machine, as the browser's driver hands it. */
+    async fetch(request: MachineRequest): Promise<MachineResponse> {
+        return await this.#frame.memory().machine.exchange(request);
+    }
+
     /** Take one step on the page as a person would. */
     async act(step: SetStep | Step | CallStep | SimulationStep): Promise<void> {
         // focus, point, click, scroll or press as a person
@@ -269,6 +275,10 @@ export class SyntheticScreen {
             this.#keyboard.up(step.keyUp);
         } else if ("fill" in step) {
             this.#keyboard.fill(await this.screen.find(step.fill), step.value);
+        }
+        // paste files into the target, focused first as a browser does
+        else if ("paste" in step) {
+            await this.screen.paste(step.paste, step.files);
         }
         // refuse composing without a browser's input method
         else if ("compose" in step) {

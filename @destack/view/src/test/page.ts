@@ -1,6 +1,7 @@
 import { join } from "node:path";
 import type { Simulation, SimulationStep } from "@destack/environment/simulation";
 import { Reference, Scenario, type SetStep } from "@destack/scenario";
+import { ScopePath } from "@destack/object";
 import { OriginPath } from "@destack/package";
 import { ViewDescription, ViewPath } from "@destack/package/manifest";
 import { JsonValue, present, schema } from "@destack/schema";
@@ -18,9 +19,11 @@ import {
     chromium,
     type Page,
     type Response,
+    type Route,
 } from "playwright";
 import { PageTelemetry, TEST_GLOBAL } from "../scenario/page/screen.ts";
 import { ScenarioAddress } from "../scenario/page/address.ts";
+import { MachineRequest, MachineResponse } from "../scenario/page/machine.ts";
 import { type ActionMode, type ScreenTime, TIME_PARAMETER } from "../scenario/page/page.ts";
 import { LOG_PARAMETER } from "../declare/context.ts";
 import { LOG_LEVEL_VARIABLE } from "@destack/environment/line";
@@ -642,6 +645,14 @@ class ScenarioTab {
         const browser = present(context.browser(), "the context's browser");
         const page = await context.newPage();
 
+        // answer the scope paths at the page's machine, which homes the memory space, as a gateway does
+        if (host.kind === "memory") {
+            await page.route(
+                (url) => ScopePath.parse(url.pathname) !== undefined,
+                async (route) => ScenarioTab.#home(page, route),
+            );
+        }
+
         // collect its errors under the scenario it shows, and point at it
         let tab: ScenarioTab | undefined;
         const errors = await BrowserScreen.collect(page, () => tab?.name ?? name);
@@ -669,6 +680,44 @@ class ScenarioTab {
         });
 
         return tab;
+    }
+
+    /** Answer a request at the machine of the page's main frame, which homes the space. */
+    static async #home(page: Page, route: Route): Promise<void> {
+        // hand the request to the machine
+        const request = route.request();
+        const body = request.postDataBuffer();
+        const sent: MachineRequest = {
+            method: request.method(),
+            url: request.url(),
+            headers: await request.allHeaders(),
+            body: body === null ? null : new Uint8Array(body).toBase64(),
+        };
+        const answered = await page.mainFrame().evaluate(
+            async ([global, given]): Promise<unknown> => {
+                // find the machine's verb on the exposed screen
+                const targets: unknown = Reflect.get(globalThis, global);
+                const exposed: unknown = Reflect.get(Object(targets), "synthetic");
+                const fetch: unknown = Reflect.get(Object(exposed), "fetch");
+                if (typeof fetch !== "function") {
+                    throw new TypeError("the page has no machine to answer its scope paths");
+                }
+
+                // answer the request there
+                const answer: unknown = await Reflect.apply(fetch, exposed, [given]);
+
+                return answer;
+            },
+            [TEST_GLOBAL, sent] as const,
+        );
+
+        // send its answer to the browser
+        const response = MachineResponse.parse(answered);
+        await route.fulfill({
+            status: response.status,
+            headers: response.headers,
+            body: Buffer.from(Uint8Array.fromBase64(response.body)),
+        });
     }
 
     /** Open a context with clipboard access, signed in for a space. */
