@@ -1,12 +1,6 @@
 import type { AccessSchema } from "./schema.ts";
 import { type ReplicaRecord, type ScopeLink, Scope, ObjectReference, Subject } from "@destack/sync";
-import {
-    type Condition,
-    Predicate,
-    type Row,
-    type Select,
-    type SelectRecord,
-} from "@destack/db";
+import { type Condition, Predicate, type Row, type Select, type SelectRecord } from "@destack/db";
 import type { Snapshot } from "@destack/db/database";
 import { AccessError } from "../error/index.ts";
 import { PRESENT, PermissionReference } from "../declare/permission.ts";
