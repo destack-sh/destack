@@ -260,6 +260,36 @@ test("number issues across the space, each reading its nearest key", async () =>
     });
 });
 
+test("refuse moving an issue into a missing project", async () => {
+    await using objects = await TestObjectStore.open({
+        packages: [issuesPackage],
+        scope: space.reference(Scope.universe.id, "space-01996ab0-0000-7000-8000-000000000321"),
+        owners: [principal.user.reference(Scope.universe.id, users.alice)],
+    });
+    const client = objects.as(users.alice).client(issuesPackage);
+    const spaceId = objects.scope;
+    const tracker = await client.project.create({ spaceId, key: "TRK" });
+    const filed = await client.issue.create({
+        spaceId,
+        project: project.reference(spaceId, tracker.id),
+        title: "Export",
+    });
+
+    // refuse the missing project as the write does
+    const missing = "project-01996ab0-0000-7000-8000-0000000003ff";
+    const moved = client.issue.update({
+        spaceId,
+        id: filed.id,
+        project: project.reference(spaceId, missing),
+    });
+
+    expect(await refusal(moved)).toEqual([
+        "NOT_FOUND",
+        "REFERENCE_NOT_FOUND",
+        `project '${missing}' not found`,
+    ]);
+});
+
 test("find teams by identifier, key and former key", async () => {
     // serve alice's teams, then rename the tracker
     await using objects = await TestObjectStore.open({

@@ -518,6 +518,14 @@ export const Numbered = {
             const loaded: Readonly<Record<string, unknown>> | undefined = await reader
                 .read(keyType.table)
                 .findFirst({ where: { id: current } });
+
+            // refuse a missing holder as the caller's error
+            if (loaded === undefined && current === holder) {
+                throw ObjectError.of(
+                    "REFERENCE_NOT_FOUND",
+                    `${keyType.name} '${current}' not found`,
+                );
+            }
             const row: Readonly<Record<string, unknown>> = present(
                 loaded,
                 `${keyType.name} '${current}'`,
