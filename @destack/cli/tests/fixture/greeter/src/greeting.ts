@@ -18,6 +18,7 @@ export const greeting = defineObject(
         },
         access: {
             permissions: { read: relation("owner"), manage: relation("owner") },
+            reserved: ["read", "manage"],
         },
     },
     (method) => ({
