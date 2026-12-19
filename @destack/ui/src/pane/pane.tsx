@@ -2,6 +2,7 @@ import { t } from "@destack/locale";
 import * as style from "@destack/style";
 import { media } from "@destack/style/media.stylex";
 import { color, motion, radius, size, space, stroke } from "@destack/theme/tokens.stylex";
+import { transitionProperty } from "@destack/theme/motion.stylex";
 import {
     createEffect,
     createMemo,
@@ -153,7 +154,7 @@ const styles = style.create({
         borderColor: "Highlight",
         backgroundColor: `color-mix(in oklab, ${color.foreground} 10%, transparent)`,
         boxShadow: `inset 0 0 0 ${stroke.border} color-mix(in oklab, ${color.foreground} 20%, transparent)`,
-        transitionProperty: "top, inset-inline-start, width, height",
+        transitionProperty: transitionProperty.indicator,
         transitionDuration: motion.durationShort,
         transitionTimingFunction: motion.easingStandard,
     },
