@@ -279,6 +279,28 @@ const CSS_COLOR = new RegExp(
     "u",
 );
 
+/** How colorblind people see linear sRGB, Machado et al. 2009 at full severity. */
+const DEFICIENCIES = {
+    protan: [
+        [0.152286, 1.052583, -0.204868],
+        [0.114503, 0.786281, 0.099216],
+        [-0.003882, -0.048116, 1.051998],
+    ],
+    deutan: [
+        [0.367322, 0.860646, -0.227968],
+        [0.280085, 0.672501, 0.047413],
+        [-0.01182, 0.04294, 0.968881],
+    ],
+    tritan: [
+        [1.255528, -0.076749, -0.178779],
+        [-0.078411, 0.930809, 0.147602],
+        [0.004733, 0.691367, 0.3039],
+    ],
+} as const satisfies Record<string, readonly (readonly [number, number, number])[]>;
+
+/** A kind of color blindness: red, green or blue cones missing. */
+export type Deficiency = keyof typeof DEFICIENCIES;
+
 /** The most a color moves in OKLab as hexadecimal rounds each channel to 1/255, and some room. */
 const HEX_ROUNDING = 0.005;
 
@@ -607,6 +629,20 @@ export class Color {
             over[index] * this.alpha + ground[index] * (1 - this.alpha);
 
         return new Color("rgb", [blend(0), blend(1), blend(2)]);
+    }
+
+    /** Read the color as a person with a kind of color blindness sees it. */
+    seen(deficiency: Deficiency): Color {
+        // mix the linear channels by the deficiency's matrix, kept on the screen
+        const channels = this.to("srgb-linear").values;
+        const mix = (row: readonly [number, number, number]): number =>
+            Math.min(
+                1,
+                Math.max(0, row[0] * channels[0] + row[1] * channels[1] + row[2] * channels[2]),
+            );
+        const [red, green, blue] = DEFICIENCIES[deficiency];
+
+        return new Color("srgb-linear", [mix(red), mix(green), mix(blue)], this.alpha);
     }
 
     /** Measure the OKLab distance to a color, by lightness, chroma and the angle between. */
