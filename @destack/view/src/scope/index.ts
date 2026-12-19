@@ -8,4 +8,5 @@ export * from "./query.ts";
 export * from "./scope.ts";
 export * from "./presence.ts";
 export * from "./search.ts";
+export * from "./subjects.ts";
 export * from "./text.ts";
