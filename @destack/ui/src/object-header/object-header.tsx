@@ -175,8 +175,8 @@ export function ObjectHeader(properties: ObjectHeaderProperties): JSX.Element {
     const { clock } = useEnvironment();
     const isLocked = () => object.lifecycle.isLocked(properties.row, clock.now());
 
-    // send images to the object's files
-    const lookup = present(useContext(ObjectLookupContext), "the object lookup of a mounted view");
+    // send images to the object's files, addressed below a mounted view's origin
+    const lookup = useContext(ObjectLookupContext);
     const objects = useClient({ type: object });
     const files: ObjectFiles = {
         collection: objects.type,
@@ -219,7 +219,10 @@ export function ObjectHeader(properties: ObjectHeaderProperties): JSX.Element {
                             />
                         ) : (
                             <PageCover
-                                source={lookup.address(reference(), image().field)}
+                                source={present(
+                                    lookup,
+                                    "the object lookup of a mounted view",
+                                ).address(reference(), image().field)}
                                 focus={image().focus}
                             />
                         )
