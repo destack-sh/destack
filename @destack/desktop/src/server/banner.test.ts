@@ -38,7 +38,8 @@ function occurrence(id: string, body: string): Banner["notice"] {
         id: schema.identifier("notice").parse(id),
         scope: SPACE,
         packageId: PACKAGE,
-        content: { title: "Bob mentioned you", body },
+        title: "Bob mentioned you",
+        body,
         interruption: "active",
         actions: [
             { name: "reply", title: "Reply", text: { placeholder: "Reply", button: "Send" } },
@@ -100,11 +101,11 @@ function stored(occurred: Banner["notice"]): Notice {
             .parse("revision-019f5530-8000-7000-8000-000000000011"),
         thread: occurred.id,
         reason: "mention",
-        change: { title: occurred.content.title, text: occurred.content.body },
+        change: { title: occurred.title, text: occurred.body },
         count: 1,
         firstOccurredAt: OCCURRED_AT,
         occurredAt: OCCURRED_AT,
-        summary: occurred.content.title,
+        summary: occurred.title,
     };
 }
 
