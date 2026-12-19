@@ -108,7 +108,7 @@ export class BunRuntime implements Runtime {
     readonly #scope: TelemetryScope;
 
     /** Root export modules cached by image digest and export specifier. */
-    readonly #modules = new Map<string, Promise<unknown>>();
+    readonly #modules: Map<string, Promise<unknown>>;
 
     /** Run instances below a directory, calling addresses through the machine's egress. */
     constructor(options: {
@@ -137,6 +137,8 @@ export class BunRuntime implements Runtime {
         readonly environment: Environment<"files" | "process" | "host">;
         /** How the runners are isolated. */
         readonly isolation: BunIsolation;
+        /** Shared immutable module cache reused across runtimes when given. */
+        readonly modules?: Map<string, Promise<unknown>>;
     }) {
         // set the directory, the egress, the output and the spaces' identities
         this.#directory = options.directory;
@@ -152,6 +154,7 @@ export class BunRuntime implements Runtime {
         this.#isolation = options.isolation;
         this.#scope = TelemetryScope.of(import.meta.destack.package, options.environment.telemetry);
         this.#registry = new InstanceRegistry(BUN_RUNTIME, options.environment.telemetry);
+        this.#modules = options.modules ?? new Map<string, Promise<unknown>>();
     }
 
     /** Import an export of an image's root with this process's builtins, absent for none. */

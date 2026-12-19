@@ -157,6 +157,8 @@ export interface ComputerOptions {
     readonly trees: LocalBuildStoreOptions["trees"];
     /** The migrated SQLite templates by migration stamp, reused across open spaces when given. */
     readonly templates?: Map<string, Promise<Uint8Array>>;
+    /** Imported root modules by image and specifier, reused across computers when given. */
+    readonly modules?: Map<string, Promise<unknown>>;
     /** Open the keychain of a service's secrets. */
     readonly keychain: (service: string) => Keychain;
     /** The machine to run, the stored one or a new one by default. */
@@ -787,6 +789,7 @@ export class Computer implements AsyncDisposable {
             directory: join(options.directory, "workers"),
             packages,
             egress,
+            ...(options.modules === undefined ? {} : { modules: options.modules }),
             // serve an installation below this machine's origin, where its space runs
             url: async (scope, installationId) =>
                 InstallationMount.url(origin, scope, installationId),

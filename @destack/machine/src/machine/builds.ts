@@ -237,6 +237,10 @@ export class BuildCache {
     readonly #pulling = new Map<string, Promise<void>>();
     /** Resolved release versions by package and version. */
     readonly #releases = new Map<string, Promise<Digest>>();
+    /** Loaded server package implementations, cached by immutable image digest. */
+    readonly #servers = new Map<Digest, Promise<PackageImplementation | undefined>>();
+    /** Loaded view workloads, cached by immutable image digest. */
+    readonly #views = new Map<Digest, Promise<Workload | undefined>>();
     /** Protocol-to-release index of the distribution, loaded once. */
     #implementations: Promise<ReadonlyMap<PackageId, PackageBuild>> | undefined;
     /** The host callbacks and directory access. */
@@ -347,7 +351,23 @@ export class BuildCache {
     }
 
     /** Load the server an image's root exports into this process, absent for none. */
-    async server(image: Digest): Promise<PackageImplementation | undefined> {
+    server(image: Digest): Promise<PackageImplementation | undefined> {
+        // reuse a previously loaded server for this immutable image
+        const cached = this.#servers.get(image);
+        if (cached !== undefined) {
+            return cached;
+        }
+        const loading = this.#loadServer(image).catch((error: unknown) => {
+            this.#servers.delete(image);
+            throw error;
+        });
+        this.#servers.set(image, loading);
+
+        return loading;
+    }
+
+    /** Load and validate the server an image's root exports, absent for none. */
+    async #loadServer(image: Digest): Promise<PackageImplementation | undefined> {
         // skip images without a server export
         const module = await this.#options.importModule(image, SERVER_EXPORT);
         if (module === undefined) {
@@ -367,7 +387,23 @@ export class BuildCache {
     }
 
     /** Load an image's root view workload into this process, absent for none. */
-    async views(image: Digest): Promise<Workload | undefined> {
+    views(image: Digest): Promise<Workload | undefined> {
+        // reuse a previously loaded view workload for this immutable image
+        const cached = this.#views.get(image);
+        if (cached !== undefined) {
+            return cached;
+        }
+        const loading = this.#loadViews(image).catch((error: unknown) => {
+            this.#views.delete(image);
+            throw error;
+        });
+        this.#views.set(image, loading);
+
+        return loading;
+    }
+
+    /** Load and validate an image's root view workload, absent for none. */
+    async #loadViews(image: Digest): Promise<Workload | undefined> {
         // skip images without a view workload export
         const module = await this.#options.importModule(image, VIEW_EXPORT);
         if (module === undefined) {
