@@ -130,7 +130,7 @@ export class NotificationServer {
         await rule.notify(localize, context, input, at);
     }
 
-    /** Localize for a person in the catalogs of the space's release. */
+    /** Localize stored text for a person in the catalogs of the space's release. */
     async localization(
         context: Pick<MethodCall, "catalogs">,
         packageId: PackageId,
@@ -138,6 +138,7 @@ export class NotificationServer {
     ): Promise<Localization> {
         return Localization.of(profile.locale, await context.catalogs(packageId), {
             timeZone: profile.timeZone,
+            bidiIsolation: "none",
         });
     }
 
