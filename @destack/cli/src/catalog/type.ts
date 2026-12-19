@@ -921,7 +921,10 @@ function methodCommand(noun: DiscoveryType, method: string, id: string | undefin
             // build the input from the JSON option, the flags and the object
             const remote = await noun.client(context);
             const written = await methodInput(noun, flags, options, remote, context);
-            const input = id === undefined ? written : { ...written, id };
+            const input =
+                id === undefined
+                    ? written
+                    : { ...(await keyOf(noun, method, id, written, context)), ...written, id };
 
             // refuse an input that lacks a required one before calling
             flags.require(method, input);
@@ -966,6 +969,29 @@ function methodCommand(noun: DiscoveryType, method: string, id: string | undefin
             }
         },
     };
+}
+
+/** Read the fields beside its identifier that a method finds its object by, from the object. */
+async function keyOf(
+    noun: DiscoveryType,
+    method: string,
+    id: string,
+    written: JsonObject,
+    context: CommandContext,
+): Promise<JsonObject> {
+    // take the key fields the person left out, none for a method found by identifier
+    const key = noun.type.method(method).key ?? [];
+    const missing = key.filter((field) => field !== "id" && written[field] === undefined);
+    if (missing.length === 0) {
+        return {};
+    }
+
+    // read them from the object the identifier names
+    const row = await noun.find(id, context);
+
+    return Object.fromEntries(
+        missing.map((field) => [field, present(row[field], `the ${noun.name} key field ${field}`)]),
+    );
 }
 
 /** Ask a person on a terminal before a verb that cannot be undone, unless they passed --yes. */
