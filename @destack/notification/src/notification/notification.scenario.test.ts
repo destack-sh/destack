@@ -658,6 +658,27 @@ test("follow access changes", async () => {
     ]).toEqual([[[mentioned.notification.id, true]], 0, []]);
 });
 
+test("hide a mention from a person without access", async () => {
+    await using fixture = await TestNotification.open();
+    await fixture.contact("carol", { timeZone: "Europe/Zurich" });
+    await fixture.browser("carol", "/carol");
+
+    // mention carol on a document alice shares with nobody
+    const plan = await fixture.call(
+        "alice",
+        document.call("create", { ...fixture.scope, title: "Launch plan", body: [] }),
+    );
+    await fixture.call(
+        "alice",
+        remark(fixture.scope, plan.id, ", a question", [fixture.subject("carol")]),
+    );
+    await fixture.simulation.idle();
+
+    // show and alert nothing, the notice telling her of a document she cannot read
+    const hidden = (await fixture.inbox("carol")).entries;
+    expect([hidden, fixture.pushes.requests.length, fixture.mails.sent.length]).toEqual([[], 0, 0]);
+});
+
 /** How long a relayed page may take on the world's clock before the read gives up. */
 const RELAY_TIMEOUT = 5000;
 
@@ -939,7 +960,7 @@ test("deliver mentions", async () => {
             notification: first.notification.id,
             scope: home,
             content: {
-                title: "Mentioned in Launch plan",
+                title: "alice mentioned you in Launch plan",
                 body: "@bob, tighten the intro",
             },
             notice: { scope: fixture.scope.spaceId, id: first.notice.id },
@@ -997,7 +1018,7 @@ test("deliver mentions", async () => {
         )),
     ]).toEqual([
         1,
-        [["bob@example.test", "Mentioned in Draft", "@bob, see the draft", "string"]],
+        [["bob@example.test", "alice mentioned you in Draft", "@bob, see the draft", "string"]],
         ["desktop", "push"],
         ["desktop", "email", "push"],
     ]);

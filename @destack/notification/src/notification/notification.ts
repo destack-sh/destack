@@ -325,12 +325,13 @@ export class NotificationType {
     }
 
     /** Render a notice's fields in its recipient's locale, counting its occurrences. */
-    render(change: Change, body: string, count: number, locale: Localization) {
+    render(input: NotifyInput, occurrence: Occurrence, count: number) {
         // fill the headline and the summary
         const { content, summary, actions, interruption } = this.description;
+        const { change, body, locale } = occurrence;
 
         return {
-            title: locale.render(content.title, { title: change.title }),
+            title: locale.render(content.title, { title: change.title, actor: input.actorTitle }),
             body,
             summary: locale.render(summary, { count }),
             actions: actions.map(({ name, title, isDestructive, text }) => ({
@@ -669,7 +670,7 @@ export class NotificationType {
             change: occurrence.change,
             firstOccurredAt: occurrence.occurredAt,
             occurredAt: occurrence.occurredAt,
-            ...this.render(occurrence.change, occurrence.body, 1, occurrence.locale),
+            ...this.render(input, occurrence, 1),
         });
     }
 
@@ -686,7 +687,7 @@ export class NotificationType {
             change: occurrence.change,
             count,
             occurredAt: occurrence.occurredAt,
-            ...this.render(occurrence.change, occurrence.body, count, occurrence.locale),
+            ...this.render(input, occurrence, count),
         });
     }
 }
@@ -718,7 +719,7 @@ export interface Batch {
 }
 
 /** One occurrence for one recipient. */
-interface Occurrence {
+export interface Occurrence {
     /** The recipient's localization. */
     readonly locale: Localization;
     /** The change in the recipient's locale. */
@@ -747,4 +748,6 @@ export interface NotifyInput {
     readonly thread: string;
     /** Render the body in a recipient's locale. */
     readonly body: (locale: Localization) => string;
+    /** The title of who caused it, as headlines show it. */
+    readonly actorTitle: string;
 }

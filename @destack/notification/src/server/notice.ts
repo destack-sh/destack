@@ -151,25 +151,17 @@ async function notify(
             if ("text" in span) {
                 return span.text;
             }
-            // write a mention of a person as their profile's title
-            else if (subject !== undefined && principal.user.is(subject)) {
-                const profile = present(
-                    await call.read(user).findFirst({ where: { id: user.identifier(subject.id) } }),
-                    `the profile of '${subject.id}'`,
-                );
-
-                return `@${ObjectAppearance.title(user, profile, SOURCE_LOCALIZATION)}`;
-            }
-            // write anything else as its identifier
+            // write a mention by its subject's title
             else {
-                return subject === undefined ? "" : `@${subject.id}`;
+                return subject === undefined ? "" : `@${await readTitle(call, subject)}`;
             }
         }),
     );
     const passage = labels.join("").slice(0, PASSAGE_LENGTH);
 
-    // subscribe the author
+    // subscribe the author, and read their title
     const author = Subject.object(session.caller);
+    const actorTitle = await readTitle(call, author);
     if (after === undefined) {
         const reason = session.kind === "create" ? "author" : "participating";
         await call.mutate(call.caller, [
@@ -239,6 +231,7 @@ async function notify(
                 revisionId: session.id,
                 thread,
                 body,
+                actorTitle,
             };
             await server.notify(call, rule, input, { occurredAt: session.endedAt, actor: author });
         }
@@ -317,4 +310,22 @@ async function readHost(
     );
 
     return { type: host, record: host.table[TABLE].encode(hosted) };
+}
+
+/** Read a subject's title: a person's profile title, or the identifier of anything else. */
+async function readTitle(
+    call: MethodCallOf<typeof notice, "notify">,
+    subject: Subject,
+): Promise<string> {
+    // read a person's profile
+    if (principal.user.is(subject)) {
+        const profile = present(
+            await call.read(user).findFirst({ where: { id: user.identifier(subject.id) } }),
+            `the profile of '${subject.id}'`,
+        );
+
+        return ObjectAppearance.title(user, profile, SOURCE_LOCALIZATION);
+    }
+
+    return subject.id;
 }

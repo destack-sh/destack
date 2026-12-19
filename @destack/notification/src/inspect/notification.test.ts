@@ -112,8 +112,10 @@ test("refuse rules over other packages' types, untracked types and missing field
 });
 
 test("type declaration content", () => {
-    // pass the title to the headline and the count to the summary
-    expectTypeOf<NotificationDefinition["content"]["title"]>().toEqualTypeOf<Message<"title">>();
+    // pass the title and the actor to the headline, the count to the summary
+    expectTypeOf<NotificationDefinition["content"]["title"]>().toEqualTypeOf<
+        Message<"title" | "actor">
+    >();
     expectTypeOf<NotificationDefinition["summary"]>().toEqualTypeOf<Message<"count">>();
 });
 

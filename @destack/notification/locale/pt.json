@@ -138,11 +138,6 @@
             "locations": ["src/setting/setting.ts"],
             "translation": "Silêncio até"
         },
-        "2cm4swco3c572": {
-            "source": "Deliver your notifications by email, push and on your desktops",
-            "locations": ["src/package.ts"],
-            "translation": "Entregar suas notificações por e-mail, push e nos seus computadores"
-        },
         "2e88evwhkxawg": {
             "source": "Threads",
             "context": "title",
@@ -216,6 +211,11 @@
             "context": "option",
             "locations": ["src/setting/setting.ts"],
             "translation": "E-mail"
+        },
+        "370b66ex8h2l9": {
+            "source": "{$actor} commented on {$title}",
+            "locations": ["src/object/thread.ts"],
+            "translation": "{$actor} comentou em {$title}"
         },
         "3aes35ykw49rx": {
             "source": "After 15 minutes",
@@ -319,6 +319,11 @@
             "locations": ["src/setting/setting.ts"],
             "translation": "Após um dia"
         },
+        "bbhqpgrrlt1s": {
+            "source": "Send your notifications by email, push and to your desktop",
+            "locations": ["src/package.ts"],
+            "translation": "Enviar as tuas notificações por e-mail, push e para o teu computador"
+        },
         "bi8jm8i7aymw": {
             "source": "Allow notifications",
             "context": "title",
@@ -340,16 +345,16 @@
                 "* {{{$count} alterações}}"
             ]
         },
-        "jr8s89z5qu4n": {
-            "source": "Plan notifications and send their messages in the space",
-            "locations": ["src/package.ts"],
-            "translation": "Planear notificações e enviar as suas mensagens no espaço"
-        },
         "m1k5gbq9lubi": {
             "source": "Time-sensitive alerts",
             "context": "title",
             "locations": ["src/setting/setting.ts"],
             "translation": "Alertas urgentes"
+        },
+        "n5wzr2pt5m9q": {
+            "source": "{$actor} replied in {$title}",
+            "locations": ["src/object/thread.ts"],
+            "translation": "{$actor} respondeu em {$title}"
         },
         "oc5ffhr543k8": {
             "source": "Mentions",
@@ -357,15 +362,10 @@
             "locations": ["src/object/mention.ts"],
             "translation": "Menções"
         },
-        "p3c19v401i84": {
-            "source": "New thread on {$title}",
-            "locations": ["src/object/thread.ts"],
-            "translation": "Nova conversa em {$title}"
-        },
-        "sowi8qf24xzl": {
-            "source": "Mentioned in {$title}",
+        "oz7sb0f2t99j": {
+            "source": "{$actor} mentioned you in {$title}",
             "locations": ["src/object/mention.ts"],
-            "translation": "Mencionado em {$title}"
+            "translation": "{$actor} mencionou você em {$title}"
         },
         "u35anx08nmcf": {
             "source": "Summary delivery",
@@ -378,16 +378,16 @@
             "locations": ["src/package.ts"],
             "translation": "Declarar notificações, avisar destinatários, acompanhar objetos e entregá-las como mensagens."
         },
+        "wst9h7vauufi": {
+            "source": "Send notifications in this space",
+            "locations": ["src/package.ts"],
+            "translation": "Enviar notificações neste espaço"
+        },
         "x7zj6h98bdcp": {
             "source": "After an hour",
             "context": "option",
             "locations": ["src/setting/setting.ts"],
             "translation": "Após uma hora"
-        },
-        "zlemp1ukv5hi": {
-            "source": "New reply on {$title}",
-            "locations": ["src/object/thread.ts"],
-            "translation": "Nova resposta em {$title}"
         }
     }
 }

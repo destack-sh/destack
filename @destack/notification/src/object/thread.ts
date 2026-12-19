@@ -14,7 +14,7 @@ export const thread = defineNotification({
     title: t.context("title")`Threads`,
     description: t`Someone starts a comment thread on something you take part in.`,
     interruption: "active",
-    content: { title: t`New thread on ${argument("title")}` },
+    content: { title: t`${argument("actor")} commented on ${argument("title")}` },
     summary: t`${plural(argument("count"), { one: "# thread", other: "# threads" })}`,
     actions: [answerInThread],
     on: {
@@ -30,7 +30,7 @@ export const reply = defineNotification({
     title: t.context("title")`Replies`,
     description: t`Someone replies in a comment thread you take part in.`,
     interruption: "active",
-    content: { title: t`New reply on ${argument("title")}` },
+    content: { title: t`${argument("actor")} replied in ${argument("title")}` },
     summary: t`${plural(argument("count"), { one: "# reply", other: "# replies" })}`,
     actions: [answerInThread],
     on: {
