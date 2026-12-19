@@ -322,7 +322,7 @@ export class Authorization extends access.Authorization {
         const others = scoped.filter((entry) => entry.scope !== scope);
         let below: ReadonlyMap<string, Access> = new Map();
 
-        // pass rows the caller's replicas include
+        // pass rows a replica of the subject includes, as far as the grants give them in this scope
         const included =
             replicas === "checked"
                 ? new Map<string, readonly string[]>()
@@ -331,9 +331,12 @@ export class Authorization extends access.Authorization {
                       others.map((entry) => entry.row),
                       scope,
                   );
+        const mapping = ObjectPolicy.mapping(object);
+        const isGranted = (row: Row) =>
+            this.access.allows(permission, Access.object(scope, mapping, row));
         const passed = new Set(
             others
-                .filter((entry) => included.has(Key.name(table, entry.row)))
+                .filter((entry) => included.has(Key.name(table, entry.row)) && isGranted(entry.row))
                 .map((entry) => entry.position),
         );
 
@@ -417,11 +420,12 @@ export class Authorization extends access.Authorization {
             return new Map();
         }
 
+        // NOTE #Security: replica keys match the reader's exact subject, not the groups it is in
         return await new ReplicaSet(this.transaction.database).keysIncluded(
             object.table,
             others,
             scope,
-            Caller.principal(this.context()),
+            this.context().subject,
         );
     }
 
