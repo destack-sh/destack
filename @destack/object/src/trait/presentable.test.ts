@@ -4,6 +4,7 @@ import {
     field,
     ObjectDescription,
     ObjectFile,
+    Presentation,
     tablesOf,
     presentable,
     searchable,
@@ -54,7 +55,7 @@ const board = defineObject(
                 subtitle: "excerpt",
                 icon: true,
                 color: true,
-                cover: { accept: ["image/*"] },
+                cover: { limits: { accept: ["image/*"] } },
             }),
             searchable({ text: ["name", "excerpt"], filter: ["ownerId"], sort: ["rank"] }),
         ],
@@ -329,6 +330,32 @@ test("refuse invalid presentations", () => {
     expect(declare({ traits: [presentable({ title: "body" })] })).toThrow(
         "object 'card' presents 'body', which is not a string or a reference field",
     );
+    expect(declare({ traits: [presentable({ cover: { field: "body" } })] })).toThrow(
+        "object 'card' presents 'body' as its cover, which is not a file field",
+    );
+});
+
+test("read a file field as a cover, centred", async () => {
+    // present a card's file as its cover, as a file object does
+    const { file } = await openBoards(testSimulation().environment("test"));
+    const card = defineObject({
+        name: "card",
+        plural: "cards",
+        title: t`${plural(argument("count"), { one: "card", other: "cards" })}`,
+        scope: space,
+        fields: { name: field.string(), content: field.file() },
+        traits: [presentable({ cover: { field: "content" } })],
+    }).presentation;
+
+    expect({
+        presentation: card,
+        cover: Presentation.cover(card, { name: "Roadmap", content: file }),
+        none: Presentation.cover(card, { name: "Roadmap", content: null }),
+    }).toEqual({
+        presentation: { title: "name", cover: { field: "content" } },
+        cover: { file, focus: 0.5 },
+        none: undefined,
+    });
 });
 
 test("title an object by the object it refers to", () => {
