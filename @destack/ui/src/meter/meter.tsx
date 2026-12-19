@@ -3,6 +3,7 @@ import { media } from "@destack/style/media.stylex";
 import * as style from "@destack/style";
 import { text } from "@destack/theme/text";
 import { color, motion, radius, space, stroke, swatch, weight } from "@destack/theme/tokens.stylex";
+import { transitionProperty } from "@destack/theme/motion.stylex";
 import {
     type Accessor,
     createContext,
@@ -54,7 +55,7 @@ const styles = style.create({
     indicator: {
         height: "100%",
         borderRadius: radius.full,
-        transitionProperty: "width, background-color",
+        transitionProperty: transitionProperty.indicator,
         transitionDuration: motion.durationMedium,
         transitionTimingFunction: motion.easingStandard,
     },
