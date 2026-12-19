@@ -38,6 +38,15 @@ export type SpaceRole = schema.Infer<typeof SpaceRole>;
 /** The directory of a build's catalogs, which every runtime loads. */
 export const CATALOG_DIRECTORY = "locale";
 
+/** The manifest format header checked before trusting a digest-verified manifest. */
+const MANIFEST_HEADER = schema.looseObject({ format: schema.string() });
+
+/** The UTF-8 encoder writing canonical manifest bytes. */
+const MANIFEST_ENCODER = new TextEncoder();
+
+/** The strict UTF-8 decoder reading verified manifest bytes. */
+const MANIFEST_DECODER = new TextDecoder("utf-8", { fatal: true });
+
 /** The portable structure of a package build manifest. */
 const manifest = schema.object({
     /** The manifest's format, independent of the package version. */
@@ -156,15 +165,15 @@ export const BuildManifest = Object.assign(manifest, {
 
     /** Write a new build's manifest as canonical bytes. */
     write(value: BuildManifest): Uint8Array<ArrayBuffer> {
-        return new TextEncoder().encode(canonicalize(value));
+        return MANIFEST_ENCODER.encode(canonicalize(value));
     },
 
     /** Read a manifest's bytes from a store that verified their digest. */
     deserialize(bytes: Uint8Array<ArrayBuffer>): BuildManifest {
         // refuse a manifest of another format, whose fields differ
-        const text = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+        const text = MANIFEST_DECODER.decode(bytes);
         const parsed: unknown = JSON.parse(text);
-        const { format } = schema.looseObject({ format: schema.string() }).parse(parsed);
+        const { format } = MANIFEST_HEADER.parse(parsed);
         if (format !== MANIFEST_FORMAT.tag) {
             throw PackageError.of(
                 "BUILD_INVALID",
