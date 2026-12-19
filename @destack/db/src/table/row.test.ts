@@ -108,7 +108,7 @@ test("roundtrip column kinds as JSON", () => {
     expect(Table.decode(sample, { id: "b", views: null })).toEqual({ id: "b", views: null });
 });
 
-test("mask personal columns", () => {
+test("leave out concealed columns", () => {
     // read a call's personal address inside its value, a personal email and a plain note
     const entry = defineTable("conceal_sample", {
         /** The identity. */
@@ -133,18 +133,10 @@ test("mask personal columns", () => {
         note: "hello",
     };
 
-    // mask the personal columns readers lack and leave out the plain one, in rows and JSON
+    // leave out every column readers lack, personal or plain, in rows and JSON
     expect([
         entry[TABLE].conceal(row, []),
         entry[TABLE].conceal(row, ["data", "email", "note"]),
         entry[TABLE].encodeLogged(row, ["data", "note"]),
-    ]).toEqual([
-        row,
-        { id: "one", data: { method: "update", address: "****" }, email: "****" },
-        {
-            id: "one",
-            data: { method: "update", address: "****" },
-            email: "ada@example.com",
-        },
-    ]);
+    ]).toEqual([row, { id: "one" }, { id: "one", email: "ada@example.com" }]);
 });
