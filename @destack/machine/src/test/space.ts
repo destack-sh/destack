@@ -21,7 +21,7 @@ import {
 import { TelemetryScope } from "@destack/telemetry";
 import { TestTelemetry } from "@destack/telemetry/test";
 import { Refusal } from "./refusal.ts";
-import type { Connector } from "@destack/resource";
+import type { Connector, Plan } from "@destack/resource";
 import { join } from "node:path";
 import { LocalBucketHost } from "@destack/bucket/bun";
 import { and, defineDatabase, eq, hashName, type Table, TABLE } from "@destack/db";
@@ -2606,18 +2606,25 @@ export class TestSpace implements AsyncDisposable, TestScope {
         await this.settle();
     }
 
-    /** Approve the plan an installation waits on as the owner, failing on the servers' failures. */
-    async approve(id: Identifier<"installation">): Promise<void> {
-        // approve a plan waiting for its approval
+    /** Approve as the owner the plan an installation waits on, answering it or null. */
+    async approve(id: Identifier<"installation">): Promise<Plan | null> {
+        // decide the approval of a plan waiting for it
         await this.simulation.idle();
-        const stacks = this.as(this.owner.subject).client(installationPackage);
+        const owner = this.as(this.owner.subject);
+        const stacks = owner.client(installationPackage);
         const waiting = await stacks.installation.get({ scope: this.id, id });
-        if (installation.progress(waiting) === "approval") {
-            const planned = await stacks.installation.plan({ scope: this.id, id });
-            const { digest } = present(planned, `the plan of installation ${id}`);
-            await stacks.installation.approve({ scope: this.id, id, plan: digest });
-            await this.settle();
+        if (installation.progress(waiting) !== "approval") {
+            return null;
         }
+        const planned = await stacks.installation.plan({ scope: this.id, id });
+        const { plan, approval } = present(planned, `the plan of installation ${id}`);
+        await owner.client(objectPackage).approval.approve({
+            scope: this.id,
+            id: present(approval, `the approval of installation ${id}`).id,
+        });
+        await this.settle();
+
+        return plan;
     }
 
     /** Let the machine settle, failing with the failures its servers reported meanwhile. */

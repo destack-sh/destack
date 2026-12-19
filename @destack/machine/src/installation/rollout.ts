@@ -21,7 +21,7 @@ import { Address, Plan } from "@destack/resource";
 import { AccessContext, Caller, Grant, principal } from "@destack/access";
 import { Scope, Subject } from "@destack/sync";
 import type { Crypto } from "@destack/environment";
-import { canonicalize, Digest, type Identifier, present, schema } from "@destack/schema";
+import { canonicalize, Digest, present, schema } from "@destack/schema";
 import { InstallationError } from "@destack/installation/error";
 
 /** One plan of a rollout and the object accepting it. */
@@ -188,7 +188,7 @@ export class Rollout {
             const chain = { subject: delegator, actors: [installer] };
             const caller = await Grant.chain(call, chain, call.now);
             await call.mutate(AccessContext.of(caller, call.now), [
-                installation.call("approve", {
+                installation.call("apply", {
                     ...installation.target({ scope: target.scope, id: target.id }),
                     plan: digest,
                 }),
@@ -225,16 +225,14 @@ export class Rollout {
         return entry?.where === undefined ? undefined : RolloutCondition.parse(entry.where).rollout;
     }
 
-    /** Find the approval a plan's open request asks, absent before the request opens. */
+    /** Find the approval of a plan's request and its state, absent before the request opens. */
     async find(
         reader: Pick<Snapshot, "read">,
         digest: string,
-    ): Promise<Identifier<"approval"> | null> {
-        // find the open request for the plan, then the approval it asks
+    ): Promise<InstallationPlan["approval"]> {
+        // find the plan's one request, then the approval it asks
         const requests = await this.requests(reader);
-        const request = requests.find(
-            (row) => row.state === "open" && Rollout.digest(row) === digest,
-        );
+        const request = requests.find((row) => Rollout.digest(row) === digest);
         const found =
             request === undefined
                 ? undefined
@@ -242,7 +240,7 @@ export class Rollout {
                       where: { scope: this.target.scope, parent: { id: request.id } },
                   });
 
-        return found?.id ?? null;
+        return found === undefined ? null : { id: found.id, state: found.state };
     }
 
     /** The principal the installation acts as. */
@@ -251,7 +249,7 @@ export class Rollout {
     }
 
     /** Accept each waiting plan on its object as the space, where the object lives. */
-    async approve(
+    async apply(
         reviewed: string,
         context: Pick<MethodCall, "mutate" | "self" | "environment">,
     ): Promise<Plan> {
@@ -296,7 +294,7 @@ export class Rollout {
         if (plan === null) {
             throw InstallationError.of(
                 "PLAN_BLOCKED",
-                "cannot approve the plan: not awaiting approval",
+                "cannot apply the plan: not awaiting approval",
             );
         }
 
@@ -305,7 +303,7 @@ export class Rollout {
         if (digest !== reviewed) {
             throw InstallationError.of(
                 "PLAN_BLOCKED",
-                `cannot approve plan '${reviewed}': plan '${digest}' is waiting for approval`,
+                `cannot apply plan '${reviewed}': plan '${digest}' is waiting for approval`,
             );
         }
 

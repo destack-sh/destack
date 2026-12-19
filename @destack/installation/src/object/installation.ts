@@ -27,6 +27,7 @@ import {
 } from "@destack/db";
 import type { DatabaseConnection, Snapshot } from "@destack/db/database";
 import {
+    APPROVAL_STATES,
     controlled,
     defineObject,
     FeatureReference,
@@ -257,7 +258,14 @@ export const InstallationPlan = schema.object({
     /** The plan's digest from an approval. */
     digest: Digest,
     /** The approval its change request asks of the space managers, null until open. */
-    approval: schema.identifier("approval").nullable(),
+    approval: schema
+        .object({
+            /** The approval's identifier. */
+            id: schema.identifier("approval"),
+            /** The approver's decision. */
+            state: schema.enum(APPROVAL_STATES),
+        })
+        .nullable(),
 });
 /** A plan waiting for approval on an installation. */
 export type InstallationPlan = schema.Infer<typeof InstallationPlan>;
@@ -520,12 +528,13 @@ export const installation = defineObject(
             }),
         }),
 
-        /** Approve the plan waiting for approval by its digest, then apply it. */
-        approve: method.mutation({
-            title: t.context("action")`Approve`,
+        /** Apply an approved plan by its digest. */
+        apply: method.mutation({
+            title: t.context("action")`Apply`,
             permission: "apply",
+            visibility: "installation",
             input: schema.object({
-                /** The digest of the reviewed plan. */
+                /** The digest of the approved plan. */
                 plan: Digest,
             }),
         }),

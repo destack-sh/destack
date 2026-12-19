@@ -2,10 +2,9 @@ import {
     Installation,
     installation,
     installationRevision,
-    SERVE_CONDITION,
+    READY_CONDITION,
 } from "@destack/installation/object";
 import { LASTING_FAILURE_MILLISECONDS } from "@destack/environment";
-import { Plan } from "@destack/resource";
 import { RequestId, Scope, Subject } from "@destack/sync";
 import { testBuild, testIdentity } from "@destack/object/test";
 import { expect, onTestFinished, refusal, test } from "@destack/test";
@@ -291,16 +290,7 @@ test("deploy each release its channel moves to", async () => {
     const publish = async (version: string) =>
         await fixture.publish(await fixtureBuild(ids.package, version, fixture.environment.crypto));
     const approve = async (id: Identifier<"installation">) => {
-        await fixture.simulation.idle();
-        const waiting = await readInstalled(fixture.database, id);
-        if (waiting.plan !== null) {
-            await installer.installation.approve({
-                scope: ids.space,
-                id,
-                plan: await Plan.digest(waiting.plan, fixture.environment.crypto),
-            });
-            await fixture.simulation.idle();
-        }
+        await fixture.approve(id);
 
         // read the release it targets and the image its deploy applied
         const installed = await readInstalled(fixture.database, id);
@@ -514,7 +504,6 @@ test("roll an installation back", async () => {
     // install notes as the owner following each release in turn
     const fixture = await TestSpace.open();
     await fixture.serve();
-    const owner = fixture.as(fixture.owner.subject).client(installationPackage);
     const installer = fixture.as(fixture.owner.subject).client(installationPackage);
     let installed: InstanceOf<typeof object.installation> | undefined;
     const install = async (version: string) => {
@@ -543,15 +532,7 @@ test("roll an installation back", async () => {
         const { id } = installed;
 
         // approve the plan its release waits on
-        const waiting = await readInstalled(fixture.database, id);
-        if (waiting.plan !== null) {
-            await owner.installation.approve({
-                scope: ids.space,
-                id,
-                plan: await Plan.digest(waiting.plan, fixture.environment.crypto),
-            });
-            await fixture.simulation.idle();
-        }
+        await fixture.approve(id);
 
         return {
             id,
@@ -982,7 +963,7 @@ test("serve around failing installations", async () => {
         removed,
         status: settled.status,
         progress: installation.progress(installed),
-        serving: installed.conditions[SERVE_CONDITION]?.reason,
+        serving: installed.conditions[READY_CONDITION]?.reason,
         reported: (await restarted.refused()).attributes["exception.message"],
         answered: [answered.status, answered.headers.get("retry-after")],
         waited: world.simulation.clock.now() - asked,

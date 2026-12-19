@@ -93,8 +93,15 @@ export class InstallationFollow {
                         `cannot follow '${installed.name}': failed with ${condition.message}`,
                     );
                 }
-                // refuse a plan awaiting approval
-                else if (plan !== null) {
+                // refuse a rejected plan
+                else if (plan?.approval?.state === "rejected") {
+                    throw InstallationError.of(
+                        "PLAN_BLOCKED",
+                        `cannot follow '${installed.name}': plan '${plan.digest}' was rejected`,
+                    );
+                }
+                // refuse a plan awaiting approval, following an approved one until applied
+                else if (plan !== null && plan.approval?.state !== "approved") {
                     throw InstallationError.of(
                         "PLAN_BLOCKED",
                         `cannot follow '${installed.name}': plan '${plan.digest}' awaits approval`,

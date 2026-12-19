@@ -78,24 +78,29 @@ The space installs the packages an installation's build requires, starting from 
 
 ### Plans
 
-#### installation.approve
+#### installation.plan
 
 An installation applies the resources its package declares as a plan, and a risky plan waits for approval.
-`installation.approve` takes the plan's digest, and deploys the plan it accepts.
+The plan's request asks the space's managers through an `approval`; approving it lets the installation apply the plan.
 
 ```ts
 import type { ObjectClient, ObjectsOf } from "@destack/object/client";
-import type { Digest, Identifier } from "@destack/schema";
+import type { Identifier } from "@destack/schema";
 import type installationPackage from "@destack/installation/package";
+import type objectPackage from "@destack/object/package";
 
 /** Approve an installation's waiting plan. */
 export async function approvePlan(
-    client: ObjectClient<ObjectsOf<typeof installationPackage>>,
+    installations: ObjectClient<ObjectsOf<typeof installationPackage>>,
+    objects: ObjectClient<ObjectsOf<typeof objectPackage>>,
     spaceId: Identifier<"space">,
     id: Identifier<"installation">,
-    plan: Digest,
 ): Promise<void> {
-    await client.installation.approve({ scope: spaceId, id, plan });
+    const planned = await installations.installation.plan({ scope: spaceId, id });
+    const approval = planned?.approval ?? null;
+    if (approval?.state === "requested") {
+        await objects.approval.approve({ scope: spaceId, id: approval.id });
+    }
 }
 ```
 

@@ -243,15 +243,15 @@ export function implementInstallations(options: InstallationOptions) {
                 }
             },
             follow: (call) => call.update({ hostImage: call.input.hostImage }),
-            approve: async (call) => {
-                // accept each plan waiting as the approver reviewed them
+            apply: async (call) => {
+                // apply each plan its approver approved
                 const rollout = await Rollout.read(
                     call,
                     options.resources,
                     call.target,
                     call.environment.crypto,
                 );
-                await rollout.approve(call.input.plan, call);
+                await rollout.apply(call.input.plan, call);
 
                 return stored(call);
             },

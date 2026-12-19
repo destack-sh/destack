@@ -1,6 +1,7 @@
 import accountPackage from "@destack/account/package";
 import { InstallationFollow } from "@destack/installation/client";
 import installationPackage from "@destack/installation/package";
+import objectPackage from "@destack/object/package";
 import { installation } from "@destack/installation/object";
 import { ObjectCollection } from "@destack/object/client";
 import { BuildManifest } from "@destack/package/manifest";
@@ -28,13 +29,18 @@ async function openFollow(
     onTestFinished(() => connection.close("the test finished"));
     const stacks = ObjectCollection.connection(installationPackage, connection);
 
+    // connect to the space's approvals as the person
+    const decisions = session.connection(objectPackage, spaceId, async () => host);
+    onTestFinished(() => decisions.close("the test finished"));
+    const objects = ObjectCollection.connection(objectPackage, decisions);
+
     // follow an installation on a replica of the space's installations
     const stack = new AsyncDisposableStack();
     onTestFinished(() => stack.disposeAsync());
     const replica = await device.open(session, { space: spaceId }, { installation }, stack);
     const follow = (id: Identifier<"installation">) => new InstallationFollow(id, spaceId, replica);
 
-    return { session, stacks, follow };
+    return { session, stacks, objects, follow };
 }
 
 test("follow an installation until served, refusing a waiting plan", async () => {
@@ -46,7 +52,7 @@ test("follow an installation until served, refusing a waiting plan", async () =>
         login,
         space: spaceId,
     } = await TestComputer.serve(world, world.owner.account, "journal");
-    const { session, stacks, follow } = await openFollow(computer, login, spaceId);
+    const { session, stacks, objects, follow } = await openFollow(computer, login, spaceId);
     await session
         .client(accountPackage)
         .space.update({ accountId: world.owner.account, id: spaceId, approval: "safe" });
@@ -72,7 +78,10 @@ test("follow an installation until served, refusing a waiting plan", async () =>
         await stacks.installation.plan({ scope: spaceId, id: created.id }),
         "the waiting plan",
     );
-    await stacks.installation.approve({ scope: spaceId, id: created.id, plan: planned.digest });
+    await objects.approval.approve({
+        scope: spaceId,
+        id: present(planned.approval, "the plan's approval").id,
+    });
     const served = await world.simulation.wait(
         follow(created.id).served(computer.clock.timeout(INSTALL_MILLISECONDS)),
     );
