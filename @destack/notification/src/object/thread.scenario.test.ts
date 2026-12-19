@@ -69,6 +69,13 @@ test("notify mentions and replies", async () => {
         [["thread", "comment", "subscribed"]],
     ]);
 
+    // list no one's notices to the space's owner
+    const owner = fixture.space.person(fixture.space.owner);
+    const listed = schema
+        .looseObject({ items: schema.array(schema.unknown()) })
+        .parse(await owner.call(notice.call("list", { ...scope })));
+    expect(listed.items).toEqual([]);
+
     // carry who mentioned carol and the start of the comment's text
     const mentioned = nth(await fixture.list("carol", notice), 0);
     expect([mentioned.change, mentioned.thread]).toEqual([

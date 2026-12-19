@@ -103,6 +103,7 @@ export const notice = defineObject(
                 create: through("parent", "read"),
                 write: none(),
             },
+            reserved: ["read", "write"],
         },
         traits: [
             presentable({ subtitle: "body" }),
