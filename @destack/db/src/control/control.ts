@@ -2083,9 +2083,39 @@ export class ControlLoop {
 
     /** Tell a running key that its rows changed. */
     #notify(controller: Job, key: string): void {
+        // advance the key's revision before waking so waiters registered mid-pass never miss a change
+        controller.revisions.set(key, (controller.revisions.get(key) ?? 0) + 1);
         for (const resolve of controller.changes.get(key)?.splice(0) ?? []) {
             resolve();
         }
+    }
+
+    /** Wait for changes to a key after a starting revision. */
+    #watchKey(controller: Job, key: string, since: number): () => Promise<void> {
+        let seen = since;
+
+        return () => {
+            // resolve immediately when a change already bumped the key past what this waiter saw
+            const current = controller.revisions.get(key) ?? 0;
+            if (current !== seen) {
+                seen = current;
+
+                return Promise.resolve();
+            }
+
+            // otherwise wait for the key's next change
+            const waiting = controller.changes;
+            const { promise, resolve } = Promise.withResolvers<void>();
+            waiting.set(key, [
+                ...(waiting.get(key) ?? []),
+                () => {
+                    seen = controller.revisions.get(key) ?? seen;
+                    resolve();
+                },
+            ]);
+
+            return promise;
+        };
     }
 
     /** Report whether the follow consumed every watched change, moving its cursor to the head. */
@@ -2461,6 +2491,7 @@ export class ControlLoop {
             // free the key and its change waiters, settling it
             running.delete(work.key);
             work.controller.changes.delete(work.key);
+            work.controller.revisions.delete(work.key);
             settle();
 
             // release the wake-up after the last reconciliation
@@ -2621,9 +2652,10 @@ export class ControlLoop {
                         return;
                     }
 
-                    // leave a key without matching rows
+                    // leave a key without matching rows, capturing its change revision before reading
                     const compiled = present(job.compiled, job.name);
                     const { controller } = compiled;
+                    const since = job.revisions.get(key) ?? 0;
                     const rows = await this.#rows(compiled, key);
                     if (rows.length === 0) {
                         return;
@@ -2636,7 +2668,11 @@ export class ControlLoop {
                             this.#stopWhenSettled(
                                 compiled,
                                 key,
-                                { ...reconciliation, signal },
+                                {
+                                    ...reconciliation,
+                                    signal,
+                                    changed: this.#watchKey(job, key, since),
+                                },
                                 stop,
                             ),
                         );
@@ -2644,6 +2680,7 @@ export class ControlLoop {
                             const caughtUp = this.#caughtUp(work, synced);
                             await controller.follow(rows, {
                                 ...reconciliation,
+                                changed: this.#watchKey(job, key, since),
                                 synced: caughtUp,
                             });
                         } catch (error) {
@@ -2805,14 +2842,8 @@ export class ControlLoop {
         const after = await this.database.log.after(work.transactions);
 
         // wait for the key's changes while it reconciles
-        const changed = () => {
-            // add a waiter the key's next change resolves
-            const waiting = work.controller.changes;
-            const { promise, resolve } = Promise.withResolvers<void>();
-            waiting.set(work.key, [...(waiting.get(work.key) ?? []), resolve]);
-
-            return promise;
-        };
+        const since = work.controller.revisions.get(work.key) ?? 0;
+        const changed = this.#watchKey(work.controller, work.key, since);
 
         // reconcile without a lock
         const holder = this.#holder;
@@ -2961,6 +2992,8 @@ class Job {
     readonly running = new Map<string, AbortController>();
     /** The waiters for a change of each running key. */
     readonly changes = new Map<string, (() => void)[]>();
+    /** The change revision of each running key, bumped on every notification. */
+    readonly revisions = new Map<string, number>();
     /** The consecutive failures by key. */
     readonly failures = new Map<string, Backoff>();
     /** The outages by key, of transient failures. */
