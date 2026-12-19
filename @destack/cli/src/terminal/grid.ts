@@ -10,6 +10,9 @@ const DEFAULT_COLUMNS = 80;
 /** The narrowest a column shrinks to before columns hide. */
 const MINIMUM_CELL = 8;
 
+/** The narrowest a row's name shrinks to before other columns hide: three cells. */
+const NAME_MINIMUM = 3 * MINIMUM_CELL;
+
 /** The space between two columns. */
 const GAP = "  ";
 
@@ -82,7 +85,7 @@ export const Grid = {
         };
     },
 
-    /** Pick the columns that fit a width: narrow the widest, then hide from the right. */
+    /** Pick the columns that fit a width: narrow them, hide middle ones, then narrow the first. */
     fit(widths: number[], available: number, fixed: number): number[] {
         // measure the shown columns with their gaps and any elision column
         let shown = widths.map((_, index) => index);
@@ -90,18 +93,36 @@ export const Grid = {
             shown.reduce((sum, index) => sum + (widths[index] ?? 0), 0) +
             GAP.length * (shown.length - 1) +
             (shown.length < widths.length ? GAP.length + ELISION.length : 0);
-
-        // narrow the widest column, else hide the last one besides the first and the last
-        while (total() > available) {
-            const widest = shown.reduce((best, index) =>
-                index !== fixed && (widths[index] ?? 0) > (widths[best] ?? 0) ? index : best,
+        // find the widest column above its floor, the first column's floor the name's
+        const widest = (indices: readonly number[]) =>
+            indices.reduce<number | undefined>(
+                (best, index) =>
+                    (widths[index] ?? 0) > (index === 0 ? NAME_MINIMUM : MINIMUM_CELL) &&
+                    (best === undefined || (widths[index] ?? 0) > (widths[best] ?? 0))
+                        ? index
+                        : best,
+                undefined,
             );
-            const hidden = shown.findLast((index) => index !== 0 && index !== fixed);
-            if ((widths[widest] ?? 0) > MINIMUM_CELL) {
-                widths[widest] = (widths[widest] ?? 0) - 1;
-            } else if (hidden !== undefined) {
+
+        // shrink until the columns fit
+        while (total() > available) {
+            const narrowable = shown.filter((index) => index !== fixed);
+            const narrowed = widest(narrowable);
+            const hidden = narrowable.findLast((index) => index !== 0);
+            // narrow the widest column, the first only to its floor
+            if (narrowed !== undefined) {
+                widths[narrowed] = (widths[narrowed] ?? 0) - 1;
+            }
+            // else hide the last middle column
+            else if (hidden !== undefined) {
                 shown = shown.filter((index) => index !== hidden);
-            } else {
+            }
+            // else narrow the first column to a cell
+            else if ((widths[0] ?? 0) > MINIMUM_CELL) {
+                widths[0] = (widths[0] ?? 0) - 1;
+            }
+            // else stop, as nothing narrows
+            else {
                 break;
             }
         }
