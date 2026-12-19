@@ -1,5 +1,10 @@
-import { ObjectFile, type ObjectRow, type ObjectType, ScopePath } from "@destack/object";
-import { Subscription } from "@destack/object/client";
+import {
+    ObjectConnectionState,
+    ObjectFile,
+    type ObjectRow,
+    type ObjectType,
+    ScopePath,
+} from "@destack/object";
 import { canonicalize, type JsonObject, schema } from "@destack/schema";
 import { ObjectReference, ObjectTypeReference } from "@destack/sync";
 import { useContext } from "solid-js";
@@ -295,11 +300,50 @@ async function* follow(
     else {
         const where = { id: { in: [...ids] } };
         const read = { ...type.lifecycle.everyPhase, where, with: type.extended };
-        const live = replica.$collection(type).findMany(read).subscribe();
+        const query = replica.$collection(type).findMany(read);
+        const live = query.subscribe();
         try {
-            for await (const rows of Subscription.values(live, signal)) {
-                const objects = rows.map((row) => reuse({ type, row: objectRow(row) }));
-                yield { objects: new Map(objects.map((object) => [object.row.id, object])) };
+            // watch each snapshot until the remote goes offline
+            const snapshots = live.watch(signal)[Symbol.asyncIterator]();
+            const offline = query.connection
+                .until((state) => ObjectConnectionState.isOffline(state), signal)
+                .then(
+                    () => "offline" as const,
+                    () => "stopped" as const,
+                );
+            let next = snapshots.next();
+            let pending: LookupRead | undefined;
+            let isOffline = false;
+            while (true) {
+                // wake at the next snapshot, or once offline
+                const step = await (isOffline ? next : Promise.race([next, offline]));
+
+                // show a pending read once offline
+                if (step === "offline") {
+                    isOffline = true;
+                    if (pending !== undefined) {
+                        yield pending;
+                    }
+                    pending = undefined;
+                }
+                // stop with the view
+                else if (step === "stopped" || step.done === true) {
+                    return;
+                }
+                // keep a read that misses objects pending until complete or offline
+                else {
+                    next = snapshots.next();
+                    const { value: rows, isComplete } = step.value;
+                    const objects = rows.map((row) => reuse({ type, row: objectRow(row) }));
+                    const lookup = {
+                        objects: new Map(objects.map((object) => [object.row.id, object])),
+                    };
+                    const isWhole = ids.every((id) => lookup.objects.has(id));
+                    pending = isComplete || isOffline || isWhole ? undefined : lookup;
+                    if (pending === undefined) {
+                        yield lookup;
+                    }
+                }
             }
         } finally {
             await live.close();
