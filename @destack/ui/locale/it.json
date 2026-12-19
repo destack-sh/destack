@@ -4820,7 +4820,7 @@
         "35hit0ei7n6dd": {
             "source": "Download",
             "context": "action",
-            "locations": ["src/action/action.ts"],
+            "locations": ["src/action/action.ts", "src/text/media.tsx"],
             "translation": "Scarica"
         },
         "35z5vubzhhzgs": {
@@ -6125,6 +6125,12 @@
             "context": "action",
             "locations": ["src/text-editor/actions.ts"],
             "translation": "Trasforma in"
+        },
+        "3pe7cn4j40kbx": {
+            "source": "Add a caption",
+            "context": "action",
+            "locations": ["src/text/media.tsx"],
+            "translation": "Aggiungi didascalia"
         },
         "3pf5oqhghupp": {
             "source": "Navigation",

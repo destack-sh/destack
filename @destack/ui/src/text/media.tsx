@@ -6,6 +6,7 @@ import {
     TextAlign,
     TextValue,
 } from "@destack/object";
+import type { Network } from "@destack/environment";
 import { t } from "@destack/locale";
 import { present } from "@destack/schema";
 import { ObjectReference } from "@destack/sync";
@@ -23,6 +24,7 @@ import {
     untrack,
     useActions,
     useContext,
+    useEnvironment,
     useLocale,
     useLookup,
     useObject,
@@ -189,6 +191,7 @@ export function TextEmbedBlock(properties: TextBlockProperties): JSX.Element {
     const lookup = useLookup();
     const { editing, onValueChange } = useContext(TextContext);
     const [dragged, setDragged] = createSignal<number | undefined>(undefined);
+    const [isCaptioning, setCaptioning] = createSignal(false, { ownedWrite: true });
     const width = () => dragged() ?? embed().width;
     const found = useObject(reference);
     const appearance = useObjectAppearance(reference);
@@ -243,15 +246,28 @@ export function TextEmbedBlock(properties: TextBlockProperties): JSX.Element {
                                 tools={
                                     <Show when={editing.isEditing && onValueChange()}>
                                         {(change) => (
-                                            <TextEmbedAlign
-                                                align={embed().align}
-                                                onAlignChange={(align) =>
-                                                    change()(properties.block, {
-                                                        ...embed(),
-                                                        align,
-                                                    })
-                                                }
-                                            />
+                                            <>
+                                                <TextEmbedAlign
+                                                    align={embed().align}
+                                                    onAlignChange={(align) =>
+                                                        change()(properties.block, {
+                                                            ...embed(),
+                                                            align,
+                                                        })
+                                                    }
+                                                />
+                                                <Show
+                                                    when={
+                                                        shown().object.type.presentation
+                                                            .subtitle !== undefined &&
+                                                        (shown().caption ?? "") === ""
+                                                    }
+                                                >
+                                                    <TextEmbedCaptionButton
+                                                        onPress={() => setCaptioning(true)}
+                                                    />
+                                                </Show>
+                                            </>
                                         )}
                                     </Show>
                                 }
@@ -273,9 +289,13 @@ export function TextEmbedBlock(properties: TextBlockProperties): JSX.Element {
                                 )}
                             </Show>
                         </div>
-                        {/* Caption input while editing, else the caption */}
+                        {/* Caption input while editing one, else the caption */}
                         <Show
-                            when={editing.isEditing && shown().object.type.presentation.subtitle}
+                            when={
+                                editing.isEditing &&
+                                ((shown().caption ?? "") !== "" || isCaptioning()) &&
+                                shown().object.type.presentation.subtitle
+                            }
                             fallback={
                                 <Show when={shown().caption}>
                                     {(caption) => (
@@ -292,6 +312,8 @@ export function TextEmbedBlock(properties: TextBlockProperties): JSX.Element {
                                         type={shown().object.type}
                                         row={shown().object.row}
                                         field={field()}
+                                        isFocused={isCaptioning()}
+                                        onClose={() => setCaptioning(false)}
                                     />
                                 </figcaption>
                             )}
@@ -313,6 +335,7 @@ function TextEmbedPicture(properties: {
 }): JSX.Element {
     // list the picture in the text's viewer
     const { pictures } = useContext(TextContext);
+    const { network } = useEnvironment();
     const locale = useLocale();
     let image: HTMLImageElement | undefined;
     const picture = {
@@ -353,6 +376,22 @@ function TextEmbedPicture(properties: {
                     variant="secondary"
                     size="sm"
                     isIconOnly
+                    aria-label={locale().render(t.context("action")`Download`)}
+                    onClick={(event) =>
+                        void download(
+                            event.currentTarget,
+                            properties.source,
+                            properties.alternative,
+                            network,
+                        ).catch(reportError)
+                    }
+                >
+                    <Icon icon="download" />
+                </Button>
+                <Button
+                    variant="secondary"
+                    size="sm"
+                    isIconOnly
                     aria-label={locale().render(t`Open ${properties.alternative}`)}
                     onClick={(event) => pictures.open(picture, event)}
                 >
@@ -360,6 +399,50 @@ function TextEmbedPicture(properties: {
                 </Button>
             </div>
         </>
+    );
+}
+
+/** Download a picture under its description. */
+async function download(
+    element: Element,
+    source: string,
+    name: string,
+    network: Pick<Network, "fetch">,
+): Promise<void> {
+    // read the picture with the page's session
+    const response = await network.fetch(new Request(source, { credentials: "include" }));
+    if (!response.ok) {
+        throw new TypeError(
+            `picture '${source}' is invalid: it answers '${String(response.status)}'`,
+        );
+    }
+    const address = URL.createObjectURL(await response.blob());
+
+    // save it through a link
+    const link = element.ownerDocument.createElement("a");
+    link.href = address;
+    link.download = name;
+    link.click();
+    URL.revokeObjectURL(address);
+}
+
+/** Render the tool that adds a caption. */
+function TextEmbedCaptionButton(properties: {
+    /** Open the caption. */
+    readonly onPress: () => void;
+}): JSX.Element {
+    const locale = useLocale();
+
+    return (
+        <Button
+            variant="secondary"
+            size="sm"
+            isIconOnly
+            aria-label={locale().render(t.context("action")`Add a caption`)}
+            onClick={() => properties.onPress()}
+        >
+            <Icon icon="captions" />
+        </Button>
     );
 }
 
@@ -481,6 +564,10 @@ function TextEmbedCaption(properties: {
     readonly row: ObjectRow;
     /** The text field that captions it. */
     readonly field: string;
+    /** Whether it takes the focus as it opens. */
+    readonly isFocused: boolean;
+    /** Close it as it loses the focus. */
+    readonly onClose: () => void;
 }): JSX.Element {
     // read the stored caption, empty while it has none
     const actions = useActions();
@@ -513,11 +600,20 @@ function TextEmbedCaption(properties: {
 
     return (
         <input
+            ref={(element: HTMLInputElement) => {
+                // take the focus as a person opens it
+                if (untrack(() => properties.isFocused)) {
+                    queueMicrotask(() => element.focus());
+                }
+            }}
             {...style.attrs(styles.captionInput)}
             value={stored()}
             placeholder={locale().render(t.context("label")`Add a caption…`)}
             aria-label={locale().render(t.context("label")`Caption`)}
-            onBlur={(event) => commit(event.currentTarget)}
+            onBlur={(event) => {
+                commit(event.currentTarget);
+                properties.onClose();
+            }}
             onKeyDown={(event) => {
                 // commit on Enter
                 if (event.key === "Enter") {
