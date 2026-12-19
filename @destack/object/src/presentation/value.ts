@@ -6,10 +6,13 @@ import {
     Phone,
     PlainDate,
     schema,
+    SchemaReference,
     TimeZone,
     toJsonSchema,
     Url,
 } from "@destack/schema";
+import { ObjectFile } from "../file/file.ts";
+import { Cover, Icon } from "../trait/presentable.ts";
 import { ChoiceValue, FieldChoice } from "../field/choice.ts";
 import { StateMachine, type StateStage } from "../field/field.ts";
 import { TimeUnit } from "../field/unit.ts";
@@ -141,7 +144,7 @@ export const ValueType = {
         return schema.string().parse(value);
     },
 
-    /** Write a value as plain text in a locale, none for a reference or a structure. */
+    /** Write a value as plain text in a locale, none for structures other than files. */
     plain(type: ValueType, value: JsonValue, localization: Localization): string | undefined {
         // write a choice by its title
         if (type.kind === "choice") {
@@ -179,7 +182,32 @@ export const ValueType = {
         ) {
             return ValueType.text(type, value, localization);
         }
-        // leave references and structures to a caller that can look them up
+        // write a stored file by its name
+        else {
+            return ValueType.file(type, value)?.name;
+        }
+    },
+
+    /** Read the stored file of a value: a file, a cover's image or an icon's image. */
+    file(type: ValueType, value: JsonValue): ObjectFile | undefined {
+        // read the named schema
+        const root = type.kind === "json" ? SchemaReference.root(type.schema) : null;
+
+        // read a file as is
+        if (root === "object.file") {
+            return ObjectFile.parse(value);
+        }
+        // read a cover's image
+        else if (root === "object.cover") {
+            return Cover.parse(value).file;
+        }
+        // read an icon's image, none for a glyph
+        else if (root === "object.icon") {
+            const icon = Icon.parse(value);
+
+            return "file" in icon ? icon.file : undefined;
+        }
+        // else read none
         else {
             return undefined;
         }
