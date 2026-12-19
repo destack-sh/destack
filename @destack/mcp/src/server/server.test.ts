@@ -38,6 +38,7 @@ const task = defineObject(
                 write: relation("owner"),
                 delete: relation("owner"),
             },
+            reserved: ["read", "write", "delete"],
         },
     },
     (method) => ({
