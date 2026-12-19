@@ -202,32 +202,29 @@ export class PageDevice {
                 descriptions: [...descriptions],
             };
 
-            // wait for the worker to confirm serving, resending once if the worker announces readiness after us
-            const answer = await new Promise<
+            // wait for the worker to confirm serving, keeping the listener alive to re-host on worker restarts
+            const answered = Promise.withResolvers<
                 | { readonly kind: "host-serving" }
                 | { readonly kind: "host-failed"; readonly message: string }
-            >((resolve) => {
-                let isSentOnReady = false;
-                const subscription = port.on((message) => {
-                    const parsed = HostAnswer.safeParse(message);
-                    if (!parsed.success) {
-                        return;
-                    }
-                    if (parsed.data.kind === "host-ready" && !isSentOnReady) {
-                        isSentOnReady = true;
-                        port.send(command);
-                    } else if (
-                        (parsed.data.kind === "host-serving" ||
-                            parsed.data.kind === "host-failed") &&
-                        parsed.data.id === id
-                    ) {
-                        subscription[Symbol.dispose]();
-                        resolve(parsed.data);
-                    }
-                });
-                port.send(command);
+            >();
+            const subscription = port.on((message) => {
+                const parsed = HostAnswer.safeParse(message);
+                if (!parsed.success) {
+                    return;
+                }
+                if (parsed.data.kind === "host-ready") {
+                    port.send(command);
+                } else if (
+                    (parsed.data.kind === "host-serving" || parsed.data.kind === "host-failed") &&
+                    parsed.data.id === id
+                ) {
+                    answered.resolve(parsed.data);
+                }
             });
+            port.send(command);
+            const answer = await answered.promise;
             if (answer.kind === "host-failed") {
+                subscription[Symbol.dispose]();
                 port.close();
                 throw ViewError.of(
                     "PAGE_CONTEXT_BROKEN",
@@ -236,7 +233,8 @@ export class PageDevice {
             }
 
             return async () => {
-                port.send({ kind: "stop", name });
+                subscription[Symbol.dispose]();
+                port.send({ kind: "stop", name, id });
                 port.close();
             };
         };

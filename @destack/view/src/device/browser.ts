@@ -37,6 +37,7 @@ const HostCommand = schema.discriminatedUnion("kind", [
     schema.object({
         kind: schema.literal("stop"),
         name: schema.string(),
+        id: schema.string(),
     }),
 ]);
 
@@ -188,7 +189,10 @@ export function acceptHostedDevices(
 ): () => Promise<void> {
     // open the user's host control channel and track hosted devices and in-flight stops by name
     const port = environment.broadcast.open(`destack:${userId}:host`);
-    const hosted = new Map<string, Promise<BrowserDevice>>();
+    const hosted = new Map<
+        string,
+        { readonly id: string; readonly device: Promise<BrowserDevice> }
+    >();
     const stopping = new Map<string, Promise<void>>();
     const stop = (name: string, entry: Promise<BrowserDevice>): void => {
         const closed = entry
@@ -225,9 +229,10 @@ export function acceptHostedDevices(
         if (command.kind === "host") {
             const { id, request, types, descriptions } = command;
             const { name } = request;
-            let opening = hosted.get(name);
-            if (opening === undefined) {
-                // wait for any prior stop of this installation to release its OPFS handles first
+            const current = hosted.get(name);
+            let opening: Promise<BrowserDevice>;
+            // wait for any prior stop of this installation to release its OPFS handles first
+            if (current === undefined) {
                 const prior = stopping.get(name);
                 opening = (prior ?? Promise.resolve()).then(() =>
                     openHostedDevice(
@@ -240,16 +245,20 @@ export function acceptHostedDevices(
                         stores,
                     ),
                 );
-                hosted.set(name, opening);
             }
+            // reuse the active hosted device when already opening or open
+            else {
+                opening = current.device;
+            }
+            hosted.set(name, { id, device: opening });
             opening.then(
                 () => {
-                    if (hosted.get(name) === opening) {
+                    if (hosted.get(name)?.device === opening) {
                         port.send({ kind: "host-serving", id });
                     }
                 },
                 (error: unknown) => {
-                    if (hosted.get(name) === opening) {
+                    if (hosted.get(name)?.device === opening) {
                         hosted.delete(name);
                     }
                     port.send({
@@ -260,12 +269,12 @@ export function acceptHostedDevices(
                 },
             );
         }
-        // stop a hosted child device when no mounted view uses it
+        // stop a hosted child device only when the stop matches the active host's id
         else {
             const existing = hosted.get(command.name);
-            if (existing !== undefined) {
+            if (existing !== undefined && existing.id === command.id) {
                 hosted.delete(command.name);
-                stop(command.name, existing);
+                stop(command.name, existing.device);
             }
         }
     });
@@ -280,7 +289,7 @@ export function acceptHostedDevices(
         const remaining = [...hosted.entries()];
         hosted.clear();
         for (const [name, entry] of remaining) {
-            stop(name, entry);
+            stop(name, entry.device);
         }
         await Promise.all(stopping.values());
     };

@@ -116,7 +116,7 @@ test("host a mounted app's device in the user worker so ready and rows answer", 
     let isRemoteClosed = false;
     let isDatabaseClosed = false;
     const instruments = TelemetryScope.of(import.meta.destack.package, worker.telemetry);
-    const stopHosted = acceptHostedDevices(user.id, [space], worker, instruments, {
+    let stopHosted = acceptHostedDevices(user.id, [space], worker, instruments, {
         database: async (name, tables) => {
             const client = await WasmClient.memory(worker);
             const database = connectWasmSqlite(client, tables, {
@@ -184,6 +184,11 @@ test("host a mounted app's device in the user worker so ready and rows answer", 
             expect.objectContaining({ id: created.id, title: "Ship hosted device fix" }),
         ]);
 
+        // send a stale stop with an old id and verify the active hosted device stays serving
+        const control = page.broadcast.open(`destack:${user.id}:host`);
+        control.send({ kind: "stop", name: device.name, id: "stale-host-id" });
+        control.close();
+
         // write an edit through the hosted device and expect it to sync to the remote store
         await simulation.wait(
             replica.$call(task, "update", { id: created.id, title: "Synced from hosted device" }),
@@ -191,6 +196,76 @@ test("host a mounted app's device in the user worker so ready and rows answer", 
         const remoteRows = await home.database.select().from(task.table);
         expect(remoteRows).toEqual([
             expect.objectContaining({ id: created.id, title: "Synced from hosted device" }),
+        ]);
+
+        // restart the user worker (simulating tab handoff) and verify the hosted device re-registers on host-ready
+        await stopHosted();
+        const rehosted = Promise.withResolvers<void>();
+        const observer = page.broadcast.open(`destack:${user.id}:host`);
+        const observed = observer.on((message) => {
+            if (
+                typeof message === "object" &&
+                message !== null &&
+                "kind" in message &&
+                message.kind === "host-serving"
+            ) {
+                rehosted.resolve();
+            }
+        });
+        stopHosted = acceptHostedDevices(user.id, [space], worker, instruments, {
+            database: async (name, tables) => {
+                const client = await WasmClient.memory(worker);
+                const database = connectWasmSqlite(client, tables, {
+                    name,
+                    log: "session",
+                    environment: worker,
+                });
+
+                return {
+                    database,
+                    close: async () => {
+                        isDatabaseClosed = true;
+                        await client.close();
+                    },
+                };
+            },
+            remote: () => {
+                const served = home.asRemote(caller);
+
+                return {
+                    remote: served,
+                    publisher: () => served,
+                    close: () => {
+                        isRemoteClosed = true;
+                    },
+                };
+            },
+        });
+        await simulation.wait(rehosted.promise);
+        observed[Symbol.dispose]();
+        observer.close();
+        const { replica: restarted } = device.open(
+            spaceId,
+            ObjectType.keyed([task]),
+            undefined,
+            page,
+        );
+        await simulation.wait(restarted.$ready);
+        const rowsAfterRestart = await simulation.wait(
+            Subscription.read(restarted.$collection(task).findMany().subscribe()),
+        );
+        expect(rowsAfterRestart).toEqual([
+            expect.objectContaining({ id: created.id, title: "Synced from hosted device" }),
+        ]);
+        await simulation.wait(
+            restarted.$call(task, "update", {
+                id: created.id,
+                title: "Synced after worker restart",
+            }),
+        );
+        const restartedRows = await home.database.select().from(task.table);
+        expect(restartedRows).toEqual([
+            expect.objectContaining({ id: created.id, title: "Synced after worker restart" }),
         ]);
     } finally {
         await device.close();
