@@ -10,7 +10,8 @@ import {
     TextState,
 } from "@destack/object";
 import { TaskGroup } from "@destack/environment";
-import { Markdown } from "@destack/object/markdown";
+import { Markdown, Mention } from "@destack/object/markdown";
+import type { Shell } from "@destack/view/frame";
 import { canonicalize, nth, present, schema } from "@destack/schema";
 import type { Direction } from "@destack/locale";
 import {
@@ -420,7 +421,7 @@ export class TextEditorState {
     }
 
     /** Toggle a mark, put inline nodes, turn lines into a block kind, or insert a larger kind. */
-    apply(part: TextEditorBlock | TextEditorMark): void {
+    apply(part: Pick<TextEditorBlock, "spans"> | TextEditorMark): void {
         // read the kind's lines, and whether it is inline nodes alone
         const [line, ...rest] = "spans" in part ? this.text.schema.split(part.spans) : [];
         const isInline =
@@ -481,8 +482,8 @@ export class TextEditorState {
         return true;
     }
 
-    /** Paste over the selection: a grid into cells, else blocks, HTML or text. */
-    paste(transfer: Pick<DataTransfer, "getData">): void {
+    /** Paste over the selection: cells, blocks, HTML or text, with objects as mentions. */
+    paste(transfer: Pick<DataTransfer, "getData">, shell: Pick<Shell, "object"> | null): void {
         // read each format
         const copied = transfer.getData(BLOCKS_TYPE);
         const html = transfer.getData("text/html");
@@ -499,11 +500,20 @@ export class TextEditorState {
                 this.state,
             );
         }
-        // write code and single lines as is, and an address as a link
+        // write code and single lines as is, an object's address as a mention, another as a link
         else if (isCode || (copied === "" && html === "" && !text.includes("\n"))) {
-            if (!isCode && ADDRESS.test(href) && URL.canParse(href)) {
+            const object = isCode ? undefined : shell?.object(href);
+            // mention an object of the shell's
+            if (object !== undefined) {
+                this.state.put(Mention.node(object));
+                this.state.write(" ");
+            }
+            // link another address
+            else if (!isCode && ADDRESS.test(href) && URL.canParse(href)) {
                 this.state.linkTo(href);
-            } else {
+            }
+            // write the text
+            else {
                 this.state.replace(text);
             }
         }

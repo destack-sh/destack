@@ -246,7 +246,7 @@ function PlanPeople(): JSX.Element {
         <For each={PEOPLE}>
             {(person) => (
                 <TextEditorMenuItem
-                    node={Mention.node(personOf(person.id))}
+                    onSelect={(menu) => menu.choose(Mention.node(personOf(person.id)))}
                     textValue={person.name}
                 >
                     {person.name}
