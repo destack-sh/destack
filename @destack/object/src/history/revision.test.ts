@@ -27,8 +27,9 @@ import { userContext, users } from "../../tests/fixture/user.ts";
 import { testCallKey, testServerContext } from "@destack/object/test";
 import { request, type RequestInput } from "../../tests/fixture/request.ts";
 import objectPackage from "../package.ts";
-import { argument, plural, t } from "@destack/locale";
+import { argument, Localization, plural, t } from "@destack/locale";
 import { ObjectStore } from "../server/store.ts";
+import { REVISION_MESSAGES } from "./line.ts";
 import { RelationGraph } from "../query/query.ts";
 
 /** The space containing the pages. */
@@ -295,6 +296,11 @@ test("group and revert revisions", async () => {
     ]);
 });
 
+/** Isolate a value from the words around it, as a rendered message does. */
+function isolate(text: string): string {
+    return `\u2068${text}\u2069`;
+}
+
 test("write each revision as lines of its labeled fields", async () => {
     // create a page, then change its fields and share it in later sessions
     const { call, at } = await servePages();
@@ -335,6 +341,32 @@ test("write each revision as lines of its labeled fields", async () => {
         [{ kind: "update" }],
         [{ kind: "set", field: "body", before: "", after: "notes" }],
     ]);
+
+    // render each line as text, the values in it
+    const localization = Localization.of("en", [], { timeZone: "UTC" });
+    const texts = listed.items
+        .toSorted((left, right) => left.startedAt - right.startedAt)
+        .map((each) => page.lines(each, {}).map((line) => page.render(line, {}, localization)));
+    expect(texts).toEqual([
+        [`created ${isolate("page")}`],
+        [
+            `changed ${isolate("title")} from ${isolate("Plan")} to ${isolate("Roadmap")}`,
+            `cleared ${isolate("body")}`,
+        ],
+        [`edited ${isolate("page")}`],
+        [`set ${isolate("body")} to ${isolate("notes")}`],
+    ]);
+
+    // render a changed reference as an edit, as its value has no plain text
+    const owner = principal.user.reference("universe", users.bob);
+    const changed = {
+        kind: "changed",
+        message: { ...REVISION_MESSAGES.changed, values: { field: "owner" } },
+        field: "owner",
+        before: null,
+        after: owner,
+    } as const;
+    expect(page.render(changed, {}, localization)).toBe(`edited ${isolate("owner")}`);
 });
 
 test("read an earlier edition's revision in the type's edition", () => {

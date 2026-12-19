@@ -699,6 +699,12 @@
             "locations": ["src/method/message.ts"],
             "translation": "No se pudo mover {$objects}"
         },
+        "29uik54dnvtcr": {
+            "source": "no",
+            "context": "option",
+            "locations": ["src/presentation/value.ts"],
+            "translation": "no"
+        },
         "29uppsz4wbvh4": {
             "source": "deleted {$objects}",
             "locations": ["src/method/message.ts"],
@@ -1264,6 +1270,12 @@
             "context": "action",
             "locations": ["src/branch/object.ts"],
             "translation": "Descartar"
+        },
+        "3ja4lqzmuc7d3": {
+            "source": "yes",
+            "context": "option",
+            "locations": ["src/presentation/value.ts"],
+            "translation": "sí"
         },
         "3jthlu4x1jpif": {
             "source": "{$title} can't move from {$from} to {$to}.",
