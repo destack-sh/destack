@@ -29,12 +29,7 @@ import {
     Change,
     LogPosition,
 } from "@destack/db";
-import {
-    type DatabaseConnection,
-    Log,
-    type Snapshot,
-    type Transaction,
-} from "@destack/db/database";
+import { type DatabaseConnection, type Snapshot, type Transaction } from "@destack/db/database";
 import type { QuerySelection, Query, Item } from "../query/query.ts";
 import { SyncError } from "../error/error.ts";
 import { schema, canonicalize, found, zip, type JsonObject, JsonValue } from "@destack/schema";
@@ -497,10 +492,10 @@ export class Replica {
 
     /** Digest each replicated table's layout on first read, with a database's WebCrypto. */
     #layouts(database: DatabaseConnection): Promise<Layouts> {
-        const { crypto } = database.state.environment;
+        const { log } = database;
         this.#layoutDigests ??= Promise.all(
             this.tables.map(
-                async (table) => [table[TABLE].sqlName, await Log.layout(table, crypto)] as const,
+                async (table) => [table[TABLE].sqlName, await log.layout(table)] as const,
             ),
         ).then((digests) => Object.fromEntries(digests));
 
@@ -630,13 +625,16 @@ export class Replica {
         database: DatabaseConnection,
         subscription?: SubscriptionRecord,
     ): Promise<Resumption> {
-        // read the recorded position, the subscription it reflects and whether the replica gained tables since
+        // snapshot immediately when the replica has never recorded a position
         const record = await this.#record(database);
+        if (record === undefined) {
+            return { origin: (await database.log.position()).log };
+        }
+
+        // read the recorded position, the subscription it reflects and whether the replica gained tables since
         const after = this.#recordedPosition(record, await this.#layouts(database));
-        const reflected = record?.subscription;
-        const isGrown = this.tables.some(
-            (table) => !(record?.tables.includes(table[TABLE].sqlName) ?? false),
-        );
+        const reflected = record.subscription;
+        const isGrown = this.tables.some((table) => !record.tables.includes(table[TABLE].sqlName));
         const origin = (await database.log.position()).log;
         const subscribed =
             subscription === undefined ? undefined : ReplicaSet.subscribed(subscription);
