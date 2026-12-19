@@ -112,42 +112,43 @@ export function ActionButton<Inputs extends ActionInputs>(
         />
     );
 
-    // say its title and keys in a tooltip, chaining the caller's reference and handlers
+    // render the button, chaining the caller's reference and handlers
+    const render = (attributes: RenderAttributes) => (
+        <Button
+            {...mergeProperties(
+                mergeProperties(attributes, {
+                    ref: (element: HTMLElement) => (created = element),
+                    "data-slot": "action-button",
+                }),
+                rest,
+            )}
+            {...(properties.href === undefined ? {} : { render: link })}
+            data-action={properties.action.name}
+            aria-label={properties["aria-label"] ?? (isAlone() ? title() : undefined)}
+            isIconOnly={isAlone()}
+            aria-pressed={pressed()}
+            variant={own.isOn() === true ? "secondary" : (properties.variant ?? "default")}
+            aria-keyshortcuts={
+                keys() === undefined ? undefined : actions.keyboard().aria(keys() ?? "")
+            }
+            aria-disabled={isDisabled() ? "true" : undefined}
+            onClick={run}
+        >
+            <Show when={icon()}>{(shown) => <Icon icon={shown()} />}</Show>
+            <Show when={!isAlone()}>{contentOr(properties, () => title())}</Show>
+        </Button>
+    );
+
+    // say its title and keys in a tooltip, where the button shows only its icon or has keys
     return (
-        <Tooltip>
-            <TooltipTrigger
-                render={(attributes) => (
-                    <Button
-                        {...mergeProperties(
-                            mergeProperties(attributes, {
-                                ref: (element: HTMLElement) => (created = element),
-                                "data-slot": "action-button",
-                            }),
-                            rest,
-                        )}
-                        {...(properties.href === undefined ? {} : { render: link })}
-                        data-action={properties.action.name}
-                        aria-label={properties["aria-label"] ?? (isAlone() ? title() : undefined)}
-                        isIconOnly={isAlone()}
-                        aria-pressed={pressed()}
-                        variant={
-                            own.isOn() === true ? "secondary" : (properties.variant ?? "default")
-                        }
-                        aria-keyshortcuts={
-                            keys() === undefined ? undefined : actions.keyboard().aria(keys() ?? "")
-                        }
-                        aria-disabled={isDisabled() ? "true" : undefined}
-                        onClick={run}
-                    >
-                        <Show when={icon()}>{(shown) => <Icon icon={shown()} />}</Show>
-                        <Show when={!isAlone()}>{contentOr(properties, () => title())}</Show>
-                    </Button>
-                )}
-            />
-            <TooltipContent>
-                {title()}
-                <Show when={keys()}>{(shortcut) => <KbdShortcut keys={shortcut()} />}</Show>
-            </TooltipContent>
-        </Tooltip>
+        <Show when={isAlone() || keys() !== undefined} fallback={render({})}>
+            <Tooltip>
+                <TooltipTrigger render={render} />
+                <TooltipContent>
+                    {title()}
+                    <Show when={keys()}>{(shortcut) => <KbdShortcut keys={shortcut()} />}</Show>
+                </TooltipContent>
+            </Tooltip>
+        </Show>
     );
 }
