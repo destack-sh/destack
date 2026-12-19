@@ -186,6 +186,15 @@ export class RelationGraph {
                 if (inverse === undefined || inverse.on.kind !== "key") {
                     continue;
                 }
+                // require templated contents in templated owners
+                const referrer = inverse.referrer;
+                const isUntemplated =
+                    referrer.isCopyable && referrer.lifecycle.templated === undefined;
+                if (owner.lifecycle.templated !== undefined && isUntemplated) {
+                    throw new TypeError(
+                        `object '${referrer.name}' must be templated like its owner '${owner.name}'`,
+                    );
+                }
                 const found = {
                     owner,
                     type: inverse.referrer,

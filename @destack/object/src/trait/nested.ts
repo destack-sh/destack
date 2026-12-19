@@ -239,7 +239,7 @@ const nestedTrait: TraitBehavior<NestedDefinition> = {
         const isUntemplated = object.isCopyable && object.lifecycle.templated === undefined;
         if (parent !== "any" && parent.lifecycle.templated !== undefined && isUntemplated) {
             throw new TypeError(
-                `object '${object.name}' is copied into templates of '${parent.name}', so it must be templated`,
+                `object '${object.name}' must be templated like its parent '${parent.name}'`,
             );
         }
 
