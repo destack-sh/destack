@@ -22,7 +22,14 @@ import {
     type RelationalQueryBuilder,
 } from "@destack/db";
 import type { DatabaseConnection, Snapshot, Transaction } from "@destack/db/database";
-import { canonicalize, Identifier, type UuidEnvironment, present, schema } from "@destack/schema";
+import {
+    canonicalize,
+    Identifier,
+    nth,
+    type UuidEnvironment,
+    present,
+    schema,
+} from "@destack/schema";
 import { Scope } from "@destack/sync";
 
 import { ObjectKey, ObjectType, type ObjectIndex } from "../object/object.ts";
@@ -118,6 +125,53 @@ export const Claim = Object.assign(claim, {
         }
 
         return { index: Claim.index(type, name), key: keyOf(declared, within, values) };
+    },
+
+    /** Report whether a type's key is unique across the universe, such as an account's `@ada`. */
+    isUniversal(type: ObjectType): boolean {
+        return universalIndex(type) !== undefined;
+    },
+
+    /**
+     * Find the object of a universe-wide name, such as `@ada` or `@ada/tasks`.
+     *
+     * Each segment of the name is one indexed field.
+     * A reference segment is the referenced object's own name.
+     */
+    async identify(
+        type: ObjectType,
+        claims: ClaimLookup,
+        handle: string,
+    ): Promise<ClaimHolder | undefined> {
+        // require the universe-wide index of the type's key
+        const name = universalIndex(type);
+        if (name === undefined) {
+            throw new TypeError(`object ${type.name} has no universe-wide key`);
+        }
+
+        // split the name per indexed field
+        const fields = present(type.indexes[name], `the index ${name}`).on;
+        const segments = handle.split("/");
+        if (!handle.startsWith("@") || segments.length !== fields.length) {
+            return undefined;
+        }
+
+        // read each segment, a reference as its type's name
+        const values = await Promise.all(
+            fields.map(async (field, position) => {
+                // take the field's segment and its reference target
+                const segment = nth(segments, position);
+                const target = type.fields[field]?.target?.();
+                if (target === undefined) {
+                    return position === 0 ? segment.slice(1) : segment;
+                }
+
+                return (await Claim.identify(target, claims, segment))?.id;
+            }),
+        );
+
+        // find the claimed object
+        return values.includes(undefined) ? undefined : Claim.lookup(type, claims, name, values);
     },
 
     /** Read the owner scope of a row's names: its owner's when it has one, else its scope. */
@@ -772,4 +826,17 @@ function keyOf(declared: ObjectIndex, within: string, values: readonly unknown[]
             : values;
 
     return canonicalize([within, ...folded]);
+}
+
+/** Read the universe-wide index of a type's key. */
+function universalIndex(type: ObjectType): string | undefined {
+    const key = type.keyed;
+    const found = Object.entries(type.indexes).find(
+        ([, declared]) =>
+            declared.fold === undefined &&
+            declared.on.at(-1) === key &&
+            !(declared.across() instanceof ObjectType),
+    );
+
+    return found?.[0];
 }

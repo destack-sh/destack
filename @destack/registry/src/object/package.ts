@@ -97,6 +97,7 @@ export const packageObject = defineObject(
             /** What it does in one sentence, as its last release declares, absent for a library. */
             description: field.message().optional(),
         },
+        key: "name",
         indexes: {
             name: {
                 on: ["account", "name"],

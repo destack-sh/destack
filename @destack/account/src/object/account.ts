@@ -62,6 +62,7 @@ export const account = defineObject(
             /** Whether the account is its user's personal account or a shared one. */
             kind: field.enum(["personal", "shared"]).default("shared"),
         },
+        key: { on: "handle", renamed: "former" },
         indexes: {
             handle: { on: ["handle"], across: () => universe, renamed: "former" },
             lookalike: { on: ["handle"], across: () => universe, fold: "hyphens" },
