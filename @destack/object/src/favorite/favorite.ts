@@ -25,6 +25,7 @@ export const favorite = defineObject(
         },
         access: {
             permissions: { write: relation("owner"), list: permission("write") },
+            reserved: ["write"],
         },
         traits: [
             orderable({ within: "owner", move: "write" }),
