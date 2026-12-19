@@ -570,19 +570,25 @@ export class LocalUniverse {
         });
         await this.#phase("accept owner", () => this.#acceptOwner(device));
         await this.#seed(device, initial);
-        const release = new Profile("release");
-        const main = new MachineHome(release, release.universe, this.environment.host.home);
-        await this.#phase("apps publish", async () => {
-            await Promise.all(
-                PACKAGES.map(async (name) => {
-                    const head = await this.#clone(main.checkout(`/${name}.git`));
-                    await this.cli(["publish", head, "--yes"], device);
-                    this.print("setup", `published ${name}`);
-                }),
-            );
-        });
+        await this.#phase("apps publish", () => this.publishApps(device));
 
         return true;
+    }
+
+    /** Publish the apps from their checkouts' HEADs, built against the serving platform. */
+    async publishApps(device: ComputerDevice): Promise<void> {
+        // read the main universe's app checkouts
+        const release = new Profile("release");
+        const main = new MachineHome(release, release.universe, this.environment.host.home);
+
+        // publish each app's HEAD against the serving platform
+        await Promise.all(
+            PACKAGES.map(async (name) => {
+                const head = await this.#clone(main.checkout(`/${name}.git`));
+                await this.cli(["publish", head, "--yes"], device);
+                this.print("apps", `published ${name}`);
+            }),
+        );
     }
 
     /** Clone a checkout's committed HEAD into the universe's releases. */

@@ -2,6 +2,7 @@ import type { Environment, HostCapability } from "@destack/environment";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { developDistribution } from "@platform/distribution";
+import { ComputerDevice } from "@destack/machine/device";
 import { LocalUniverse, SUPERVISOR_PID_FILE } from "./local.ts";
 
 /** The path to the universe package's CLI entrypoint, spawned by the local supervisor. */
@@ -139,11 +140,22 @@ export async function publishLocal(
     environment: Environment<HostCapability>,
     arguments_: readonly string[],
 ): Promise<void> {
+    // publish the platform
     const local = await LocalUniverse.of(arguments_, environment);
     const isReleased = await local.publish("distribution");
     local.scope.log.info(isReleased ? "platform.release.published" : "platform.release.unchanged", {
         "platform.release.universe": local.deployment.name,
     });
+
+    // republish the apps against a released platform
+    if (isReleased) {
+        await using device = await ComputerDevice.open({
+            home: local.home.directory,
+            environment,
+            universe: local.home.universe,
+        });
+        await local.publishApps(device);
+    }
 }
 
 /** Drop a local universe's state, then serve it: `local reset [--fresh] [<flags>]`. */
