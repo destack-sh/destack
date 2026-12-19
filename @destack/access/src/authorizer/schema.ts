@@ -85,6 +85,16 @@ export const ChainParameters = schema.object({
 /** The parameters of a chain replica. */
 export type ChainParameters = schema.Infer<typeof ChainParameters>;
 
+/** A permission another derives from, on its object, by a field relation or on some rows. */
+export interface Source {
+    /** The permission it derives from. */
+    readonly permission: string;
+    /** The field relation to the object holding it, absent for the same object. */
+    readonly relation?: string;
+    /** The condition the deriving object's row meets, absent for every row. */
+    readonly where?: Condition;
+}
+
 /** The chain a scope's replicas cover: the chain above a home, or a follower's from itself. */
 export interface ChainOptions {
     /** The scope's place: its home, storing its rows, or a follower, replicating them. */
@@ -172,6 +182,8 @@ export class AccessSchema {
 
     /** The subject types other types contribute to each open relation, by type and relation. */
     readonly #contributions: Map<string, SubjectType[]>;
+    /** The terms other types add to each permission, by type and permission. */
+    readonly #terms: Map<string, AccessExpression[]>;
 
     /** The table mappings indexed by package and type. */
     readonly tableMappings: Map<string, TableMapping>;
@@ -208,6 +220,7 @@ export class AccessSchema {
         // start the rest of the state empty
         this.#policies = new Map<string, Policy>();
         this.#contributions = new Map<string, SubjectType[]>();
+        this.#terms = new Map<string, AccessExpression[]>();
         this.tableMappings = new Map<string, TableMapping>();
 
         // register every policy the declared policies reference, by type, the installed packages where installations live
@@ -345,6 +358,18 @@ export class AccessSchema {
                 ...(entry.members === undefined ? {} : { relation: entry.members }),
             });
             this.#contributions.set(key, contributed);
+
+            // add the contributed terms to the other type's permissions it declares
+            for (const [name, term] of Object.entries(entry.permissions ?? {})) {
+                if (target === undefined || !Object.hasOwn(target.definition.permissions, name)) {
+                    throw AccessError.of(
+                        "DECLARATION_BROKEN",
+                        `${type.name} cannot contribute to '${entry.type}.${name}': it is not a permission`,
+                    );
+                }
+                const permission = PermissionReference.key({ ...entry, name });
+                this.#terms.set(permission, [...(this.#terms.get(permission) ?? []), term]);
+            }
         }
     }
 
@@ -677,7 +702,12 @@ export class AccessSchema {
                 this.tableMappings.has(AccessSchema.#policyKey(policy)),
         )) {
             const definition = type.definition;
-            const decided = new Set(Object.values(definition.permissions).flatMap(relationsOf));
+            const { packageId, name: typeName } = definition;
+            const decided = new Set(
+                Object.keys(definition.permissions).flatMap((name) =>
+                    relationsOf(this.expression({ packageId, type: typeName, name })),
+                ),
+            );
             for (const name of Object.keys(definition.relations)) {
                 const key = PermissionReference.key({
                     packageId: definition.packageId,
@@ -807,16 +837,18 @@ export class AccessSchema {
                 `unknown permission: '${reference.type}.${reference.name}' of package '${policy.package.id}' at '${policy.package.version}'`,
             );
         }
+        const terms = this.#terms.get(PermissionReference.key(reference)) ?? [];
+        const declared = terms.length === 0 ? expression : union(expression, ...terms);
 
         // give an unreserved permission to the installations of the packages declaring and serving its type
         if (!this.#isInstalled || definition.reserved?.includes(reference.name) === true) {
-            return expression;
+            return declared;
         }
         const server = this.#servers.get(ObjectTypeReference.key(reference));
         const packages = new Set([policy.package.id, ...(server === undefined ? [] : [server])]);
 
         return union(
-            expression,
+            declared,
             ...[...packages].map((id) => subjectSet(installedPackage, id, "installation", "chain")),
         );
     }
@@ -1050,24 +1082,48 @@ export class AccessSchema {
     }
 
     /** Read the permissions another derives from, on its object or by a field relation. */
-    sources(
-        permission: PermissionReference,
-    ): readonly { readonly permission: string; readonly relation?: string }[] {
-        // flatten nested unions
+    sources(permission: PermissionReference): readonly Source[] {
+        // take each branch of the nested unions deriving from a permission
         const branches = AccessSchema.#branches(this.expression(permission));
-
-        // take each branch deriving from a permission on the object or through a mapped field relation
         const relations = this.mapping(permission)?.relations ?? {};
 
-        return branches.flatMap((branch) =>
-            branch.kind === "permission"
-                ? [{ permission: branch.name }]
-                : branch.kind === "through" &&
-                    !branch.transitive &&
-                    relations[branch.relation] !== undefined
-                  ? [{ permission: branch.permission, relation: branch.relation }]
-                  : [],
-        );
+        return branches.flatMap((branch) => AccessSchema.#source(branch, relations));
+    }
+
+    /** Read where a branch derives from: the object, a field relation, or some rows. */
+    static #source(
+        branch: AccessExpression,
+        relations: TableMapping["relations"],
+    ): readonly Source[] {
+        // derive from a permission on the object
+        if (branch.kind === "permission") {
+            return [{ permission: branch.name }];
+        }
+        // derive through a mapped field relation
+        else if (
+            branch.kind === "through" &&
+            !branch.transitive &&
+            relations[branch.relation] !== undefined
+        ) {
+            return [{ permission: branch.permission, relation: branch.relation }];
+        }
+        // derive from one source on the rows one condition limits
+        else if (branch.kind === "intersection" && branch.expressions.length === 2) {
+            const [first, second] = branch.expressions;
+            const [condition, other] =
+                first?.kind === "resource" ? [first, second] : [second, first];
+
+            return condition?.kind !== "resource" || other === undefined
+                ? []
+                : AccessSchema.#source(other, relations).map((source) => ({
+                      ...source,
+                      where: condition.condition,
+                  }));
+        }
+        // derive from no single permission
+        else {
+            return [];
+        }
     }
 
     /** Flatten an expression's nested unions into their branches. */

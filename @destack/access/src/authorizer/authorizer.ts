@@ -49,7 +49,7 @@ import { AuthorizerCache, type CacheMiss, type CacheSkip } from "./cache.ts";
 import { TableMapping } from "./mapping.ts";
 import { type Environment, SpanPath } from "@destack/environment";
 import { type Context, TelemetryScope } from "@destack/telemetry";
-import type { RowAccess } from "./schema.ts";
+import type { RowAccess, Source } from "./schema.ts";
 import { ScopeChain } from "./chain.ts";
 import { CHAIN_PUBLICATION } from "../replica/replica.ts";
 import { AccessSchema, LAG_BEATS } from "./schema.ts";
@@ -1517,7 +1517,7 @@ export class Authorizer {
             readonly mapping: TableMapping;
             readonly row: Row;
         },
-        source: { readonly permission: string; readonly relation?: string },
+        source: Source,
         related: Map<string, Map<string, ObjectReference>>,
     ): Promise<{ permission: PermissionReference; mapping: TableMapping; row: Row }[]> {
         // follow a source on the same row

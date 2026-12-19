@@ -106,6 +106,8 @@ export const PolicyDescription = schema.object({
                 relation: AccessName,
                 /** The relation of this type whose members are the subjects, for a subject set. */
                 members: AccessName.exactOptional(),
+                /** The terms this type adds to the other type's permissions. */
+                permissions: schema.record(AccessName, AccessExpressionDescription).exactOptional(),
             }),
         )
         .exactOptional(),

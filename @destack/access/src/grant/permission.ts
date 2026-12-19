@@ -1,4 +1,4 @@
-import { Condition, type JsonCondition } from "@destack/db";
+import { Condition } from "@destack/db";
 import { canonicalize, Instant, schema } from "@destack/schema";
 import { AuthenticationAssurance } from "../context/elevation.ts";
 import { WILDCARD } from "../declare/grant.ts";
@@ -306,5 +306,5 @@ export interface GrantObject {
     /** The object's id, absent for the whole scope. */
     readonly id?: string;
     /** Decide a condition on the object's row. */
-    readonly matches: (where: JsonCondition) => boolean;
+    readonly matches: (where: Condition) => boolean;
 }

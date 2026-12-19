@@ -378,6 +378,9 @@ export class Policy<
                           type: entry.policy.definition.name,
                           relation: entry.relation,
                           ...(entry.members === undefined ? {} : { members: entry.members }),
+                          ...(entry.permissions === undefined
+                              ? {}
+                              : { permissions: entry.permissions }),
                       })),
                   }),
         };
@@ -516,6 +519,8 @@ interface PolicyFields<Name extends string, Kind extends string> {
         readonly policy: Policy;
         readonly relation: string;
         readonly members?: string;
+        /** The terms this type adds to the other type's permissions. */
+        readonly permissions?: Readonly<Record<string, AccessExpression>>;
     }[];
     /** The types of the subject sets the permissions grant to their members. */
     readonly sets?: readonly Policy[];

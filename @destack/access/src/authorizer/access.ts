@@ -1,7 +1,7 @@
 import type { AccessSchema } from "./schema.ts";
 import { type ReplicaRecord, type ScopeLink, Scope, ObjectReference, Subject } from "@destack/sync";
 import {
-    type JsonCondition,
+    type Condition,
     Predicate,
     type Row,
     type Select,
@@ -657,12 +657,12 @@ export class Access {
         return {
             scope,
             id: TableMapping.text(row, mapping.id),
-            matches: (where: JsonCondition) => Access.matches(where, mapping, row),
+            matches: (where: Condition) => Access.matches(where, mapping, row),
         };
     }
 
     /** Decide a grant's condition on a row. */
-    static matches(where: JsonCondition, mapping: TableMapping, row: Row): boolean {
+    static matches(where: Condition, mapping: TableMapping, row: Row): boolean {
         // resolve the condition to the row's columns
         const predicate = mapping.policy.resolve({ kind: "resource", condition: where });
         const columns = Predicate.rename(predicate, (name) =>
@@ -708,6 +708,10 @@ export class Access {
 
         // allow a derived permission when a source is allowed, on the same object or the related one in its scope
         return this.#authorizer.schema.sources(permission).some((source) => {
+            // refuse a source on rows the object is not among
+            if (source.where !== undefined && !object.matches(source.where)) {
+                return false;
+            }
             const target =
                 source.relation === undefined
                     ? undefined
