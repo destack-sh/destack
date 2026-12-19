@@ -1933,13 +1933,19 @@ export class MethodCall<
         title: string,
         values: Readonly<Record<string, JsonValue>>,
     ): Promise<ObjectReference> {
-        // copy the target under a fresh template
+        // derive the template's identifier
         const templateId = schema
             .identifier("template")
             .parse(await this.deriveId(template.identity));
+
+        // copy the target under a fresh template, outside its type's tree where it may stand alone
         const target = present(this.target, "the object to save");
         const id = await this.deriveId(this.object.identity);
-        const root = await this.copy(this.object, target, { templateId }, id);
+        const { parent } = this.object;
+        const isDetached = parent?.optional === true && parent.object !== "any";
+        const marks = { templateId, isTemplateRoot: true };
+        const overrides = isDetached ? { ...marks, parent: null } : marks;
+        const root = await this.copy(this.object, target, overrides, id);
 
         // create the template over the copy, as its package's code allows
         const reference = this.object.reference(this.scope, schema.string().parse(root["id"]));

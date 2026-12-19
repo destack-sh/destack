@@ -211,7 +211,7 @@ test("save a task as a template and create from it", async () => {
     // create a second launch from it, under a title of its own
     const launch2 = await work.task.create({ scope, template: plan, title: "Launch v2" });
 
-    // list the tasks people see, numbered in order, and the template's own, unnumbered
+    // list the tasks people see, numbered in order, and the template's root, unnumbered
     const read = async (templates: "exclude" | "only") => {
         const tasks = await work.task.findMany({ scope, templates, orderBy: { title: "asc" } });
 
@@ -232,16 +232,38 @@ test("save a task as a template and create from it", async () => {
             ["Review", 3],
             ["Review", 6],
         ],
-        templates: [
-            ["Draft", null],
-            ["Launch", null],
-            ["Review", null],
-        ],
+        templates: [["Launch", null]],
         launch2: {
             title: "Launch v2",
             waitsOn: principal.user.reference(Scope.universe.id, users.alice),
         },
     });
+});
+
+test("save a sub-task as a template standing alone", async () => {
+    // serve alice's space with a task and a sub-task
+    await using objects = await TestObjectStore.open({
+        packages: [workPackage],
+        owners: [principal.user.reference(Scope.universe.id, users.alice)],
+    });
+    const work = objects.as(users.alice).client(workPackage);
+    const scope = objects.scope;
+    const launch = await work.task.create({ scope, title: "Launch" });
+    const parent = task.parentOf(task, launch.id);
+    const draft = await work.task.create({ scope, title: "Draft", parent });
+
+    // save the sub-task as a template, then create a task from it
+    const plan = await work.task.saveTemplate({ scope, id: draft.id, title: "Draft plan" });
+    const created = await work.task.create({ scope, template: plan, title: "Draft v2" });
+
+    // read where the template's root and the created task stand
+    const roots = await work.task.findMany({ scope, templates: "only" });
+    const read = await work.task.get({ scope, id: created.id });
+
+    expect({
+        roots: roots.map((each) => [each.title, each.parent]),
+        created: [read.title, read.parent],
+    }).toEqual({ roots: [["Draft", null]], created: ["Draft v2", null] });
 });
 
 test("create from a template first among its siblings", async () => {
