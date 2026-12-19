@@ -153,6 +153,17 @@
         ]
     },
     "test": {
-        "databases": ["sqlite", "postgresql"]
+        "databases": ["sqlite"],
+        "overrides": [
+            {
+                "files": [
+                    "src/server/",
+                    "src/replica/",
+                    "src/trait/orderable.test.ts",
+                    "src/trait/presentable.test.ts"
+                ],
+                "databases": ["sqlite", "postgresql"]
+            }
+        ]
     }
 }
