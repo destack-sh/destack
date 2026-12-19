@@ -833,7 +833,7 @@ test("fail the installation while its instance fails to start", async () => {
 
     // fail the installation with the instance's reason, and clear it once the instance runs
     expect([failed, running]).toEqual([
-        ["failed", "run", "StartFailed", "runner exited before serving"],
+        ["failed", "available", "StartFailed", "runner exited before serving"],
         ["current", null, null, null],
     ]);
 });
