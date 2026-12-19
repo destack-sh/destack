@@ -160,6 +160,7 @@ export const grant = new Policy(OWNER, {
         read: union(relation("delegator"), relation("delegate"), relation("delegate-space")),
         revoke: relation("delegator"),
     },
+    reserved: ["revoke"],
 });
 
 /** The policies of access's types in every access model. */
