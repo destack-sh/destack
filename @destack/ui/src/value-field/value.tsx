@@ -123,11 +123,17 @@ function draw(type: ValueType, value: JsonValue | undefined, locale: Localizatio
 
         return <span {...style.attrs(styles.number)}>{number}</span>;
     }
-    // write a time and a date as their day, and a duration in its largest unit
+    // write a time as its day and time of day, a date as its day, a duration in its largest unit
     else if (type.kind === "time") {
         const instant = ValueType.milliseconds(type, value);
+        const text = locale.date(instant, {
+            month: "short",
+            day: "numeric",
+            hour: "numeric",
+            minute: "2-digit",
+        });
 
-        return <span>{locale.date(instant, { month: "short", day: "numeric" })}</span>;
+        return <span>{text}</span>;
     } else if (type.kind === "date") {
         const date = PlainDate.parse(value);
 
