@@ -177,7 +177,7 @@ test("describe a choice flag by its titles", () => {
     ]).toEqual([{ rank: 1 }, { rank: 1 }, { rank: 0 }, { status: "todo" }]);
 });
 
-test("take a replacement's texts as Markdown flags", () => {
+test("take a replacement's texts as Markdown flags", async () => {
     // write a journal's body and summary whole, one call each
     const journal = defineObject(
         {
@@ -194,7 +194,8 @@ test("take a replacement's texts as Markdown flags", () => {
         },
         (method) => ({ create: method.create(), update: method.update() }),
     );
-    const options = FlagSet.input(journal, "replace").options();
+    const replace = FlagSet.input(journal, "replace");
+    const options = replace.options();
     const updates = Object.keys(FlagSet.input(journal, "update").options());
 
     expect(Object.entries(options).map(([name, option]) => [name, option.description])).toEqual([
@@ -204,6 +205,15 @@ test("take a replacement's texts as Markdown flags", () => {
 
     // offer an update the texts its replace writes
     expect(updates).toEqual(["revision", "title", "body", "summary"]);
+
+    // require one flag for a replacement
+    expect([
+        await refusal(() => replace.require("replace", {})),
+        replace.require("replace", { body: "Plans" }),
+    ]).toEqual([
+        ["BAD_REQUEST", "USAGE_INVALID", "usage is invalid: missing one of '--body', '--summary'"],
+        undefined,
+    ]);
 });
 
 test("take a cover image from a file beside its focus", () => {
