@@ -109,7 +109,6 @@ test("list loaded files", async () => {
         "src/index.ts",
         "locale/de.json",
         "bun/index.js",
-        "bun/index.js.map",
         "bun/index.d.ts",
         "browser/index.js",
     ];

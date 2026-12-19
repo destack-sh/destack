@@ -111,7 +111,6 @@ test("reach modules across builds", async () => {
             ["output/workerd/used.js", moduleBytes('import "./chunk.js";')],
             ["output/workerd/chunk.js", moduleBytes("export const chunk = 1;")],
             ["output/workerd/unused.js", moduleBytes("export const unused = 1;")],
-            ["output/workerd/unused.js.map", moduleBytes("{}")],
         ]),
         {
             role: "library",
@@ -147,7 +146,7 @@ test("reach modules across builds", async () => {
             `${kitDigest}/output/workerd/chunk.js`,
             `${kitDigest}/output/workerd/used.js`,
         ].toSorted(),
-        unreached: ["output/workerd/unused.js", "output/workerd/unused.js.map"],
+        unreached: ["output/workerd/unused.js"],
     });
 
     // reach every module of a build whose module imports by a computed name
