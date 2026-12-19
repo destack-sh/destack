@@ -199,8 +199,10 @@ test("show a person by their address", () => {
 });
 
 test("show rich text whole below the fields", () => {
-    // write a note with a heading and a list in its body, mentioning a card, then embedding it
+    // write a note with a heading and a list in its body, mentioning a card and a person,
+    //  then embedding the card
     const launch = card.reference("space-1", "card-1");
+    const ada = principal.user.reference("universe", "user-1");
     const note = defineObject({
         name: "note",
         plural: "notes",
@@ -218,6 +220,8 @@ test("show rich text whole below the fields", () => {
             { node: { type: "list", value: { style: "bullet" }, depth: 0 } },
             { text: "tomato for " },
             { node: { type: "mention", value: launch } },
+            { text: " with " },
+            { node: { type: "mention", value: ada } },
             {
                 node: {
                     type: "embed",
@@ -228,7 +232,13 @@ test("show rich text whole below the fields", () => {
         ],
     };
     const references = new Map([
-        ["body", new Map([[launch.id, { type: card, row: cards[0] ?? {}, address: undefined }]])],
+        [
+            "body",
+            new Map([
+                [launch.id, { type: card, row: cards[0] ?? {}, address: undefined }],
+                [ada.id, { type: user, row: { id: ada.id }, address: "@ada" }],
+            ]),
+        ],
     ]);
     const person = new Frame(TestCli.terminal(TerminalSize.VT100), CONTEXT, references);
     const program = new Frame(TestCli.terminal(), CONTEXT, new Map());
@@ -245,11 +255,11 @@ test("show rich text whole below the fields", () => {
             "  Body",
             "  ## Seeds",
             "",
-            "  - tomato for @Launch",
+            "  - tomato for @Launch with @ada",
             "",
             "  Launch",
         ].join("\n"),
-        program: `id\tnote-1\ntitle\tGarden\nbody\t## Seeds  - tomato for ${Mention.markdown(launch, "card-1")}  ${Embed.markdown(launch, "card-1")}`,
+        program: `id\tnote-1\ntitle\tGarden\nbody\t## Seeds  - tomato for ${Mention.markdown(launch, "card-1")} with ${Mention.markdown(ada, "user-1")}  ${Embed.markdown(launch, "card-1")}`,
         empty: "  Empty  note-2\n",
     });
 });
