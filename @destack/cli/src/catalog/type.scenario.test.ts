@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { card } from "@example/board/object";
 import { DEFAULT_PAGE_LIMIT, PART_BYTES } from "@destack/object";
 import { placement } from "@destack/account/object";
+import { InstallationId } from "@destack/access";
 import { TestMachine } from "@destack/universe/test";
 import { present, schema } from "@destack/schema";
 import { expect, onTestFinished, single, test } from "@destack/test";
@@ -113,7 +114,7 @@ test("call cards from the command line", async () => {
     const inputIds = fromInput.map(({ output }) => Run.parse(JSON.parse(output)).id);
     const pluralNew = await line(terminal, ["cards", "new", "--title", "Plans", "--json"]);
 
-    // refuse a zero limit, a descending order as its own word, and a word in place of an identifier
+    // refuse invalid words and an app without a grant
     const refused = async (words: string[]) => {
         const { code, error } = await line(terminal, words);
 
@@ -123,7 +124,13 @@ test("call cards from the command line", async () => {
         await refused(["cards", "--limit", "0"]),
         await refused(["cards", "--sort", "-title"]),
         await refused(["card", "list"]),
+        await refused(["card", id, "can", "read", "--app", "work"]),
     ];
+    const work = await InstallationId.of(
+        { id: schema.string().parse(created["scope"]) },
+        "work",
+        terminal.computer.environment.crypto,
+    );
 
     // run an action once it applies, then refused, and an action without a target
     const action = await create(terminal, "Plans");
@@ -253,6 +260,10 @@ test("call cards from the command line", async () => {
             [
                 2,
                 "error  title 'list' is invalid: pass an identifier or a title, as 'cards' lists them",
+            ],
+            [
+                1,
+                `error  user '${terminal.login.subject.id}' is forbidden: missing grant for installation '${work}'\nreason  @destack/access GRANT_DENIED`,
             ],
         ],
         retitled: await printedOf(action),

@@ -882,11 +882,17 @@ function canCommand(noun: DiscoveryType, id: string): Command {
                 description: "The person to check, you by default",
                 argument: "@handle|email",
             },
+            app: {
+                type: "string",
+                description: "The installation acting for the person, in this space",
+                argument: "installation",
+            },
         },
         async run({ arguments: given, options, isJson: json }, context) {
             // read the object's scope
             const permission = schema.string().parse(given["permission"]);
             const as = CommandOption.string(options["as"], "as");
+            const app = CommandOption.string(options["app"], "app");
             const row = await noun.find(id, context);
             const { scope, ...object } = noun.type.reference(
                 schema.string().parse(row["scope"]),
@@ -894,12 +900,13 @@ function canCommand(noun: DiscoveryType, id: string): Command {
             );
 
             // check the permission
-            const remote = await noun.client(context, scope);
+            const remote = await noun.client(context);
             const explanation = await remote.check({
                 scope,
                 object,
                 permission,
                 ...(as === undefined ? {} : { subject: await context.subject(as) }),
+                ...(app === undefined ? {} : { actor: await context.installation(app) }),
             });
             if (json) {
                 await context.terminal.print(JSON.stringify(explanation));

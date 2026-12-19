@@ -11,12 +11,12 @@ import type { ObjectClient, ObjectsOf } from "@destack/object/client";
 import type { DeviceClient } from "@destack/object/device";
 import type registryPackage from "@destack/registry/package";
 import { packageObject } from "@destack/registry/object";
-import { PackageName } from "@destack/package";
+import { DeclarationName, PackageName } from "@destack/package";
 import type { Setting } from "@destack/setting";
 import { Account, PlacementEndpoint, AccountReference } from "@destack/account/object";
 import type { ComputerDevice, DeviceLocation } from "@destack/machine/device";
 import type { Session, SessionConsent, UserIdentity } from "@destack/account/client";
-import { Contact, principal, type StepUp } from "@destack/access";
+import { Contact, InstallationId, principal, type StepUp } from "@destack/access";
 import { type Identifier, schema, Version } from "@destack/schema";
 
 import type { Discovery } from "../catalog/discovery.ts";
@@ -290,6 +290,18 @@ export class CommandContext implements AsyncDisposable {
             "USAGE_INVALID",
             `person '${named}' is invalid: give a @handle, an email or a user identifier`,
         );
+    }
+
+    /** Reference an installation of the command line's space by its name. */
+    async installation(name: string): Promise<ObjectReference> {
+        const space = await this.requireSpace();
+        const id = await InstallationId.of(
+            { id: space },
+            DeclarationName.parse(name),
+            this.environment.crypto,
+        );
+
+        return principal.installation.reference(space, id);
     }
 
     /** Open the registry of a package name's account in its region's home as the person. */
