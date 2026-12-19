@@ -3,7 +3,7 @@ import { createAuthEndpoint, getSessionFromCtx } from "better-auth/api";
 import type { Clock } from "@destack/environment";
 import type { DatabaseConnection } from "@destack/db/database";
 import { present } from "@destack/schema";
-import { UNIVERSE_PAGES, type UniverseOrigin } from "../address/address.ts";
+import type { UniverseOrigin } from "../address/address.ts";
 import { Directory } from "../client/directory.ts";
 import { HOME_LOCATION_PATH } from "../authentication/path.ts";
 import { HomeLocation } from "../authentication/request.ts";
@@ -52,9 +52,7 @@ export const HomeLocator = {
                                 context.request?.headers.get("sec-fetch-mode") === "navigate";
                             const session = await getSessionFromCtx(context);
                             if (session === null && isPageLoad) {
-                                throw context.redirect(
-                                    `${universe.origin}${UNIVERSE_PAGES.signIn}`,
-                                );
+                                throw context.redirect(universe.page("signIn").href);
                             } else if (session === null) {
                                 throw AccountError.of(
                                     "SIGN_IN_UNAUTHENTICATED",

@@ -74,13 +74,13 @@ const MCP_PATHS: ReadonlySet<string> = new Set([
     "/.well-known/oauth-protected-resource/mcp/readonly",
 ]);
 
-/** The paths of the universe's pages for signing in and out, consent and devices: Home's views. */
+/** The universe's account pages: the names of Home's views, each answering at `/<name>`. */
 export const UNIVERSE_PAGES = {
-    signIn: "/sign-in",
-    signUp: "/sign-up",
-    signOut: "/sign-out",
-    consent: "/consent",
-    verification: "/verification",
+    signIn: "sign-in",
+    signUp: "sign-up",
+    signOut: "sign-out",
+    consent: "consent",
+    verification: "verification",
 } as const;
 
 /** What a path at the universe's origin addresses. */
@@ -209,9 +209,14 @@ export class UniverseOrigin {
         return UniverseOrigin.issuer(this.origin);
     }
 
+    /** Build the path of one of the universe's pages, such as `/sign-in`. */
+    static page(page: keyof typeof UNIVERSE_PAGES): string {
+        return `/${UNIVERSE_PAGES[page]}`;
+    }
+
     /** Build the URL of one of the universe's pages, such as `https://destack.app/sign-in`. */
     page(page: keyof typeof UNIVERSE_PAGES): URL {
-        return new URL(UNIVERSE_PAGES[page], this.origin);
+        return new URL(UniverseOrigin.page(page), this.origin);
     }
 
     /** The universe's own domain, its origin's host name. */

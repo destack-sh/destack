@@ -23,7 +23,7 @@ import {
     passkey,
     userLogin,
 } from "../object/index.ts";
-import { InstallationOrigin, UNIVERSE_PAGES } from "../address/index.ts";
+import { InstallationOrigin } from "../address/index.ts";
 import {
     DOMAINS,
     ISSUER,
@@ -429,7 +429,7 @@ test("locate the person's Home", async () => {
         pages: [
             [302, `${UNIVERSE.origin}/`],
             [302, `${UNIVERSE.url("ada.destack.space")}/`],
-            [302, `${UNIVERSE.origin}${UNIVERSE_PAGES.signIn}`],
+            [302, UNIVERSE.page("signIn").href],
         ],
     });
 });

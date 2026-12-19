@@ -15,6 +15,7 @@ import {
     DEVICE_REQUEST_PATH,
 } from "../authentication/path.ts";
 import type { SignUp } from "../better-auth/sign-up.ts";
+import { UniverseOrigin } from "../address/address.ts";
 import { Issuer } from "../client/issuer.ts";
 
 /** The redirects a browser follows at most, the Fetch standard's limit. */
@@ -200,9 +201,9 @@ export class TestBrowser {
 
             // sign in on a sign-in view, approve a consent view, and follow any other page
             const page = new URL(next);
-            if (page.pathname.endsWith("/sign-in")) {
+            if (page.pathname.endsWith(UniverseOrigin.page("signIn"))) {
                 next = await this.#continue(page, person);
-            } else if (page.pathname.endsWith("/consent")) {
+            } else if (page.pathname.endsWith(UniverseOrigin.page("consent"))) {
                 next = await this.consent(next, "approve");
             } else {
                 next = TestBrowser.location(await this.fetch(next));
