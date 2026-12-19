@@ -31,6 +31,7 @@ const page = new Policy(module1.package, {
     name: "page",
     relations: { owner: { subjects: [principal.user] } },
     permissions: { read: relation("owner"), write: relation("owner") },
+    reserved: ["read", "write"],
 });
 
 /** Sheets their owners read. */
@@ -38,6 +39,7 @@ const sheet = new Policy(module1.package, {
     name: "sheet",
     relations: { owner: { subjects: [principal.user] } },
     permissions: { read: relation("owner") },
+    reserved: ["read"],
 });
 
 /** Pieces of a page's or a sheet's text, read through their parent. */
@@ -69,6 +71,7 @@ const profile = new Policy(module1.package, {
     name: "profile",
     relations: { owner: { subjects: [principal.user] } },
     permissions: { read: relation("owner") },
+    reserved: ["read"],
 });
 
 /** People: global scopes in the universe, read by their owner in their own scope. */
@@ -76,6 +79,7 @@ const person = new Policy(module1.package, {
     name: "person",
     relations: { owner: { subjects: [principal.user] } },
     permissions: { read: relation("owner") },
+    reserved: ["read"],
     scope: true,
     isGlobal: true,
 });
@@ -86,6 +90,7 @@ const memo = new Policy(module1.package, {
     relations: { owner: { subjects: [principal.user] } },
     attributes: { app: "string" },
     permissions: { read: relation("owner") },
+    reserved: ["read"],
 });
 
 /** Memos with an app attribute. */

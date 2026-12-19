@@ -32,6 +32,17 @@ import { TableMapping, type FieldRelation } from "./mapping.ts";
 /** The policies whose scopes their principal owns: the universe and every kind of principal. */
 const OWNING_POLICIES = [universe, ...Object.values(principal)];
 
+/** The principals that each stand for one actor, as a person or a program, never a set of them. */
+const PERSONAL_PRINCIPALS: readonly Policy[] = [
+    principal.user,
+    principal.machine,
+    principal.client,
+    principal.device,
+    principal.installation,
+    principal.contact,
+    principal.anonymous,
+];
+
 /** The feed heartbeats an access replica may miss before it is stale. */
 export const LAG_BEATS = 3;
 
@@ -259,6 +270,15 @@ export class AccessSchema {
         }
         for (const type of types) {
             this.#validateScopeRelations(type);
+        }
+
+        // refuse each unreserved permission of one actor at once, as roles would grant it
+        const personal = types.flatMap((type) => this.#unreservedPersonal(type));
+        if (personal.length > 0) {
+            throw AccessError.of(
+                "DECLARATION_BROKEN",
+                `reserve each permission of one actor, as roles grant every other by name: '${personal.join("', '")}'`,
+            );
         }
 
         // list the types whose access rows this database stores
@@ -1301,6 +1321,102 @@ export class AccessSchema {
                 `'${type.name}.${name}' is a scope relation: a field cannot store it`,
             );
         }
+    }
+
+    /** List each unreserved permission of one actor on the row, with its relation. */
+    #unreservedPersonal(type: Policy): string[] {
+        // read the relations the type's rows store in fields, none for an unmapped type
+        const mapping = this.mapping({ packageId: type.definition.packageId, type: type.name });
+        if (mapping === undefined) {
+            return [];
+        }
+
+        // list each permission a role would grant by name, though it names one actor on the row
+        return Object.entries(type.definition.permissions).flatMap(([name, expression]) => {
+            const relation = this.#personalRelation(type, mapping, expression, new Set([name]));
+            const key = PermissionReference.key({
+                packageId: type.definition.packageId,
+                type: type.name,
+                name,
+            });
+
+            return relation === undefined || this.reserved.has(key)
+                ? []
+                : [`${type.name}.${name} through ${relation}`];
+        });
+    }
+
+    /** Find the relation by which an expression requires one actor on the row, absent for none. */
+    #personalRelation(
+        type: Policy,
+        mapping: TableMapping,
+        expression: AccessExpression,
+        visiting: Set<string>,
+    ): string | undefined {
+        // require the actor a field of fixed principal types names
+        if (expression.kind === "relation") {
+            const declared = type.definition.relations[expression.name];
+            const subjects = declared?.subjects ?? [];
+            const isPersonal =
+                mapping.relations[expression.name] !== undefined &&
+                declared?.open !== true &&
+                subjects.length > 0 &&
+                subjects.every((subject) => AccessSchema.#isPersonal(subject));
+
+            return isPersonal ? expression.name : undefined;
+        }
+        // require the row's own principal
+        else if (expression.kind === "self") {
+            return "self";
+        }
+        // require what the aliased permission requires, once, as a cycle requires no actor
+        else if (expression.kind === "permission") {
+            const aliased = type.definition.permissions[expression.name];
+            if (aliased === undefined || visiting.has(expression.name)) {
+                return undefined;
+            }
+
+            return this.#personalRelation(
+                type,
+                mapping,
+                aliased,
+                new Set([...visiting, expression.name]),
+            );
+        }
+        // require an actor when any part of an intersection does
+        else if (expression.kind === "intersection") {
+            return expression.expressions
+                .map((each) => this.#personalRelation(type, mapping, each, visiting))
+                .find((relation) => relation !== undefined);
+        }
+        // require what the kept part of an exclusion requires
+        else if (expression.kind === "exclusion") {
+            return this.#personalRelation(type, mapping, expression.include, visiting);
+        }
+        // require an actor through a union only when every branch does
+        else if (expression.kind === "union") {
+            const relations = expression.expressions.map((each) =>
+                this.#personalRelation(type, mapping, each, visiting),
+            );
+
+            return relations.every((relation) => relation !== undefined) ? relations[0] : undefined;
+        }
+        // require no actor through a chain, a condition, a set or nothing
+        else {
+            return undefined;
+        }
+    }
+
+    /** Report whether a subject type is one actor: a direct principal, never a set or everyone. */
+    static #isPersonal(subject: SubjectType): boolean {
+        return (
+            subject.relation === undefined &&
+            subject.wildcard !== true &&
+            PERSONAL_PRINCIPALS.some(
+                (each) =>
+                    each.definition.packageId === subject.packageId && each.name === subject.type,
+            )
+        );
     }
 
     /** Require a subject type to refer to a registered type and one of its relations. */
