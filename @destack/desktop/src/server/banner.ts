@@ -45,7 +45,7 @@ export class Banner {
     /** The notice the banner tells of. */
     readonly notice: Pick<
         Notice,
-        "id" | "scope" | "packageId" | "content" | "actions" | "interruption"
+        "id" | "scope" | "packageId" | "title" | "body" | "actions" | "interruption"
     >;
 
     /** Take a message as its banner. */
@@ -133,7 +133,7 @@ export class Banner {
             if (shown.has(banner.id) || banner.isDelivered) {
                 return [];
             }
-            const { title, body } = banner.notice.content;
+            const { title, body } = banner.notice;
 
             return [
                 {
