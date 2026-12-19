@@ -727,6 +727,18 @@ export class FlagSet {
 
     /** Refuse a method's input that lacks a required one, naming the flag that gives it. */
     require(method: string, input: JsonObject): void {
+        // require a text of a replacement, whose input the call writes from its texts
+        if (this.type.method(method).kind === "replace") {
+            if (this.flags.some(({ path }) => input[nth(path, 0)] !== undefined)) {
+                return;
+            }
+            const named = this.flags.map((flag) => `--${flag.name}`);
+            throw CliError.of(
+                "USAGE_INVALID",
+                `usage is invalid: missing one of '${named.join("', '")}'`,
+            );
+        }
+
         // find the missing required inputs, except the route field
         const routeField = this.type.route.field;
         const missing = this.type
