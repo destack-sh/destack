@@ -449,7 +449,8 @@ test("invite an operator", async () => {
     const inviter = Scope.universe;
 
     // list the invitation to the new operator alone, from the universe itself, and accept it
-    const invited = (await operator.client(accountPackage).user.invited({ id: operator.id })).items;
+    const invited = (await operator.client(accountPackage).user.invitations({ id: operator.id }))
+        .items;
     const { id } = nth(invited, 0);
     await operator.client(objectPackage).invitation.accept({
         scope: Scope.universe.id,
@@ -464,11 +465,11 @@ test("invite an operator", async () => {
     });
     expect([
         invited,
-        (await stranger.client(accountPackage).user.invited({ id: stranger.id })).items,
+        (await stranger.client(accountPackage).user.invitations({ id: stranger.id })).items,
         items
             .map((membership) => [membership.subject.id, membership.relation])
             .toSorted((left, right) => String(left[0]).localeCompare(String(right[0]))),
-        (await operator.client(accountPackage).user.invited({ id: operator.id })).items,
+        (await operator.client(accountPackage).user.invitations({ id: operator.id })).items,
     ]).toEqual([
         [
             {

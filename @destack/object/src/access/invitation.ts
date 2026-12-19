@@ -1,6 +1,6 @@
 import * as access from "@destack/access";
 import { accessInvitation, Invitation } from "@destack/access";
-import { InviteInput, InviteFields } from "../trait/shareable.ts";
+import { InviteFields, Shareable } from "../trait/shareable.ts";
 import { Empty } from "../method/procedure.ts";
 import { ObjectReference } from "@destack/sync";
 import { schema } from "@destack/schema";
@@ -8,7 +8,6 @@ import { defineMethod } from "../method/method.ts";
 import { type MethodBuilder } from "../method/builder.ts";
 import { defineObject } from "../object/object.ts";
 import { ObjectPolicy } from "../object/access.ts";
-import { ObjectAppearance } from "../presentation/appearance.ts";
 import { argument, plural, t } from "@destack/locale";
 
 /** An invitation to create: its object, the relationship it offers, and why. */
@@ -51,27 +50,10 @@ export const invitation = defineObject(
                 output: access.Invitation.schema,
             }),
             handler: async (context) => {
-                // invite to the relationship on the object, in the scope it would live in
+                // invite to the relationship on the object the input refers to
                 const { object, ...invited } = InvitationInput.parse(context.input);
-                const { relationship: offered, ...details } = InviteInput.parse(invited);
-                const relationship = { ...offered, object };
-                await ObjectPolicy.requireScope(context, relationship);
-                const { type, row } = await ObjectPolicy.requireObject(context, object, {
-                    deleted: "exclude",
-                });
 
-                // capture the object's title, else the identifier people use for it, for the invitee
-                const { title: field } = type.presentation;
-                const stored = field === undefined ? undefined : row[field];
-                const title =
-                    typeof stored === "string" && stored !== ""
-                        ? stored
-                        : ObjectAppearance.identifier(type, row);
-
-                return Invitation.create(
-                    { ...details, title, relationship },
-                    context.authorization,
-                );
+                return await Shareable.invite(context, object, invited);
             },
         }),
         accept: defineMethod<{
@@ -97,18 +79,7 @@ export const invitation = defineObject(
                 input: schemas.target.extend(schemas.replay),
                 output: access.Relationship.schema,
             }),
-            handler: async (context) => {
-                // accept as the caller, on an object outside the trash
-                const { relationship } = await Invitation.read(
-                    context.transaction,
-                    context.target.id,
-                );
-                await ObjectPolicy.requireObject(context, relationship.object, {
-                    deleted: "exclude",
-                });
-
-                return Invitation.accept(context.target.id, context.authorization);
-            },
+            handler: (context) => Shareable.accept(context, context.target.id),
         }),
         delete: defineMethod<{
             kind: "custom";

@@ -1,4 +1,13 @@
-import { anyone, Contact, none, principal, relation, union, Invitation } from "@destack/access";
+import {
+    anyone,
+    Contact,
+    none,
+    principal,
+    relation,
+    union,
+    Invitation,
+    Relationship,
+} from "@destack/access";
 import { and, eq, isNull, type SQL, type SelectRecord } from "@destack/db";
 import type { DatabaseConnection } from "@destack/db/database";
 import { defineObject, field, trashable, shareable, suspendable } from "@destack/object";
@@ -88,13 +97,22 @@ export const user = defineObject(
             permission: "read",
             output: schema.object({ handle: AccountHandle }),
         }),
-        invited: method.query({
+        invitations: method.query({
             title: t.context("action")`List invitations`,
             permission: "open",
             output: schema.object({
                 /** The pending invitations to the user or the user's verified email. */
                 items: schema.array(Invitation.schema),
             }),
+        }),
+        accept: method.mutation({
+            title: t.context("action")`Accept invitation`,
+            permission: "open",
+            input: schema.object({
+                /** The invitation to accept, one of the user's. */
+                invitation: schema.identifier("invitation"),
+            }),
+            output: Relationship.schema,
         }),
         /** Read where the person receives notifications beyond an inbox, and in which language. */
         recipient: method.query({

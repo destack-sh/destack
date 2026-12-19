@@ -434,6 +434,12 @@
             "locations": ["src/method/message.ts"],
             "translation": "{$objects} kon niet worden hersteld"
         },
+        "1ru9qbmayqgg8": {
+            "source": "Invite",
+            "context": "action",
+            "locations": ["src/trait/shareable.ts"],
+            "translation": "Uitnodigen"
+        },
         "1s56a5qaj35z": {
             "source": "Confirm",
             "context": "action",

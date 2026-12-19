@@ -56,8 +56,8 @@ const PHASE_KINDS: Readonly<Partial<Record<MethodKind, ObjectPhase>>> = {
 /** The method kinds each listed phase allows, the trash's reads among them. */
 const PHASE_METHODS: Readonly<Partial<Record<ObjectPhase, ReadonlySet<MethodKind>>>> = {
     trashed: new Set(["get", "relationships", "restore", "purge"]),
-    archived: new Set(["unarchive", "delete", "grant", "revoke"]),
-    template: new Set(["update", "move", "delete", "grant", "revoke", "edit", "replace"]),
+    archived: new Set(["unarchive", "delete", "grant", "invite", "revoke"]),
+    template: new Set(["update", "move", "delete", "grant", "invite", "revoke", "edit", "replace"]),
 };
 
 /** The traits that put objects in phases beyond live. */

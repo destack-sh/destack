@@ -295,6 +295,12 @@
             "locations": ["src/object/region.ts"],
             "translation": ".input {$count :number} .match $count one {{regio}} * {{regio’s}}"
         },
+        "2lgekf5bdblw4": {
+            "source": "Accept invitation",
+            "context": "action",
+            "locations": ["src/object/user.ts"],
+            "translation": "Uitnodiging accepteren"
+        },
         "2meg64w6ug5uj": {
             "source": "Revoke",
             "context": "action",

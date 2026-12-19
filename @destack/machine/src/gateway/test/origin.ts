@@ -651,7 +651,7 @@ export async function openShared(
     const accepting = await computer.device.session(member.id);
     const { items } = await accepting
         .client(accountPackage)
-        .user.invited({ id: member.subject.id });
+        .user.invitations({ id: member.subject.id });
     expect(items.map((each) => each.id)).toEqual([invitation.id]);
     await accepting.client(objectPackage).invitation.accept({
         scope: computer.world.owner.account,

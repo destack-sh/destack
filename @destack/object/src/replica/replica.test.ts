@@ -2977,7 +2977,11 @@ test("derive shared partition roles", () => {
                     },
                 },
                 () => ({
-                    explain: Shareable.methods({ grant: "manage", read: "read" }).explain,
+                    explain: Shareable.methods({
+                        grant: "manage",
+                        read: "read",
+                        isPartition: false,
+                    }).explain,
                 }),
             ),
         ),

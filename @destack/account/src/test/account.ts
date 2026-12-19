@@ -1413,11 +1413,12 @@ export class TestAccount implements AsyncDisposable {
         const operator = await this.signIn(OPERATOR_EMAIL);
 
         // accept the invitation the platform stores for the operator
-        const [invited] = (await operator.client(accountPackage).user.invited({ id: ids.operator }))
-            .items;
+        const [invitation] = (
+            await operator.client(accountPackage).user.invitations({ id: ids.operator })
+        ).items;
         await operator.client(objectPackage).invitation.accept({
             scope: Scope.universe.id,
-            id: present(invited, "the invitation to operate").id,
+            id: present(invitation, "the invitation to operate").id,
         });
     }
 

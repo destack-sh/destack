@@ -482,11 +482,12 @@ const FOREIGN_REFUSED = [
 const DERIVED_NAMESPACE: Uuid = "9b6e4f12-7a3c-8d51-b2e8-4c0f6a9d3e57";
 
 /** The kinds of the methods that write only an object's access rows. */
-export const ACCESS_KINDS: ReadonlySet<MethodKind> = new Set(["grant", "revoke"]);
+export const ACCESS_KINDS: ReadonlySet<MethodKind> = new Set(["grant", "invite", "revoke"]);
 
 /** The kinds of the methods sharing an object's row through its relationships. */
 const SHARING_KINDS: ReadonlySet<MethodKind> = new Set([
-    ...ACCESS_KINDS,
+    "grant",
+    "revoke",
     "relationships",
     "explain",
 ]);

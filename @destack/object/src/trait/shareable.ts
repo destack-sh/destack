@@ -9,9 +9,10 @@ import {
     through,
     union,
     Explanation,
+    Invitation,
     Relationship,
 } from "@destack/access";
-import { AccessName, Subject } from "@destack/sync";
+import { AccessName, type ObjectReference, Subject } from "@destack/sync";
 import type * as sync from "@destack/sync";
 import { Digest, Instant, schema } from "@destack/schema";
 import { type Message, t } from "@destack/locale";
@@ -34,6 +35,7 @@ import {
 } from "../method/procedure.ts";
 import { Step } from "../method/step.ts";
 import { ObjectPolicy } from "../object/access.ts";
+import { ObjectAppearance } from "../presentation/appearance.ts";
 import {
     ObjectPermissions,
     type ObjectDefinition,
@@ -81,14 +83,29 @@ export const GrantInput = schema.union([
     schema.object({ ...SubjectFields, role: schema.identifier("role") }),
 ]);
 
-/** The fields inviting a subject to a relationship: the caller, a principal, or a contact. */
-export const InviteFields = {
-    /** The relationship to invite to. */
-    relationship: schema.object(GrantFields),
+/** The relationship an invitation offers: a relation or role, and its subject. */
+const InviteRelationship = {
+    /** The declared relation to offer. */
+    relation: AccessName.exactOptional(),
+    /** The role to offer. */
+    role: schema.identifier("role").exactOptional(),
+    /** The subject to invite. */
+    subject: Subject,
+};
+
+/** The fields of an invitation beside its relationship: why, and until when. */
+export const InviteDetails = {
     /** Why the caller asks for or offers the relationship. */
     purpose: schema.string().min(1).max(1000).exactOptional(),
     /** When the invitation lapses in UTC epoch milliseconds, a week from now by default. */
     expiresAt: Instant.exactOptional(),
+};
+
+/** The fields inviting a subject to a relationship: the caller, a principal, or a contact. */
+export const InviteFields = {
+    /** The relationship to invite to. */
+    relationship: schema.object(GrantFields),
+    ...InviteDetails,
 };
 
 /** A relationship sharing methods invite: through exactly one declared relation or role. */
@@ -140,12 +157,14 @@ export type ShareableDefinition<Permission extends string = string> = (
     readonly read?: Permission;
 };
 
-/** The permissions of sharing: the one granting relationships, and the one seeing them. */
-export interface SharingGate {
+/** The options of the shareable trait: its permissions, and whether its objects are partitions. */
+export interface ShareableOptions {
     /** The permission whose holders grant and revoke relationships. */
     readonly grant: string;
     /** The permission whose holders see the relationships. */
     readonly read: string;
+    /** Whether the objects are partitions, whose access lives in their partition. */
+    readonly isPartition: boolean;
 }
 
 /** The sharing permission: the definition's, `manage` through roles, or undefined. */
@@ -332,22 +351,27 @@ export const Roles = {
 };
 
 /** Objects callers share through relationships and invitations. */
-const shareableTrait: TraitBehavior<SharingGate> = {
+const shareableTrait: TraitBehavior<ShareableOptions> = {
     key: "shareable",
     storages: ["durable"],
     options: (definition) => {
-        // derive no sharing methods for a partitioned scope, shared through its relationships
+        // derive the sharing gate where the roles give one
         const grant = Roles.gate(definition);
         const isPartition =
             definition.partition === true || definition.represents?.definition.partition === true;
 
-        return grant === undefined || isPartition
+        return grant === undefined
             ? undefined
-            : { grant, read: definition.shareable?.read ?? "read" };
+            : { grant, read: definition.shareable?.read ?? "read", isPartition };
     },
     columns: () => ({}),
     constraints: () => [],
-    methods: (options) => Shareable.methods(options),
+    methods: (gate) => {
+        // offer a partition only invitations, as its access lives in its partition
+        const methods = Shareable.methods(gate);
+
+        return gate.isPartition ? { invite: methods.invite } : methods;
+    },
 };
 
 /** Share objects through relationships and invitations. */
@@ -366,6 +390,15 @@ export type ShareableProcedures<Object extends ObjectType> = {
     grant: Procedure<
         schema.Object<TargetFields<Object> & ReplayFields<Object> & typeof GrantFields>,
         typeof Relationship.schema
+    >;
+    invite: Procedure<
+        schema.Object<
+            TargetFields<Object> &
+                ReplayFields<Object> &
+                typeof InviteRelationship &
+                typeof InviteDetails
+        >,
+        typeof Invitation.schema
     >;
     revoke: Procedure<
         schema.Object<TargetFields<Object> & ReplayFields<Object> & typeof RelationshipFields>,
@@ -401,8 +434,41 @@ export const Shareable = {
         return grant.data;
     },
 
+    /** Invite a subject to a relationship on an object, titled for the invitee. */
+    async invite(
+        context: MethodCall,
+        object: ObjectReference,
+        input: unknown,
+    ): Promise<Invitation> {
+        // invite to the relationship on the object, in the scope it would live in
+        const { relationship: offered, ...details } = InviteInput.parse(input);
+        const relationship = { ...offered, object };
+        await ObjectPolicy.requireScope(context, relationship);
+        const { type, row } = await ObjectPolicy.requireObject(context, object, {
+            deleted: "exclude",
+        });
+
+        // title it by the object's title, else the identifier people use for it
+        const { title: titleField } = type.presentation;
+        const stored = titleField === undefined ? undefined : row[titleField];
+        const title =
+            typeof stored === "string" && stored !== ""
+                ? stored
+                : ObjectAppearance.identifier(type, row);
+
+        return Invitation.create({ ...details, title, relationship }, context.authorization);
+    },
+
+    /** Accept an invitation as the caller, on an object outside the trash. */
+    async accept(context: MethodCall, id: string): Promise<Relationship> {
+        const { relationship } = await Invitation.read(context.transaction, id);
+        await ObjectPolicy.requireObject(context, relationship.object, { deleted: "exclude" });
+
+        return Invitation.accept(id, context.authorization);
+    },
+
     /** Declare an object's sharing methods: relationships, grants, invitations and explanations. */
-    methods({ grant, read }: SharingGate) {
+    methods({ grant, read }: ShareableOptions) {
         return {
             relationships: Shareable.sharingMethod(
                 "relationships",
@@ -461,6 +527,32 @@ export const Shareable = {
                               });
 
                     return call === undefined ? undefined : [call];
+                },
+            ),
+            invite: Shareable.sharingMethod(
+                "invite",
+                t.context("action")`Invite`,
+                { permission: grant, mutates: true },
+                { method: "POST", path: "/{id}/invite" },
+                (schemas) =>
+                    schemas.target.extend({
+                        ...schemas.replay,
+                        ...InviteRelationship,
+                        ...InviteDetails,
+                    }),
+                Invitation.schema,
+                async (call) => {
+                    // split the relationship from the invitation's purpose and lapse
+                    const details = schema.object(InviteDetails).strip().parse(call.input);
+                    const relationship = schema
+                        .object(InviteRelationship)
+                        .strip()
+                        .parse(call.input);
+
+                    return await Shareable.invite(call, call.reference(), {
+                        relationship,
+                        ...details,
+                    });
                 },
             ),
             revoke: Shareable.sharingMethod(

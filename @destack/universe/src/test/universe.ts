@@ -463,7 +463,7 @@ export class TestUniverse implements AsyncDisposable {
     async #join(operator: TestPerson): Promise<void> {
         // find the invitation the platform stores for the operator
         const user = schema.identifier("user").parse(operator.subject.id);
-        const { items } = await operator.client(accountPackage).user.invited({ id: user });
+        const { items } = await operator.client(accountPackage).user.invitations({ id: user });
 
         // accept it once, joining the organization as its owner
         const [invited] = items;

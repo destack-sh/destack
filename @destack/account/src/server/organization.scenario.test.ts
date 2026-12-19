@@ -229,7 +229,7 @@ test("accept an invitation", async () => {
     });
 
     // list it to the invitee, and accept it as them
-    const listed = await invitee.client(accountPackage).user.invited({ id: invitee.id });
+    const listed = await invitee.client(accountPackage).user.invitations({ id: invitee.id });
     await invitee.client(objectPackage).invitation.accept({
         scope: Scope.universe.id,
         id: invited.id,

@@ -5,7 +5,7 @@ import { AccountHandle, type HandleAvailability } from "../address/handle.ts";
 import { user } from "../object/user.ts";
 import { client } from "../object/client.ts";
 import { Recipient } from "../object/recipient.ts";
-import { invited } from "./invitation.ts";
+import { accept, invitations } from "./invitation.ts";
 import { AccountError } from "../error/error.ts";
 
 /** The candidate handles one suggestion reads at once. */
@@ -18,7 +18,8 @@ export function implementUser(): typeof user {
             update,
             suggestHandle,
             checkHandle,
-            invited,
+            invitations,
+            accept,
             recipient: async (call) => {
                 // read the person's guarded profile and unrevoked clients, which only account reveals
                 const { id } = call.target;
