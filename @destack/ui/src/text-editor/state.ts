@@ -335,6 +335,8 @@ export class TextEditorState {
         const isShifted = event.shiftKey;
         const isPlain = !event.altKey && !event.ctrlKey && !event.metaKey;
         let isTaken = isPlain;
+        const isCaret = kind === "text" && isPlain && !isShifted && anchor === head;
+        const onto = isCaret ? this.#stepsOnto(event.key, head) : undefined;
         if (event.key === "Escape" && kind !== "blocks" && isPlain && !this.text.schema.isLine) {
             this.state.selectBlocks(lines.anchor, lines.head);
         }
@@ -349,6 +351,10 @@ export class TextEditorState {
         // extend the cell selection with Shift and an arrow
         else if (isShifted && isPlain && this.state.stretch(event.key, kind)) {
             isTaken = true;
+        }
+        // select a block without text the caret steps onto, as no caret fits in it
+        else if (onto !== undefined) {
+            this.state.selectBlocks(onto, onto);
         } else if (selected === undefined || !isPlain) {
             isTaken = false;
         }
@@ -378,6 +384,25 @@ export class TextEditorState {
         }
 
         return isTaken;
+    }
+
+    /** Find the line without text an arrow steps onto from the caret's edge row. */
+    #stepsOnto(key: string, head: number): number | undefined {
+        // take the line above or below the caret's
+        const by = key === "ArrowUp" ? -1 : key === "ArrowDown" ? 1 : 0;
+        const index = this.state.lineIndex(head);
+        const next = by === 0 ? undefined : this.state.current()[index + by];
+        if (next === undefined || this.state.contentOf(next) !== "none") {
+            return undefined;
+        }
+
+        // step only from the row at the line's edge, as other rows move within the line
+        const line = nth(this.state.current(), index);
+        const edge = by === -1 ? this.state.start(line) : this.state.end(index);
+        const top = this.box(head, head)?.y;
+        const isEdge = top !== undefined && top === this.box(edge, edge)?.y;
+
+        return isEdge ? index + by : undefined;
     }
 
     /** List the keys of the lines actions act on: the selected ones, else the caret's line. */
