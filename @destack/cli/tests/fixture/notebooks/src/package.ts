@@ -19,6 +19,7 @@ export const notebook = defineObject(
         },
         access: {
             permissions: { read: relation("owner"), manage: relation("owner") },
+            reserved: ["read", "manage"],
         },
         traits: [tracked({ by: "manage" })],
     },

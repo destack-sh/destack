@@ -54,7 +54,10 @@ const card = defineObject(
         title: t`${plural(argument("count"), { one: "card", other: "cards" })}`,
         scope: space,
         fields: { title: field.string(), owner: field.subject().optional() },
-        access: { permissions: { read: relation("owner"), write: relation("owner") } },
+        access: {
+            permissions: { read: relation("owner"), write: relation("owner") },
+            reserved: ["read", "write"],
+        },
     },
     (method) => ({ create: method.create() }),
 );
@@ -67,7 +70,10 @@ const note = defineObject(
         title: t`${plural(argument("count"), { one: "note", other: "notes" })}`,
         scope: space,
         fields: { title: field.string(), body: field.text(RICH_TEXT) },
-        access: { permissions: { read: relation("owner"), write: relation("owner") } },
+        access: {
+            permissions: { read: relation("owner"), write: relation("owner") },
+            reserved: ["read", "write"],
+        },
     },
     (method) => ({ create: method.create() }),
 );
@@ -81,7 +87,10 @@ const step = defineObject(
         scope: space,
         fields: { title: field.string().labeled(t.context("label")`name`) },
         traits: [nested({ in: "self", optional: true, add: "write" })],
-        access: { permissions: { read: relation("owner"), write: relation("owner") } },
+        access: {
+            permissions: { read: relation("owner"), write: relation("owner") },
+            reserved: ["read", "write"],
+        },
     },
     (method) => ({ create: method.create() }),
 );
@@ -95,7 +104,10 @@ const remark = defineObject(
         scope: space,
         fields: { text: field.string() },
         traits: [nested({ in: "any", add: "write" })],
-        access: { permissions: { read: relation("owner"), write: relation("owner") } },
+        access: {
+            permissions: { read: relation("owner"), write: relation("owner") },
+            reserved: ["read", "write"],
+        },
     },
     (method) => ({ create: method.create() }),
 );
@@ -114,7 +126,10 @@ const shape = defineObject(
                 group: { title: t`Group`, members: {} },
             }),
         },
-        access: { permissions: { read: relation("owner"), write: relation("owner") } },
+        access: {
+            permissions: { read: relation("owner"), write: relation("owner") },
+            reserved: ["read", "write"],
+        },
     },
     (method) => ({ create: method.create() }),
 );
@@ -155,7 +170,10 @@ test("describe a choice flag by its titles", () => {
                     })
                     .labeled(t`Status`),
             },
-            access: { permissions: { read: relation("owner"), write: relation("owner") } },
+            access: {
+                permissions: { read: relation("owner"), write: relation("owner") },
+                reserved: ["read", "write"],
+            },
         },
         (method) => ({ create: method.create() }),
     );
@@ -190,7 +208,10 @@ test("take a replacement's texts as Markdown flags", async () => {
                 body: field.text(RICH_TEXT).labeled(t`Body`),
                 summary: field.text().labeled(t`Summary`),
             },
-            access: { permissions: { read: relation("owner"), write: relation("owner") } },
+            access: {
+                permissions: { read: relation("owner"), write: relation("owner") },
+                reserved: ["read", "write"],
+            },
         },
         (method) => ({ create: method.create(), update: method.update() }),
     );
@@ -225,7 +246,10 @@ test("take a cover image from a file beside its focus", () => {
             title: t`${plural(argument("count"), { one: "board", other: "boards" })}`,
             scope: space,
             fields: { title: field.string() },
-            access: { permissions: { read: relation("owner"), write: relation("owner") } },
+            access: {
+                permissions: { read: relation("owner"), write: relation("owner") },
+                reserved: ["read", "write"],
+            },
             traits: [presentable({ cover: { limits: { accept: ["image/*"], size: 2048 } } })],
         },
         (method) => ({ create: method.create(), update: method.update() }),

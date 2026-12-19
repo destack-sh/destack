@@ -22,6 +22,7 @@ function declared(name: string, identity = name) {
         fields: {},
         access: {
             permissions: { read: relation("owner") },
+            reserved: ["read"],
             relations: { owner: { subjects: [principal.user] } },
         },
     });

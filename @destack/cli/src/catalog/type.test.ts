@@ -23,6 +23,7 @@ const task = defineObject({
     traits: [numbered({ defaultKey: "TASK", identifier: "live" })],
     access: {
         permissions: { read: relation("owner") },
+        reserved: ["read"],
         relations: { owner: { subjects: [principal.user] } },
     },
 });
