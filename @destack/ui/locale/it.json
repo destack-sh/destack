@@ -3138,6 +3138,12 @@
             "locations": ["src/marker/marker.tsx"],
             "translation": "Errore"
         },
+        "2euy3gqcvya1e": {
+            "source": "Add file",
+            "context": "action",
+            "locations": ["src/inspector/inspector.tsx"],
+            "translation": "Aggiungi file"
+        },
         "2f0rsv5q9guco": {
             "source": "Plain",
             "context": "option",

@@ -1,5 +1,14 @@
 import { argument, plural, t } from "@destack/locale";
-import { customizable, link, Place, tag, tagging, tracked } from "@destack/object";
+import {
+    customizable,
+    file,
+    link,
+    ObjectFile,
+    Place,
+    tag,
+    tagging,
+    tracked,
+} from "@destack/object";
 import { comment } from "@destack/object";
 import { present } from "@destack/schema";
 import * as style from "@destack/style";
@@ -17,12 +26,17 @@ import {
     useAppearance,
     useLocale,
     useLocation,
+    useActions,
     useClient,
+    useContext,
+    ObjectLookupContext,
     useObjects,
     useQuery,
     useSelection,
 } from "@destack/view";
 import { ChoiceIcon } from "../choice-icon/index.ts";
+import { Button } from "../button/index.ts";
+import { Icon } from "../icon/index.ts";
 import { text } from "@destack/theme/text";
 import { FieldSizeContext } from "../field/index.ts";
 import { Header, HeaderIcon, HeaderTitle } from "../header/index.ts";
@@ -48,6 +62,9 @@ import {
     ObjectChipTrigger,
 } from "../object-chip/index.ts";
 import { Stack } from "../stack/index.ts";
+import { Dropzone, DropzoneOverlay, DropzoneTrigger } from "../dropzone/index.ts";
+import { FileItem, FileItemGroup } from "../file-item/index.ts";
+import { ObjectUploads } from "../object-upload/index.ts";
 import { ObjectTitleInput } from "../object-header/index.ts";
 
 /** The styles of an inspector. */
@@ -224,6 +241,17 @@ export function InspectorProperties(properties: {
             >
                 {(one) => <InspectorTags object={one()} />}
             </Show>
+
+            {/* One object's files, where its type takes them */}
+            <Show
+                when={
+                    found().length === 1 && found()[0]?.type.attaches(file) === true
+                        ? found()[0]
+                        : undefined
+                }
+            >
+                {(one) => <InspectorFiles object={one()} />}
+            </Show>
         </Show>
     );
 }
@@ -398,6 +426,97 @@ function InspectorTags(properties: { readonly object: LookupObject }): JSX.Eleme
                     xstyle={taggings().length === 0 && styles.add}
                 />
             </Cluster>
+        </ObjectProperties>
+    );
+}
+
+/** Render one object's files, each opened or removed, with a zone sending more under it. */
+function InspectorFiles(properties: { readonly object: LookupObject }): JSX.Element {
+    // follow the object's files
+    const locale = useLocale();
+    const actions = useActions();
+    const lookup = present(useContext(ObjectLookupContext), "the object lookup of a mounted view");
+    const client = useClient({ file });
+    const files = useQuery(() =>
+        client.file.findMany({ where: { parent: { id: properties.object.row.id } } }),
+    );
+
+    // send dropped files under the object
+    const owner = () =>
+        properties.object.type.reference(properties.object.row.scope, properties.object.row.id);
+    const uploads = new ObjectUploads(owner, client);
+
+    // delete a file through the attached delete
+    let element: HTMLDivElement | undefined;
+    const remove = (reference: ObjectReference) => {
+        const { type, row } = properties.object;
+        const action = file.action("delete", type);
+        actions.start(action, element ?? null, {
+            [type.plural]: [type.reference(row.scope, row.id)],
+            [file.name]: reference,
+        });
+    };
+
+    return (
+        <ObjectProperties>
+            <ObjectPropertiesTitle>
+                {locale().capitalize(locale().render(file.title, { count: 2 }))}
+            </ObjectPropertiesTitle>
+            <Dropzone variant="plain" onFiles={(dropped) => uploads.send(dropped)}>
+                {/* Files and uploads */}
+                <Show when={files().length > 0 || uploads.list().length > 0}>
+                    <FileItemGroup
+                        ref={(each) => {
+                            element = each;
+                        }}
+                        aria-label={locale().capitalize(locale().render(file.title, { count: 2 }))}
+                    >
+                        <For each={files()}>
+                            {(one) => {
+                                const reference = file.reference(one.scope, one.id);
+                                const content = ObjectFile.parse(one.content);
+
+                                return (
+                                    <FileItem
+                                        size="sm"
+                                        file={{
+                                            name: one.name,
+                                            size: content.size,
+                                            type: content.type,
+                                        }}
+                                        source={lookup.address(reference, "content")}
+                                        reference={reference}
+                                        onRemove={() => remove(reference)}
+                                    />
+                                );
+                            }}
+                        </For>
+                        <For each={uploads.list()}>
+                            {(entry) => (
+                                <FileItem
+                                    size="sm"
+                                    file={entry.file}
+                                    source={entry.file}
+                                    upload={entry.upload}
+                                    onRetry={() => uploads.retry(entry)}
+                                    onRemove={() => uploads.remove(entry)}
+                                />
+                            )}
+                        </For>
+                    </FileItemGroup>
+                </Show>
+
+                {/* Add button */}
+                <DropzoneTrigger
+                    render={(attributes) => (
+                        <Button {...attributes} variant="ghost" size="sm" xstyle={styles.add} />
+                    )}
+                >
+                    <Icon icon="plus" />
+                    {locale().render(t.context("action")`Add file`)}
+                </DropzoneTrigger>
+                <DropzoneOverlay />
+            </Dropzone>
         </ObjectProperties>
     );
 }
