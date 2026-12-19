@@ -116,7 +116,7 @@ test("draw a refused app in its pane", async () => {
 
     // draw the refusal in the app's place
     expect(container.querySelector("h2, h3, [data-slot=empty-title]")?.textContent).toBe(
-        "You don't have access",
+        "No access",
     );
 });
 

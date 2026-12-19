@@ -239,7 +239,7 @@ export const actionButtonRefused = defineScenario({
     when: [{ click: { role: "button", name: "Publish" } }],
     then: [
         { texts: { css: "[data-slot=toast-title]" }, is: ["“Publish” did not work"] },
-        { texts: { css: "[data-slot=toast-description]" }, is: ["This can't change now."] },
+        { texts: { css: "[data-slot=toast-description]" }, is: ["It cannot change now."] },
     ],
 });
 

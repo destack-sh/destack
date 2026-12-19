@@ -46,12 +46,12 @@ test("draw each state's text and way out", () => {
             ];
         }),
     ).toEqual([
-        ["Nothing hereThere is no page at this address, or it moved.Go to start", "alert", null],
-        ["Sign in to continueYour session ended, so sign in again.Sign in", "alert", null],
-        ["A newer version is openReload to continue with it.Reload", "alert", null],
-        ["StartingThis opens in a moment.", "status", "true"],
-        ["Not available right nowTry again later.Try again", "alert", null],
-        ["Nothing hereThis was deleted, or you can no longer see it.Go to start", "alert", null],
+        ["Not foundNo page has this address.Go to start", "alert", null],
+        ["Session endedSign in to continue.Sign in", "alert", null],
+        ["New versionReload to open the new version.Reload", "alert", null],
+        ["StartingThe app opens in a moment.", "status", "true"],
+        ["UnavailableTry again in a moment.Try again", "alert", null],
+        ["Not foundIt was deleted, or you lost access.Go to start", "alert", null],
     ]);
 });
 
@@ -92,7 +92,7 @@ test("request what the person lifts on continue", () => {
 
     // request the grant once
     expect([container.textContent, consented]).toEqual([
-        "Allow to continueThis needs your approval.Continue",
+        "Approval requiredAllow the app to continue.Continue",
         ["VIEW_GRANT_DENIED"],
     ]);
 });

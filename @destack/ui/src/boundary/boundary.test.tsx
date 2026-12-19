@@ -39,7 +39,7 @@ test("show a failure in place, and pass on the view's failures", () => {
         container.querySelector("[data-slot=boundary-failure]")?.getAttribute("aria-label"),
         container.textContent,
         signedOut.querySelector("[data-slot=view-failure]")?.textContent,
-    ]).toEqual(["You don't have access", "drawn", "UNAUTHORIZED"]);
+    ]).toEqual(["No access", "drawn", "UNAUTHORIZED"]);
 });
 
 /** Render the view's failure by its code. */
@@ -78,5 +78,5 @@ test("keep an overlay's missing grant in it, and pass on a sign-out", () => {
         container.querySelector("[data-slot=overlay-failure]")?.textContent,
         container.querySelector("[data-slot=view-failure]"),
         signedOut.querySelector("[data-slot=view-failure]")?.textContent,
-    ]).toEqual(["You don't have accessTry again", null, "UNAUTHORIZED"]);
+    ]).toEqual(["No accessTry again", null, "UNAUTHORIZED"]);
 });
