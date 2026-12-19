@@ -152,8 +152,11 @@ const WORKERD_DIRECTORY = "workerd";
 /** The directory of the clones of the checkouts' HEADs a fresh universe publishes. */
 const RELEASES_DIRECTORY = "releases";
 
+/** The state directories kept in a seeded snapshot, leaving out throwaway app clones. */
+const SNAPSHOT_DIRECTORIES = ["universe", "machines", WORKERD_DIRECTORY] as const;
+
 /** The directories of a local universe's state, removed by a reset. */
-const STATE_DIRECTORIES = ["universe", "machines", WORKERD_DIRECTORY, RELEASES_DIRECTORY] as const;
+const STATE_DIRECTORIES = [...SNAPSHOT_DIRECTORIES, RELEASES_DIRECTORY] as const;
 
 /** The directory holding a quiescent seeded snapshot for fast local resets. */
 const SNAPSHOT_DIRECTORY = "snapshot";
@@ -183,6 +186,9 @@ const READINESS = "/readyz";
 
 /** How long the universe's machines may take to serve every space. */
 const READY_MILLISECONDS = 60_000;
+
+/** The longest pause between loopback readiness probes, in milliseconds. */
+const LOOPBACK_POLL_MILLISECONDS = 100;
 
 /** How long a started managed machine may take to replicate its enabled status, in milliseconds. */
 const MACHINE_SERVE_MILLISECONDS = 5_000;
@@ -536,16 +542,33 @@ export class LocalUniverse {
         custody: Custody,
         mail: LocalTransport,
     ): Promise<AsyncDisposableStack> {
-        // start the universe and its machines in full, even on a signal
+        // hold started resources so a partial failure disposes every other one
         await using stack = new AsyncDisposableStack();
-        stack.use(
-            this.runtime === "bun"
-                ? await this.#startBun(definition, custody, mail)
-                : await this.#startWorkerd(definition, custody, mail),
-        );
 
-        // start this computer's machine against the universe
-        stack.use(await this.#startMachine());
+        // start the Bun universe and local machine together so the machine boots while the universe binds
+        if (this.runtime === "bun") {
+            const results = await Promise.allSettled([
+                this.#startBun(definition, custody, mail),
+                this.#startMachine(),
+            ]);
+
+            // register every started resource before rethrowing any failure
+            for (const result of results) {
+                if (result.status === "fulfilled") {
+                    stack.use(result.value);
+                }
+            }
+            for (const result of results) {
+                if (result.status === "rejected") {
+                    throw result.reason;
+                }
+            }
+        }
+        // start the workerd universe first, then this computer's machine
+        else {
+            stack.use(await this.#startWorkerd(definition, custody, mail));
+            stack.use(await this.#startMachine());
+        }
 
         return stack.move();
     }
@@ -684,14 +707,19 @@ export class LocalUniverse {
 
     /** Wait until each machine answers a probe, printing why one does not by the deadline. */
     async #wait(probe: string, origins: readonly string[], signal: AbortSignal): Promise<void> {
-        // probe each machine in parallel until it answers or the deadline passes
+        // probe each machine in parallel on a short loopback interval until it answers or the deadline passes
         const { clock, network } = this.environment;
         const deadline = clock.now() + READY_MILLISECONDS;
+        const poll = {
+            now: () => clock.now(),
+            sleep: (milliseconds: number, abort?: AbortSignal) =>
+                clock.sleep(Math.min(milliseconds, LOOPBACK_POLL_MILLISECONDS), abort),
+        };
         await Promise.all(
             origins.map(async (origin) => {
                 // print why a machine does not answer, and serve anyway
                 const send = () => network.fetch(new Request(`${origin}${probe}`, { signal }));
-                const { status, reason } = await Health.poll(send, clock, deadline, signal);
+                const { status, reason } = await Health.poll(send, poll, deadline, signal);
                 if (status !== "up") {
                     this.print(
                         "waiting",
@@ -912,15 +940,19 @@ export class LocalUniverse {
         await this.#administer((pool) =>
             pool.clone(this.database, this.#snapshotDatabase, environment),
         );
-        for (const state of STATE_DIRECTORIES) {
-            const source = join(this.directory, state);
-            if (await environment.files.exists(source)) {
-                await environment.files.copy(source, join(snapshot, state));
-            }
-        }
-        if (await environment.files.exists(this.home.directory)) {
-            await environment.files.copy(this.home.directory, join(snapshot, "home"));
-        }
+        const directories = [
+            ...SNAPSHOT_DIRECTORIES.map(
+                (state) => [join(this.directory, state), join(snapshot, state)] as const,
+            ),
+            [this.home.directory, join(snapshot, "home")] as const,
+        ];
+        await Promise.all(
+            directories.map(async ([source, target]) => {
+                if (await environment.files.exists(source)) {
+                    await environment.files.copy(source, target);
+                }
+            }),
+        );
         await environment.files.writeTextFile(
             join(snapshot, SNAPSHOT_KEY_FILE),
             `${JSON.stringify(key, undefined, 4)}\n`,
@@ -980,16 +1012,21 @@ export class LocalUniverse {
         await this.#administer((pool) =>
             pool.clone(this.#snapshotDatabase, this.database, environment),
         );
-        for (const state of STATE_DIRECTORIES) {
-            const target = join(this.directory, state);
-            await environment.files.remove(target, { recursive: true, force: true });
-            const source = join(snapshot, state);
-            if (await environment.files.exists(source)) {
-                await environment.files.copy(source, target);
-            }
-        }
-        await environment.files.remove(this.home.directory, { recursive: true, force: true });
-        await environment.files.copy(join(snapshot, "home"), this.home.directory);
+        const directories = [
+            ...STATE_DIRECTORIES.map(
+                (state) => [join(snapshot, state), join(this.directory, state)] as const,
+            ),
+            [join(snapshot, "home"), this.home.directory] as const,
+        ];
+        await Promise.all(
+            directories.map(async ([source, target]) => {
+                // remove stale state and restore snapshotted directories
+                await environment.files.remove(target, { recursive: true, force: true });
+                if (await environment.files.exists(source)) {
+                    await environment.files.copy(source, target);
+                }
+            }),
+        );
         this.scope.log.info("platform.universe.restored", {
             "db.namespace": this.database,
             "file.path": snapshot,
