@@ -281,7 +281,11 @@ function embedAtCaret(editor: TextEditorState): ObjectUpload["land"] {
         editor.state.insertAt(
             asked,
             objects.map((object) => ({
-                node: { type: "embed", value: { object, layout: null, width: null }, depth: 0 },
+                node: {
+                    type: "embed",
+                    value: { object, layout: null, width: null, align: "start" },
+                    depth: 0,
+                },
             })),
         );
 }
@@ -348,7 +352,7 @@ function ObjectTextChild(properties: ObjectTextOwner): JSX.Element {
                 {
                     node: {
                         type: "embed",
-                        value: { object: child, layout: null, width: null },
+                        value: { object: child, layout: null, width: null, align: "start" },
                         depth: 0,
                     },
                 },
@@ -451,7 +455,13 @@ function embedChoice(menu: TextEditorMenuState, choice: Choice): void {
     const object = Subject.parse(choice.value);
     menu.apply({
         spans: [
-            { node: { type: "embed", value: { object, layout: null, width: null }, depth: 0 } },
+            {
+                node: {
+                    type: "embed",
+                    value: { object, layout: null, width: null, align: "start" },
+                    depth: 0,
+                },
+            },
         ],
     });
 }

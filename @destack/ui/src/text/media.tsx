@@ -3,6 +3,7 @@ import {
     type ObjectRow,
     type ObjectType,
     Presentation,
+    TextAlign,
     TextValue,
 } from "@destack/object";
 import { t } from "@destack/locale";
@@ -15,6 +16,7 @@ import {
     ActionRegistry,
     createMemo,
     createSignal,
+    For,
     handle,
     type JSX,
     Show,
@@ -40,12 +42,20 @@ import { useObjectAppearance } from "../avatar/index.ts";
 import { openItem } from "../action/index.ts";
 import { Button } from "../button/index.ts";
 import { Icon } from "../icon/index.ts";
+import { ToggleGroup, ToggleGroupItem } from "../toggle-group/index.ts";
 
 /** The step an arrow key resizes an embed by, a tenth of the text's width. */
 const WIDTH_STEP = 0.1;
 
 /** The step a dragged width snaps to, a twentieth of the text's width. */
 const WIDTH_SNAP = 0.05;
+
+/** The styles placing a figure across the text's width. */
+const aligned = style.create({
+    start: { alignItems: "start" },
+    center: { alignItems: "center", marginInline: "auto" },
+    end: { alignItems: "end", marginInlineStart: "auto" },
+});
 
 /** The styles of media blocks. */
 const styles = style.create({
@@ -100,11 +110,17 @@ const styles = style.create({
         cursor: "ew-resize",
         touchAction: "none",
     },
-    // a button over the picture's top end corner, shown on hover and focus
-    open: {
+    // an alignment track as solid as the open button, so it reads over a picture
+    align: {
+        backgroundColor: color.muted,
+    },
+    // the tools over the picture's top end corner, shown on hover and focus
+    tools: {
         position: "absolute",
         insetBlockStart: space[2],
         insetInlineEnd: space[2],
+        display: "flex",
+        gap: space[1],
         opacity: {
             default: 0,
             [style.when.ancestor(":has(:focus-visible)", frameMarker)]: 1,
@@ -207,6 +223,7 @@ export function TextEmbedBlock(properties: TextBlockProperties): JSX.Element {
                         {...style.attrs(
                             styles.figure,
                             width() !== null && styles.sized(width() ?? 1),
+                            aligned[embed().align],
                         )}
                     >
                         {/* Picture, with a handle resizing it while editing */}
@@ -222,6 +239,21 @@ export function TextEmbedBlock(properties: TextBlockProperties): JSX.Element {
                                 source={shown().source}
                                 alternative={shown().alternative}
                                 isSized={width() !== null}
+                                tools={
+                                    <Show when={editing.isEditing && onValueChange()}>
+                                        {(change) => (
+                                            <TextEmbedAlign
+                                                align={embed().align}
+                                                onAlignChange={(align) =>
+                                                    change()(properties.block, {
+                                                        ...embed(),
+                                                        align,
+                                                    })
+                                                }
+                                            />
+                                        )}
+                                    </Show>
+                                }
                             />
                             <Show when={editing.isEditing && onValueChange()}>
                                 {(change) => (
@@ -276,6 +308,7 @@ function TextEmbedPicture(properties: {
     readonly source: string;
     readonly alternative: string;
     readonly isSized: boolean;
+    readonly tools: JSX.Element;
 }): JSX.Element {
     // list the picture in the text's viewer
     const { pictures } = useContext(TextContext);
@@ -312,18 +345,61 @@ function TextEmbedPicture(properties: {
                 {...style.attrs(styles.picture, properties.isSized && styles.filled)}
             />
 
-            {/* Open button, shown on hover and focus */}
-            <Button
-                variant="secondary"
-                size="sm"
-                isIconOnly
-                aria-label={locale().render(t`Open ${properties.alternative}`)}
-                onClick={(event) => pictures.open(picture, event)}
-                xstyle={styles.open}
-            >
-                <Icon icon="maximize-2" />
-            </Button>
+            {/* Tools and open button, shown on hover and focus */}
+            <div {...style.attrs(styles.tools)}>
+                {properties.tools}
+                <Button
+                    variant="secondary"
+                    size="sm"
+                    isIconOnly
+                    aria-label={locale().render(t`Open ${properties.alternative}`)}
+                    onClick={(event) => pictures.open(picture, event)}
+                >
+                    <Icon icon="maximize-2" />
+                </Button>
+            </div>
         </>
+    );
+}
+
+/** Set where an embed sits across the text's width. */
+function TextEmbedAlign(properties: {
+    /** Where it sits now. */
+    readonly align: TextAlign;
+    /** Store a new place. */
+    readonly onAlignChange: (align: TextAlign) => void;
+}): JSX.Element {
+    // offer the three places, one always on
+    const locale = useLocale();
+    // NOTE #Incomplete: the labels say left and right, which a right-to-left locale reverses
+    const labels = {
+        start: t.context("action")`Align left`,
+        center: t.context("action")`Align center`,
+        end: t.context("action")`Align right`,
+    };
+
+    return (
+        <ToggleGroup
+            variant="segmented"
+            size="sm"
+            aria-label={locale().render(t.context("label")`Alignment`)}
+            value={properties.align}
+            disallowEmptySelection
+            onValueChange={(value) => properties.onAlignChange(TextAlign.parse(value))}
+            xstyle={styles.align}
+        >
+            <For each={TextAlign.options}>
+                {(align) => (
+                    <ToggleGroupItem
+                        value={align}
+                        isIconOnly
+                        aria-label={locale().render(labels[align])}
+                    >
+                        <Icon icon={`text-align-${align}`} />
+                    </ToggleGroupItem>
+                )}
+            </For>
+        </ToggleGroup>
     );
 }
 

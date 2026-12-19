@@ -6062,7 +6062,7 @@
         "3ps2pc8f7xils": {
             "source": "Alignment",
             "context": "label",
-            "locations": ["src/value-field/auto-layout.tsx"],
+            "locations": ["src/text/media.tsx", "src/value-field/auto-layout.tsx"],
             "translation": "Alignement"
         },
         "3pwn2f5w0vz7u": {
@@ -6443,6 +6443,12 @@
             "context": "option",
             "locations": ["src/button/button.tsx"],
             "translation": "Rond"
+        },
+        "42yklesm72if": {
+            "source": "Align center",
+            "context": "action",
+            "locations": ["src/text/media.tsx"],
+            "translation": "Centrer"
         },
         "45v44gudp4gs": {
             "source": "Timeline",
@@ -6905,6 +6911,12 @@
             "source": "An action that deletes or cannot be undone.",
             "locations": ["src/button/button.tsx"],
             "translation": "Une action qui supprime ou ne peut pas être annulée."
+        },
+        "cljghi6oq0rj": {
+            "source": "Align left",
+            "context": "action",
+            "locations": ["src/text/media.tsx"],
+            "translation": "Aligner à gauche"
         },
         "cnu1vs3bo5aq": {
             "source": "Lines",
@@ -8247,6 +8259,12 @@
             "context": "title",
             "locations": ["src/value-field/design.scenario.tsx"],
             "translation": "Typographie"
+        },
+        "wkbn2590lh1s": {
+            "source": "Align right",
+            "context": "action",
+            "locations": ["src/text/media.tsx"],
+            "translation": "Aligner à droite"
         },
         "wkqhw5oipuoj": {
             "source": "Until {$p0}",
