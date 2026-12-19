@@ -593,39 +593,9 @@ test("protect the last owner", async () => {
             ),
     );
 
-    // refuse a sharer of the space's nodes who is not an owner binding the role granting everything on one
-    const sharer = await Authorization.run(
-        home,
-        database,
-        () => carol,
-        environment,
-        (authorization) =>
-            Role.create(
-                place,
-                {
-                    name: "sharer",
-                    description: "Shares the space's nodes",
-                    permissions: [node.permission("manage")],
-                },
-                authorization,
-            ),
-    );
+    // refuse a node's owner who is not an owner of the space binding the role granting everything on it
     const dave = AccessContext.of(Caller.of(principal.user.reference("universe", "dave")), 1000);
-    await Authorization.run(
-        home,
-        database,
-        () => carol,
-        environment,
-        (authorization) =>
-            Relationship.grant(
-                {
-                    object: place,
-                    role: sharer.id,
-                    subject: dave.subject,
-                },
-                authorization,
-            ),
-    );
+    await database.update(item).set({ owner: "dave" }).where(eq(item.id, "a"));
     expect(
         await refusal(
             Authorization.run(

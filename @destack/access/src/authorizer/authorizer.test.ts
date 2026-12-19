@@ -10,6 +10,7 @@ import { nth, Identifier, present, schema } from "@destack/schema";
 import { type ObjectReference, Scope, type Subject } from "@destack/sync";
 import {
     AccessError,
+    type AccessExpression,
     type AccessReason,
     ACCESS_PACKAGE_ID,
     accessGrant,
@@ -1251,6 +1252,7 @@ test("read the sources of nested unions", () => {
             read: union(through("parent", "read"), relation("owner")),
             write: relation("owner"),
         },
+        reserved: ["write"],
     });
     const mapping: TableMapping = {
         policy: leaf,
@@ -1267,6 +1269,28 @@ test("read the sources of nested unions", () => {
         { permission: "read", relation: "parent" },
         { permission: "write" },
     ]);
+});
+
+test("refuse unreserved permissions of one actor on the row", () => {
+    // refuse the owner alone, inside an intersection, and through a reserved permission, all at once
+    const owner = relation("owner");
+    const parent = through("parent", "write");
+    expect(declareLeaf({ read: owner, write: intersection(owner, parent) }, [])).toThrow(
+        refusedActor(
+            ...["read", "write", "list", "create", "delete"].map(
+                (name) => `leaf.${name} through owner`,
+            ),
+        ),
+    );
+
+    expect(
+        declareLeaf({ write: owner, edit: intersection(permission("write"), parent) }, ["write"]),
+    ).toThrow(refusedActor("leaf.edit through owner"));
+
+    // allow them reserved, a reserved one's alias, and a union a chain also reaches
+    expect(declareLeaf({ read: owner }, ["read"])).not.toThrow();
+    expect(declareLeaf({ write: owner, edit: permission("write") }, ["write"])).not.toThrow();
+    expect(declareLeaf({ read: union(owner, through("parent", "read")) }, [])).not.toThrow();
 });
 
 test("list read-through scope types", () => {
@@ -1623,6 +1647,7 @@ test("refuse field-decided role bindings", () => {
         name: "workspace",
         relations: { member: { subjects: [principal.user] }, lead: { subjects: [principal.user] } },
         permissions: { join: relation("member"), lead: relation("lead") },
+        reserved: ["lead"],
         scope: true,
     });
     const table = defineTable("example_workspace", {
@@ -1868,6 +1893,7 @@ const article = new Policy(module1.package, {
     name: "article",
     relations: { owner: { subjects: [principal.user], grantedBy: null } },
     permissions: { read: relation("owner") },
+    reserved: ["read"],
     contributes: [{ policy: remark, relation: "parent" }],
 });
 
@@ -1876,6 +1902,7 @@ const photo = new Policy(module1.package, {
     name: "photo",
     relations: { owner: { subjects: [principal.user], grantedBy: null } },
     permissions: { read: relation("owner") },
+    reserved: ["read"],
 });
 
 /** The rows of a host type with an owner. */
@@ -2923,6 +2950,7 @@ test("inherit an enclosing permission of a field relation", () => {
         name: "person",
         relations: { self: { subjects: [principal.user] } },
         permissions: { act: relation("self") },
+        reserved: ["act"],
         scope: true,
     });
     const shelf = new Policy(module1.package, {
@@ -3214,6 +3242,7 @@ const vault = new Policy(module4.package, {
     name: "vault",
     relations: { keeper: { subjects: [principal.user], grantedBy: null } },
     permissions: { open: relation("keeper") },
+    reserved: ["open"],
 });
 
 /** Seals on a vault, which name it by its code, broken by whoever opens the vault. */
@@ -3770,6 +3799,7 @@ const pinnedNote = new Policy(module1.package, {
         read: relation("owner"),
         pin: union(permission("read"), subjectSet(installed, PINNING, "installation", "row")),
     },
+    reserved: ["read"],
 });
 
 /** Installations, each of one package in one scope. */
@@ -4411,3 +4441,47 @@ test("grant nothing through absent types", async () => {
         owner: [false, false],
     });
 });
+
+/** Declare a leaf whose owner field decides the given permissions, answering its authorizer. */
+function declareLeaf(
+    permissions: Record<string, AccessExpression>,
+    reserved: string[],
+): () => Authorizer {
+    // follow the parent's read, then the given permissions
+    const all: Record<string, AccessExpression> = {
+        follow: through("parent", "read"),
+        ...permissions,
+    };
+    const leaf = new Policy(module1.package, {
+        name: "leaf",
+        relations: {
+            parent: { subjects: [node], grantedBy: null },
+            owner: { subjects: [principal.user] },
+        },
+        permissions: all,
+        reserved,
+    });
+
+    // store the owner in a field
+    const mapping: TableMapping = {
+        policy: leaf,
+        table: item,
+        id: "id",
+        scope: "scope",
+        attributes: {},
+        relations: {
+            parent: { column: "parent" },
+            owner: { column: "owner", scope: "universe" },
+        },
+    };
+
+    return () => new Authorizer([...policies, leaf], [...mappings, mapping]);
+}
+
+/** Refuse the given permissions of one actor, as the schema does. */
+function refusedActor(...permissions: string[]): Error {
+    return AccessError.of(
+        "DECLARATION_BROKEN",
+        `roles cannot grant permissions of one actor: reserve '${permissions.join("', '")}'`,
+    );
+}

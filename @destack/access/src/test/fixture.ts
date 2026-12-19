@@ -134,6 +134,7 @@ export const node = new Policy(module1.package, {
         ),
         read: union(permission("write"), relation("viewer"), relation("auditor")),
     },
+    reserved: ["manage"],
     grantedBy: "manage",
 });
 
@@ -172,6 +173,7 @@ export const cell = new Policy(module2.package, {
             }),
         ),
     },
+    reserved: ["read", "write"],
 });
 
 /** World entities combine team membership with authoritative phase and protection. */
@@ -191,6 +193,7 @@ export const entity = new Policy(module3.package, {
         ),
     },
     elevated: { write: RECENT },
+    reserved: ["read"],
 });
 
 /** Real application records shared by the three compact integration examples. */
