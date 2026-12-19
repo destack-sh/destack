@@ -205,9 +205,7 @@ export function testImages(
         inject.setup(project);
 
         // open the same store in the setup process, as its fixture worlds build there
-        STORE.current = Promise.resolve(
-            SimulationImage.store({ ...record, files: testHost().files }),
-        );
+        STORE.current = Promise.resolve(openStore(record));
 
         return () => using.close();
     };
@@ -223,23 +221,33 @@ export function testImageStore(): Promise<SimulationImageStore> {
     return STORE.current;
 }
 
+/** Open a disk-backed image store recording this process's pid on contended build locks. */
+function openStore(record: {
+    readonly directory: string;
+    readonly openedAt: number;
+}): SimulationImageStore {
+    const host = testHost();
+
+    return SimulationImage.store({
+        ...record,
+        files: host.files,
+        pid: host.process.id,
+        onWait: (message) => host.process.stderr.writeSync(`${message}\n`),
+    });
+}
+
 /** Open the run's store of scenario images: its setup's directory, else this process's own. */
 async function openImageStore(): Promise<SimulationImageStore> {
     // take the run's directory, else make this process's own, removing those of ended processes
+    const host = testHost();
     const provided = inject("images");
     if (provided !== undefined) {
-        return SimulationImage.store({ ...ImageRecord.parse(provided), files: testHost().files });
+        return openStore(ImageRecord.parse(provided));
     }
     BunFileSystem.prune(PROCESS_IMAGES);
-    const directory = await testHost().files.makeTemporaryDirectory(
-        BunFileSystem.owned(PROCESS_IMAGES),
-    );
+    const directory = await host.files.makeTemporaryDirectory(BunFileSystem.owned(PROCESS_IMAGES));
 
-    return SimulationImage.store({
-        directory,
-        files: testHost().files,
-        openedAt: testHost().clock.now(),
-    });
+    return openStore({ directory, openedAt: host.clock.now() });
 }
 
 /** Find the checkout's root above a path, the directory with the workspace's lockfile. */
