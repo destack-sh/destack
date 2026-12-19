@@ -5,6 +5,7 @@ import {
     type ObjectType,
     ScopePath,
 } from "@destack/object";
+import { Subscription } from "@destack/object/client";
 import { canonicalize, type JsonObject, schema } from "@destack/schema";
 import { ObjectReference, ObjectTypeReference } from "@destack/sync";
 import { useContext } from "solid-js";
@@ -318,7 +319,7 @@ async function* follow(
         const live = query.subscribe();
         try {
             // watch each snapshot until the remote goes offline
-            const snapshots = live.watch(signal)[Symbol.asyncIterator]();
+            const snapshots = Subscription.watch(live, signal)[Symbol.asyncIterator]();
             const offline = query.connection
                 .until((state) => ObjectConnectionState.isOffline(state), signal)
                 .then(

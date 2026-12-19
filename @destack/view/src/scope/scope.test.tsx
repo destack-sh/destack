@@ -8,7 +8,7 @@ import { argument, Localization, plural, SOURCE_LOCALE, t } from "@destack/local
 import { none, principal, relation } from "@destack/access";
 import { TestDatabase } from "@destack/db/test";
 import { defineObject, field, ObjectDescription, ObjectError, ObjectType } from "@destack/object";
-import { ObjectRemote, type ObjectReplica, type Subscription } from "@destack/object/client";
+import { ObjectRemote, type ObjectReplica, Subscription } from "@destack/object/client";
 import { DeviceReplica, type DeviceClient } from "@destack/object/device";
 import { Digest, present, schema } from "@destack/schema";
 import { type ObjectReference, Scope } from "@destack/sync";
@@ -516,7 +516,7 @@ test("hold an empty value until it is complete", async () => {
     const values = [[], ["Apples"], []];
     const { promise: shown, resolve: show } = Promise.withResolvers<void>();
     const { promise: completed, resolve: complete } = Promise.withResolvers<void>();
-    const live: Subscription<readonly string[]> = {
+    const live = Subscription.from<readonly string[]>({
         ready: completed,
         read: async () => [],
         latest: () => undefined,
@@ -529,7 +529,7 @@ test("hold an empty value until it is complete", async () => {
             await waitAborted(signal);
         },
         close: async () => {},
-    };
+    });
     const offline = new Promise<never>(() => {});
     const stopping = new AbortController();
     onTestFinished(() => stopping.abort());

@@ -251,9 +251,9 @@ export function useClient<const Objects extends Readonly<Record<string, ObjectTy
     const source: ObjectSource = {
         connection: connections.connection,
         rows: (object, read) =>
-            deferred(opened(object).then((node) => node.$source.rows(object, read))),
+            Subscription.defer(async () => (await opened(object)).$source.rows(object, read)),
         results: (object, read) =>
-            deferred(opened(object).then((node) => node.$source.results(object, read))),
+            Subscription.defer(async () => (await opened(object)).$source.results(object, read)),
         find: async (object, read) => (await opened(object)).$source.find(object, read),
         get: async (object, read, references) =>
             (await opened(object)).$source.get(object, read, references),
@@ -344,38 +344,6 @@ export function useClient<const Objects extends Readonly<Record<string, ObjectTy
     );
 
     return Object.assign(collections, { $mutation: mutation });
-}
-
-/** Follow a subscription that opens later, as one opened now. */
-function deferred<Value>(opening: Promise<Subscription<Value>>): Subscription<Value> {
-    // observe a refused open, which the subscription's reader takes, keeping what opened
-    let open: Subscription<Value> | undefined;
-    opening.then((opened) => (open = opened)).catch(() => undefined);
-    const ready = opening.then((opened) => opened.ready);
-    ready.catch(() => undefined);
-
-    return {
-        ready,
-        read: async () => await (await opening).read(),
-        latest: () => open?.latest(),
-        watch: async function* (signal) {
-            // watch once open, ending quietly when aborted first
-            const opened = await opening.catch((error: unknown) => {
-                if (signal.aborted) {
-                    return undefined;
-                }
-                throw error;
-            });
-            if (opened !== undefined) {
-                yield* opened.watch(signal);
-            }
-        },
-        close: async () => {
-            // close what opened
-            const opened = await opening.catch(() => undefined);
-            await opened?.close();
-        },
-    };
 }
 
 /** Read the scope a hook reads and writes: the one asked, else the one the object type lives in. */
@@ -527,38 +495,38 @@ export class QueryState<Value> {
             }
         };
         offline.then(release, () => undefined);
-        const known = live.latest();
-        if (known !== undefined) {
-            offer(known);
-        }
 
-        // keep each value until stopped, failing a follow whose replica closed
-        const follow = async () => {
-            for await (const snapshot of live.watch(signal)) {
-                offer(snapshot);
-            }
-            signal.throwIfAborted();
-            throw ViewError.of(
-                "QUERY_UNAVAILABLE",
-                `query of '${object.name}' is unavailable: its replica closed`,
-            );
-        };
-
-        // keep a failure for the reader unless stopped, then close the query
-        follow()
-            .catch((error: unknown) => {
-                // leave a stopped follow
-                if (signal.aborted) {
-                    return;
-                }
-
-                // fail the readers and the status
+        // fail the readers and the status, unless stopped
+        const fail = (error: unknown) => {
+            if (!signal.aborted) {
                 state.#failure = { error };
                 state.#setReadiness({ status: "failed", failure: error });
                 state.#observers.forEach((observer) => observer.error(error));
-            })
-            .then(async () => await live.close())
-            .catch(reportError);
+            }
+        };
+
+        // take the latest value and each next one as the client takes it, failing a closed replica
+        const stop = live.listen({
+            next: offer,
+            error: fail,
+            complete: () =>
+                fail(
+                    ViewError.of(
+                        "QUERY_UNAVAILABLE",
+                        `query of '${object.name}' is unavailable: its replica closed`,
+                    ),
+                ),
+        });
+
+        // stop listening and close the query once stopped
+        signal.addEventListener(
+            "abort",
+            () => {
+                stop();
+                live.close().catch(reportError);
+            },
+            { once: true },
+        );
 
         return state;
     }
