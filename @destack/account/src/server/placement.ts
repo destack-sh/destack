@@ -115,13 +115,14 @@ async function place(
     const placed = { ...current, machine: machined };
     const decided = await decideSchedule(context, placed, context.environment.crypto, entitlement);
 
+    // keep the status while the same machine serves the space
     return context.update({
         machine: machined,
         epoch,
         target: null,
         transferId: null,
         schedule: decided,
-        status: "starting",
+        status: current.machine.id === caller ? current.status : "starting",
     });
 }
 
