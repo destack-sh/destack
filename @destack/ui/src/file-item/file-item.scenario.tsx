@@ -1,4 +1,5 @@
 import type { Upload } from "@destack/object/client";
+import { viewInteraction } from "@destack/view/scenario";
 import { defineScenario } from "@destack/scenario";
 import { createSignal, For } from "@destack/view";
 import * as style from "@destack/style";
@@ -108,6 +109,7 @@ export const fileItemRows = defineScenario({
 export const fileItemGroupCards = defineScenario({
     of: FileItemGroup,
     name: "cards",
+    interaction: viewInteraction,
     layout: "padded",
     render: (properties) => {
         const [photos, setPhotos] = createSignal<readonly (typeof PHOTOS)[number][]>(PHOTOS);
@@ -168,6 +170,11 @@ export const fileItemGroupCards = defineScenario({
                 layout: "card",
             },
         },
+        {
+            click: { role: "link", name: "Open alfama.jpg" },
+            then: [{ count: { role: "dialog" }, is: 1 }],
+        },
+        { press: "Escape", then: [{ count: { role: "dialog" }, is: 0 }] },
     ],
 });
 
