@@ -1,6 +1,7 @@
 import * as style from "@destack/style";
 import { media } from "@destack/style/media.stylex";
 import { color, radius, shadow, stroke } from "../token/tokens.stylex.ts";
+import { surfaces } from "./surface.stylex.ts";
 
 /** The surfaces every component draws the same way, after shadcn/ui. */
 export const surface = style.create({
@@ -25,6 +26,8 @@ export const surface = style.create({
         borderColor: color.border,
         borderRadius: radius[4],
         backgroundColor: color.popover,
+        // draw rings and gaps in the popover color
+        [surfaces.ground]: color.popover,
         color: color.foreground,
         boxShadow: shadow.overlay,
     },

@@ -15,6 +15,7 @@
         "./state": "./src/state/index.ts",
         "./button": "./src/button/index.ts",
         "./surface": "./src/surface/index.ts",
+        "./surface.stylex": "./src/surface/surface.stylex.ts",
         "./swatch": "./src/swatch/index.ts",
         "./code": "./src/code/index.ts",
         "./theme.css": "./src/theme/theme.css",
