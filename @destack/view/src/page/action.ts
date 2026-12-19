@@ -82,6 +82,7 @@ const ENTER_KINDS: ReadonlySet<ActionType["kind"]> = new Set([
     "date",
     "text",
     "number",
+    "duration",
     "url",
     "email",
     "phone",
@@ -1963,9 +1964,6 @@ export class ActionRegistry {
             first.asked.length === 0
                 ? first.asked
                 : await this.#writable(action, first.values, first.asked);
-        const isStarting = asked.some((input) => input.objects?.initial !== undefined);
-        const initial = isStarting ? await this.#initial(action, element, asked) : {};
-        const values = { ...initial, ...first.values };
 
         // ask a bare run for every value, a decided run or a creation for required ones
         const isBare = Object.keys(given).length === 0 && call?.isCreation !== true;
@@ -1977,6 +1975,12 @@ export class ActionRegistry {
             asking === "again" ||
             call?.isDestructive === true;
         const isNested = this.#questions > 0;
+
+        // start an asked run at the picked objects, then at the one target's values
+        const isStarting = isAsked && asked.some((input) => input.objects?.initial !== undefined);
+        const initial = isStarting ? await this.#initial(action, element, asked) : {};
+        const current = isAsked ? await this.#current(action, first.values, asked) : {};
+        const values = { ...current, ...initial, ...first.values };
         const answer = isAsked
             ? await this.answer({
                   action,
@@ -2041,6 +2045,44 @@ export class ActionRegistry {
         } finally {
             ran?.resolve();
         }
+    }
+
+    /** Start each asked input at the one target's field of its name, a title at its title. */
+    async #current(
+        action: Action,
+        values: JsonObject,
+        asked: readonly ActionInput[],
+    ): Promise<JsonObject> {
+        // read the one target, none for an action on nothing or on several
+        const { call } = action;
+        const given = call?.target === undefined ? undefined : values[call.target];
+        const references = schema.array(ObjectReference).safeParse([given ?? []].flat()).data ?? [];
+        const [reference] = references;
+        if (asked.length === 0 || reference === undefined || references.length > 1) {
+            return {};
+        }
+
+        // read the target, none once gone
+        const found = await this.#object(reference);
+        if (found === undefined) {
+            return {};
+        }
+
+        // take each input's field of its name, or the title for a title
+        const { type, row } = found;
+        const started = asked.flatMap((input): [string, JsonValue][] => {
+            // read the field's value, a title only when written
+            const isTitle = input.name === "title";
+            const field = isTitle ? (type.presentation.title ?? input.name) : input.name;
+            const value = Object.hasOwn(type.fields, field) ? row[field] : undefined;
+            const isTaken = isTitle
+                ? typeof value === "string" && value !== ""
+                : value !== undefined && value !== null;
+
+            return isTaken && value !== undefined ? [[input.name, value]] : [];
+        });
+
+        return Object.fromEntries(started);
     }
 
     /** Pick the object each asked input starts at, such as the default template of a creation. */
