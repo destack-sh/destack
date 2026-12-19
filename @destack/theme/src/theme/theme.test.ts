@@ -189,6 +189,20 @@ test("separate chart series", () => {
     expect(failures).toEqual([]);
 });
 
+test("set chart series apart in every theme", () => {
+    const refused = THEMES.flatMap((theme) => {
+        try {
+            theme.requireSeries();
+
+            return [];
+        } catch (error) {
+            return [String(error)];
+        }
+    });
+
+    expect(refused).toEqual([]);
+});
+
 test("pass role contrast", () => {
     const refused = BASES.flatMap((base) =>
         ACCENTS.flatMap((accent) => {
@@ -773,20 +787,26 @@ test("emit custom properties", () => {
     });
 });
 
+/** List a swatch's custom properties by their colors' names. */
+function swatchOf(hue: string, names: readonly string[]): string[] {
+    return names.map((color) => `--destack-swatch-${hue}-${color}`);
+}
+
 test("resolve seed accents", () => {
     const seeded = defineTheme({ name: "violet", accent: "#7c3aed" }, { package: notes });
 
-    // only the highlight, ring, accent swatch and first chart series change; the white label stays
+    // change the highlight, ring, accent swatch and every chart series
     const changed = changes(seeded.variables(DEFAULT_DISPLAY), standard.variables(DEFAULT_DISPLAY));
-    const hues = ["accent", "series1"];
+    const colors = ["solid", "tint", "tint-text", "text", "mark"];
     expect(Object.keys(changed)).toEqual([
         "--destack-color-highlight",
         "--destack-color-ring",
-        ...hues.flatMap((hue) =>
-            ["solid", "tint", "tint-text", "text", "mark"].map(
-                (color) => `--destack-swatch-${hue}-${color}`,
-            ),
-        ),
+        ...swatchOf("accent", colors),
+        ...swatchOf("series1", colors),
+        ...swatchOf("series2", ["solid", "label", "tint", "tint-text", "text", "mark"]),
+        ...swatchOf("series3", colors),
+        ...swatchOf("series4", colors),
+        ...swatchOf("series5", colors),
     ]);
     expect(changed["--destack-swatch-accent-solid"]).toBe("#7c3aed");
 });

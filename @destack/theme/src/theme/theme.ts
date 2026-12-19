@@ -4,6 +4,7 @@ import {
     Color,
     CUSTOM_PROPERTY_PREFIX,
     type CustomProperty,
+    type Deficiency,
     DEFAULT_HUES,
     HexColor,
     Hue,
@@ -78,6 +79,36 @@ const DEFAULT_CODE_FACE = "systemMono";
 
 /** The windows a fluid text size grows between: a small phone, and the 1280px frame. */
 const FLUID_WINDOWS = { min: 360, max: 1280 } as const;
+
+/** The kinds of color blindness chart series stay apart under: red and green, the common ones. */
+const DEFICIENCIES = ["protan", "deutan"] as const satisfies readonly Deficiency[];
+
+/** The OKLCH lightness of a series mark in percent, inside the charts' readable band per scheme. */
+const SERIES_LIGHTNESS = {
+    light: { min: 48, max: 72 },
+    dark: { min: 55, max: 68 },
+} as const satisfies Record<ColorScheme, { readonly min: number; readonly max: number }>;
+
+/** The least OKLab distances between series marks, by the dataviz palette floors. */
+const SERIES_APART = {
+    /** Between neighbours, as anyone sees them. */
+    neighbour: 0.15,
+    /** Between neighbours, as red and green blind people see them. */
+    seen: 0.08,
+    /** Between any two, so no two series repeat. */
+    pair: 0.08,
+} as const;
+
+/** The least OKLCH chroma of a series mark, below which it reads gray beside its neighbours. */
+const SERIES_CHROMA = 0.12;
+
+/** The chart series of an accent: their seeds, the accent first, and their tightest gap. */
+interface Series {
+    /** The seeds of the series, in order. */
+    readonly seeds: readonly string[];
+    /** The tightest gap between two series, as a share of its floor. */
+    readonly gap: number;
+}
 
 /** The chart series a theme has, the accent first. */
 const SERIES_COUNT = 5;
@@ -307,8 +338,8 @@ export class Theme {
     readonly #accent: string;
     /** The palettes of each hue, by seed. */
     readonly #palettes = new Map<string, Palettes>();
-    /** The chart series seeds around each accent, by the accent's seed. */
-    readonly #series = new Map<string, readonly string[]>();
+    /** The chart series around each accent, by the accent's seed. */
+    readonly #series = new Map<string, Series>();
     /** The resolved roles of each hue, appearance and contrast level. */
     readonly #resolutions = new Map<string, Resolution>();
 
@@ -388,8 +419,10 @@ export class Theme {
         for (const [hue, seed] of this.hues(accent)) {
             const pair = this.#pair(display.contrast, ACCENT_SWATCHES.has(hue) ? own : seed);
             for (const name of SWATCH_COLORS) {
+                // fit the marks of chart series, and take every other color as resolved
                 const entry = TOKENS.entry(["swatch", `${hue}${capitalize(name)}`]);
-                style[entry.variable] = this.#css(name, pair);
+                const isSeries = hue.startsWith("series") && name === "mark";
+                style[entry.variable] = this.#css(name, pair, isSeries ? fit : undefined);
             }
         }
 
@@ -428,6 +461,18 @@ export class Theme {
     ): void {
         for (const [name, value] of Object.entries(this.variables(display))) {
             style.setProperty(name, value);
+        }
+    }
+
+    /** Refuse chart series that look alike, to anyone or to red and green blind people. */
+    requireSeries(): void {
+        // refuse a tightest gap below its floor
+        const { gap } = this.#seriesOf(this.color(this.#accent));
+        if (gap < 1) {
+            throw PackageError.of(
+                "DEFINITION_INVALID",
+                `theme '${this.name}' is invalid: its chart series come ${gap.toFixed(2)} of their floors apart, below 1`,
+            );
         }
     }
 
@@ -499,7 +544,7 @@ export class Theme {
     /** List the swatches' seeds by token name: the accent, the statuses, the series, the hues. */
     hues(accent: Accent = this.#accent): readonly (readonly [string, string])[] {
         const color = this.color(accent);
-        const series = this.#seriesOf(color).map(
+        const series = this.#seriesOf(color).seeds.map(
             (seed, index) => [`series${String(index + 1)}`, seed] as const,
         );
 
@@ -525,13 +570,18 @@ export class Theme {
         return { light, dark, more };
     }
 
-    /** Format a role's color in both appearances, mixed toward the most as the device asks. */
-    #css(name: RoleName, pair: Pair): string {
+    /** Format a role's color in both appearances through a shape, mixed as the contrast asks. */
+    #css(
+        name: RoleName,
+        pair: Pair,
+        shape: (color: string, scheme: ColorScheme) => string = (color) => color,
+    ): string {
         // format an explicit level, or one the most contrast leaves as it is
-        const light = pair.light.color(name);
-        const dark = pair.dark.color(name);
-        const lightMore = pair.more?.light.color(name) ?? light;
-        const darkMore = pair.more?.dark.color(name) ?? dark;
+        const light = shape(pair.light.color(name), "light");
+        const dark = shape(pair.dark.color(name), "dark");
+        const lightMore =
+            pair.more === undefined ? light : shape(pair.more.light.color(name), "light");
+        const darkMore = pair.more === undefined ? dark : shape(pair.more.dark.color(name), "dark");
         if (lightMore === light && darkMore === dark) {
             return lightDark(light, dark);
         }
@@ -585,8 +635,8 @@ export class Theme {
         return palettes;
     }
 
-    /** Pick the chart series seeds around an accent once, the accent first. */
-    #seriesOf(accent: string): readonly string[] {
+    /** Pick the chart series around an accent once, the accent first. */
+    #seriesOf(accent: string): Series {
         // reuse the series of a known accent
         const known = this.#series.get(accent);
         if (known !== undefined) {
@@ -594,13 +644,10 @@ export class Theme {
         }
 
         // take the accent, then the theme's own hues farthest apart
-        const series = [
+        const series = seriesOf(
             accent,
-            ...seriesOf(
-                accent,
-                SERIES_HUES.map((hue) => this.seed(hue)),
-            ),
-        ];
+            SERIES_HUES.map((hue) => this.seed(hue)),
+        );
         this.#series.set(accent, series);
 
         return series;
@@ -738,21 +785,96 @@ function colorOf(seed: string): Color {
     return Color.parse(Palette.of(seed).seed);
 }
 
+/** Fit a series mark for charts: its hue, at a lightness and chroma marks read at in a scheme. */
+function fit(mark: string, scheme: ColorScheme): string {
+    // clamp the lightness into the band, and raise the chroma to its floor
+    const [lightness, chroma, hue] = Color.parse(mark).to("oklch").values;
+    const band = SERIES_LIGHTNESS[scheme];
+    const target = Math.max(SERIES_CHROMA, chroma);
+    const shown = (at: number) =>
+        Color.parse(new Color("oklch", [at, target, hue]).toString("hex"));
+
+    // lighten a hue the screen shows dull, such as teal, until its chroma reaches the floor
+    let fitted = Math.min(band.max, Math.max(band.min, lightness));
+    while (
+        fitted < band.max &&
+        present(shown(fitted).to("oklch").values[1], "a chroma") < SERIES_CHROMA
+    ) {
+        fitted += 1;
+    }
+
+    return shown(fitted).toString("hex");
+}
+
+/** Read the color a seed's chart mark takes in a scheme, to pick and order series by. */
+function markOf(seed: string, scheme: ColorScheme): Color {
+    return Color.parse(fit(colorOf(seed).toString("hex"), scheme));
+}
+
 /** Pick the chart series after the accent from the theme's hues. */
-function seriesOf(accent: string, hues: readonly string[]): string[] {
-    // start from the accent
-    const candidates = hues.map((seed) => ({ seed, color: colorOf(seed) }));
-    const taken = [colorOf(accent)];
+function seriesOf(accent: string, hues: readonly string[]): Series {
+    // measure every pair of marks once, the accent's first: as seen, and as seen colorblind
+    const seeds = [accent, ...hues];
+    const gapsOf = (scheme: ColorScheme) => {
+        const marks = seeds.map((seed) => markOf(seed, scheme));
+        const seen = marks.map((mark) => DEFICIENCIES.map((deficiency) => mark.seen(deficiency)));
 
-    return Array.from({ length: SERIES_COUNT - 1 }, () => {
-        // take the hue farthest from every color taken, the earlier on a tie
-        const distances = candidates.map(({ color }) =>
-            Math.min(...taken.map((other) => color.distance(other))),
+        return marks.map((mark, one) =>
+            marks.map((other, index) => {
+                const views = present(seen[one], "a mark's views").map((view, kind) =>
+                    view.distance(present(seen[index]?.[kind], "a mark's view")),
+                );
+
+                return {
+                    pair: mark.distance(other) / SERIES_APART.pair,
+                    neighbour: Math.min(
+                        mark.distance(other) / SERIES_APART.neighbour,
+                        Math.min(...views) / SERIES_APART.seen,
+                    ),
+                };
+            }),
         );
-        const farthest = distances.indexOf(Math.max(...distances));
-        const series = present(candidates.splice(farthest, 1)[0], "a hue for a chart series");
-        taken.push(series.color);
+    };
+    const matrices = SCHEMES.map(gapsOf);
 
-        return series.seed;
+    // take the order of hues whose tightest gap is widest, any pair and each neighbour
+    const orders = arrangements(
+        hues.map((_, index) => index + 1),
+        SERIES_COUNT - 1,
+    );
+    const widths = orders.map((order) => {
+        const indices = [0, ...order];
+        const gaps = matrices.flatMap((matrix) =>
+            indices.flatMap((one, position) =>
+                indices.slice(position + 1).map((other, offset) => {
+                    const gap = present(matrix[one]?.[other], "a gap");
+
+                    return offset === 0 ? Math.min(gap.pair, gap.neighbour) : gap.pair;
+                }),
+            ),
+        );
+
+        return Math.min(...gaps);
     });
+    const width = Math.max(...widths);
+    const best = present(orders[widths.indexOf(width)], "an order of chart series");
+
+    return {
+        seeds: [accent, ...best.map((index) => present(seeds[index], "a series seed"))],
+        gap: width,
+    };
+}
+
+/** List every order of a count of distinct items. */
+function arrangements<Item>(items: readonly Item[], count: number): Item[][] {
+    // order nothing, else each item followed by every order of the rest
+    if (count === 0) {
+        return [[]];
+    }
+
+    return items.flatMap((item, index) =>
+        arrangements([...items.slice(0, index), ...items.slice(index + 1)], count - 1).map(
+            (rest) => [item, ...rest],
+        ),
+    );
 }
