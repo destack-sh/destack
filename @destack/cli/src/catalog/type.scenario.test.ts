@@ -307,6 +307,8 @@ Usage: destack card <command>
   <id> download       Download a file
   <id> update         Edit
   <id> pin            Pin
+  <id> copy           Duplicate
+  <id> save-template  Save as template
   <id> relationships  Show access
   <id> grant          Share
   <id> revoke         Remove access
@@ -325,6 +327,7 @@ Usage: destack card create
       --json              Print JSON
       --title <string>    The title
       --cover <path>      The cover, from a file, null for none
+      --template <id>     Template
       --input <json>      The method's input as a JSON object, - for stdin, @path for a file
 `,
     });
@@ -359,6 +362,52 @@ test("find a card by its title", async () => {
             2,
             "error  title 'drafts' is invalid: pass an identifier or a title, as 'cards' lists them",
         ],
+    });
+});
+
+test("copy and template a card from the command line", async () => {
+    // create a card on the work board
+    const terminal = await open(boardHome);
+    const id = await create(terminal, "Plans");
+
+    // copy it, save it as a template, then create a card from the template
+    const copy = await line(terminal, ["card", id, "copy", "--json"]);
+    const saved = await line(terminal, ["card", id, "save-template", "--title", "Plan", "--json"]);
+    expect({ code: saved.code, error: saved.error }).toEqual({ code: 0, error: "" });
+    const template = Printed.parse(JSON.parse(saved.output)).id;
+    const created = await line(terminal, [
+        "card",
+        "create",
+        "--template",
+        template,
+        "--title",
+        "Plans v2",
+        "--json",
+    ]);
+
+    // list the live cards and the templates by title
+    const titles = async (words: readonly string[]) =>
+        schema
+            .array(schema.looseObject({ title: schema.string() }))
+            .parse(JSON.parse((await line(terminal, [...words, "--json"])).output))
+            .map((row) => row.title)
+            .toSorted();
+    const live = await titles(["cards"]);
+    const templates = await titles(["cards", "--phase", "template"]);
+
+    // see the copy and the created card beside the source, and the template root alone
+    expect({
+        copy: copy.code,
+        saved: saved.code,
+        created: created.code,
+        live,
+        templates,
+    }).toEqual({
+        copy: 0,
+        saved: 0,
+        created: 0,
+        live: ["Plans", "Plans", "Plans v2"],
+        templates: ["Plans"],
     });
 });
 
