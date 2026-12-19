@@ -56,6 +56,9 @@ const STEP_TRACING = [
 /** The microseconds between a start profile's samples: V8's default, for a start of seconds. */
 const START_SAMPLING = 1000;
 
+/** A point off the page, where a pointer hovers nothing. */
+const OFF_PAGE = { x: -1, y: -1 };
+
 /** The recording files captured across a scenario run on request. */
 const RECORDINGS = [
     "video.webm",
@@ -785,9 +788,11 @@ class ScenarioTab {
                 await this.browser.close();
             }
         }
-        // keep a clean tab for the next scenario, its pointer back at the corner where a new tab's starts
+        // keep a clean tab for the next scenario
         else if (this.isReused && this.errors.length === 0 && !this.page.isClosed()) {
-            await this.pointer.move({ x: 0, y: 0 });
+            await this.pointer.move(OFF_PAGE);
+
+            // queue it as idle
             const idle = ScenarioTab.#idle.get(this.kind) ?? [];
             idle.push(this);
             ScenarioTab.#idle.set(this.kind, idle);
