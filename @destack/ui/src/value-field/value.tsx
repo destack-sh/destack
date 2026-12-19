@@ -29,6 +29,9 @@ import { Cluster } from "../cluster/index.ts";
 /** The text an absent value shows, a dash muted beside present ones. */
 export const ABSENT = "–";
 
+/** The start of every image media type, which shows as a picture (RFC 2046 4.2). */
+const IMAGE_TYPE = "image/";
+
 /** The styles of a value: a choice's icon beside its title, and absence muted. */
 const styles = style.create({
     // sit on the title's baseline among words, the icon centred beside it
@@ -181,6 +184,19 @@ function draw(type: ValueType, value: JsonValue | undefined, locale: Localizatio
                     )}
                 </For>
             </Cluster>
+        );
+    }
+
+    // show a stored file by its name
+    const file = ValueType.file(type, value);
+    if (file !== undefined) {
+        return (
+            <span {...style.attrs(styles.choice)}>
+                <span {...style.attrs(styles.icon)}>
+                    <Icon icon={file.type.startsWith(IMAGE_TYPE) ? "image" : "paperclip"} />
+                </span>
+                <span {...style.attrs(styles.title)}>{file.name}</span>
+            </span>
         );
     }
 
