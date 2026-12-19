@@ -74,7 +74,7 @@ export const sortableCancelPastWindow = defineScenario({
             then: [
                 {
                     text: { role: "status" },
-                    is: "Moving Task 1 was canceled. It returned to position 1 of 1,000 in Tasks.",
+                    is: "Move canceled. Task 1 is back at position 1 of 1,000 in Tasks.",
                 },
             ],
         },

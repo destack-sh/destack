@@ -1039,7 +1039,7 @@ function announcementOf(
             return t`${item} dropped at position ${position} of ${count} in ${list}.`;
         }
 
-        return t`Moving ${item} was canceled. It returned to position ${position} of ${count} in ${list}.`;
+        return t`Move canceled. ${item} is back at position ${position} of ${count} in ${list}.`;
     }
     // announce a labeled place
     else if (place?.kind === "label") {
@@ -1052,11 +1052,11 @@ function announcementOf(
             return t`${item} dropped at ${label}.`;
         }
 
-        return t`Moving ${item} was canceled. It returned to ${label}.`;
+        return t`Move canceled. ${item} is back at ${label}.`;
     }
 
     // announce no place while the item is outside every droppable
-    return t`${item} is over no place to drop.`;
+    return t`${item} is not over a drop target.`;
 }
 
 /** Read an arrow key as a step along the text's flow, left and right mirrored in right-to-left. */
