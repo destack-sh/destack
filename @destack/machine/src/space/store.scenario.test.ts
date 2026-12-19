@@ -529,7 +529,7 @@ test("project mentions across computers", async () => {
             .map((row) => [row.body, row.title, row.summary]);
     await home.waitUntil(notifications, async () => (await read()).length === 1);
     expect(await read()).toEqual([
-        ["@owner@example.test a question for you", "Mentioned in ⁨⁨Remark⁩ on ⁨Launch⁩⁩", "1 mention"],
+        ["@owner@example.test a question for you", "Mentioned in Remark on Launch", "1 mention"],
     ]);
 });
 
