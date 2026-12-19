@@ -718,17 +718,22 @@
             "locations": ["src/switch/switch.tsx"],
             "translation": "Toont de status, die niemand kan veranderen."
         },
-        "1cikq0mz87xhl": {
-            "source": "Monthly",
-            "context": "option",
-            "locations": ["src/value-field/recurrence.tsx"],
-            "translation": "Maandelijks"
-        },
         "1cnqqfqrbokkx": {
             "source": "Heading {$p0}",
             "context": "label",
             "locations": ["src/text-editor/text-editor.tsx"],
             "translation": "Kop {$p0}"
+        },
+        "1csae497t8nld": {
+            "source": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{minute}}",
+                "* {{minutes}}"
+            ],
+            "context": "option",
+            "locations": ["src/value-field/timing.tsx"],
+            "translation": ".input {$count :number} .match $count one {{minuut}} * {{minuten}}"
         },
         "1cw68cev6l51o": {
             "source": "{$p0} selected",
@@ -1121,6 +1126,12 @@
             ],
             "translation": "Links"
         },
+        "1kewaoksnp7un": {
+            "source": "times",
+            "context": "label",
+            "locations": ["src/value-field/timing.tsx"],
+            "translation": "keer"
+        },
         "1khrxl9l5aqok": {
             "source": "position",
             "context": "label",
@@ -1232,6 +1243,12 @@
             "locations": ["src/pane/handle.ts"],
             "translation": "Een deelvenster boven dit"
         },
+        "1lzauveoebah1": {
+            "source": "Ends",
+            "context": "label",
+            "locations": ["src/value-field/timing.tsx"],
+            "translation": "Eindigt"
+        },
         "1m4rldplf2adn": {
             "source": "How long the words are.",
             "locations": ["src/relative-time/relative-time.tsx"],
@@ -1300,7 +1317,7 @@
         "1n4nkne1t9m9q": {
             "source": "Never",
             "context": "option",
-            "locations": ["src/message/message.tsx"],
+            "locations": ["src/message/message.tsx", "src/value-field/timing.tsx"],
             "translation": "Nooit"
         },
         "1n606d3zfbrua": {
@@ -1731,6 +1748,12 @@
             ],
             "translation": "variant"
         },
+        "1tgi66ulqra71": {
+            "source": [".input {$count :number}", ".match $count", "one {{month}}", "* {{months}}"],
+            "context": "option",
+            "locations": ["src/value-field/recurrence.tsx", "src/value-field/timing.tsx"],
+            "translation": ".input {$count :number} .match $count one {{maand}} * {{maanden}}"
+        },
         "1tk8p1xmbruly": {
             "source": "Asks for it to be checked before its form submits.",
             "locations": ["src/checkbox/checkbox.tsx"],
@@ -1882,6 +1905,12 @@
             "context": "action",
             "locations": ["src/canvas/action.ts"],
             "translation": "{$tool} gebruiken"
+        },
+        "1w56dxsqq3snx": {
+            "source": [".input {$count :number}", ".match $count", "one {{day}}", "* {{days}}"],
+            "context": "option",
+            "locations": ["src/value-field/recurrence.tsx", "src/value-field/timing.tsx"],
+            "translation": ".input {$count :number} .match $count one {{dag}} * {{dagen}}"
         },
         "1w7vf27c1ri2c": {
             "source": "icon only",
@@ -2862,7 +2891,7 @@
         "2arm9kkimtwxm": {
             "source": "Every",
             "context": "label",
-            "locations": ["src/value-field/recurrence.tsx"],
+            "locations": ["src/value-field/recurrence.tsx", "src/value-field/timing.tsx"],
             "translation": "Elke"
         },
         "2atedayt4akto": {
@@ -3328,6 +3357,12 @@
             "context": "label",
             "locations": ["src/value-field/text.tsx"],
             "translation": "Uitlijning"
+        },
+        "2hkw46k5jtuu7": {
+            "source": [".input {$count :number}", ".match $count", "one {{year}}", "* {{years}}"],
+            "context": "option",
+            "locations": ["src/value-field/recurrence.tsx", "src/value-field/timing.tsx"],
+            "translation": ".input {$count :number} .match $count one {{jaar}} * {{jaar}}"
         },
         "2hpbelsp5kw8u": {
             "source": "Bold",
@@ -4089,6 +4124,12 @@
             "locations": ["src/marker/marker.tsx"],
             "translation": "Scheiding"
         },
+        "2totepf5zzkfl": {
+            "source": [".input {$count :number}", ".match $count", "one {{hour}}", "* {{hours}}"],
+            "context": "option",
+            "locations": ["src/value-field/timing.tsx"],
+            "translation": ".input {$count :number} .match $count one {{uur}} * {{uur}}"
+        },
         "2tpbn8hpv2gs": {
             "source": "Pin to the right",
             "context": "action",
@@ -4506,7 +4547,7 @@
         "31yrpjy3jyz7f": {
             "source": "From",
             "context": "label",
-            "locations": ["src/value-field/hours.tsx"],
+            "locations": ["src/value-field/hours.tsx", "src/value-field/timing.tsx"],
             "translation": "Van"
         },
         "324ng8rnpk12s": {
@@ -4572,6 +4613,12 @@
             "locations": ["src/quote/quote.tsx"],
             "translation": "Citaat verwijderen"
         },
+        "32pgeyai3p1bq": {
+            "source": "After",
+            "context": "option",
+            "locations": ["src/value-field/timing.tsx"],
+            "translation": "Na"
+        },
         "32tzkibm3lcgy": {
             "source": "app",
             "context": "label",
@@ -4588,6 +4635,18 @@
             "context": "label",
             "locations": ["src/object-filter/object-filter.tsx"],
             "translation": "en"
+        },
+        "331xasedchx4q": {
+            "source": "On a date",
+            "context": "option",
+            "locations": ["src/value-field/timing.tsx"],
+            "translation": "Op een datum"
+        },
+        "33apptwxd2jwp": {
+            "source": "Repeats",
+            "context": "label",
+            "locations": ["src/value-field/timing.tsx"],
+            "translation": "Herhalingen"
         },
         "33efq55jxfavh": {
             "source": "Table",
@@ -5079,12 +5138,6 @@
             "context": "action",
             "locations": ["src/view-state/view-state.tsx"],
             "translation": "Ga terug"
-        },
-        "3b3gqzao9po79": {
-            "source": "Daily",
-            "context": "option",
-            "locations": ["src/value-field/recurrence.tsx"],
-            "translation": "Dagelijks"
         },
         "3b3uiuo1rrkip": {
             "source": "Edit {$p0}",
@@ -5851,6 +5904,12 @@
             "locations": ["src/composer/mention.tsx"],
             "translation": "Vermelden"
         },
+        "3m6qecdegcj29": {
+            "source": [".input {$count :number}", ".match $count", "one {{week}}", "* {{weeks}}"],
+            "context": "option",
+            "locations": ["src/value-field/recurrence.tsx", "src/value-field/timing.tsx"],
+            "translation": ".input {$count :number} .match $count one {{week}} * {{weken}}"
+        },
         "3m8i2kwc5tt1z": {
             "source": "Remove sort",
             "context": "action",
@@ -6528,6 +6587,12 @@
             "locations": ["src/motion-field/animation.tsx"],
             "translation": "Dichtstbijzijnde"
         },
+        "5f29txk11win": {
+            "source": "Next dates",
+            "context": "label",
+            "locations": ["src/value-field/timing.tsx"],
+            "translation": "Volgende datums"
+        },
         "5k6fpubcu2le": {
             "source": "Shows a dash, as for a group of which some are checked.",
             "locations": ["src/checkbox/checkbox.tsx"],
@@ -6865,12 +6930,6 @@
             "context": "action",
             "locations": ["src/motion-field/track.tsx"],
             "translation": "Keyframe verwijderen"
-        },
-        "baaq0jloyjx3": {
-            "source": "Weekly",
-            "context": "option",
-            "locations": ["src/value-field/recurrence.tsx"],
-            "translation": "Wekelijks"
         },
         "bauaqfs934p2": {
             "source": "audio",
@@ -7399,6 +7458,12 @@
             "locations": ["src/object-header/text.tsx"],
             "translation": "Uploads"
         },
+        "j60oktknsix": {
+            "source": "Last date",
+            "context": "label",
+            "locations": ["src/value-field/timing.tsx"],
+            "translation": "Laatste datum"
+        },
         "jddzdqoezctn": {
             "source": "Both",
             "context": "option",
@@ -7691,6 +7756,12 @@
             "locations": ["src/text-editor/actions.ts"],
             "translation": "Kolom verwijderen"
         },
+        "oa8r1ykjc6aa": {
+            "source": "to",
+            "context": "label",
+            "locations": ["src/value-field/timing.tsx"],
+            "translation": "tot"
+        },
         "oc5ffhr543k8": {
             "source": "Mentions",
             "context": "title",
@@ -7702,10 +7773,16 @@
             "locations": ["src/fill/fill.ts"],
             "translation": "Gevuld met de kleur, voor wat opvalt."
         },
+        "of684sz7iihe": {
+            "source": "At",
+            "context": "label",
+            "locations": ["src/value-field/timing.tsx"],
+            "translation": "Om"
+        },
         "ofpv4o3prx2a": {
             "source": "On",
             "context": "label",
-            "locations": ["src/value-field/recurrence.tsx"],
+            "locations": ["src/value-field/recurrence.tsx", "src/value-field/timing.tsx"],
             "translation": "Op"
         },
         "ofzkfkrovn6b": {
@@ -7723,7 +7800,7 @@
         "oik2pf1mpnea": {
             "source": "To",
             "context": "label",
-            "locations": ["src/value-field/hours.tsx"],
+            "locations": ["src/value-field/hours.tsx", "src/value-field/timing.tsx"],
             "translation": "Tot"
         },
         "oncg1n0yuyau": {
@@ -8388,12 +8465,6 @@
             "locations": ["src/text/media.tsx"],
             "translation": "Bijschrift toevoegen…"
         },
-        "yh9pkfp8ramm": {
-            "source": "Yearly",
-            "context": "option",
-            "locations": ["src/value-field/recurrence.tsx"],
-            "translation": "Jaarlijks"
-        },
         "ylg7466e4z9k": {
             "source": "Back 10 seconds",
             "locations": ["src/player/actions.ts"],
@@ -8413,7 +8484,7 @@
         "yzjv69xg6n9h": {
             "source": "Unit",
             "context": "label",
-            "locations": ["src/dimension-field/dimension-field.tsx"],
+            "locations": ["src/dimension-field/dimension-field.tsx", "src/value-field/timing.tsx"],
             "translation": "Eenheid"
         },
         "z081jl546vf2": {
