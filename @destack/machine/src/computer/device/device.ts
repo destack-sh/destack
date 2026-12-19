@@ -163,6 +163,8 @@ export class ComputerDevice<
     readonly #fetch: Fetch;
     /** The clock, network, files, platform and server the device runs on. */
     readonly environment: Environment<"files" | "host" | "server">;
+    /** This computer's record on loopback, cached once per device opening. */
+    #computer: Promise<Awaited<ReturnType<Loopback["computer"]>>> | undefined;
 
     /** Take a device's local objects, and build the credential of its people. */
     private constructor(
@@ -1134,9 +1136,25 @@ export class ComputerDevice<
         });
     }
 
+    /** Read this computer's record from loopback once per device opening, evicting on failure. */
+    computer(): Promise<Awaited<ReturnType<Loopback["computer"]>>> {
+        // cache the loopback read once per opening and evict on failure
+        if (this.#computer === undefined) {
+            const reading = this.loopback.computer().catch((error: unknown) => {
+                if (this.#computer === reading) {
+                    this.#computer = undefined;
+                }
+                throw error;
+            });
+            this.#computer = reading;
+        }
+
+        return this.#computer;
+    }
+
     /** Read the account this computer's machine is enrolled in, refusing an unenrolled one. */
     async account(): Promise<Identifier<"account">> {
-        const { enrollment } = await this.loopback.computer();
+        const { enrollment } = await this.computer();
         if (enrollment?.status !== "enrolled" || enrollment.kind !== "self") {
             throw MachineError.of(
                 "ENROLLMENT_BLOCKED",
@@ -1152,7 +1170,7 @@ export class ComputerDevice<
         space: Identifier<"space"> | SpaceAddress,
     ): Promise<PlacementEndpoint & { readonly address: SpaceAddress }> {
         // place the space through the machine's replica of the directory
-        const recorded = await this.loopback.computer();
+        const recorded = await this.computer();
         const located = await this.machine().computer.locate({
             deviceId: recorded.scope,
             id: recorded.id,
@@ -1167,7 +1185,7 @@ export class ComputerDevice<
 
     /** Read a signed-in person's space of a role on this computer's machine. */
     async space(login: Identifier<"login">, role: SpaceRole): Promise<Identifier<"space">> {
-        const recorded = await this.loopback.computer();
+        const recorded = await this.computer();
 
         return await this.machine().computer.space({
             deviceId: recorded.scope,
@@ -1217,6 +1235,7 @@ export class ComputerDevice<
                 login: signedIn.id,
                 accountId: personal.id,
             });
+            this.#computer = undefined;
         }
 
         // leave a managed machine, which hosts no person's own spaces
