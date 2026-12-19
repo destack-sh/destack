@@ -1,7 +1,7 @@
 import { expect, test } from "@destack/test";
-import { Errored, flush } from "@destack/view";
+import { createSignal, Errored, flush } from "@destack/view";
 import { Slider, SliderIndicator, SliderThumb, SliderTrack, SliderValue } from "./index.ts";
-import { markup, render } from "@destack/view/test";
+import { markup, render, wait } from "@destack/view/test";
 
 /** Move a thumb of a container to a value as the person drags it. */
 function drag(container: Element, index: number, value: number): void {
@@ -10,6 +10,13 @@ function drag(container: Element, index: number, value: number): void {
         thumb.value = String(value);
         thumb.dispatchEvent(new Event("input", { bubbles: true }));
     }
+    flush();
+}
+
+/** Release a container's thumb, which commits its value as a browser does after a drag. */
+function release(container: Element, index: number): void {
+    const thumb = container.querySelectorAll("input")[index];
+    thumb?.dispatchEvent(new Event("change", { bubbles: true }));
     flush();
 }
 
@@ -93,10 +100,51 @@ test("stop crossing thumbs", () => {
     ]);
 });
 
-test("control a slider", () => {
+test("control a slider", async () => {
+    // drag a slider whose owner takes nothing, then release it
     const { container } = render(() => <Slider value={[50]} aria-label="Volume" />);
     drag(container, 0, 80);
-    expect(thumbs(container)).toEqual(["50"]);
+    const dragged = thumbs(container);
+    release(container, 0);
+    await wait(0);
+    flush();
+
+    // show the drag, then the owner's value once the gesture ends
+    expect({ dragged, released: thumbs(container) }).toEqual({
+        dragged: ["80"],
+        released: ["50"],
+    });
+});
+
+test("show a drag until the owner's write settles", async () => {
+    // follow an owner that writes the committed value later
+    const [value, setValue] = createSignal([50], { ownedWrite: true });
+    const written = Promise.withResolvers<void>();
+    const { container } = render(() => (
+        <Slider
+            value={value()}
+            aria-label="Volume"
+            onValueCommitted={async ([next]) => {
+                await written.promise;
+                setValue([next ?? 0]);
+            }}
+        />
+    ));
+
+    // drag and release, then let the write land
+    drag(container, 0, 80);
+    release(container, 0);
+    await wait(0);
+    flush();
+    const pending = thumbs(container);
+    written.resolve();
+    await wait(0);
+    flush();
+
+    expect({ pending, written: thumbs(container) }).toEqual({
+        pending: ["80"],
+        written: ["80"],
+    });
 });
 
 test("refuse unmatched thumbs", () => {

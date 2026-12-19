@@ -17,8 +17,10 @@ import {
 } from "@destack/theme/tokens.stylex";
 import {
     type Accessor,
+    action,
     createContext,
     createMemo,
+    createOptimistic,
     createSignal,
     flush,
     createControllableSignal,
@@ -250,6 +252,10 @@ export class SliderState {
     readonly #locale: Accessor<Localization>;
     /** Replace the values and tell the change handler. */
     readonly #setValues: (values: readonly number[]) => void;
+    /** Show a gesture's values until the write of its committed values settles. */
+    readonly #show: (values: readonly number[], committed: Promise<unknown>) => Promise<void>;
+    /** The write of the values a running gesture commits, absent between gestures. */
+    #gesture: PromiseWithResolvers<unknown> | undefined;
 
     /** Create the state of a slider from its root's properties. */
     constructor(
@@ -267,10 +273,16 @@ export class SliderState {
             defaultValue: untrack(() => properties.defaultValue) ?? [middle],
             onChange: (next) => properties.onValueChange?.(next),
         });
+        // show a controlled slider's moved values until the write of the committed ones settles
+        const [shown, setShown] = createOptimistic(() => values());
+        this.#show = action(function* (next: readonly number[], committed: Promise<unknown>) {
+            setShown(next);
+            yield committed;
+        });
         this.properties = properties;
         this.field = fieldState;
-        this.values = values;
-        this.count = createMemo(() => values().length);
+        this.values = shown;
+        this.count = createMemo(() => shown().length);
         this.#thumbs = new CollectionBuilder((element) => element());
         this.#setValues = setValues;
         this.#locale = locale;
@@ -357,11 +369,25 @@ export class SliderState {
         const highest = after === undefined ? this.max() : after - gap;
         const next = Math.min(Math.max(this.#snap(value), lowest), highest);
         if (next !== current[index]) {
-            this.#setValues(current.map((entry, place) => (place === index ? next : entry)));
+            const moved = current.map((entry, place) => (place === index ? next : entry));
+            this.#setValues(moved);
+            this.#hold(moved);
         }
     }
 
-    /** Move a thumb to its input's value, and show the owner's until the owner takes it. */
+    /** Show a controlled slider's moved values until the gesture's committed write settles. */
+    #hold(moved: readonly number[]): void {
+        // leave a slider keeping its own values
+        if (this.properties.value === undefined) {
+            return;
+        }
+
+        // start the gesture's write at its first move, then show each move until it settles
+        this.#gesture ??= Promise.withResolvers();
+        this.#show(moved, this.#gesture.promise).catch(reportError);
+    }
+
+    /** Move a thumb to its input's value, and show it on the input. */
     move(index: number, input: HTMLInputElement): void {
         if (this.isEditable()) {
             this.set(index, Number(input.value));
@@ -392,11 +418,15 @@ export class SliderState {
         this.commit();
     }
 
-    /** Tell the owner the person settled on the values. */
+    /** Tell the owner the person settled on the values, ending the gesture with its write. */
     commit(): void {
-        // read them as just set
+        // read them as just set, then tell the owner
         flush();
-        this.properties.onValueCommitted?.(this.values());
+        const written = this.properties.onValueCommitted?.(this.values());
+
+        // end the gesture once the owner's write settles
+        this.#gesture?.resolve(written);
+        this.#gesture = undefined;
     }
 
     /** Drag the thumb nearest a press, which moves there at once. */
@@ -429,9 +459,14 @@ export class SliderState {
         slider.addEventListener(
             "pointercancel",
             () => {
+                // stop following and put the values back
                 listening.abort();
                 this.#setDragged(undefined);
                 this.#setValues(before);
+
+                // end the gesture without a write, showing the owner's values again
+                this.#gesture?.resolve(undefined);
+                this.#gesture = undefined;
             },
             { signal },
         );
@@ -492,10 +527,10 @@ export interface SliderAttributes extends Omit<
     readonly value?: readonly number[];
     /** The values of the thumbs at first while uncontrolled, the middle of the range by default. */
     readonly defaultValue?: readonly number[];
-    /** Handle each change of the values while a thumb moves. */
-    readonly onValueChange?: (value: readonly number[]) => void;
-    /** Handle the values the person settles on when a thumb is released. */
-    readonly onValueCommitted?: (value: readonly number[]) => void;
+    /** Handle each change of the values while a thumb moves, giving its write. */
+    readonly onValueChange?: (value: readonly number[]) => unknown;
+    /** Handle the values the person settles on when a thumb is released, giving their write. */
+    readonly onValueCommitted?: (value: readonly number[]) => unknown;
     /** The lowest value, 0 by default. */
     readonly min?: number;
     /** The highest value, 100 by default. */
