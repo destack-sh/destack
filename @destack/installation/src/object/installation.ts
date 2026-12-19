@@ -27,6 +27,7 @@ import {
 } from "@destack/db";
 import type { DatabaseConnection, Snapshot } from "@destack/db/database";
 import {
+    AWAITING_APPROVAL,
     APPROVAL_STATES,
     controlled,
     defineObject,
@@ -199,8 +200,9 @@ export const WaitingReason = schema.enum([
 export type WaitingReason = schema.Infer<typeof WaitingReason>;
 
 /** The waits only a person can end, by the refusal each answers. */
-const PERSON_WAITS: ReadonlyMap<WaitingReason, "RELEASE_UNAVAILABLE" | "SETTINGS_BLOCKED"> =
+const STALLS: ReadonlyMap<string, "PLAN_BLOCKED" | "RELEASE_UNAVAILABLE" | "SETTINGS_BLOCKED"> =
     new Map([
+        [AWAITING_APPROVAL, "PLAN_BLOCKED"],
         ["WaitingForChannel", "RELEASE_UNAVAILABLE"],
         ["WaitingForRelease", "RELEASE_UNAVAILABLE"],
         ["WaitingForSettings", "SETTINGS_BLOCKED"],
@@ -428,6 +430,7 @@ export const installation = defineObject(
                     [PLANNED_CONDITION]: PLAN_CONTROLLER,
                 },
                 finalizers: [DEPLOY_CONTROLLER, PLAN_CONTROLLER],
+                stalls: [...STALLS.keys()],
             }),
             propagated({}),
             shareable({ by: "write" }),
@@ -1086,8 +1089,6 @@ export const Installation = {
         // read what keeps it from current
         const cause = installation.cause(installed);
         const condition = cause?.condition ?? null;
-        const waiting = WaitingReason.safeParse(condition?.reason);
-        const personWait = waiting.success ? PERSON_WAITS.get(waiting.data) : undefined;
 
         // refuse a suspended installation at once: it serves again only when enabled
         if (installed.status === "suspended") {
@@ -1116,18 +1117,11 @@ export const Installation = {
                 `cannot reach installation '${installed.name}': ${condition.message}`,
             );
         }
-        // refuse at once an installation whose plan awaits approval
-        else if (cause?.progress === "approval") {
-            return InstallationError.of(
-                "PLAN_BLOCKED",
-                `cannot reach installation '${installed.name}': its plan awaits approval`,
-            );
-        }
         // refuse at once an installation that waits on a person
-        else if (personWait !== undefined) {
+        else if (cause?.progress === "stalled" && condition !== null) {
             return InstallationError.of(
-                personWait,
-                `installation '${installed.name}' is unavailable: ${present(condition, "a waiting condition").message}`,
+                present(STALLS.get(condition.reason), `the refusal of '${condition.reason}'`),
+                `installation '${installed.name}' is unavailable: ${condition.message}`,
             );
         }
         // retry an installation that installs or is not reconciled yet

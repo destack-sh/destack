@@ -1,4 +1,4 @@
-import { type InstanceOf, type ResultOf, type Standing } from "@destack/object";
+import { AWAITING_APPROVAL, type InstanceOf, type ResultOf, type Standing } from "@destack/object";
 import type { ObjectClient } from "@destack/object/client";
 import { type Identifier, present } from "@destack/schema";
 import { InstallationError } from "../error/index.ts";
@@ -54,7 +54,8 @@ export class InstallationFollow {
             // yield it with its waiting plan
             else {
                 isFound = true;
-                const isApproving = installation.progress(installed) === "approval";
+                const isApproving =
+                    installation.cause(installed)?.condition?.reason === AWAITING_APPROVAL;
                 const plan = isApproving
                     ? await this.#stack.installation.plan({ scope, id })
                     : null;
