@@ -1,7 +1,13 @@
 import { ObjectFile, type ObjectType } from "@destack/object";
 import type { ObjectCollection, Upload } from "@destack/object/client";
-import type { ObjectReference } from "@destack/sync";
-import { createContext, createSignal, type JSX, Show, useContext } from "@destack/view";
+import {
+    createContext,
+    createSignal,
+    type JSX,
+    type LookupObject,
+    Show,
+    useContext,
+} from "@destack/view";
 import { Dropzone } from "../dropzone/index.ts";
 import { FileItem } from "../file-item/index.ts";
 import { FormContext } from "../form/index.ts";
@@ -12,7 +18,7 @@ export interface ObjectFiles {
     /** The collection of the object, which sends its files. */
     readonly collection: Pick<ObjectCollection<ObjectType>, "upload">;
     /** The object, null while a form creates it. */
-    readonly object: ObjectReference | null;
+    readonly object: LookupObject | null;
 }
 
 /** The files of the nearest object being edited, as in a form or on its page, null outside one. */

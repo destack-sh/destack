@@ -190,7 +190,7 @@ export function ObjectHeader(properties: ObjectHeaderProperties): JSX.Element {
     const files: ObjectFiles = {
         collection: objects.type,
         get object() {
-            return reference();
+            return { type: object, row: properties.row };
         },
     };
 
@@ -231,7 +231,11 @@ export function ObjectHeader(properties: ObjectHeaderProperties): JSX.Element {
                                 source={present(
                                     lookup,
                                     "the object lookup of a mounted view",
-                                ).address(reference(), image().field)}
+                                ).address(
+                                    { type: object, row: properties.row },
+                                    image().field,
+                                    image().file,
+                                )}
                                 focus={image().focus}
                             />
                         )
@@ -539,7 +543,7 @@ function ObjectIcon(properties: {
         ? {
               collection: objects.type,
               get object() {
-                  return object.reference(properties.row.scope, properties.row.id);
+                  return { type: object, row: properties.row };
               },
           }
         : null;

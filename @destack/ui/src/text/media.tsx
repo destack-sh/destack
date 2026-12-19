@@ -200,7 +200,8 @@ export function TextEmbedBlock(properties: TextBlockProperties): JSX.Element {
         if (object === undefined || presented === undefined || cover === undefined) {
             return undefined;
         }
-        if (Presentation.cover(object.type.presentation, object.row) === undefined) {
+        const shown = Presentation.cover(object.type.presentation, object.row);
+        if (shown === undefined) {
             return undefined;
         }
 
@@ -209,7 +210,7 @@ export function TextEmbedBlock(properties: TextBlockProperties): JSX.Element {
 
         return {
             object,
-            source: lookup.address(reference(), cover.field),
+            source: lookup.address(object, cover.field, shown.file),
             caption,
             alternative: caption ?? presented.title,
         };

@@ -547,7 +547,11 @@ function InspectorFiles(properties: { readonly object: LookupObject }): JSX.Elem
                                             size: content.size,
                                             type: content.type,
                                         }}
-                                        source={lookup.address(reference, "content")}
+                                        source={lookup.address(
+                                            { type: file, row: one },
+                                            "content",
+                                            content,
+                                        )}
                                         reference={reference}
                                         onRemove={() => remove(reference)}
                                     />

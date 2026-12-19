@@ -92,12 +92,13 @@ export function useCoverInput(
     const source = (): string | undefined => {
         // prefer the sent image
         const shown = preview();
-        if (cover() === undefined) {
+        const stored = cover();
+        if (stored === undefined) {
             return undefined;
         } else if (shown !== undefined) {
             return shown;
         } else if (files !== null && files.object !== null && lookup !== null) {
-            return lookup.address(files.object, PresentableField.cover);
+            return lookup.address(files.object, PresentableField.cover, stored.file);
         }
         // refuse a stored image outside an object
         else {

@@ -77,7 +77,7 @@ export function useGlyphInput(properties: GlyphInputProperties): GlyphInputState
         } else if (shown !== undefined) {
             return { source: shown };
         } else if (files !== null && files.object !== null && lookup !== null) {
-            return { source: lookup.address(files.object, PresentableField.icon) };
+            return { source: lookup.address(files.object, PresentableField.icon, chosen.file) };
         }
         // refuse a stored image outside a mounted form of the object it is on
         else {
