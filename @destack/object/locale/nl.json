@@ -699,6 +699,12 @@
             "locations": ["src/method/message.ts"],
             "translation": "{$objects} kon niet worden verplaatst"
         },
+        "29uik54dnvtcr": {
+            "source": "no",
+            "context": "option",
+            "locations": ["src/presentation/value.ts"],
+            "translation": "nee"
+        },
         "29uppsz4wbvh4": {
             "source": "deleted {$objects}",
             "locations": ["src/method/message.ts"],
@@ -963,6 +969,12 @@
             "source": "“{$action}” did not work",
             "locations": ["src/method/message.ts"],
             "translation": "‘{$action}’ is niet gelukt"
+        },
+        "2tcjor6rmmgio": {
+            "source": "comment",
+            "context": "label",
+            "locations": ["src/comment/comment.ts"],
+            "translation": "opmerking"
         },
         "2txwhno2pduki": {
             "source": "Move {$objects} to trash?",
@@ -1259,6 +1271,12 @@
             "locations": ["src/branch/object.ts"],
             "translation": "Laten vallen"
         },
+        "3ja4lqzmuc7d3": {
+            "source": "yes",
+            "context": "option",
+            "locations": ["src/presentation/value.ts"],
+            "translation": "ja"
+        },
         "3jthlu4x1jpif": {
             "source": "{$title} can't move from {$from} to {$to}.",
             "locations": ["src/error/error.ts"],
@@ -1278,7 +1296,7 @@
         "3kh4blb7tq2qg": {
             "source": "author",
             "context": "label",
-            "locations": ["src/trait/record.ts"],
+            "locations": ["src/comment/comment.ts", "src/trait/record.ts"],
             "translation": "auteur"
         },
         "3lb31w0wwap9v": {

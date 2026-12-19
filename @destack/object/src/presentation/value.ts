@@ -1,9 +1,10 @@
-import { LocaleTag, type Localization, Message } from "@destack/locale";
+import { LocaleTag, type Localization, Message, t } from "@destack/locale";
 import {
     Email,
     type JsonObject,
     JsonValue,
     Phone,
+    PlainDate,
     schema,
     TimeZone,
     toJsonSchema,
@@ -18,6 +19,12 @@ import type { ObjectTypeReference } from "@destack/sync";
 import { TextSpan } from "../sequence/mark.ts";
 import type { TextSchema } from "../sequence/schema.ts";
 import { Choice } from "./choice.ts";
+
+/** A true value as plain text. */
+const YES = t.context("option")`yes`;
+
+/** A false value as plain text. */
+const NO = t.context("option")`no`;
 
 /** What a value is: its kind, and what reading, drawing and taking one need. */
 export type ValueType =
@@ -132,6 +139,50 @@ export const ValueType = {
         }
 
         return schema.string().parse(value);
+    },
+
+    /** Write a value as plain text in a locale, none for a reference or a structure. */
+    plain(type: ValueType, value: JsonValue, localization: Localization): string | undefined {
+        // write a choice by its title
+        if (type.kind === "choice") {
+            return ValueType.choice(type, value, localization).title;
+        }
+        // write a number in the locale
+        else if (type.kind === "number") {
+            return localization.number(schema.number().parse(value));
+        }
+        // write a time as a date in the locale
+        else if (type.kind === "time") {
+            return localization.date(ValueType.milliseconds(type, value));
+        }
+        // write a duration in its largest unit
+        else if (type.kind === "duration") {
+            return localization.duration(ValueType.milliseconds(type, value));
+        }
+        // write a date in the locale
+        else if (type.kind === "date") {
+            return localization.plainDate(PlainDate.parse(value));
+        }
+        // write a boolean as yes or no
+        else if (type.kind === "boolean") {
+            return localization.render(schema.boolean().parse(value) ? YES : NO);
+        }
+        // write text as it reads
+        else if (
+            type.kind === "text" ||
+            type.kind === "message" ||
+            type.kind === "language" ||
+            type.kind === "zone" ||
+            type.kind === "url" ||
+            type.kind === "email" ||
+            type.kind === "phone"
+        ) {
+            return ValueType.text(type, value, localization);
+        }
+        // leave references and structures to a caller that can look them up
+        else {
+            return undefined;
+        }
     },
 
     /** Read a time in whole milliseconds, or a duration in milliseconds. */

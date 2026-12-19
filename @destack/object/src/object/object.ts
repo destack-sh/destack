@@ -2367,6 +2367,36 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         return head === undefined ? [this.event("update")] : [head, ...tail];
     }
 
+    /** Render a revision line as plain text, a value without plain text as an edit of its field. */
+    render(
+        line: RevisionLine,
+        properties: Readonly<Record<string, Field>>,
+        localization: Localization,
+    ): string {
+        // write a line without values as is
+        if (!("before" in line)) {
+            return localization.render(line.message);
+        }
+
+        // write each value the line has
+        const type = this.valueType(line.field, properties);
+        const values = Object.entries({ before: line.before, after: line.after })
+            .filter(([, value]) => value !== null)
+            .map(([name, value]) => [name, ValueType.plain(type, value, localization)] as const);
+
+        // write a value without plain text as an edit of the field
+        if (values.some(([, plain]) => plain === undefined)) {
+            const message: Message = { ...REVISION_MESSAGES.edited, values: line.message.values };
+
+            return localization.render(message);
+        }
+
+        return localization.render({
+            ...line.message,
+            values: { ...line.message.values, ...Object.fromEntries(values) },
+        });
+    }
+
     /** List the times the type's records store, such as `createdAt`, and `deletedAt` in a trash. */
     recordTimes(): readonly ActionInput[] {
         // store no record times for events, and the deletion's for a trash
