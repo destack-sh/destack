@@ -4971,16 +4971,16 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         };
     }
 
-    /** List the declared attachments and the ones each brings, once per type. */
+    /** List the declared attachments and the ones each comes with, once per type. */
     static #attachments(declared: readonly Attachment[]): Attachment[] {
-        // add each brought attachment once
+        // add each attachment an attachment comes with, once
         const found = [...declared];
         const known = new Set(found.map((attachment) => attachment.object.sqlName));
         for (let index = 0; index < found.length; index++) {
-            for (const brought of nth(found, index).with) {
-                if (!known.has(brought.object.sqlName)) {
-                    known.add(brought.object.sqlName);
-                    found.push(brought);
+            for (const attachment of nth(found, index).with) {
+                if (!known.has(attachment.object.sqlName)) {
+                    known.add(attachment.object.sqlName);
+                    found.push(attachment);
                 }
             }
         }
