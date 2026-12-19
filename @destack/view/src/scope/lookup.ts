@@ -53,9 +53,9 @@ export class ObjectLookup {
 
     /** Write the address of an object's file version below the origin of its type's package. */
     address(object: LookupObject, field: string, file: ObjectFile): string {
-        // address the field's file below the package the row's type belongs to
+        // address the field's file below the package storing its type
         const reference = object.type.reference(object.row.scope, object.row.id);
-        const path = ScopePath.package(reference.scope, reference.packageId);
+        const path = ScopePath.package(reference.scope, object.type.package.id);
         const address = new URL(ObjectFile.address(this.mount.origin(path).url, reference, field));
 
         // mark the version by its signature, so a replaced file loads anew

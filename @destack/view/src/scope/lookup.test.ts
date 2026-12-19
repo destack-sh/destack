@@ -1,7 +1,7 @@
 import { ViewMount } from "../page/context.ts";
 import { none, principal } from "@destack/access";
 import { t } from "@destack/locale";
-import { space } from "@destack/account/object";
+import { space, user } from "@destack/account/object";
 import { defineObject, field } from "@destack/object";
 import { PackageId, PackageVersion } from "@destack/package";
 import { Digest } from "@destack/schema";
@@ -87,6 +87,36 @@ test("address an object's file version in the store of its type's package", () =
     };
     expect(lookup.address({ type: project, row: PROJECT }, "icon", file)).toBe(
         `${ORIGIN}/.destack/space-01996ab0-0000-7000-8000-000000000001/package-01996ab0-0000-7000-8000-000000000002/store/file/space-01996ab0-0000-7000-8000-000000000001/project/project-01996ab0-0000-7000-8000-000000000003/icon?v=a%2Bb%2Fc%3D`,
+    );
+});
+
+test("address a person's file in the store of the package declaring their type", () => {
+    // look objects up below the test origin
+    const lookup = new ObjectLookup({
+        ...ViewMount.detached({
+            context: CONTEXT,
+            clients: () => new Map(),
+            signal: new AbortController().signal,
+            open: never,
+        }),
+        origin: (path) => ({ url: new URL(path, ORIGIN).href, fetch: never }),
+    });
+
+    // address it below account, though the person's reference names the principal's package
+    const row = { scope: "universe", id: "user-01996ab0-0000-7000-8000-000000000004" };
+    const file = {
+        parts: [],
+        size: 0,
+        name: "icon.png",
+        type: "image/png",
+        image: null,
+        signature: "a",
+    };
+    expect(user.reference(row.scope, row.id).packageId).toBe(
+        principal.user.typeReference.packageId,
+    );
+    expect(lookup.address({ type: user, row }, "icon", file)).toBe(
+        `${ORIGIN}/.destack/universe/${user.package.id}/store/file/universe/user/${row.id}/icon?v=a`,
     );
 });
 
