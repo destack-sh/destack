@@ -12,6 +12,7 @@ import { ObjectError } from "../error/error.ts";
 import {
     FindOptions,
     Change,
+    and,
     count,
     eq,
     TABLE,
@@ -76,6 +77,9 @@ import {
 } from "@destack/environment";
 import type { OtlpSend, OtlpSignal } from "@destack/telemetry/otlp";
 import { OTLP_DELIVERY_RETRY, REFUSED_EXPORT_CODES, otlpExport } from "./telemetry.ts";
+import { typeDeclaration } from "./declaration.ts";
+import { shapeFollower } from "../replica/follower.ts";
+import { replicaRequest } from "../replica/request.ts";
 import * as sync from "@destack/sync";
 import * as dataflow from "@destack/sync/dataflow";
 import { Failure } from "@destack/error";
@@ -85,7 +89,9 @@ import { Method } from "../method/method.ts";
 import { BatchItem } from "../method/record.ts";
 
 import {
+    DurableParameters,
     EPHEMERAL_PUBLICATION,
+    EphemeralParameters,
     EXTERNAL_PUBLICATION,
     ObjectQueryInput,
     DURABLE_PUBLICATION,
@@ -618,8 +624,11 @@ export class DeviceReplica<
         // read which tables the database's opener created as replicas
         await options.database.declareApplied(DeviceReplica.tables(options.objects));
 
-        // unfollow the shapes a closed client's live queries left, and follow its scope's access rows when it replicates any
+        // declare the types an earlier client declared at runtime, before reading its follows
         const client = new DeviceReplica(options);
+        await client.#redeclare();
+
+        // unfollow the shapes a closed client's live queries left, and follow its scope's access rows when it replicates any
         await client.#unfollowLeft();
         await client.#followAccess();
 
@@ -633,7 +642,10 @@ export class DeviceReplica<
         const remote = options.publisher?.(scope) ?? options.remote;
         const client = new DeviceReplica({ ...options, scope, remote }, this.#base ?? this);
 
-        // follow the scope's access rows when the client replicates any
+        // declare its earlier runtime types
+        await client.#redeclare();
+
+        // follow the scope's access rows when it replicates any
         await client.#followAccess();
 
         return DeviceReplica.#collected(client);
@@ -717,6 +729,25 @@ export class DeviceReplica<
         this.#routes = this.#route(this.#relations.objects);
         this.#local.declare(declared.map((object) => object.table));
 
+        // store them, so the next client declares them before reading its follows
+        await this.$database.transaction(async (transaction) => {
+            for (const type of declared) {
+                const description = ObjectDescription.of(type);
+                const row = {
+                    scope: this.$scope,
+                    key: ObjectDescription.key(description),
+                    description,
+                };
+                await transaction
+                    .insert(typeDeclaration)
+                    .values(row)
+                    .onConflictDoUpdate({
+                        target: [typeDeclaration.scope, typeDeclaration.key],
+                        set: row,
+                    });
+            }
+        });
+
         // tell the client's readers
         this.$objects.set(this.#relations.objects);
         await this.#followAccess();
@@ -735,6 +766,91 @@ export class DeviceReplica<
         if (this.$objects.value.some((type) => type.storage !== "local")) {
             const follower = `${CLIENT_FOLLOWER}${RequestId.create(this.$environment)}`;
             await this.$store.follow(follower, [{ scope: this.$scope, queries: [] }]);
+        }
+    }
+
+    /** Declare the runtime types an earlier client declared that stored state still names. */
+    async #redeclare(): Promise<void> {
+        // read the stored declarations
+        const view = this.$database.snapshot();
+        const scope = this.$scope;
+        const rows = await view.read(typeDeclaration).findMany({ where: { scope } });
+
+        // read the types the follows, requests and subscriptions query
+        const followers = await view.read(shapeFollower).findMany({ where: { scope } });
+        const requests = await view.read(replicaRequest).findMany();
+        const subscriptions = await view.read(sync.replicaSubscription).findMany();
+        const queried = new Set(
+            [
+                ...followers.flatMap((row) =>
+                    schema.array(ObjectQueryInput).parse(JSON.parse(row.queries)),
+                ),
+                ...requests.flatMap((row) =>
+                    DeviceReplica.#queried(
+                        row.subscription.publication,
+                        row.subscription.parameters,
+                    ),
+                ),
+                ...subscriptions.flatMap((row) =>
+                    DeviceReplica.#queried(row.publication, row.parameters),
+                ),
+            ].map((query) =>
+                sync.ObjectTypeReference.key({ packageId: query.package, type: query.object }),
+            ),
+        );
+
+        // read the tables the replicas store
+        const replicas = await view.read(sync.replica).findMany();
+        const stored = new Set(replicas.flatMap((row) => row.tables));
+
+        // keep each declaration its queries or stored rows still need
+        const pool = this.#pool;
+        pool.declare(
+            rows.filter((row) => !pool.objects.has(row.key)).map((row) => row.description),
+        );
+        const typeOf = (key: string) => present(pool.objects.get(key), `the type ${key}`);
+        const kept = rows.filter(
+            (row) => queried.has(row.key) || stored.has(typeOf(row.key).sqlName),
+        );
+        const dropped = rows.filter((row) => !kept.includes(row));
+
+        // log the declarations kept and dropped
+        this.#instruments.log.debug("destack.client.redeclared", {
+            "destack.scope.id": scope,
+            "destack.object.types": kept.map((row) => row.key),
+            "destack.object.dropped": dropped.map((row) => row.key),
+        });
+
+        // drop the declarations nothing names
+        if (dropped.length > 0) {
+            await this.$database.transaction(async (transaction) => {
+                for (const row of dropped) {
+                    await transaction
+                        .delete(typeDeclaration)
+                        .where(
+                            and(eq(typeDeclaration.scope, scope), eq(typeDeclaration.key, row.key)),
+                        );
+                }
+            });
+        }
+
+        // declare the rest
+        await this.#declare(kept.map((row) => typeOf(row.key).typeReference));
+    }
+
+    /** Read the named queries of a replica's parameters, none for a publication without them. */
+    static #queried(publication: string, parameters: JsonObject): readonly ObjectQueryInput[] {
+        // read the queries of the durable and ephemeral publications
+        if (publication === DURABLE_PUBLICATION) {
+            return Object.values(DurableParameters.parse(parameters).queries ?? {});
+        }
+        // read the ephemeral ones
+        else if (publication === EPHEMERAL_PUBLICATION) {
+            return Object.values(EphemeralParameters.parse(parameters).queries ?? {});
+        }
+        // read none for the others
+        else {
+            return [];
         }
     }
 
@@ -797,6 +913,7 @@ export class DeviceReplica<
                 ...sync.replicaTables,
                 ...sync.predictionTables,
                 otlpExport,
+                typeDeclaration,
             ]),
         ];
     }

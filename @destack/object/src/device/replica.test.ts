@@ -50,6 +50,7 @@ import { type BrowserTabWorker, DeviceElection } from "../client/election.ts";
 import { type BrowserDevice } from "./browser.ts";
 import { deviceDatabase, deviceWorker, holdRemote } from "../../tests/fixture/browser.ts";
 import { WasmClient, broadcastChannel, connectWasmSqlite } from "@destack/db/browser";
+import { shapeFollower } from "../replica/follower.ts";
 import { ObjectCollection, type ObjectClient, ObjectSource } from "../client/index.ts";
 import { DeviceReplica } from "./index.ts";
 import { Observable } from "../client/observable.ts";
@@ -1488,6 +1489,84 @@ test("follow nested cards through reopen", async () => {
     const second = await open();
     expect({ first, second }).toEqual({ first: ["Milk"], second: ["Milk"] });
 });
+
+test.for([{ followers: "kept" }, { followers: "dropped" }] as const)(
+    "declare the runtime types again after a reload, its followers $followers",
+    async ({ followers }) => {
+        // serve alice's notes, and keep one device database of local drafts across page loads
+        const simulation = testSimulation();
+        const world = simulation.environment("test");
+        const { connection } = await serveNotes({ simulation, node: "browser" });
+        const alice = Identifier.create("user", world);
+        const caller = principal.user.reference("universe", alice);
+        const environment = new BrowserSimulation(simulation).environment("browser");
+        const browser = principal.device.reference("universe", Identifier.create("device", world));
+        const objects = { draft };
+        const memory = await WasmClient.memory(environment);
+        const devices: BrowserDevice[] = [];
+        const open = () => {
+            const worker = deviceWorker({
+                database: connectWasmSqlite(memory, DeviceReplica.tables(objects), {
+                    name: "notes",
+                    environment,
+                }),
+                objects,
+                caller,
+                device: browser,
+                remote: (scope: string) => connection(alice).at(scope),
+                environment,
+                served: (served) => devices.push(served),
+            });
+
+            return ChannelReplica.open({
+                environment,
+                name: "notes",
+                objects,
+                scope: spaceId,
+                caller,
+                election: openElection(worker, environment),
+            });
+        };
+
+        // declare the notes types at runtime and follow notebooks, then unload with the follow open
+        const first = open();
+        await first.$ready;
+        const types = await (await first.$describe(first.$scope)).types(notesPackage.id);
+        await first.$declare(Object.values(types).map((each) => each.typeReference));
+        const notebooks = first
+            .$collection(present(types["notebook"], "the described notebook"))
+            .findMany()
+            .subscribe();
+        await notebooks.ready;
+        await first.$close();
+
+        // drop the follower rows, as a store that drops them before the reload leaves them
+        if (followers === "dropped") {
+            const database = connectWasmSqlite(memory, DeviceReplica.tables(objects), {
+                name: "notes",
+                environment,
+            });
+            await database.transaction(async (transaction) => {
+                await transaction.delete(shapeFollower);
+            });
+        }
+
+        // load again, and declare, write and read notebooks as the page does
+        const second = open();
+        onTestFinished(() => second.$close());
+        await second.$ready;
+        const reloadedDevice = present(devices.at(-1), "the reloaded device");
+        const redeclared = reloadedDevice.client.$objects.value.map((each) => each.name).toSorted();
+        await second.$declare(Object.values(types).map((each) => each.typeReference));
+        const reloaded = second.$type(present(types["notebook"], "the notebook").typeReference);
+        await second.$call(reloaded, "create", { name: "Travel" });
+        const names = await second.$collection(reloaded).findMany().subscribe().read();
+        expect({ redeclared, names: names.map((row) => row["name"]) }).toEqual({
+            redeclared: ["draft", "edit", "note", "notebook"],
+            names: ["Travel"],
+        });
+    },
+);
 
 /** Serve Alice's device to a party on the tabs' channel, querying the space's notes through it. */
 async function openParty() {
