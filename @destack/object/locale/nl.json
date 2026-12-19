@@ -1325,6 +1325,12 @@
             "locations": ["src/filter/comparison.ts"],
             "translation": "begint met"
         },
+        "3iseoa0scosqq": {
+            "source": "Properties",
+            "context": "title",
+            "locations": ["src/property/property.ts"],
+            "translation": "Eigenschappen"
+        },
         "3j2l50bg8rts0": {
             "source": "Delete file",
             "context": "action",
@@ -1394,6 +1400,12 @@
             "context": "action",
             "locations": ["src/template/template.ts", "src/trait/templated.ts"],
             "translation": "Herhalen"
+        },
+        "3n8gzm9pdiuwl": {
+            "source": "Add property",
+            "context": "action",
+            "locations": ["src/property/property.ts"],
+            "translation": "Eigenschap toevoegen"
         },
         "3nlx42cdlx666": {
             "source": "Stop using as default",
