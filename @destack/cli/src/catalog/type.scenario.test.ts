@@ -301,6 +301,7 @@ test("call cards from the command line", async () => {
 
 Usage: destack card <command>
 
+  create-template     New template
   new                 New card
   new-ideas           New Ideas Card
   <id>                Show one of the cards
@@ -417,7 +418,7 @@ test("copy and template a card from the command line", async () => {
         saved: 0,
         created: 0,
         live: ["Plans", "Plans", "Plans v2"],
-        templates: ["Plans"],
+        templates: ["Plan"],
     });
 });
 
