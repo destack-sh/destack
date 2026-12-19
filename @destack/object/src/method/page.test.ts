@@ -12,12 +12,16 @@ import { present, schema, type Identifier } from "@destack/schema";
 import { ObjectCollection, type ClientOptions } from "@destack/object/client";
 import { Scope } from "@destack/sync";
 import { anyone, principal, LinkSecret, Role } from "@destack/access";
+import { TestAccess } from "@destack/access/test";
 import { page, pageDatabase, pagesPackage } from "../../tests/fixture/page.ts";
 import { openSpace, space, spacePrincipal } from "../test/space.ts";
 import { testCallKey } from "@destack/object/test";
 import { Environment, TaskGroup } from "@destack/environment";
 import { ObjectStore } from "../server/store.ts";
 import { testLocal } from "../test/server.ts";
+
+/** An installation of the space that a person lets act for them. */
+const APP_INSTALLATION = "installation-01996ab0-0000-7000-8000-0000000000b1";
 
 /** The space with the pages. */
 const spaceId = schema.identifier("space").parse(`space-01996ab0-0000-7000-8000-00000000a00b`);
@@ -120,7 +124,7 @@ test("share page trees", async () => {
     // run in a world of its own
     const world = testSimulation().environment("test");
 
-    const { as, connect, store } = await servePages(world);
+    const { as, connect, store, database } = await servePages(world);
     const alice = as(users.alice).client(pagesPackage);
     const bob = as(users.bob).client(pagesPackage);
     const carol = as(users.carol).client(pagesPackage);
@@ -302,6 +306,28 @@ test("share page trees", async () => {
     });
     expect(renamed.title).toBe("Welcome");
     expect((await check("write")).isAllowed).toBe(true);
+
+    // check alice's access through an app she lets read pages alone
+    const app = principal.installation.reference(spaceId, APP_INSTALLATION);
+    await new TestAccess(database, world).replicateGrant(
+        principal.user.reference(Scope.universe.id, users.alice),
+        app,
+        [{ permission: page.permission("read"), scope: spaceId }],
+    );
+    const through = (permission: string) =>
+        store.check(userContext(users.alice, spaceId, { environment: world }).access(), {
+            scope: spaceId,
+            object: page.reference(spaceId, onboarding.id),
+            permission,
+            actor: app,
+        });
+    const [read, write] = [await through("read"), await through("write")];
+    expect([read.isAllowed, read.gate, write.isAllowed, write.gate]).toEqual([
+        true,
+        undefined,
+        false,
+        "grant",
+    ]);
 });
 
 test("call verbs taken off a collection", async () => {

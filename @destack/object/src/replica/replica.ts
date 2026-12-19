@@ -315,6 +315,8 @@ export const CheckRequest = schema.object({
     permission: AccessName.exactOptional(),
     /** The subject to check, the caller by default. */
     subject: Subject.exactOptional(),
+    /** The principal acting for the subject through its grant, such as an installation. */
+    actor: Subject.exactOptional(),
 });
 /** A check of one permission on one object. */
 export type CheckRequest = schema.Infer<typeof CheckRequest>;

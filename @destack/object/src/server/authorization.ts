@@ -724,7 +724,11 @@ export class Authorization extends access.Authorization {
     async explain(
         object: ObjectType,
         target: ObjectReference,
-        asked: { readonly permission?: string; readonly subject?: Subject } = {},
+        asked: {
+            readonly permission?: string;
+            readonly subject?: Subject;
+            readonly actor?: Subject;
+        } = {},
     ): Promise<access.Explanation> {
         // resolve access in the governing scope
         const { authorizer, snapshot } = this;
@@ -733,6 +737,7 @@ export class Authorization extends access.Authorization {
         const reading = Authorization.#reading(object);
         const permission =
             asked.permission === undefined ? reading : object.permission(asked.permission);
+        const { now } = this.#resolvedContext;
 
         // explain another subject's access only to grantors
         if (asked.subject !== undefined) {
@@ -747,13 +752,6 @@ export class Authorization extends access.Authorization {
                     `access explanation of ${object.name} is forbidden: needs '${grant}'`,
                 );
             }
-            const subject = await authorizer.resolve(
-                snapshot,
-                scope,
-                AccessContext.of(Caller.of(asked.subject), this.#resolvedContext.now),
-            );
-
-            return authorizer.explain(snapshot, permission, target, subject);
         }
         // explain the caller's access to an object it may read
         else {
@@ -761,9 +759,40 @@ export class Authorization extends access.Authorization {
             if (!read.isAllowed) {
                 throw CallError.missing(object.name, target.id);
             }
-
-            return authorizer.explain(snapshot, permission, target, resolved);
         }
+
+        // take the subject's context, else the caller's
+        const base =
+            asked.subject === undefined
+                ? resolved.context
+                : AccessContext.of(Caller.of(asked.subject), now);
+
+        // act through the actor's grant from the subject
+        const delegated =
+            asked.actor === undefined
+                ? undefined
+                : await access.Grant.act(
+                      snapshot,
+                      { delegator: base.subject, delegate: asked.actor },
+                      now,
+                  );
+        const context =
+            delegated === undefined
+                ? base
+                : {
+                      ...base,
+                      actors: delegated.actors,
+                      grants: delegated.grants,
+                      permissions: delegated.permissions,
+                  };
+
+        // resolve the asked context
+        const explained =
+            asked.subject === undefined && asked.actor === undefined
+                ? resolved
+                : await authorizer.resolve(snapshot, scope, context);
+
+        return authorizer.explain(snapshot, permission, target, explained);
     }
 
     /** Read the permission reading an object of a type needs. */
