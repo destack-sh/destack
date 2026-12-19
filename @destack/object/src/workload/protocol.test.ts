@@ -22,8 +22,8 @@ test("digest the workload protocol beside its format", async () => {
 
     // compare the digest beside the tag: a changed protocol takes a raised number and a new digest
     expect(await WORKLOAD_FORMAT.describe({ methods, headers }, crypto)).toEqual({
-        format: "destack.object.workload/4",
-        oldest: 4,
-        digest: "30d06f6460ac5fda9e7abe7dbe6d03b57faf43c1917c25fbf69b7803059b29d8",
+        format: "destack.object.workload/5",
+        oldest: 5,
+        digest: "7d320c5f5d1117ba734331ff5cd244bc5119172e0d3c489701077690229fd203",
     });
 });
