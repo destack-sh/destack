@@ -91,8 +91,8 @@ const USAGE_INTERVAL = 3_000;
 /** The seconds in a day. */
 const SECONDS_PER_DAY = 86_400;
 
-/** The active watchdog for each Vitest run, notified by globalSetup build phases. */
-const WATCHDOGS = new WeakMap<Vitest, Watchdog>();
+/** The symbol attaching a run's watchdog notifier to its Vitest instance across module loaders. */
+const WATCHDOG_SYMBOL = Symbol.for("destack.watchdog");
 
 /** A watchdog on each test file's hang limit, run outside the worker that a hang blocks. */
 export class Watchdog {
@@ -122,9 +122,9 @@ export class Watchdog {
 
     /** Record progress on a setup phase for the Vitest run owning a project. */
     static note(project: TestProject, phase: string): void {
-        const watchdog = WATCHDOGS.get(project.vitest);
-        if (watchdog !== undefined) {
-            watchdog.#notePhase(phase);
+        const notify: unknown = Reflect.get(project.vitest, WATCHDOG_SYMBOL);
+        if (typeof notify === "function") {
+            Reflect.apply(notify, undefined, [phase]);
         }
     }
 
@@ -135,7 +135,7 @@ export class Watchdog {
 
         return {
             onInit: (instance: Vitest) => {
-                WATCHDOGS.set(instance, this);
+                Reflect.set(instance, WATCHDOG_SYMBOL, (phase: string) => this.#notePhase(phase));
             },
             onTestRunStart: () => {
                 timer = clock.setInterval(() => void this.#check(), HANG_INTERVAL);
@@ -193,14 +193,12 @@ export class Watchdog {
         };
     }
 
-    /** Record a setup build phase as progress for every file currently in setup. */
+    /** Record a setup or lazy build phase as progress for every running file. */
     #notePhase(name: string): void {
         const at = this.#environment.clock.now();
         this.#phase = { name, at };
         for (const [module, file] of this.#running) {
-            if (file.test === undefined) {
-                this.#running.set(module, { ...file, at });
-            }
+            this.#running.set(module, { ...file, at });
         }
     }
 
