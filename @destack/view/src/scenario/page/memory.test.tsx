@@ -535,7 +535,7 @@ function Zone() {
     const view = useView();
     const locale = useLocale();
     const { navigation } = useEnvironment();
-    const people = useClient({ user });
+    const people = useClient({ user }, { scope: () => view().user.scope });
 
     // move the person to Tokyo in their profile, then load the page again, as a settings page does
     const move = async () => {

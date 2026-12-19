@@ -388,13 +388,23 @@ export function scopeOf(view: ViewContext, object: ObjectType, options: ScopeOpt
         return ViewContext.scope(view, scope);
     }
 
-    // take the account or the person for a type living there alone, else the view's space, which holds nested containers too
-    if (!object.livesInType(space) && object.livesInType(account)) {
-        return ViewContext.scope(view, "account");
-    } else if (!object.livesInType(space) && object.livesInType(user)) {
-        return ViewContext.scope(view, "user");
-    } else {
+    // take the view's space, which holds nested containers too
+    if (object.livesInType(space)) {
         return ViewContext.scope(view, "space");
+    }
+    // take the account for a type living there
+    else if (object.livesInType(account)) {
+        return ViewContext.scope(view, "account");
+    }
+    // take the person for a type living there
+    else if (object.livesInType(user)) {
+        return ViewContext.scope(view, "user");
+    }
+    // refuse a type living in no scope the view has, which needs its scope given
+    else {
+        throw new TypeError(
+            `object '${object.name}' lives in no scope of the view: must give its scope`,
+        );
     }
 }
 
