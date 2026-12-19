@@ -1,6 +1,8 @@
 import {
     none,
     self,
+    through,
+    union,
     type AccessExpression,
     type Policy,
     type RelationInput,
@@ -175,7 +177,7 @@ export function callableTrait<
     return Object.assign(declare, implementation);
 }
 
-/** Derive the undeclared permissions a trait's methods require, granted by roles and to selves. */
+/** Derive the undeclared permissions a trait's methods require, for roles or selves and admins. */
 export function derivePermissions(
     declared: readonly string[],
     derived: readonly string[],
@@ -185,7 +187,10 @@ export function derivePermissions(
 
     return {
         permissions: Object.fromEntries(
-            undeclared.map((name) => [name, selves.includes(name) ? self() : none()]),
+            undeclared.map((name) => [
+                name,
+                selves.includes(name) ? union(self(), through("scope", "manage")) : none(),
+            ]),
         ),
     };
 }
