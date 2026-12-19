@@ -1182,9 +1182,9 @@ export class MethodCall<
         }
         const revised = this.revised({ ...changes, ...numbered });
 
-        // require the grant to allow the written row
+        // require the grant to allow the written row, in its columns as the grant reads them
         if (location.kind === "store" && !location.isPredicted) {
-            const written: Row = { ...this.target, ...revised };
+            const written = Row.parse(definition.row({ ...current, ...revised }));
             await location.authorization.requireWrittenWithinGrant(
                 this.permission(),
                 this.object,

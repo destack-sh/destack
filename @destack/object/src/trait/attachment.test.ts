@@ -7,11 +7,12 @@ import {
     TestObjectStore,
     testIdentity,
 } from "../test/index.ts";
-import { present, schema, type Identifier } from "@destack/schema";
+import { present, schema, type Identifier, Uuid } from "@destack/schema";
 import { expect, refusal, onTestFinished, test } from "@destack/test";
 import { InstallationId, intersection, principal, relation, through, union } from "@destack/access";
 import { asc, eq, defineDatabase, Table } from "@destack/db";
 import { TestDatabase } from "@destack/db/test";
+import { TestAccess } from "@destack/access/test";
 import { PackageVersion, PackageId } from "@destack/package";
 import { RequestId, Scope, Subject } from "@destack/sync";
 import {
@@ -425,6 +426,71 @@ test("attach across packages", async () => {
         "Featured",
         ["NOT_FOUND", "OBJECT_NOT_FOUND", `poster '${drawn.id}' not found`],
     ]);
+});
+
+/** Slips on a folder, written by whoever writes the folder. */
+const slip = defineObject(
+    {
+        name: "slip",
+        plural: "slips",
+        title: t`${plural(argument("count"), { one: "slip", other: "slips" })}`,
+        scope: space,
+        fields: { text: field.string(schema.string().min(1)) },
+        access: {
+            permissions: { read: through("parent", "read"), write: through("parent", "write") },
+        },
+        traits: [nested({ in: "any", add: "write" })],
+    },
+    (method) => ({ create: method.create(), update: method.update() }),
+);
+
+/** Folders their owner reads and writes, taking slips. */
+const folder = defineObject(
+    {
+        name: "folder",
+        plural: "folders",
+        title: t`${plural(argument("count"), { one: "folder", other: "folders" })}`,
+        scope: space,
+        fields: { owner: field.reference(principal.user).caller() },
+        attachments: [slip.attach({ by: "write" })],
+        access: { permissions: { read: relation("owner"), write: relation("owner") } },
+    },
+    (method) => ({ create: method.create({ permission: "read" }) }),
+);
+
+test("write an attached object under a grant on its parent", async () => {
+    const { storage, environment, store, call, host } = await serveObjects({ folder, slip });
+
+    // write alice's folder and a slip on it
+    const created = await call(folder, "create", {});
+    const written = await call(slip, "create", { ...host(folder, created.id), text: "Draft" });
+
+    // grant an app the folders alone, acting for alice
+    const app = principal.installation.reference(spaceId, `installation-${Uuid.v7(environment)}`);
+    const granted = await new TestAccess(storage.database, environment).replicateGrant(
+        principal.user.reference("universe", users.alice),
+        app,
+        [folder.permission("read"), folder.permission("write")].map((permission) => ({
+            permission,
+            scope: spaceId,
+        })),
+    );
+    const context = userContext(users.alice, spaceId, {
+        environment,
+        actors: [app],
+        grants: [granted],
+    });
+
+    // expect the app to write the slip through its folder
+    const updated = await request(
+        store,
+        slip,
+        "update",
+        spaceId,
+        { requestId: RequestId.create(environment), id: written.id, text: "Final" },
+        context,
+    );
+    expect(updated.text).toBe("Final");
 });
 
 test("keep marks private", async () => {
