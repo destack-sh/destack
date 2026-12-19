@@ -1,6 +1,6 @@
 import { PermissionReference } from "@destack/access";
 import { Authorizer } from "@destack/access/authorizer";
-import { expect, test } from "vitest";
+import { expect, test } from "@destack/test";
 import { favorite } from "./favorite.ts";
 
 test("reserve a person's favorites from the roles of their space", () => {
