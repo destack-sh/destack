@@ -14,6 +14,7 @@ import {
     type JSX,
     merge,
     omit,
+    onSettled,
     type Setter,
     Show,
     useContext,
@@ -270,15 +271,28 @@ export function OtpField(given: OtpFieldProperties): JSX.Element {
         () => field?.isInvalid() === true || properties["aria-invalid"] === "true",
     );
 
-    // bind autofocus and adopt any pre-hydration digits already typed into the input
+    // bind autofocus and adopt any pre-hydration digits or focus on the input
     const focus = autofocus();
-    const bind = (element: HTMLInputElement): void => {
-        // adopt digits typed into an SSR-rendered OTP input before hydration
-        if (element.value !== "" && untrack(() => otp.value()) === "") {
-            otp.input(element);
+    let target: HTMLInputElement | undefined;
+    let typed: string | undefined;
+    onSettled(() => {
+        // adopt pre-hydration digits and focus once hydration settles
+        if (target === undefined) {
+            return;
         }
-        if (element.ownerDocument.activeElement === element) {
-            otp.focus(element, true);
+        if (typed !== undefined && target.value === target.defaultValue) {
+            target.value = typed;
+            target.dispatchEvent(new InputEvent("input", { bubbles: true }));
+        }
+        if (target.ownerDocument.activeElement === target) {
+            otp.focus(target, true);
+        }
+    });
+    const bind = (element: HTMLInputElement): void => {
+        // capture digits typed into an SSR-rendered OTP input before hydration
+        target = element;
+        if (element.value !== element.defaultValue) {
+            typed = element.value;
         }
         focus(element);
     };

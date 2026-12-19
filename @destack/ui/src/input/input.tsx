@@ -12,7 +12,7 @@ import {
     swatch,
 } from "@destack/theme/tokens.stylex";
 import { text } from "@destack/theme/text";
-import { type JSX, merge, omit, untrack } from "@destack/view";
+import { type JSX, merge, omit, onSettled } from "@destack/view";
 import { readText, takeText, useFieldState, useFieldValue } from "../field/state.ts";
 import { useFieldSize } from "../field/field.tsx";
 import { useJoin } from "../join/index.ts";
@@ -162,22 +162,19 @@ export const Input = defineComponent({
 
         // bind autofocus and adopt any pre-hydration value already typed into the input
         const focus = autofocus();
+        let target: HTMLInputElement | undefined;
+        let typed: string | undefined;
+        onSettled(() => {
+            if (target !== undefined && typed !== undefined && target.value === target.defaultValue) {
+                target.value = typed;
+                target.dispatchEvent(new InputEvent("input", { bubbles: true }));
+            }
+        });
         const bind = (element: HTMLInputElement): void => {
-            // adopt characters typed into an SSR-rendered input before hydration
-            if (element.value !== "") {
-                untrack(() => {
-                    const initial = properties.value;
-                    if (initial === undefined || initial === "") {
-                        const handler = properties.onInput;
-                        if (typeof handler === "function") {
-                            const event = new InputEvent("input", { bubbles: true });
-                            Object.defineProperty(event, "currentTarget", { value: element });
-                            Object.defineProperty(event, "target", { value: element });
-                            // oxlint-disable-next-line typescript/consistent-type-assertions, typescript/no-unsafe-type-assertion -- event carries currentTarget and target for Solid's input handler
-                            handler(event as unknown as Parameters<typeof handler>[0]);
-                        }
-                    }
-                });
+            // capture characters typed into an SSR-rendered input before hydration
+            target = element;
+            if (element.value !== element.defaultValue) {
+                typed = element.value;
             }
             focus(element);
         };
