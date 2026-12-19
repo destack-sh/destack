@@ -3,8 +3,28 @@ import { media } from "@destack/style/media.stylex";
 import { color, radius, shadow, stroke } from "../token/tokens.stylex.ts";
 import { surfaces } from "./surface.stylex.ts";
 
-/** The surfaces every component draws the same way, after shadcn/ui. */
+/** The surfaces every component draws the same way, each setting the ground of its content. */
 export const surface = style.create({
+    /** The page: its fill, and the ground of what lies on it. */
+    page: {
+        backgroundColor: color.background,
+        [surfaces.ground]: color.background,
+    },
+    /** The navigation chrome beside the page, a shade below it. */
+    sidebar: {
+        backgroundColor: color.sidebar,
+        [surfaces.ground]: color.sidebar,
+    },
+    /** A card over the page. */
+    card: {
+        backgroundColor: color.card,
+        [surfaces.ground]: color.card,
+    },
+    /** A popover's fill over the page and the cards, without the overlay's edge. */
+    popover: {
+        backgroundColor: color.popover,
+        [surfaces.ground]: color.popover,
+    },
     /** A track recessed into whatever it lies on, a card, a page or glass, as segments sit in. */
     track: {
         borderRadius: radius[3],
@@ -26,7 +46,6 @@ export const surface = style.create({
         borderColor: color.border,
         borderRadius: radius[4],
         backgroundColor: color.popover,
-        // draw rings and gaps in the popover color
         [surfaces.ground]: color.popover,
         color: color.foreground,
         boxShadow: shadow.overlay,
