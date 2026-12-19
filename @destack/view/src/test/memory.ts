@@ -18,6 +18,7 @@ import {
     MANIFEST_PATH,
     ViewDescription,
 } from "@destack/package/manifest";
+import { FileSystemError } from "@destack/environment";
 import { Digest, present, schema } from "@destack/schema";
 import type { TestProject } from "@destack/test";
 import { FILES_VARIABLE, OPEN_SOCKET, OPEN_VARIABLE } from "@destack/test";
@@ -73,7 +74,9 @@ export default async function setup(project: TestProject): Promise<() => Promise
     const started = new AsyncDisposableStack();
     const store = started.use(await testStore());
     const compilers = started.use(
-        await CompilerPool.open(store, async () => Toolchain.workspace()),
+        await CompilerPool.open(store, async () => Toolchain.workspace(), {
+            onProgress: (phase) => Watchdog.note(project, `compile:${phase}`),
+        }),
     );
     // serve the linked bundle for every run so open scenarios match releases and avoid per-file request bursts
     const host = testHost();
@@ -386,6 +389,20 @@ export class ScenarioServer {
         return Response.redirect(location.href, 303);
     }
 
+    /** Build and link a package's scenario page into the shared test store once. */
+    static async warm(root: string): Promise<void> {
+        // open the shared store and build the scenario page eagerly, failing loudly on errors
+        await using opened = new AsyncDisposableStack();
+        const store = opened.use(await testStore());
+        const compilers = opened.use(
+            await CompilerPool.open(store, async () => Toolchain.workspace()),
+        );
+        const server = await ScenarioServer.open(root, store, compilers, true);
+        if (server.#build instanceof Error) {
+            throw server.#build;
+        }
+    }
+
     /** Open a package's scenario server, building eagerly when requested. */
     static async open(
         root: string,
@@ -471,19 +488,13 @@ export class ScenarioServer {
                               : available["browser"],
                       };
             note("build");
-            const heartbeat = clock.setInterval(() => note("build"), 15_000);
-            let reader: BuildReader;
-            try {
-                reader = await workspace.build({
-                    outputs,
-                    ...(this.#isWarm ? { isWarm: true } : {}),
-                    ...(isLibrary && this.#scenarios !== undefined
-                        ? { scenarios: this.#scenarios }
-                        : {}),
-                });
-            } finally {
-                clock.clearInterval(heartbeat);
-            }
+            const reader = await workspace.build({
+                outputs,
+                ...(this.#isWarm ? { isWarm: true } : {}),
+                ...(isLibrary && this.#scenarios !== undefined
+                    ? { scenarios: this.#scenarios }
+                    : {}),
+            });
             const stored = await store.image(
                 await workspace.image(await reader.digest(), {}, "none"),
             );
@@ -887,10 +898,21 @@ const OpenRunRequest = schema.object({
 
 /** Expose a live `--open` test session on a Unix socket so CLI runs replay warm in seconds. */
 async function openSession(project: TestProject, started: AsyncDisposableStack): Promise<string> {
-    // prepare the socket directory and remove any stale socket from an interrupted run
+    // lock the session exclusively so a stale `--open` process reports its PID instead of colliding
     const host = testHost();
     const socket = join(project.config.root, OPEN_SOCKET);
     await host.files.mkdir(dirname(socket), { recursive: true });
+    const lockPath = join(dirname(socket), "open.lock");
+    const lock = await host.files.tryLock(lockPath, "exclusive");
+    if (lock === undefined) {
+        const holder = (
+            (await host.files.readTextFile(lockPath).catch(FileSystemError.absent)) ?? ""
+        ).trim();
+        const detail = holder === "" ? "already running" : `held by pid ${holder}`;
+        throw new Error(`cannot start open test session for '${project.config.root}': ${detail}`);
+    }
+    started.defer(() => lock.close());
+    await host.files.writeTextFile(lockPath, `${String(host.process.id)}\n`);
     await host.files.remove(socket, { force: true });
 
     // serialize warm reruns through one promise queue
