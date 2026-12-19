@@ -1386,6 +1386,16 @@
             "locations": ["src/pagination/pagination.tsx"],
             "translation": "Aller à la page précédente"
         },
+        "1o6r46hwuy8o6": {
+            "source": [
+                ".input {$days :number}",
+                ".match $days",
+                "one {{Deleted forever after {$days} day.}}",
+                "* {{Deleted forever after {$days} days.}}"
+            ],
+            "locations": ["src/object-phase/object-phase.tsx"],
+            "translation": ".input {$days :number} .match $days one {{Supprimé définitivement après {$days} jour.}} * {{Supprimé définitivement après {$days} jours.}}"
+        },
         "1o87apecqpcz": {
             "source": "stage",
             "context": "label",
@@ -2340,16 +2350,6 @@
             "context": "label",
             "locations": ["src/motion-field/animation.tsx"],
             "translation": "Itérations"
-        },
-        "22oi55ruayzew": {
-            "source": [
-                ".input {$days :number}",
-                ".match $days",
-                "one {{{$type} in the trash are deleted forever after {$days} day.}}",
-                "* {{{$type} in the trash are deleted forever after {$days} days.}}"
-            ],
-            "locations": ["src/object-layout/phase.tsx"],
-            "translation": ".input {$days :number} .match $days one {{Les {$type} de la corbeille sont supprimés définitivement après {$days} jour.}} * {{Les {$type} de la corbeille sont supprimés définitivement après {$days} jours.}}"
         },
         "22p856li32dqx": {
             "source": "{$p0}-{$p1}",
@@ -4047,11 +4047,6 @@
             "context": "title",
             "locations": ["src/toast/toast.tsx"],
             "translation": "Notifications"
-        },
-        "2skccevatjtd": {
-            "source": "These {$type} are templates.",
-            "locations": ["src/object-layout/phase.tsx"],
-            "translation": "Ces éléments ({$type}) sont des modèles."
         },
         "2sl7cgcjodtjz": {
             "source": "Between two lines, as a day is.",
@@ -7402,7 +7397,7 @@
         "hzf8r39cfkyg": {
             "source": "Empty trash",
             "context": "action",
-            "locations": ["src/object-layout/phase.tsx"],
+            "locations": ["src/object-phase/object-phase.tsx"],
             "translation": "Vider la corbeille"
         },
         "i1m2lbirzuvo": {

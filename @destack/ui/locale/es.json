@@ -1386,6 +1386,16 @@
             "locations": ["src/pagination/pagination.tsx"],
             "translation": "Ir a la página anterior"
         },
+        "1o6r46hwuy8o6": {
+            "source": [
+                ".input {$days :number}",
+                ".match $days",
+                "one {{Deleted forever after {$days} day.}}",
+                "* {{Deleted forever after {$days} days.}}"
+            ],
+            "locations": ["src/object-phase/object-phase.tsx"],
+            "translation": ".input {$days :number} .match $days one {{Se elimina para siempre después de {$days} día.}} * {{Se elimina para siempre después de {$days} días.}}"
+        },
         "1o87apecqpcz": {
             "source": "stage",
             "context": "label",
@@ -2340,16 +2350,6 @@
             "context": "label",
             "locations": ["src/motion-field/animation.tsx"],
             "translation": "Iteraciones"
-        },
-        "22oi55ruayzew": {
-            "source": [
-                ".input {$days :number}",
-                ".match $days",
-                "one {{{$type} in the trash are deleted forever after {$days} day.}}",
-                "* {{{$type} in the trash are deleted forever after {$days} days.}}"
-            ],
-            "locations": ["src/object-layout/phase.tsx"],
-            "translation": ".input {$days :number} .match $days one {{Los {$type} de la papelera se eliminan para siempre tras {$days} día.}} * {{Los {$type} de la papelera se eliminan para siempre tras {$days} días.}}"
         },
         "22p856li32dqx": {
             "source": "{$p0}-{$p1}",
@@ -4047,11 +4047,6 @@
             "context": "title",
             "locations": ["src/toast/toast.tsx"],
             "translation": "Notificaciones"
-        },
-        "2skccevatjtd": {
-            "source": "These {$type} are templates.",
-            "locations": ["src/object-layout/phase.tsx"],
-            "translation": "Estos elementos ({$type}) son plantillas."
         },
         "2sl7cgcjodtjz": {
             "source": "Between two lines, as a day is.",
@@ -7402,7 +7397,7 @@
         "hzf8r39cfkyg": {
             "source": "Empty trash",
             "context": "action",
-            "locations": ["src/object-layout/phase.tsx"],
+            "locations": ["src/object-phase/object-phase.tsx"],
             "translation": "Vaciar la papelera"
         },
         "i1m2lbirzuvo": {

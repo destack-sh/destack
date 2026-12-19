@@ -1386,6 +1386,16 @@
             "locations": ["src/pagination/pagination.tsx"],
             "translation": "Vai alla pagina precedente"
         },
+        "1o6r46hwuy8o6": {
+            "source": [
+                ".input {$days :number}",
+                ".match $days",
+                "one {{Deleted forever after {$days} day.}}",
+                "* {{Deleted forever after {$days} days.}}"
+            ],
+            "locations": ["src/object-phase/object-phase.tsx"],
+            "translation": ".input {$days :number} .match $days one {{Eliminato per sempre dopo {$days} giorno.}} * {{Eliminato per sempre dopo {$days} giorni.}}"
+        },
         "1o87apecqpcz": {
             "source": "stage",
             "context": "label",
@@ -2340,16 +2350,6 @@
             "context": "label",
             "locations": ["src/motion-field/animation.tsx"],
             "translation": "Iterazioni"
-        },
-        "22oi55ruayzew": {
-            "source": [
-                ".input {$days :number}",
-                ".match $days",
-                "one {{{$type} in the trash are deleted forever after {$days} day.}}",
-                "* {{{$type} in the trash are deleted forever after {$days} days.}}"
-            ],
-            "locations": ["src/object-layout/phase.tsx"],
-            "translation": ".input {$days :number} .match $days one {{I {$type} nel cestino vengono eliminati per sempre dopo {$days} giorno.}} * {{I {$type} nel cestino vengono eliminati per sempre dopo {$days} giorni.}}"
         },
         "22p856li32dqx": {
             "source": "{$p0}-{$p1}",
@@ -4047,11 +4047,6 @@
             "context": "title",
             "locations": ["src/toast/toast.tsx"],
             "translation": "Notifiche"
-        },
-        "2skccevatjtd": {
-            "source": "These {$type} are templates.",
-            "locations": ["src/object-layout/phase.tsx"],
-            "translation": "Questi elementi ({$type}) sono modelli."
         },
         "2sl7cgcjodtjz": {
             "source": "Between two lines, as a day is.",
@@ -7402,7 +7397,7 @@
         "hzf8r39cfkyg": {
             "source": "Empty trash",
             "context": "action",
-            "locations": ["src/object-layout/phase.tsx"],
+            "locations": ["src/object-phase/object-phase.tsx"],
             "translation": "Svuota il cestino"
         },
         "i1m2lbirzuvo": {
