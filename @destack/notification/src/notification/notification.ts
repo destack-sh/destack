@@ -330,7 +330,8 @@ export class NotificationType {
         const { content, summary, actions, interruption } = this.description;
 
         return {
-            content: { title: locale.render(content.title, { title: change.title }), body },
+            title: locale.render(content.title, { title: change.title }),
+            body,
             summary: locale.render(summary, { count }),
             actions: actions.map(({ name, title, isDestructive, text }) => ({
                 name,
