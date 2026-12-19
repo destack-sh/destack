@@ -162,6 +162,18 @@ const styles = style.create({
     fields: {
         gap: space[4],
     },
+    // stack a creation's head, fields and chips
+    creation: {
+        display: "flex",
+        flexDirection: "column",
+        rowGap: space[4],
+    },
+    // set a creation's text close under its title
+    head: {
+        display: "flex",
+        flexDirection: "column",
+        rowGap: space[1],
+    },
     // a creation's icon beside its title
     title: {
         display: "flex",
@@ -189,6 +201,7 @@ const styles = style.create({
         outlineStyle: "none",
         resize: "none",
         fieldSizing: "content",
+        minBlockSize: "2lh",
         backgroundColor: "transparent",
         color: color.foreground,
         "::placeholder": {
@@ -874,56 +887,58 @@ function ActionCreation(properties: ActionInputsProperties): JSX.Element {
         onValueChange(name, value === "" ? undefined : value);
 
     return (
-        <>
-            {/* Icon and title */}
-            <div {...style.attrs(styles.title)}>
-                <Show when={icon}>
-                    {(input) => (
-                        <GlyphInput
-                            mixed={false}
-                            type={input().type}
-                            aria-label={input().title(locale())}
-                            required={false}
-                            disabled={false}
-                            value={values()[input().name]}
-                            onValueChange={(value) => onValueChange(input().name, value)}
-                            color={hue()}
-                            onColorChange={
-                                tint === undefined
-                                    ? undefined
-                                    : (value) => onValueChange(tint.name, value)
-                            }
-                        />
-                    )}
-                </Show>
-                <Show when={heading}>
-                    {(input) => (
-                        <input
-                            {...style.attrs(typography.text.xl, styles.heading)}
-                            type="text"
-                            autofocus
-                            aria-label={input().title(locale())}
-                            placeholder={input().title(locale())}
-                            value={typed(input().name)}
-                            onInput={(event) => type(input().name, event.currentTarget.value)}
-                        />
-                    )}
-                </Show>
-            </div>
+        <div data-slot="action-creation" {...style.attrs(styles.creation)}>
+            {/* Title and the text under it */}
+            <div {...style.attrs(styles.head)}>
+                {/* Icon and title */}
+                <div {...style.attrs(styles.title)}>
+                    <Show when={icon}>
+                        {(input) => (
+                            <GlyphInput
+                                mixed={false}
+                                type={input().type}
+                                aria-label={input().title(locale())}
+                                required={false}
+                                disabled={false}
+                                value={values()[input().name]}
+                                onValueChange={(value) => onValueChange(input().name, value)}
+                                color={hue()}
+                                onColorChange={
+                                    tint === undefined
+                                        ? undefined
+                                        : (value) => onValueChange(tint.name, value)
+                                }
+                            />
+                        )}
+                    </Show>
+                    <Show when={heading}>
+                        {(input) => (
+                            <input
+                                {...style.attrs(typography.text.xl, styles.heading)}
+                                type="text"
+                                autofocus
+                                aria-label={input().title(locale())}
+                                placeholder={input().title(locale())}
+                                value={typed(input().name)}
+                                onInput={(event) => type(input().name, event.currentTarget.value)}
+                            />
+                        )}
+                    </Show>
+                </div>
 
-            {/* Text under the title, such as a description */}
-            <For each={notes}>
-                {(input) => (
-                    <textarea
-                        {...style.attrs(typography.text.sm, styles.note)}
-                        rows={2}
-                        aria-label={input.title(locale())}
-                        placeholder={input.title(locale())}
-                        value={typed(input.name)}
-                        onInput={(event) => type(input.name, event.currentTarget.value)}
-                    />
-                )}
-            </For>
+                {/* Text under the title, such as a description */}
+                <For each={notes}>
+                    {(input) => (
+                        <textarea
+                            {...style.attrs(typography.text.sm, styles.note)}
+                            aria-label={input.title(locale())}
+                            placeholder={input.title(locale())}
+                            value={typed(input.name)}
+                            onInput={(event) => type(input.name, event.currentTarget.value)}
+                        />
+                    )}
+                </For>
+            </div>
 
             {/* Other fields */}
             <Show when={fields.length > 0}>
@@ -950,7 +965,7 @@ function ActionCreation(properties: ActionInputsProperties): JSX.Element {
                     )}
                 </For>
             </div>
-        </>
+        </div>
     );
 }
 
