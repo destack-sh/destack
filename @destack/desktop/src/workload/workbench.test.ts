@@ -229,7 +229,7 @@ test("open views signed in", async () => {
             {
                 action: "banner.show",
                 id: `notice.${nothing.id}`,
-                title: "Cannot open link",
+                title: "Cannot open this link",
                 body: "destack://nothing addresses no Destack view or object",
                 interruption: "active",
                 actions: [],

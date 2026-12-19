@@ -585,7 +585,7 @@ export class Workbench {
         this.#windows.delete(id);
         await this.#desktop.notify(
             id,
-            this.#desktop.localization.render(t`Cannot open link`),
+            this.#desktop.localization.render(t`Cannot open this link`),
             reason,
         );
         await this.#rows().close({ id });
