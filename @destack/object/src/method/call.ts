@@ -298,7 +298,13 @@ export class MethodCall<
             results.push(await this.#run(caller, entry, true, site));
         }
 
-        return MethodCall.results([...this.objects, ...this.replicas], calls, results);
+        // trust a prediction's built-in answers, as unformatted as its outer calls' answers
+        return MethodCall.results(
+            [...this.objects, ...this.replicas],
+            calls,
+            results,
+            this.isPredicted,
+        );
     }
 
     /** Run an action's call on resolved inputs in this call's transaction as a caller. */
@@ -428,16 +434,18 @@ export class MethodCall<
     #site(): CallSite {
         const location = this.#location;
 
-        // read implementers from the store, else take each type's declaring package
-        if (location.kind === "store") {
+        // read implementers from a serving store
+        if (location.kind === "store" && !location.isPredicted) {
             const { store } = location;
 
             return CallSite.package(store.implementer(this.object), (type) =>
                 store.implementer(type),
             );
         }
-
-        return CallSite.package(this.object.package.id, (type) => type.package.id);
+        // predict as each type's declaring package
+        else {
+            return CallSite.package(this.object.package.id, (type) => type.package.id);
+        }
     }
 
     /** Run a call a package's sandboxed hook sent in this call's transaction. */
@@ -1558,9 +1566,9 @@ export class MethodCall<
 
         // create one item at a time otherwise
         const ids = await this.#eachItem(async (item) => {
-            // insert a prediction under the identifier its call carries, whose home records the access
+            // insert a prediction under the identifier its home takes
             if (this.isPredicted) {
-                const id = present(item.id, `the identifier of a predicted ${item.object.name}`);
+                const id = await item.createdId();
                 await item.identify(id).createObject();
 
                 return id;
@@ -1580,7 +1588,7 @@ export class MethodCall<
     async #createTogether(this: MethodCall): Promise<string[]> {
         // build each item's row under an unused identifier
         const created = await this.#eachItem(async (item) => {
-            const id = await item.#createdId();
+            const id = await item.createdId();
             const row = Table.complete(this.object.table, await item.with({ id }).build());
 
             return { item: item.with({ id }), id, row };
@@ -2384,7 +2392,7 @@ export class MethodCall<
         try {
             return await this.transaction.savepoint(async () => {
                 // insert under an unused identifier
-                const id = await this.#createdId();
+                const id = await this.createdId();
                 const created = this.identify(id);
 
                 return { id, created, row: await insert(created) };
@@ -2678,7 +2686,7 @@ export class MethodCall<
     }
 
     /** Take a caller's identifier, which the insert refuses once taken, or generate one. */
-    async #createdId(this: MethodCall): Promise<string> {
+    async createdId(this: MethodCall): Promise<string> {
         const { object, id: chosen } = this;
 
         return chosen === undefined

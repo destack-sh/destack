@@ -3285,33 +3285,10 @@ export class ObjectStore {
     }> {
         // run each predicted call in one uncommitted transaction over the replica, as the caller
         const transaction = Transaction.reading(database, options.position);
+        const run = this.#predictor(transaction, mutation.id, options.targets);
         const results: unknown[] = [];
         for (const entry of mutation.calls) {
-            const { object, name, input } = ObjectType.resolve(
-                [...this.objects, ...this.replicas],
-                entry,
-                true,
-                CallSite.store,
-            );
-            const method = object.method(name);
-
-            // leave an unpredicted call to its home
-            if (!method.isPredicted) {
-                results.push(undefined);
-            }
-            // execute a predicted one over the replica, leaving the caller's access to its home
-            else {
-                const context = await this.#predictedContext(
-                    transaction,
-                    this.served(object),
-                    name,
-                    input,
-                    caller,
-                    mutation.id,
-                    options.targets,
-                );
-                results.push(await method.execute(context));
-            }
+            results.push(await run(entry, caller, true, CallSite.store));
         }
 
         // write the predicted changes into the database
@@ -5216,6 +5193,53 @@ export class ObjectStore {
             scope,
             targetId,
         };
+    }
+
+    /** Predict calls over the replica in one transaction, nested ones included, as their caller. */
+    #predictor(
+        transaction: Transaction,
+        requestId: string,
+        targets: ReadonlyMap<string, Row> | undefined,
+    ): Run {
+        const runner =
+            (isNested: boolean): Run =>
+            async (entry, caller, _mutates, site) => {
+                // resolve the call's type and method
+                const { object, name, input } = ObjectType.resolve(
+                    [...this.objects, ...this.replicas],
+                    entry,
+                    true,
+                    site,
+                );
+                const method = object.method(name);
+
+                // leave an unpredicted call to its home
+                if (!method.isPredicted && !isNested) {
+                    return undefined;
+                }
+                // refuse an unpredicted nested call, which leaves its predicted caller without an answer
+                else if (!method.isPredicted) {
+                    throw new TypeError(
+                        `cannot predict '${object.name}.${name}' inside a predicted call: it is unpredicted`,
+                    );
+                }
+                // execute a predicted one over the replica, leaving the caller's access to its home
+                else {
+                    const context = await this.#predictedContext(
+                        transaction,
+                        this.served(object),
+                        name,
+                        input,
+                        caller,
+                        requestId,
+                        targets,
+                    );
+
+                    return method.execute(context.with({ run: runner(true) }));
+                }
+            };
+
+        return runner(false);
     }
 
     /** Build a predicted call's context over the replica. */

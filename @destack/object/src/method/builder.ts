@@ -670,11 +670,11 @@ export class MethodBuilder<
                 // refuse a state no transition reaches from its initial one
                 Transitions.starts(context);
 
-                // predict the creation under the identifier its call carries, its home recording its access
+                // predict the creation under the identifier its home takes
                 if (context.isPredicted) {
-                    present(context.id, `the identifier of a predicted ${context.object.name}`);
+                    const id = await context.createdId();
 
-                    return Method.handle(this, context);
+                    return Method.handle(this, context.identify(id));
                 }
 
                 // append an events type's object to the event log
