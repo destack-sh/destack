@@ -801,9 +801,14 @@ export class MenuState<Payload = unknown> {
 
     /** Follow the platform closing the menu, such as on a click outside. */
     follow(event: ToggleEvent): void {
-        // leave a menu its state closed, and keep one that opened during a press
+        // leave a menu its state closed, or one whose element left the document as it unmounts
         const content = this.#content;
-        if (event.newState !== "closed" || content === undefined || !untrack(this.isOpen)) {
+        if (
+            event.newState !== "closed" ||
+            content === undefined ||
+            !content.isConnected ||
+            !untrack(this.isOpen)
+        ) {
             return;
         }
         const trigger = untrack(this.state.trigger)?.element;

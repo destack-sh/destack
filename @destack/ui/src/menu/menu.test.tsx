@@ -381,6 +381,23 @@ test("close on Escape and Tab", () => {
     });
 });
 
+test("leave a kept menu whose element left the document", () => {
+    // open the menu, and let a click release keep it
+    const [container, menu] = drawMenu(() => <Items onSelect={() => undefined} />);
+    open(container);
+    const state = present(menu(), "the menu");
+    state.release.await({ clientX: 0, clientY: 0, timeStamp: 0, view: window });
+    document.dispatchEvent(new PointerEvent("pointerup", { clientX: 0, clientY: 0 }));
+    const content = present(document.querySelector<HTMLElement>("[role=menu]"), "the menu element");
+
+    // unmount its element, which the platform reports as closed
+    content.remove();
+    content.hidePopover();
+    flush();
+
+    expect(content.hasAttribute("data-popover-open")).toEqual(false);
+});
+
 test("check and select menu items", () => {
     const [isShown, setShown] = createSignal(false);
     const [sort, setSort] = createSignal<string | undefined>("title");
