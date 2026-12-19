@@ -15,6 +15,7 @@ import {
     type ObjectType,
     tablesOf,
     nested,
+    presentable,
     shareable,
     textChunk,
     tracked,
@@ -57,7 +58,11 @@ const page = defineObject(
                 manage: relation("owner"),
             },
         },
-        traits: [shareable({ by: "manage" }), tracked({ by: "write" })],
+        traits: [
+            presentable({ title: "title" }),
+            shareable({ by: "manage" }),
+            tracked({ by: "write" }),
+        ],
     },
     (method) => ({
         create: method.create(),
@@ -303,7 +308,7 @@ test("write each revision as lines of its labeled fields", async () => {
     await call(page, "update", { id: created.id, body: "notes" });
 
     // write a creation as its event, each labeled field as a line, and a share as an edit,
-    //  an empty value as none
+    //  an empty value as none, the body too though the face leaves it out
     const listed = await call(revision, "list", {});
     const lines = listed.items
         .toSorted((left, right) => left.startedAt - right.startedAt)
