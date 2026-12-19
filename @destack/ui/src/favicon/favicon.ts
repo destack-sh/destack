@@ -1,25 +1,22 @@
 import { IconDrawing, type IconLibrary, type IconName } from "@destack/icon";
 import type { SwatchName } from "@destack/style";
 import { swatches } from "@destack/theme/swatch";
-import { icon, radius, size, swatch } from "@destack/theme/tokens.stylex";
-import { weights } from "../icon/icons.stylex.ts";
+import { radius, size, swatch } from "@destack/theme/tokens.stylex";
 
 /** The side of a favicon's drawing, as the 32 pixel icon browsers ask for on dense screens. */
 const FAVICON_SIDE = 32;
+
+/** The glyph's side: 12 of the 16 pixels a browser's tab shows. */
+const FAVICON_GLYPH = 24;
+
+/** The glyph's stroke on its 24 unit grid: 1.25 pixels at 16, above one device pixel. */
+const FAVICON_STROKE = 2.5;
 
 /** The radius of the dot that marks something unread, in the tile's top right corner. */
 const DOT_RADIUS = 5;
 
 /** The width of the ring that sets the dot apart from a tile of its own hue. */
 const DOT_RING = 2;
-
-/** The proportions of a rail's tile, scaled to the favicon's side. */
-interface FaviconShape {
-    /** The tile's corner radius. */
-    readonly radius: number;
-    /** The glyph's side. */
-    readonly glyph: number;
-}
 
 /** The colors of a tile in one scheme. */
 interface FaviconColors {
@@ -45,9 +42,9 @@ export interface FaviconDrawing {
 export const Favicon = {
     /** Draw a favicon as an SVG document's data address, its colors read in a page's theme. */
     async address(drawing: FaviconDrawing, library: IconLibrary, theme: Element): Promise<string> {
-        // read the icon as a nested drawing, centred on the tile as the rail's
-        const shape = shapeOf(theme);
-        const glyph = await glyphOf(drawing.icon, shape.glyph, library);
+        // read the icon as a nested drawing, centred on a tile rounded as the rail's
+        const corner = radiusOf(theme);
+        const glyph = await glyphOf(drawing.icon, FAVICON_GLYPH, library);
 
         // read the tile's colors in each scheme, switched by the browser's
         const light = colorsOf(drawing.color, "light", theme);
@@ -64,8 +61,8 @@ export const Favicon = {
         const svg = [
             `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${String(FAVICON_SIDE)} ${String(FAVICON_SIDE)}">`,
             `<style>${style}</style>`,
-            `<rect class="tile" width="${String(FAVICON_SIDE)}" height="${String(FAVICON_SIDE)}" rx="${String(shape.radius)}"/>`,
-            `<g class="glyph" fill="none" stroke="currentColor" stroke-width="${weights.tile}" stroke-linecap="round" stroke-linejoin="round">${glyph}</g>`,
+            `<rect class="tile" width="${String(FAVICON_SIDE)}" height="${String(FAVICON_SIDE)}" rx="${String(corner)}"/>`,
+            `<g class="glyph" fill="none" stroke="currentColor" stroke-width="${String(FAVICON_STROKE)}" stroke-linecap="round" stroke-linejoin="round">${glyph}</g>`,
             dot,
             "</svg>",
         ].join("");
@@ -95,27 +92,20 @@ async function glyphOf(name: IconName, side: number, library: IconLibrary): Prom
     }
 }
 
-/** Read the rail tile's radius and glyph side in a theme, scaled to the favicon's side. */
-function shapeOf(theme: Element): FaviconShape {
-    // measure a tile and its glyph on probes under the theme
+/** Read the rail tile's corner radius in a theme, scaled to the favicon's side. */
+function radiusOf(theme: Element): number {
+    // measure a tile on a probe under the theme
     const tile = theme.ownerDocument.createElement("span");
-    const glyph = theme.ownerDocument.createElement("span");
     tile.style.cssText = `position: absolute; width: ${size[3]}; border-radius: ${radius[5]}`;
-    glyph.style.cssText = `position: absolute; width: ${icon.lg}`;
-    theme.append(tile, glyph);
+    theme.append(tile);
     try {
-        // scale both by the tile's side
+        // scale it by the tile's side
         const side = tile.getBoundingClientRect().width;
-        const scale = FAVICON_SIDE / side;
         const rounded = Number.parseFloat(getComputedStyle(tile).borderTopLeftRadius);
 
-        return {
-            radius: Math.min(rounded, side / 2) * scale,
-            glyph: glyph.getBoundingClientRect().width * scale,
-        };
+        return Math.min(rounded, side / 2) * (FAVICON_SIDE / side);
     } finally {
         tile.remove();
-        glyph.remove();
     }
 }
 
