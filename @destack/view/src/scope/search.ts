@@ -11,7 +11,7 @@ import {
 import { type JsonCondition, Search } from "@destack/db";
 import { type JsonValue, zip } from "@destack/schema";
 import { useContext } from "solid-js";
-import { ActionRegistryContext, useEnvironment } from "../page/context.ts";
+import { ActionRegistryContext, useEnvironment, useTelemetry } from "../page/context.ts";
 import { useLocale } from "../page/locale.ts";
 import { debounce } from "../primitives/scheduled.ts";
 import {
@@ -71,6 +71,7 @@ export function useSearch(
     //  the last choices narrow by the newer text meanwhile, so typing still answers at once
     const actions = useContext(ActionRegistryContext);
     const locale = useLocale();
+    const telemetry = useTelemetry();
     const [active, setActive] = createSignal<string | undefined>(undefined, { ownedWrite: true });
     const paused = debounce(setActive, SEARCH_PAUSE, useEnvironment().clock);
     let isLeading = true;
@@ -136,8 +137,17 @@ export function useSearch(
             return undefined;
         }
 
-        // search each scope for the given types it has, else for the types it searches
+        // log each run with its inputs
         const { typed, replicas, types, rest, where: condition } = search;
+        telemetry.log.debug("destack.view.search.ran", {
+            "destack.search.length": typed.length,
+            "destack.search.scopes": replicas.map((replica) => replica.$scope),
+            "destack.search.clients": actions.clients().map((replica) => replica.$scope),
+            "destack.search.where": JSON.stringify(condition ?? null),
+            ...(types === undefined ? {} : { "destack.search.types": types.length }),
+        });
+
+        // search each scope for the given types it has, else for the types it searches
         const searches = replicas.map((replica) => ({
             replica,
             live: replica.$search(typed, {
