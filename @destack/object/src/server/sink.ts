@@ -917,10 +917,10 @@ export class ObjectSink {
                             (!scope.isPartition || partitions.includes(row.id)),
                     );
 
-                // leave the rows a subject's follow brought, which their source decided for that subject
-                const brought = await this.#brought(scope.table, stored, view);
+                // leave the rows a subject's follow includes, which their source decided for that subject
+                const replicaKeys = await this.#replicaKeys(scope.table, stored, view);
 
-                return stored.filter((row) => !brought.has(Key.name(scope.table, row)));
+                return stored.filter((row) => !replicaKeys.has(Key.name(scope.table, row)));
             }),
         );
 
@@ -1073,8 +1073,8 @@ export class ObjectSink {
         return `${ObjectSink.chainName(target)}/via`;
     }
 
-    /** List the keys of some scope rows a follow on a subject's behalf stores here. */
-    async #brought(
+    /** List the keys of some scope rows a follow on a subject's behalf includes here. */
+    async #replicaKeys(
         table: Table,
         rows: readonly { readonly id: string; readonly scope: string }[],
         view: Snapshot,
