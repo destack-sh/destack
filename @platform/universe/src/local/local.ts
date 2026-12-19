@@ -495,8 +495,13 @@ export class LocalUniverse {
                     break;
                 }
                 if (!isFresh) {
-                    // publish the apps against this platform
-                    await this.#phase("apps publish", () => this.#publishApps());
+                    // ship the checkout's platform, which restarts the universe when it changed
+                    await this.#phase("platform publish", () => this.publish("distribution"));
+
+                    // publish the apps once the machines run that platform
+                    if ((await this.#manifest()) === shipped) {
+                        await this.#phase("apps publish", () => this.#publishApps());
+                    }
                     yield;
 
                     // wait for a manifest that ships other releases
