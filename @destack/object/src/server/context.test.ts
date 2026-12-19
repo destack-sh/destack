@@ -254,6 +254,7 @@ test.each(["direct", "forwarded"])("host personal notes through %s requests", as
             read: union(relation("owner"), relation("reader"), resource({ public: true })),
             manage: relation("owner"),
         },
+        reserved: ["manage"],
     });
     const key = schema.object({ id: schema.string() });
     const procedures = {

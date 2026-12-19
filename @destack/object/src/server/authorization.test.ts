@@ -457,6 +457,7 @@ test("challenge elevated procedures", async () => {
         name: "vault",
         relations: { owner: { subjects: [principal.user] } },
         permissions: { write: relation("owner") },
+        reserved: ["write"],
         elevated: { write: RECENT },
     });
     const spacePolicy = new Policy(module.package, { name: "space", permissions: {}, scope: true });

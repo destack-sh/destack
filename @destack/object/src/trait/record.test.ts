@@ -56,6 +56,7 @@ const handle = defineObject(
         },
         access: {
             permissions: { read: relation("owner"), create: relation("owner") },
+            reserved: ["create", "read"],
             elevated: { create: RECENT },
         },
     },
@@ -83,6 +84,7 @@ const visit = defineObject(
         },
         access: {
             permissions: { read: relation("owner"), create: relation("owner") },
+            reserved: ["create", "read"],
         },
     },
     (method) => ({
@@ -113,6 +115,7 @@ const flag = defineObject(
         },
         access: {
             permissions: { read: relation("owner"), create: relation("owner") },
+            reserved: ["create", "read"],
         },
     },
     (method) => ({
@@ -260,7 +263,10 @@ const memo = defineObject(
             author: field.reference(principal.user),
             reader: field.reference(principal.user),
         },
-        access: { permissions: { read: relation("reader"), create: relation("author") } },
+        access: {
+            permissions: { read: relation("reader"), create: relation("author") },
+            reserved: ["read", "create"],
+        },
     },
     (method) => ({ create: method.create() }),
 );
@@ -782,6 +788,7 @@ const channel = defineObject(
         },
         access: {
             permissions: { read: relation("owner"), create: relation("owner") },
+            reserved: ["create", "read"],
         },
     },
     (method) => ({ create: method.create(), get: method.get() }),
@@ -801,6 +808,7 @@ const post = defineObject(
         },
         access: {
             permissions: { read: relation("owner"), create: relation("owner") },
+            reserved: ["create", "read"],
         },
     },
     (method) => ({ create: method.create() }),
@@ -985,6 +993,7 @@ const topic = defineObject(
         fields: { owner: field.reference(principal.user), name: field.string() },
         access: {
             permissions: { read: relation("owner"), create: relation("owner") },
+            reserved: ["create", "read"],
         },
     },
     (method) => ({ create: method.create() }),
@@ -1064,6 +1073,7 @@ const watch = defineObject(
         fields: { watcher: field.subject().caller(), topic: field.string() },
         access: {
             permissions: { read: relation("watcher"), add: none() },
+            reserved: ["read"],
         },
     },
     (method) => ({

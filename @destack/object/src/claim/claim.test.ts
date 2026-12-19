@@ -60,6 +60,7 @@ const unindexed = defineObject(
         },
         access: {
             permissions: { read: relation("owner"), manage: relation("owner") },
+            reserved: ["manage", "read"],
         },
     },
     (method) => ({ create: method.create({ permission: "manage" }) }),

@@ -9,6 +9,7 @@ import {
     relation,
     union,
     universe,
+    through,
 } from "@destack/access";
 import type { Environment } from "@destack/environment";
 import { PackageVersion } from "@destack/package";
@@ -84,11 +85,11 @@ export const note = defineObject(
             relations: { reviewer: { subjects: [principal.user], grantedBy: "manage" } },
             permissions: {
                 read: union(relation("owner"), relation("reviewer")),
-                write: relation("owner"),
+                write: union(relation("owner"), through("scope", "manage")),
                 approve: union(relation("owner"), relation("reviewer")),
-                publish: relation("owner"),
-                archive: relation("owner"),
-                manage: relation("owner"),
+                publish: union(relation("owner"), through("scope", "manage")),
+                archive: union(relation("owner"), through("scope", "manage")),
+                manage: union(relation("owner"), through("scope", "manage")),
             },
             elevated: { archive: { assurance: 2, maxAge: ARCHIVE_AGE } },
             contributes: [{ object: () => approval, relation: "approver", members: "reviewer" }],

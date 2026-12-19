@@ -23,6 +23,7 @@ export const profile = defineObject(
         indexes: { handle: { on: ["handle"], across: () => universe } },
         access: {
             permissions: { read: relation("owner"), manage: relation("owner") },
+            reserved: ["read", "manage"],
         },
     },
     (method) => ({

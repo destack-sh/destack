@@ -70,6 +70,7 @@ const document = defineObject(
                 write: union(relation("owner"), relation("editor")),
                 manage: relation("owner"),
             },
+            reserved: ["manage"],
         },
         traits: [shareable({ by: "manage" })],
     },

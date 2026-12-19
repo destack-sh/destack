@@ -12,7 +12,7 @@ import { RequestId, Scope } from "@destack/sync";
 import { testCallKey } from "@destack/object/test";
 import { TestDatabase } from "@destack/db/test";
 import { expect, refusal, onTestFinished, test } from "@destack/test";
-import { Caller, principal, relation, through } from "@destack/access";
+import { Caller, principal, relation, through, union } from "@destack/access";
 import { schema } from "@destack/schema";
 import {
     defineObject,
@@ -57,7 +57,7 @@ const credential = defineObject(
             permissions: {
                 read: relation("owner"),
                 write: relation("owner"),
-                purge: relation("custodian"),
+                purge: union(relation("custodian"), through("scope", "manage")),
             },
         },
         traits: [

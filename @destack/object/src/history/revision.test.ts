@@ -57,6 +57,7 @@ const page = defineObject(
                 write: union(relation("owner"), relation("editor")),
                 manage: relation("owner"),
             },
+            reserved: ["manage"],
         },
         traits: [
             presentable({ title: "title" }),
@@ -89,6 +90,7 @@ const document = defineObject(
                 write: union(relation("owner"), relation("editor")),
                 manage: relation("owner"),
             },
+            reserved: ["manage"],
         },
         traits: [shareable({ by: "manage" }), tracked({ by: "write" })],
     },
@@ -384,6 +386,7 @@ test("refuse untracked history", async () => {
         fields: { owner: field.reference(principal.user).caller() },
         access: {
             permissions: { read: relation("owner") },
+            reserved: ["read"],
         },
     });
     const sheet = defineObject({
@@ -471,6 +474,7 @@ test("refuse unserved revision types", async () => {
         fields: { owner: field.reference(principal.user).caller() },
         access: {
             permissions: { read: relation("owner") },
+            reserved: ["read"],
         },
         traits: [tracked({ by: "read" })],
     });

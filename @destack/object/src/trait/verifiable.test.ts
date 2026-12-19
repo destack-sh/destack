@@ -25,6 +25,7 @@ const guide = defineObject(
                 write: relation("owner"),
                 verify: relation("owner"),
             },
+            reserved: ["verify"],
         },
         traits: [verifiable({ by: "verify", flag: "read" })],
     },
