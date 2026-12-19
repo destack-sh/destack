@@ -50,12 +50,12 @@ export class ObjectLookup {
         return ObjectFile.address(this.mount.origin(path).url, reference, field);
     }
 
-    /** Hold an object by reference until the scope ends: pending, then undefined when missing. */
-    hold(reference: ObjectReference): Accessor<LookupObject | undefined> {
+    /** Follow an object by reference until the scope ends: pending, then undefined when missing. */
+    follow(reference: ObjectReference): Accessor<LookupObject | undefined> {
         // follow the object with the others of its type and scope
         const group = this.#group(reference);
-        group.hold(reference.id);
-        onCleanup(() => group.release(reference.id));
+        group.follow(reference.id);
+        onCleanup(() => group.unfollow(reference.id));
 
         return () => group.find(reference.id);
     }
@@ -66,10 +66,10 @@ export class ObjectLookup {
         const { replica, type } = await openType(this.mount, reference, signal);
         const where = { id: reference.id };
         const read = { ...type.lifecycle.everyPhase, where, with: type.extended, limit: 1 };
-        const found = await abortable(replica.$collection(type).findMany(read), signal);
+        const rows = await abortable(replica.$collection(type).findMany(read), signal);
 
         // fail loudly on a missing object
-        const [row] = found;
+        const [row] = rows;
         if (row === undefined) {
             throw ViewError.of("OBJECT_NOT_FOUND", `${reference.type} '${reference.id}' not found`);
         }
@@ -91,15 +91,15 @@ export class ObjectLookup {
             { ...type.typeReference, scope },
             signal,
         );
-        const found = await abortable(
+        const rows = await abortable(
             replica
                 .$collection(replicaType)
                 .findMany({ where: replicaType.match(scope, text), limit: 1 }),
             signal,
         );
 
-        // fail loudly on a text no object holds
-        const [row] = found;
+        // fail loudly on a text of no object
+        const [row] = rows;
         if (row === undefined) {
             throw ViewError.of("OBJECT_NOT_FOUND", `${type.name} '${text}' not found`);
         }
@@ -141,17 +141,17 @@ export function useObject(
     const target = createMemo(reference, {
         equals: (one, other) => ObjectReference.isSame(one, other),
     });
-    const held = createMemo(() => {
-        const given = target();
+    const read = createMemo(() => {
+        const current = target();
 
-        return given === undefined ? () => undefined : lookup.hold(given);
+        return current === undefined ? () => undefined : lookup.follow(current);
     });
 
     // follow the object once for all the caller's reads
-    return createMemo(() => held()());
+    return createMemo(() => read()());
 }
 
-/** Follow objects by their references, the found ones in order, read with the view's others. */
+/** Follow objects by their references, those that exist in order, read with the view's others. */
 export function useObjects(
     references: Accessor<readonly ObjectReference[]>,
 ): Accessor<readonly LookupObject[]> {
@@ -164,24 +164,24 @@ export function useObjects(
             one.length === other.length &&
             one.every((each, index) => ObjectReference.isSame(each, other[index])),
     });
-    const held = createMemo(() => targets().map((reference) => lookup.hold(reference)));
+    const reads = createMemo(() => targets().map((reference) => lookup.follow(reference)));
 
-    return () => held().flatMap((read) => read() ?? []);
+    return () => reads().flatMap((read) => read() ?? []);
 }
 
 /** The objects of one type in one scope a view shows, followed as one query. */
 class LookupGroup {
-    /** How many readers hold each key. */
-    readonly #holds = new Map<string, number>();
-    /** Count a change of the held objects, which the query follows once per flush. */
+    /** How many readers follow each object, by id. */
+    readonly #readers = new Map<string, number>();
+    /** Count a change of the followed objects, which the query follows once per flush. */
     readonly #change: () => void;
-    /** The latest read of the held objects, pending until the first and throwing a failed one. */
+    /** The latest read of the followed objects, pending until the first, throwing a failure. */
     readonly #read: Accessor<LookupRead>;
     /** The objects of the last read, by id, which the next read reuses for unchanged rows. */
     readonly #objects = new Map<string, LookupObject>();
-    /** The owner the group started under, which owns the reads of its objects. */
+    /** The owner the group starts under, which owns the reads of its objects. */
     readonly #owner: Owner | null = getOwner();
-    /** The one read of each held object, with what ends it. */
+    /** The one read of each followed object, with what ends it. */
     readonly #reads = new Map<
         string,
         { readonly read: Accessor<LookupObject | undefined>; readonly dispose: () => void }
@@ -189,72 +189,70 @@ class LookupGroup {
 
     /** Follow the objects of a type and scope through a mount's replicas. */
     constructor(mount: ViewMount, type: ObjectTypeReference & { readonly scope: string }) {
-        // read the held objects once per flush of changes, the same ones in another order as before
+        // read the followed objects once per flush of changes, the same ones in another order as before
         const [changes, setChanges] = createSignal(0, { ownedWrite: true });
         this.#change = () => setChanges((count) => count + 1);
         const ids = createMemo(
             (): readonly string[] => {
                 changes();
 
-                return [...this.#holds.keys()];
+                return [...this.#readers.keys()];
             },
             { equals: isSameIds },
         );
 
-        // follow the held objects anew whenever they change, until the view ends
+        // follow the objects anew whenever they change, until the view ends
         this.#read = createMemo(() => {
             // stop the read with the next one or the view
-            const held = ids();
-            const stopping = new AbortController();
-            onCleanup(() => stopping.abort());
-            const signal = AbortSignal.any([stopping.signal, mount.signal]);
+            const stop = new AbortController();
+            onCleanup(() => stop.abort());
+            const signal = AbortSignal.any([stop.signal, mount.signal]);
 
-            return follow(mount, type, held, signal, (object) => this.#reuse(object));
+            return follow(mount, type, ids(), signal, (object) => this.#reuse(object));
         });
     }
 
-    /** Hold an object for a reader, adding it to the query for the first. */
-    hold(id: string): void {
+    /** Follow an object for a reader, adding it to the query for the first. */
+    follow(id: string): void {
         // count the reader, adding the object for the first
-        const count = this.#holds.get(id) ?? 0;
-        this.#holds.set(id, count + 1);
+        const count = this.#readers.get(id) ?? 0;
+        this.#readers.set(id, count + 1);
         if (count === 0) {
             this.#change();
         }
     }
 
-    /** Release an object for a reader, leaving the query after the last at the next object held. */
-    release(id: string): void {
+    /** Unfollow an object for a reader, leaving the query after the last at the next change. */
+    unfollow(id: string): void {
         // leave the query as it is, since a new reader may ask for the object in a later flush
-        const count = (this.#holds.get(id) ?? 0) - 1;
+        const count = (this.#readers.get(id) ?? 0) - 1;
         if (count > 0) {
-            this.#holds.set(id, count);
+            this.#readers.set(id, count);
         } else {
-            this.#holds.delete(id);
+            this.#readers.delete(id);
             this.#objects.delete(id);
             this.#reads.get(id)?.dispose();
             this.#reads.delete(id);
         }
     }
 
-    /** Find a held object as its type presents it, undefined when missing to the reader. */
+    /** Find a followed object as its type presents it, undefined when missing to the reader. */
     find(id: string): LookupObject | undefined {
         // read it through its one read, starting that for the first reader
-        const found = this.#reads.get(id);
-        if (found !== undefined) {
-            return found.read();
+        let entry = this.#reads.get(id);
+        if (entry === undefined) {
+            entry = runWithOwner(this.#owner, () =>
+                createRoot((dispose) => {
+                    // read it from the latest read, its readers following only a changed object
+                    const read = createMemo(() => this.#read().objects.get(id));
+
+                    return { read, dispose };
+                }),
+            );
+            this.#reads.set(id, entry);
         }
-        const started = runWithOwner(this.#owner, () =>
-            createRoot((dispose) => {
-                // read it from the latest read, its readers following only a changed object
-                const read = createMemo(() => this.#read().objects.get(id));
 
-                return { read, dispose };
-            }),
-        );
-        this.#reads.set(id, started);
-
-        return started.read();
+        return entry.read();
     }
 
     /** Reuse the last read's object for an unchanged row, so readers follow only changes. */
@@ -274,7 +272,7 @@ class LookupGroup {
 
 /** One read of a group's objects. */
 interface LookupRead {
-    /** The objects found, by id. */
+    /** The read's objects, by id. */
     readonly objects: ReadonlyMap<string, LookupObject>;
 }
 
@@ -299,8 +297,8 @@ async function* follow(
         const read = { ...type.lifecycle.everyPhase, where, with: type.extended };
         const live = replica.$collection(type).findMany(read).subscribe();
         try {
-            for await (const found of Subscription.values(live, signal)) {
-                const objects = found.map((row) => reuse({ type, row: objectRow(row) }));
+            for await (const rows of Subscription.values(live, signal)) {
+                const objects = rows.map((row) => reuse({ type, row: objectRow(row) }));
                 yield { objects: new Map(objects.map((object) => [object.row.id, object])) };
             }
         } finally {
@@ -318,7 +316,7 @@ function objectRow(row: JsonObject): ObjectRow {
     };
 }
 
-/** Report whether two lists hold the same identifiers, in any order. */
+/** Report whether two lists have the same identifiers, in any order. */
 function isSameIds(one: readonly string[], other: readonly string[]): boolean {
     const others = new Set(other);
 
