@@ -312,6 +312,7 @@ The rules follow Apple's Human Interface Guidelines on writing, the GOV.UK style
 | Use the active present tense     | "Failed and slow traces are always kept."         | "Failed and slow traces will be retained."                                                    |
 | Use the reader's words           | "app", "space", "sign in"                         | "package", "scope", "authenticate"                                                            |
 | Write sentence case              | "Accent color"                                    | "Accent Color"                                                                                |
+| Write words out                  | "You cannot undo this."                           | "You can't undo this."                                                                        |
 | Say each thing once              | "Contrast", "Make text and lines stand out more." | "Contrast", "Follow the device's contrast or set how far text, lines and graphics stand out." |
 | Leave the default to the control | "Font"                                            | "Font", "Use the theme's font, or another font."                                              |
 
@@ -342,17 +343,17 @@ The context of a short message sets its shape, siblings share one shape, and non
 A sentence holds one idea, leads with what the reader decides or learns, and ends with a period.
 A sentence adds what its title leaves out.
 
-| Text         | Shape                                                                                       | Write                                                            | Avoid                                                                                                |
-| ------------ | ------------------------------------------------------------------------------------------- | ---------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
-| description  | what you decide or learn first, in about 60 characters, where the title and control need it | "How many successful builds to keep for each app."               | "What the palette searches and remembers."                                                           |
-| empty state  | what is missing, then how to add it                                                         | "No notes yet. Create one with ⌘N."                              | "Nothing."                                                                                           |
-| no results   | what found nothing                                                                          | "No terms match these filters."                                  | "No term meets the view and the filter."                                                             |
-| error        | what happened, then what to do                                                              | "Can't reach your account. Check your connection and try again." | "Cannot reach your account"                                                                          |
-| confirmation | the question, with the thing and what follows, and its verb on the button                   | "Delete “Groceries”? You can't undo this."                       | "Are you sure?"                                                                                      |
-| notification | what happened as the title, the detail as the body                                          | "Ada mentioned you in Groceries"                                 | "New mention notification"                                                                           |
-| summary      | the count first                                                                             | "3 mentions"                                                     | "You have mentions (3)"                                                                              |
-| app          | what you do with it, verb first                                                             | "Keep notes."                                                    | "A note-taking application."                                                                         |
-| scenario     | what it shows, verb first, in one clause                                                    | "Choose a dark appearance from the account menu."                | "Open the account menu from the rail's foot, then choose a dark appearance and another theme in it." |
+| Text         | Shape                                                                                       | Write                                                             | Avoid                                                                                                |
+| ------------ | ------------------------------------------------------------------------------------------- | ----------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
+| description  | what you decide or learn first, in about 60 characters, where the title and control need it | "How many successful builds to keep for each app."                | "What the palette searches and remembers."                                                           |
+| empty state  | what is missing, then how to add it                                                         | "No notes yet. Create one with ⌘N."                               | "Nothing."                                                                                           |
+| no results   | what found nothing                                                                          | "No terms match these filters."                                   | "No term meets the view and the filter."                                                             |
+| error        | what happened, then what to do                                                              | "Cannot reach your account. Check your connection and try again." | "Cannot reach your account"                                                                          |
+| confirmation | the question, with the thing and what follows, and its verb on the button                   | "Delete “Groceries”? You cannot undo this."                       | "Are you sure?"                                                                                      |
+| notification | what happened as the title, the detail as the body                                          | "Ada mentioned you in Groceries"                                  | "New mention notification"                                                                           |
+| summary      | the count first                                                                             | "3 mentions"                                                      | "You have mentions (3)"                                                                              |
+| app          | what you do with it, verb first                                                             | "Keep notes."                                                     | "A note-taking application."                                                                         |
+| scenario     | what it shows, verb first, in one clause                                                    | "Choose a dark appearance from the account menu."                 | "Open the account menu from the rail's foot, then choose a dark appearance and another theme in it." |
 
 #### Personality
 
@@ -362,7 +363,7 @@ Exclamation marks, emoji and jokes stay out of the interface, please :)
 | Where                                 | Personality   | Write                                                                                   |
 | ------------------------------------- | ------------- | --------------------------------------------------------------------------------------- |
 | settings, forms, actions, errors      | none          | "Failed and slow traces are always kept."                                               |
-| empty states, first runs, about pages | a little      | "You're all caught up."                                                                 |
+| empty states, first runs, about pages | a little      | "You are all caught up."                                                                |
 | docs and READMEs                      | [docs](#docs) | "Destack is an open-source software engine, much like what Unreal Engine is for games." |
 
 #### Docs
