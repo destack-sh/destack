@@ -241,7 +241,7 @@ export const SettingValue = {
                 return { chain, values: placed, device: own };
             };
 
-            return {
+            return Subscription.from({
                 ready: Promise.all([...followed.map((live) => live.ready), node.$ready]).then(
                     () => {},
                 ),
@@ -251,7 +251,7 @@ export const SettingValue = {
                 close: async () => {
                     await Promise.all(followed.map((live) => live.close()));
                 },
-            };
+            });
         });
     },
 
@@ -289,7 +289,7 @@ async function* watchChain(
         { readonly position: LogPosition; readonly isComplete: boolean },
         { readonly position: LogPosition; readonly isComplete: boolean }
     >(
-        followed.map((live) => live.watch(signal)),
+        followed.map((live) => Subscription.watch(live, signal)),
         (watched) => {
             const [first, ...rest] = watched.map((each) => each.position);
             const position = LogPosition.earliest(present(first, "the values' position"), ...rest);
