@@ -32,7 +32,10 @@ export const TimelinePage = {
         const timed = present(type.timed, `the times of ${type.name}`);
         const { nesting } = type;
         const placed = Frame.placed(rows, nesting, 0, "");
-        const axis = timed.axis(placed.map((each) => each.row));
+        const axis = timed.axis(
+            placed.map((each) => each.row),
+            frame.context.moment,
+        );
         if (axis === undefined) {
             return new Page(
                 [],
@@ -67,7 +70,9 @@ export const TimelinePage = {
 
         // mark the critical path when the type nests its objects, and draw the axis over a rule
         const critical =
-            nesting === undefined ? new Set<JsonObject>() : timed.critical(nesting, rows);
+            nesting === undefined
+                ? new Set<JsonObject>()
+                : timed.critical(nesting, rows, frame.context.moment);
         const length = axis.window.end - axis.window.start;
         const ruler = Axis.ruler(length, barWidth);
         const header = [ruler.labels, ruler.rule].map(
@@ -123,7 +128,7 @@ export const TimelinePage = {
         // read the times, then each timed row
         const timed = present(type.timed, `the times of ${type.name}`);
 
-        return (timed.axis(rows)?.entries ?? []).map((each) => [
+        return (timed.axis(rows, frame.context.moment)?.entries ?? []).map((each) => [
             new Date(each.start).toISOString(),
             new Date(each.end).toISOString(),
             Frame.key(each.row["id"]),
