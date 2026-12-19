@@ -1500,7 +1500,7 @@ test("retain rooted images", async () => {
 });
 
 test("pull one output", async () => {
-    // serve a build whose Bun output has a module, a native addon, its types and a source map, beside its sources and a catalog
+    // serve a build whose Bun output has a module, a native addon and its types, beside its sources and a catalog
     await using simulation = testSimulation();
     const environment = simulation.environment("test");
     const directory = await temporary(environment.files);
@@ -1515,7 +1515,6 @@ test("pull one output", async () => {
                 "bun/serve.js": "export {};\n",
                 "bun/addon.node": "addon\n",
                 "bun/serve.d.ts": "export declare const served: boolean;\n",
-                "bun/serve.js.map": '{"version":3}\n',
             },
             environment.crypto,
             bunOutputs({ "./serve": [] }, ["./serve"]),
