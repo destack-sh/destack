@@ -74,18 +74,31 @@ const styles = style.create({
         paddingBlock: space[2],
         paddingInline: space[4],
     },
+    // wrap the tiles once each would fall under the width of its longest title
     displays: {
         display: "grid",
-        gridTemplateColumns: "repeat(auto-fit, minmax(0, 1fr))",
+        gridTemplateColumns: `repeat(auto-fill, minmax(calc(1.5 * ${size[3]}), 1fr))`,
         gap: space[1],
         width: "100%",
     },
-    // a small control drawn as a pill, its icon beside its title
-    pill: {
-        borderRadius: radius.full,
+    // a tile with its icon above its title
+    tile: {
+        flexDirection: "column",
+        gap: space[1],
+        height: "auto",
+        minWidth: 0,
+        paddingBlock: space[2],
+        paddingInline: space[1],
+        borderRadius: radius[4],
         fontSize: text.xsFontSize,
         lineHeight: text.xsLineHeight,
         fontWeight: weight.medium,
+    },
+    tileTitle: {
+        maxWidth: "100%",
+        overflow: "hidden",
+        textOverflow: "ellipsis",
+        whiteSpace: "nowrap",
     },
     row: {
         display: "flex",
@@ -139,7 +152,7 @@ const styles = style.create({
         fontWeight: weight.medium,
         color: { default: color.mutedForeground, ":is([data-pressed])": color.foreground },
         backgroundColor: { default: "transparent", ":is([data-pressed])": color.muted },
-        borderColor: "transparent",
+        borderColor: { default: color.border, ":is([data-pressed])": "transparent" },
     },
     // set the note on a line of its own, over its actions at the end
     footer: {
@@ -283,9 +296,9 @@ export function ObjectLayoutOptionsDisplay(): JSX.Element {
         >
             <For each={options.object.displays}>
                 {(display) => (
-                    <ToggleGroupItem value={keyOf(display)} xstyle={styles.pill}>
+                    <ToggleGroupItem value={keyOf(display)} xstyle={styles.tile}>
                         <Icon icon={ICONS[display.kind]} />
-                        {titleOf(display)}
+                        <span {...style.attrs(styles.tileTitle)}>{titleOf(display)}</span>
                     </ToggleGroupItem>
                 )}
             </For>
