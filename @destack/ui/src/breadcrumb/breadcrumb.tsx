@@ -33,6 +33,11 @@ const styles = style.create({
         alignItems: "center",
         gap: space[1],
     },
+    // step back as a small chevron between two steps
+    separator: {
+        [icons.size]: `calc(0.75 * ${icon.base})`,
+        opacity: 0.6,
+    },
     // center an icon beside a crumb's words
     crumb: {
         display: "inline-flex",
@@ -150,7 +155,7 @@ export function BreadcrumbSeparator(
     let element: HTMLElement | undefined;
     useOverflowEntry({ kind: "separator", element: () => element });
 
-    return renderElement("li", "breadcrumb-separator", rest, styles.item, {
+    return renderElement("li", "breadcrumb-separator", rest, [styles.item, styles.separator], {
         role: "presentation" as const,
         "aria-hidden": "true" as const,
         ref: [rest.ref, (created: HTMLElement) => (element = created)],
