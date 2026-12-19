@@ -409,7 +409,10 @@ export class ActionCall {
         const isUpdate = object.method(method).kind === "update";
         for (const input of this.inputs) {
             const value = values[input.name];
-            const patch = isUpdate ? object.fields[input.name]?.patch : undefined;
+
+            // check an update's patch as its method does
+            const field = isUpdate ? object.fields[input.name] : undefined;
+            const patch = field?.required === true ? field.patch : field?.patch?.nullable();
             const isTaken =
                 value === undefined ||
                 (patch === undefined ? input.takes(value) : patch.safeParse(value).success);

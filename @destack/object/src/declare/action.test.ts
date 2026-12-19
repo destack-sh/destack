@@ -1325,6 +1325,36 @@ test("offer icon and cover setters", () => {
     ]);
 });
 
+test("clear a cover through its setter", async () => {
+    // present a board with a cover
+    const board = defineObject(
+        {
+            name: "board",
+            plural: "boards",
+            title: t`${plural(argument("count"), { one: "board", other: "boards" })}`,
+            scope: device,
+            fields: { name: field.string(schema.string()).labeled(t`name`) },
+            access: { permissions: { write: none() } },
+            traits: [presentable({ cover: {} })],
+        },
+        (method) => ({ edit: method.update() }),
+    );
+
+    // set the cover of one board to null
+    const target = board.policy.reference("device-1", "board-1");
+    const calls = await present(board.setter("cover").call, "the setter's call").calls(
+        { values: { target, cover: null } },
+        {
+            context: PERSON,
+            typeOf: () => board,
+            read: async () => [{ id: "board-1", scope: "device-1" }],
+        },
+    );
+
+    // write the update clearing it
+    expect(calls).toEqual([{ scope: "device-1", input: { id: "board-1", cover: null } }]);
+});
+
 test("offer setters of a replicated type", () => {
     // replicate the type, whose setters read the same private members as the original's
     const names = (type: typeof issue) => type.setters().map(({ name }) => name);
