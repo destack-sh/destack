@@ -3,7 +3,7 @@ import { space } from "@destack/account/object";
 import { defineObject, field, OBJECT_KIND, ObjectDescription } from "@destack/object";
 import { graph, PackageVersion } from "@destack/package";
 import type { BuildReader } from "@destack/package/manifest";
-import { Attribution, StackFrame, Symbolicator } from "@destack/package/stack";
+import { Stack, StackFrame } from "@destack/package/stack";
 import { MemoryBuild } from "@destack/package/manifest";
 import { Digest } from "@destack/schema";
 import { argument, plural, t } from "@destack/locale";
@@ -63,17 +63,6 @@ export const TestNotes = {
             ],
             [NOTE_MODULE, encode(NOTE_SOURCE)],
             ["output/bun/workload.js", encode("export {};\n")],
-            [
-                "output/bun/workload.js.map",
-                encode(
-                    JSON.stringify({
-                        version: 3,
-                        sources: ["../../src/note.ts"],
-                        names: ["rename"],
-                        mappings: "AAEQA",
-                    }),
-                ),
-            ],
         ]);
 
         return MemoryBuild.write(
@@ -92,9 +81,6 @@ export const TestNotes = {
                         peers: {},
                     },
                 },
-                sourceMaps: [
-                    { generated: "output/bun/workload.js", map: "output/bun/workload.js.map" },
-                ],
                 declarations: (await notesModule()).declarations,
                 states: {
                     main: ObjectDescription.tables(
@@ -108,13 +94,23 @@ export const TestNotes = {
         );
     },
 
-    /** Attribute the frames of a `Note.rename` failure, as the machine forwards them. */
+    /** Resolve the frames of a `Note.rename` failure, as the machine forwards them. */
     async frames(build: BuildReader): Promise<string> {
-        // symbolize the stack, then attribute it by the note module's graph file
-        const symbolized = await new Symbolicator(build).frames(StackFrame.read(RENAME_STACK));
-        const attributed = await new Attribution(build, [await notesModule()]).frames(symbolized);
+        // resolve the stack through the build's source map and module graph in one pass
+        const map = new TextEncoder().encode(
+            JSON.stringify({
+                version: 3,
+                sources: ["../../src/note.ts"],
+                names: ["rename"],
+                mappings: "AAEQA",
+            }),
+        );
+        const maps = new Map([["output/bun/workload.js", async () => map]]);
+        const resolved = await new Stack(build, maps, [await notesModule()]).resolve(
+            StackFrame.read(RENAME_STACK),
+        );
 
-        return JSON.stringify(attributed);
+        return JSON.stringify(resolved);
     },
 };
 
