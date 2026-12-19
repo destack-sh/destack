@@ -319,9 +319,11 @@ export const Chunk = {
         const allowed = textSchema(owner, field);
         const { sequence, inverse } = applyEdits(touched, ordered, field, allowed);
 
-        // cut the text back into chunks, count the field's nodes again, and sync derived links
+        // cut the text back into chunks
         const chunks = await recut(context, parent, touched, sequence, writers, nextAfter);
-        const nodes = await recount(context, parent, chunks, allowed);
+
+        // count the field's nodes and sync their links at the home, which holds every count
+        const nodes = context.isPredicted ? [] : await recount(context, parent, chunks, allowed);
         const links = await syncLinks(context, parent, nodes);
 
         // write the changed chunks, node counts and derived links
