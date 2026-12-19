@@ -2,6 +2,7 @@ import { t } from "@destack/locale";
 import type { LogPosition } from "@destack/db";
 import {
     type Choice,
+    comment,
     file,
     type MethodMessage,
     type ObjectFile,
@@ -49,6 +50,8 @@ import { createFilePicker } from "@destack/view/primitives/upload";
 import { Icon } from "../icon/index.ts";
 import { ObjectNavigationContext } from "../object-chip/index.ts";
 import { FileItem, FileItemGroup } from "../file-item/index.ts";
+import { ToolbarSeparator } from "../toolbar/index.ts";
+import { ObjectTextCommentButton, ObjectTextComments } from "./comment.tsx";
 
 /** The part of a new object's row the menu embeds: its identifier. */
 const CREATED = schema.looseObject({ id: schema.string().min(1) });
@@ -144,7 +147,18 @@ export function ObjectText(properties: ObjectTextProperties): JSX.Element {
                             <ObjectTextMentions id={id} />
                             <TextEditorBubble>
                                 <TextEditorBubbleActions />
+
+                                {/* Comment, in a type that takes comments */}
+                                <Show when={object.attaches(comment)}>
+                                    <ToolbarSeparator />
+                                    <ObjectTextCommentButton />
+                                </Show>
                             </TextEditorBubble>
+
+                            {/* Threads on the text, in a type that takes comments */}
+                            <Show when={object.attaches(comment)}>
+                                <ObjectTextComments object={object} id={id} field={field} />
+                            </Show>
                             <TextEditorHandle />
                         </Show>
                     </ObjectTextUploadsProvider>

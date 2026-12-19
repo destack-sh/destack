@@ -219,7 +219,7 @@
         "13jwup1dkhr40": {
             "source": "Comment",
             "context": "label",
-            "locations": ["src/activity/entry.tsx"],
+            "locations": ["src/activity/entry.tsx", "src/object-header/comment.tsx"],
             "translation": "Comentario"
         },
         "13nz0i2dxe3t9": {
@@ -3908,7 +3908,7 @@
         "2recg52v1whd0": {
             "source": "Leave a comment…",
             "context": "label",
-            "locations": ["src/activity/entry.tsx"],
+            "locations": ["src/activity/entry.tsx", "src/object-header/comment.tsx"],
             "translation": "Escribe un comentario…"
         },
         "2rj9qkl802yay": {
