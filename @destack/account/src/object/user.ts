@@ -69,7 +69,7 @@ export const user = defineObject(
                 delete: relation("self"),
                 manage: none(),
             },
-            reserved: ["manage"],
+            reserved: ["manage", "act", "write", "follow", "open", "delegate", "delete"],
             elevated: { delegate: sudo, impersonate: sudo, delete: sudo, manage: sudo },
         },
         traits: [

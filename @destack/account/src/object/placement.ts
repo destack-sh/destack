@@ -310,7 +310,7 @@ export const placement = defineObject(
                 write: none(),
                 serve: relation("machine"),
             },
-            reserved: ["serve"],
+            reserved: ["serve", "place", "move"],
         },
     },
     (method) => ({
