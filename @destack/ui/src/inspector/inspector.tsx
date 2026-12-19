@@ -60,6 +60,9 @@ const styles = style.create({
     inspector: {
         display: "flex",
         flexDirection: "column",
+        flexGrow: 1,
+        minBlockSize: 0,
+        overflowY: "auto",
         gap: space[6],
         padding: space[4],
     },
