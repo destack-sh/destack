@@ -248,7 +248,6 @@ const styles = style.create({
     add: {
         alignSelf: "flex-start",
         marginInlineStart: `calc(-1 * ${space[2]})`,
-        color: color.mutedForeground,
     },
     // set a value nobody sets in line with the pills' text
     shown: {
@@ -884,7 +883,7 @@ export function ObjectPropertyAdd(properties: ObjectPropertyAddProperties): JSX.
                     render={(attributes) => (
                         <Button
                             {...mergeProperties(attributes, {
-                                variant: "ghost" as const,
+                                variant: "quiet" as const,
                                 size: "sm" as const,
                                 "data-action": addProperty.name,
                                 ref: adding,
