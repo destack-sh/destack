@@ -460,9 +460,9 @@ export class Follower implements Audience {
         return this.#objects.concealable(table, permission);
     }
 
-    /** Read the permission guarding some columns of an object type, absent for none. */
-    permission(table: Table, columns: readonly string[]): string | undefined {
-        return this.#objects.permission(table, columns);
+    /** List the permissions guarding some columns of an object type. */
+    guards(table: Table, columns: readonly string[]): readonly string[] {
+        return this.#objects.guards(table, columns);
     }
 
     /** List the guarded fields the caller may not read on each row. */
@@ -1059,21 +1059,11 @@ export class ObjectTypeIndex {
         return guards.flatMap(([column, guard]) => (guard === permission ? [] : [column]));
     }
 
-    /** Read the one permission guarding some columns, refusing columns of different guards. */
-    permission(table: Table, columns: readonly string[]): string | undefined {
-        // collect the guards of the columns
+    /** List the permissions guarding some columns of an object type. */
+    guards(table: Table, columns: readonly string[]): readonly string[] {
         const object = this.#objects.get(table);
-        const guards = [...new Set(columns.flatMap((column) => object?.guards[column] ?? []))];
 
-        // refuse columns no one permission reads
-        if (object !== undefined && guards.length > 1) {
-            throw DatabaseError.of(
-                "QUERY_INVALID",
-                `query of ${object.name} is invalid: reads columns guarded by '${guards.join("', '")}', pass one permission`,
-            );
-        }
-
-        return guards[0];
+        return [...new Set(columns.flatMap((column) => object?.guards[column] ?? []))];
     }
 }
 
