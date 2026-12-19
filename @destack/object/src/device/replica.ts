@@ -1564,7 +1564,7 @@ export class DeviceReplica<
             watch: (signal) =>
                 this.#refusal.watch(
                     (stop) =>
-                        this.#completing(
+                        this.#complete(
                             named,
                             followed.ready,
                             (halt) => this.#watch(named, compiled, halt),
@@ -1611,7 +1611,7 @@ export class DeviceReplica<
             watch: (signal) =>
                 this.#refusal.watch(
                     (stop) =>
-                        this.#completing(
+                        this.#complete(
                             named,
                             followed.ready,
                             (halt) => this.#watchResults(named, compiled, halt),
@@ -2403,7 +2403,7 @@ export class DeviceReplica<
     }
 
     /** Mark a watch's values complete once ready, skipping the incomplete pass if settled. */
-    async *#completing<Value>(
+    async *#complete<Value>(
         before: Promise<unknown>,
         ready: Promise<void>,
         watch: (
@@ -2413,7 +2413,7 @@ export class DeviceReplica<
     ): AsyncGenerator<QuerySnapshot<Value>> {
         // track readiness and abort the incomplete watch as soon as the query settles
         let isSettled = false;
-        const readying = new AbortController();
+        const incomplete = new AbortController();
         const isReady = ready.then(
             () => {
                 isSettled = true;
@@ -2427,7 +2427,7 @@ export class DeviceReplica<
             },
         );
         isReady
-            .then(() => readying.abort())
+            .then(() => incomplete.abort())
             .catch((error: unknown) => globalThis.reportError(error));
 
         // wait for setup before watching, skipping the incomplete pass if warm OPFS already satisfied ready
@@ -2435,12 +2435,12 @@ export class DeviceReplica<
         await Promise.resolve();
         if (!isSettled) {
             try {
-                for await (const snapshot of watch(AbortSignal.any([signal, readying.signal]))) {
+                for await (const snapshot of watch(AbortSignal.any([signal, incomplete.signal]))) {
                     yield { ...snapshot, isComplete: false };
                 }
             } catch (error) {
                 // leave the first watch once ready
-                if (!readying.signal.aborted || signal.aborted) {
+                if (!incomplete.signal.aborted || signal.aborted) {
                     throw error;
                 }
             }
