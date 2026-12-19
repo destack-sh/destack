@@ -371,6 +371,7 @@ test("keep the objects a path alone opens in its entry, rendering its route once
                 },
             },
             selection: [],
+            focus: null,
         });
     expect({ renders, url: tab.navigation.currentEntry.url }).toEqual({
         renders: 1,
@@ -523,7 +524,7 @@ test("place the objects the location opens as current in a panel", async () => {
     );
     await expect.poll(() => element.textContent).toBe("none");
     tab.navigation.updateCurrentEntry({
-        state: { objects: { note: note.reference(scope, id) }, selection: [] },
+        state: { objects: { note: note.reference(scope, id) }, selection: [], focus: null },
     });
 
     // read the note as current in the panel

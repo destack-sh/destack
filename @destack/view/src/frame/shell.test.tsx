@@ -226,7 +226,7 @@ test("ask the shell for each move, and show each entry it sends", async () => {
     navigation.navigate("/main/task-1?tab=activity");
     navigation.navigate("/main/task-2", {
         history: "replace",
-        state: { objects: { task: TASK }, selection: [] },
+        state: { objects: { task: TASK }, selection: [], focus: null },
     });
     navigation.back();
     channel.notify("navigation.entry", {
@@ -253,7 +253,7 @@ test("ask the shell for each move, and show each entry it sends", async () => {
             {
                 path: "/task-2",
                 history: "replace",
-                state: { objects: { task: TASK }, selection: [] },
+                state: { objects: { task: TASK }, selection: [], focus: null },
             },
         ],
         traversed: [-1],
@@ -431,13 +431,13 @@ test("show a mounted panel the entry its frame kept, and the objects kept in it 
         key: "entry-2",
         path: "/task-1",
         index: 1,
-        state: { objects: { task: TASK }, selection: [] },
+        state: { objects: { task: TASK }, selection: [], focus: null },
         type: "replace",
     });
     await vi.waitFor(() => expect(changes).toHaveLength(1));
 
     expect({ changes, url: shell.navigation.currentEntry.url }).toEqual({
-        changes: [{ objects: { task: TASK }, selection: [] }],
+        changes: [{ objects: { task: TASK }, selection: [], focus: null }],
         url: "https://tasks.example.test/main/task-1?category=main&panel=inspector",
     });
 });
