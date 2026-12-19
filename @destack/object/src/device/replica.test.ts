@@ -2321,6 +2321,139 @@ test("read an include from another scope's replica", async () => {
     expect(await read()).toEqual([[filed.id, "OPS"]]);
 });
 
+/** A copyable task. */
+const chore = defineObject(
+    {
+        name: "chore",
+        plural: "chores",
+        title: t`${plural(argument("count"), { one: "chore", other: "chores" })}`,
+        scope: space,
+        fields: { name: field.string(schema.string()) },
+        traits: [shareable({})],
+    },
+    (method) => ({
+        create: method.create(),
+        /** Create a chore of the same name. */
+        copy: method.mutation({ title: t`Copy`, permission: "write" }),
+        /** Mark the chore on its home only. */
+        stamp: method.mutation({ title: t`Stamp`, permission: "write", isPredicted: false }),
+        /** Stamp the chore through a nested call. */
+        restamp: method.mutation({ title: t`Restamp`, permission: "write" }),
+    }),
+).implement({
+    methods: {
+        copy: {
+            handle: async (call) => {
+                // create the copy in the call's own transaction
+                const [created] = await call.mutate(call.caller, [
+                    call.object.call("create", {
+                        ...call.object.in(call.target.scope),
+                        name: call.target.name,
+                    }),
+                ]);
+
+                // oxlint-disable-next-line typescript/consistent-type-assertions, typescript/no-unsafe-type-assertion -- the create returns a chore, the target's own type
+                return created as typeof call.target;
+            },
+        },
+        stamp: { handle: async (call) => call.target },
+        restamp: {
+            handle: async (call) => {
+                // stamp the chore in the call's own transaction
+                await call.mutate(call.caller, [
+                    call.object.call("stamp", {
+                        ...call.object.in(call.target.scope),
+                        id: call.target.id,
+                    }),
+                ]);
+
+                return call.target;
+            },
+        },
+    },
+});
+
+test("predict a nested create under its home's identifier", async () => {
+    // serve the chores of a space
+    const world = testSimulation().environment("test");
+    const storage = await TestDatabase.create(
+        defineDatabase({
+            name: "main",
+            ...tablesOf({
+                packages: [objectPackage, { objects: { chore }, tables: [] }],
+                follows: [],
+                tables: [],
+            }),
+        }),
+        { environment: world, isMigrated: true },
+    );
+    onTestFinished(() => storage.close());
+    await openSpace(storage.database, world, spaceId);
+    const chores = definePackage({ ...testIdentity, objects: [chore] });
+    const served = TestObjectStore.serve(
+        await ObjectStore.memory(space.reference(Scope.universe.id, spaceId), {
+            servers: [testLocal(implementPackage(chores, { objects: [] }))],
+            chain: async () => undefined,
+            environment: world,
+            origin: { package: PackageVersion.of(chores) },
+            principal: spacePrincipal(spaceId),
+            callKey: testCallKey,
+            events: await testEvents(storage.database, world),
+        }),
+    );
+    onTestFinished(() => served[Symbol.asyncDispose]());
+
+    // follow them on a device of Alice's
+    const local = await TestDatabase.create(DeviceReplica.tables({ chore }), {
+        environment: world,
+        dialect: "sqlite",
+        storage: "file",
+    });
+    onTestFinished(() => local.close());
+    await DeviceReplica.migrate(local.database, spaceId, { chore });
+    const client = await DeviceReplica.open({
+        environment: world,
+        database: local.database,
+        objects: { chore },
+        scope: spaceId,
+        caller: principal.user.reference("universe", users.alice),
+        remote: served.as(users.alice).connect(chores, { scope: spaceId }),
+    });
+    onTestFinished(() => client.$close());
+    client.$collection(chore).findMany().subscribe();
+    const tasks = new TaskGroup();
+    tasks.run((signal) => client.$follow(signal));
+    tasks.run((signal) => client.$push(signal));
+    const original = await client.chore.create({ ...chore.in(spaceId), name: "Sweep" });
+
+    // copy it and read the prediction's identifier first
+    const copying = client.chore.copy({ ...chore.in(spaceId), id: original.id });
+    const predicted = (await copying.predicted).id;
+    const stored = (await copying).id;
+    const listed = async () =>
+        (await client.$collection(chore).findMany({ orderBy: { id: "asc" } })).map((row) => row.id);
+    await expect.poll(listed).toEqual([original.id, stored].toSorted());
+
+    // refuse to predict a predicted call that nests an unpredicted one
+    const restamped = client.chore.restamp({ ...chore.in(spaceId), id: original.id });
+    const refused = await restamped.predicted.then(
+        () => "predicted",
+        (error: unknown) => (error instanceof Error ? error.message : String(error)),
+    );
+    await restamped.then(
+        () => undefined,
+        () => undefined,
+    );
+    await tasks.close();
+
+    // see one copy under the home's identifier
+    expect({ predicted, rows: await listed(), refused }).toEqual({
+        predicted: stored,
+        rows: [original.id, stored].toSorted(),
+        refused: "cannot predict 'chore.stamp' inside a predicted call: it is unpredicted",
+    });
+});
+
 test.for([
     { reached: "connection", written: "before" },
     { reached: "connection", written: "while" },
