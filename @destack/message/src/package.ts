@@ -22,7 +22,7 @@ export default definePackage({
     capabilities: [
         {
             name: "main",
-            reason: t`Send messages and deliver them to their endpoints`,
+            reason: t`Send messages for this space`,
             on: "install",
             grants: {
                 space: {
@@ -41,7 +41,7 @@ export default definePackage({
         },
         {
             name: DELIVER_CAPABILITY,
-            reason: t`Deliver messages to the webhooks, push services and mail providers they go to`,
+            reason: t`Deliver messages to webhooks, push services and email`,
             on: "install",
             sandbox: { network: { connect: ["*"] } },
             grants: {
