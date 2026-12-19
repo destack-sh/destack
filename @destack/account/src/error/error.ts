@@ -30,10 +30,12 @@ export const AccountError = defineErrorFamily({
         // exists
         DOMAIN_EXISTS: {},
         FACTOR_EXISTS: {},
-        HANDLE_EXISTS: { description: t`That handle is taken. Choose another one.` },
+        HANDLE_EXISTS: { description: t`The handle is taken. Choose another.` },
 
         // conflict
-        ATTEMPT_CONFLICT: { description: t`Another code was checked at the same time. Try again.` },
+        ATTEMPT_CONFLICT: {
+            description: t`Another check of the code ran at the same time. Try again.`,
+        },
         EPOCH_CONFLICT: {},
         PLACEMENT_CONFLICT: {},
 
@@ -51,7 +53,7 @@ export const AccountError = defineErrorFamily({
         PROOF_INVALID: {},
         REGION_INVALID: {},
         SCOPE_UNUSABLE_INVALID: {},
-        SIGN_UP_INVALID: { description: t`Check your name, handle and region, then try again.` },
+        SIGN_UP_INVALID: { description: t`Check your name, handle and region.` },
         SUBJECT_INVALID: {},
         TIME_ZONE_INVALID: {},
         TOKEN_EXPIRY_INVALID: {},
@@ -70,10 +72,10 @@ export const AccountError = defineErrorFamily({
         SPACE_REQUIRED: {},
 
         // unauthenticated
-        CHALLENGE_UNAUTHENTICATED: { description: t`This sign-in took too long. Start it again.` },
+        CHALLENGE_UNAUTHENTICATED: { description: t`The sign-in timed out. Start again.` },
         CLIENT_KEY_UNAUTHENTICATED: {},
-        CODE_UNAUTHENTICATED: { description: t`That code is not right. Try again.` },
-        EXPIRED_CODE_UNAUTHENTICATED: { description: t`That code expired. Send a new one.` },
+        CODE_UNAUTHENTICATED: { description: t`Wrong code. Try again.` },
+        EXPIRED_CODE_UNAUTHENTICATED: { description: t`The code expired. Send a new one.` },
         KEY_UNAUTHENTICATED: {},
         OPERATION_UNAUTHENTICATED: {},
         PERSONAL_TOKEN_UNAUTHENTICATED: {},
@@ -114,10 +116,10 @@ export const AccountError = defineErrorFamily({
         SPACE_MOVE_BLOCKED: {},
 
         // exhausted
-        CODE_ATTEMPTS_EXHAUSTED: { description: t`That code was tried too often. Send a new one.` },
+        CODE_ATTEMPTS_EXHAUSTED: { description: t`Too many tries. Send a new code.` },
         CUSTOM_DOMAIN_EXHAUSTED: {},
         ENTITLEMENT_EXHAUSTED: {},
-        FACTOR_EXHAUSTED: { description: t`Too many wrong codes. Wait a moment, then try again.` },
+        FACTOR_EXHAUSTED: { description: t`Too many wrong codes. Try again in a moment.` },
         TENANCY_EXHAUSTED: {},
 
         // unavailable
@@ -126,7 +128,7 @@ export const AccountError = defineErrorFamily({
         ENTITLEMENTS_UNAVAILABLE: {},
         HOST_UNAVAILABLE: {},
         ISSUER_UNAVAILABLE: {},
-        MAIL_UNAVAILABLE: { description: t`Could not send the email. Try again in a moment.` },
+        MAIL_UNAVAILABLE: { description: t`The email did not send. Try again in a moment.` },
         PROVIDER_UNAVAILABLE: {},
         SPACE_UNAVAILABLE: {},
 

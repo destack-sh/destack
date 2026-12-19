@@ -174,6 +174,11 @@
             "locations": ["src/object/placement.ts"],
             "translation": "Retirar"
         },
+        "1w68pmftbiq22": {
+            "source": "The sign-in timed out. Start again.",
+            "locations": ["src/error/error.ts"],
+            "translation": "O início de sessão expirou. Começa de novo."
+        },
         "1wdzhcuei714i": {
             "source": [
                 ".input {$count :number}",
@@ -190,11 +195,6 @@
             "locations": ["src/object/user.ts"],
             "translation": "e-mail"
         },
-        "21t7hw8wu9a3c": {
-            "source": "Check your name, handle and region, then try again.",
-            "locations": ["src/error/error.ts"],
-            "translation": "Verifica o teu nome, identificador e região e tenta de novo."
-        },
         "24hcyv9qwsel8": {
             "source": "time zone",
             "context": "label",
@@ -206,6 +206,11 @@
             "context": "action",
             "locations": ["src/object/domain.ts"],
             "translation": "Verificar"
+        },
+        "26988983jycrr": {
+            "source": "The email did not send. Try again in a moment.",
+            "locations": ["src/error/error.ts"],
+            "translation": "O e-mail não foi enviado. Tenta de novo daqui a pouco."
         },
         "277q8vr9zxivn": {
             "source": "List keys",
@@ -223,11 +228,6 @@
             "source": "Type work instead of work--example.",
             "locations": ["src/setting/space.ts"],
             "translation": "Escreve work em vez de work--example."
-        },
-        "28f296us1bvzf": {
-            "source": "That code expired. Send a new one.",
-            "locations": ["src/error/error.ts"],
-            "translation": "Esse código expirou. Pede um novo."
         },
         "2ccmx13wun5ip": {
             "source": "Drain",
@@ -354,11 +354,6 @@
             "locations": ["src/object/placement.ts"],
             "translation": "Colocar"
         },
-        "2rggm5bjivtrp": {
-            "source": "Could not send the email. Try again in a moment.",
-            "locations": ["src/error/error.ts"],
-            "translation": "Não foi possível enviar o e-mail. Tenta de novo daqui a pouco."
-        },
         "2snxy3wakztk3": {
             "source": "Report",
             "context": "action",
@@ -421,16 +416,41 @@
             "locations": ["src/object/identity.ts"],
             "translation": ".input {$count :number} .match $count one {{operação}} * {{operações}}"
         },
+        "2xh0jj0yc26f2": {
+            "source": "Another check of the code ran at the same time. Try again.",
+            "locations": ["src/error/error.ts"],
+            "translation": "Outra verificação do código ocorreu ao mesmo tempo. Tenta de novo."
+        },
+        "2yy67otkkqbyj": {
+            "source": "The handle is taken. Choose another.",
+            "locations": ["src/error/error.ts"],
+            "translation": "O identificador já está em uso. Escolhe outro."
+        },
         "2zanzv0wubw4e": {
             "source": [".input {$count :number}", ".match $count", "one {{space}}", "* {{spaces}}"],
             "locations": ["src/object/space.ts"],
             "translation": ".input {$count :number} .match $count one {{espaço}} * {{espaços}}"
+        },
+        "30qusvvmlp52a": {
+            "source": "Check your name, handle and region.",
+            "locations": ["src/error/error.ts"],
+            "translation": "Verifica o teu nome, identificador e região."
+        },
+        "32v7d6e6zcc2y": {
+            "source": "Wrong code. Try again.",
+            "locations": ["src/error/error.ts"],
+            "translation": "Código errado. Tenta de novo."
         },
         "341ppbx4m7q11": {
             "source": "Prove",
             "context": "action",
             "locations": ["src/object/client.ts"],
             "translation": "Provar"
+        },
+        "36qwjx2ujiriz": {
+            "source": "Too many tries. Send a new code.",
+            "locations": ["src/error/error.ts"],
+            "translation": "Demasiadas tentativas. Envia um código novo."
         },
         "38u0l58mhsshd": {
             "source": "Link",
@@ -464,11 +484,6 @@
             "locations": ["src/object/account.ts"],
             "translation": "identificador"
         },
-        "3c4u3jqmd1us8": {
-            "source": "This sign-in took too long. Start it again.",
-            "locations": ["src/error/error.ts"],
-            "translation": "Este início de sessão demorou demasiado. Começa de novo."
-        },
         "3demstohr42sy": {
             "source": [
                 ".input {$count :number}",
@@ -478,11 +493,6 @@
             ],
             "locations": ["src/object/session.ts"],
             "translation": ".input {$count :number} .match $count one {{sessão}} * {{sessões}}"
-        },
-        "3eiw7ffwhlblp": {
-            "source": "That code was tried too often. Send a new one.",
-            "locations": ["src/error/error.ts"],
-            "translation": "Esse código foi tentado vezes demais. Pede um novo."
         },
         "3g32ioo57sa02": {
             "source": "Sign-in",
@@ -556,6 +566,11 @@
             "locations": ["src/error/error.ts"],
             "translation": "Inicia sessão para continuar."
         },
+        "9ayp7oqcgew6": {
+            "source": "Too many wrong codes. Try again in a moment.",
+            "locations": ["src/error/error.ts"],
+            "translation": "Demasiados códigos errados. Tenta de novo daqui a pouco."
+        },
         "bs30312aqe7v": {
             "source": "Unassign",
             "context": "action",
@@ -592,11 +607,6 @@
             "locations": ["src/object/refresh-token.ts"],
             "translation": "Rodar"
         },
-        "l0pvuzaf3vqv": {
-            "source": "Another code was checked at the same time. Try again.",
-            "locations": ["src/error/error.ts"],
-            "translation": "Outro código foi verificado ao mesmo tempo. Tenta de novo."
-        },
         "lgv1vwhr4xn1": {
             "source": "Redeem",
             "context": "action",
@@ -608,6 +618,11 @@
             "locations": ["src/authentication/token.ts"],
             "translation": "Esta ligação de início de sessão está estragada. Volta à app e tenta de novo."
         },
+        "m2tdje5hc6xb": {
+            "source": "The code expired. Send a new one.",
+            "locations": ["src/error/error.ts"],
+            "translation": "O código expirou. Envia um novo."
+        },
         "mglldt4r3t4a": {
             "source": [
                 ".input {$count :number}",
@@ -617,16 +632,6 @@
             ],
             "locations": ["src/object/authorization-request.ts"],
             "translation": ".input {$count :number} .match $count one {{pedido de autorização}} * {{pedidos de autorização}}"
-        },
-        "msxb0yz1c95l": {
-            "source": "That code is not right. Try again.",
-            "locations": ["src/error/error.ts"],
-            "translation": "Esse código não está certo. Tenta de novo."
-        },
-        "nudpacay9eaf": {
-            "source": "That handle is taken. Choose another one.",
-            "locations": ["src/error/error.ts"],
-            "translation": "Esse identificador já está ocupado. Escolhe outro."
         },
         "p4kr0ruu9yro": {
             "source": [
@@ -647,11 +652,6 @@
             ],
             "locations": ["src/object/endpoint.ts"],
             "translation": ".input {$count :number} .match $count one {{endpoint}} * {{endpoints}}"
-        },
-        "tjqv26ztf4xd": {
-            "source": "Too many wrong codes. Wait a moment, then try again.",
-            "locations": ["src/error/error.ts"],
-            "translation": "Demasiados códigos errados. Espera um momento e tenta de novo."
         },
         "toc7xi28zyq8": {
             "source": [

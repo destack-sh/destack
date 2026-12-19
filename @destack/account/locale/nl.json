@@ -174,6 +174,11 @@
             "locations": ["src/object/placement.ts"],
             "translation": "Intrekken"
         },
+        "1w68pmftbiq22": {
+            "source": "The sign-in timed out. Start again.",
+            "locations": ["src/error/error.ts"],
+            "translation": "De aanmelding is verlopen. Begin opnieuw."
+        },
         "1wdzhcuei714i": {
             "source": [
                 ".input {$count :number}",
@@ -190,11 +195,6 @@
             "locations": ["src/object/user.ts"],
             "translation": "e-mail"
         },
-        "21t7hw8wu9a3c": {
-            "source": "Check your name, handle and region, then try again.",
-            "locations": ["src/error/error.ts"],
-            "translation": "Controleer je naam, handle en regio en probeer het opnieuw."
-        },
         "24hcyv9qwsel8": {
             "source": "time zone",
             "context": "label",
@@ -206,6 +206,11 @@
             "context": "action",
             "locations": ["src/object/domain.ts"],
             "translation": "Verifiëren"
+        },
+        "26988983jycrr": {
+            "source": "The email did not send. Try again in a moment.",
+            "locations": ["src/error/error.ts"],
+            "translation": "De e-mail is niet verstuurd. Probeer het zo opnieuw."
         },
         "277q8vr9zxivn": {
             "source": "List keys",
@@ -223,11 +228,6 @@
             "source": "Type work instead of work--example.",
             "locations": ["src/setting/space.ts"],
             "translation": "Typ work in plaats van work--example."
-        },
-        "28f296us1bvzf": {
-            "source": "That code expired. Send a new one.",
-            "locations": ["src/error/error.ts"],
-            "translation": "Die code is verlopen. Vraag een nieuwe aan."
         },
         "2ccmx13wun5ip": {
             "source": "Drain",
@@ -354,11 +354,6 @@
             "locations": ["src/object/placement.ts"],
             "translation": "Plaatsen"
         },
-        "2rggm5bjivtrp": {
-            "source": "Could not send the email. Try again in a moment.",
-            "locations": ["src/error/error.ts"],
-            "translation": "Kon de mail niet versturen. Probeer het zo opnieuw."
-        },
         "2snxy3wakztk3": {
             "source": "Report",
             "context": "action",
@@ -421,16 +416,41 @@
             "locations": ["src/object/identity.ts"],
             "translation": ".input {$count :number} .match $count one {{bewerking}} * {{bewerkingen}}"
         },
+        "2xh0jj0yc26f2": {
+            "source": "Another check of the code ran at the same time. Try again.",
+            "locations": ["src/error/error.ts"],
+            "translation": "Er liep tegelijk een andere controle van de code. Probeer het opnieuw."
+        },
+        "2yy67otkkqbyj": {
+            "source": "The handle is taken. Choose another.",
+            "locations": ["src/error/error.ts"],
+            "translation": "De handle is al in gebruik. Kies een andere."
+        },
         "2zanzv0wubw4e": {
             "source": [".input {$count :number}", ".match $count", "one {{space}}", "* {{spaces}}"],
             "locations": ["src/object/space.ts"],
             "translation": ".input {$count :number} .match $count one {{ruimte}} * {{ruimtes}}"
+        },
+        "30qusvvmlp52a": {
+            "source": "Check your name, handle and region.",
+            "locations": ["src/error/error.ts"],
+            "translation": "Controleer je naam, handle en regio."
+        },
+        "32v7d6e6zcc2y": {
+            "source": "Wrong code. Try again.",
+            "locations": ["src/error/error.ts"],
+            "translation": "Verkeerde code. Probeer het opnieuw."
         },
         "341ppbx4m7q11": {
             "source": "Prove",
             "context": "action",
             "locations": ["src/object/client.ts"],
             "translation": "Bewijzen"
+        },
+        "36qwjx2ujiriz": {
+            "source": "Too many tries. Send a new code.",
+            "locations": ["src/error/error.ts"],
+            "translation": "Te veel pogingen. Stuur een nieuwe code."
         },
         "38u0l58mhsshd": {
             "source": "Link",
@@ -464,11 +484,6 @@
             "locations": ["src/object/account.ts"],
             "translation": "handle"
         },
-        "3c4u3jqmd1us8": {
-            "source": "This sign-in took too long. Start it again.",
-            "locations": ["src/error/error.ts"],
-            "translation": "Deze aanmelding duurde te lang. Begin opnieuw."
-        },
         "3demstohr42sy": {
             "source": [
                 ".input {$count :number}",
@@ -478,11 +493,6 @@
             ],
             "locations": ["src/object/session.ts"],
             "translation": ".input {$count :number} .match $count one {{sessie}} * {{sessies}}"
-        },
-        "3eiw7ffwhlblp": {
-            "source": "That code was tried too often. Send a new one.",
-            "locations": ["src/error/error.ts"],
-            "translation": "Die code is te vaak geprobeerd. Vraag een nieuwe aan."
         },
         "3g32ioo57sa02": {
             "source": "Sign-in",
@@ -556,6 +566,11 @@
             "locations": ["src/error/error.ts"],
             "translation": "Meld je aan om verder te gaan."
         },
+        "9ayp7oqcgew6": {
+            "source": "Too many wrong codes. Try again in a moment.",
+            "locations": ["src/error/error.ts"],
+            "translation": "Te veel verkeerde codes. Probeer het zo opnieuw."
+        },
         "bs30312aqe7v": {
             "source": "Unassign",
             "context": "action",
@@ -592,11 +607,6 @@
             "locations": ["src/object/refresh-token.ts"],
             "translation": "Roteren"
         },
-        "l0pvuzaf3vqv": {
-            "source": "Another code was checked at the same time. Try again.",
-            "locations": ["src/error/error.ts"],
-            "translation": "Er werd tegelijk een andere code gecontroleerd. Probeer het opnieuw."
-        },
         "lgv1vwhr4xn1": {
             "source": "Redeem",
             "context": "action",
@@ -608,6 +618,11 @@
             "locations": ["src/authentication/token.ts"],
             "translation": "Deze aanmeldlink werkt niet. Ga terug naar de app en probeer het opnieuw."
         },
+        "m2tdje5hc6xb": {
+            "source": "The code expired. Send a new one.",
+            "locations": ["src/error/error.ts"],
+            "translation": "De code is verlopen. Stuur een nieuwe."
+        },
         "mglldt4r3t4a": {
             "source": [
                 ".input {$count :number}",
@@ -617,16 +632,6 @@
             ],
             "locations": ["src/object/authorization-request.ts"],
             "translation": ".input {$count :number} .match $count one {{autorisatieverzoek}} * {{autorisatieverzoeken}}"
-        },
-        "msxb0yz1c95l": {
-            "source": "That code is not right. Try again.",
-            "locations": ["src/error/error.ts"],
-            "translation": "Die code klopt niet. Probeer het opnieuw."
-        },
-        "nudpacay9eaf": {
-            "source": "That handle is taken. Choose another one.",
-            "locations": ["src/error/error.ts"],
-            "translation": "Die handle is al bezet. Kies een andere."
         },
         "p4kr0ruu9yro": {
             "source": [
@@ -647,11 +652,6 @@
             ],
             "locations": ["src/object/endpoint.ts"],
             "translation": ".input {$count :number} .match $count one {{endpoint}} * {{endpoints}}"
-        },
-        "tjqv26ztf4xd": {
-            "source": "Too many wrong codes. Wait a moment, then try again.",
-            "locations": ["src/error/error.ts"],
-            "translation": "Te veel verkeerde codes. Wacht even en probeer het dan opnieuw."
         },
         "toc7xi28zyq8": {
             "source": [
