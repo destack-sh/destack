@@ -759,12 +759,37 @@ const QueryDerivation = {
                 (selection) => selection.phase !== phase || options[selection.option] === "include",
             ),
         );
-        const phases = only.length > 0 ? only.map(({ phase }) => phase) : left;
+        // select each phase asked for alone, its roots only
+        if (only.length > 0) {
+            const each = only.map(({ phase }) => ({
+                AND: [object.lifecycle.where([phase]), ...QueryDerivation.roots(object, phase)],
+            }));
+            const [one] = each;
 
-        // select by the phases' condition, none when it takes every row
-        const where = object.lifecycle.where(phases);
+            return [each.length === 1 && one !== undefined ? one : { OR: each }];
+        }
+
+        // select by the left phases' condition, none when it takes every row
+        const where = object.lifecycle.where(left);
 
         return Object.keys(where).length === 0 ? [] : [where];
+    },
+
+    /** Select the roots of a phase: objects in it on their own, not with their parent. */
+    roots(object: ObjectType, phase: QueryPhase): Condition[] {
+        // leave out the children trashed with their parent
+        const { parent } = object;
+        if (phase === "trashed" && parent?.delete === "trash") {
+            return [{ isTrashedWithParent: false }];
+        }
+        // take the templates' roots
+        else if (phase === "template") {
+            return [{ isTemplateRoot: true }];
+        }
+        // take every object in the phase
+        else {
+            return [];
+        }
     },
 
     /** Relate through a junction's to-many relation to each type it references. */

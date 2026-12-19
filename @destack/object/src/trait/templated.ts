@@ -1,4 +1,4 @@
-import { identifier } from "@destack/db";
+import { boolean, identifier } from "@destack/db";
 import { t } from "@destack/locale";
 import { schema } from "@destack/schema";
 import { ObjectReference } from "@destack/sync";
@@ -102,6 +102,8 @@ function templateColumns() {
     return {
         /** The template the object belongs to, null while in use. */
         templateId: identifier("template_id", "template"),
+        /** Whether the object is its template's root. */
+        isTemplateRoot: boolean("is_template_root").notNull().default(false),
     };
 }
 
