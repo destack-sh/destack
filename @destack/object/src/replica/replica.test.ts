@@ -2869,6 +2869,7 @@ test("list decided types", async () => {
         fields: { owner: field.reference(principal.user).caller() },
         access: {
             permissions: { read: relation("owner"), write: relation("owner") },
+            reserved: ["read", "write"],
         },
     });
     const declared = defineDatabase({
@@ -2956,7 +2957,7 @@ test("derive shared partition roles", () => {
             ["relationships", "grant", "revoke", "explain"].includes(name),
         ),
     }).toEqual({
-        relations: ["commenter", "editor", "owner", "viewer"],
+        relations: ["commenter", "editor", "owner", "scope", "viewer"],
         sharing: [],
     });
 

@@ -89,13 +89,14 @@ test("derive inherited role permissions", () => {
         },
         {
             ...derived(() => []),
+            manage: union(...holders("owner"), through("scope", "manage")),
             read: union(
                 ...holders("commenter", "viewer"),
                 relation("auditor"),
                 permission("write"),
             ),
         },
-        ["auditor", "commenter", "editor", "owner", "viewer"],
+        ["auditor", "commenter", "editor", "owner", "scope", "viewer"],
         ["createdBy", "updatedBy", "parent", "owner", "starred"],
     ]);
 });

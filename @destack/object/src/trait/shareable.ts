@@ -276,7 +276,10 @@ export const Roles = {
         if (parent === "self") {
             return Object.fromEntries(
                 names.flatMap((name) => [
-                    [`${name}-direct`, union(...Roles.holders(name), ...added(name))],
+                    [
+                        `${name}-direct`,
+                        union(...Roles.holders(name), ...added(name), ...Roles.managers(name)),
+                    ],
                     [
                         name,
                         union(
@@ -293,10 +296,16 @@ export const Roles = {
         const inherited = (name: RolePermission) =>
             parent !== undefined && parent !== "any" ? [through("parent", name)] : enclosing(name);
 
+        // add the scope's managers at the top type
         return Object.fromEntries(
             names.map((name) => [
                 name,
-                union(...Roles.holders(name), ...inherited(name), ...added(name)),
+                union(
+                    ...Roles.holders(name),
+                    ...inherited(name),
+                    ...added(name),
+                    ...(inherited(name).length === 0 ? Roles.managers(name) : []),
+                ),
             ]),
         );
     },
@@ -304,6 +313,11 @@ export const Roles = {
     /** List the relations of the roles granting a permission, highest first. */
     holders(name: RolePermission): readonly AccessExpression[] {
         return HOLDERS[name].map((role) => relation(role));
+    },
+
+    /** List the scope's managers for manage alone, as they manage any object's sharing. */
+    managers(name: RolePermission): readonly AccessExpression[] {
+        return name === "manage" ? [through("scope", "manage")] : [];
     },
 
     /** List the scope types enclosing a definition's objects that share through the roles. */
