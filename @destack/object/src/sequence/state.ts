@@ -830,7 +830,7 @@ export class TextState {
                     depth: depthOf(head),
                 });
                 const end = rest.reduce(
-                    (at, each) => this.writeAt(at, spansOf({ ...each, depth: depthOf(each) })),
+                    (at, each) => this.writeAt(at, this.spans({ ...each, depth: depthOf(each) })),
                     this.writeAt(this.start(line), head.spans),
                 );
                 const texts = this.current().slice(index, index + lines.length);
@@ -848,7 +848,7 @@ export class TextState {
             const isHeadText = this.contentOf(head) !== "none";
             if (!isHeadText && from === this.start(line)) {
                 const end = lines.reduce(
-                    (at, each) => this.writeAt(at, spansOf({ ...each, depth: depthOf(each) })),
+                    (at, each) => this.writeAt(at, this.spans({ ...each, depth: depthOf(each) })),
                     this.start(line) - 1,
                 );
                 this.select(end + 1);
@@ -874,7 +874,7 @@ export class TextState {
                 insert: { type: line.type, value: line.value, depth: line.depth },
             });
             const end = (isLastText ? whole.slice(0, -1) : whole).reduce(
-                (at, each) => this.writeAt(at, spansOf({ ...each, depth: depthOf(each) })),
+                (at, each) => this.writeAt(at, this.spans({ ...each, depth: depthOf(each) })),
                 caret,
             );
 
@@ -898,7 +898,7 @@ export class TextState {
             const start = this.end(last);
             const end = this.writeAt(
                 start,
-                lines.flatMap((line) => spansOf(line)),
+                lines.flatMap((line) => this.spans(line)),
             );
             if (this.selected().kind === "blocks") {
                 this.selectBlocks(last + 1, last + lines.length);
@@ -908,6 +908,11 @@ export class TextState {
         });
 
         return true;
+    }
+
+    /** Read a line as the spans that write it: its node, then its text. */
+    spans({ type, value, depth, spans }: Line): TextSpan[] {
+        return [{ node: { type, value, depth } }, ...spans];
     }
 
     /** Remove the selected lines and their nested blocks. */
@@ -1591,11 +1596,6 @@ function cropped(spans: readonly TextSpan[], from: number, to: number): TextSpan
 
         return "text" in span ? [{ ...span, text: span.text.slice(start, end) }] : [span];
     });
-}
-
-/** Write a line as spans: its block's node, then its text. */
-function spansOf({ type, value, depth, spans }: Line): TextSpan[] {
-    return [{ node: { type, value, depth } }, ...spans];
 }
 
 /** A line to write: its block type, value, depth and text. */
