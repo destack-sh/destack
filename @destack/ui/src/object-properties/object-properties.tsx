@@ -23,6 +23,7 @@ import { text } from "@destack/theme/text";
 import { color, radius, size, space, stroke, weight } from "@destack/theme/tokens.stylex";
 import {
     createContext,
+    createEffect,
     createMemo,
     createUniqueId,
     For,
@@ -35,7 +36,6 @@ import {
     useActions,
     useContext,
     useLocale,
-    untrack,
     useSetting,
 } from "@destack/view";
 import { sections } from "@destack/view/setting";
@@ -675,9 +675,19 @@ function ObjectCustomProperty(properties: {
         start(property.action("moveOption"), { key, before });
     };
 
-    // open the name for renaming, at once for the property just added
+    // open the name for renaming once, as the property just added is this one
     const added = useContext(AddedContext);
-    const [isRenamed, setRenamed] = createSignal(untrack(() => added?.key() === properties.key));
+    const [isRenamed, setRenamed] = createSignal(false, { ownedWrite: true });
+    let isOpened = false;
+    createEffect(
+        () => added?.key() === properties.key,
+        (isAdded) => {
+            if (isAdded && !isOpened) {
+                isOpened = true;
+                setRenamed(true);
+            }
+        },
+    );
     const name = () =>
         locale().render(present(properties.field.label, `property '${properties.key}'`));
 
