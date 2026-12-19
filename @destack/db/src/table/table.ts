@@ -41,9 +41,6 @@ import type { TableState } from "../migration/state.ts";
 import type { Row } from "./row.ts";
 import { recordShape, type Shape } from "./schema.ts";
 
-/** The schema of a masked column's JSON value. */
-const JSON_VALUE = schema.json();
-
 /** The key of a table's declaration, shared by every copy of this module. */
 export const TABLE = Symbol.for("destack.table");
 
@@ -692,7 +689,7 @@ export class TableDefinition<
         return this.#loggedEntries;
     }
 
-    /** The redactions of the columns marking personal values, which concealment masks. */
+    /** The redactions of the columns marking personal values. */
     get personal(): ReadonlyMap<string, schema.Redaction> {
         this.#personal ??= new Map(
             this.entries.flatMap(([property, column]) => {
@@ -705,7 +702,7 @@ export class TableDefinition<
         return this.#personal;
     }
 
-    /** Show a row as readers lacking its concealed columns see it, personal values masked. */
+    /** Show a row as readers lacking its concealed columns see it, without those columns. */
     conceal(row: Row, concealed: readonly string[]): Row {
         // return a row nothing conceals as it is
         if (concealed.length === 0) {
@@ -713,19 +710,7 @@ export class TableDefinition<
         }
 
         return Object.fromEntries(
-            Object.entries(row).flatMap(([property, value]) => {
-                // show a shown column, mask a personal one and leave out the rest
-                const personal = this.personal.get(property);
-                if (!concealed.includes(property)) {
-                    return [[property, value]];
-                } else if (personal !== undefined) {
-                    return [
-                        [property, value === null ? null : personal.mask(JSON_VALUE.parse(value))],
-                    ];
-                }
-
-                return [];
-            }),
+            Object.entries(row).filter(([property]) => !concealed.includes(property)),
         );
     }
 
