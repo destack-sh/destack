@@ -107,7 +107,7 @@ import { Form, FormSubmit } from "../form/index.ts";
 const PICKED_KINDS: ReadonlySet<string> = new Set(["object", "choice", "person"]);
 
 /** The kinds of input a creation sets as a chip beside its title, as property rows show them. */
-const CHIP_KINDS: ReadonlySet<string> = new Set([...PICKED_KINDS, "date", "number"]);
+const CHIP_KINDS: ReadonlySet<string> = new Set([...PICKED_KINDS, "date", "number", "duration"]);
 
 /** The most choices digits pick from. */
 const NUMBERED = 9;
@@ -148,6 +148,16 @@ const styles = style.create({
         display: "flex",
         flexDirection: "column",
         gap: space[4],
+        minHeight: 0,
+    },
+    // scroll the inputs inside the dialog's height, leaving room for focus rings
+    inputs: {
+        minHeight: 0,
+        overflowY: "auto",
+        marginInline: `calc(-1 * ${space[1]})`,
+        paddingInline: space[1],
+        marginBlock: `calc(-1 * ${space[1]})`,
+        paddingBlock: space[1],
     },
     fields: {
         gap: space[4],
@@ -730,26 +740,28 @@ function ActionForm(properties: {
             }}
         >
             {/* Inputs, which send files where the action keeps them */}
-            <FilesContext value={files}>
-                <Show
-                    when={isCreation}
-                    fallback={
-                        <ActionFields
+            <div {...style.attrs(styles.inputs)}>
+                <FilesContext value={files}>
+                    <Show
+                        when={isCreation}
+                        fallback={
+                            <ActionFields
+                                prompt={properties.prompt}
+                                inputs={inputs}
+                                values={values}
+                                onValueChange={give}
+                            />
+                        }
+                    >
+                        <ActionCreation
                             prompt={properties.prompt}
                             inputs={inputs}
                             values={values}
                             onValueChange={give}
                         />
-                    }
-                >
-                    <ActionCreation
-                        prompt={properties.prompt}
-                        inputs={inputs}
-                        values={values}
-                        onValueChange={give}
-                    />
-                </Show>
-            </FilesContext>
+                    </Show>
+                </FilesContext>
+            </div>
 
             {/* Create more and answer, or cancel and answer */}
             <Footer>
