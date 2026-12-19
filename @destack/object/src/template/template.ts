@@ -38,7 +38,7 @@ export const template = defineObject(
         access: {
             permissions: { read: through("scope", "read"), write: through("scope", "write") },
         },
-        traits: [presentable({ icon: true }), searchable({ text: ["title"], sort: ["title"] })],
+        traits: [presentable({ icon: true }), searchable(false)],
     },
     (method) => ({
         create: method.create({
