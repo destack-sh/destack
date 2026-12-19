@@ -6,7 +6,8 @@ import { contentOr } from "../render/index.ts";
 import * as style from "@destack/style";
 import { media } from "@destack/style/media.stylex";
 import { Color, DEFAULT_HUES, HUES, type Hue } from "@destack/style";
-import { color, radius, size, space, stroke } from "@destack/theme/tokens.stylex";
+import { radius, size, space, stroke } from "@destack/theme/tokens.stylex";
+import { surfaces } from "@destack/theme/surface.stylex";
 import { For, type JSX, omit, Show, useContext, useLocale } from "@destack/view";
 import {
     ListBox,
@@ -78,7 +79,7 @@ const styles = style.create({
             default: null,
             // ring a chosen swatch in its own color
             ":is([aria-selected=true])": {
-                default: `0 0 0 ${stroke.ring} ${color.background}, 0 0 0 calc(${stroke.ring} * 2) currentColor`,
+                default: `0 0 0 ${stroke.ring} ${surfaces.ground}, 0 0 0 calc(${stroke.ring} * 2) currentColor`,
                 [media.forcedColors]: `0 0 0 ${stroke.ring} Canvas, 0 0 0 calc(${stroke.ring} * 2) Highlight`,
             },
         },

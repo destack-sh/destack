@@ -3,6 +3,7 @@ import { SwatchName } from "@destack/style";
 import { state } from "@destack/theme/state";
 import * as style from "@destack/style";
 import { color, radius, size, space, stroke, swatch, weight } from "@destack/theme/tokens.stylex";
+import { surfaces } from "@destack/theme/surface.stylex";
 import { icons } from "../icon/icons.stylex.ts";
 import { text } from "@destack/theme/text";
 import {
@@ -95,13 +96,13 @@ const styles = style.create({
         borderRadius: radius.full,
         backgroundColor: swatch.accentSolid,
         color: swatch.accentLabel,
-        boxShadow: `0 0 0 ${stroke.ring} ${color.background}`,
+        boxShadow: `0 0 0 ${stroke.ring} ${surfaces.ground}`,
     },
     group: {
         display: "flex",
     },
     grouped: {
-        boxShadow: `0 0 0 ${stroke.ring} ${color.background}`,
+        boxShadow: `0 0 0 ${stroke.ring} ${surfaces.ground}`,
         marginInlineStart: { default: `calc(-1 * ${space[2]})`, ":first-child": 0 },
     },
     count: {
@@ -114,7 +115,7 @@ const styles = style.create({
         borderRadius: radius.full,
         backgroundColor: color.muted,
         color: color.mutedForeground,
-        boxShadow: `0 0 0 ${stroke.ring} ${color.background}`,
+        boxShadow: `0 0 0 ${stroke.ring} ${surfaces.ground}`,
     },
 });
 

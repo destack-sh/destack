@@ -3,6 +3,7 @@ import { type JsonValue, schema } from "@destack/schema";
 import * as style from "@destack/style";
 import { type Accessor, For, type JSX, Show, useLocale } from "@destack/view";
 import { color, radius, size, space, stroke } from "@destack/theme/tokens.stylex";
+import { surfaces } from "@destack/theme/surface.stylex";
 import { swatches } from "@destack/theme/swatch";
 import { Icon } from "@destack/ui/icon";
 import { type Localization, t } from "@destack/locale";
@@ -59,7 +60,7 @@ const styles = style.create({
         color: color.mutedForeground,
         boxShadow: {
             default: `inset 0 0 0 ${stroke.border} ${color.border}`,
-            ":is([data-pressed])": `0 0 0 ${stroke.ring} ${color.background}, 0 0 0 calc(2 * ${stroke.ring}) ${color.foreground}`,
+            ":is([data-pressed])": `0 0 0 ${stroke.ring} ${surfaces.ground}, 0 0 0 calc(2 * ${stroke.ring}) ${color.foreground}`,
         },
         cursor: "pointer",
     },

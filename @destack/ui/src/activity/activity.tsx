@@ -10,6 +10,7 @@ import { media } from "@destack/style/media.stylex";
 import * as style from "@destack/style";
 import { text } from "@destack/theme/text";
 import { color, radius, size, space, stroke, weight } from "@destack/theme/tokens.stylex";
+import { surfaces } from "@destack/theme/surface.stylex";
 import { createContext, For, type JSX, omit, useContext, useLocale } from "@destack/view";
 import { type ElementProperties, renderElement } from "../render/index.ts";
 import {
@@ -152,7 +153,7 @@ const styles = style.create({
         backgroundColor: color.muted,
         color: color.mutedForeground,
         // keep the line off the badge's edge
-        boxShadow: `0 0 0 ${stroke.ring} ${color.background}`,
+        boxShadow: `0 0 0 ${stroke.ring} ${surfaces.ground}`,
         outlineStyle: { default: null, [media.forcedColors]: "solid" },
         outlineWidth: { default: null, [media.forcedColors]: stroke.border },
     },

@@ -24,6 +24,7 @@ import * as style from "@destack/style";
 import { present, schema } from "@destack/schema";
 import { state } from "@destack/theme/state";
 import { color, radius, size, space, stroke } from "@destack/theme/tokens.stylex";
+import { surfaces } from "@destack/theme/surface.stylex";
 import {
     createControllableSignal,
     createSignal,
@@ -202,11 +203,11 @@ const styles = style.create({
         translate: "-50% 0",
         borderRadius: radius[1],
         background,
-        boxShadow: `0 0 0 ${stroke.ring} ${color.background}, 0 0 0 calc(${stroke.ring} * 2) ${color.border}`,
+        boxShadow: `0 0 0 ${stroke.ring} ${surfaces.ground}, 0 0 0 calc(${stroke.ring} * 2) ${color.border}`,
         cursor: "grab",
     }),
     selected: {
-        boxShadow: `0 0 0 ${stroke.ring} ${color.background}, 0 0 0 calc(${stroke.ring} * 2) ${color.ring}`,
+        boxShadow: `0 0 0 ${stroke.ring} ${surfaces.ground}, 0 0 0 calc(${stroke.ring} * 2) ${color.ring}`,
         zIndex: 1,
     },
     swatch: {

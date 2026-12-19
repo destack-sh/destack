@@ -12,6 +12,7 @@ import {
     swatch,
     weight,
 } from "@destack/theme/tokens.stylex";
+import { surfaces } from "@destack/theme/surface.stylex";
 import { text } from "@destack/theme/text";
 import { For, type JSX } from "@destack/view";
 import { present } from "@destack/schema";
@@ -51,7 +52,7 @@ const styles = style.create({
         color: color.foreground,
         boxShadow: {
             default: `inset 0 0 0 ${stroke.border} ${color.border}`,
-            ":is([data-pressed] *)": `0 0 0 ${stroke.ring} ${color.background}, 0 0 0 calc(2 * ${stroke.ring}) ${color.foreground}`,
+            ":is([data-pressed] *)": `0 0 0 ${stroke.ring} ${surfaces.ground}, 0 0 0 calc(2 * ${stroke.ring}) ${color.foreground}`,
         },
     },
     sample: {
