@@ -156,3 +156,49 @@ test("read the file of a value", () => {
         "dusk.png",
     );
 });
+
+test("write every structure as plain text", () => {
+    // declare a field of each structure
+    const sheet = defineObject({
+        name: "sheet",
+        plural: "sheets",
+        title: t`${plural(argument("count"), { one: "sheet", other: "sheets" })}`,
+        scope: space,
+        fields: {
+            sizes: field.json(schema.array(schema.number())),
+            margin: field.json(schema.object({ top: schema.number(), side: schema.number() })),
+            widths: field.json(schema.record(schema.string(), schema.number())),
+            retention: field.json(
+                schema.union([schema.string(), schema.object({ days: schema.number() })]),
+            ),
+            data: field.json(schema.json()),
+        },
+        access: { permissions: { read: through("scope", "read") } },
+    });
+    const write = (name: string, value: JsonValue) =>
+        ValueType.plain(sheet.valueType(name, {}), value, SOURCE);
+
+    // write lists as items, members and entries as pairs, unions by branch, inner structures in parentheses
+    expect([
+        write("sizes", [1200, 3.5]),
+        write("margin", { top: 8, side: 16 }),
+        write("widths", { title: 240, owner: 120 }),
+        write("retention", "forever"),
+        write("retention", { days: 30 }),
+        write("data", { tags: ["a", "b"], isDone: true, count: 1000, note: null }),
+    ]).toEqual([
+        "1,200, 3.5",
+        "top: 8, side: 16",
+        "title: 240, owner: 120",
+        "forever",
+        "days: 30",
+        "tags: (a, b), isDone: yes, count: 1,000",
+    ]);
+
+    // read only scalars, glyphs and files as one short text
+    expect(
+        ["sizes", "margin", "widths", "retention", "data"].map((name) =>
+            ValueType.isScalar(sheet.valueType(name, {})),
+        ),
+    ).toEqual([false, false, false, false, false]);
+});

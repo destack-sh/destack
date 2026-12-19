@@ -2373,7 +2373,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         return head === undefined ? [this.event("update")] : [head, ...tail];
     }
 
-    /** Render a revision line as plain text, a value without plain text as an edit of its field. */
+    /** Render a revision line as plain text, a structure's change as an edit of its field. */
     render(
         line: RevisionLine,
         properties: Readonly<Record<string, Field>>,
@@ -2384,18 +2384,18 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
             return localization.render(line.message);
         }
 
-        // write each value the line has
+        // write a structure's change as an edit of the field
         const type = this.valueType(line.field, properties);
-        const values = Object.entries({ before: line.before, after: line.after })
-            .filter(([, value]) => value !== null)
-            .map(([name, value]) => [name, ValueType.plain(type, value, localization)] as const);
-
-        // write a value without plain text as an edit of the field
-        if (values.some(([, plain]) => plain === undefined)) {
+        if (!ValueType.isScalar(type)) {
             const message: Message = { ...REVISION_MESSAGES.edited, values: line.message.values };
 
             return localization.render(message);
         }
+
+        // write each value the line has
+        const values = Object.entries({ before: line.before, after: line.after })
+            .filter(([, value]) => value !== null)
+            .map(([name, value]) => [name, ValueType.plain(type, value, localization)] as const);
 
         return localization.render({
             ...line.message,
