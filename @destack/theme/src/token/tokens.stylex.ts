@@ -14,9 +14,11 @@ export const color = defineConsts({
     sidebar: "var(--destack-color-sidebar)",
     /** Body text on every surface. */
     foreground: "var(--destack-color-foreground)",
+    /** Text and marks on a foreground fill, such as a tooltip's. */
+    inverse: "var(--destack-color-inverse)",
     /** Secondary text on every surface, such as descriptions. */
     mutedForeground: "var(--destack-color-muted-foreground)",
-    /** Quiet fills, such as a code block's background. */
+    /** Quiet fills, a layer of the text color, such as a code block's background. */
     muted: "var(--destack-color-muted)",
     /** The layer of the text color over a hovered item. */
     hover: "var(--destack-color-hover)",

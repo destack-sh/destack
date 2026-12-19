@@ -40,9 +40,6 @@ const MUTED_LIGHTNESS: Lightness = { light: 0.502, dark: 0.768 };
 /** The OKLCH lightness text on a hue's tint starts its search from in each appearance. */
 const TINT_TEXT_LIGHTNESS: Lightness = { light: 0.335, dark: 0.915 };
 
-/** The OKLCH lightness of subtle fills relative to the background in each appearance. */
-const SUBTLE_OFFSET: Lightness = { light: -0.034, dark: 0.077 };
-
 /** The OKLCH lightness of a tint over the background, above the cards by night. */
 const TINT_OFFSET: Lightness = { light: -0.034, dark: 0.16 };
 
@@ -73,6 +70,9 @@ const CHROMA_EXPONENT = 0.5;
 /** No lightness offset: another role's own color. */
 const SAME: Lightness = { light: 0, dark: 0 };
 
+/** The opacity of the text color in quiet fills, after Radix Colors' third alpha steps. */
+const MUTED_ALPHA = { light: 0.045, dark: 0.1 } as const;
+
 /** The opacity of the text color over a hovered item, after Material's state layers. */
 const HOVER_ALPHA = 0.04;
 
@@ -101,6 +101,7 @@ export const NEUTRAL_NAMES = [
     "popover",
     "sidebar",
     "foreground",
+    "inverse",
     "mutedForeground",
     "muted",
     "hover",
@@ -567,9 +568,12 @@ export const COLOR_ROLES: Roles = {
     foreground: readable("base", TEXT_LIGHTNESS, SURFACES, BODY_CONTRAST),
     mutedForeground: readable("base", MUTED_LIGHTNESS, [...SURFACES, "sidebar"], CONTENT_CONTRAST),
 
+    // text on a foreground fill, such as a tooltip's
+    inverse: readable("base", BACKGROUND_LIGHTNESS, ["foreground"], BODY_CONTRAST),
+
     // quiet fills, state layers of the text color for hover and selection, and the hue
     //  over selected text
-    muted: shift("background", SUBTLE_OFFSET),
+    muted: shift("foreground", SAME, MUTED_ALPHA),
     hover: shift("foreground", SAME, HOVER_ALPHA),
     selected: shift("foreground", SAME, SELECTED_ALPHA),
     highlight: shift("solid", SAME, HIGHLIGHT_ALPHA),
