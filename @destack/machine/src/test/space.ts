@@ -65,7 +65,14 @@ import { Account, type Installations } from "@destack/account/object";
 import { HOME_PACKAGE, OPERATOR_EMAIL, type TestPerson } from "@destack/account/test";
 import accountPackage from "@destack/account/package";
 import { Session } from "@destack/account/client";
-import { ObjectType, type Package, PackageMount, SERVER_EXPORT, SpaceMount } from "@destack/object";
+import {
+    AWAITING_APPROVAL,
+    ObjectType,
+    type Package,
+    PackageMount,
+    SERVER_EXPORT,
+    SpaceMount,
+} from "@destack/object";
 import { ObjectStore, type PackageImplementation } from "@destack/object/server";
 import { BunSqliteDatabaseHost, connectBunSqlite } from "@destack/db/bun";
 import {
@@ -2613,7 +2620,7 @@ export class TestSpace implements AsyncDisposable, TestScope {
         const owner = this.as(this.owner.subject);
         const stacks = owner.client(installationPackage);
         const waiting = await stacks.installation.get({ scope: this.id, id });
-        if (installation.progress(waiting) !== "approval") {
+        if (installation.cause(waiting)?.condition?.reason !== AWAITING_APPROVAL) {
             return null;
         }
         const planned = await stacks.installation.plan({ scope: this.id, id });
