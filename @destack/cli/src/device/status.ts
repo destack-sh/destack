@@ -78,12 +78,14 @@ async function readRunning(
     version: string | null,
     context: CommandContext,
 ): Promise<Pick<StatusSnapshot, "machine" | "account" | "space">> {
-    // probe loopback health and read the local computer record
-    const probed = await setup.machine.loopback.probe(
-        context.environment.clock.now() + PROBE_MILLISECONDS,
-    );
+    // read local health, computer record, signed-in account and active space in parallel
     const device = await context.device();
-    const computer = await device.loopback.computer();
+    const [probed, computer, login, acting] = await Promise.all([
+        setup.machine.loopback.probe(context.environment.clock.now() + PROBE_MILLISECONDS),
+        device.computer(),
+        context.login(),
+        context.space(),
+    ]);
 
     // assemble the running machine snapshot from local state
     const status: RunningHealth = probed.status === "stopped" ? "down" : probed.status;
@@ -104,13 +106,11 @@ async function readRunning(
         ...(probed.reason === undefined ? {} : { reason: probed.reason }),
     };
 
-    // read the signed-in account and active space locally
-    const login = await context.login();
+    // resolve the active space address when signed in
     if (login === undefined) {
         return { machine, account: null, space: null };
     }
     const account = { name: login.name, user: login.subject.id, session: login.status };
-    const acting = await context.space();
     const space = acting === undefined ? null : await context.spaceAddress(acting);
 
     return { machine, account, space };
