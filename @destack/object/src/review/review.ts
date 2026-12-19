@@ -36,6 +36,7 @@ export const review = defineObject(
                 read: union(relation("owner"), through("object", "read")),
                 write: relation("owner"),
             },
+            reserved: ["write"],
         },
         traits: [published({ to: "universe" })],
     },
