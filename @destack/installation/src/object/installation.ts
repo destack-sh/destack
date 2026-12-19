@@ -311,7 +311,8 @@ export const installation = defineObject(
             parent: field
                 .reference((): ObjectOf<{ identity: "installation" }> => installation)
                 .local()
-                .optional(),
+                .optional()
+                .labeled(t.context("label")`parent`),
 
             /** The principal submitting the targeted revision, absent before the first one. */
             submittedBy: field.subject().optional(),
@@ -321,7 +322,8 @@ export const installation = defineObject(
             desired: field
                 .reference(() => installationRevision)
                 .local()
-                .optional(),
+                .optional()
+                .labeled(t.context("label")`desired`),
             /** The machine, features and releases its last deploy ran against, absent before it. */
             inputs: field.json(InstallationInputs).optional(),
             /** The changes its deploy waits for, all before it runs, absent while none. */
@@ -330,7 +332,8 @@ export const installation = defineObject(
             current: field
                 .reference(() => installationRevision)
                 .local()
-                .optional(),
+                .optional()
+                .labeled(t.context("label")`current`),
             /** The installed package's title for launchers and sidebars. */
             title: field.message().optional(),
             /** The installed package's main view, absent for a service without one. */
