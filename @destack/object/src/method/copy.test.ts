@@ -1,6 +1,6 @@
 import { principal, through } from "@destack/access";
 import { argument, plural, t } from "@destack/locale";
-import { schema } from "@destack/schema";
+import { present, schema } from "@destack/schema";
 import type { TextSpan } from "../sequence/mark.ts";
 import { Scope } from "@destack/sync";
 import { expect, test } from "@destack/test";
@@ -20,6 +20,7 @@ import {
     tracked,
 } from "../index.ts";
 import { ActionCall } from "../declare/call.ts";
+import { RelationGraph } from "../query/query.ts";
 import objectPackage from "../package.ts";
 import { TestObjectStore, testIdentity } from "../test/index.ts";
 import { users } from "../../tests/fixture/user.ts";
@@ -61,7 +62,11 @@ const board = defineObject(
         title: t`${plural(argument("count"), { one: "board", other: "boards" })}`,
         scope: [principal.space],
         fields: { title: field.string() },
-        traits: [shareable({}), tracked({ by: "write", contents: ["cards"] })],
+        traits: [
+            shareable({}),
+            tracked({ by: "write", contents: ["cards"] }),
+            templated({ by: "write" }),
+        ],
     },
     (method) => ({ create: method.create(), copy: method.copy() }),
 );
@@ -83,6 +88,7 @@ const card = defineObject(
         traits: [
             nested({ in: "self", optional: true, add: "write" }),
             orderable({ within: ["board", "parent"] }),
+            templated({ by: "write" }),
         ],
     },
     (method) => ({ create: method.create(), copy: method.copy() }),
@@ -327,6 +333,82 @@ test("copy a board with its cards and their stacks", async () => {
         source: cardsOf,
         copy: cardsOf,
     });
+});
+
+test("save a board as a template and create from it with its cards", async () => {
+    // serve alice's space with a board of two cards, one stacking a third
+    await using objects = await TestObjectStore.open({
+        packages: [workPackage],
+        owners: [principal.user.reference(Scope.universe.id, users.alice)],
+    });
+    const work = objects.as(users.alice).client(workPackage);
+    const scope = objects.scope;
+    const sprint = await work.board.create({ scope, title: "Sprint" });
+    const on = { scope, board: board.reference(scope, sprint.id) };
+    const todo = await work.card.create({ ...on, label: "Todo" });
+    await work.card.create({ ...on, label: "Done" });
+    await work.card.create({ ...on, label: "Write", parent: card.parentOf(card, todo.id) });
+
+    // save it as a template, then create a second board from it
+    const plan = await work.board.saveTemplate({ scope, id: sprint.id, title: "Sprint plan" });
+    const next = await work.board.create({ scope, template: plan, title: "Sprint 2" });
+
+    // read each board's cards, the template's with the live ones
+    const labels = async (id: string, templates: "exclude" | "include") => {
+        const cards = await work.card.findMany({ scope, templates });
+
+        return cards
+            .filter((each) => each.board.id === id)
+            .map((each) => each.label)
+            .toSorted();
+    };
+    const saved = await work.board.findMany({ scope, templates: "only" });
+
+    expect({
+        template: await labels(present(saved[0], "the template board").id, "include"),
+        next: await labels(next.id, "exclude"),
+        source: await labels(sprint.id, "exclude"),
+    }).toEqual({
+        template: ["Done", "Todo", "Write"],
+        next: ["Done", "Todo", "Write"],
+        source: ["Done", "Todo", "Write"],
+    });
+});
+
+test("refuse untemplated contents of templated types", () => {
+    // declare templated shelves whose history holds books that copy but take no template
+    const shelf = defineObject(
+        {
+            name: "shelf",
+            plural: "shelves",
+            title: t`${plural(argument("count"), { one: "shelf", other: "shelves" })}`,
+            scope: [principal.space],
+            fields: { title: field.string() },
+            traits: [
+                shareable({}),
+                tracked({ by: "write", contents: ["books"] }),
+                templated({ by: "write" }),
+            ],
+        },
+        (method) => ({ create: method.create(), copy: method.copy() }),
+    );
+    const book = defineObject(
+        {
+            name: "book",
+            plural: "books",
+            title: t`${plural(argument("count"), { one: "book", other: "books" })}`,
+            scope: [principal.space],
+            fields: {
+                shelf: field.reference(shelf, { delete: "cascade" }).local().inverse("books"),
+            },
+            access: { permissions: { read: through("shelf", "read") } },
+        },
+        (method) => ({ create: method.create(), copy: method.copy() }),
+    );
+
+    expect(() => new RelationGraph([shelf, book])).toThrow(
+        new TypeError("object 'book' is copied into templates of 'shelf', so it must be templated"),
+    );
 });
 
 test("refuse a template outside the created object's scope", async () => {

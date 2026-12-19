@@ -186,6 +186,15 @@ export class RelationGraph {
                 if (inverse === undefined || inverse.on.kind !== "key") {
                     continue;
                 }
+                // require a copied content of a templated owner to be templated, which marks the copies
+                const referrer = inverse.referrer;
+                const isUntemplated =
+                    referrer.isCopyable && referrer.lifecycle.templated === undefined;
+                if (owner.lifecycle.templated !== undefined && isUntemplated) {
+                    throw new TypeError(
+                        `object '${referrer.name}' is copied into templates of '${owner.name}', so it must be templated`,
+                    );
+                }
                 const found = {
                     owner,
                     type: inverse.referrer,
