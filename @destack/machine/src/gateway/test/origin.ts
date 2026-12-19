@@ -51,8 +51,16 @@ import * as scenarios from "../../scenario/home.ts";
 /** The address of a second person signing in on the owner's computer. */
 export const MEMBER_EMAIL = "member@example.test";
 
-/** The installations of a space: the fixture Home and the services it requires. */
-export const SPACE_INSTALLATIONS = ["home", "message", "notification", "observability", "vault"];
+/** The installations of a space: the forge, the fixture Home and the services they require. */
+export const SPACE_INSTALLATIONS = [
+    "connection",
+    "forge",
+    "home",
+    "message",
+    "notification",
+    "observability",
+    "vault",
+];
 
 /** The greeting package, its view reading its own catalogs and its widget library's. */
 export const GREETING = PackageVersion.parse({
