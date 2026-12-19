@@ -20,6 +20,7 @@ For example, this is how you declare a theme, display it in dark, style a card w
 import * as style from "@destack/style";
 import { DEFAULT_DISPLAY } from "@destack/theme";
 import { defineTheme } from "@destack/theme/declare";
+import { surface } from "@destack/theme/surface";
 import { text } from "@destack/theme/text";
 import { color, space, swatch } from "@destack/theme/tokens.stylex";
 
@@ -35,10 +36,10 @@ export const variables = harbour.variables({ ...DEFAULT_DISPLAY, appearance: "da
 
 // style a card and its tag with the tokens
 const styles = style.create({
-    card: { backgroundColor: color.card, color: color.foreground, padding: space[4] },
+    card: { color: color.foreground, padding: space[4] },
     tag: { backgroundColor: swatch.accentTint, color: swatch.accentTintText },
 });
-export const card = style.attrs(styles.card);
+export const card = style.attrs(surface.card, styles.card);
 export const tag = style.attrs(text.xs, styles.tag);
 
 // throw where a role reads below its floor
@@ -150,11 +151,11 @@ export const Display = schema.object({
 
 ```ts
 import * as style from "@destack/style";
-import { color, radius, space, swatch } from "@destack/theme/tokens.stylex";
+import { radius, space, swatch } from "@destack/theme/tokens.stylex";
 
 // style a card and its tag
 export const styles = style.create({
-    card: { backgroundColor: color.card, borderRadius: radius[2], padding: space[4] },
+    card: { borderRadius: radius[2], padding: space[4] },
     tag: { backgroundColor: swatch.cyanTint, color: swatch.cyanTintText },
 });
 ```
@@ -260,18 +261,33 @@ export const styles = style.create({
 ### Style a page
 
 `color` draws the neutral roles, each reading on every ground it sits on.
+Surfaces are opaque and set the ground of their content, layers are translucent and work on every surface.
+
+| Kind    | Tokens                                                                                  | Examples                                        |
+| ------- | --------------------------------------------------------------------------------------- | ----------------------------------------------- |
+| Surface | `surface.page`, `surface.sidebar`, `surface.card`, `surface.popover`, `surface.overlay` | frame, chrome, Card, menus                      |
+| Layer   | `color.muted`, `color.hover`, `color.selected`, `color.border`                          | quiet fills, state layers, lines                |
+| Ground  | `surfaces.ground`                                                                       | rings, knock-out borders, sticky headers, tints |
+| Inverse | `color.foreground` fill, `color.inverse` text                                           | tooltips, toasts                                |
+
+Compose a surface, then read the ground where content cuts itself out of it.
 
 ```ts
 import * as style from "@destack/style";
 import { text } from "@destack/theme/text";
-import { color } from "@destack/theme/tokens.stylex";
+import { surface } from "@destack/theme/surface";
+import { surfaces } from "@destack/theme/surface.stylex";
+import { color, stroke } from "@destack/theme/tokens.stylex";
 
-// style by role
+// style by role, the surfaces setting the ground their content reads
 export const styles = style.create({
-    page: { backgroundColor: color.background, color: color.foreground },
-    card: { backgroundColor: color.card, borderColor: color.border },
+    page: { color: color.foreground },
+    card: { borderColor: color.border },
+    avatar: { boxShadow: `0 0 0 ${stroke.ring} ${surfaces.ground}` },
     caption: { color: color.mutedForeground },
 });
+export const page = [surface.page, styles.page];
+export const card = [surface.card, styles.card];
 export const caption = [text.xs, styles.caption];
 ```
 
