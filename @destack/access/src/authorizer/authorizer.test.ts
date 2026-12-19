@@ -41,6 +41,7 @@ import {
     accessRole,
     subjectSet,
     permission,
+    PermissionReference,
     universe,
 } from "../index.ts";
 import { Authorizer, Access, type ResolveOptions } from "../authorizer.ts";
@@ -2487,6 +2488,28 @@ test("own a principal's scope, leaving reserved permissions to the universe", as
         ["bob", "memo", "read", false, false, false],
         ["universe", "memo", "purge", true, true, true],
     ]);
+});
+
+test("reserve the aliases of a reserved permission", () => {
+    // declare a letter whose reading is reserved, listed by readers and sealed by readers or no one
+    const letter = new Policy(module4.package, {
+        name: "letter",
+        permissions: { read: none(), seal: union(permission("read"), none()) },
+        reserved: ["read"],
+    });
+    const mapping = { id: "id", scope: "scope", attributes: {}, relations: {} };
+    const authorizer = new Authorizer(
+        [letter],
+        [{ ...mapping, policy: letter, table: groupTable }],
+    );
+
+    // reserve reading and the listing aliasing it, leaving the union's sealing to its owners
+    const reserved = ["read", "list", "seal"].map((name) =>
+        authorizer.schema.reserved.has(
+            PermissionReference.key({ packageId: letter.package.id, type: "letter", name }),
+        ),
+    );
+    expect(reserved).toEqual([true, true, false]);
 });
 
 test("admit realm residents", async () => {
