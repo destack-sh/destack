@@ -304,6 +304,11 @@ export class BrowserScreen {
             await this.#focus(step.fill, true);
             await (step.value === "" ? keyboard.press("Delete") : keyboard.insertText(step.value));
         }
+        // paste files into the target in its page, as a browser's clipboard holds no files
+        else if ("paste" in step) {
+            const { frame, locator } = await this.#enter(step.paste);
+            await this.#call(frame, "screen", "paste", [locator, step.files]);
+        }
         // refuse a run step, which the page's actions turn into input first
         else {
             throw new TypeError(`a screen takes no '${Object.keys(step).join(", ")}' step`);

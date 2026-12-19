@@ -3,6 +3,7 @@ import { type JsonValue, schema } from "@destack/schema";
 import { computeAccessibleName, getRole, isDisabled, isInaccessible } from "dom-accessibility-api";
 import { OBSERVE } from "solid-js";
 import { PLACE_DEPTH, ScopeProfiler, SOURCE_LENGTH } from "./profiler.ts";
+import type { ClipboardFile } from "../step.ts";
 import type { Locator } from "../locator.ts";
 import { OBSERVED_STATES, type Observation } from "../observation.ts";
 
@@ -244,6 +245,28 @@ export class Screen {
         if (isSelecting && isText) {
             element.select();
         }
+    }
+
+    /** Paste files into the element a locator matches, focused first, as a clipboard holds them. */
+    async paste(locator: Locator, files: readonly ClipboardFile[]): Promise<void> {
+        // focus the element, then build the files on a transfer
+        const element = await this.find(locator);
+        element.focus({ focusVisible: true });
+        const transfer = new DataTransfer();
+        for (const each of files) {
+            const bytes = Uint8Array.fromBase64(each.base64);
+            transfer.items.add(new File([bytes], each.name, { type: each.type }));
+        }
+
+        // paste them where the focus is now
+        const target = element.ownerDocument.activeElement ?? element;
+        target.dispatchEvent(
+            new ClipboardEvent("paste", {
+                clipboardData: transfer,
+                bubbles: true,
+                cancelable: true,
+            }),
+        );
     }
 
     /** Read one observation. */
