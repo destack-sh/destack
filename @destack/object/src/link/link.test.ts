@@ -20,6 +20,7 @@ import {
 import objectPackage from "../package.ts";
 import { TestCaller, TestObjectStore, testIdentity } from "../test/index.ts";
 import { users } from "../../tests/fixture/user.ts";
+import { Subscription } from "../client/index.ts";
 
 /** Notes, which tasks never link to. */
 const note = defineObject(
@@ -514,7 +515,7 @@ test("read backlinks and live presentations through PRESENT", async () => {
     await shown.ready;
     const stop = new AbortController();
     onTestFinished(() => stop.abort());
-    const watched = shown.watch(stop.signal);
+    const watched = Subscription.watch(shown, stop.signal);
     const first = await watched.next();
     await alice.page.update({ scope, id: roadmap.id, title: "Q4 Roadmap" });
     const renamed = await watched.next();

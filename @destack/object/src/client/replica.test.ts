@@ -1627,7 +1627,7 @@ test("follow a rollup as its related objects change", async () => {
         closing.abort();
         await live.close();
     });
-    const values = live.watch(closing.signal);
+    const values = Subscription.watch(live, closing.signal);
     const counts = async () => {
         const next = await values.next();
 
@@ -1953,6 +1953,112 @@ test("end an aborted undo watch", async () => {
     expect(states).toEqual([{ canUndo: false, canRedo: false, groups: [] }]);
 });
 
+test("give a tab's listeners a write before its prediction settles", async () => {
+    const simulation = testSimulation();
+    const { connection } = await serveNotes({ simulation, node: "browser" });
+
+    // open a tab over a device
+    const environment = new BrowserSimulation(simulation).environment("browser");
+    const objects = { notebook, note };
+    const caller = principal.user.reference("universe", users.alice);
+    const worker = deviceWorker({
+        database: await deviceDatabase(objects, environment),
+        objects,
+        caller,
+        device: principal.device.reference("universe", "device-browser"),
+        remote: (scope: string) => connection(users.alice).at(scope),
+        environment,
+    });
+    const tab = ChannelReplica.open({
+        environment,
+        name: "notes",
+        objects,
+        scope: spaceId,
+        caller,
+        election: openElection(worker, environment),
+    });
+    await tab.$ready;
+
+    // listen to the tab's notebooks, and to its notes, which the write leaves alone
+    const notes = tab.note.findMany().subscribe();
+    await notes.ready;
+    const stopNotes = notes.listen({
+        next: () => undefined,
+        error: reportError,
+        complete: () => undefined,
+    });
+    const live = tab.notebook.findMany().subscribe();
+    await live.ready;
+    let names: readonly string[] = [];
+    const stop = live.listen({
+        next: ({ value }) => (names = value.map((each) => each.name)),
+        error: reportError,
+        complete: () => undefined,
+    });
+
+    // create a notebook, and read what the listener has once the prediction settles
+    const created = tab.notebook.create({ name: "Travel" });
+    await created.predicted;
+    const listened = names;
+    await created;
+    stop();
+    stopNotes();
+    await notes.close();
+    await live.close();
+    await tab.$close();
+
+    expect(listened).toEqual(["Travel"]);
+});
+
+test("give a tab's reopened query the rows written while it was closed", async () => {
+    const simulation = testSimulation();
+    const { connection } = await serveNotes({ simulation, node: "browser" });
+
+    // open a tab over a device
+    const environment = new BrowserSimulation(simulation).environment("browser");
+    const objects = { notebook, note };
+    const caller = principal.user.reference("universe", users.alice);
+    const worker = deviceWorker({
+        database: await deviceDatabase(objects, environment),
+        objects,
+        caller,
+        device: principal.device.reference("universe", "device-browser"),
+        remote: (scope: string) => connection(users.alice).at(scope),
+        environment,
+    });
+    const tab = ChannelReplica.open({
+        environment,
+        name: "notes",
+        objects,
+        scope: spaceId,
+        caller,
+        election: openElection(worker, environment),
+    });
+    await tab.$ready;
+
+    // read the notebooks, close the query, write one, and read again through a new query
+    const names = async () => {
+        const live = tab.notebook.findMany().subscribe();
+        await live.ready;
+        const stop = live.listen({
+            next: () => undefined,
+            error: reportError,
+            complete: () => undefined,
+        });
+        const read = (await live.read()).map((each) => each.name);
+        stop();
+        await live.close();
+
+        return read;
+    };
+    const before = await names();
+    await tab.notebook.create({ name: "Travel" });
+    const after = await names();
+    await tab.$close();
+
+    expect({ before, after }).toEqual({ before: [], after: ["Travel"] });
+});
+
 test("reject a refused queued write", async () => {
     // rename a notebook the home archives while the tab's device holds the rename
     const { tab, renamed } = await renameArchived();
@@ -2009,7 +2115,10 @@ async function renameArchived() {
     const plans = await alice.notebook.create({ spaceId, name: "Plans" });
     const live = tab.notebook.findMany({ archived: "include" }).subscribe();
     await live.ready;
-    for await (const { value: notebooks } of live.watch(simulation.clock.timeout(5000))) {
+    for await (const { value: notebooks } of Subscription.watch(
+        live,
+        simulation.clock.timeout(5000),
+    )) {
         if (notebooks.length === 1) {
             break;
         }
@@ -2019,7 +2128,10 @@ async function renameArchived() {
     await alice.notebook.archive({ spaceId, id: plans.id });
 
     // release the device's push once the tab sees the notebook archived
-    for await (const { value: notebooks } of live.watch(simulation.clock.timeout(5000))) {
+    for await (const { value: notebooks } of Subscription.watch(
+        live,
+        simulation.clock.timeout(5000),
+    )) {
         if (notebooks[0]?.archivedAt != null) {
             break;
         }

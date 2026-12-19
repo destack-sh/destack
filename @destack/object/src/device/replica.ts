@@ -1291,14 +1291,14 @@ export class DeviceReplica<
     ): Subscription<Value> {
         const rows = this.#followRows(object, { where: { parentId: branch } });
 
-        return {
+        return Subscription.from({
             ready: rows.ready,
             read,
             latest: () => undefined,
             async *watch(signal) {
                 // read again only once the rows changed, at the rows' position
                 let last: { readonly rows: readonly Item[]; readonly value: Value } | undefined;
-                for await (const snapshot of rows.watch(signal)) {
+                for await (const snapshot of Subscription.watch(rows, signal)) {
                     const changed = snapshot.value;
                     const value =
                         last !== undefined && changed === last.rows ? last.value : await read();
@@ -1307,7 +1307,7 @@ export class DeviceReplica<
                 }
             },
             close: () => rows.close(),
-        };
+        });
     }
 
     /** Read the checked-out branch, absent on the main line. */
@@ -1554,23 +1554,25 @@ export class DeviceReplica<
 
         return {
             query: compiled,
-            ready: followed.ready,
-            read,
-            latest: () => undefined,
-            watch: (signal) =>
-                this.#refusal.watch(
-                    (stop) =>
-                        this.#complete(
-                            named,
-                            followed.ready,
-                            (halt) => this.#watch(named, compiled, halt),
-                            stop,
-                            attributes,
-                        ),
-                    signal,
-                    this.#closing.signal,
-                ),
-            close: () => followed.close(),
+            ...Subscription.from({
+                ready: followed.ready,
+                read,
+                latest: () => undefined,
+                watch: (signal) =>
+                    this.#refusal.watch(
+                        (stop) =>
+                            this.#complete(
+                                named,
+                                followed.ready,
+                                (halt) => this.#watch(named, compiled, halt),
+                                stop,
+                                attributes,
+                            ),
+                        signal,
+                        this.#closing.signal,
+                    ),
+                close: () => followed.close(),
+            }),
         };
     }
 
@@ -1614,7 +1616,7 @@ export class DeviceReplica<
         this.#traceReady(object, followed);
         const attributes = this.#attributes(object, query);
 
-        return {
+        return Subscription.from({
             ready: followed.ready,
             read: async () => await this.#groups(object, await named, compiled),
             latest: () => undefined,
@@ -1632,7 +1634,7 @@ export class DeviceReplica<
                     this.#closing.signal,
                 ),
             close: () => followed.close(),
-        };
+        });
     }
 
     /** Follow a query in its open form over the local replica until closed. */
@@ -1963,7 +1965,7 @@ export class DeviceReplica<
         // let reads and watches take a failure, leaving none unhandled without them
         remoteReady.catch(() => undefined);
 
-        return {
+        return Subscription.from({
             ready: local.ready,
             read: async () =>
                 await this.#instruments.span(
@@ -1992,7 +1994,7 @@ export class DeviceReplica<
             },
             async *watch(signal) {
                 // stream local updates as they arrive and merge the remote result once it settles
-                const iterator = local.watch(signal)[Symbol.asyncIterator]();
+                const iterator = Subscription.watch(local, signal)[Symbol.asyncIterator]();
                 const aborted = new Promise<void>((resolve) => {
                     // resolve immediately when already aborted
                     if (signal.aborted) {
@@ -2059,7 +2061,7 @@ export class DeviceReplica<
                 aborting.abort();
                 await local.close();
             },
-        };
+        });
     }
 
     /** Search the objects of some types by a text as it is. */
@@ -2343,7 +2345,7 @@ export class DeviceReplica<
             });
         };
 
-        return {
+        return Subscription.from<readonly UnionEntry<Members>[]>({
             // wait for the members only once asked, leaving no derived promise unobserved
             get ready() {
                 return Promise.all(followed.map(({ live }) => live.ready)).then(() => {});
@@ -2365,7 +2367,7 @@ export class DeviceReplica<
                     | undefined;
 
                 return Observable.latest(
-                    followed.map(({ live }) => live.watch(signal)),
+                    followed.map(({ live }) => Subscription.watch(live, signal)),
                     (watched) => {
                         // merge the members' lists unless each is the one merged last
                         const earlier = last;
@@ -2391,7 +2393,7 @@ export class DeviceReplica<
             close: async () => {
                 await Promise.all(followed.map(({ live }) => live.close()));
             },
-        };
+        });
     }
 
     /** Yield an empty list once, at a database's latest commit's position. */

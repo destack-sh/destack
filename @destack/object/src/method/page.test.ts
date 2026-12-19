@@ -5,7 +5,7 @@ import { implementPackage } from "../server/index.ts";
 import { expect, onTestFinished, refusal, test } from "@destack/test";
 import { asc, isNull } from "@destack/db";
 import { TestDatabase } from "@destack/db/test";
-import { type ObjectConnection } from "../client/index.ts";
+import { type ObjectConnection, Subscription } from "../client/index.ts";
 import { DeviceReplica } from "../device/index.ts";
 import { PackageVersion } from "@destack/package";
 import { present, schema, type Identifier } from "@destack/schema";
@@ -527,7 +527,7 @@ test("follow a growing tree", async () => {
         .subscribe();
     await tops.ready;
     const controller = new AbortController();
-    const watched = tops.watch(controller.signal);
+    const watched = Subscription.watch(tops, controller.signal);
     const next = async () => {
         const read = await watched.next();
         if (read.done === true) {

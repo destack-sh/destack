@@ -28,7 +28,7 @@ import { UndoEntry } from "../client/undo.ts";
 import { Method } from "../method/method.ts";
 import type { ObjectReplica } from "../client/replica.ts";
 import type { DeviceReplica } from "../device/replica.ts";
-import { type QuerySnapshot, Subscription } from "../client/query.ts";
+import { QuerySubject, Subscription } from "../client/query.ts";
 import type { ObjectSource } from "../client/collection.ts";
 import { ObjectType } from "../object/object.ts";
 import type { FindResult } from "../query/item.ts";
@@ -297,6 +297,14 @@ interface OpenSend {
     readonly fail: (reason: unknown) => void;
 }
 
+/**
+ * The wait after which a prediction counts as stalled, in milliseconds.
+ *
+ * A prediction crosses one in-browser channel hop and one local write, about a millisecond.
+ * A thousand times that is a follow that stopped publishing, not a slow one.
+ */
+const PREDICTION_STALL = 1000;
+
 /** The RPC system of a channel's calls, as OpenTelemetry's `rpc.system.name` reports it. */
 const CHANNEL_SYSTEM = "destack.channel";
 
@@ -368,6 +376,8 @@ export class ObjectChannel implements ObjectRemote {
     readonly #trace: ReturnType<typeof traceCalls>;
     /** The environment the party runs in, whose randomness names its mutations. */
     readonly #environment: Environment;
+    /** Log the party's stalls. */
+    readonly #instruments: TelemetryScope;
     /** Never aborts: a channel's node does not move. */
     readonly moves = new AbortController().signal;
     /** The serving node's connection, connecting until a node serves, shared by the parties. */
@@ -385,6 +395,7 @@ export class ObjectChannel implements ObjectRemote {
         this.#party = party;
         this.#trace = traceCalls("client", CHANNEL_SYSTEM, environment);
         this.#environment = environment;
+        this.#instruments = TelemetryScope.of(import.meta.destack.package, environment.telemetry);
 
         // share another party's channel, whose listener hands this one its frames
         if ("base" in channel) {
@@ -1097,60 +1108,52 @@ export class ObjectChannel implements ObjectRemote {
         });
     }
 
-    /** Follow a send at the node, keeping its latest value and position, waking each watch. */
+    /** Follow a send at the node, giving each value to its observers before its position. */
     #live<Value>(send: Send, parse: (value: unknown) => Value): Subscription<Value> {
         // take each position the node sends with its changed value, the first making the query ready
         const closing = new AbortController();
         const first = Promise.withResolvers<void>();
-        let latest: QuerySnapshot<Value> | undefined;
-        let advanced = Promise.withResolvers<void>();
+        const subject = new QuerySubject<Value>();
         const sent = this.#send(send, {
             signal: closing.signal,
             advance: (advance) => {
-                // keep the value and position, publish the position, and wake the watches
+                // give the value to the observers, then publish the position, so predictions show
                 const value =
                     "value" in advance
                         ? parse(advance.value)
-                        : present(latest, "the query's value").value;
-                latest = { value, position: advance.position, isComplete: true };
+                        : present(subject.latest, "the query's value").value;
+                subject.next({ value, position: advance.position, isComplete: true });
                 this.#positions.set(closing, advance.position);
                 this.#settle();
                 first.resolve();
-                const woken = advanced;
-                advanced = Promise.withResolvers<void>();
-                woken.resolve();
             },
         });
 
-        // fail readiness when the node refuses the query, unless closed, and stop publishing once it ends
-        sent.catch((error: unknown) => {
-            if (!closing.signal.aborted) {
-                first.reject(error);
-            }
-        }).finally(() => {
+        // fail readiness and the observers when the node refuses the query, unless closed
+        sent.then(
+            () => subject.complete(),
+            (error: unknown) => {
+                if (!closing.signal.aborted) {
+                    first.reject(error);
+                    subject.error(error);
+                }
+            },
+        ).finally(() => {
+            // stop publishing once it ends
             this.#positions.delete(closing);
             this.#settle();
         });
         first.promise.catch(() => {});
-        const current = async () => {
-            await first.promise;
-
-            return present(latest, "the query's value");
-        };
 
         return {
             ready: first.promise,
-            read: async () => (await current()).value,
-            latest: () => latest,
-            watch: async function* (signal) {
-                // yield the current value, then each new position until aborted
-                yield await current();
-                while (!signal.aborted) {
-                    await abortable(advanced.promise, signal);
-                    yield await current();
-                }
-                signal.throwIfAborted();
+            read: async () => {
+                await first.promise;
+
+                return present(subject.latest, "the query's value").value;
             },
+            latest: () => subject.latest,
+            listen: (observer) => subject.listen(observer),
             close: async () => {
                 closing.abort();
                 await sent.catch(() => {});
@@ -1160,7 +1163,23 @@ export class ObjectChannel implements ObjectRemote {
 
     /** Run a callback once every follow of the party published a position at or past one. */
     #after(position: LogPosition, run: () => void): void {
-        this.#waiting.add({ position, run });
+        // wait for the follows, warning once of the ones still before it after a stall
+        const waiting = { position, run };
+        this.#waiting.add(waiting);
+        this.#environment.clock.setTimeout(() => {
+            if (this.#waiting.has(waiting)) {
+                const lagging = [...this.#positions.values()].filter((followed) =>
+                    LogPosition.isAfter(position, followed),
+                );
+                this.#instruments.log.warn("destack.channel.prediction.stalled", {
+                    "destack.position.sequence": position.sequence,
+                    "destack.channel.lagging": lagging.length,
+                    "destack.channel.lagging.sequences": lagging
+                        .map((followed) => String(followed.sequence))
+                        .join(" "),
+                });
+            }
+        }, PREDICTION_STALL);
         this.#settle();
     }
 
@@ -1745,7 +1764,7 @@ export class ObjectChannel implements ObjectRemote {
             await live.ready;
             party.add(beat);
             let last: { readonly value: Value } | undefined;
-            for await (const { value, position, isComplete } of live.watch(signal)) {
+            for await (const { value, position, isComplete } of Subscription.watch(live, signal)) {
                 // skip an incomplete value
                 const latest = positions.get(to);
                 if (!isComplete) {

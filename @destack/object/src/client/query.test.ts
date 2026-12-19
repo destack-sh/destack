@@ -162,7 +162,7 @@ test("search rows live", async () => {
     };
     const typo = client.$search("odrer", { types: [note, task], limit: 3, typos: "correct" });
     const stopping = new AbortController();
-    const watched = typo.watch(stopping.signal);
+    const watched = Subscription.watch(typo, stopping.signal);
     const nextText = async () => {
         const next = await watched.next();
 
@@ -301,7 +301,7 @@ test("stop a reader between values", async () => {
     const reason = new Error("stopped");
     const stopping = new AbortController();
     const position = { log: "test", epoch: "0", sequence: 1 };
-    const live: Subscription<number> = {
+    const live = Subscription.from<number>({
         ready: Promise.resolve(),
         read: () => Promise.resolve(1),
         latest: () => undefined,
@@ -310,7 +310,7 @@ test("stop a reader between values", async () => {
             signal.throwIfAborted();
         },
         close: () => Promise.resolve(),
-    };
+    });
 
     // read one value, then stop
     const either = Subscription.either(
@@ -318,7 +318,7 @@ test("stop a reader between values", async () => {
         () => false,
         () => Promise.resolve(undefined),
     );
-    const values = either.watch(stopping.signal);
+    const values = Subscription.watch(either, stopping.signal);
     expect(await values.next()).toEqual({
         done: false,
         value: { value: 1, position, isComplete: true },

@@ -4,7 +4,7 @@ import { argument, plural, t } from "@destack/locale";
 import { Identifier } from "@destack/schema";
 import { Scope } from "@destack/sync";
 import { expect, onTestFinished, test } from "@destack/test";
-import { ObjectRemote } from "../client/index.ts";
+import { ObjectRemote, Subscription } from "../client/index.ts";
 import { DeviceReplica } from "../device/index.ts";
 import { field } from "../field/field.ts";
 import { defineObject } from "../object/index.ts";
@@ -541,7 +541,7 @@ test("follow junction labels live", async () => {
         stopping.abort();
         await live.close();
     });
-    const values = live.watch(stopping.signal);
+    const values = Subscription.watch(live, stopping.signal);
     const names = async () => {
         const next = await values.next();
 

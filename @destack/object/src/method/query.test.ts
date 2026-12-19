@@ -8,6 +8,7 @@ import { DurableParameters } from "../replica/replica.ts";
 import { QUERY_TTL } from "../replica/shape.ts";
 import { Duration, type JsonObject, JsonValue, present, schema } from "@destack/schema";
 import { testSimulation } from "@destack/test/world";
+import { Subscription } from "../client/index.ts";
 
 /** The rows an include adds, read for their titles. */
 const TITLED_ROWS = schema.array(schema.looseObject({ title: schema.string() }));
@@ -85,7 +86,7 @@ test("watch local changes", async () => {
         })
         .subscribe();
     const controller = new AbortController();
-    const watched = books.watch(controller.signal);
+    const watched = Subscription.watch(books, controller.signal);
     const shelf = async () => {
         const next = await watched.next();
         if (next.done === true) {
@@ -300,7 +301,7 @@ test("follow a merged feed", async () => {
         { orderBy: { createdAt: "desc" }, limit: 3 },
     );
     const controller = new AbortController();
-    const watched = activity.watch(controller.signal);
+    const watched = Subscription.watch(activity, controller.signal);
     const next = async () => {
         const read = await watched.next();
         if (read.done === true) {
@@ -572,10 +573,10 @@ test("reuse unchanged row objects", async () => {
     const [apples] = await created.predicted;
     const stop = new AbortController();
     onTestFinished(() => stop.abort());
-    const watched = device.client.note
-        .findMany({ orderBy: { title: "asc" } })
-        .subscribe()
-        .watch(stop.signal);
+    const watched = Subscription.watch(
+        device.client.note.findMany({ orderBy: { title: "asc" } }).subscribe(),
+        stop.signal,
+    );
     const next = async () => {
         const read = await watched.next();
         if (read.done === true) {

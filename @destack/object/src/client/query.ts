@@ -224,6 +224,16 @@ export interface QuerySnapshot<Value> {
     readonly isComplete: boolean;
 }
 
+/** What a subscription calls with each snapshot it takes, its failure or its end. */
+export interface SubscriptionObserver<Value> {
+    /** Take the query's next snapshot. */
+    readonly next: (snapshot: QuerySnapshot<Value>) => void;
+    /** Take the failure that ended the query. */
+    readonly error: (error: unknown) => void;
+    /** Take the query's end, as when its replica closed. */
+    readonly complete: () => void;
+}
+
 /** A query a client follows on its replica until closed, predictions included. */
 export interface Subscription<Value> {
     /** Settles once the replica has the query, or once the query closes. */
@@ -232,14 +242,151 @@ export interface Subscription<Value> {
     readonly read: () => Promise<Value>;
     /** Read the value the client has now, with its position, absent before its first value. */
     readonly latest: () => QuerySnapshot<Value> | undefined;
-    /** Yield the query's value at each decision until aborted. */
-    readonly watch: (signal: AbortSignal) => AsyncGenerator<QuerySnapshot<Value>>;
+    /** Call an observer with the latest snapshot, then each one the client takes, until stopped. */
+    readonly listen: (observer: SubscriptionObserver<Value>) => () => void;
     /** Stop following the query. */
     readonly close: () => Promise<void>;
 }
 
+/** A query's latest snapshot and the observers it calls with each next one. */
+export class QuerySubject<Value> {
+    /** The latest snapshot, absent before the first. */
+    #latest: QuerySnapshot<Value> | undefined;
+    /** How the query ended, absent while it follows. */
+    #end: { readonly error: unknown } | "complete" | undefined;
+    /** The observers to call. */
+    readonly #observers = new Set<SubscriptionObserver<Value>>();
+
+    /** The latest snapshot, absent before the first. */
+    get latest(): QuerySnapshot<Value> | undefined {
+        return this.#latest;
+    }
+
+    /** Call an observer with the latest snapshot, then each next one and the end, until stopped. */
+    listen(observer: SubscriptionObserver<Value>): () => void {
+        // end a late observer at once
+        if (this.#end === "complete") {
+            observer.complete();
+
+            return () => undefined;
+        }
+        // fail a late observer at once
+        else if (this.#end !== undefined) {
+            observer.error(this.#end.error);
+
+            return () => undefined;
+        }
+        // give the latest snapshot, then each next one
+        else {
+            this.#observers.add(observer);
+            if (this.#latest !== undefined) {
+                observer.next(this.#latest);
+            }
+
+            return () => void this.#observers.delete(observer);
+        }
+    }
+
+    /** Take a snapshot as the latest, and call each observer with it. */
+    next(snapshot: QuerySnapshot<Value>): void {
+        this.#latest = snapshot;
+        for (const observer of this.#observers) {
+            observer.next(snapshot);
+        }
+    }
+
+    /** End the query with a failure, calling each observer with it once. */
+    error(error: unknown): void {
+        if (this.#end === undefined) {
+            this.#end = { error };
+            const observers = [...this.#observers];
+            this.#observers.clear();
+            observers.forEach((observer) => observer.error(error));
+        }
+    }
+
+    /** End the query, calling each observer once. */
+    complete(): void {
+        if (this.#end === undefined) {
+            this.#end = "complete";
+            const observers = [...this.#observers];
+            this.#observers.clear();
+            observers.forEach((observer) => observer.complete());
+        }
+    }
+}
+
+/** A subscription that reads lazily: each watch reads the query again from the start. */
+export interface LazySubscription<Value> extends Omit<Subscription<Value>, "listen"> {
+    /** Yield the query's value at each decision until aborted. */
+    readonly watch: (signal: AbortSignal) => AsyncGenerator<QuerySnapshot<Value>>;
+}
+
 /** The verbs of subscriptions: read once, count, shape and combine. */
 export const Subscription = {
+    /** Follow a lazy subscription, reading it while anyone listens. */
+    from<Value>(lazy: LazySubscription<Value>): Subscription<Value> {
+        // read once the first observer listens, and stop once the last stops
+        let subject = new QuerySubject<Value>();
+        let listening = 0;
+        let reading: AbortController | undefined;
+        const read = async (target: QuerySubject<Value>, signal: AbortSignal) => {
+            // take each value, ending with the watch unless stopped
+            try {
+                for await (const snapshot of lazy.watch(signal)) {
+                    target.next(snapshot);
+                }
+                if (!signal.aborted) {
+                    target.complete();
+                }
+            } catch (error: unknown) {
+                // fail the observers unless stopped
+                if (!signal.aborted) {
+                    target.error(error);
+                }
+            }
+        };
+
+        return {
+            ready: lazy.ready,
+            read: lazy.read,
+            latest: () => subject.latest ?? lazy.latest(),
+            listen(observer) {
+                // start reading at the first observer
+                if (reading === undefined) {
+                    reading = new AbortController();
+                    read(subject, reading.signal).catch(reportError);
+                }
+
+                // listen
+                const stop = subject.listen(observer);
+                listening++;
+
+                // stop reading once the last observer stops
+                let isStopped = false;
+
+                return () => {
+                    if (!isStopped) {
+                        isStopped = true;
+                        stop();
+                        listening--;
+
+                        // stop reading after the last, forgetting values the source may change
+                        if (listening === 0) {
+                            reading?.abort();
+                            reading = undefined;
+                            subject = new QuerySubject<Value>();
+                        }
+                    }
+                };
+            },
+            close: async () => {
+                reading?.abort();
+                await lazy.close();
+            },
+        };
+    },
+
     /** Count a subscription as the world's work until its first value or its close. */
     counted<Value>(live: Subscription<Value>, scheduler: Scheduler): Subscription<Value> {
         const first = Promise.withResolvers<void>();
@@ -249,17 +396,22 @@ export const Subscription = {
             ready: live.ready,
             read: live.read,
             latest: live.latest,
-            async *watch(signal) {
+            listen: (observer) =>
                 // stop counting at the first value, or once it ends without one
-                try {
-                    for await (const value of live.watch(signal)) {
+                live.listen({
+                    next: (snapshot) => {
                         first.resolve();
-                        yield value;
-                    }
-                } finally {
-                    first.resolve();
-                }
-            },
+                        observer.next(snapshot);
+                    },
+                    error: (error) => {
+                        first.resolve();
+                        observer.error(error);
+                    },
+                    complete: () => {
+                        first.resolve();
+                        observer.complete();
+                    },
+                }),
             close: async () => {
                 first.resolve();
                 await live.close();
@@ -278,10 +430,63 @@ export const Subscription = {
         }
     },
 
+    /** Yield a subscription's latest snapshot, then the latest at each change, until aborted. */
+    async *watch<Value>(
+        live: Subscription<Value>,
+        signal: AbortSignal,
+    ): AsyncGenerator<QuerySnapshot<Value>> {
+        // keep the latest snapshot the reader has not taken, and how the query ended
+        let pending: QuerySnapshot<Value> | undefined;
+        let end: { readonly error: unknown } | "complete" | undefined;
+        let woken = Promise.withResolvers<void>();
+        const stop = live.listen({
+            next: (snapshot) => {
+                pending = snapshot;
+                woken.resolve();
+            },
+            error: (error) => {
+                end ??= { error };
+                woken.resolve();
+            },
+            complete: () => {
+                end ??= "complete";
+                woken.resolve();
+            },
+        });
+
+        // yield each latest snapshot until the query ends or the signal aborts
+        try {
+            while (!signal.aborted) {
+                // yield the latest snapshot
+                if (pending !== undefined) {
+                    const snapshot = pending;
+                    pending = undefined;
+                    yield snapshot;
+                }
+                // end with the query
+                else if (end === "complete") {
+                    return;
+                }
+                // fail with the query
+                else if (end !== undefined) {
+                    throw end.error;
+                }
+                // wait for the next
+                else {
+                    await abortable(woken.promise, signal);
+                    woken = Promise.withResolvers<void>();
+                }
+            }
+            signal.throwIfAborted();
+        } finally {
+            stop();
+        }
+    },
+
     /** Yield a subscription's value at each change, without its positions, until aborted. */
     async *values<Value>(live: Subscription<Value>, signal: AbortSignal): AsyncGenerator<Value> {
         let last: { readonly value: Value } | undefined;
-        for await (const { value } of live.watch(signal)) {
+        for await (const { value } of Subscription.watch(live, signal)) {
             if (last === undefined || value !== last.value) {
                 last = { value };
                 yield value;
@@ -349,23 +554,20 @@ export const Subscription = {
     /** Answer one value read at a log position, which never changes. */
     once<Value>(value: Promise<Value>, position: db.LogPosition): Subscription<Value> {
         // leave the read's failure to its readers
-        let current: QuerySnapshot<Value> | undefined;
-        const read = value.then(
-            (settled) => (current = { value: settled, position, isComplete: true }),
-        );
-        read.catch(() => undefined);
+        const subject = new QuerySubject<Value>();
+        const read = value.then((settled) => {
+            const snapshot = { value: settled, position, isComplete: true };
+            subject.next(snapshot);
+
+            return snapshot;
+        });
+        read.catch((error: unknown) => subject.error(error));
 
         return {
             ready: read.then(() => undefined),
             read: async () => (await read).value,
-            latest: () => current,
-            async *watch(signal) {
-                // yield the value, then wait until aborted
-                yield await read;
-                await new Promise((resolve) => {
-                    signal.addEventListener("abort", resolve, { once: true });
-                });
-            },
+            latest: () => subject.latest,
+            listen: (observer) => subject.listen(observer),
             close: async () => undefined,
         };
     },
@@ -376,15 +578,40 @@ export const Subscription = {
         let current: Subscription<Value> | undefined;
         const opening = open().then((live) => (current = live));
         opening.catch(() => undefined);
+        const ready = opening.then(async (live) => await live.ready);
+        ready.catch(() => undefined);
 
         return {
-            ready: opening.then(async (live) => await live.ready),
+            ready,
             read: async () => await (await opening).read(),
             latest: () => current?.latest(),
-            async *watch(signal) {
-                yield* (await opening).watch(signal);
+            listen(observer) {
+                // listen once open, unless stopped before
+                let stop: (() => void) | undefined;
+                let isStopped = false;
+                opening.then(
+                    (live) => {
+                        if (!isStopped) {
+                            stop = live.listen(observer);
+                        }
+                    },
+                    (error: unknown) => {
+                        if (!isStopped) {
+                            observer.error(error);
+                        }
+                    },
+                );
+
+                return () => {
+                    isStopped = true;
+                    stop?.();
+                };
             },
-            close: async () => await (await opening).close(),
+            close: async () => {
+                // close what opened
+                const opened = await opening.catch(() => undefined);
+                await opened?.close();
+            },
         };
     },
 
@@ -395,7 +622,6 @@ export const Subscription = {
         open: () => Promise<Subscription<Value> | undefined>,
     ): Subscription<Value> {
         // keep the others open to close with the first
-        const closing = new AbortController();
         const others = new Set<Subscription<Value>>();
         const openOther = async () => {
             const other = await open();
@@ -421,9 +647,58 @@ export const Subscription = {
 
                 return latest === undefined || isNothing(latest.value) ? undefined : latest;
             },
-            watch: (signal) => watchEither(live, isNothing, openOther, signal),
+            listen(observer) {
+                // follow the other only for the first's latest value
+                let generation = 0;
+                let isStopped = false;
+                let stopOther: (() => void) | undefined;
+                let lastOther: { readonly value: Value } | undefined;
+
+                // leave the other, or give its changed values
+                const leave = () => {
+                    // stop following it, dropping one still opening
+                    generation++;
+                    stopOther?.();
+                    stopOther = undefined;
+                    lastOther = undefined;
+                };
+                const follow = (snapshot: QuerySnapshot<Value>) => {
+                    // give the other's value when it changed
+                    if (lastOther === undefined || snapshot.value !== lastOther.value) {
+                        lastOther = { value: snapshot.value };
+                        observer.next(snapshot);
+                    }
+                };
+
+                // give the first's values, opening the other while one is nothing
+                const stopFirst = live.listen({
+                    next: (snapshot) => {
+                        leave();
+                        observer.next(snapshot);
+                        if (isNothing(snapshot.value)) {
+                            const opened = generation;
+                            openOther().then((other) => {
+                                if (other !== undefined && !isStopped && opened === generation) {
+                                    stopOther = other.listen({
+                                        next: follow,
+                                        error: observer.error,
+                                        complete: () => undefined,
+                                    });
+                                }
+                            }, observer.error);
+                        }
+                    },
+                    error: observer.error,
+                    complete: observer.complete,
+                });
+
+                return () => {
+                    isStopped = true;
+                    leave();
+                    stopFirst();
+                };
+            },
             close: async () => {
-                closing.abort();
                 await Promise.all([live, ...others].map((each) => each.close()));
             },
         };
@@ -431,7 +706,7 @@ export const Subscription = {
 
     /** Shape each read of a subscription into a value. */
     map<Read, Value>(live: Subscription<Read>, shape: (read: Read) => Value): Subscription<Value> {
-        // shape each read once, as the latest value and the watch read the same reads
+        // shape each read once, as the latest value and the observers read the same reads
         const shaped = Subscription.memoize(shape);
 
         return {
@@ -444,7 +719,13 @@ export const Subscription = {
                     ? undefined
                     : { ...latest, value: shaped(latest.value) };
             },
-            watch: (signal) => Subscription.watched(live, shaped, signal),
+            listen: (observer) =>
+                live.listen({
+                    next: (snapshot) =>
+                        observer.next({ ...snapshot, value: shaped(snapshot.value) }),
+                    error: observer.error,
+                    complete: observer.complete,
+                }),
             close: () => live.close(),
         };
     },
@@ -468,7 +749,7 @@ export const Subscription = {
         right: Subscription<Right>,
         shape: (left: Left, right: Right) => Value,
     ): Subscription<Value> {
-        // shape each pair of reads once, as the latest value and the watch read the same reads
+        // shape each pair of reads once, as the latest value and the observers read the same reads
         let last: { readonly left: Left; readonly right: Right; readonly value: Value } | undefined;
         const shaped = (read: Left, other: Right) => {
             if (last === undefined || last.left !== read || last.right !== other) {
@@ -477,145 +758,68 @@ export const Subscription = {
 
             return last.value;
         };
+        const joined = (
+            read: QuerySnapshot<Left> | undefined,
+            other: QuerySnapshot<Right> | undefined,
+        ): QuerySnapshot<Value> | undefined =>
+            read === undefined || other === undefined
+                ? undefined
+                : {
+                      value: shaped(read.value, other.value),
+                      position: db.LogPosition.earliest(read.position, other.position),
+                      isComplete: read.isComplete && other.isComplete,
+                  };
 
         return {
             ready: Promise.all([left.ready, right.ready]).then(() => undefined),
             read: async () => shaped(await left.read(), await right.read()),
-            latest: () => {
-                // take both latest values, at the earlier position
-                const read = left.latest();
-                const other = right.latest();
+            latest: () => joined(left.latest(), right.latest()),
+            listen(observer) {
+                // give the joined snapshot once both sides have one, at either one's change
+                let read: QuerySnapshot<Left> | undefined;
+                let other: QuerySnapshot<Right> | undefined;
+                let stopRight: (() => void) | undefined;
+                let isEnded = false;
+                const give = () => {
+                    const snapshot = joined(read, other);
+                    if (snapshot !== undefined && !isEnded) {
+                        observer.next(snapshot);
+                    }
+                };
+                const end = (ending: () => void) => {
+                    if (!isEnded) {
+                        isEnded = true;
+                        ending();
+                    }
+                };
 
-                return read === undefined || other === undefined
-                    ? undefined
-                    : {
-                          value: shaped(read.value, other.value),
-                          position: db.LogPosition.earliest(read.position, other.position),
-                          isComplete: read.isComplete && other.isComplete,
-                      };
+                // end with either side
+                const stopLeft = left.listen({
+                    next: (snapshot) => {
+                        read = snapshot;
+                        give();
+                    },
+                    error: (error) => end(() => observer.error(error)),
+                    complete: () => end(observer.complete),
+                });
+                stopRight = right.listen({
+                    next: (snapshot) => {
+                        other = snapshot;
+                        give();
+                    },
+                    error: (error) => end(() => observer.error(error)),
+                    complete: () => end(observer.complete),
+                });
+
+                return () => {
+                    isEnded = true;
+                    stopLeft();
+                    stopRight?.();
+                };
             },
-            watch: (signal) => Subscription.joinWatch(left, right, shaped, signal),
             close: async () => {
                 await Promise.all([left.close(), right.close()]);
             },
         };
     },
-
-    /** Shape the latest reads of two live queries into one value at each change, until aborted. */
-    async *joinWatch<Left, Right, Value>(
-        left: Subscription<Left>,
-        right: Subscription<Right>,
-        shape: (left: Left, right: Right) => Value,
-        signal: AbortSignal,
-    ): AsyncGenerator<QuerySnapshot<Value>> {
-        // shape again only once either read changed, at the earlier of both positions
-        let last: { readonly left: Left; readonly right: Right; readonly value: Value } | undefined;
-        for await (const latest of Subscription.latest({ left, right }, signal)) {
-            const value =
-                last !== undefined &&
-                latest.left.value === last.left &&
-                latest.right.value === last.right
-                    ? last.value
-                    : shape(latest.left.value, latest.right.value);
-            last = { left: latest.left.value, right: latest.right.value, value };
-            const position = db.LogPosition.earliest(latest.left.position, latest.right.position);
-            const isComplete = latest.left.isComplete && latest.right.isComplete;
-            yield { value, position, isComplete };
-        }
-    },
-
-    /** Shape each watched read of a subscription into a value, again only once the read changed. */
-    async *watched<Read, Value>(
-        live: Subscription<Read>,
-        shape: (read: Read) => Value,
-        signal: AbortSignal,
-    ): AsyncGenerator<QuerySnapshot<Value>> {
-        let last: { readonly read: Read; readonly value: Value } | undefined;
-        for await (const snapshot of live.watch(signal)) {
-            const read = snapshot.value;
-            const value = last !== undefined && read === last.read ? last.value : shape(read);
-            last = { read, value };
-            yield { ...snapshot, value };
-        }
-    },
 };
-
-/** Watch a subscription, and while its value is nothing another that opens. */
-async function* watchEither<Value>(
-    live: Subscription<Value>,
-    isNothing: (value: Value) => boolean,
-    open: () => Promise<Subscription<Value> | undefined>,
-    signal: AbortSignal,
-): AsyncGenerator<QuerySnapshot<Value>> {
-    // read each stream on only once the reader does, the other until the first changes
-    const stream = live.watch(signal);
-    let first = stream.next();
-    let stopping = new AbortController();
-    let other: AsyncGenerator<QuerySnapshot<Value>> | undefined;
-    let second: Promise<IteratorResult<QuerySnapshot<Value>>> | undefined;
-    let lastSecond: Value | undefined;
-    try {
-        while (!signal.aborted) {
-            const { isFirst, result } = await Promise.race([
-                first.then((next) => ({ isFirst: true, result: next })),
-                ...(second === undefined
-                    ? []
-                    : [second.then((next) => ({ isFirst: false, result: next }))]),
-            ]);
-
-            // end with the first
-            if (isFirst && result.done === true) {
-                return;
-            }
-            // yield the first's value, and watch the other while that is nothing
-            else if (isFirst && result.done !== true) {
-                stopping.abort();
-                stopping = new AbortController();
-                second = undefined;
-                lastSecond = undefined;
-                yield result.value;
-                if (isNothing(result.value.value)) {
-                    other = opened(open, AbortSignal.any([signal, stopping.signal]));
-                    second = other.next();
-                }
-                first = stream.next();
-            }
-            // leave the other once it ends
-            else if (result.done === true) {
-                second = undefined;
-            }
-            // yield the other's value when it changed
-            else {
-                if (result.value.value !== lastSecond) {
-                    lastSecond = result.value.value;
-                    yield result.value;
-                }
-                second = other?.next();
-            }
-        }
-        signal.throwIfAborted();
-    } finally {
-        // handle the pending reads, then stop the other
-        first.catch(() => undefined);
-        second?.catch(() => undefined);
-        stopping.abort();
-    }
-}
-
-/** Open a subscription and watch it, nothing where none opens before the signal aborts. */
-async function* opened<Value>(
-    open: () => Promise<Subscription<Value> | undefined>,
-    signal: AbortSignal,
-): AsyncGenerator<QuerySnapshot<Value>> {
-    try {
-        const live = await open();
-        if (live !== undefined && !signal.aborted) {
-            yield* live.watch(signal);
-        }
-    } catch (error) {
-        // end once stopped
-        if (error !== signal.reason) {
-            throw error;
-        }
-    }
-}

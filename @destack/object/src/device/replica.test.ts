@@ -68,7 +68,12 @@ import { type BrowserDevice } from "./browser.ts";
 import { deviceDatabase, deviceWorker, holdRemote } from "../../tests/fixture/browser.ts";
 import { WasmClient, broadcastChannel, connectWasmSqlite } from "@destack/db/browser";
 import { shapeFollower } from "../replica/follower.ts";
-import { ObjectCollection, type ObjectClient, ObjectSource } from "../client/index.ts";
+import {
+    ObjectCollection,
+    type ObjectClient,
+    ObjectSource,
+    Subscription,
+} from "../client/index.ts";
 import { DeviceReplica } from "./index.ts";
 import { Observable } from "../client/observable.ts";
 import { ObjectConnectionState } from "../replica/remote.ts";
@@ -1538,7 +1543,7 @@ test("read another package's object after a declare", async () => {
     const values: string[] = [];
     const stop = new AbortController();
     const recording = (async () => {
-        for await (const snapshot of sheets.watch(stop.signal)) {
+        for await (const snapshot of Subscription.watch(sheets, stop.signal)) {
             values.push(`${snapshot.value.length}:${snapshot.isComplete}`);
         }
     })().catch((error: unknown) => {

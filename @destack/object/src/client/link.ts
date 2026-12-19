@@ -235,7 +235,7 @@ export class ObjectLink implements ObjectSource {
             ready: Promise.resolve(),
             read,
             latest: () => undefined,
-            watch: () => {
+            listen: () => {
                 throw ObjectError.of(
                     "READ_INVALID",
                     `watch of '${object.name}' is invalid: must use a replica`,

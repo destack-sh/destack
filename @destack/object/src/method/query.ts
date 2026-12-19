@@ -87,7 +87,7 @@ export class ViewSource implements ObjectSource {
             ready: Promise.resolve(),
             read,
             latest: () => undefined,
-            watch: () => ViewSource.#refuse(),
+            listen: () => ViewSource.#refuse(),
             close: async () => {},
         };
 

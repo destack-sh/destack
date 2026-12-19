@@ -1,8 +1,8 @@
-import { abortable, type Clock } from "@destack/environment";
+import type { Clock } from "@destack/environment";
 import { canonicalize, Duration } from "@destack/schema";
 import type { ObjectType } from "../object/object.ts";
 import type { ObjectQueryInput } from "../replica/replica.ts";
-import type { QuerySnapshot, Subscription } from "./query.ts";
+import type { Subscription } from "./query.ts";
 
 /** The most closed queries a replica keeps live: about 1 MB per 1,000 rows, 64 MB at most. */
 const IDLE_QUERIES = 64;
@@ -105,7 +105,7 @@ export class QueryCache {
     }
 }
 
-/** One live query its readers share: its subscription, and the value it watched last. */
+/** One live query its readers share, read from its first observer until closed. */
 class QueryEntry<Value> {
     /** The live query. */
     readonly live: Subscription<Value>;
@@ -113,16 +113,8 @@ class QueryEntry<Value> {
     readers = 0;
     /** The timer closing it once idle, absent while read. */
     idle: number | undefined;
-    /** Stops the watch of the live query. */
-    readonly #stopping = new AbortController();
-    /** The value watched last, with the position it reflects. */
-    #latest: QuerySnapshot<Value> | undefined;
-    /** How the watch ended: with the live query, or with its failure. */
-    #end: "ended" | { readonly error: unknown } | undefined;
-    /** Settles at the next value or end. */
-    #changed = Promise.withResolvers<void>();
-    /** The watch of the live query, absent until a reader watches. */
-    #watching: Promise<void> | undefined;
+    /** Stops the listen that keeps the query read while idle, absent until the first observer. */
+    #stop: (() => void) | undefined;
 
     /** Share a live query. */
     constructor(live: Subscription<Value>) {
@@ -131,68 +123,34 @@ class QueryEntry<Value> {
 
     /** Read the query for one reader, which closes it with a release. */
     reader(close: () => Promise<void>): Subscription<Value> {
-        return {
-            ready: this.live.ready,
-            read: async () => {
-                const latest = this.#latest;
+        const { live } = this;
 
-                return latest === undefined ? await this.live.read() : latest.value;
+        return {
+            ready: live.ready,
+            read: async () => {
+                // reuse a complete value the query took, else read it
+                const latest = live.latest();
+
+                return latest?.isComplete === true ? latest.value : await live.read();
             },
-            latest: () => this.#latest,
-            watch: (signal) => this.#watch(signal),
+            latest: live.latest,
+            listen: (observer) => {
+                // keep the query read from the first observer on
+                this.#stop ??= live.listen({
+                    next: () => undefined,
+                    error: () => undefined,
+                    complete: () => undefined,
+                });
+
+                return live.listen(observer);
+            },
             close,
         };
     }
 
-    /** Stop watching and close the live query. */
+    /** Stop reading and close the live query. */
     async close(): Promise<void> {
-        this.#stopping.abort();
-        await this.#watching;
+        this.#stop?.();
         await this.live.close();
-    }
-
-    /** Yield the value watched last, then each later one, until aborted or the query ends. */
-    async *#watch(signal: AbortSignal): AsyncGenerator<QuerySnapshot<Value>> {
-        // start watching the live query with the first reader
-        this.#watching ??= this.#follow();
-
-        // yield each value once, failing or ending as the watch did
-        let seen: QuerySnapshot<Value> | undefined;
-        while (!signal.aborted) {
-            const latest = this.#latest;
-            if (latest !== undefined && latest !== seen) {
-                seen = latest;
-                yield latest;
-            } else if (this.#end === "ended") {
-                return;
-            } else if (this.#end !== undefined) {
-                throw this.#end.error;
-            } else {
-                await abortable(this.#changed.promise, signal);
-            }
-        }
-        signal.throwIfAborted();
-    }
-
-    /** Keep the live query's latest value, waking the readers at each value and at its end. */
-    async #follow(): Promise<void> {
-        // keep each value
-        try {
-            for await (const latest of this.live.watch(this.#stopping.signal)) {
-                this.#latest = latest;
-                this.#wake();
-            }
-            this.#end = "ended";
-        } catch (error: unknown) {
-            this.#end = this.#stopping.signal.aborted ? "ended" : { error };
-        }
-        this.#wake();
-    }
-
-    /** Wake the waiting readers. */
-    #wake(): void {
-        const changed = this.#changed;
-        this.#changed = Promise.withResolvers<void>();
-        changed.resolve();
     }
 }

@@ -101,21 +101,30 @@ export class TextDocument {
         this.ready = Promise.race([query.ready, offline]).then(async () => this.#refresh());
 
         // take every change the replica sees until closed
-        this.#following = (async () => {
+        this.#following = new Promise((resolve, reject) => {
             let last: readonly TextRow[] | undefined;
-            for await (const { value: rows } of query.watch(this.#stop.signal)) {
-                // take changed rows over every read started before them
-                if (rows !== last) {
-                    last = rows;
-                    this.#taken = this.#reads;
-                    this.#rebase(rows);
-                }
-            }
-        })().catch((error: unknown) => {
+            const stop = query.listen({
+                next: ({ value: rows }) => {
+                    // take changed rows over every read started before them
+                    if (rows !== last) {
+                        last = rows;
+                        this.#taken = this.#reads;
+                        this.#rebase(rows);
+                    }
+                },
+                error: reject,
+                complete: resolve,
+            });
+
             // end once closed
-            if (error !== this.#stop.signal.reason) {
-                throw error;
-            }
+            this.#stop.signal.addEventListener(
+                "abort",
+                () => {
+                    stop();
+                    resolve();
+                },
+                { once: true },
+            );
         });
     }
 

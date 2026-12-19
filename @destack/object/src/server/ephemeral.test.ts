@@ -23,7 +23,7 @@ import {
     shareable,
 } from "../index.ts";
 import { implementPackage, EphemeralStorage } from "./index.ts";
-import { type Subscription, type ObjectConnection } from "../client/index.ts";
+import { Subscription, type ObjectConnection } from "../client/index.ts";
 import { DeviceReplica } from "../device/index.ts";
 import { definePackage } from "@destack/object";
 import { user } from "../../tests/fixture/schema.ts";
@@ -727,7 +727,7 @@ async function passed<Value>(
 ): Promise<void> {
     const stop = new AbortController();
     try {
-        for await (const { value } of query.watch(stop.signal)) {
+        for await (const { value } of Subscription.watch(query, stop.signal)) {
             if (check(value)) {
                 return;
             }
