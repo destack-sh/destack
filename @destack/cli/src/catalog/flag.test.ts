@@ -216,7 +216,7 @@ test("take a cover image from a file beside its focus", () => {
             scope: space,
             fields: { title: field.string() },
             access: { permissions: { read: relation("owner"), write: relation("owner") } },
-            traits: [presentable({ cover: { accept: ["image/*"], size: 2048 } })],
+            traits: [presentable({ cover: { limits: { accept: ["image/*"], size: 2048 } } })],
         },
         (method) => ({ create: method.create(), update: method.update() }),
     );

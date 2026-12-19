@@ -11,6 +11,9 @@ import { ImageSize } from "./image.ts";
 /** The bytes of each part of a file but the last: 8 MiB, 6 seconds at 10 Mbit/s. */
 export const PART_BYTES = 8 * 1024 * 1024;
 
+/** The start of every image media type (RFC 2046 4.2). */
+const IMAGE_TYPE = "image/";
+
 /** The longest file name, as file systems store it. */
 const MAX_NAME_LENGTH = 255;
 
@@ -60,6 +63,11 @@ const objectFile = schema
 export type ObjectFile = schema.Infer<typeof objectFile>;
 /** A file a field has: its parts in order, and what its reader learns without reading them. */
 export const ObjectFile = Object.assign(objectFile, {
+    /** Decide whether a file is an image. */
+    isImage(file: ObjectFile): boolean {
+        return file.type.startsWith(IMAGE_TYPE);
+    },
+
     /** Write the address of an object's file at the URL its store is mounted at. */
     address(url: string, object: ObjectReference, field: string): string {
         const steps = [object.scope, object.type, object.id, field].map(encodeURIComponent);

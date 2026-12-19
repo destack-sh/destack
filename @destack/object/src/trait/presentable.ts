@@ -28,6 +28,9 @@ const PRESENTABLE_OPTIONS: ReadonlySet<string> = new Set<keyof PresentableOption
 /** The fields an object is titled by when its type names none, the first one it has. */
 const TITLE_FIELDS = ["title", "name"] as const;
 
+/** The point a file field's image centres on as a cover: its middle. */
+export const COVER_FOCUS = 0.5;
+
 /** The fields a presented type stores each object's icon, color and cover in. */
 export const PresentableField = { icon: "icon", color: "color", cover: "cover" } as const;
 
@@ -78,8 +81,8 @@ export interface PresentableOptions {
         | true
         | readonly { readonly where: OpenCondition; readonly swatch: Hue }[]
         | PresentableChoice;
-    /** The limits of each object's cover image, none when absent. */
-    readonly cover?: ObjectFileLimits;
+    /** Each object's cover: a file field the type declares, or a stored image within limits. */
+    readonly cover?: { readonly field: string } | { readonly limits: ObjectFileLimits };
     /** The fields a card shows beside the chip. */
     readonly card?: readonly string[];
     /** The fields people inspect and set on one object, in order. */
@@ -113,7 +116,7 @@ export type PresentationFieldsOf<Presenting> = Presenting extends PresentableDef
                     readonly color: ReturnType<typeof Presentable.colorField>;
                 }
               : {}) &
-          (Presenting extends { readonly cover: ObjectFileLimits }
+          (Presenting extends { readonly cover: { readonly limits: ObjectFileLimits } }
               ? {
                     /** The object's cover image. */
                     readonly cover: ReturnType<typeof Presentable.coverField>;
@@ -148,9 +151,9 @@ const PresentationSchema = schema.object({
             }),
         ])
         .exactOptional(),
-    /** The field storing each object's cover, and the limits of its image. */
+    /** The field storing each object's cover, and the limits of a stored cover's image. */
     cover: schema
-        .object({ field: schema.string().min(1), limits: ObjectFileLimits })
+        .object({ field: schema.string().min(1), limits: ObjectFileLimits.exactOptional() })
         .exactOptional(),
     /** The fields a card shows beside the chip. */
     card: schema.array(schema.string().min(1)).exactOptional(),
@@ -176,6 +179,23 @@ export const Presentation = Object.assign(PresentationSchema, {
         const title = parsed.success ? localization.render(parsed.data) : stored;
 
         return typeof title === "string" && title !== "" ? title : undefined;
+    },
+
+    /** Read an object's cover from its row, none without an image. */
+    cover(
+        presentation: Presentation,
+        row: Readonly<Record<string, JsonValue | undefined>>,
+    ): Cover | undefined {
+        // read the stored cover, else the cover field's image, centred
+        const stored = presentation.cover === undefined ? undefined : row[presentation.cover.field];
+        const cover = Cover.safeParse(stored);
+        const file = ObjectFile.safeParse(stored);
+
+        return cover.success
+            ? cover.data
+            : file.success && ObjectFile.isImage(file.data)
+              ? { file: file.data, focus: COVER_FOCUS }
+              : undefined;
     },
 
     /** Read the fields a presentation draws: its title, icon, color and cover. */
@@ -239,9 +259,9 @@ export const Presentable = {
         const added: Record<string, Field> = {
             ...(stored === undefined ? {} : { icon: stored }),
             ...(options.color === true ? { color: Presentable.colorField() } : {}),
-            ...(options.cover === undefined
+            ...(options.cover === undefined || "field" in options.cover
                 ? {}
-                : { cover: Presentable.coverField(options.cover) }),
+                : { cover: Presentable.coverField(options.cover.limits) }),
         };
         const declared = definition.fields ?? {};
         const taken = Object.keys(added).find((name) => Object.hasOwn(declared, name));
@@ -275,7 +295,16 @@ export const Presentable = {
                 `object '${definition.name}' presents '${subtitle}', which is not a string field`,
             );
         }
-        const { icon, color } = options;
+        const { icon, color, cover } = options;
+        if (
+            cover !== undefined &&
+            "field" in cover &&
+            fields[cover.field]?.source.builder !== "file"
+        ) {
+            throw new TypeError(
+                `object '${definition.name}' presents '${cover.field}' as its cover, which is not a file field`,
+            );
+        }
 
         // take a choice's icon and color only from a field with choices
         for (const chosen of [icon, color]) {
@@ -293,9 +322,11 @@ export const Presentable = {
             ...(options.subtitle === undefined ? {} : { subtitle: options.subtitle }),
             ...(icon === undefined ? {} : { icon: Presentable.icon(icon) }),
             ...(color === undefined ? {} : { color: Presentable.color(color) }),
-            ...(options.cover === undefined
+            ...(cover === undefined
                 ? {}
-                : { cover: { field: PresentableField.cover, limits: options.cover } }),
+                : "field" in cover
+                  ? { cover: { field: cover.field } }
+                  : { cover: { field: PresentableField.cover, limits: cover.limits } }),
             ...(options.card === undefined ? {} : { card: options.card }),
             ...(options.properties === undefined ? {} : { properties: options.properties }),
             ...(options.layouts === undefined ? {} : { layouts: options.layouts }),

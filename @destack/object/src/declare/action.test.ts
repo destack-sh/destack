@@ -1311,7 +1311,9 @@ test("offer icon and cover setters", () => {
             scope: device,
             fields: { name: field.string(schema.string()).labeled(t`name`) },
             access: { permissions: { write: none() } },
-            traits: [presentable({ icon: { accept: ["image/*"] }, color: true, cover: {} })],
+            traits: [
+                presentable({ icon: { accept: ["image/*"] }, color: true, cover: { limits: {} } }),
+            ],
         },
         (method) => ({ edit: method.update() }),
     );
@@ -1335,7 +1337,7 @@ test("clear a cover through its setter", async () => {
             scope: device,
             fields: { name: field.string(schema.string()).labeled(t`name`) },
             access: { permissions: { write: none() } },
-            traits: [presentable({ cover: {} })],
+            traits: [presentable({ cover: { limits: {} } })],
         },
         (method) => ({ edit: method.update() }),
     );
