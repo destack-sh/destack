@@ -68,6 +68,11 @@ export class BuildHost {
         image: BuildImage,
         read: (digest: Digest) => Promise<BuildManifest>,
     ): Promise<BuildImage> {
+        // skip reading manifests when the host ships no builds and the image requires no builtins
+        if (this.builds.size === 0 && image.builtins.length === 0) {
+            return BuildImage.at(image, image.root);
+        }
+
         // link each build to the host's builds
         const builds: Record<Digest, Readonly<Record<string, Digest>>> = { ...image.builds };
         const pending = BuildImage.builds(image);
