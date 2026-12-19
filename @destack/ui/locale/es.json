@@ -5196,6 +5196,12 @@
             "locations": ["src/canvas/action.ts"],
             "translation": "herramienta"
         },
+        "3dmr14c59l1kn": {
+            "source": "Caption",
+            "context": "label",
+            "locations": ["src/text/media.tsx"],
+            "translation": "Pie de foto"
+        },
         "3dnj034fl6m4l": {
             "source": "Block start",
             "context": "option",
@@ -8220,6 +8226,12 @@
             "context": "action",
             "locations": ["src/constraint-field/constraint-field.tsx"],
             "translation": "Fijar abajo"
+        },
+        "ygnmcqjwzpkp": {
+            "source": "Add a caption…",
+            "context": "label",
+            "locations": ["src/text/media.tsx"],
+            "translation": "Añadir un pie de foto…"
         },
         "yh9pkfp8ramm": {
             "source": "Yearly",
