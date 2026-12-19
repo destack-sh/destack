@@ -1,6 +1,12 @@
 import { type JsonValue, present, schema, toJsonSchema, Identifier } from "@destack/schema";
-import { DeviceValue, type Setting, SettingResolution, type SettingSource } from "@destack/setting";
-import { deviceSetting, setting } from "@destack/setting/object";
+import { type Setting, SettingResolution, type SettingSource } from "@destack/setting";
+import {
+    deviceSetting,
+    type DeviceSettingValue,
+    setting,
+    type SettingValue,
+} from "@destack/setting/object";
+import { Table } from "@destack/db";
 import {
     type Command,
     type CommandCall,
@@ -11,12 +17,7 @@ import {
 import type { CommandContext } from "../command/context.ts";
 import type { Terminal } from "../terminal/index.ts";
 
-import { LIST_OPTIONS } from "../catalog/flag.ts";
-import type { ObjectConnection } from "@destack/object/client";
-import type { DeviceClient } from "@destack/object/device";
 import type { DiscoveryType } from "./type.ts";
-import { Cell } from "../terminal/cell.ts";
-import { Grid } from "../terminal/grid.ts";
 import { CliError } from "../error/index.ts";
 
 /** The scopes of `--scope`. */
@@ -31,29 +32,6 @@ const SCOPE_OPTION = {
         choices: SCOPES,
     },
 } as const;
-
-/** The columns a device's settings show. */
-const DEVICE_COLUMNS = ["PACKAGE-ID", "NAME", "VALUE"];
-
-/** A value as the commands read it at a scope. */
-const Row = schema.looseObject({
-    id: schema.string(),
-    revision: schema.number(),
-    value: schema.json(),
-});
-
-/** A value as the commands read it at a scope. */
-type Row = schema.Infer<typeof Row>;
-
-/** The values of one scope. */
-interface SettingValues {
-    /** Read the value of a setting at the scope, without overrides. */
-    readonly current: (declared: Setting) => Promise<Row | undefined>;
-    /** Set a value, replacing the one before. */
-    readonly set: (declared: Setting, value: JsonValue) => Promise<void>;
-    /** Remove the value, which leaves the default. */
-    readonly reset: (current: Row) => Promise<void>;
-}
 
 /** A scope of setting values: the person's account, the space, or this device. */
 class SettingScope {
@@ -109,17 +87,288 @@ class SettingScope {
         return found.open(context);
     }
 
-    /** Open the scope's values until a stack closes. */
-    async open(context: CommandContext, stack: AsyncDisposableStack): Promise<SettingValues> {
-        // open the device's local values
+    /** Read the value of a setting at the scope, without overrides. */
+    async current(
+        context: CommandContext,
+        declared: Setting,
+    ): Promise<SettingValue | DeviceSettingValue | undefined> {
+        // read the device's value
         if (this.name === "device") {
-            return DeviceSettingValues.open(context, stack);
+            await using stack = new AsyncDisposableStack();
+            const settings = await context.objects({ deviceSetting }, stack);
+            const [row] = await settings.deviceSetting.findMany({ where: declared.reference });
+
+            return row;
         }
 
-        // open the settings storing the scope's values
-        const noun = await this.noun(context);
+        // list the scope's values, refusing two values of one setting
+        const remote = await (await this.noun(context)).client(context);
+        const unscoped = { package: { isNull: true }, space: { isNull: true } };
+        const where = { ...declared.reference, ...unscoped, installation: { isNull: true } };
+        const [only, other] = await remote.list(setting, { where, limit: 2 });
+        if (other !== undefined) {
+            throw CliError.of(
+                "SETTING_BROKEN",
+                `setting '${declared.name}' has two values at one scope`,
+            );
+        }
 
-        return new StoreSettingValues(await noun.client(context));
+        return only === undefined ? undefined : Table.parse(setting.table, only);
+    }
+
+    /** Set a value in the setting's edition, replacing the one before. */
+    async set(context: CommandContext, declared: Setting, value: JsonValue): Promise<void> {
+        // refuse a device value of a setting the device does not store
+        if (this.name === "device" && !declared.isDeviceStored()) {
+            throw CliError.of(
+                "USAGE_INVALID",
+                `'${declared.name}' is invalid: does not accept a device value`,
+            );
+        }
+        // write the device's value
+        else if (this.name === "device") {
+            await using stack = new AsyncDisposableStack();
+            const settings = await context.objects({ deviceSetting }, stack);
+            await settings.deviceSetting.set(declared.deviceWrite(value));
+        }
+        // write the scope's value
+        else {
+            const remote = await (await this.noun(context)).client(context);
+            await remote.run(setting, "set", declared.write(value, {}));
+        }
+    }
+
+    /** Remove the value, which leaves the default. */
+    async reset(context: CommandContext, declared: Setting): Promise<void> {
+        // read the value to remove, none for a default
+        const current = await this.current(context, declared);
+        if (current === undefined) {
+            return;
+        }
+
+        // remove the device's value, else the scope's
+        if (this.name === "device") {
+            await using stack = new AsyncDisposableStack();
+            const settings = await context.objects({ deviceSetting }, stack);
+            await settings.deviceSetting.delete({ id: current.id });
+        } else {
+            const remote = await (await this.noun(context)).client(context);
+            await remote.run(setting, "delete", { id: current.id, revision: current.revision });
+        }
+    }
+}
+
+/** A setting the command line takes by its name. */
+class SettingLine {
+    /** The setting's name. */
+    readonly name: string;
+
+    /** Take a setting by its name. */
+    constructor(name: string) {
+        this.name = name;
+    }
+
+    /** Build the commands of the setting: get by default, set and reset. */
+    command(): Command {
+        return {
+            ...this.get(),
+            commands: { get: this.get(), set: this.set(), reset: this.reset() },
+        };
+    }
+
+    /** Build the command showing the effective value and its sources, or the value at --scope. */
+    get(): Command {
+        const { name } = this;
+
+        return {
+            description: `Show the value of ${name}, where it comes from, or its value at --scope`,
+            options: SCOPE_OPTION,
+            isJson: true,
+            async run({ options, isJson: json }, context) {
+                // show the effective value and its sources without --scope
+                const declared = await context.setting(name);
+                if (options["scope"] === undefined) {
+                    const isSpace = declared.definition.scope === "space";
+                    const space = isSpace ? (await context.locate()).placement.space : undefined;
+                    const resolved = await (await context.device()).resolve(declared, space);
+                    const resolution = SettingResolution.parse(resolved);
+                    await SettingLine.resolution(resolution, json, context.terminal);
+                }
+                // show the value at the scope, else the default
+                else {
+                    const scope = SettingScope.read(options);
+                    const current = await scope.current(context, declared);
+                    await SettingLine.show(declared, scope, current, json, context.terminal);
+                }
+            },
+        };
+    }
+
+    /** Build the command that sets a value at a scope. */
+    set(): Command {
+        const { name } = this;
+
+        return {
+            description: `Set the value of ${name}`,
+            arguments: [
+                {
+                    name: "value",
+                    // offer the values an enumerated or boolean setting accepts
+                    complete: async (context) => SettingLine.offered(await context.setting(name)),
+                },
+            ],
+            options: SCOPE_OPTION,
+            isJson: true,
+            async run({ arguments: { value: text }, options, isJson: json }, context) {
+                // read the value by the declared schema
+                const scope = SettingScope.read(options);
+                const declared = await context.setting(name);
+                const value = SettingLine.parse(declared, present(text, "the value argument"));
+
+                // replace the value at the scope, or set the first there
+                await scope.set(context, declared, value);
+                await SettingLine.show(declared, scope, { value }, json, context.terminal);
+            },
+        };
+    }
+
+    /** Build the command removing the value at a scope, which leaves the default. */
+    reset(): Command {
+        const { name } = this;
+
+        return {
+            description: `Reset ${name} to its default`,
+            options: SCOPE_OPTION,
+            isJson: true,
+            async run({ options, isJson: json }, context) {
+                // remove the value at the scope
+                const scope = SettingScope.read(options);
+                const declared = await context.setting(name);
+                await scope.reset(context, declared);
+                await SettingLine.show(declared, scope, undefined, json, context.terminal);
+            },
+        };
+    }
+
+    /** List the values a setting offers on a command line: an enumeration's, or a boolean's. */
+    static offered(declared: Setting): string[] {
+        // read the schema's enumeration or type as JSON Schema writes them
+        const written = schema
+            .looseObject({
+                enum: schema.array(schema.json()).exactOptional(),
+                type: schema.json().exactOptional(),
+            })
+            .parse(toJsonSchema(declared.definition.schema));
+        const values = written.enum ?? (written.type === "boolean" ? [true, false] : []);
+
+        return values.map((value) => (typeof value === "string" ? value : JSON.stringify(value)));
+    }
+
+    /** Read a value's text as JSON when the setting's schema accepts that, else as text. */
+    static parse(declared: Setting, text: string): JsonValue {
+        // read the text as JSON, else take it as text
+        let candidates: JsonValue[];
+        try {
+            candidates = [schema.json().parse(JSON.parse(text)), text];
+        } catch {
+            candidates = [text];
+        }
+
+        // take the first reading the schema accepts
+        const accepted = candidates.find(
+            (candidate) => declared.definition.schema.safeParse(candidate).success,
+        );
+        if (accepted === undefined) {
+            throw CliError.of(
+                "USAGE_INVALID",
+                `value '${text}' is invalid: rejected by '${declared.name}'`,
+            );
+        }
+
+        return accepted;
+    }
+
+    /** Print an effective value, with its sources on a terminal. */
+    static async resolution(
+        resolution: SettingResolution,
+        json: boolean,
+        terminal: Terminal,
+    ): Promise<void> {
+        // print the resolution as JSON
+        const { value, sources, overridden } = resolution;
+        const text = typeof value === "string" ? value : JSON.stringify(value);
+        if (json) {
+            await terminal.print(JSON.stringify(resolution));
+        }
+        // print the value with where it comes from on a terminal
+        else if (terminal.isTerminal) {
+            const lines = [
+                text,
+                ...sources.map((source) => `  from  ${SettingLine.origin(source)}`),
+                ...overridden.toReversed().map((source) => `  over  ${SettingLine.origin(source)}`),
+            ];
+            await terminal.print(lines.join("\n"));
+        }
+        // print the bare value for a program
+        else {
+            await terminal.print(text);
+        }
+    }
+
+    /** Name where a setting's value comes from: the default, the device, or a scope. */
+    static origin(source: SettingSource): string {
+        // show the default
+        if (source.kind === "default") {
+            return "default";
+        }
+        // show the device
+        else if (source.kind === "device") {
+            return "device";
+        }
+        // show a value the declaration rejects by where it is placed
+        else if (source.kind === "invalid") {
+            return `${SettingLine.origin(source.source)} (invalid, skipped)`;
+        }
+        // show a placed value by its scope and overrides
+        else {
+            const kind = Identifier.prefix(schema.anyIdentifier().parse(source.scope));
+            const overrides = [source.package, source.space, source.installation].filter(
+                (override) => override !== undefined,
+            );
+
+            return [kind, ...overrides].join(" ");
+        }
+    }
+
+    /** Print a setting's value at a scope, the default when the scope has none. */
+    static async show(
+        declared: Setting,
+        scope: SettingScope,
+        current: { readonly value: JsonValue } | undefined,
+        json: boolean,
+        terminal: Terminal,
+    ): Promise<void> {
+        // show the placed value, else the default
+        const { definition } = declared;
+        const isDefaulted = "default" in definition;
+        const state = current !== undefined ? "set" : isDefaulted ? "default" : "unset";
+        const shown = {
+            package: declared.package.name,
+            name: declared.name,
+            scope: scope.name,
+            value:
+                current !== undefined
+                    ? current.value
+                    : isDefaulted
+                      ? schema.json().parse(definition.default)
+                      : null,
+            state,
+        };
+
+        // print JSON, else the value with its state
+        const text = typeof shown.value === "string" ? shown.value : JSON.stringify(shown.value);
+        const marks = { set: text, default: `${text} (default)`, unset: "(unset)" };
+        await terminal.print(json ? JSON.stringify(shown) : marks[state]);
     }
 }
 
@@ -129,389 +378,6 @@ export const settingCommand: CommandBody = {
     target: {
         name: "name",
         complete: async (context) => (await context.settings()).map((declared) => declared.name),
-        command: (name) => ({
-            ...getCommand(name),
-            commands: {
-                get: getCommand(name),
-                set: setCommand(name),
-                reset: resetCommand(name),
-            },
-        }),
+        command: (name) => new SettingLine(name).command(),
     },
 };
-
-/** Build the command listing the values at the scope of --scope. */
-export const settingsCommand: CommandBody = {
-    isJson: true,
-    options: { ...SCOPE_OPTION, ...LIST_OPTIONS },
-    async run(call, context) {
-        // read the scope and the list options beside it
-        const scope = SettingScope.read(call.options);
-        const options = Object.fromEntries(
-            Object.entries(call.options).filter(([name]) => name !== "scope"),
-        );
-        const given = Object.keys(options);
-
-        // refuse list options for the device's values, which take none
-        if (scope.name === "device" && given.length > 0) {
-            throw CliError.of(
-                "USAGE_INVALID",
-                `device setting option is invalid: device settings do not accept --'${given.join(", --")}'`,
-            );
-        }
-        // print the device's values
-        else if (scope.name === "device") {
-            await using stack = new AsyncDisposableStack();
-            const values = await DeviceSettingValues.open(context, stack);
-            await values.print(context, call.isJson);
-        }
-        // list the values of the settings storing the scope's
-        else {
-            const listed = (await scope.noun(context)).list();
-            await present(listed.run, "the list command's run")({ ...call, options }, context);
-        }
-    },
-};
-
-/** Build the command showing a setting's effective value, or its value at --scope. */
-function getCommand(name: string): Command {
-    return {
-        description: `Show the value of ${name}, where it comes from, or its value at --scope`,
-        options: SCOPE_OPTION,
-        isJson: true,
-        async run({ options, isJson: json }, context) {
-            // show the effective value and its sources without --scope
-            const declared = await context.setting(name);
-            if (options["scope"] === undefined) {
-                await showResolution(await resolve(context, declared), json, context.terminal);
-            }
-            // show the value at the scope, else the default
-            else {
-                const scope = SettingScope.read(options);
-                await using stack = new AsyncDisposableStack();
-                const values = await scope.open(context, stack);
-                const current = await values.current(declared);
-                await show(declared, scope, current, json, context.terminal);
-            }
-        },
-    };
-}
-
-/** Resolve a setting's effective value, a device's on the device, a space's in the space. */
-async function resolve(context: CommandContext, declared: Setting): Promise<SettingResolution> {
-    // read the device's values of the setting, which only the device stores
-    await using stack = new AsyncDisposableStack();
-    const settings = await context.objects({ deviceSetting }, stack);
-    const rows = await settings.deviceSetting.findMany({ where: declared.reference });
-    const device = rows.map(({ id, revision, packageId, name, value, edition }) =>
-        DeviceValue.parse({ id, revision, packageId, name, value, edition }),
-    );
-
-    // resolve a device's setting here, from the device's values and the default
-    const { scope } = declared.definition;
-    const user = await context.me();
-    if (scope === "device") {
-        const id = (await context.device()).id;
-
-        return SettingResolution.parse(declared.resolve({ scope: id }, [], [id], device));
-    }
-    // resolve a person's setting here for nobody signed in, from the device's values and the default
-    else if (scope === "user" && user === undefined) {
-        return SettingResolution.parse(declared.resolve({ scope: null }, [], [], device));
-    }
-    // resolve a person's setting in their account, and a space's in the space, beside the device's values
-    else {
-        const stored = new SettingScope(scope === "user" ? "account" : "space");
-        const noun = await stored.noun(context);
-        const remote = await noun.client(context);
-        const resolved = await remote.run(setting, "resolve", {
-            ...declared.reference,
-            selection: {
-                scope:
-                    scope === "user"
-                        ? present(user, "the person signed in")
-                        : (await context.locate()).placement.space,
-            },
-            device,
-        });
-
-        return SettingResolution.parse(resolved);
-    }
-}
-
-/** Print an effective value, and on a terminal the source deciding it and the ones it overrides. */
-async function showResolution(
-    resolution: SettingResolution,
-    json: boolean,
-    terminal: Terminal,
-): Promise<void> {
-    // print the resolution as JSON
-    const { value, sources, overridden } = resolution;
-    const text = typeof value === "string" ? value : JSON.stringify(value);
-    if (json) {
-        await terminal.print(JSON.stringify(resolution));
-    }
-    // print the value with where it comes from on a terminal
-    else if (terminal.isTerminal) {
-        const lines = [
-            text,
-            ...sources.map((source) => `  from  ${origin(source)}`),
-            ...overridden.toReversed().map((source) => `  over  ${origin(source)}`),
-        ];
-        await terminal.print(lines.join("\n"));
-    }
-    // print the bare value for a program
-    else {
-        await terminal.print(text);
-    }
-}
-
-/** Name where a setting's value comes from: the default, the device, or the scope placing it. */
-function origin(source: SettingSource): string {
-    // show the default
-    if (source.kind === "default") {
-        return "default";
-    }
-    // show the device
-    else if (source.kind === "device") {
-        return "device";
-    }
-    // show a value the declaration rejects by where it is placed
-    else if (source.kind === "invalid") {
-        return `${origin(source.source)} (invalid, skipped)`;
-    }
-    // show a placed value by its scope's identity and the overrides it applies to
-    else {
-        const kind = Identifier.prefix(schema.anyIdentifier().parse(source.scope));
-        const overrides = [source.package, source.space, source.installation].filter(
-            (override) => override !== undefined,
-        );
-
-        return [kind, ...overrides].join(" ");
-    }
-}
-
-/** Build the command that sets a value at a scope. */
-function setCommand(name: string): Command {
-    return {
-        description: `Set the value of ${name}`,
-        arguments: [
-            {
-                name: "value",
-                // offer the values an enumerated or boolean setting accepts
-                complete: async (context) => offered(await context.setting(name)),
-            },
-        ],
-        options: SCOPE_OPTION,
-        isJson: true,
-        async run({ arguments: { value: text }, options, isJson: json }, context) {
-            // read the value by the declared schema
-            const scope = SettingScope.read(options);
-            const declared = await context.setting(name);
-            const value = parse(declared, present(text, "the value argument"));
-
-            // replace the value at the scope, or set the first there
-            await using stack = new AsyncDisposableStack();
-            const values = await scope.open(context, stack);
-            await values.set(declared, value);
-            await show(declared, scope, { value }, json, context.terminal);
-        },
-    };
-}
-
-/** Build the command removing the value at a scope, which leaves the default. */
-function resetCommand(name: string): Command {
-    return {
-        description: `Reset ${name} to its default`,
-        options: SCOPE_OPTION,
-        isJson: true,
-        async run({ options, isJson: json }, context) {
-            // remove the value at the scope
-            const scope = SettingScope.read(options);
-            const declared = await context.setting(name);
-            await using stack = new AsyncDisposableStack();
-            const values = await scope.open(context, stack);
-            const current = await values.current(declared);
-            if (current !== undefined) {
-                await values.reset(current);
-            }
-            await show(declared, scope, undefined, json, context.terminal);
-        },
-    };
-}
-
-/** List the values a setting offers on a command line: an enumeration's, or a boolean's. */
-function offered(declared: Setting): string[] {
-    // read the schema's enumeration or type as JSON Schema writes them
-    const written = schema
-        .looseObject({
-            enum: schema.array(schema.json()).exactOptional(),
-            type: schema.json().exactOptional(),
-        })
-        .parse(toJsonSchema(declared.definition.schema));
-    const values = written.enum ?? (written.type === "boolean" ? [true, false] : []);
-
-    return values.map((value) => (typeof value === "string" ? value : JSON.stringify(value)));
-}
-
-/** Read a value's text as JSON when the setting's schema accepts that, else as text. */
-function parse(declared: Setting, text: string): JsonValue {
-    // read the text as JSON, else take it as text
-    let candidates: JsonValue[];
-    try {
-        candidates = [schema.json().parse(JSON.parse(text)), text];
-    } catch {
-        candidates = [text];
-    }
-
-    // take the first reading the schema accepts
-    const accepted = candidates.find(
-        (candidate) => declared.definition.schema.safeParse(candidate).success,
-    );
-    if (accepted === undefined) {
-        throw CliError.of(
-            "USAGE_INVALID",
-            `value '${text}' is invalid: rejected by '${declared.name}'`,
-        );
-    }
-
-    return accepted;
-}
-
-/** Print a setting's value at a scope, the default when the scope has none. */
-async function show(
-    declared: Setting,
-    scope: SettingScope,
-    current: Pick<Row, "value"> | undefined,
-    json: boolean,
-    terminal: Terminal,
-): Promise<void> {
-    // show the placed value, else the default, else nothing for a setting without one
-    const { definition } = declared;
-    const isDefaulted = "default" in definition;
-    const state = current !== undefined ? "set" : isDefaulted ? "default" : "unset";
-    const shown = {
-        package: declared.package.name,
-        name: declared.name,
-        scope: scope.name,
-        value:
-            current !== undefined
-                ? current.value
-                : isDefaulted
-                  ? schema.json().parse(definition.default)
-                  : null,
-        state,
-    };
-
-    // print JSON, or the value as text with strings bare, marking a default and an unset setting
-    const text = typeof shown.value === "string" ? shown.value : JSON.stringify(shown.value);
-    const marks = { set: text, default: `${text} (default)`, unset: "(unset)" };
-    await terminal.print(json ? JSON.stringify(shown) : marks[state]);
-}
-
-/** The values a store's settings noun stores at its scope, without overrides. */
-class StoreSettingValues implements SettingValues {
-    /** The client of the store's settings. */
-    readonly #remote: ObjectConnection;
-
-    /** Read and write a store's settings through a client. */
-    constructor(remote: ObjectConnection) {
-        this.#remote = remote;
-    }
-
-    /** Read the value of a setting at the scope, refusing two values of one setting. */
-    async current(declared: Setting): Promise<Row | undefined> {
-        // list the scope's rows
-        const rows = await this.#remote.list(setting, {
-            where: {
-                ...declared.reference,
-                package: { isNull: true },
-                space: { isNull: true },
-                installation: { isNull: true },
-            },
-            limit: 2,
-        });
-
-        // refuse two values of one setting
-        const [only, other] = rows;
-        if (other !== undefined) {
-            throw CliError.of(
-                "SETTING_BROKEN",
-                `setting '${declared.name}' has two values at one scope`,
-            );
-        }
-
-        return only === undefined ? undefined : Row.parse(only);
-    }
-
-    /** Set a value in the setting's edition, replacing the one before. */
-    async set(declared: Setting, value: JsonValue): Promise<void> {
-        await this.#remote.run(setting, "set", declared.write(value, {}));
-    }
-
-    /** Remove the value, which leaves the default. */
-    async reset(current: Row): Promise<void> {
-        await this.#remote.run(setting, "delete", {
-            id: current.id,
-            revision: current.revision,
-        });
-    }
-}
-
-/** The values this computer's device stores as its local objects. */
-class DeviceSettingValues implements SettingValues {
-    /** The device's local setting values. */
-    readonly #settings: DeviceClient<{ readonly deviceSetting: typeof deviceSetting }>;
-
-    /** Read and write the device's local values. */
-    constructor(settings: DeviceClient<{ readonly deviceSetting: typeof deviceSetting }>) {
-        this.#settings = settings;
-    }
-
-    /** Open the device's local values until a stack closes. */
-    static async open(
-        context: CommandContext,
-        stack: AsyncDisposableStack,
-    ): Promise<DeviceSettingValues> {
-        return new DeviceSettingValues(await context.objects({ deviceSetting }, stack));
-    }
-
-    /** Read the value of a setting on the device. */
-    async current(declared: Setting): Promise<Row | undefined> {
-        const [row] = await this.#settings.deviceSetting.findMany({
-            where: declared.reference,
-        });
-
-        return row === undefined ? undefined : Row.parse(row);
-    }
-
-    /** Set a value in the setting's edition, refusing a setting the device cannot store. */
-    async set(declared: Setting, value: JsonValue): Promise<void> {
-        // require a setting the device stores
-        if (!declared.isDeviceStored()) {
-            throw CliError.of(
-                "USAGE_INVALID",
-                `'${declared.name}' is invalid: does not accept a device value`,
-            );
-        }
-
-        // write in the setting's edition, over the value stored before
-        await this.#settings.deviceSetting.set(declared.deviceWrite(value));
-    }
-
-    /** Remove the value, which leaves the default. */
-    async reset(current: Row): Promise<void> {
-        await this.#settings.deviceSetting.delete({ id: current.id });
-    }
-
-    /** Print every value the device stores, as JSON or a table. */
-    async print(context: CommandContext, json: boolean): Promise<void> {
-        const rows = await this.#settings.deviceSetting.findMany();
-        const cells = rows.map((row) =>
-            [row.packageId, row.name, JSON.stringify(row.value)].map((each) => Cell.plain(each)),
-        );
-        await context.terminal.print(
-            json ? JSON.stringify(rows) : Grid.draw(DEVICE_COLUMNS, cells, context.terminal),
-        );
-    }
-}

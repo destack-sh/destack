@@ -1,7 +1,7 @@
 import type { Resolver } from "@destack/package/resolver";
 import { SpaceAddress, UniverseOrigin } from "@destack/account/address";
 import type { WorkspaceRegistry } from "@destack/build";
-import { Address, CallError, Claim, Location } from "@destack/object";
+import { Address, CallError, Claim, type ClaimLookup, Location } from "@destack/object";
 import { resolve } from "node:path";
 import type { Project } from "@destack/check/project";
 import type { Login } from "@destack/account/native";
@@ -14,7 +14,7 @@ import { packageObject } from "@destack/registry/object";
 import { PackageName } from "@destack/package";
 import type { Setting } from "@destack/setting";
 import { Account, PlacementEndpoint, AccountReference } from "@destack/account/object";
-import type { ComputerDevice } from "@destack/machine/device";
+import type { ComputerDevice, DeviceLocation } from "@destack/machine/device";
 import type { Session, SessionConsent, UserIdentity } from "@destack/account/client";
 import { Contact, principal, type StepUp } from "@destack/access";
 import { type Identifier, schema, Version } from "@destack/schema";
@@ -321,39 +321,21 @@ export class CommandContext implements AsyncDisposable {
         };
     }
 
-    /** Open the forge of a package name's account as the person, installing it on first use. */
-    async forge(name: string): Promise<Awaited<ReturnType<CommandContext["registry"]>>> {
-        // find the forge in the account's home
-        const opened = await this.registry(name);
-        const { home } = opened;
-        const { default: installationPackage } = await this.module(
-            () => import("@destack/installation/package"),
-        );
-        const { default: forgePackage, FORGE_INSTALLATION } = await this.module(
-            () => import("@destack/forge/package"),
-        );
-        const device = await this.device();
-        const stacks = await this.package(installationPackage, await device.locate(home));
-        const [found] = await stacks.installation.findMany({
-            scope: home,
-            where: { packageId: forgePackage.id },
-            limit: 1,
-        });
+    /** Look names up in the universe's claims as the person. */
+    async claims(): Promise<ClaimLookup> {
+        const claims = (await this.session()).client(accountPackage).claim;
 
-        // install the machine's release on the account's first push, and follow it until served
-        if (found === undefined) {
-            const { InstallationWatch } = await this.module(() => import("../catalog/status.ts"));
-            const created = await stacks.installation.create({
-                scope: home,
-                packageId: forgePackage.id,
-                name: FORGE_INSTALLATION,
-                source: { kind: "distribution" },
-                trust: "trusted",
-            });
-            await new InstallationWatch(created.id, home, this).current(false, true);
-        }
+        return {
+            resolve: async ({ index, keys }) => {
+                const owners = await Promise.all(
+                    keys.map(async (key) => [key, await claims.owner({ index, key })] as const),
+                );
 
-        return opened;
+                return new Map(
+                    owners.flatMap(([key, owner]) => (owner === null ? [] : [[key, owner]])),
+                );
+            },
+        };
     }
 
     /** Read the package published under a name as the person, none before its first release. */
@@ -411,9 +393,9 @@ export class CommandContext implements AsyncDisposable {
         );
     }
 
-    /** Replicate a space's objects as the person until the command ends. */
+    /** Replicate the objects of a space or scope as the person until the command ends. */
     async replica<const Objects extends Readonly<Record<string, ObjectType>>>(
-        space: Identifier<"space">,
+        location: DeviceLocation,
         objects: Objects,
     ): Promise<DeviceClient<Objects>> {
         // follow them until the command ends
@@ -421,7 +403,7 @@ export class CommandContext implements AsyncDisposable {
         this.defer(() => stack.disposeAsync());
         const device = await this.device();
 
-        return await device.open(await this.session(), { space }, objects, stack, this.consent());
+        return await device.open(await this.session(), location, objects, stack, this.consent());
     }
 
     /** Answer what a call asks of the person: a grant at the terminal, a step-up in the browser. */

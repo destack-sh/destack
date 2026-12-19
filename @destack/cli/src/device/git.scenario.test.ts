@@ -20,7 +20,7 @@ test("register the git credential helper", async () => {
         GIT_CONFIG_GLOBAL: configuration,
         PATH: present(host.variables["PATH"], "the host's PATH"),
     });
-    const set = await terminal.printed(["git", "setup"]);
+    const set = await terminal.run(["git", "setup"]);
 
     // read every key and value git setup wrote
     const listed = await host.run(["git", "config", "--file", configuration, "--list"]);

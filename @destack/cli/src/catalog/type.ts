@@ -2,7 +2,9 @@ import type { Message } from "@destack/locale";
 import { Condition, Predicate, Table, TABLE } from "@destack/db";
 import { type ObjectConnection } from "@destack/object/client";
 import {
+    Claim,
     ObjectCalendarDisplay,
+    ObjectError,
     ObjectType,
     Layout,
     type ObjectQueryInput,
@@ -31,6 +33,7 @@ import type { Live } from "../terminal/index.ts";
 
 import { type FileFlag, FlagSet, INPUT_OPTION, LIST_OPTIONS, SEARCH_OPTION } from "./flag.ts";
 import type { DiscoveryEntry } from "./discovery.ts";
+import { ObjectWatch } from "./status.ts";
 import type { DiscoveryStore } from "@destack/object/client";
 import {
     Casing,
@@ -86,8 +89,16 @@ const YES_OPTION = {
     yes: { type: "boolean", description: "Run without asking" },
 } as const;
 
+/** The option to wait until a controlled object is current, or gone after a delete. */
+const WAIT_OPTION = {
+    wait: { type: "boolean", description: "Wait until it is current, showing what it waits on" },
+} as const;
+
 /** The method kinds the singular noun's commands run: getting one object and listing them. */
 const NOUN_KINDS = new Set(["get", "list"]);
+
+/** The named value of the person signed in. */
+const ME = "@me";
 
 /** The method kinds editors call with edit operations, whose text people write through replace. */
 const EDITOR_KINDS = new Set(["edit", "contains"]);
@@ -136,9 +147,27 @@ export class DiscoveryType {
         return this.entry.package;
     }
 
-    /** Open a client of the type's objects in the scope the terminal uses for them. */
-    client(context: CommandContext): Promise<ObjectConnection> {
-        return this.entry.client(context);
+    /** Open a client of the type's objects, at an owner's home when given. */
+    client(context: CommandContext, owner?: string): Promise<ObjectConnection> {
+        return this.entry.client(context, owner);
+    }
+
+    /** Watch the object a call returned, else the one it was given. */
+    async watch(
+        result: unknown,
+        given: string | undefined,
+        context: CommandContext,
+    ): Promise<ObjectWatch> {
+        // read the object's identifier
+        const returned = schema.looseObject({ id: schema.string() }).safeParse(result);
+        const id = returned.success
+            ? returned.data.id
+            : await this.identify(present(given, `the ${this.name} to watch`), context);
+
+        // follow it through the type's replica
+        const objects = await this.entry.replica(context, { type: this.type });
+
+        return new ObjectWatch(this.type, objects, id, context);
     }
 
     /** Read who runs a command's action, where and when. */
@@ -185,8 +214,32 @@ export class DiscoveryType {
 
     /** Find an object's row by its identifier, live number, key or title. */
     async find(value: string, context: CommandContext): Promise<JsonObject> {
-        // get the object by an identifier, a live number or a key, which its get method resolves
+        // read @me as the person, where the type is theirs
         const { type } = this;
+        const me = value === ME ? await context.me() : undefined;
+        if (me !== undefined && type.identifies(me)) {
+            const remote = await this.client(context);
+            const row = await remote.run(type, this.method("get"), { id: me });
+
+            return schema.jsonObject().parse(row);
+        }
+
+        // get an object by its universe-wide name at its owner's home
+        if (value.startsWith("@") && Claim.isUniversal(type)) {
+            const holder = await Claim.identify(type, await context.claims(), value);
+            if (holder === undefined) {
+                throw ObjectError.of(
+                    "REFERENCE_NOT_FOUND",
+                    `'${this.type.name}' with key '${value}' not found`,
+                );
+            }
+            const owned = await this.client(context, holder.scope);
+            const row = await owned.run(type, this.method("get"), { id: holder.id });
+
+            return schema.jsonObject().parse(row);
+        }
+
+        // get the object by an identifier, a live number or a key, which its get method resolves
         const remote = await this.client(context);
         if (type.identifies(value) || type.identify(value) !== "id") {
             const row = await remote.run(type, this.method("get"), { id: value });
@@ -906,6 +959,7 @@ function methodCommand(noun: DiscoveryType, method: string, id: string | undefin
                 ...FlagSet.input(noun.type, method).options(),
                 ...INPUT_OPTION,
                 ...(noun.type.isDestructive(method) ? YES_OPTION : {}),
+                ...(noun.type.conditions.length > 0 ? WAIT_OPTION : {}),
             };
         },
         async run(call, context) {
@@ -918,13 +972,18 @@ function methodCommand(noun: DiscoveryType, method: string, id: string | undefin
             // read the flags, whose references the method resolves by key
             const flags = FlagSet.input(noun.type, method);
 
-            // build the input from the JSON option, the flags and the object
+            // build the input from the JSON option, the flags and the object's identifier
             const remote = await noun.client(context);
             const written = await methodInput(noun, flags, options, remote, context);
+            const target = id === undefined ? undefined : await noun.identify(id, context);
             const input =
-                id === undefined
+                target === undefined
                     ? written
-                    : { ...(await keyOf(noun, method, id, written, context)), ...written, id };
+                    : {
+                          ...(await keyOf(noun, method, target, written, context)),
+                          ...written,
+                          id: target,
+                      };
 
             // refuse an input that lacks a required one before calling
             flags.require(method, input);
@@ -960,12 +1019,21 @@ function methodCommand(noun: DiscoveryType, method: string, id: string | undefin
                               await noun.context(context, remote),
                           ),
                 );
+                if (options["wait"] === true) {
+                    const follow = await noun.watch(result, target, context);
+                    await follow.settle(kind === "delete", json);
+                }
             }
 
             // replace the texts after, so their report reads the new title
             if (hasTexts) {
-                const target = present(id, `the ${noun.name} to edit`);
-                await replaceTexts(noun, target, texts, remote, context);
+                await replaceTexts(
+                    noun,
+                    present(target, `the ${noun.name} to edit`),
+                    texts,
+                    remote,
+                    context,
+                );
             }
         },
     };
@@ -1028,6 +1096,7 @@ function actionCommand(noun: DiscoveryType, action: Action, id: string | undefin
                 ...flags().options(),
                 ...INPUT_OPTION,
                 ...(call.isDestructive ? YES_OPTION : {}),
+                ...(noun.type.conditions.length > 0 ? WAIT_OPTION : {}),
             };
         },
         async run(given, context) {
@@ -1075,6 +1144,11 @@ function actionCommand(noun: DiscoveryType, action: Action, id: string | undefin
                     ? JSON.stringify(result)
                     : await renderResult(context, noun, call.method, result, target, acting),
             );
+            if (given.options["wait"] === true) {
+                const isDelete = noun.type.method(call.method).kind === "delete";
+                const follow = await noun.watch(result, target, context);
+                await follow.settle(isDelete, given.isJson);
+            }
         },
     };
 }
@@ -1158,19 +1232,19 @@ async function methodInput(
         sent.set(flag, path === undefined ? null : await sendFile(noun, flag, path, context));
     }
 
-    // find a listed type's object by its title, leaving the server to resolve identifiers and keys
+    // resolve each identifier flag's value
     const checked = await flags.identify(options, async (identity, value) => {
         // open the listed type the flag refers to
         const listed = (await context.discovery()).identity(identity);
         const found = await listed?.open(context);
 
-        // pass an identifier or a key on as it is
-        const isAddressed =
-            found === undefined ||
-            found.type.identifies(value) ||
-            found.type.identify(value) !== "id";
+        // read the value through its type
+        if (found !== undefined) {
+            return await found.identify(value, context);
+        }
 
-        return isAddressed ? value : await found.identify(value, context);
+        // take the value of an unlisted type as given
+        return value;
     });
 
     // address the people the subject flags give, the subjects mentions in text flags name,

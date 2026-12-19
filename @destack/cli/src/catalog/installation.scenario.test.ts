@@ -1,64 +1,42 @@
 import { notebooksHome } from "../test/home.ts";
 import { FIXTURE_RELEASE } from "@destack/machine/computer/test";
-import { schema } from "@destack/schema";
+import { type JsonObject, present, schema } from "@destack/schema";
 import { expect, test } from "@destack/test";
 import { jsonLines, TestCli } from "../test/cli.ts";
 import { HOME, TestWorld } from "@destack/machine/test";
 import { DESKTOP_OBJECTS } from "@destack/desktop/object";
+import { installation } from "@destack/installation/object";
+import { call, revision } from "@destack/object";
+import { Table } from "@destack/db";
 
-/** A printed installation. */
-const Installed = schema.object({
-    id: schema.identifier("installation"),
-    name: schema.string(),
-    package: schema.string(),
-    version: schema.string(),
-    follows: schema.string().nullable(),
-});
-
-/** The printed statuses of an installation, as far as the scenario reads them. */
-const Statuses = schema.array(
-    schema.looseObject({
-        version: schema.string(),
-        installation: schema.looseObject({
-            current: schema.looseObject({ id: schema.string() }).nullable(),
-        }),
-    }),
-);
-
-/** The printed revisions of the space's history, as far as the scenario reads them. */
-const Revisions = schema.array(
-    schema.looseObject({
-        parent: schema.looseObject({ type: schema.string(), id: schema.string() }),
-        kind: schema.string(),
-        fields: schema.record(schema.string(), schema.unknown()),
-        changes: schema.number(),
-    }),
-);
-
-/** The printed calls of the space's call log, by method. */
-const Calls = schema.array(
-    schema.looseObject({ data: schema.looseObject({ method: schema.string() }) }),
-);
-
-/** Read the identifier and name of the last installation a command printed. */
-function identify(printed: { readonly output: string }) {
-    const { id, name } = Installed.parse(jsonLines(printed.output).at(-1));
-
-    return [id, name];
+/** Read the rows a list prints as JSON, through their table. */
+function rows<Definition extends Table>(table: Definition, printed: unknown) {
+    return schema
+        .array(schema.jsonObject())
+        .parse(printed)
+        .map((row) => Table.parse(table, row));
 }
 
-test("install, reinstall and place an app", async () => {
+/** Write the options that set an installation's source and wait on it. */
+function sourceOptions(value: JsonObject): string[] {
+    return ["--input", JSON.stringify({ source: value }), "--wait"];
+}
+
+test("install, update and place an app", async () => {
     // open the owner's home, the notebooks published by their example organization
     const world = await TestWorld.open(notebooksHome, { localObjects: DESKTOP_OBJECTS });
     const terminal = await TestCli.open(await world.computer(HOME), world.owner, { NO_COLOR: "1" });
-    const run = (words: readonly string[]) => terminal.printed(["--space", "home", ...words]);
+    const run = (words: readonly string[]) => terminal.run(["--space", "home", ...words]);
+    const install = ["installations", "new", "--package-id", "@example/notebooks"];
 
-    // install the latest release in the owner's home, which returns once the home serves it
-    const installing = await run(["install", "@example/notebooks", "--json"]);
-    const lines = jsonLines(installing.output);
-    const installed = Installed.parse(lines.at(-1));
-    const statuses = Statuses.parse(lines.slice(0, -1));
-    const served = await terminal.installation(installed.id, () => true);
+    // install the latest release below home, which returns once the home serves it
+    const installing = await run([...install, "--name", "notebooks", "--parent", "home", "--wait"]);
+    const installed = rows(
+        installation.table,
+        JSON.parse((await run(["installations", "--json"])).output),
+    ).find(({ name }) => name === "notebooks");
+    const { id } = present(installed, "the notebooks installation");
+    const served = await terminal.installation(id, () => true);
 
     // watch the notebooks while creating one, then stop the watch
     const watching = terminal.start(["--space", "home", "notebooks", "--watch", "--json"]);
@@ -66,66 +44,58 @@ test("install, reinstall and place an app", async () => {
     const created = await run(["notebook", "create", "--title", "Plans", "--json"]);
     await watching.waitLines(2);
     watching.interrupt();
-    const watched = await watching.printed;
-    const calls = Calls.parse(JSON.parse((await run(["calls", "--json"])).output));
+    const watched = await watching.result;
+    const calls = schema
+        .array(call.schema.read)
+        .parse(JSON.parse((await run(["calls", "--json"])).output));
 
     // refuse to watch the calls in the log
-    const watchedCalls = await run(["calls", "--watch", "--json"]);
+    const callWatch = await run(["calls", "--watch", "--json"]);
     const history = await run(["object:revisions", "--json"]);
-    const revisions = Revisions.parse(JSON.parse(history.output));
+    const revisions = rows(revision.table, JSON.parse(history.output));
     const notebook = schema.looseObject({ id: schema.string() }).parse(JSON.parse(created.output));
 
-    // install again asking for nothing, for the latest, and under another name
-    const again = await run(["install", "@example/notebooks"]);
-    const latest = await run(["install", "@example/notebooks@latest", "--json"]);
-    const renamed = await run(["install", "@example/notebooks", "--name", "journal"]);
+    // install it again, then under another name
+    const again = await run([...install, "--name", "notebooks"]);
+    const renamed = await run([...install, "--name", "journal"]);
 
-    // place the installation each way, refusing a missing parent and both options at once
+    // pin a release, then follow the latest channel again
+    const release = { kind: "release", version: FIXTURE_RELEASE };
+    const pinned = await run(["installation", "notebooks", "update", ...sourceOptions(release)]);
+    const latest = { kind: "channel", channel: "latest" };
+    const followed = await run(["installation", "notebooks", "update", ...sourceOptions(latest)]);
+
+    // place the installation each way, refusing a missing parent
     const placement = async () => {
-        const listed = schema
-            .array(
-                schema.looseObject({
-                    id: schema.string(),
-                    name: schema.string(),
-                    kind: schema.string(),
-                    parent: schema.looseObject({ id: schema.string() }).nullable(),
-                }),
-            )
-            .parse(JSON.parse((await run(["installations", "--json"])).output));
-        const notebooks = listed.find(({ name }) => name === "notebooks");
-        const parent = listed.find(({ id }) => id === notebooks?.parent?.id);
+        const printed = (await run(["installations", "--json"])).output;
+        const installations = rows(installation.table, JSON.parse(printed));
+        const notebooks = installations.find(({ name }) => name === "notebooks");
+        const parent = installations.find((each) => each.id === notebooks?.parent?.id);
 
-        return [notebooks?.kind, parent?.name ?? null];
+        return parent?.name ?? null;
     };
     const kept = await placement();
-    await run(["install", "@example/notebooks", "--no-parent", "--json"]);
+    await run(["installation", "notebooks", "update", "--parent", "null"]);
     const top = await placement();
-    await run(["install", "@example/notebooks", "--parent", "home", "--json"]);
+    await run(["installation", "notebooks", "update", "--parent", "home"]);
     const below = await placement();
-    const missing = await run(["install", "@example/notebooks", "--parent", "journal"]);
-    const both = await run(["install", "@example/notebooks", "--parent", "home", "--no-parent"]);
+    const missing = await run(["installation", "notebooks", "update", "--parent", "journal"]);
 
     // install once the home serves the revision, show no notebooks then the created one, and log its call and its history
     expect({
-        installing: [installing.code, installing.error],
+        installing: [installing.code, installing.output, installing.error],
         again: [again.code, again.error],
-        latest: [latest.code, identify(latest)],
         renamed: [renamed.code, renamed.error],
+        pinned: [pinned.code, pinned.output, pinned.error],
+        followed: [followed.code, followed.output, followed.error],
         placements: { kept, top, below },
         missing: [missing.code, missing.error],
-        both: [both.code, both.error],
-        followed: [
-            installed.follows,
-            statuses.at(-1)?.version,
-            statuses.at(-1)?.installation.current?.id,
-        ],
+        source: installed?.source,
         served: served.current?.id,
-        installed,
-        version: installed.version,
         watched: [watched.code, jsonLines(watched.output), watched.error],
-        watchedCalls: [watchedCalls.code, watchedCalls.error],
+        callWatch: [callWatch.code, callWatch.error],
         calls: calls
-            .map((call) => call.data.method)
+            .map((each) => schema.string().parse(each["method"]))
             .filter((method) => method.split(".")[0] === "notebook"),
         revisions: revisions.map(({ parent, kind, fields, changes }) => ({
             parent: { type: parent.type, id: parent.id },
@@ -134,43 +104,39 @@ test("install, reinstall and place an app", async () => {
             changes,
         })),
     }).toEqual({
-        installing: [0, ""],
-        // refuse a reinstall that asks for nothing, answer @latest with the same installation
+        // install it, then wait for a release on its channel
+        installing: [
+            0,
+            `Created  installation 'notebooks' ${id}\nWaiting  installation 'notebooks': waiting for a release on channel 'latest'\n`,
+            "",
+        ],
+        // refuse a second installation of the package, by any name
         again: [
             1,
-            "error  installation 'notebooks' already exists: give a version or channel, such as @latest, to change what it runs\n",
+            "error  'installation' with the same 'scope and packageId' already exists\nreason  @destack/object OBJECT_EXISTS\n",
         ],
-        latest: [0, identify(installing)],
-        // refuse it under another name
         renamed: [
             1,
-            "error  installation 'notebooks' already exists: it is the package's one installation in the space, so leave --name out\n",
+            "error  'installation' with the same 'scope and packageId' already exists\nreason  @destack/object OBJECT_EXISTS\n",
         ],
-        // place it below home by default, keep that on a plain install, and move it as asked
-        placements: {
-            kept: ["manual", "home"],
-            top: ["manual", null],
-            below: ["manual", "home"],
-        },
+        // pin the release, then follow the latest channel again
+        pinned: [0, `Updated  installation 'notebooks' ${id}\n`, ""],
+        followed: [
+            0,
+            `Updated  installation 'notebooks' ${id}\nWaiting  installation 'notebooks': waiting for the host to move it to a release this machine runs\n`,
+            "",
+        ],
+        // place it below home as asked, then at the top, then below home again
+        placements: { kept: "home", top: null, below: "home" },
         missing: [
             1,
-            "error  installation 'journal' not found: place 'notebooks' below an installation of the space\n",
+            "error  installation 'journal' not found\nreason  @destack/object OBJECT_NOT_FOUND\n",
         ],
-        both: [2, "error  option '--no-parent' is invalid: '--parent' gives the option a value\n"],
-        // follow the latest release, showing the installation until the space serves its revision
-        followed: ["latest", "latest · updates automatically", served.desired?.id],
+        // follow the latest channel by default
+        source: { kind: "channel", channel: "latest" },
         served: served.desired?.id,
-        installed: {
-            id: installed.id,
-            follows: "latest",
-            name: "notebooks",
-            package: "@example/notebooks",
-            version: installed.version,
-        },
-        // install the release the run built the fixture at
-        version: FIXTURE_RELEASE,
         watched: [130, [[], [JSON.parse(created.output)]], ""],
-        watchedCalls: [
+        callWatch: [
             2,
             `${JSON.stringify({
                 error: {
@@ -194,86 +160,91 @@ test("install, reinstall and place an app", async () => {
     });
 });
 
-test("uninstall and purge", async () => {
+test("delete an installation and purge its data", async () => {
     // install the example notebooks in the owner's home
     const world = await TestWorld.open(notebooksHome, { localObjects: DESKTOP_OBJECTS });
     const terminal = await TestCli.open(await world.computer(HOME), world.owner, { NO_COLOR: "1" });
-    const run = (words: readonly string[]) => terminal.printed(["--space", "home", ...words]);
+    const run = (words: readonly string[]) => terminal.run(["--space", "home", ...words]);
     const names = async () =>
-        schema
-            .array(schema.looseObject({ name: schema.string() }))
-            .parse(JSON.parse((await run(["installations", "--json"])).output))
-            .map(({ name }) => name);
-    await run(["install", "@example/notebooks", "--json"]);
+        rows(installation.table, JSON.parse((await run(["installations", "--json"])).output)).map(
+            ({ name }) => name,
+        );
+    const install = ["installations", "new", "--package-id", "@example/notebooks"];
+    await run([...install, "--name", "notebooks", "--wait"]);
     const before = await names();
 
-    // refuse its delete, its uninstall and its purge unconfirmed, uninstall it once confirmed, then by its name again
+    // refuse its delete unconfirmed, delete it once confirmed, then again
     const deleting = await run(["installation", "notebooks", "delete"]);
-    const unconfirmed = await run(["uninstall", "@example/notebooks"]);
-    const unpurged = await run(["uninstall", "@example/notebooks", "--purge"]);
-    const uninstalling = await run(["uninstall", "@example/notebooks", "--yes"]);
+    const uninstalling = await run(["installation", "notebooks", "delete", "--yes", "--wait"]);
     const after = await names();
-    const again = await run(["uninstall", "notebooks", "--yes"]);
+    const again = await run(["installation", "notebooks", "delete", "--yes"]);
 
-    // install it again, and uninstall it with its data once the person takes the step-up its purge asks
-    await run(["install", "@example/notebooks", "--json"]);
-    const purging = terminal.start([
-        "--space",
-        "home",
-        "uninstall",
-        "notebooks",
-        "--purge",
-        "--yes",
-    ]);
-    await world.simulation.until(() => terminal.opened().length > 0, 60_000);
-    const [page] = terminal.opened();
+    // purge its data once the person takes the step-up it asks
+    const purge = ["database", "main", "purge", "--package-id", "@example/notebooks", "--json"];
+    const purging = terminal.start(["--space", "home", ...purge]);
+    await world.simulation.until(() => terminal.links().length > 0, 60_000);
+    const [page] = terminal.links();
     const back = await world.universe.approve(page ?? "", world.owner);
     // return the browser to the device's redirect, whose answer the simulated network may drop as it closes
     await terminal.computer.browse(new Request(back)).then(
         (answered) => answered.body?.cancel(),
         () => undefined,
     );
-    const purged = await purging.printed;
-
-    // purge its data again, unconfirmed and confirmed, within the stepped-up sign-in
-    const refused = await run(["purge", "@example/notebooks"]);
-    const repurged = await run(["purge", "@example/notebooks", "--yes"]);
-    const { home } = world.owner;
+    const purged = await purging.result;
     expect({
         deleting: [deleting.code, deleting.error],
-        unconfirmed: [unconfirmed.code, unconfirmed.error],
-        unpurged: [unpurged.code, unpurged.error],
         uninstalling: [uninstalling.code, uninstalling.output, uninstalling.error],
         removed: before.filter((name) => !after.includes(name)),
         again: [again.code, again.error],
-        purged: [purged.code, purged.output, purged.error],
-        refused: [refused.code, refused.error],
-        repurged: [repurged.code, repurged.output, repurged.error],
+        purged: [
+            purged.code,
+            schema.looseObject({ name: schema.string() }).parse(JSON.parse(purged.output)).name,
+            purged.error,
+        ],
     }).toEqual({
         deleting: [
             1,
             "error  cannot run 'delete' on 'notebooks': cannot be undone, so confirm it with --yes\n",
         ],
-        unconfirmed: [
-            1,
-            "error  cannot uninstall 'notebooks': deletes its resources, so confirm it with --yes\n",
-        ],
-        unpurged: [
-            1,
-            "error  cannot uninstall 'notebooks': deletes its resources and its data, so confirm it with --yes\n",
-        ],
-        uninstalling: [0, "Uninstalled  installation 'notebooks'\n", ""],
-        removed: ["notebooks"],
-        again: [1, `error  installation 'notebooks' of '${home}' not found\n`],
-        purged: [
+        uninstalling: [
             0,
-            "Uninstalled  installation 'notebooks' and its data\n",
-            `Waiting  for you to confirm it is you\nOpening  ${page ?? ""}\n`,
+            "Deleted  installation notebooks\nRemoving  installation 'notebooks': deployed\n",
+            "",
         ],
-        refused: [
+        removed: ["notebooks"],
+        again: [
             1,
-            "error  cannot purge '@example/notebooks': cannot be undone, so confirm it with --yes\n",
+            "error  installation 'notebooks' not found\nreason  @destack/object OBJECT_NOT_FOUND\n",
         ],
-        repurged: [0, "Purged  the data of '@example/notebooks'\n", ""],
+        purged: [0, "main", `Waiting  for you to confirm it is you\nOpening  ${page ?? ""}\n`],
+    });
+});
+
+test("read a package by its name", async () => {
+    // open the owner's home
+    const world = await TestWorld.open(notebooksHome, { localObjects: DESKTOP_OBJECTS });
+    const terminal = await TestCli.open(await world.computer(HOME), world.owner, { NO_COLOR: "1" });
+    const run = (words: readonly string[]) => terminal.run(["--space", "home", ...words]);
+
+    // read a known name and an unknown name
+    const read = await run(["packages", "@example/notebooks", "--json"]);
+    const unknown = await run(["packages", "@example/nothing"]);
+
+    // expect the package and a refusal
+    expect({
+        read: [
+            read.code,
+            read.error,
+            schema
+                .looseObject({ name: schema.string() })
+                .safeParse(JSON.parse(read.output || "null")).data?.name,
+        ],
+        unknown: [unknown.code, unknown.error],
+    }).toEqual({
+        read: [0, "", "notebooks"],
+        unknown: [
+            1,
+            "error  'package' with key '@example/nothing' not found\nreason  @destack/object REFERENCE_NOT_FOUND\n",
+        ],
     });
 });

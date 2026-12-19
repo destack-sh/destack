@@ -30,7 +30,7 @@ test("switch and create spaces", async () => {
     const [deskAddress, homeAddress] = [terminal.address("desk"), terminal.address("home")];
     const missing = terminal.address("missing");
     const line = async (words: string[]) => {
-        const { code, output, error } = await terminal.printed(words);
+        const { code, output, error } = await terminal.run(words);
 
         return { code, output: output.trim(), error: error.trim() };
     };
@@ -128,17 +128,26 @@ test("switch and create spaces", async () => {
                 error: JSON.stringify({
                     error: {
                         code: "NOT_FOUND",
+                        reason: "@destack/account ADDRESS_NOT_FOUND",
                         message: `address '${missing}' not found: no space, installation or object of that name`,
                         causes: [],
                     },
                 }),
             },
-            { code: 1, output: "", error: "error  space 'notes' of yours not found" },
+            {
+                code: 1,
+                output: "",
+                error: "error  space 'notes' of yours not found\nreason  @destack/machine SPACE_NOT_FOUND",
+            },
             { code: 0, output: whoami(terminal, deskAddress), error: "" },
             { code: 0, output: whoami(terminal, homeAddress), error: "" },
             { code: 2, output: "", error: "error  --space is invalid: takes a value" },
         ],
-        listed: [0, "", ["home", "message", "notification", "observability", "vault"]],
+        listed: [
+            0,
+            "",
+            ["connection", "forge", "home", "message", "notification", "observability", "vault"],
+        ],
         // locate each space once per command: the desk and the registry's home, then the desk alone
         locates: [2, 1],
         // set the space switched to as this computer's setting, and list the spaces marking it
@@ -187,8 +196,8 @@ test("act in DESTACK_SPACE", async () => {
 
     // ask who acts where without --space, then in a space --space gives instead
     const lines = [
-        await terminal.printed(["whoami", "--json"]),
-        await terminal.printed(["--space", missing, "whoami", "--json"]),
+        await terminal.run(["whoami", "--json"]),
+        await terminal.run(["--space", missing, "whoami", "--json"]),
     ];
 
     // take the variable's space, which --space overrides
@@ -197,7 +206,7 @@ test("act in DESTACK_SPACE", async () => {
         {
             code: 1,
             output: "",
-            error: `${JSON.stringify({ error: { code: "NOT_FOUND", message: `address '${missing}' not found: no space, installation or object of that name`, causes: [] } })}\n`,
+            error: `${JSON.stringify({ error: { code: "NOT_FOUND", reason: "@destack/account ADDRESS_NOT_FOUND", message: `address '${missing}' not found: no space, installation or object of that name`, causes: [] } })}\n`,
         },
     ]);
 });
@@ -209,27 +218,27 @@ test("delete a space", async () => {
     const desk = await terminal.space("desk");
 
     // delete it, which opens the browser for a second factor, and approve that at the universe
-    const unconfirmed = await terminal.printed(["space", desk, "delete", "--json"]);
+    const unconfirmed = await terminal.run(["space", desk, "delete", "--json"]);
     const deleting = terminal.start(["space", desk, "delete", "--yes", "--json"]);
-    await world.simulation.until(() => terminal.opened().length > 0, 60_000);
-    const [page] = terminal.opened();
+    await world.simulation.until(() => terminal.links().length > 0, 60_000);
+    const [page] = terminal.links();
     const back = await world.universe.approve(page ?? "", world.owner);
     // return the browser to the device's redirect, whose answer the simulated network may drop as it closes
     await terminal.computer.browse(new Request(back)).then(
         (answered) => answered.body?.cancel(),
         () => undefined,
     );
-    const deleted = await deleting.printed;
+    const deleted = await deleting.result;
 
     // let the machine remove the space for good, then read it
     await world.simulation.idle();
-    const read = await terminal.printed(["space", desk, "--json"]);
+    const read = await terminal.run(["space", desk, "--json"]);
 
     // refuse the delete at first, then remove the space for good with the stepped-up sign-in
     expect({
         unconfirmed: [unconfirmed.code, unconfirmed.error],
         deleted: [deleted.code, deleted.output, deleted.error],
-        opened: terminal.opened().length,
+        opened: terminal.links().length,
         read: [read.code, read.output, read.error],
     }).toEqual({
         // refuse the delete without --yes, as a controller removes the space for good
@@ -242,7 +251,7 @@ test("delete a space", async () => {
         read: [
             1,
             "",
-            `{"error":{"code":"NOT_FOUND","message":"space '${desk}' not found","causes":[]}}\n`,
+            `{"error":{"code":"NOT_FOUND","reason":"@destack/object OBJECT_NOT_FOUND","message":"space '${desk}' not found","causes":[]}}\n`,
         ],
     });
 });

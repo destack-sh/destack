@@ -24,7 +24,7 @@ test("develop a checkout", async () => {
     const terminal = await TestCli.open(await world.open("laptop"), world.owner, { NO_COLOR: "1" });
     const directory = join(terminal.device.home, "notes");
     const packageName = `@${terminal.computer.world.owner.handle}/notes`;
-    const made = await terminal.printed([
+    const made = await terminal.run([
         "new",
         packageName,
         directory,
@@ -32,7 +32,7 @@ test("develop a checkout", async () => {
         "@example/starter",
     ]);
     expect([made.code, made.error]).toEqual([0, ""]);
-    const developed = await terminal.printed(["dev", directory, "--json"]);
+    const developed = await terminal.run(["dev", directory, "--json"]);
     expect([developed.code, developed.error]).toEqual([0, ""]);
     const development = Development.parse(jsonLines(developed.output)[0]);
     const { id, space } = development;
@@ -54,7 +54,8 @@ test("develop a checkout", async () => {
 
     // stop developing by uninstalling, then read the machine's sandbox and the home's installations of the package
     const { name } = Development.parse(jsonLines(developed.output)[0]);
-    const removed = await terminal.printed(["--space", space, "uninstall", name, "--yes"]);
+    const deleting = ["--space", space, "installation", name, "delete", "--yes", "--wait"];
+    const removed = await terminal.run(deleting);
     const { home } = terminal.computer.world.owner;
     const sandbox = await terminal.device.space(terminal.login.id, "sandbox");
     const homed = await (
@@ -95,13 +96,13 @@ test("record failed syncs on the checkout and its installation", async () => {
     const terminal = await TestCli.open(await world.open("laptop"), world.owner, { NO_COLOR: "1" });
     const directory = join(terminal.device.home, "viewer");
     const name = `@${terminal.computer.world.owner.handle}/viewer`;
-    const made = await terminal.printed(["new", name, directory, "--template", "@example/viewer"]);
+    const made = await terminal.run(["new", name, directory, "--template", "@example/viewer"]);
     expect([made.code, made.error]).toEqual([0, ""]);
     const { files } = terminal.computer.environment;
     await files.remove(join(directory, "node_modules"), { recursive: true });
 
     // develop it until it runs
-    const developed = await terminal.printed(["dev", directory, "--json"]);
+    const developed = await terminal.run(["dev", directory, "--json"]);
     expect([developed.code, developed.error]).toEqual([0, ""]);
     const developing = Development.parse(jsonLines(developed.output)[0]);
     const { id, space, machine } = developing;

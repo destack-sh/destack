@@ -1,329 +1,105 @@
-import { Installation, installation } from "@destack/installation/object";
-import type { Progress } from "@destack/object";
-import { Plan, type Risk, type StepKind } from "@destack/resource";
-import type { Identifier } from "@destack/schema";
-import objectPackage from "@destack/object/package";
-import type { EventState, Terminal, Tone } from "../terminal/index.ts";
+import { ObjectAppearance, type ObjectType } from "@destack/object";
+import type { DeviceClient } from "@destack/object/device";
 import type { CommandContext } from "../command/context.ts";
-import installationPackage from "@destack/installation/package";
-import { InstallationFollow, type InstallationFollowState } from "@destack/installation/client";
 import { CliError } from "../error/index.ts";
+import { Interrupt } from "../command/failure.ts";
+import { TelemetryScope } from "@destack/telemetry";
 
-/** The widest step risk, backward-incompatible, a plan line pads to. */
-const RISK_WIDTH = 21;
-
-/** The word and state of the event for each progress of an installation. */
-const PROGRESS_EVENTS: Readonly<Record<Progress, readonly [string, EventState]>> = {
-    current: ["Ready", "done"],
-    waiting: ["Pending", "running"],
-    approval: ["Pending", "running"],
-    failed: ["Failed", "failed"],
-};
-
-/** The sign, colour and totals phrase of each step action, coloured as a diff's lines. */
-const ACTIONS = {
-    create: { sign: "+", tone: "done", phrase: "to create" },
-    update: { sign: "~", tone: "accent", phrase: "to update" },
-    delete: { sign: "-", tone: "failed", phrase: "to delete" },
-    replace: { sign: "±", tone: "failed", phrase: "to replace" },
-    rename: { sign: "→", tone: "accent", phrase: "to rename" },
-    convert: { sign: "~", tone: "accent", phrase: "to convert" },
-    restore: { sign: "+", tone: "accent", phrase: "to restore" },
-    grant: { sign: "!", tone: "accent", phrase: "to grant" },
-} as const satisfies Record<
-    StepKind,
-    { readonly sign: string; readonly tone: Tone; readonly phrase: string }
->;
-
-/** An installation's progress, revision and waiting plan. */
-export class InstallationStatus {
-    /** The installation. */
-    readonly installation: Pick<
-        Installation,
-        "id" | "name" | "scope" | "generation" | "conditions" | "desired" | "current"
-    >;
-    /** The version the installation runs, in words. */
-    readonly version: string;
-    /** The plan awaiting approval with its open approval, null unless one is open. */
-    readonly plan:
-        | (NonNullable<InstallationFollowState["plan"]> & {
-              readonly approval: Identifier<"approval">;
-          })
-        | null;
-
-    /** Take an installation and its waiting plan. */
-    constructor(fields: {
-        readonly installation: InstallationStatus["installation"];
-        readonly version: string;
-        readonly plan: InstallationStatus["plan"];
-    }) {
-        // set the installation, its version and the plan
-        this.installation = fields.installation;
-        this.version = fields.version;
-        this.plan = fields.plan;
-    }
-
-    /** Read how far the installation is with its latest change. */
-    get progress(): Progress {
-        return installation.progress(this.installation);
-    }
-
-    /** Render the installation's progress and waiting plan. */
-    render(terminal: Terminal): string {
-        // say where the installation stands, its version, and its failure or wait
-        const { plan, installation: installed, progress } = this;
-        const cause = installation.cause(installed)?.condition ?? null;
-        const [word, state] = PROGRESS_EVENTS[progress];
-        const named = `installation '${installed.name ?? installed.scope}'`;
-        const said = cause === null || cause.message === "" ? named : `${named}: ${cause.message}`;
-        const lines = [
-            terminal.event(word, state, said, cause?.reason),
-            `  ${terminal.style("dim", "version ")}  ${this.version}`,
-            `  ${terminal.style("dim", "revision")}  ${Installation.revision(this.installation)?.id ?? "-"}`,
-        ];
-
-        // show the plan waiting for approval and how to approve it
-        if (plan !== null) {
-            lines.push(
-                "",
-                ...InstallationStatus.renderPlan(plan.plan, plan.digest, terminal),
-                terminal.hint("next", InstallationStatus.approval(installed, plan.digest)),
-            );
-        }
-
-        return lines.join("\n");
-    }
-
-    /** Write the command approving an installation's plan. */
-    static approval(installed: Pick<Installation, "name">, digest: string): string {
-        return `destack approve ${installed.name} --plan ${digest}`;
-    }
-
-    /** Render a plan: each step with its risk and changed fields, then its totals. */
-    static renderPlan(plan: Plan, digest: string, terminal: Terminal): string[] {
-        // list each step under its address, its sign coloured as a diff's
-        const lines: string[] = [];
-        const width = Math.max(0, ...plan.steps.map((step) => step.target.length));
-        for (const step of plan.steps) {
-            const action = ACTIONS[step.action];
-            const sign = terminal.tone(action.tone, action.sign);
-            const padding = " ".repeat(RISK_WIDTH - step.risk.length);
-            const risk = `${InstallationStatus.#risk(step.risk, terminal)}${padding}`;
-            lines.push(`  ${sign} ${step.target.padEnd(width)}  ${risk} ${step.detail}`);
-            for (const [field, { before, after }] of Object.entries(step.fields ?? {})) {
-                const was = terminal.style("dim", `${InstallationStatus.#value(before)} →`);
-                lines.push(`      ${field}: ${was} ${InstallationStatus.#value(after)}`);
-            }
-        }
-
-        // total the steps by action and show the risk, the digest and the deferral
-        const risk = Plan.classify(plan);
-        const totals = Object.entries(ACTIONS).flatMap(([name, action]) => {
-            const count = plan.steps.filter((step) => step.action === name).length;
-
-            return count === 0 ? [] : [`${count} ${action.phrase}`];
-        });
-        lines.push(
-            plan.steps.length === 0
-                ? terminal.style("dim", "  no changes")
-                : `  ${terminal.style("dim", `${totals.join(", ")},`)} ${InstallationStatus.#risk(risk, terminal)}${terminal.style("dim", `, plan ${digest}`)}`,
-            ...(plan.deferred === undefined ? [] : [terminal.hint("deferred", plan.deferred)]),
-        );
-
-        return lines;
-    }
-
-    /** Show the status as JSON or rendered text. */
-    show(json: boolean, context: CommandContext): string {
-        return json ? JSON.stringify(this) : this.render(context.terminal);
-    }
-
-    /** Write a risk: a safe one dim, one that removes or grants in the accent, any other plain. */
-    static #risk(risk: Risk, terminal: Terminal): string {
-        // dim what needs no look, and mark what a person must read before approving
-        if (risk === "safe") {
-            return terminal.style("dim", risk);
-        } else if (risk === "destructive" || risk === "privileged") {
-            return terminal.tone("accent", risk);
-        } else {
-            return risk;
-        }
-    }
-
-    /** Show a field value compactly. */
-    static #value(value: unknown): string {
-        return value === undefined ? "absent" : JSON.stringify(value);
-    }
-}
-
-/** One installation of a space as the person watches it: its statuses, until current or removed. */
-export class InstallationWatch {
-    /** The installation. */
-    readonly id: Identifier<"installation">;
-    /** The space the installation is in. */
-    readonly space: Identifier<"space">;
+/** One object of a controlled type as the person watches it, until current or removed. */
+export class ObjectWatch {
+    /** The object's type. */
+    readonly type: ObjectType;
+    /** The replica of the type's objects. */
+    readonly objects: DeviceClient<{ readonly type: ObjectType }>;
+    /** The object. */
+    readonly id: string;
     /** The command the watch runs in. */
     readonly context: CommandContext;
 
-    /** Take the installation, its space and the command. */
+    /** Take the type, its replica, the object and the command. */
     constructor(
-        id: Identifier<"installation">,
-        space: Identifier<"space">,
+        type: ObjectType,
+        objects: DeviceClient<{ readonly type: ObjectType }>,
+        id: string,
         context: CommandContext,
     ) {
-        // set the installation, its space and the command
+        // set the type, its objects, the object and the command
+        this.type = type;
+        this.objects = objects;
         this.id = id;
-        this.space = space;
         this.context = context;
     }
 
-    /** Read the installation's current status and pending plan. */
-    async read(): Promise<InstallationStatus> {
-        // read the installation and its pending plan
-        const { id, space, context } = this;
-        const stack = await context.package(installationPackage, await context.place(space));
-        const installed = await stack.installation.get({ scope: space, id });
-        const isAwaiting = installation.progress(installed) === "approval";
-        const plan = isAwaiting ? await stack.installation.plan({ scope: space, id }) : null;
-
-        return new InstallationStatus({
-            installation: installed,
-            version: describeVersion(installed),
-            plan:
-                plan === null || plan.approval === null
-                    ? null
-                    : { ...plan, approval: plan.approval },
-        });
-    }
-
-    /** Follow the installation's status and waiting plan. */
-    async *statuses(signal?: AbortSignal): AsyncGenerator<InstallationStatus> {
-        // watch the installation's row live
-        const { id, space, context } = this;
-        const stack = await context.replica(space, { installation });
-        const watching = new AbortController();
-        const stop =
-            signal === undefined ? watching.signal : AbortSignal.any([watching.signal, signal]);
-        const follow = new InstallationFollow(id, space, stack);
-        let described: { readonly id: string | null; readonly version: string } | undefined;
-        try {
-            for await (const state of follow.states(stop)) {
-                // describe its version once per version row
-                const versionId = state.installation.version?.id ?? null;
-                if (described?.id !== versionId) {
-                    described = { id: versionId, version: describeVersion(state.installation) };
-                }
-
-                // show a plan once its change request asks for approval
-                const { plan } = state;
-                yield new InstallationStatus({
-                    ...state,
-                    version: described.version,
-                    plan:
-                        plan === null || plan.approval === null
-                            ? null
-                            : { ...plan, approval: plan.approval },
-                });
-            }
-        } finally {
-            watching.abort();
-        }
-    }
-
-    /** Wait until the installation's controller removed it. */
-    async removed(json: boolean): Promise<void> {
-        // watch the installation's row live
-        const { id, space, context } = this;
-        const stack = await context.replica(space, { installation });
-        const watching = new AbortController();
+    /** Wait until the object is current, or removed when deleting, showing what it waits on. */
+    async settle(isDelete: boolean, json: boolean): Promise<void> {
+        // follow the object's row until the command ends
+        const { type, objects, id, context } = this;
         const live = context.terminal.live(json);
-        const rows = stack.installation
-            .findMany({ scope: space, where: { id } })
-            .watch(watching.signal);
-        try {
-            for await (const [installed] of rows) {
-                // end once removed
-                if (installed === undefined) {
+        const { log } = TelemetryScope.of(
+            import.meta.destack.package,
+            context.environment.telemetry,
+        );
+        using interrupted = new Interrupt(context.environment.process);
+        for await (const [row] of objects.type
+            .findMany({ where: { id } })
+            .watch(interrupted.signal)) {
+            // end once removed, refusing a removal nobody asked for
+            if (row === undefined) {
+                if (isDelete) {
                     return;
                 }
-
-                // show the installation and the wait it reports
-                const cause = installation.cause(installed)?.condition ?? null;
-                if (!json && cause !== null) {
-                    const named = `installation '${installed.name ?? installed.scope}'`;
-                    const said = cause.message === "" ? named : `${named}: ${cause.message}`;
-                    await live.show(
-                        context.terminal.event("Removing", "running", said, cause.reason),
-                    );
-                }
-            }
-        } finally {
-            watching.abort();
-        }
-    }
-
-    /** Follow the installation until current, approving each plan it waits on. */
-    async current(isApproving: boolean, json: boolean): Promise<InstallationStatus> {
-        // show each state live until the installation is current and its space serves it
-        const { id, space, context } = this;
-        const live = context.terminal.live(json);
-        let approved: string | undefined;
-        for await (const status of this.statuses()) {
-            await live.show(status.show(json, context));
-            const { progress, plan } = status;
-            const { name } = status.installation;
-            // end once current and served
-            if (progress === "current" && Installation.isServed(status.installation)) {
-                return status;
-            }
-            // refuse a failure
-            else if (progress === "failed") {
                 throw CliError.of(
-                    "INSTALLATION_BLOCKED",
-                    `cannot follow '${name}': failed with ${installation.cause(status.installation)?.condition?.message ?? ""}`,
+                    "COMMAND_BLOCKED",
+                    `cannot wait on ${type.name} '${id}': deleted`,
                 );
             }
-            // approve a plan once, when approving or once the person types yes on a terminal
-            else if (plan !== null && plan.digest !== approved) {
-                live.release();
-                if (!(await context.isConfirmed(isApproving, "Approve this plan?"))) {
-                    throw CliError.of(
-                        "APPROVAL_BLOCKED",
-                        `cannot install '${name}': waits on plan '${plan.digest}', so approve it with --yes or run '${InstallationStatus.approval(status.installation, plan.digest)}'`,
-                    );
-                }
-                const objects = await context.package(objectPackage, await context.place(space));
-                await objects.approval.approve({
-                    scope: space,
-                    id: plan.approval,
-                });
-                approved = plan.digest;
+
+            // log what it waits on
+            const cause = type.cause(row);
+            const reason = cause?.condition?.reason;
+            log.info("destack.object.wait", {
+                "destack.id": id,
+                "destack.object.progress": cause?.progress ?? "current",
+                ...(cause === null ? {} : { "destack.object.condition": cause.name }),
+                ...(reason === undefined ? {} : { "destack.object.reason": reason }),
+            });
+            const label = ObjectAppearance.label(type, row, context.terminal.localization);
+            const message = cause?.condition?.message;
+            const detail = message === undefined || message === "" ? cause?.name : message;
+
+            // end once current
+            if (cause === null && !isDelete) {
+                return;
+            }
+            // refuse a failed condition
+            else if (cause?.progress === "failed") {
+                throw CliError.of(
+                    "COMMAND_BLOCKED",
+                    `cannot wait on ${type.name} '${label}': '${cause.name}' failed: ${detail}`,
+                );
+            }
+            // show the condition it waits on, and how to approve a plan
+            else if (cause !== null && !json) {
+                const hint =
+                    cause.progress === "approval"
+                        ? `approve it with 'destack approvals'`
+                        : undefined;
+                const title = isDelete ? "Removing" : "Waiting";
+                await live.show(
+                    context.terminal.event(
+                        title,
+                        "running",
+                        `${type.name} '${label}': ${detail}`,
+                        hint,
+                    ),
+                );
             }
         }
 
-        // stop following once interrupted
+        // stop once interrupted
         throw CliError.of(
             "FOLLOW_UNAVAILABLE",
             `'${id}' is unavailable: following stopped before it was current`,
         );
     }
-}
-
-/** Describe what an installation runs: a build, a checkout, or a release by who moves it. */
-function describeVersion(installed: Pick<Installation, "source">): string {
-    const { source } = installed;
-    // describe a build or a checkout
-    if (source.kind === "build") {
-        return `build ${source.build} · pinned`;
-    } else if (source.kind === "checkout") {
-        return `checkout ${source.checkout} · live as it changes`;
-    }
-    // describe a release by who moves it
-    else if (source.kind === "distribution") {
-        return "shipped with Destack · updates with it";
-    } else if (source.kind === "channel") {
-        return `${source.channel} · updates automatically`;
-    }
-
-    return `${source.version} · pinned`;
 }

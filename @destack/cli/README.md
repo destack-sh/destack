@@ -18,7 +18,7 @@ For example, this is how you sign in, install a package, and work with its objec
 ```sh
 destack login
 destack switch work
-destack install @example/notebooks
+destack installations new --package-id @example/notebooks --name notebooks --wait
 destack notebook new --name Plans
 destack notebooks --where 'name = Plans' --watch
 ```
@@ -37,14 +37,14 @@ destack switch work
 
 `destack` without words lists the verbs by journey.
 
-| Journey  | Verbs                                                                |
-| -------- | -------------------------------------------------------------------- |
-| you      | `login`, `logout`, `whoami`, `status`, `mcp`, `self`, `completion`   |
-| spaces   | `switch`                                                             |
-| apps     | `install`, `uninstall`, `open`, `apply`, `plan`, `approve`, `reject` |
-| share    | `share`, `invited`, `accept`                                         |
-| build    | `new`, `dev`, `check`, `fix`, `test`, `build`, `publish`, `git`      |
-| settings | `setting`, `settings`                                                |
+| Journey  | Verbs                                                              |
+| -------- | ------------------------------------------------------------------ |
+| you      | `login`, `logout`, `whoami`, `status`, `mcp`, `self`, `completion` |
+| spaces   | `switch`                                                           |
+| apps     | `installations`, `open`, `apply`                                   |
+| share    | `invitations`                                                      |
+| build    | `new`, `dev`, `check`, `fix`, `test`, `build`, `publish`, `git`    |
+| settings | `setting`                                                          |
 
 ### Objects
 
@@ -65,25 +65,38 @@ destack notebook plans rename --name 'Plans 2027'
 | `destack <noun> new --<field> <value>`   | creates an object, with a flag per field      |
 | `destack <noun> <id> <method> --<field>` | calls a method, with a flag per input field   |
 
+#### Sharing
+
+`<noun> <id> invite` invites a person to a relationship on a shareable object, by `@handle` or email.
+`user @me invitations` lists the invitations to the person, and `user @me accept` accepts one.
+
+```sh
+destack space desk invite --relation editor --subject ada@example.com
+destack user @me invitations
+destack user @me accept --invitation invitation-…
+```
+
 ### Apps
 
 #### Installations
 
-`install` follows a package's latest release, or stays on a version, and `uninstall` removes the installation with its resources.
+`installations new` installs a package, and the installation follows the package's latest release.
+`installation <name> delete` removes the installation's resources, and `database main purge` removes its data.
 
 ```sh
-destack install @example/notebooks                         # follow latest
-destack install @example/notebooks@2026.10.0 --name notes  # stay on 2026.10.0
-destack uninstall @example/notebooks
+destack installations new --package-id @example/notebooks --name notes --wait
+destack installation notes update --input '{"source":{"kind":"release","version":"2026.10.0"}}'
+destack installation notes delete --yes --wait
+destack database main purge --package-id @example/notebooks
 ```
 
 #### Plans
 
-`plan` shows the plan an installation waits on, and `approve` decides it.
+`installation <name> plan` shows the plan the installation waits on, and `approvals <id> approve` approves it.
 
 ```sh
-destack plan notes --watch
-destack approve notes --plan 9a2e…
+destack installation notes plan
+destack approvals approval-… approve
 ```
 
 ### Packages
@@ -182,7 +195,7 @@ An event, a question and a hint put one word in a gutter of ten characters, so a
 $ destack publish
   Building  package '@example/notebooks' 3 outputs
  Published  release '@example/notebooks@2026.11.1'
-      next  destack install @example/notebooks
+      next  destack installations new --package-id @example/notebooks
 
 $ destack notebook plans delete
          ?  Delete notebook 'plans'? You cannot undo this. yes/no
@@ -240,7 +253,7 @@ An event gives its noun and quotes its name, and its word's tense shows how it s
 ```console
   Building  package '@example/notebooks'
  Published  release '@example/notebooks@2026.11.1'
-     error  cannot uninstall 'notebooks': it deletes the installation's resources, so confirm it with --yes
+     error  cannot run 'delete' on 'notebooks': cannot be undone, so confirm it with --yes
 ```
 
 ### Programs

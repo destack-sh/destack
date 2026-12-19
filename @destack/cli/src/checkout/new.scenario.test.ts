@@ -35,7 +35,7 @@ test("make a package from a template", async () => {
     // make a package from the template in a new repository, checked out in a directory
     const directory = join(terminal.device.home, "notes");
     const options = ["--template", "@example/starter", "--json"];
-    const printed = await terminal.printed(["new", "@example/notes", directory, ...options]);
+    const printed = await terminal.run(["new", "@example/notes", directory, ...options]);
     expect([printed.code, printed.error]).toEqual([0, ""]);
     const created = Created.parse(JSON.parse(printed.output));
 

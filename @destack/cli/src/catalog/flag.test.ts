@@ -564,7 +564,11 @@ test("offer flags of the fields a person sets", () => {
     );
 
     // offer the title and the color, leaving the order and the JSON to --input
-    expect(Object.keys(FlagSet.input(ordered, "create").options())).toEqual(["title", "color"]);
+    expect(Object.keys(FlagSet.input(ordered, "create").options())).toEqual([
+        "title",
+        "position",
+        "color",
+    ]);
 });
 
 test("offer a creation's place and template by their labels", () => {

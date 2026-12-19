@@ -9,7 +9,6 @@ import { TestMachine } from "@destack/universe/test";
 import { present, schema } from "@destack/schema";
 import { expect, onTestFinished, single, test } from "@destack/test";
 import { testHost } from "@destack/test/host";
-import { TestDistribution } from "@destack/machine/computer/test";
 import { jsonLines, TestCli } from "../test/cli.ts";
 import { HOME, TestWorld } from "@destack/machine/test";
 import * as scenarios from "@destack/machine/scenario";
@@ -22,7 +21,7 @@ const BUCKET = "bucket-01996ab0-0000-7000-8000-000000000001";
 const LAPTOP_ORIGIN = "https://laptop.test";
 
 /** A printed object's identifier. */
-const Printed = schema.looseObject({ id: schema.string() });
+const Run = schema.looseObject({ id: schema.string() });
 
 /** Open the owner's home, with fixtures its template installed. */
 async function open(from: Scenario = scenarios.home): Promise<TestCli> {
@@ -33,7 +32,7 @@ async function open(from: Scenario = scenarios.home): Promise<TestCli> {
 
 /** Run a command line in the home, returning what it printed. */
 function line(terminal: TestCli, words: readonly string[], isTerminal = false) {
-    return terminal.printed(
+    return terminal.run(
         ["--space", "home", ...words],
         isTerminal ? { terminal: TerminalSize.VT100 } : {},
     );
@@ -43,17 +42,22 @@ function line(terminal: TestCli, words: readonly string[], isTerminal = false) {
 async function create(terminal: TestCli, title: string): Promise<string> {
     const created = await line(terminal, ["card", "create", "--title", title, "--json"]);
 
-    return Printed.parse(JSON.parse(created.output)).id;
+    return Run.parse(JSON.parse(created.output)).id;
 }
 
 /** Count the printed objects in a JSON array. */
 function counted(rows: unknown): number {
-    return schema.array(Printed).parse(rows).length;
+    return schema.array(Run).parse(rows).length;
 }
 
 /** Write the JSON line a failure prints on standard error. */
 function failure(code: string, message: string): string {
     return `${JSON.stringify({ error: { code, message, causes: [] } })}\n`;
+}
+
+/** Write the JSON error of a refusal with its engine reason. */
+function refusal(code: string, reason: string, message: string): string {
+    return `${JSON.stringify({ error: { code, reason, message, causes: [] } })}\n`;
 }
 
 test("call cards from the command line", async () => {
@@ -103,10 +107,10 @@ test("call cards from the command line", async () => {
     await files.writeTextFile(input, JSON.stringify({ title: "Ideas" }));
     const createFrom = ["--space", "home", "card", "create", "--json", "--input"];
     const fromInput = [
-        await terminal.printed([...createFrom, "-"], { stdin: JSON.stringify({ title: "Plans" }) }),
-        await terminal.printed([...createFrom, `@${input}`]),
+        await terminal.run([...createFrom, "-"], { stdin: JSON.stringify({ title: "Plans" }) }),
+        await terminal.run([...createFrom, `@${input}`]),
     ];
-    const inputIds = fromInput.map(({ output }) => Printed.parse(JSON.parse(output)).id);
+    const inputIds = fromInput.map(({ output }) => Run.parse(JSON.parse(output)).id);
     const pluralNew = await line(terminal, ["cards", "new", "--title", "Plans", "--json"]);
 
     // refuse a zero limit, a descending order as its own word, and a word in place of an identifier
@@ -140,7 +144,7 @@ test("call cards from the command line", async () => {
         "--json",
     ]);
     const targetless = await line(terminal, ["card", "new-ideas", "--json"]);
-    const targetlessId = Printed.parse(JSON.parse(targetless.output)).id;
+    const targetlessId = Run.parse(JSON.parse(targetless.output)).id;
 
     // watch a card while it is retitled, then stop as Ctrl-C does
     const watched = await create(terminal, "Plans");
@@ -150,7 +154,7 @@ test("call cards from the command line", async () => {
     await line(terminal, ["card", watched, "update", "--title", "Ideas", "--revision", "1"]);
     await watching.waitLines(2);
     watching.interrupt();
-    const watch = await watching.printed;
+    const watch = await watching.result;
     const after = await terminal.object(card, "work", watched);
 
     // create a card with a picture longer than one part, download it over another file, then clear it
@@ -231,7 +235,11 @@ test("call cards from the command line", async () => {
         conflict: {
             code: 1,
             output: "",
-            error: failure("CONFLICT", "cannot update card: its revision changed"),
+            error: refusal(
+                "CONFLICT",
+                "@destack/object REVISION_CONFLICT",
+                "cannot update card: its revision changed",
+            ),
         },
         fromInput: await Promise.all(inputIds.map(printedOf)),
         inputTitles: ["Plans", "Ideas"],
@@ -288,13 +296,13 @@ test("call cards from the command line", async () => {
             "",
             "  you            login  logout  whoami  status  mcp  self  completion",
             "  spaces         switch  search",
-            "  apps           installations  install  uninstall  purge  open  plan  approve",
-            "                 reject",
-            "  share          share  invited  accept",
+            "  apps           installations  open",
+            "  share          invitations",
             "  build          new  add  remove  update  dev  check  fix  test  build  publish",
             "                 git",
-            "  settings       setting  settings",
+            "  settings       setting",
             "  notification   notices",
+            "  forge          repositories  packages",
             "  observability  issues  alerts  logs  spans  metrics  visits  actions",
         ],
         card: `Get, create and change cards (work)
@@ -312,6 +320,7 @@ Usage: destack card <command>
   <id> save-template  Save as template
   <id> relationships  Show access
   <id> grant          Share
+  <id> invite         Invite
   <id> revoke         Remove access
   <id> explain        Explain
   <id> revert         Revert
@@ -351,7 +360,7 @@ test("find a card by its title", async () => {
 
     // expect the card and both refusals
     expect({
-        shown: [shown.code, Printed.parse(JSON.parse(shown.output)).id],
+        shown: [shown.code, Run.parse(JSON.parse(shown.output)).id],
         ambiguous: await outcome(["card", "ideas"]),
         missing: await outcome(["card", "drafts"]),
     }).toEqual({
@@ -376,7 +385,7 @@ test("copy and template a card from the command line", async () => {
     const copy = await line(terminal, ["card", id, "copy"]);
     const saved = await line(terminal, ["card", id, "save-template", "--title", "Plan", "--json"]);
     expect({ code: saved.code, error: saved.error }).toEqual({ code: 0, error: "" });
-    const template = Printed.parse(JSON.parse(saved.output)).id;
+    const template = Run.parse(JSON.parse(saved.output)).id;
     const created = await line(terminal, [
         "card",
         "create",
@@ -442,7 +451,7 @@ test("delete an attached file by its identifier", async () => {
         "notes.txt",
         "--json",
     ]);
-    const id = Printed.parse(JSON.parse(attached.output)).id;
+    const id = Run.parse(JSON.parse(attached.output)).id;
 
     // delete the file by its identifier, listing the files before and after
     const listed = async () =>
@@ -585,7 +594,7 @@ test("pass object flags", async () => {
     const { name: poolName } = single(machines.filter((declared) => declared.id === pool));
     const laptop = await universe.enroll(owner, owner.account, LAPTOP_ORIGIN);
     const createOn = (space: string, on: string) =>
-        terminal.printed([
+        terminal.run([
             "space",
             "create",
             "--name",
@@ -602,7 +611,7 @@ test("pass object flags", async () => {
 
     // place each created space on its machine, and refuse the platform account's name for the pool
     const placedOn = async (created: { readonly code: number; readonly output: string }) => {
-        const { id } = Printed.parse(JSON.parse(created.output));
+        const { id } = Run.parse(JSON.parse(created.output));
         const placed = await universe.storage.database
             .snapshot()
             .read(placement.table)
@@ -620,7 +629,11 @@ test("pass object flags", async () => {
         foreign: {
             code: 1,
             output: "",
-            error: failure("NOT_FOUND", `'machine' with key '${poolName}' not found`),
+            error: refusal(
+                "NOT_FOUND",
+                "@destack/object OBJECT_NOT_FOUND",
+                `machine '${poolName}' not found`,
+            ),
         },
     });
 });
@@ -659,19 +672,16 @@ Usage: destack bucket ${BUCKET} open
                                           The http metadata cache expiry
       --if-none-match <*>                 The if none match: *
       --input <json>                      The method's input as a JSON object, - for stdin, @path for a file
+      --wait                              Wait until it is current, showing what it waits on
 `,
         error: "",
     });
 });
 
 test("create a repository", async () => {
-    // install the forge in the owner's home as a first push does, then create a platform repository
+    // create a platform repository in the owner's forge
     const terminal = await open();
-    const { computer } = terminal;
-    const { owner } = computer.world;
-    await computer.world.simulation.wait(
-        TestDistribution.forge(owner.home, owner, computer.machine),
-    );
+    const { owner } = terminal.computer.world;
     const { account } = owner;
     const repository = ["--account", account, "--name", "site", "--hosting", "platform"];
     // list the registry's repositories after creating one
@@ -688,15 +698,12 @@ test("create a repository", async () => {
             .array(Repository)
             .parse(JSON.parse(listed.output))
             .map(({ name, hosting }) => [name, hosting]),
-        // refuse a title no account has
+        // refuse a handle no account has
         refused: [refused.code, refused.error.trim()],
     }).toEqual({
         created: [0, "", "site"],
         listed: [["site", "platform"]],
-        refused: [
-            2,
-            "error  title 'owner' is invalid: pass an identifier or a title, as 'accounts' lists them",
-        ],
+        refused: [1, "error  account 'owner' not found\nreason  @destack/object OBJECT_NOT_FOUND"],
     });
 });
 
@@ -710,7 +717,7 @@ test("watch objects", async () => {
 
     // stop watching as Ctrl-C does
     watching.interrupt();
-    const { code, output, error } = await watching.printed;
+    const { code, output, error } = await watching.result;
     const stored = await terminal.object(card, "work", id);
 
     // print the created card as a JSON line
@@ -738,7 +745,7 @@ test("watch every row past a list page", async () => {
     const watching = terminal.start(["--space", "home", "cards", "--watch", "--json"]);
     await watching.waitLines(1);
     watching.interrupt();
-    const watched = await watching.printed;
+    const watched = await watching.result;
 
     // list and watch every card
     expect({

@@ -81,6 +81,15 @@ export class CommandFailure {
         return this.failure?.code ?? "INTERNAL_SERVER_ERROR";
     }
 
+    /** Read the cause of another package's failure, such as @destack/object OBJECT_NOT_FOUND. */
+    get reason(): string | undefined {
+        const { failure } = this;
+
+        return failure === undefined || CliError.is(this.cause)
+            ? undefined
+            : `${failure.domain} ${failure.reason}`;
+    }
+
     /** Read the message of the coded failure, else of the failure itself. */
     get message(): string {
         const failure = this.cause ?? this.error;
@@ -140,10 +149,16 @@ export class CommandFailure {
     /** Report the failure, quietly for an interrupt, and return its exit status. */
     async report(json: boolean, terminal: Terminal): Promise<number> {
         if (!CliError.is(this.error, "COMMAND_CANCELLED")) {
-            const reported = { code: this.code, message: this.message, causes: this.causes };
-            const { trace } = this;
+            const { reason, trace } = this;
+            const reported = {
+                code: this.code,
+                ...(reason === undefined ? {} : { reason }),
+                message: this.message,
+                causes: this.causes,
+            };
             const lines = [
                 terminal.event("error", "failed", reported.message),
+                ...(reason === undefined ? [] : [terminal.hint("reason", reason)]),
                 ...reported.causes.map((cause) => terminal.hint("cause", cause)),
                 ...(trace === undefined ? [] : [terminal.hint("trace", trace)]),
             ];

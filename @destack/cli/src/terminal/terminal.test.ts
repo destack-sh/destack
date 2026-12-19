@@ -30,14 +30,14 @@ test("write events in a gutter", () => {
         person.event("Published", "done", "package '@ada/notes' 2026.11.1", "in 2.1s"),
         person.event("error", "failed", "task 'task-01zzz' not found"),
         person.question("Approve this plan?"),
-        person.hint("next", "destack install @ada/notes"),
+        person.hint("next", "destack installations new --package-id @ada/notes"),
         person.heading("Write the launch post", "task-01a2f"),
     ]).toEqual([
         "  Building  package '@ada/notes' 3 outputs",
         " Published  package '@ada/notes' 2026.11.1 in 2.1s",
         "     error  task 'task-01zzz' not found",
         "         ?  Approve this plan? yes/no",
-        "      next  destack install @ada/notes",
+        "      next  destack installations new --package-id @ada/notes",
         "Write the launch post  task-01a2f",
     ]);
 });

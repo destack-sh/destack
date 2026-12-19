@@ -13,7 +13,7 @@ function lines(text: string): string[] {
 
 /** Print a command's help as lines. */
 async function help(words: string[]): Promise<string[]> {
-    return lines((await TestCli.printed(words)).output);
+    return lines((await TestCli.run(words)).output);
 }
 
 test("print version and usage errors", async () => {
@@ -52,24 +52,25 @@ test("print version and usage errors", async () => {
             ],
         },
         {
-            arguments: ["plan", "--archive", "/unused/archive", "--json"],
+            arguments: ["whoami", "--archive", "/unused/archive", "--json"],
             code: 2,
             output: [],
             error: [
                 JSON.stringify({
                     error: {
                         code: "BAD_REQUEST",
-                        message: "command 'destack plan' is invalid: does not support '--archive'",
+                        message:
+                            "command 'destack whoami' is invalid: does not support '--archive'",
                         causes: [],
                     },
                 }),
             ],
         },
         {
-            arguments: ["accept"],
+            arguments: ["open"],
             code: 2,
             output: [],
-            error: ["error  usage is invalid: use 'destack accept <invitation-…>'"],
+            error: ["error  usage is invalid: use 'destack open <link|address>'"],
         },
         {
             arguments: ["completion", "powershell"],
@@ -123,7 +124,7 @@ test("print version and usage errors", async () => {
     // run each command line, splitting what it printed into lines
     const outcomes = [];
     for (const scenario of cases) {
-        const { code, output, error } = await TestCli.printed(scenario.arguments);
+        const { code, output, error } = await TestCli.run(scenario.arguments);
         outcomes.push({
             arguments: scenario.arguments,
             code,

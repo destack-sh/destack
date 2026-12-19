@@ -50,12 +50,12 @@ test("read nouns as the last command listed them", async () => {
     }).toEqual({
         source: ["store", "listing"],
         words: described.entries.map((noun) => noun.plural),
-        // store each described store's digest, and the home without a registry as null
+        // store each described store's digest
         stores: {
             device: described.descriptions.get("device")?.digest,
             machine: described.descriptions.get("machine")?.digest,
             universe: described.descriptions.get("universe")?.digest,
-            registry: null,
+            registry: described.descriptions.get("registry")?.digest,
             space: described.descriptions.get("space")?.digest,
         },
     });

@@ -40,8 +40,8 @@ export interface TerminalInput {
     readonly terminal?: TerminalSize;
 }
 
-/** What a command line printed and how it exited. */
-export interface Printed {
+/** A command line's run: what it printed and how it exited. */
+export interface Run {
     /** The exit status. */
     readonly code: number;
     /** The standard output. */
@@ -253,7 +253,7 @@ export class TestCli {
         email: string,
         answers: readonly string[],
         type: (code: string) => string,
-    ): Promise<Printed> {
+    ): Promise<Run> {
         // type each answer as the command line reads it, then the line for the last code mailed
         const { mail } = this.computer.world.universe;
         const lines = [...answers];
@@ -268,11 +268,11 @@ export class TestCli {
             { highWaterMark: 0 },
         );
 
-        return this.printed(words, { stdin: keyboard });
+        return this.run(words, { stdin: keyboard });
     }
 
     /** Run a command line with no machine behind its device, as the commands needing none run. */
-    static async printed(words: readonly string[], input: TerminalInput = {}): Promise<Printed> {
+    static async run(words: readonly string[], input: TerminalInput = {}): Promise<Run> {
         // run the command line in a world of its own, refusing to open a device
         const node = testSimulation().environment(TERMINAL_NODE);
         const running = TestCli.process({}, node, input);
@@ -291,8 +291,8 @@ export class TestCli {
     }
 
     /** Run a command line on its input, returning what it printed and its exit status. */
-    printed(words: readonly string[], input: TerminalInput = {}): Promise<Printed> {
-        return this.start(words, input).printed;
+    run(words: readonly string[], input: TerminalInput = {}): Promise<Run> {
+        return this.start(words, input).result;
     }
 
     /** Start a command line on its input as a job of the terminal, which runs until it ends. */
@@ -315,7 +315,7 @@ export class TestCli {
     }
 
     /** List the URLs the terminal's command lines opened in the person's browser, in order. */
-    opened(): readonly string[] {
+    links(): readonly string[] {
         return this.computer.world.simulation.opener.opened(TERMINAL_NODE);
     }
 }
@@ -323,7 +323,7 @@ export class TestCli {
 /** A command line running on the terminal as a shell job: its output, interrupt and end. */
 export class TerminalJob {
     /** What it printed and how it exited, once it ends. */
-    readonly printed: Promise<Printed>;
+    readonly result: Promise<Run>;
     /** The process it runs as. */
     readonly #process: SimulatedProcess;
     /** The world it runs in. */
@@ -336,7 +336,7 @@ export class TerminalJob {
         // read what it wrote to standard output and standard error once it ends
         this.#process = process;
         this.#simulation = simulation;
-        this.printed = simulation.wait(ended).then((code) => {
+        this.result = simulation.wait(ended).then((code) => {
             this.#isEnded = true;
 
             return {

@@ -123,11 +123,17 @@ const PARENT = "parent";
 /** The JSON Schema reference of a stored file, from the `object.file` id of `ObjectFile`. */
 const FILE_REFERENCE = "#/$defs/object.file";
 
+/** The JSON Schema reference of a subject, from the `sync.subject` id of `Subject`. */
+const SUBJECT_REFERENCE = "#/$defs/sync.subject";
+
 /** The days of `@name`, by their offset from today. */
 const RELATIVE_DAYS: Readonly<Record<string, number>> = { yesterday: -1, today: 0, tomorrow: 1 };
 
 /** The weekdays of `@name`, Monday first as ISO 8601 numbers them from 1. */
 const WEEKDAYS = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"];
+
+/** The shape of a named value, such as `@me` or `@friday`. */
+const NAMED_VALUE = /^@[a-z]+$/u;
 
 /** The shape of a calendar date, which a date the calendar lacks also has. */
 const DATE_SHAPE = /^\d{4}-\d{2}-\d{2}$/u;
@@ -196,6 +202,13 @@ export class Flag {
         }
     }
 
+    /** Read the path a value sets: a reference's own for null, which clears it. */
+    place(value: JsonValue): readonly string[] {
+        const isReference = this.identity !== undefined && this.path.at(-1) === "id";
+
+        return value === null && isReference ? this.path.slice(0, -1) : this.path;
+    }
+
     /** Read the flag's title: its field's label, else its name. */
     title(): string {
         return this.label ?? `The ${this.name.replaceAll("-", " ")}`;
@@ -256,7 +269,7 @@ export class Flag {
         // read a named value
         let value: Comparable | null;
         const choice = this.#choice(text);
-        if (text.startsWith("@")) {
+        if (NAMED_VALUE.test(text)) {
             const named = filter.values?.[text.slice(1)];
             if (named === undefined) {
                 throw CliError.of(
@@ -310,7 +323,7 @@ export class Flag {
 
     /** Write a value of the flag in the filter syntax. */
     quote(value: string): string {
-        if (value.startsWith("@") || value === "null" || this.type !== "string") {
+        if (NAMED_VALUE.test(value) || value === "null" || this.type !== "string") {
             return value;
         }
 
@@ -323,7 +336,7 @@ export class Flag {
             this.identity !== undefined &&
             schema.identifier(this.identity).safeParse(value).success;
 
-        return !isIdentifier && !value.startsWith("@") && value !== "null";
+        return !isIdentifier && !NAMED_VALUE.test(value) && value !== "null";
     }
 }
 
@@ -619,15 +632,21 @@ export class FlagSet {
         }
         const referenced = new Set(references.map((flag) => flag.property));
 
-        // leave a field a person does not set to --input, and keep the method's other inputs
+        // leave hidden optional fields to --input
         const fields = FlagSet.#fields(type);
+        const shape = schema
+            .looseObject({ required: schema.array(schema.string()).exactOptional() })
+            .parse(input);
+        const required = new Set(shape.required ?? []);
         const rest = Object.fromEntries(
             Object.entries(properties).filter(
                 ([property]) =>
                     !subjectFields.has(property) &&
                     !textFields.has(property) &&
                     !referenced.has(property) &&
-                    (type.fields[property] === undefined || fields.has(property)),
+                    (type.fields[property] === undefined ||
+                        fields.has(property) ||
+                        required.has(property)),
             ),
         );
 
@@ -993,7 +1012,7 @@ export class FlagSet {
                               present(CommandOption.string(given, flag.name), flag.name),
                               filter,
                           );
-                input = FlagSet.#assign(input, flag.path, value);
+                input = FlagSet.#assign(input, flag.place(value), value);
             }
         }
 
@@ -1103,6 +1122,8 @@ export class FlagSet {
             const limits = isNested ? type.fields[nth(path, 0)]?.limits : undefined;
             if (limits !== undefined && FlagSet.#isFile(alternatives)) {
                 return [new FileFlag(name, path, limits, label)];
+            } else if (prefix.length === 0 && FlagSet.#isSubject(alternatives)) {
+                return [new SubjectFlag(name, property, label)];
             } else if (prefix.length === 0 && type.fields[property]?.type === "time") {
                 return [new DayFlag(name, path, label, "integer")];
             } else if (prefix.length === 0 && type.fields[property]?.type === "date") {
@@ -1161,6 +1182,11 @@ export class FlagSet {
     /** Report whether a value is a stored file, by its schema's reference. */
     static #isFile(values: readonly JsonValue[]): boolean {
         return FlagSet.#alternatives(values).some((value) => value["$ref"] === FILE_REFERENCE);
+    }
+
+    /** Report whether a value is a subject, by its schema's reference. */
+    static #isSubject(values: readonly JsonValue[]): boolean {
+        return FlagSet.#alternatives(values).some((value) => value["$ref"] === SUBJECT_REFERENCE);
     }
 
     /** Read a type's text fields as one flag of Markdown each. */

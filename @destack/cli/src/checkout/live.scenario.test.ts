@@ -57,14 +57,14 @@ test("serve views live", async () => {
     const terminal = await TestCli.open(await world.open("laptop"), world.owner, { NO_COLOR: "1" });
     const directory = join(terminal.device.home, "viewer");
     const name = `@${terminal.computer.world.owner.handle}/viewer`;
-    const made = await terminal.printed(["new", name, directory, "--template", "@example/viewer"]);
+    const made = await terminal.run(["new", name, directory, "--template", "@example/viewer"]);
     expect([made.code, made.error]).toEqual([0, ""]);
     await terminal.computer.environment.files.remove(join(directory, "node_modules"), {
         recursive: true,
     });
 
     // develop it
-    const developed = await terminal.printed(["dev", directory, "--json"]);
+    const developed = await terminal.run(["dev", directory, "--json"]);
     expect([developed.code, developed.error]).toEqual([0, ""]);
     const { id, space, name: installed, url } = Development.parse(jsonLines(developed.output)[0]);
     const ready = await terminal.installation(
@@ -209,7 +209,7 @@ test("run server code live", async () => {
     const terminal = await TestCli.open(await world.open("laptop"), world.owner, { NO_COLOR: "1" });
     const directory = join(terminal.device.home, "greeter");
     const { owner } = terminal.computer.world;
-    const made = await terminal.printed([
+    const made = await terminal.run([
         "new",
         `@${owner.handle}/greeter`,
         directory,
@@ -221,7 +221,7 @@ test("run server code live", async () => {
     await files.remove(join(directory, "node_modules"), { recursive: true });
 
     // develop it until its workloads run
-    const developed = await terminal.printed(["dev", directory, "--json"]);
+    const developed = await terminal.run(["dev", directory, "--json"]);
     expect([developed.code, developed.error]).toEqual([0, ""]);
     const { id, space } = Development.parse(jsonLines(developed.output)[0]);
     const ready = await terminal.installation(

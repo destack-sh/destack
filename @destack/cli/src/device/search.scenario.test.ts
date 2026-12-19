@@ -8,7 +8,7 @@ test("search the space for the given text", async () => {
     // open the owner's home, then search it for a word nothing holds
     const world = await TestWorld.open(scenarios.home, { localObjects: DESKTOP_OBJECTS });
     const terminal = await TestCli.open(await world.computer(HOME), world.owner);
-    const printed = await terminal.printed([
+    const printed = await terminal.run([
         "--space",
         terminal.address("home"),
         "search",
@@ -28,8 +28,8 @@ test("refuse an app and a date the space does not know", async () => {
     const world = await TestWorld.open(scenarios.home, { localObjects: DESKTOP_OBJECTS });
     const terminal = await TestCli.open(await world.computer(HOME), world.owner);
     const space = terminal.address("home");
-    const app = await terminal.printed(["--space", space, "search", "--app", "@example/none"]);
-    const date = await terminal.printed(["--space", space, "search", "--since", "someday"]);
+    const app = await terminal.run(["--space", space, "search", "--app", "@example/none"]);
+    const date = await terminal.run(["--space", space, "search", "--since", "someday"]);
 
     // fail each with its usage error
     expect([app.code, app.error, date.code, date.error]).toEqual([

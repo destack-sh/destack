@@ -46,7 +46,7 @@ async function json(
     input: TerminalInput = {},
 ): Promise<JsonValue> {
     // run it, refusing a failure
-    const printed = await terminal.printed(["--space", "home", ...words, "--json"], input);
+    const printed = await terminal.run(["--space", "home", ...words, "--json"], input);
     expect({ code: printed.code, error: printed.error }).toEqual({ code: 0, error: "" });
 
     // read the last line, past any progress it showed
@@ -72,7 +72,7 @@ async function notebooks(terminal: TestCli, state: "committed" | "uncommitted") 
     const name = `@${terminal.computer.world.owner.handle}/notebooks-${state}`;
     const directory = join(terminal.device.home, `notebooks-${state}`);
     const template = ["--template", "@example/starter"];
-    const made = await terminal.printed(["new", name, directory, ...template]);
+    const made = await terminal.run(["new", name, directory, ...template]);
     expect([made.code, made.error]).toEqual([0, ""]);
 
     // leave a change uncommitted when asked
@@ -121,16 +121,17 @@ test("follow latest then pin", async () => {
         await json(terminal, ["publish", directory], { stdin: "yes\n" }),
     );
     const released = present(published.releases.at(-1), "the published checkout");
-    const specifier = `${name}@${released.package.version}`;
 
     // install the notebooks following their latest release
-    const following = Created.parse(await json(terminal, ["install", name, "--name", "notebooks"]));
+    const install = ["installations", "new", "--package-id", name, "--name", "notebooks"];
+    const following = Created.parse(await json(terminal, install));
     const first = await terminal.installation(following.id, isReady);
 
     // pin it to the release instead, until it runs it at the new generation
     const { image } = released;
     const { version } = released.package;
-    await json(terminal, ["install", specifier, "--name", "notebooks"]);
+    const pin = JSON.stringify({ source: { kind: "release", version } });
+    await json(terminal, ["installation", "notebooks", "update", "--input", pin]);
     const second = await terminal.installation(
         following.id,
         (target) => isReady(target) && target.source.kind === "release",
@@ -177,7 +178,7 @@ test("publish checkouts with --yes", async () => {
     // publish it, then try one with uncommitted changes
     const published = Published.parse(await json(terminal, ["publish", directory, "--yes"]));
     const uncommitted = await notebooks(terminal, "uncommitted");
-    const refused = await terminal.printed([
+    const refused = await terminal.run([
         "--space",
         "home",
         "publish",

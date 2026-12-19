@@ -314,12 +314,12 @@ export class Frame {
         );
     }
 
-    /** Name an object by its noun and its title, where it has one. */
+    /** Write an object's noun, with its label where its row has fields. */
     #subject(noun: string, type: ObjectType, row: JsonObject): string {
-        const title = type.presentation.title;
-        const named = title === undefined ? undefined : row[title];
+        const isEmpty = Object.keys(row).length === 0;
+        const label = isEmpty ? "" : ObjectAppearance.label(type, row, this.terminal.localization);
 
-        return typeof named === "string" ? `${noun} '${named}'` : noun;
+        return label === "" ? noun : `${noun} '${label}'`;
     }
 
     /** Draw a done event about an object, its identifier people use after it. */

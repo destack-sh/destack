@@ -11,7 +11,7 @@ import * as scenarios from "@destack/machine/scenario";
 
 /** Run a command line through this computer's device, returning what it prints. */
 async function output(terminal: TestCli, words: readonly string[]): Promise<string> {
-    const shown = await terminal.printed([...words, "--json"]);
+    const shown = await terminal.run([...words, "--json"]);
     expect(shown.error).toBe("");
 
     return shown.output;
@@ -57,7 +57,7 @@ test("open an object", async () => {
     });
     await terminal.publish("board");
     await terminal.install("board", "work");
-    const created = await terminal.printed([
+    const created = await terminal.run([
         "--space",
         "home",
         "card",
@@ -108,14 +108,14 @@ test("open a view", async () => {
     const link = `destack-local:${address}`;
 
     // open it in the browser
-    const printed = await terminal.printed(["open", link, "--browser", "--json"]);
-    const [url = ""] = terminal.opened();
+    const printed = await terminal.run(["open", link, "--browser", "--json"]);
+    const [url = ""] = terminal.links();
     const launched = new URL(url);
 
     // open the page once, on the installation's origin with Home's launch token, printing and announcing it
     expect({
         printed,
-        opened: terminal.opened().length,
+        opened: terminal.links().length,
         page: [launched.hostname, launched.pathname, [...launched.searchParams.keys()]],
     }).toEqual({
         printed: { code: 0, output: `${JSON.stringify({ url })}\n`, error: `Opening  ${url}\n` },

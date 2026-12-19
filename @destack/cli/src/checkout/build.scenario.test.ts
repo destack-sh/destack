@@ -21,9 +21,9 @@ test("build a checkout", async () => {
     const terminal = await TestCli.open(await world.computer(HOME), world.owner, { NO_COLOR: "1" });
     const directory = join(terminal.device.home, "notes");
     const name = `@${terminal.computer.world.owner.handle}/notes`;
-    const made = await terminal.printed(["new", name, directory, "--template", "@example/starter"]);
+    const made = await terminal.run(["new", name, directory, "--template", "@example/starter"]);
     expect([made.code, made.error]).toEqual([0, ""]);
-    const built = await terminal.printed(["--space", "home", "build", directory, "--json"]);
+    const built = await terminal.run(["--space", "home", "build", directory, "--json"]);
     expect([built.code, built.error]).toEqual([0, ""]);
 
     // show the build's states to its summary
@@ -44,11 +44,11 @@ test("build an organization's package", async () => {
     const terminal = await TestCli.open(await world.computer(HOME), world.owner, { NO_COLOR: "1" });
     const directory = join(terminal.device.home, "widget");
     const template = ["--template", "@example/starter"];
-    const made = await terminal.printed(["new", "@example/widget", directory, ...template]);
+    const made = await terminal.run(["new", "@example/widget", directory, ...template]);
     expect([made.code, made.error]).toEqual([0, ""]);
 
     // build it in the owner's home, which leases the repository at the organization's home
-    const built = await terminal.printed(["--space", "home", "build", directory, "--json"]);
+    const built = await terminal.run(["--space", "home", "build", directory, "--json"]);
     const lines = built.output.trim().split("\n");
     const states = lines.slice(0, -1).map((line) => Progress.parse(JSON.parse(line)).state);
     const summary = Summary.parse(JSON.parse(lines.at(-1) ?? ""));

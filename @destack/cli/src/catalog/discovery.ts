@@ -33,7 +33,6 @@ import { Setting, SETTING_KIND } from "@destack/setting";
 
 import type { CommandContext } from "../command/context.ts";
 import { CliError } from "../error/index.ts";
-import { InstallationError } from "@destack/installation/error";
 import type { DiscoveryType } from "./type.ts";
 import type { Command } from "../command/command.ts";
 
@@ -80,8 +79,8 @@ const OWN_LEVELS = {
 interface DiscoveryRow {
     /** The store. */
     readonly store: DiscoveryStore;
-    /** The store's description, null where its home serves none. */
-    readonly description: StoreDescription | null;
+    /** The store's description. */
+    readonly description: StoreDescription;
 }
 
 /** An object type the discovery lists: its entry, the package serving it and the store. */
@@ -174,13 +173,13 @@ export class DiscoveryEntry {
         return await this.#description.type(reference);
     }
 
-    /** Open a client of the type's objects in the scope the terminal uses for them. */
-    async client(context: CommandContext): Promise<ObjectConnection> {
+    /** Open a client of the type's objects, at an owner's home when given. */
+    async client(context: CommandContext, owner?: string): Promise<ObjectConnection> {
         return DiscoveryEntry.connect(
             context,
             this.store,
             this.package,
-            await this.#locate(context),
+            await this.#locate(context, owner),
         );
     }
 
@@ -215,8 +214,8 @@ export class DiscoveryEntry {
         return await device.replica(objects, remote, caller, stack);
     }
 
-    /** Locate the scope the type's objects live in for the person: the store's for several. */
-    async #locate(context: CommandContext): Promise<string> {
+    /** Locate the scope of the type's objects, at an owner's home when given. */
+    async #locate(context: CommandContext, owner?: string): Promise<string> {
         // read the level the type lives in
         const { levels } = this.entry;
         const own = OWN_LEVELS[this.store];
@@ -232,9 +231,9 @@ export class DiscoveryEntry {
         else if (others.length > 0) {
             throw CliError.of("USAGE_INVALID", refusal);
         }
-        // read the home serving the account's registry
-        else if (level === "space" && this.store === "registry") {
-            return Account.home(await context.account());
+        // read the owner's home
+        else if (level === "space" && (owner !== undefined || this.store === "registry")) {
+            return Account.home(owner ?? (await context.account()));
         }
         // read the space the command line acts in
         else if (level === "space") {
@@ -242,7 +241,7 @@ export class DiscoveryEntry {
         }
         // read the account the space belongs to
         else if (level === "account") {
-            return context.account();
+            return owner ?? (await context.account());
         }
         // read the person signed in
         else if (level === "user") {
@@ -307,9 +306,11 @@ export class DiscoveryEntry {
                 elevate,
             });
         }
-        // connect to the registry the account's home serves, by its protocol
+        // connect to the registry at the scope's home
         else if (store === "registry") {
-            const home = Account.home(await context.account());
+            const home = schema
+                .identifier("space")
+                .parse(scope ?? Account.home(await context.account()));
 
             return session.connection(
                 handle,
@@ -320,7 +321,7 @@ export class DiscoveryEntry {
         }
 
         // connect to a named installation of the space at its origin, else to the space's own package where it is
-        const space = await context.requireSpace();
+        const space = schema.identifier("space").parse(scope ?? (await context.requireSpace()));
         const host = async () => PlacementEndpoint.host(await context.place(space), name);
 
         return session.connection(handle, space, host, { elevate });
@@ -390,12 +391,9 @@ export class Discovery {
         const describing = new TaskGroup();
         for (const store of stores) {
             describing.run(async () => {
-                // describe the account's registry only where its home serves one
+                // describe each store
                 const known = listed.get(store) ?? null;
-                const description =
-                    store === "registry"
-                        ? await Discovery.#registry(context, known)
-                        : await Discovery.#describe(context, store, known);
+                const description = await Discovery.#describe(context, store, known);
                 rows.set(store, { store, description });
             });
         }
@@ -467,10 +465,6 @@ export class Discovery {
         // read types and builds through the cache
         const descriptions = new Map(
             described.flatMap(({ store, description }) => {
-                // skip a store its home does not serve
-                if (description === null) {
-                    return [];
-                }
                 const connect = async () => await Discovery.#connect(context, store);
                 const pool = ObjectTypePool.of(BUILT_IN_TYPES);
 
@@ -568,21 +562,6 @@ export class Discovery {
         this.#current.set(store, asked);
 
         return asked;
-    }
-
-    /** Describe the account's registry, absent when its home serves none. */
-    static async #registry(
-        context: CommandContext,
-        listed: StoreDescription | null,
-    ): Promise<StoreDescription | null> {
-        return await Discovery.#describe(context, "registry", listed).catch((error: unknown) => {
-            // list no registry nouns for a home without a registry
-            if (InstallationError.is(error, "INSTALLATION_NOT_FOUND")) {
-                return null;
-            }
-
-            throw error;
-        });
     }
 
     /** Describe a store, or confirm its listed description. */
@@ -741,14 +720,10 @@ class DiscoveryCache {
     async prune(listed: readonly DiscoveryRow[]): Promise<void> {
         // collect the digests of the descriptions and their builds
         const referenced = new Set<string>(
-            listed.flatMap(({ description }) =>
-                description === null
-                    ? []
-                    : [
-                          description.digest,
-                          ...description.packages.map((implementation) => implementation.build),
-                      ],
-            ),
+            listed.flatMap(({ description }) => [
+                description.digest,
+                ...description.packages.map((implementation) => implementation.build),
+            ]),
         );
 
         // remove the others

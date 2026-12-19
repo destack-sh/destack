@@ -45,7 +45,7 @@ test("sign in by mailed code", async () => {
     expect({ first, second, stored: stored.map((row) => [row.id, row.subject.id]) }).toEqual({
         first: {
             code: 0,
-            output: `Signed in  as '${terminal.login.name}'\nSwitched  to space '${terminal.address("home")}'\n`,
+            output: `Waiting  space '${terminal.computer.world.owner.handle}': its machine starts it\nSigned in  as '${terminal.login.name}'\nSwitched  to space '${terminal.address("home")}'\n`,
             error: `Sent  a code to '${OWNER_EMAIL}'\n`,
         },
         second: {
@@ -73,6 +73,7 @@ test("report a refused sign-in", async () => {
         error: [
             `Sent  a code to '${OWNER_EMAIL}'`,
             "error  the token endpoint refused the request: invalid_grant: code is invalid: wrong or spent",
+            "reason  @destack/machine SIGN_IN_DENIED",
             "",
         ].join("\n"),
     });
@@ -99,7 +100,7 @@ test("sign in beside another person", async () => {
         login: await device.setting(currentLogin),
         space: await device.setting(currentSpace),
     }).toEqual({
-        output: `Signed in  as '${terminal.login.name}'\nSwitched  to space '${terminal.address("home")}'\n`,
+        output: `Waiting  space '${terminal.computer.world.owner.handle}': its machine starts it\nSigned in  as '${terminal.login.name}'\nSwitched  to space '${terminal.address("home")}'\n`,
         login: terminal.login.id,
         space: terminal.computer.world.owner.home,
     });
@@ -111,7 +112,7 @@ test("sign in again after sign-out", async () => {
     const terminal = await TestCli.open(await world.computer(HOME), world.owner);
     const { device } = terminal;
     await device.set(currentLogin, terminal.login.id);
-    const signedOut = await terminal.printed(["logout", "--json"]);
+    const signedOut = await terminal.run(["logout", "--json"]);
     const remaining = await device.local.login.findMany();
 
     // sign the owner in again
@@ -146,8 +147,8 @@ test("sign up", async () => {
     const email = "ada@example.test";
     const words = ["login", "--email", email, "--handle", "ada", "--region", "eu", "--name", "Ada"];
     const signedUp = await terminal.signIn(words, email, [], typed);
-    const whoami = await terminal.printed(["whoami", "--json"]);
-    const spaces = await terminal.printed(["spaces", "--json"]);
+    const whoami = await terminal.run(["whoami", "--json"]);
+    const spaces = await terminal.run(["spaces", "--json"]);
     const person = Person.parse(JSON.parse(whoami.output));
     const listed = Listed.parse(JSON.parse(spaces.output));
 
@@ -159,7 +160,12 @@ test("sign up", async () => {
     }).toEqual({
         signedUp: {
             code: 0,
-            output: "Signed in  as 'Ada'\nSwitched  to space '@ada'\n",
+            output: [
+                "Waiting  space 'ada': scheduled",
+                "Signed in  as 'Ada'",
+                "Switched  to space '@ada'",
+                "",
+            ].join("\n"),
             error: `Sent  a code to '${email}'\n`,
         },
         whoami: [0, "", "Ada", "authenticated", "@ada"],

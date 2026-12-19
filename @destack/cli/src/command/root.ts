@@ -9,20 +9,8 @@ const JOURNEYS = [
         commands: ["login", "logout", "whoami", "status", "mcp", "self", "completion"],
     },
     { title: "spaces", commands: ["switch", "search"] },
-    {
-        title: "apps",
-        commands: [
-            "installations",
-            "install",
-            "uninstall",
-            "purge",
-            "open",
-            "plan",
-            "approve",
-            "reject",
-        ],
-    },
-    { title: "share", commands: ["share", "invited", "accept"] },
+    { title: "apps", commands: ["installations", "open"] },
+    { title: "share", commands: ["invitations"] },
     {
         title: "build",
         commands: [
@@ -39,7 +27,7 @@ const JOURNEYS = [
             "git",
         ],
     },
-    { title: "settings", commands: ["setting", "settings"] },
+    { title: "settings", commands: ["setting"] },
 ] as const;
 
 /** The root's commands by their words. */
@@ -89,60 +77,6 @@ const COMMANDS = {
         description: "Get, set or reset a setting at the scope --scope selects",
         load: async (context) =>
             (await context.module(() => import("../catalog/setting.ts"))).settingCommand,
-    },
-    settings: {
-        description: "List the setting values at the scope --scope selects",
-        load: async (context) =>
-            (await context.module(() => import("../catalog/setting.ts"))).settingsCommand,
-    },
-
-    // the space's packages, and its stack
-    install: {
-        description:
-            "Install a package, following its latest release or a tag, or staying on a version",
-        load: async (context) =>
-            (await context.module(() => import("../catalog/installation.ts"))).installCommand,
-    },
-    uninstall: {
-        description:
-            "Uninstall a package, or the installation of a name, keeping its data unless purged",
-        load: async (context) =>
-            (await context.module(() => import("../catalog/installation.ts"))).uninstallCommand,
-    },
-    purge: {
-        description: "Delete the data the space keeps of a package no installation runs",
-        load: async (context) =>
-            (await context.module(() => import("../catalog/installation.ts"))).purgeCommand,
-    },
-    share: {
-        description: "Invite a person to the space, by @handle or email, as a role",
-        load: async (context) =>
-            (await context.module(() => import("../catalog/invitation.ts"))).shareCommand,
-    },
-    invited: {
-        description: "List the invitations to you",
-        load: async (context) =>
-            (await context.module(() => import("../catalog/invitation.ts"))).invitedCommand,
-    },
-    accept: {
-        description: "Accept an invitation to you, which destack invited lists",
-        load: async (context) =>
-            (await context.module(() => import("../catalog/invitation.ts"))).acceptCommand,
-    },
-    plan: {
-        description: "Show an installation, its resources and the plan it waits on",
-        load: async (context) =>
-            (await context.module(() => import("../catalog/installation.ts"))).planCommand,
-    },
-    approve: {
-        description: "Approve the plan an installation waits on",
-        load: async (context) =>
-            (await context.module(() => import("../catalog/installation.ts"))).approveCommand,
-    },
-    reject: {
-        description: "Reject the plan an installation waits on",
-        load: async (context) =>
-            (await context.module(() => import("../catalog/installation.ts"))).rejectCommand,
     },
 
     // this computer's checkouts and their repositories

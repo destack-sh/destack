@@ -1,5 +1,4 @@
-import { currentLogin, currentSpace } from "@destack/account/native";
-import { Account } from "@destack/account/object";
+import { Invitation } from "@destack/access";
 import { schema } from "@destack/schema";
 import { expect, test } from "@destack/test";
 import { TestCli } from "../test/cli.ts";
@@ -10,68 +9,64 @@ import * as scenarios from "@destack/machine/scenario";
 /** The email of the person the owner shares a space with. */
 const OTHER_EMAIL = "other@example.test";
 
-/** A printed invitation's identifier. */
-const Invited = schema.looseObject({ id: schema.string() });
+/** The words signing the person up, in the test world's region. */
+const SIGN_UP = [
+    "login",
+    "--email",
+    OTHER_EMAIL,
+    "--handle",
+    "other",
+    "--region",
+    "eu",
+    "--name",
+    "Other",
+];
+
+/** The words listing the invitations to the person signed in. */
+const INVITATIONS = ["user", "@me", "invitations", "--json"];
+
+/** Read the identifiers of the invitations a list prints. */
+function invitationIds(output: string): string[] {
+    const { items } = schema
+        .object({ items: schema.array(Invitation.schema) })
+        .parse(JSON.parse(output));
+
+    return items.map((each) => each.id);
+}
+
+/** Type the mailed code as it arrives. */
+function typed(code: string): string {
+    return code;
+}
 
 test("share a space", async () => {
-    // open the owner's home with a desk beside it, and sign a second person in on the computer
+    // invite a person to the owner's desk as an editor
     const world = await TestWorld.open(scenarios.home, { localObjects: DESKTOP_OBJECTS });
     const terminal = await TestCli.open(await world.computer(HOME), world.owner, { NO_COLOR: "1" });
-    const { device } = terminal;
     await terminal.space("desk");
-    const other = await terminal.computer.signIn(OTHER_EMAIL);
-
-    // invite the person to the desk as an editor, acting as the owner
-    await device.set(currentLogin, terminal.login.id);
-    const words = ["--space", "desk", "share", OTHER_EMAIL, "--role", "editor", "--json"];
-    const shared = await terminal.printed(words);
+    const words = ["space", "desk", "invite", "--relation", "editor", "--subject", OTHER_EMAIL];
+    const shared = await terminal.run([...words, "--json"]);
     expect([shared.code, shared.error]).toEqual([0, ""]);
-    const invitation = Invited.parse(JSON.parse(shared.output));
+    const invitation = Invitation.schema.parse(JSON.parse(shared.output));
 
-    // act as the person in their home: list their spaces and invitations, accept, and list again
-    await device.set(currentLogin, other.id);
-    await device.set(currentSpace, Account.home(Account.personal(other.subject.id)));
-    const before = await terminal.printed(["switch", "desk"]);
-    const pending = await terminal.printed(["invited", "--json"]);
-    const accepted = await terminal.printed(["accept", invitation.id]);
-    const none = await terminal.printed(["invited"]);
+    // sign the person up, then list their invitations, accept one, and list again
+    const signed = await terminal.signIn(SIGN_UP, OTHER_EMAIL, [], typed);
+    const before = await terminal.run(["switch", "desk"]);
+    const pending = await terminal.run(INVITATIONS);
+    const accept = ["user", "@me", "accept", "--invitation", invitation.id];
+    const accepted = await terminal.run(accept);
+    const none = await terminal.run(INVITATIONS);
     expect({
-        shared: [shared.code, shared.error],
-        pending: schema
-            .array(Invited)
-            .parse(JSON.parse(pending.output))
-            .map((each) => each.id),
+        signed: [signed.code, signed.error],
+        pending: [pending.code, pending.error, invitationIds(pending.output)],
         accepted: [accepted.code, accepted.error],
-        none: none.output,
-        switched: [before.code, (await terminal.printed(["switch", "desk"])).output],
+        none: invitationIds(none.output),
+        switched: [before.code, (await terminal.run(["switch", "desk"])).output],
     }).toEqual({
-        shared: [0, ""],
-        pending: [invitation.id],
+        signed: [0, `Sent  a code to '${OTHER_EMAIL}'\n`],
+        pending: [0, "", [invitation.id]],
         accepted: [0, ""],
-        none: "",
+        none: [],
         switched: [1, `Switched  to space '${terminal.address("desk")}'\n`],
     });
-});
-
-test("list an invitation right after signing in", async () => {
-    // share the owner's desk with an email nobody signed in with yet
-    const world = await TestWorld.open(scenarios.home, { localObjects: DESKTOP_OBJECTS });
-    const terminal = await TestCli.open(await world.computer(HOME), world.owner, { NO_COLOR: "1" });
-    const { device } = terminal;
-    await terminal.space("desk");
-    await device.set(currentLogin, terminal.login.id);
-    const words = ["--space", "desk", "share", OTHER_EMAIL, "--role", "editor", "--json"];
-    const invitation = Invited.parse(JSON.parse((await terminal.printed(words)).output));
-
-    // sign the person in, then list their invitations at once
-    const other = await terminal.computer.signIn(OTHER_EMAIL);
-    await device.set(currentLogin, other.id);
-    await device.set(currentSpace, Account.home(Account.personal(other.subject.id)));
-    const pending = await terminal.printed(["invited", "--json"]);
-    expect(
-        schema
-            .array(Invited)
-            .parse(JSON.parse(pending.output))
-            .map((each) => each.id),
-    ).toEqual([invitation.id]);
 });

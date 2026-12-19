@@ -309,7 +309,7 @@ async function follow(
     json: boolean,
 ): Promise<stackObject.Build> {
     // follow the space's build until an interrupt
-    const stack = await context.replica(space, { build: stackObject.build });
+    const stack = await context.replica({ space }, { build: stackObject.build });
     using interrupt = new Interrupt(context.environment.process);
 
     // show each phase until the build finishes

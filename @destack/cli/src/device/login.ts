@@ -1,15 +1,16 @@
 import { currentLogin, currentSpace, type Login } from "@destack/account/native";
-import { Account, DisplayName, NAME_LENGTH, type Region } from "@destack/account/object";
+import { Account, DisplayName, NAME_LENGTH, type Region, space } from "@destack/account/object";
 import type { SignUp } from "@destack/account/better-auth";
 import type { schema } from "@destack/schema";
-
 import type { SpaceAddress } from "@destack/account/address";
+
 import { type ComputerDevice, type SignInMethod } from "@destack/machine/device";
 import { CommandOption, type CommandCall, type CommandBody } from "../command/command.ts";
 import type { Environment } from "@destack/environment";
 import { Prompt } from "../terminal/index.ts";
 import type { CommandContext } from "../command/context.ts";
 import { CliError } from "../error/index.ts";
+import { ObjectWatch } from "../catalog/status.ts";
 import type { Terminal } from "../terminal/index.ts";
 
 /** The environment variables a script answers sign-in with, by option. */
@@ -137,9 +138,23 @@ export const loginCommand: CommandBody = {
         const acting = await client.login();
         const login = await signPersonIn(client, options, context);
 
-        // act as the person signed in, in their home unless they acted in a space before
+        // act as the person signed in
         await client.set(currentLogin, login.id);
-        const switched = await switchHome(client, login, acting);
+
+        // switch to the person's home, unless the same person acted in a space before
+        const isSamePerson = acting?.subject.id === login.subject.id;
+        let switched: SpaceAddress | undefined;
+        if (!isSamePerson || (await client.setting(currentSpace)) === null) {
+            const session = await client.session(login.id);
+            const account = (await session.personal(session.credential.userId)).id;
+            const home = Account.home(account);
+            await client.set(currentSpace, home);
+
+            // wait until the home serves its installations
+            const spaces = await context.replica({ scope: account }, { type: space });
+            await new ObjectWatch(space, spaces, home, context).settle(false, json);
+            switched = (await client.locate(home)).address;
+        }
         const { terminal } = context;
         const lines = [
             terminal.event("Signed in", "done", `as '${login.name}'`),
@@ -175,9 +190,11 @@ export const whoamiCommand: CommandBody = {
         // read the person and the address of the space
         const { row } = await context.signedIn();
         const acting = await context.space();
-        const space = acting === undefined ? null : await context.spaceAddress(acting);
+        const address = acting === undefined ? null : await context.spaceAddress(acting);
         await context.terminal.print(
-            json ? JSON.stringify({ ...row, space }) : render(row, space, context.terminal),
+            json
+                ? JSON.stringify({ ...row, space: address })
+                : render(row, address, context.terminal),
         );
     },
 };
@@ -236,26 +253,6 @@ async function signInMethod(
     else {
         return { kind: "code" };
     }
-}
-
-/** Switch the terminal to a person's home when it acts in no space, returning the home. */
-async function switchHome(
-    client: ComputerDevice,
-    login: Login["row"],
-    acting: Login["row"] | undefined,
-): Promise<SpaceAddress | undefined> {
-    // retain a space the same person switched to before
-    const isSamePerson = acting?.subject.id === login.subject.id;
-    if (isSamePerson && (await client.setting(currentSpace)) !== null) {
-        return undefined;
-    }
-
-    // switch to the home of the person's account
-    const session = await client.session(login.id);
-    const home = Account.home((await session.personal(session.credential.userId)).id);
-    await client.set(currentSpace, home);
-
-    return (await client.locate(home)).address;
 }
 
 /** Render a login with its issuer and state, and the space the terminal acts in. */

@@ -102,7 +102,7 @@ export class LocalCheckout {
         const isRemembered =
             remembered !== undefined && (await LocalCheckout.#isHosted(remembered, context));
         const name = isRemembered ? remembered : isFork ? forked : packageJson.package.name;
-        const { client: registry, home, account: holder } = await context.forge(name);
+        const { client: registry, home, account: holder } = await context.registry(name);
         const local = PackageName.split(name).local;
         const [listed] = await registry.repository.findMany({
             scope: home,
@@ -142,7 +142,7 @@ export class LocalCheckout {
     async push(context: CommandContext, of: "tree" | "head"): Promise<Commit> {
         // lease the repository to write as the person, and push with the lease
         const client = await context.device();
-        const { client: registry, home } = await context.forge(this.name);
+        const { client: registry, home } = await context.registry(this.name);
         const lease = await registry.repository.push({ spaceId: home, id: this.repository });
         const pushed = await client.machine().checkout.push({
             machineId: this.machine,
