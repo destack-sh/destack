@@ -712,8 +712,8 @@ export class DeviceReplica<
             const scope = await this.$database.log.scope();
             await DeviceReplica.migrate(this.$database, scope, served);
 
-            // serve them with the text types beside types with text, as the store opened
-            const objects = RelationGraph.withText(base.#types);
+            // serve them with their extensions, as the store opened
+            const objects = RelationGraph.withExtensions(base.#types);
             const follows = objects.filter((object) => base.#isFollowed(object));
             base.$store.apply(
                 DeviceReplica.#servers(objects, follows, { isLocalServed: !base.#isLocalFollowed }),
@@ -944,7 +944,9 @@ export class DeviceReplica<
             ...new Set([
                 ...STORE_TABLES,
                 ...decisionTables,
-                ...RelationGraph.withText(Object.values(objects)).map((object) => object.table),
+                ...RelationGraph.withExtensions(Object.values(objects)).map(
+                    (object) => object.table,
+                ),
                 ...sync.replicaTables,
                 ...sync.predictionTables,
                 otlpExport,
@@ -1005,7 +1007,7 @@ export class DeviceReplica<
         readonly local: Table[];
     } {
         // keep access, scope and replicated object tables replicated, leaving device tables local
-        const graph = RelationGraph.withText(Object.values(objects));
+        const graph = RelationGraph.withExtensions(Object.values(objects));
         const replicated = [
             ...new Set([
                 ...accessTables,
