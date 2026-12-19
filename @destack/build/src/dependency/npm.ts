@@ -141,6 +141,10 @@ export class NpmInstallation {
         });
         const next = new Set([...visiting, directory]);
         for (const name of required.toSorted()) {
+            // leave type-only npm packages out of runtime closures, as no runtime loads them
+            if (name.startsWith("@types/")) {
+                continue;
+            }
             const installed = await resolver.directory(name, directory);
             // leave out an absent optional dependency
             if (installed === undefined && manifest.optionalDependencies?.[name] !== undefined) {
@@ -165,6 +169,10 @@ export class NpmInstallation {
             (peer) => !PackageJson.isOptional(manifest, peer),
         );
         for (const peer of requiredPeers.toSorted()) {
+            // leave type-only npm peers out of runtime closures, as no runtime loads them
+            if (peer.startsWith("@types/")) {
+                continue;
+            }
             const installed = await resolver.directory(peer, directory);
             const real =
                 installed === undefined

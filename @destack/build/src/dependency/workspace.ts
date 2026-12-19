@@ -858,8 +858,11 @@ export class Workspace {
                 resolved !== undefined &&
                 (walk.directories.has(resolved) || isEngine) &&
                 (!isDestack || walk.compiled(dependency));
-            // leave optional test peers out of shipped closures, as ./test is stripped
-            if (isPeer && isOptional && dependency === TEST_PACKAGE) {
+            // leave optional test peers and type-only npm packages out of shipped closures
+            if (
+                (isPeer && isOptional && dependency === TEST_PACKAGE) ||
+                dependency.startsWith("@types/")
+            ) {
                 continue;
             }
             // refuse a missing dependency
