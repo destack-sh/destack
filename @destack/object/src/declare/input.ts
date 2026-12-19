@@ -6,6 +6,7 @@ import {
     Email,
     fromJsonSchema,
     type JsonObject,
+    JsonSchema,
     JsonValue,
     Phone,
     PlainDate,
@@ -117,6 +118,9 @@ const OBJECT = schema.looseObject({
     required: schema.array(schema.string()).exactOptional(),
     oneOf: schema.array(schema.jsonObject()).exactOptional(),
 });
+
+/** The branches of a union schema. */
+const BRANCHES = schema.array(schema.jsonObject());
 
 /** Whether a person must give an input, may, or leaves it to its default. */
 export type InputPresence = "required" | "optional" | "default";
@@ -666,11 +670,42 @@ export class ActionInput {
             return undefined;
         }
 
-        // copy the document's definitions to the items
-        const definitions = type.schema["$defs"];
-        const item = definitions === undefined ? items : { ...items, $defs: definitions };
+        return ActionInput.ofSchema("item", withDefinitions(items, type.schema), "required").type;
+    }
 
-        return ActionInput.ofSchema("item", item, "required").type;
+    /** Read the input of each value of a record, an object of open keys. */
+    static entry(type: ValueType): ActionType | undefined {
+        // read the values of an object schema's open keys, named, registered or not
+        if (type.kind !== "json") {
+            return undefined;
+        }
+        const record = SchemaReference.resolve(type.schema, OBJECT_SCHEMAS);
+        const values: JsonValue | undefined = record["additionalProperties"];
+        if (record["type"] !== "object" || values === undefined || !JsonValue.isObject(values)) {
+            return undefined;
+        }
+
+        return ActionInput.ofSchema("entry", withDefinitions(values, type.schema), "required").type;
+    }
+
+    /** Read the branch of a union that takes a value, none outside a union or for no branch. */
+    static branch(type: ValueType, value: JsonValue): ActionType | undefined {
+        // read the branches of a union schema, named, registered or not, none for any JSON value
+        if (type.kind !== "json") {
+            return undefined;
+        }
+        const union = SchemaReference.resolve(type.schema, OBJECT_SCHEMAS);
+        const branches = BRANCHES.safeParse(union["anyOf"] ?? union["oneOf"]).data;
+        if (branches === undefined || JsonSchema.isValue(union)) {
+            return undefined;
+        }
+
+        // take the first branch that takes the value
+        const inputs = branches.map((branch) =>
+            ActionInput.ofSchema("branch", withDefinitions(branch, type.schema), "required"),
+        );
+
+        return inputs.find((input) => input.takes(value))?.type;
     }
 
     /** Read an input a JSON Schema takes. */
@@ -828,4 +863,11 @@ function plainOr(description: JsonObject, plain: "text" | "boolean" | undefined)
         : plain === "text"
           ? { kind: plain, form: "plain" }
           : { kind: plain };
+}
+
+/** Copy a document's definitions to a schema inside it, so its references resolve. */
+function withDefinitions(inner: JsonObject, document: JsonObject): JsonObject {
+    const definitions = document["$defs"];
+
+    return definitions === undefined ? inner : { ...inner, $defs: definitions };
 }
