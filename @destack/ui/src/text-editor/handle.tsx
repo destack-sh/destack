@@ -125,6 +125,10 @@ export class TextEditorHandleState {
     readonly #setCell: (cell: TextEditorCell | undefined) => void;
     /** The grips beside the line, the cell's row and above its column, once they mount. */
     readonly #popovers: Partial<Record<TextEditorGripTarget, PositionPopover>>;
+    /** The width of the shown line's list marker in pixels, 0 without one. */
+    readonly marker: Accessor<number>;
+    /** Measure another line's marker. */
+    readonly #setMarker: (marker: number) => void;
 
     /** Place the handle next to an editor's lines and drag them. */
     constructor(editor: TextEditorState, manager: DragManager) {
@@ -139,6 +143,9 @@ export class TextEditorHandleState {
         this.cell = cell;
         this.#setCell = (next) => void setCell(() => next);
         this.#popovers = {};
+        const [marker, setMarker] = createSignal(0, { ownedWrite: true });
+        this.marker = marker;
+        this.#setMarker = (next) => void setMarker(next);
 
         // drag the line and drop it between lines
         const id = `text-editor-${createUniqueId().replaceAll(/[^\w-]/gu, "")}`;
@@ -386,6 +393,11 @@ export class TextEditorHandleState {
 
     /** Show each grip beside what it stands for, else hide it; hide all when not shown. */
     sync(isShown = true): void {
+        // measure the shown line's list marker, which sits before the line
+        const line = isShown ? this.element("line") : undefined;
+        this.#setMarker(line === undefined ? 0 : markerOf(line));
+
+        // show each grip beside its anchor
         for (const target of GRIP_TARGETS) {
             const popover = this.#popovers[target];
             const element = isShown ? this.element(target) : undefined;
@@ -508,7 +520,7 @@ function TextEditorGrip(properties: {
             onPointerLeave={(event) => handle.leave(event.relatedTarget)}
             {...style.attrs(
                 ...Position.beside(side, target === "column" ? "center" : "start"),
-                Position.offset(side, target === "line" ? GAP : -CELL_GRIP / 2),
+                Position.offset(side, target === "line" ? GAP + handle.marker() : -CELL_GRIP / 2),
                 styles.content,
             )}
         >
@@ -535,4 +547,20 @@ function TextEditorGrip(properties: {
             </Button>
         </div>
     );
+}
+
+/** Measure the list marker before a list item, 0 for an item without one. */
+function markerOf(item: HTMLElement): number {
+    // measure from the list's inline start to the item's, where an outside marker sits
+    const list = item.parentElement;
+    const view = item.ownerDocument.defaultView;
+    if (item.tagName !== "LI" || list === null || view === null) {
+        return 0;
+    }
+    const { listStyleType, direction } = view.getComputedStyle(item);
+    const box = item.getBoundingClientRect();
+    const around = list.getBoundingClientRect();
+    const inset = direction === "rtl" ? around.right - box.right : box.left - around.left;
+
+    return listStyleType === "none" ? 0 : inset;
 }
