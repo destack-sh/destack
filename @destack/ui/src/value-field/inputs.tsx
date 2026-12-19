@@ -1,6 +1,6 @@
 import { Cover, Glyph, Icon, Keybindings, ObjectFile } from "@destack/object";
 import { Shortcut } from "@destack/locale";
-import { Hours, PlainTime } from "@destack/schema";
+import { Hours, PlainTime, Timing } from "@destack/schema";
 import { ThemeDefinition } from "@destack/theme";
 import { PaletteSources } from "@destack/view/palette";
 import { createContext, useContext } from "@destack/view";
@@ -14,6 +14,7 @@ import { ThemeInput } from "./theme.tsx";
 import { PlainTimeInput } from "./clock.tsx";
 import { PaletteSourcesInput } from "./palette.tsx";
 import { HoursInput } from "./hours.tsx";
+import { TimingInput } from "./timing.tsx";
 
 /** The kit's inputs of named schemas. */
 const KIT_INPUTS = new SchemaInputs([
@@ -23,6 +24,7 @@ const KIT_INPUTS = new SchemaInputs([
     defineSchemaInput({ schema: Cover, placement: "block", render: CoverInput }),
     defineSchemaInput({ schema: PlainTime, placement: "inline", render: PlainTimeInput }),
     defineSchemaInput({ schema: Hours, placement: "inline", render: HoursInput }),
+    defineSchemaInput({ schema: Timing, placement: "block", render: TimingInput }),
     defineSchemaInput({ schema: PaletteSources, placement: "rows", render: PaletteSourcesInput }),
     defineSchemaInput({ schema: Shortcut, placement: "inline", render: ShortcutInput }),
     defineSchemaInput({

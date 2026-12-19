@@ -1,13 +1,15 @@
 import type { Fill, Paint } from "@destack/style";
 import { t } from "@destack/locale";
 import { field } from "@destack/object";
-import type {
-    DateRange,
-    Duration,
+import {
+    type DateRange,
+    type Duration,
     JsonValue,
-    Money,
-    Rating,
-    RecurrenceRule,
+    type Money,
+    type Rating,
+    type RecurrenceRule,
+    Timing,
+    toJsonSchema,
 } from "@destack/schema";
 import { defineScenario } from "@destack/scenario";
 import * as style from "@destack/style";
@@ -39,6 +41,9 @@ const styles = style.create({
 /** The people a person picks from. */
 const PEOPLE = ["Ada", "Grace", "Barbara"].map((name) => ({ value: name, title: name }));
 
+/** The JSON schema of a timing, which takes the kit's timing input. */
+const TIMING_SCHEMA = JsonValue.object(toJsonSchema(Timing));
+
 /** The input of each kind of value, with what it gives. */
 export const valueFieldKinds = defineScenario({
     of: ValueInput,
@@ -50,6 +55,13 @@ export const valueFieldKinds = defineScenario({
             share: 0.25,
             pinned: true,
             person: "Ada",
+            repeat: {
+                timing: "calendar",
+                rule: { frequency: "weekly", interval: 3, byDay: [{ day: 1 }, { day: 3 }] },
+                startsOn: "2026-03-23",
+                at: "09:00",
+                timezone: "UTC",
+            },
         });
         const of = (name: string) => ({
             get disabled() {
@@ -131,6 +143,15 @@ export const valueFieldKinds = defineScenario({
                         type={{ kind: "person" }}
                         choices={PEOPLE}
                         {...of("person")}
+                    />
+                </Field>
+                <Field>
+                    <FieldLabel>Repeat</FieldLabel>
+                    <ValueInput
+                        mixed={false}
+                        aria-label={undefined}
+                        type={{ kind: "json", schema: TIMING_SCHEMA }}
+                        {...of("repeat")}
                     />
                 </Field>
                 <output>{JSON.stringify(given())}</output>

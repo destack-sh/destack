@@ -3,7 +3,7 @@ import type { IconName } from "@destack/icon/name";
 import type { FieldChoice } from "@destack/object";
 import { present } from "@destack/schema";
 import * as style from "@destack/style";
-import { space } from "@destack/theme/tokens.stylex";
+import { color, size, space } from "@destack/theme/tokens.stylex";
 import { type Accessor, For, type JSX, Show, untrack, useContext, useLocale } from "@destack/view";
 import { CollectionBuilder } from "../collection/index.ts";
 import { Button } from "../button/index.ts";
@@ -28,9 +28,20 @@ export const valueStyles = style.create({
     },
     row: {
         display: "flex",
+        flexDirection: "row",
         flexWrap: "wrap",
         alignItems: "center",
         gap: space[2],
+    },
+    form: {
+        display: "grid",
+        gridTemplateColumns: `calc(1.25 * ${size[4]}) minmax(0, 1fr)`,
+        alignItems: "center",
+        columnGap: space[3],
+        rowGap: space[2],
+    },
+    label: {
+        color: color.mutedForeground,
     },
     grid: {
         display: "grid",
