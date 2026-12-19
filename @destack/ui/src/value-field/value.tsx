@@ -2,6 +2,7 @@ import {
     ActionInput,
     Choice,
     type Field,
+    ObjectFile,
     type ObjectType,
     ValueType,
     type ValueStructure,
@@ -181,6 +182,19 @@ function draw(type: ValueType, value: JsonValue | undefined, locale: Localizatio
                     )}
                 </For>
             </Cluster>
+        );
+    }
+
+    // show a stored file by its name
+    const file = ValueType.file(type, value);
+    if (file !== undefined) {
+        return (
+            <span {...style.attrs(styles.choice)}>
+                <span {...style.attrs(styles.icon)}>
+                    <Icon icon={ObjectFile.isImage(file) ? "image" : "paperclip"} />
+                </span>
+                <span {...style.attrs(styles.title)}>{file.name}</span>
+            </span>
         );
     }
 
