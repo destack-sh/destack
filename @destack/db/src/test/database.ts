@@ -571,9 +571,9 @@ class TestSchema {
         await database.close();
         const schema = new TestSchema(server, name, await readShape(session, name));
         await schema.#stamp(false);
-        if (template !== undefined) {
-            await schema.#reset(state, epoch, scope, template, false);
-        }
+
+        // start its log at the claim's epoch, as a migration draws a fixed one
+        await schema.#reset(state, epoch, scope, template, template === undefined);
 
         return schema;
     }
