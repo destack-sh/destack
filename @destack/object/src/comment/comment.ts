@@ -37,9 +37,12 @@ export const comment = defineObject(
         scope: [principal.space],
         fields: {
             /** The author. */
-            author: field.subject().caller(),
+            author: field
+                .subject()
+                .caller()
+                .labeled(t.context("label")`author`),
             /** The text, with its marks and mentions. */
-            body: field.text(RICH_TEXT),
+            body: field.text(RICH_TEXT).labeled(t.context("label")`comment`),
             /** The text the thread comments on, on its first comment only. */
             selection: field.json(TextSelection).optional(),
             /** The thread's first comment, absent on the first comment itself. */
