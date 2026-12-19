@@ -32,7 +32,7 @@ const TITLE_FIELDS = ["title", "name"] as const;
 const IMAGE_TYPE = "image/";
 
 /** Where a file field's image centres as a cover: its middle, as nobody chose another point. */
-const COVER_FOCUS = 0.5;
+export const COVER_FOCUS = 0.5;
 
 /** The fields a presented type stores each object's icon, color and cover in. */
 export const PresentableField = { icon: "icon", color: "color", cover: "cover" } as const;

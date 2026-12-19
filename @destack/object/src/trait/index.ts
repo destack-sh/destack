@@ -32,6 +32,7 @@ export {
     Presentable,
     type PresentableDefinition,
     Cover,
+    COVER_FOCUS,
     Icon,
     PresentableField,
     Presentation,
