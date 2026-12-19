@@ -74,6 +74,11 @@ export class Palette {
         this.#actions.setKeyboard(Keyboard.of(navigator.userAgent));
         this.#actions.track(signal);
         const listener = (event: KeyboardEvent) => {
+            // leave the keys to the open palette
+            if (this.opening() !== null) {
+                return;
+            }
+
             // run the view's action for the keys, else open the palette at it
             const focus = this.#actions.target(event);
             const actions = this.#actions.nearest(focus);
