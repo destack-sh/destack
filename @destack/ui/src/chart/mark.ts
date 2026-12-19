@@ -1,0 +1,27 @@
+/** The widest a bar draws in pixels, so few bars stay slim beside their gaps. */
+const BAR_WIDTH = 24;
+
+// TODO #Incomplete: follow the theme's corner scale, as marks take corners in pixels
+/** The radius of a bar's value end in pixels, square at its baseline. */
+const BAR_RADIUS = 4;
+
+/** The share of a series color an area takes, as a wash under its line. */
+const AREA_WASH = 0.1;
+
+/** The angle between a donut's segments in radians, about a 2px gap on a 200px ring. */
+const ARC_GAP = 0.02;
+
+/** The radius of a donut segment's corners in pixels. */
+const ARC_RADIUS = 4;
+
+/** The kit's look of each mark, which marks spread before their own options. */
+export const chartMark = {
+    /** A bar, slim and rounded at its value end. */
+    bar: { maxThickness: BAR_WIDTH, radius: { end: BAR_RADIUS } },
+    /** A stacked bar, rounded at the stack's value end only. */
+    stackedBar: { maxThickness: BAR_WIDTH, radius: { end: BAR_RADIUS, stack: "outer" } },
+    /** An area, as a wash under its line. */
+    area: { fillOpacity: AREA_WASH },
+    /** A donut's or pie's segment, apart from its neighbours with rounded corners. */
+    arc: { padAngle: () => ARC_GAP, cornerRadius: ARC_RADIUS },
+} as const;
