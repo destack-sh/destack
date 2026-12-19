@@ -1,9 +1,18 @@
 import { argument, plural, t } from "@destack/locale";
-import { Place, tag, tagging, customizable, tracked } from "@destack/object";
+import {
+    customizable,
+    file,
+    link,
+    ObjectFile,
+    Place,
+    tag,
+    tagging,
+    tracked,
+} from "@destack/object";
 import { comment } from "@destack/object";
 import { present } from "@destack/schema";
 import * as style from "@destack/style";
-import { type ObjectReference, ObjectTypeReference } from "@destack/sync";
+import { ObjectReference, ObjectTypeReference } from "@destack/sync";
 import { color, space } from "@destack/theme/tokens.stylex";
 import type { View } from "@destack/view/declare";
 import {
@@ -17,12 +26,17 @@ import {
     useAppearance,
     useLocale,
     useLocation,
+    useActions,
     useClient,
+    useContext,
+    ObjectLookupContext,
     useObjects,
     useQuery,
     useSelection,
 } from "@destack/view";
 import { ChoiceIcon } from "../choice-icon/index.ts";
+import { Button } from "../button/index.ts";
+import { Icon } from "../icon/index.ts";
 import { text } from "@destack/theme/text";
 import { FieldSizeContext } from "../field/index.ts";
 import { Header, HeaderIcon, HeaderTitle } from "../header/index.ts";
@@ -40,6 +54,17 @@ import { ObjectTag, ObjectTagRemove } from "../object-tags/index.ts";
 import { ObjectActivity } from "../object-activity/index.ts";
 import { ActionButton } from "../action/index.ts";
 import { Cluster } from "../cluster/index.ts";
+import {
+    ObjectChip,
+    ObjectChipIcon,
+    ObjectChipPreview,
+    ObjectChipTitle,
+    ObjectChipTrigger,
+} from "../object-chip/index.ts";
+import { Stack } from "../stack/index.ts";
+import { Dropzone, DropzoneOverlay, DropzoneTrigger } from "../dropzone/index.ts";
+import { FileItem, FileItemGroup } from "../file-item/index.ts";
+import { ObjectUploads } from "../object-upload/index.ts";
 import { ObjectTitleInput } from "../object-header/index.ts";
 
 /** The styles of an inspector. */
@@ -189,6 +214,7 @@ export function InspectorObject(properties: InspectorObjectProperties): JSX.Elem
     return (
         <div ref={place(placed)} {...style.attrs(styles.object)}>
             {properties.children}
+            <InspectorBacklinks references={properties.references} />
             <InspectorActivity references={properties.references} />
         </div>
     );
@@ -214,6 +240,17 @@ export function InspectorProperties(properties: {
                 }
             >
                 {(one) => <InspectorTags object={one()} />}
+            </Show>
+
+            {/* One object's files, where its type takes them */}
+            <Show
+                when={
+                    found().length === 1 && found()[0]?.type.attaches(file) === true
+                        ? found()[0]
+                        : undefined
+                }
+            >
+                {(one) => <InspectorFiles object={one()} />}
             </Show>
         </Show>
     );
@@ -269,6 +306,62 @@ function InspectorPropertiesValues(properties: {
                 {(custom) => <ObjectPropertyAdd object={custom} />}
             </Show>
         </ObjectProperties>
+    );
+}
+
+/** Render the objects linking to one object, none without any. */
+function InspectorBacklinks(properties: {
+    readonly references: readonly ObjectReference[];
+}): JSX.Element {
+    // find the one object
+    const found = useObjects(() => properties.references);
+    const one = () => (found().length === 1 ? found()[0] : undefined);
+
+    return <Show when={one()}>{(object) => <InspectorBacklinksOf object={object()} />}</Show>;
+}
+
+/** Render the parents of the links to an object, each once. */
+function InspectorBacklinksOf(properties: { readonly object: LookupObject }): JSX.Element {
+    // follow the links to the object, then read each linking object once
+    const locale = useLocale();
+    const client = useClient({ link });
+    const links = useQuery(() =>
+        client.link.findMany({
+            where: {
+                target: properties.object.type.reference(
+                    properties.object.row.scope,
+                    properties.object.row.id,
+                ),
+            },
+        }),
+    );
+    const parents = () => {
+        const all = links().map((each) => ObjectReference.parse(each.parent));
+
+        return [...new Map(all.map((each) => [ObjectReference.key(each), each])).values()];
+    };
+
+    return (
+        <Show when={parents().length > 0}>
+            <ObjectProperties>
+                <ObjectPropertiesTitle>
+                    {locale().render(t.context("title")`Linked from`)}
+                </ObjectPropertiesTitle>
+                <Stack space="1">
+                    <For each={parents()}>
+                        {(parent) => (
+                            <ObjectChip reference={parent}>
+                                <ObjectChipTrigger>
+                                    <ObjectChipIcon />
+                                    <ObjectChipTitle />
+                                </ObjectChipTrigger>
+                                <ObjectChipPreview />
+                            </ObjectChip>
+                        )}
+                    </For>
+                </Stack>
+            </ObjectProperties>
+        </Show>
     );
 }
 
@@ -333,6 +426,97 @@ function InspectorTags(properties: { readonly object: LookupObject }): JSX.Eleme
                     xstyle={taggings().length === 0 && styles.add}
                 />
             </Cluster>
+        </ObjectProperties>
+    );
+}
+
+/** Render an object's files and a zone sending more. */
+function InspectorFiles(properties: { readonly object: LookupObject }): JSX.Element {
+    // follow the object's files
+    const locale = useLocale();
+    const actions = useActions();
+    const lookup = present(useContext(ObjectLookupContext), "the object lookup of a mounted view");
+    const client = useClient({ file });
+    const files = useQuery(() =>
+        client.file.findMany({ where: { parent: { id: properties.object.row.id } } }),
+    );
+
+    // send dropped files under the object
+    const owner = () =>
+        properties.object.type.reference(properties.object.row.scope, properties.object.row.id);
+    const uploads = new ObjectUploads(owner, client);
+
+    // delete a file through the attached delete
+    let element: HTMLDivElement | undefined;
+    const remove = (reference: ObjectReference) => {
+        const { type, row } = properties.object;
+        const action = file.action("delete", type);
+        actions.start(action, element ?? null, {
+            [type.plural]: [type.reference(row.scope, row.id)],
+            [file.name]: reference,
+        });
+    };
+
+    return (
+        <ObjectProperties>
+            <ObjectPropertiesTitle>
+                {locale().capitalize(locale().render(file.title, { count: 2 }))}
+            </ObjectPropertiesTitle>
+            <Dropzone variant="plain" onFiles={(dropped) => uploads.send(dropped)}>
+                {/* Files and uploads */}
+                <Show when={files().length > 0 || uploads.list().length > 0}>
+                    <FileItemGroup
+                        ref={(each) => {
+                            element = each;
+                        }}
+                        aria-label={locale().capitalize(locale().render(file.title, { count: 2 }))}
+                    >
+                        <For each={files()}>
+                            {(one) => {
+                                const reference = file.reference(one.scope, one.id);
+                                const content = ObjectFile.parse(one.content);
+
+                                return (
+                                    <FileItem
+                                        size="sm"
+                                        file={{
+                                            name: one.name,
+                                            size: content.size,
+                                            type: content.type,
+                                        }}
+                                        source={lookup.address(reference, "content")}
+                                        reference={reference}
+                                        onRemove={() => remove(reference)}
+                                    />
+                                );
+                            }}
+                        </For>
+                        <For each={uploads.list()}>
+                            {(entry) => (
+                                <FileItem
+                                    size="sm"
+                                    file={entry.file}
+                                    source={entry.file}
+                                    upload={entry.upload}
+                                    onRetry={() => uploads.retry(entry)}
+                                    onRemove={() => uploads.remove(entry)}
+                                />
+                            )}
+                        </For>
+                    </FileItemGroup>
+                </Show>
+
+                {/* Add button */}
+                <DropzoneTrigger
+                    render={(attributes) => (
+                        <Button {...attributes} variant="ghost" size="sm" xstyle={styles.add} />
+                    )}
+                >
+                    <Icon icon="plus" />
+                    {locale().render(t.context("action")`Add file`)}
+                </DropzoneTrigger>
+                <DropzoneOverlay />
+            </Dropzone>
         </ObjectProperties>
     );
 }
