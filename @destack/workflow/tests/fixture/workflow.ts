@@ -5,7 +5,15 @@ import {
     testSimulation,
 } from "@destack/object/test";
 import type { Environment, HostCapability } from "@destack/environment";
-import { Grant, type GrantPermission, principal, relation, universe } from "@destack/access";
+import {
+    Grant,
+    type GrantPermission,
+    principal,
+    relation,
+    through,
+    union,
+    universe,
+} from "@destack/access";
 import { space } from "@destack/account/object";
 import type { Simulation } from "@destack/environment/simulation";
 import {
@@ -80,9 +88,9 @@ export const note = defineObject(
             permissions: {
                 read: relation("owner"),
                 write: relation("owner"),
-                approve: relation("owner"),
-                publish: relation("owner"),
-                archive: relation("owner"),
+                approve: union(relation("owner"), through("scope", "manage")),
+                publish: union(relation("owner"), through("scope", "manage")),
+                archive: union(relation("owner"), through("scope", "manage")),
             },
             elevated: { archive: { assurance: 2, maxAge: ARCHIVE_AGE } },
         },

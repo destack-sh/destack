@@ -351,6 +351,7 @@ function declareRun(
                     control: relation("actor"),
                     advance: none(),
                 },
+                reserved: ["read"],
             },
         },
         () => ({
