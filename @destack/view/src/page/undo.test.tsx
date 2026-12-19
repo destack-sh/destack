@@ -35,6 +35,7 @@ const card = defineObject(
         fields: { owner: field.reference(principal.user).caller(), title: field.string() },
         access: {
             permissions: { read: relation("owner"), write: relation("owner") },
+            reserved: ["read", "write"],
         },
     },
     (method) => ({

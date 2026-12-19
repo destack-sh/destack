@@ -47,6 +47,7 @@ const card = defineObject(
         },
         access: {
             permissions: { read: relation("owner"), write: relation("owner") },
+            reserved: ["read", "write"],
         },
     },
     (method) => ({
