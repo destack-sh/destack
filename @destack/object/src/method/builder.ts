@@ -312,6 +312,8 @@ export interface CustomDefinition<
     readonly target?: Target;
     /** The condition every object a scoped method acts on meets, else the input's fields. */
     readonly selected?: (input: JsonObject) => JsonCondition;
+    /** How a scoped method is decided: on its scope, or as a create of its type. */
+    readonly authorization?: "scope" | "create";
     /** The condition its target meets, offered and run only on objects that meet it. */
     readonly where?: JsonCondition;
     /** The inverse method name, or a function deriving inverse calls. */
@@ -1116,7 +1118,7 @@ export class MethodBuilder<
         target: Target;
     }> {
         // act in the scope for a method without a target
-        const { inverse, selected, input, ...declared } = definition;
+        const { inverse, selected, input, authorization, ...declared } = definition;
         const isScoped = definition.target === "scope";
         const builder = isStreaming ? "stream" : mutates ? "mutation" : "query";
 
@@ -1132,18 +1134,23 @@ export class MethodBuilder<
                       input: InputSchema.of(input) as InputOf<Input>,
                       inputFields: InputSchema.fieldsOf(input),
                   }),
-            ...(isScoped
+            ...(isScoped && authorization === "create"
                 ? {
-                      authorize: (context: MethodCall) => context.authorizeScoped(selected),
-                      // decide a plain query on its scope, else on the columns it writes or selects
-                      validate: (object: ObjectType) =>
-                          requireScoped(
-                              object,
-                              definition.permission,
-                              mutates || selected !== undefined ? "columns" : "scope",
-                          ),
+                      // decide it as a creation of the type, under its create permission
+                      authorize: (context: MethodCall) => context.authorizeCreate(),
                   }
-                : {}),
+                : isScoped
+                  ? {
+                        authorize: (context: MethodCall) => context.authorizeScoped(selected),
+                        // decide a plain query on its scope, else on the columns it writes or selects
+                        validate: (object: ObjectType) =>
+                            requireScoped(
+                                object,
+                                definition.permission,
+                                mutates || selected !== undefined ? "columns" : "scope",
+                            ),
+                    }
+                  : {}),
             ...(inverse === undefined
                 ? {}
                 : {

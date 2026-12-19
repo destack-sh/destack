@@ -83,6 +83,7 @@ import type { Execution } from "./execution.ts";
 import type { Authorization } from "../server/authorization.ts";
 import { BranchWrite } from "../branch/write.ts";
 import { Numbered } from "../trait/numbered.ts";
+import { Presentable } from "../trait/presentable.ts";
 import { Replay } from "../audit/replay.ts";
 import { TextSpan } from "../sequence/index.ts";
 import type { Access, Reader } from "@destack/access/authorizer";
@@ -1848,8 +1849,8 @@ export class MethodCall<
             return await this.#createFrom(ObjectReference.parse(given));
         }
 
-        // write the row, record a number its caller assigned, then record its access
-        const written = await this.build();
+        // write the row in the template of its parent or owner, record a number, then its access
+        const written = { ...(await this.build()), ...(await this.#templateOf()) };
         const row = Table.complete(this.object.table, written);
         await this.write({
             table: this.object.table,
@@ -1869,6 +1870,47 @@ export class MethodCall<
         await this.#startTexts(this.id);
 
         return row;
+    }
+
+    /** Read the template mark of the object's parent or owner, none outside a template. */
+    async #templateOf(this: MethodCall): Promise<{ readonly templateId?: string }> {
+        // mark only a templated object the call leaves unmarked
+        const given = this.input["templateId"];
+        if (
+            this.object.lifecycle.templated === undefined ||
+            (given !== undefined && given !== null)
+        ) {
+            return {};
+        }
+
+        // list the parent and the history owners that may belong to a template
+        const declared = this.object.parent;
+        const parent = this.parent();
+        const containers = [
+            ...(parent === undefined || declared === undefined || declared.object === "any"
+                ? []
+                : [{ type: declared.object, reference: parent }]),
+            ...this.relations.owners(this.object).flatMap((content) => {
+                const reference = this.referenced(content.reference);
+
+                return reference === undefined ? [] : [{ type: content.owner, reference }];
+            }),
+        ];
+
+        // take the first templated container's template, in any phase
+        const templated = containers.filter(({ type }) => type.lifecycle.templated !== undefined);
+        for (const { type, reference } of templated) {
+            const [row] = await this.read<Table>(type.table).findMany({
+                where: { id: reference.id },
+                ...type.lifecycle.everyPhase,
+            });
+            const templateId = row?.["templateId"];
+            if (typeof templateId === "string") {
+                return { templateId };
+            }
+        }
+
+        return {};
     }
 
     /** Create the object as a live copy of a template's root, the given fields over the copy. */
@@ -1943,23 +1985,60 @@ export class MethodCall<
         const id = await this.deriveId(this.object.identity);
         const { parent } = this.object;
         const isDetached = parent?.optional === true && parent.object !== "any";
-        const marks = { templateId, isTemplateRoot: true };
+        const marks = { ...this.#titled(title), templateId, isTemplateRoot: true };
         const overrides = isDetached ? { ...marks, parent: null } : marks;
         const root = await this.copy(this.object, target, overrides, id);
 
-        // create the template over the copy, as its package's code allows
+        // create the template over the copy
         const reference = this.object.reference(this.scope, schema.string().parse(root["id"]));
+
+        return await this.#template(templateId, title, reference, values);
+    }
+
+    /** Create a template of the type over a new root, titled as the template. */
+    async createTemplate(this: MethodCall, title: string): Promise<ObjectReference> {
+        // derive the template's and its root's identifiers
+        const templateId = schema
+            .identifier("template")
+            .parse(await this.deriveId(template.identity));
+        const id = await this.deriveId(this.object.identity);
+
+        // create the root as the type's create method, under the type's own refusals
+        const input = JsonValue.object({
+            id,
+            ...this.#titled(title),
+            templateId,
+            isTemplateRoot: true,
+        });
+        await this.#createAs(this.object, input, id);
+
+        // create the template over the root
+        const reference = this.object.reference(this.scope, id);
+
+        return await this.#template(templateId, title, reference, {});
+    }
+
+    /** Title a template's root as the template, where a text field titles the type. */
+    #titled(this: MethodCall, title: string): Readonly<Record<string, string>> {
+        const field = this.object.presentation.title;
+        const isTitled = field !== undefined && Presentable.isText(this.object.fields[field]);
+
+        return isTitled ? { [field]: title } : {};
+    }
+
+    /** Create a template over a root, as its package's code allows. */
+    async #template(
+        this: MethodCall,
+        id: Identifier<"template">,
+        title: string,
+        root: ObjectReference,
+        values: Readonly<Record<string, JsonValue>>,
+    ): Promise<ObjectReference> {
         await this.mutate(this.self, [
-            template.call("create", {
-                ...template.in(this.scope),
-                id: templateId,
-                title,
-                root: reference,
-                values,
-            }),
+            template.call("create", { ...template.in(this.scope), id, title, root, values }),
         ]);
 
-        return template.reference(this.scope, templateId);
+        return template.reference(this.scope, id);
     }
 
     /** Copy the target with its children, the given fields over its own. */
@@ -2128,7 +2207,16 @@ export class MethodCall<
                   : { parent: json["parent"] };
         const input = JsonValue.object({ id, ...values, ...nesting, ...overrides });
 
-        // create it as the type's create method under the type's own refusals
+        return await this.#createAs(type, input, id);
+    }
+
+    /** Create an object as its type's create method, under the type's own refusals. */
+    async #createAs(
+        this: MethodCall,
+        type: ObjectType,
+        input: JsonObject,
+        id: string,
+    ): Promise<Select<Table>> {
         const creation = new MethodCall<MethodConfiguration, unknown, string, undefined>({
             ...this.#fields,
             object: type,

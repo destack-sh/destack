@@ -332,6 +332,12 @@
             "locations": ["src/link/link.ts"],
             "translation": "Incorpora"
         },
+        "1l4dqaqpaxzux": {
+            "source": "New template",
+            "context": "action",
+            "locations": ["src/trait/templated.ts"],
+            "translation": "Novo modelo"
+        },
         "1lnnpfvhgesfz": {
             "source": "cleared {$field}",
             "locations": ["src/history/line.ts"],

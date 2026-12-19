@@ -27,6 +27,9 @@ const SAVE_TEMPLATE_INPUT = {
     values: field.json(schema.record(schema.string(), schema.json())).optional(),
 };
 
+/** The input of creating a template over a new root. */
+const CREATE_TEMPLATE_INPUT = { title: SAVE_TEMPLATE_INPUT.title };
+
 /** The columns of a templated object. */
 export type TemplateBuilderMap<Options> = Options extends undefined ? {} : TemplateColumns;
 
@@ -39,6 +42,17 @@ export type TemplatedMethodMap<Definition> = {
         output: typeof ObjectReference;
         mutates: true;
     }>;
+} & {
+    readonly [
+        Name in "createTemplate" as Definition extends TraitPermission ? Name : never
+    ]: Method<{
+        kind: "custom";
+        permission: NonNullable<TraitPermissionOf<Definition>>;
+        target: "scope";
+        input: InputOf<typeof CREATE_TEMPLATE_INPUT>;
+        output: typeof ObjectReference;
+        mutates: true;
+    }>;
 };
 
 /** Objects saved as templates, which lists leave out and each use copies. */
@@ -48,7 +62,10 @@ const templatedTrait: TraitBehavior<TraitPermission> = {
     options: (definition) => definition.templated,
     columns: () => Templated.columns(),
     constraints: () => [],
-    methods: (options) => ({ saveTemplate: Templated.saveTemplate(options.by) }),
+    methods: (options) => ({
+        saveTemplate: Templated.saveTemplate(options.by),
+        createTemplate: Templated.createTemplate(options.by),
+    }),
 };
 
 /** Let objects be saved as templates, which each use copies. */
@@ -76,6 +93,21 @@ export const Templated = {
                 initial: { of: object.typeReference, isDefault: true },
             },
         });
+    },
+
+    /** Declare creating a template over a new root, in the scope. */
+    createTemplate<const Permission extends string>(permission: Permission) {
+        return method
+            .mutation({
+                title: t.context("action")`New template`,
+                permission,
+                target: "scope",
+                authorization: "create",
+                isPredicted: false,
+                input: CREATE_TEMPLATE_INPUT,
+                output: ObjectReference,
+            })
+            .replace((call) => call.createTemplate(call.input.title));
     },
 
     /** Declare saving a copy of an object as a new template's root. */

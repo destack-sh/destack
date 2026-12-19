@@ -211,7 +211,7 @@ test("save a task as a template and create from it", async () => {
     // create a second launch from it, under a title of its own
     const launch2 = await work.task.create({ scope, template: plan, title: "Launch v2" });
 
-    // list the numbered tasks and the unnumbered template root
+    // list the numbered tasks and the template root, titled as the template
     const read = async (templates: "exclude" | "only") => {
         const tasks = await work.task.findMany({ scope, templates, orderBy: { title: "asc" } });
 
@@ -232,7 +232,7 @@ test("save a task as a template and create from it", async () => {
             ["Review", 3],
             ["Review", 6],
         ],
-        templates: [["Launch", null]],
+        templates: [["Launch plan", null]],
         launch2: {
             title: "Launch v2",
             waitsOn: principal.user.reference(Scope.universe.id, users.alice),
@@ -263,7 +263,7 @@ test("save a sub-task as a template standing alone", async () => {
     expect({
         roots: roots.map((each) => [each.title, each.parent]),
         created: [read.title, read.parent],
-    }).toEqual({ roots: [["Draft", null]], created: ["Draft v2", null] });
+    }).toEqual({ roots: [["Draft plan", null]], created: ["Draft v2", null] });
 });
 
 test("create from a template first among its siblings", async () => {
@@ -394,6 +394,40 @@ test("save a board as a template and create from it with its cards", async () =>
         template: ["Done", "Todo", "Write"],
         next: ["Done", "Todo", "Write"],
         source: ["Done", "Todo", "Write"],
+    });
+});
+
+test("create a template over a new board and create from it", async () => {
+    // serve alice's space with no boards
+    await using objects = await TestObjectStore.open({
+        packages: [workPackage],
+        owners: [principal.user.reference(Scope.universe.id, users.alice)],
+    });
+    const work = objects.as(users.alice).client(workPackage);
+    const scope = objects.scope;
+
+    // create a template, put a card on its board, then create a board from it
+    const plan = await work.board.createTemplate({ scope, title: "Retro" });
+    const [root] = await work.board.findMany({ scope, templates: "only" });
+    const rootId = present(root, "the template's board").id;
+    const on = { scope, board: board.reference(scope, rootId) };
+    const wins = await work.card.create({ ...on, label: "Wins" });
+    const next = await work.board.create({ scope, template: plan, title: "Retro 2" });
+
+    // expect the root titled as the template and out of use, its card marked and copied
+    const cards = await work.card.findMany({ scope });
+    const added = await work.card.findMany({ scope, templates: "include" });
+    const live = await work.board.findMany({ scope });
+    expect({
+        marked: added.find((each) => each.id === wins.id)?.templateId === plan.id,
+        root: root?.title,
+        live: live.map((each) => each.title),
+        copied: cards.filter((each) => each.board.id === next.id).map((each) => each.label),
+    }).toEqual({
+        marked: true,
+        root: "Retro",
+        live: ["Retro 2"],
+        copied: ["Wins"],
     });
 });
 
