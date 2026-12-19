@@ -34,7 +34,14 @@ import * as style from "@destack/style";
 import type { Hue } from "@destack/style";
 import { stroke } from "@destack/theme/tokens.stylex";
 import { swatches } from "@destack/theme/swatch";
-import { ObjectAvatar, ObjectTitle } from "../avatar/index.ts";
+import { ObjectAvatar } from "../avatar/index.ts";
+import {
+    ObjectChip,
+    ObjectChipAvatar,
+    ObjectChipPreview,
+    ObjectChipTitle,
+    ObjectChipTrigger,
+} from "../object-chip/index.ts";
 import { Button } from "../button/index.ts";
 import { Icon } from "../icon/index.ts";
 import { RelativeTime } from "../relative-time/index.ts";
@@ -241,7 +248,13 @@ export function ActivityThread(properties: {
                     <ActivityBody>
                         <ActivityLine>
                             <ActivityActor>
-                                <ObjectTitle reference={resolved().resolvedBy} />
+                                <ObjectChip reference={resolved().resolvedBy}>
+                                    <ObjectChipTrigger variant="plain">
+                                        <ObjectChipAvatar />
+                                        <ObjectChipTitle />
+                                    </ObjectChipTrigger>
+                                    <ObjectChipPreview />
+                                </ObjectChip>
                             </ActivityActor>
                             <ActivityVerb>{locale().render(t`resolved a thread`)}</ActivityVerb>
                             <ActivityTime>
@@ -309,7 +322,12 @@ export function ActivityThreadCard(properties: {
                     {/* First comment, with a resolve button */}
                     <ActivityLine>
                         <ActivityActor>
-                            <ObjectTitle reference={properties.first.author} />
+                            <ObjectChip reference={properties.first.author}>
+                                <ObjectChipTrigger variant="plain">
+                                    <ObjectChipTitle />
+                                </ObjectChipTrigger>
+                                <ObjectChipPreview />
+                            </ObjectChip>
                         </ActivityActor>
                         <ActivityTime>
                             <RelativeTime value={properties.first.createdAt} length="narrow" />
@@ -341,7 +359,12 @@ export function ActivityThreadCard(properties: {
                                 <ActivityLine>
                                     <ObjectAvatar reference={reply().author} size="xs" />
                                     <ActivityActor>
-                                        <ObjectTitle reference={reply().author} />
+                                        <ObjectChip reference={reply().author}>
+                                            <ObjectChipTrigger variant="plain">
+                                                <ObjectChipTitle />
+                                            </ObjectChipTrigger>
+                                            <ObjectChipPreview />
+                                        </ObjectChip>
                                     </ActivityActor>
                                     <ActivityTime>
                                         <RelativeTime value={reply().createdAt} length="narrow" />
@@ -421,7 +444,13 @@ export function ActivitySession(properties: {
             <ActivityBody>
                 <ActivityLine>
                     <ActivityActor>
-                        <ObjectTitle reference={properties.session.caller} />
+                        <ObjectChip reference={properties.session.caller}>
+                            <ObjectChipTrigger variant="plain">
+                                <ObjectChipAvatar />
+                                <ObjectChipTitle />
+                            </ObjectChipTrigger>
+                            <ObjectChipPreview />
+                        </ObjectChip>
                     </ActivityActor>
                     <ActivityChange
                         object={properties.object}
