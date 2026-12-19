@@ -5167,10 +5167,20 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         ObjectType.#requireStorage(type, definition, type.traits);
         ObjectType.#requireRowSharing(type);
         ObjectType.#requireRoutes(type);
+        ObjectType.#requireLabels(type);
 
         // let each trait validate its options
         for (const { trait, options } of type.traits) {
             trait.validate?.(options, type, definition);
+        }
+    }
+
+    /** Require a label for each property and card field the presentation declares. */
+    static #requireLabels(type: ObjectType): void {
+        const { properties = [], card = [] } = type.presentation;
+        const unlabeled = [...properties, ...card].find((name) => type.label(name) === undefined);
+        if (unlabeled !== undefined) {
+            throw new TypeError(`object '${type.name}' presents '${unlabeled}' without a label`);
         }
     }
 
