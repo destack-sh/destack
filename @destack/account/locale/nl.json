@@ -348,6 +348,11 @@
             "locations": ["src/object/placement.ts"],
             "translation": "Plaatsen"
         },
+        "2rggm5bjivtrp": {
+            "source": "Could not send the email. Try again in a moment.",
+            "locations": ["src/error/error.ts"],
+            "translation": "Kon de mail niet versturen. Probeer het zo opnieuw."
+        },
         "2snxy3wakztk3": {
             "source": "Report",
             "context": "action",
@@ -399,11 +404,6 @@
             "context": "label",
             "locations": ["src/object/organization.ts"],
             "translation": "soort"
-        },
-        "2vbtswtpwtmiv": {
-            "source": "The mail could not be sent. Try again in a moment.",
-            "locations": ["src/error/error.ts"],
-            "translation": "De mail kon niet worden verstuurd. Probeer het zo opnieuw."
         },
         "2vkeewyjsodqa": {
             "source": [
@@ -540,6 +540,11 @@
             "locations": ["src/error/error.ts"],
             "translation": "Niemand heeft zich nog met dit e-mailadres aangemeld. Maak eerst je Destack."
         },
+        "3yz7e061w69y": {
+            "source": "Manage accounts, roles and machines",
+            "locations": ["src/package.ts"],
+            "translation": "Accounts, rollen en machines beheren"
+        },
         "7ac0wt0fmxrb": {
             "source": "Sign in to continue.",
             "locations": ["src/error/error.ts"],
@@ -562,11 +567,6 @@
             "context": "action",
             "locations": ["src/object/user.ts"],
             "translation": "Handle controleren"
-        },
-        "hvmsput6fctl": {
-            "source": "Manage accounts, roles and machines in the universe",
-            "locations": ["src/package.ts"],
-            "translation": "Accounts, rollen en machines in het universum beheren"
         },
         "igu55r4j8ywb": {
             "source": "Subscribe",

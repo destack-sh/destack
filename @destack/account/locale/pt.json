@@ -348,6 +348,11 @@
             "locations": ["src/object/placement.ts"],
             "translation": "Colocar"
         },
+        "2rggm5bjivtrp": {
+            "source": "Could not send the email. Try again in a moment.",
+            "locations": ["src/error/error.ts"],
+            "translation": "Não foi possível enviar o e-mail. Tenta de novo daqui a pouco."
+        },
         "2snxy3wakztk3": {
             "source": "Report",
             "context": "action",
@@ -399,11 +404,6 @@
             "context": "label",
             "locations": ["src/object/organization.ts"],
             "translation": "tipo"
-        },
-        "2vbtswtpwtmiv": {
-            "source": "The mail could not be sent. Try again in a moment.",
-            "locations": ["src/error/error.ts"],
-            "translation": "Não foi possível enviar o e-mail. Tenta de novo daqui a pouco."
         },
         "2vkeewyjsodqa": {
             "source": [
@@ -540,6 +540,11 @@
             "locations": ["src/error/error.ts"],
             "translation": "Ainda ninguém se registou com este e-mail. Cria primeiro o teu Destack."
         },
+        "3yz7e061w69y": {
+            "source": "Manage accounts, roles and machines",
+            "locations": ["src/package.ts"],
+            "translation": "Gerir contas, funções e máquinas"
+        },
         "7ac0wt0fmxrb": {
             "source": "Sign in to continue.",
             "locations": ["src/error/error.ts"],
@@ -562,11 +567,6 @@
             "context": "action",
             "locations": ["src/object/user.ts"],
             "translation": "Verificar identificador"
-        },
-        "hvmsput6fctl": {
-            "source": "Manage accounts, roles and machines in the universe",
-            "locations": ["src/package.ts"],
-            "translation": "Gerir contas, funções e máquinas do universo"
         },
         "igu55r4j8ywb": {
             "source": "Subscribe",

@@ -348,6 +348,11 @@
             "locations": ["src/object/placement.ts"],
             "translation": "Placer"
         },
+        "2rggm5bjivtrp": {
+            "source": "Could not send the email. Try again in a moment.",
+            "locations": ["src/error/error.ts"],
+            "translation": "Impossible d’envoyer le mail. Réessaie dans un instant."
+        },
         "2snxy3wakztk3": {
             "source": "Report",
             "context": "action",
@@ -399,11 +404,6 @@
             "context": "label",
             "locations": ["src/object/organization.ts"],
             "translation": "type"
-        },
-        "2vbtswtpwtmiv": {
-            "source": "The mail could not be sent. Try again in a moment.",
-            "locations": ["src/error/error.ts"],
-            "translation": "Le mail n’a pas pu être envoyé. Réessaie dans un instant."
         },
         "2vkeewyjsodqa": {
             "source": [
@@ -540,6 +540,11 @@
             "locations": ["src/error/error.ts"],
             "translation": "Personne ne s’est encore inscrit avec cet e-mail. Crée d’abord ton Destack."
         },
+        "3yz7e061w69y": {
+            "source": "Manage accounts, roles and machines",
+            "locations": ["src/package.ts"],
+            "translation": "Gérer les comptes, les rôles et les machines"
+        },
         "7ac0wt0fmxrb": {
             "source": "Sign in to continue.",
             "locations": ["src/error/error.ts"],
@@ -562,11 +567,6 @@
             "context": "action",
             "locations": ["src/object/user.ts"],
             "translation": "Vérifier l’identifiant"
-        },
-        "hvmsput6fctl": {
-            "source": "Manage accounts, roles and machines in the universe",
-            "locations": ["src/package.ts"],
-            "translation": "Gérer les comptes, rôles et machines de l’univers"
         },
         "igu55r4j8ywb": {
             "source": "Subscribe",
