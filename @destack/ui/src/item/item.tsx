@@ -1,5 +1,7 @@
 import { state } from "@destack/theme/state";
 import * as style from "@destack/style";
+import type { SwatchName } from "@destack/style";
+import { swatches } from "@destack/theme/swatch";
 import { transition } from "@destack/theme/motion";
 import { media } from "@destack/style/media.stylex";
 import { color, icon, radius, size, space, stroke, weight } from "@destack/theme/tokens.stylex";
@@ -15,7 +17,7 @@ import { field } from "@destack/object";
 import { t } from "@destack/locale";
 import { Separator, type SeparatorProperties } from "../separator/index.ts";
 import { renderElement, type Render } from "../render/index.ts";
-import { icons } from "../icon/icons.stylex.ts";
+import { icons, weights } from "../icon/icons.stylex.ts";
 import { contentMarker } from "../card/marker.stylex.ts";
 import { surface } from "@destack/theme/surface";
 
@@ -287,6 +289,12 @@ const medias = style.create({
         backgroundColor: color.muted,
         [icons.size]: icon.lg,
     },
+    // fill the icon's plate with its hue, as an app's tile
+    filled: (background: string, foreground: string) => ({
+        backgroundColor: background,
+        color: foreground,
+        [icons.weight]: weights.tile,
+    }),
     // fill the frame with an image, or with an icon drawn as one
     image: {
         [icons.size]: size[3],
@@ -451,15 +459,29 @@ export const ItemMedia = defineComponent({
     name: "itemMedia",
     properties: ITEM_MEDIA_PROPERTIES,
     render(
-        properties: RenderProperties<ItemElementProperties, typeof ITEM_MEDIA_PROPERTIES>,
+        properties: RenderProperties<
+            ItemElementProperties & {
+                /** The hue an icon's plate fills with, muted when absent. */
+                readonly color?: SwatchName | undefined;
+            },
+            typeof ITEM_MEDIA_PROPERTIES
+        >,
     ): JSX.Element {
-        const rest = omit(properties, "variant");
+        const rest = omit(properties, "variant", "color");
 
         return renderElement(
             "div",
             "item-media",
             rest,
-            () => [styles.media, medias[properties.variant]],
+            () => [
+                styles.media,
+                medias[properties.variant],
+                properties.color !== undefined &&
+                    medias.filled(
+                        swatches[properties.color].solid,
+                        swatches[properties.color].label,
+                    ),
+            ],
             {
                 get "data-variant"() {
                     return properties.variant;
