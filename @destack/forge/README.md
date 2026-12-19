@@ -43,11 +43,7 @@ export async function createSite(
 
 ### Installation
 
-The forge installs in every account's home with its Git storage and its credential vault.
-
-```sh
-destack install @destack/forge
-```
+Every space comes with the forge, its Git storage and its credential vault.
 
 ### Repositories
 
