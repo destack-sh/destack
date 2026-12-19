@@ -4,7 +4,7 @@ import { type MethodBuilder } from "../method/builder.ts";
 import { defineObject } from "../object/object.ts";
 import { ObjectPolicy } from "../object/access.ts";
 import { argument, plural, t } from "@destack/locale";
-import { schema } from "@destack/schema";
+import { present, schema } from "@destack/schema";
 
 /** The grants of a scope: what its principal lets delegates do for it. */
 export const grant = defineObject(
@@ -16,6 +16,7 @@ export const grant = defineObject(
         access: {
             represents: access.grant,
             permissions: access.grant.definition.permissions,
+            reserved: present(access.grant.definition.reserved, "the reserved grant permissions"),
         },
     },
     (method: MethodBuilder<typeof accessGrant>) => ({

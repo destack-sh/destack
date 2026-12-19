@@ -29,6 +29,7 @@ export const receipt = defineObject(
                 write: relation("owner"),
                 list: permission("write"),
             },
+            reserved: ["read", "write"],
         },
     },
     (method) => ({

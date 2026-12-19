@@ -32,6 +32,7 @@ export const reaction = defineObject(
                 read: through("parent", "read"),
                 write: intersection(relation("author"), through("parent", "react")),
             },
+            reserved: ["write"],
         },
         traits: [nested({ in: "any", add: "react" })],
     },
