@@ -228,29 +228,35 @@ export class ComputerDevice<
                 }
             });
 
-        // migrate the local objects' tables beside the device store's tables, in the device's scope
-        const { subject, database } = await ComputerDevice.#file(options.home, options.environment);
-        try {
-            await DeviceReplica.migrate(database, subject.id, objects, ComputerDevice.#stored());
-        } finally {
-            await database.close();
-        }
-
-        // sign people in with the keychain's sessions and client keys
+        // migrate the local objects' tables beside the device store's tables, then keep the open database
         const { environment } = options;
+        const file = await ComputerDevice.#file(options.home, environment);
+        try {
+            await DeviceReplica.migrate(
+                file.database,
+                file.subject.id,
+                objects,
+                ComputerDevice.#stored(),
+            );
 
-        return ComputerDevice.#open(
-            options,
-            (opened) =>
-                new NativeClient({
-                    issuer: opened.issuer,
-                    sessions: new SessionStore(keychain(SESSIONS)),
-                    keys: new ClientKey(keychain(CLIENT_KEYS), environment),
-                    logins: opened.local,
-                    environment,
-                    client: ComputerDevice.#registration(environment),
-                }),
-        );
+            // sign people in with the keychain's sessions and client keys
+            return await ComputerDevice.#open(
+                options,
+                (opened) =>
+                    new NativeClient({
+                        issuer: opened.issuer,
+                        sessions: new SessionStore(keychain(SESSIONS)),
+                        keys: new ClientKey(keychain(CLIENT_KEYS), environment),
+                        logins: opened.local,
+                        environment,
+                        client: ComputerDevice.#registration(environment),
+                    }),
+                file,
+            );
+        } catch (error) {
+            await file.database.close();
+            throw error;
+        }
     }
 
     /** Forget a device's sessions, client keys and machine keys, as uninstalls do. */
@@ -306,10 +312,12 @@ export class ComputerDevice<
     static async #open<Credential extends LoginCredential>(
         options: DeviceOptions,
         credential: (device: ComputerDevice) => Credential,
+        file?: { readonly subject: Subject; readonly database: SqliteDatabase },
     ): Promise<ComputerDevice<Credential>> {
-        // open the shared database and its local objects
+        // open the shared database unless already opened, then open its local objects
         const { environment } = options;
-        const { subject, database } = await ComputerDevice.#file(options.home, environment);
+        const { subject, database } =
+            file ?? (await ComputerDevice.#file(options.home, environment));
         const local = await ComputerDevice.#objects(
             subject,
             database,
