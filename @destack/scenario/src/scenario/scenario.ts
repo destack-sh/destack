@@ -313,6 +313,7 @@ export const VERBS: ReadonlySet<string> = new Set([
     "type",
     "compose",
     "fill",
+    "paste",
     // lifecycle: machines, apps and people
     "launch",
     "quit",
