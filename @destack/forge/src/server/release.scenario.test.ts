@@ -164,7 +164,11 @@ test("find a release", async () => {
             role: "app",
         }),
     );
-    expect(taken).toEqual(["CONFLICT", "NAME_EXISTS", "'name' already exists"]);
+    expect(taken).toEqual([
+        "CONFLICT",
+        "OBJECT_EXISTS",
+        "'package' with the same 'scope and name' already exists",
+    ]);
 });
 
 test("release a version once", async () => {
