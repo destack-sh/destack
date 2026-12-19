@@ -1,11 +1,22 @@
 import * as style from "@destack/style";
 import { defineScenario } from "@destack/scenario";
-import { text } from "@destack/theme/text";
-import { color, space, swatch, weight, width } from "@destack/theme/tokens.stylex";
+import * as typography from "@destack/theme/text";
+import { color, space, weight, width } from "@destack/theme/tokens.stylex";
 import { Badge } from "../badge/index.ts";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "../card/index.ts";
 import { Chart } from "./chart.tsx";
-import { areaY, barY, colorLegend, defineChart, dot, lineY } from "./index.ts";
+import {
+    areaY,
+    barX,
+    barY,
+    chartMark,
+    colorLegend,
+    defineChart,
+    dot,
+    group,
+    lineY,
+    text,
+} from "./index.ts";
 import { pie, polar, radialArc } from "./module/polar.ts";
 import { scaleBand } from "./module/scales/band.ts";
 import { scaleLinear } from "./module/scales/linear.ts";
@@ -45,16 +56,15 @@ const NOTES = [
 /** The notes written each month in the work notebook. */
 const WORK = WRITTEN.filter((row) => row.notebook === "Work");
 
-/** The accent fading from a third to nothing down an area, as a chart's fill. */
-const FADE = {
-    id: "fade",
-    x1: 0,
-    y1: 0,
-    x2: 0,
-    y2: 1,
-    stops: [
-        { offset: 0, color: swatch.series1Mark, opacity: 0.5 },
-        { offset: 1, color: swatch.series1Mark, opacity: 0 },
+/** The last month of each notebook, where its line ends in a dot. */
+const LATEST = WRITTEN.filter((row) => row.month === "Apr");
+
+/** A tooltip naming each notebook's notes in a month. */
+const MONTH_TOOLTIP = {
+    use: tooltip,
+    items: [
+        { channel: "x", label: "Month" },
+        { channel: "y", label: "Notes" },
     ],
 } as const;
 
@@ -70,13 +80,16 @@ export const chartLine = defineScenario({
         <Chart
             label="Notes written each month by notebook"
             definition={defineChart({
-                marks: [lineY(WRITTEN, { x: "month", y: "notes", z: "notebook" })],
+                marks: [
+                    lineY(WRITTEN, { x: "month", y: "notes", z: "notebook" }),
+                    dot(LATEST, { x: "month", y: "notes", color: "notebook", r: 4 }),
+                ],
                 scales: {
                     x: MONTHS,
                     y: { scale: scaleLinear, nice: true, grid: true },
                 },
                 color: { legend: colorLegend() },
-                tooltip,
+                tooltip: MONTH_TOOLTIP,
             })}
             table={{
                 rows: WRITTEN,
@@ -101,14 +114,13 @@ export const chartArea = defineScenario({
             height={240}
             definition={defineChart({
                 marks: [
-                    areaY(WORK, { x: "month", y: "notes", fill: `url(#${FADE.id})` }),
-                    lineY(WORK, { x: "month", y: "notes", strokeWidth: 2 }),
+                    areaY(WORK, { x: "month", y: "notes", ...chartMark.area }),
+                    lineY(WORK, { x: "month", y: "notes" }),
                 ],
                 scales: {
                     x: MONTHS,
                     y: { scale: scaleLinear, nice: true, grid: true },
                 },
-                gradients: [FADE],
                 tooltip,
             })}
         />
@@ -126,7 +138,13 @@ export const chartBar = defineScenario({
             xstyle={card.wide}
             label="Notes per notebook"
             definition={defineChart({
-                marks: [barY(NOTEBOOKS, { x: "notebook", y: "notes", radius: { end: 4 } })],
+                marks: [
+                    barY(NOTEBOOKS, {
+                        x: "notebook",
+                        y: "notes",
+                        ...chartMark.bar,
+                    }),
+                ],
                 scales: {
                     x: { scale: () => scaleBand().padding(0.4), axis: { label: "Notebook" } },
                     y: { scale: scaleLinear, nice: true, grid: true, axis: { label: "Notes" } },
@@ -181,6 +199,7 @@ export const chartPie = defineScenario({
                         marks: [
                             radialArc(pie(NOTEBOOKS, { value: "notes" }), {
                                 innerRadius: ({ radius }) => radius * 0.6,
+                                ...chartMark.arc,
                                 color: "notebook",
                                 key: "notebook",
                             }),
@@ -245,7 +264,7 @@ export const chartCard = defineScenario({
             <CardHeader>
                 <CardDescription>Notes written in Work</CardDescription>
                 <CardTitle>
-                    <span {...style.attrs(text["2xl"], card.figure)}>
+                    <span {...style.attrs(typography.text["2xl"], card.figure)}>
                         30
                         <Badge variant="soft" color="gray">
                             +43%
@@ -259,19 +278,19 @@ export const chartCard = defineScenario({
                     height={120}
                     definition={defineChart({
                         marks: [
-                            areaY(WORK, { x: "month", y: "notes", fill: `url(#${FADE.id})` }),
-                            lineY(WORK, { x: "month", y: "notes", strokeWidth: 2 }),
+                            areaY(WORK, { x: "month", y: "notes", ...chartMark.area }),
+                            lineY(WORK, { x: "month", y: "notes" }),
+                            dot(LATEST.slice(0, 1), { x: "month", y: "notes", r: 4 }),
                         ],
                         scales: {
                             x: { scale: () => scalePoint().padding(0) },
                             y: { scale: scaleLinear, nice: true },
                         },
                         guides: false,
-                        gradients: [FADE],
                         tooltip,
                     })}
                 />
-                <p {...style.attrs(text.xs, card.caption)}>Up from 21 in March</p>
+                <p {...style.attrs(typography.text.xs, card.caption)}>Up from 21 in March</p>
             </CardContent>
         </Card>
     ),
@@ -293,15 +312,15 @@ export const chartStackedBar = defineScenario({
                         x: "month",
                         y: "notes",
                         color: "notebook",
-                        radius: { end: 4, stack: "outer" },
+                        ...chartMark.stackedBar,
                     }),
                 ],
                 scales: {
-                    x: { scale: () => scaleBand().padding(0.4), axis: { label: "Month" } },
-                    y: { scale: scaleLinear, nice: true, grid: true, axis: { label: "Notes" } },
+                    x: { scale: () => scaleBand().padding(0.4) },
+                    y: { scale: scaleLinear, nice: true, grid: true },
                 },
                 color: { legend: colorLegend() },
-                tooltip,
+                tooltip: MONTH_TOOLTIP,
             })}
         />
     ),
@@ -327,6 +346,7 @@ export const chartDonutTotal = defineScenario({
                             marks: [
                                 radialArc(pie(NOTEBOOKS, { value: "notes" }), {
                                     innerRadius: ({ radius }) => radius * 0.7,
+                                    ...chartMark.arc,
                                     color: "notebook",
                                     key: "notebook",
                                 }),
@@ -339,10 +359,185 @@ export const chartDonutTotal = defineScenario({
                 })}
             />
             <div aria-hidden="true" {...style.attrs(card.middle)}>
-                <span {...style.attrs(text["2xl"], card.figure)}>{TOTAL}</span>
-                <span {...style.attrs(text.xs, card.caption)}>notes</span>
+                <span {...style.attrs(typography.text["2xl"], card.figure)}>{TOTAL}</span>
+                <span {...style.attrs(typography.text.xs, card.caption)}>notes</span>
             </div>
         </div>
+    ),
+});
+
+/** The notes written each month in four notebooks over half a year. */
+const MONTHLY = [
+    ["Jan", 18, 6, 4, 2],
+    ["Feb", 24, 4, 7, 3],
+    ["Mar", 21, 11, 5, 6],
+    ["Apr", 30, 15, 6, 4],
+    ["May", 27, 9, 9, 8],
+    ["Jun", 33, 12, 7, 11],
+].flatMap(([month, ...counts]) =>
+    ["Work", "Trips", "Recipes", "Reading"].map((notebook, index) => ({
+        month: String(month),
+        notebook,
+        notes: Number(counts[index]),
+    })),
+);
+
+/** The least gap between two end labels in notes, about a label's height on the plot. */
+const LABEL_GAP = 4;
+
+/** The last month of each of the four notebooks, each label moved up clear of the one below. */
+const MONTHLY_LATEST = MONTHLY.filter((row) => row.month === "Jun")
+    .toSorted((first, second) => first.notes - second.notes)
+    .map((row, index, rows) => {
+        // place the label at its value, else a gap above each label below
+        const floors = rows
+            .slice(0, index + 1)
+            .map((each, step) => each.notes + (index - step) * LABEL_GAP);
+        const at = Math.max(...floors);
+
+        return { ...row, at };
+    });
+
+/** A line per notebook over half a year, each ending in a dot with its count. */
+export const chartLines = defineScenario({
+    of: Chart,
+    name: "lines",
+    layout: "padded",
+    render: () => (
+        <Chart
+            label="Notes written each month in four notebooks"
+            height={260}
+            definition={defineChart({
+                marks: [
+                    lineY(MONTHLY, { x: "month", y: "notes", z: "notebook" }),
+                    dot(MONTHLY_LATEST, { x: "month", y: "notes", color: "notebook", r: 4 }),
+                    text(MONTHLY_LATEST, {
+                        x: "month",
+                        y: "at",
+                        text: "notes",
+                        anchor: "start",
+                        dx: 10,
+                    }),
+                ],
+                scales: {
+                    x: MONTHS,
+                    y: { scale: scaleLinear, nice: true, grid: true },
+                },
+                color: { legend: colorLegend() },
+                tooltip: MONTH_TOOLTIP,
+            })}
+        />
+    ),
+});
+
+/** Bars side by side per month, one per notebook. */
+export const chartGroupedBar = defineScenario({
+    of: Chart,
+    name: "groupedBar",
+    layout: "padded",
+    render: () => (
+        <Chart
+            label="Notes written each month by notebook, side by side"
+            height={240}
+            xstyle={card.wide}
+            definition={defineChart({
+                marks: [
+                    barY(WRITTEN, {
+                        x: "month",
+                        y: "notes",
+                        color: "notebook",
+                        layout: group(),
+                        ...chartMark.bar,
+                    }),
+                ],
+                scales: {
+                    x: { scale: () => scaleBand().padding(0.3) },
+                    y: { scale: scaleLinear, nice: true, grid: true },
+                },
+                color: { legend: colorLegend() },
+                tooltip: MONTH_TOOLTIP,
+            })}
+        />
+    ),
+});
+
+/** The notebooks ranked by their notes, each bar labelled with its count. */
+export const chartRanking = defineScenario({
+    of: Chart,
+    name: "ranking",
+    layout: "padded",
+    render: () => (
+        <Chart
+            label="Notebooks ranked by notes"
+            height={180}
+            xstyle={card.wide}
+            definition={defineChart({
+                marks: [
+                    barX(NOTEBOOKS, {
+                        x: "notes",
+                        y: "notebook",
+                        ...chartMark.bar,
+                    }),
+                    text(NOTEBOOKS, {
+                        x: "notes",
+                        y: "notebook",
+                        text: "notes",
+                        anchor: "start",
+                        dx: 8,
+                    }),
+                ],
+                scales: {
+                    x: { scale: scaleLinear, nice: true, axis: false },
+                    y: { scale: () => scaleBand().padding(0.3) },
+                },
+                tooltip,
+            })}
+        />
+    ),
+});
+
+/** The days of a two-week cycle: its scope, the work done and the even pace to finish. */
+const CYCLE = [0, 1, 3, 3, 5, 8, 9, 11, 11, 13, 16, 18, 19, 21].map((done, day) => ({
+    day: day + 1,
+    scope: day < 5 ? 20 : day < 9 ? 24 : 26,
+    done,
+    pace: Math.round(((day + 1) / 14) * 26),
+}));
+
+/** A cycle's burn-up: scope and done rising over its days, the even pace dashed. */
+export const chartBurnUp = defineScenario({
+    of: Chart,
+    name: "burnUp",
+    layout: "padded",
+    render: () => (
+        <Chart
+            label="Cycle progress: scope and done tasks by day"
+            height={240}
+            xstyle={card.wide}
+            definition={defineChart({
+                marks: [
+                    lineY(CYCLE, {
+                        x: "day",
+                        y: "pace",
+                        strokeWidth: 1.5,
+                        strokeDasharray: "6 4",
+                        stroke: color.mutedForeground,
+                    }),
+                    lineY(CYCLE, {
+                        x: "day",
+                        y: "scope",
+                        stroke: color.foreground,
+                    }),
+                    areaY(CYCLE, { x: "day", y: "done", ...chartMark.area }),
+                    lineY(CYCLE, { x: "day", y: "done" }),
+                ],
+                scales: {
+                    x: { scale: scaleLinear },
+                    y: { scale: scaleLinear, nice: true, grid: true },
+                },
+                tooltip,
+            })}
+        />
     ),
 });
 
@@ -365,6 +560,36 @@ export const chartMoveBetweenPoints = defineScenario({
         {
             press: "ArrowLeft",
             then: [{ name: { role: "status" }, is: "Notebook: Work\nNotes: 93" }],
+        },
+    ],
+});
+
+/** Point at the lines in March, which draws the crosshair and the month's tooltip. */
+export const chartPointAtLines = defineScenario({
+    of: Chart,
+    interaction: viewInteraction,
+    name: "pointAtLines",
+    from: chartLines,
+    parameters: {},
+    when: [
+        {
+            pointerMove: { role: "img", name: "Notes written each month in four notebooks" },
+            position: { x: 420, y: 120 },
+        },
+    ],
+});
+
+/** Point at a stacked bar, which brings out its month and its tooltip. */
+export const chartPointAtStackedBar = defineScenario({
+    of: Chart,
+    interaction: viewInteraction,
+    name: "pointAtStackedBar",
+    from: chartStackedBar,
+    parameters: {},
+    when: [
+        {
+            pointerMove: { role: "img", name: "Notes written each month by notebook" },
+            position: { x: 420, y: 160 },
         },
     ],
 });
