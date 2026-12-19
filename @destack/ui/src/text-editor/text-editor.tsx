@@ -1,4 +1,5 @@
 import { nth, present, Uuid } from "@destack/schema";
+import { useShell } from "@destack/view/frame";
 import {
     Keybinding,
     type TextBlock,
@@ -155,12 +156,15 @@ export type TextEditorContentProperties = Omit<
     readonly placeholder?: string;
     /** Whether people only read the text, as an earlier version shows it, as on a textarea. */
     readonly readonly?: boolean;
+    /** Take files pasted or dropped at the caret, such as to send and embed them. */
+    readonly onFiles?: (files: readonly File[]) => void;
 };
 
 /** Render a text's lines for editing. */
 export function TextEditorContent(properties: TextEditorContentProperties): JSX.Element {
     // track the DOM selection, and restore it after each change while focused
     const editor = useTextEditor();
+    const shell = useShell();
     const actions = useActions();
     const [redrawn, setRedrawn] = createSignal<ReadonlyMap<string, number>>(new Map(), {
         ownedWrite: true,
@@ -185,6 +189,21 @@ export function TextEditorContent(properties: TextEditorContentProperties): JSX.
               readonly redrawn: ReturnType<typeof redrawn>;
           }
         | undefined;
+
+    // give files to their taker, else paste the transfer as text
+    const take = (transfer: DataTransfer) => {
+        const files = [...transfer.files];
+        // give the files
+        if (properties.onFiles !== undefined && files.length > 0) {
+            properties.onFiles(files);
+        }
+        // paste the text
+        else {
+            editor.paste(transfer, shell);
+        }
+    };
+
+    // follow the DOM selection into the text
     const follow = () => {
         // read the DOM selection, except while composing
         //  or while the DOM selection is older than the text's
@@ -483,7 +502,7 @@ export function TextEditorContent(properties: TextEditorContentProperties): JSX.
                     editor.state.select(dropped.from);
                 }
                 if (event.dataTransfer !== null) {
-                    editor.paste(event.dataTransfer);
+                    take(event.dataTransfer);
                 }
                 break;
             }
@@ -592,7 +611,7 @@ export function TextEditorContent(properties: TextEditorContentProperties): JSX.
         follow();
         event.preventDefault();
         if (event.clipboardData !== null) {
-            editor.paste(event.clipboardData);
+            take(event.clipboardData);
         }
     };
 
@@ -629,7 +648,7 @@ export function TextEditorContent(properties: TextEditorContentProperties): JSX.
     // render the rich text for editing
     return (
         <Text
-            {...omit(properties, "placeholder", "readonly", "xstyle")}
+            {...omit(properties, "placeholder", "readonly", "onFiles", "xstyle")}
             blocks={editor.blocks()}
             editing={editing}
             isOpen={(block) => editor.isOpen(block)}
