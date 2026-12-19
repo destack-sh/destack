@@ -361,6 +361,12 @@
             "locations": ["src/tabs/tabs.tsx"],
             "translation": "Chaque onglet aussi large que les autres."
         },
+        "165kxxjhq7eqz": {
+            "source": "No templates",
+            "context": "title",
+            "locations": ["src/object-layout/phase.tsx"],
+            "translation": "Aucun modèle"
+        },
         "168bvnnop3trh": {
             "source": "Bump",
             "context": "action",
@@ -4342,6 +4348,12 @@
             "locations": ["src/alert/alert.tsx"],
             "translation": "Quelque chose qui a mal tourné ou ne peut être annulé."
         },
+        "2zpmb8tit8oto": {
+            "source": "Trash is empty",
+            "context": "title",
+            "locations": ["src/object-layout/phase.tsx"],
+            "translation": "La corbeille est vide"
+        },
         "2ztr7qtuf3d3a": {
             "source": "urgent",
             "context": "label",
@@ -6723,6 +6735,12 @@
             "source": "Press Space to pick up an item. Use the arrow keys to move it, Space to drop it and Escape to cancel.",
             "locations": ["src/drag/announcer.tsx"],
             "translation": "Appuyez sur Espace pour saisir un élément. Déplacez-le avec les touches fléchées, déposez-le avec Espace ou annulez avec Échap."
+        },
+        "a64xbydxjp60": {
+            "source": "Archive is empty",
+            "context": "title",
+            "locations": ["src/object-layout/phase.tsx"],
+            "translation": "L’archive est vide"
         },
         "acbo73ok457g": {
             "source": "No tabs open",

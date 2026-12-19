@@ -10,13 +10,28 @@ import { Icon } from "../icon/index.ts";
 /** The milliseconds of a day, which the trash's window counts in. */
 const DAY = 24 * 60 * 60 * 1000;
 
-/** The title and icon of each lifecycle phase a layout shows. */
+/** The title, icon and empty title of each lifecycle phase a layout shows. */
 export const LAYOUT_PHASES: Readonly<
-    Record<QueryPhase, { readonly title: Message; readonly icon: IconName }>
+    Record<
+        QueryPhase,
+        { readonly title: Message; readonly icon: IconName; readonly empty: Message }
+    >
 > = {
-    trashed: { title: t.context("title")`Trash`, icon: "trash" },
-    archived: { title: t.context("title")`Archive`, icon: "archive" },
-    template: { title: t.context("title")`Templates`, icon: "layout-template" },
+    trashed: {
+        title: t.context("title")`Trash`,
+        icon: "trash",
+        empty: t.context("title")`Trash is empty`,
+    },
+    archived: {
+        title: t.context("title")`Archive`,
+        icon: "archive",
+        empty: t.context("title")`Archive is empty`,
+    },
+    template: {
+        title: t.context("title")`Templates`,
+        icon: "layout-template",
+        empty: t.context("title")`No templates`,
+    },
 };
 
 /** Render the title of a layout's objects: their type's plural, or the phase it shows. */

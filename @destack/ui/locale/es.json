@@ -361,6 +361,12 @@
             "locations": ["src/tabs/tabs.tsx"],
             "translation": "Cada pestaña tan ancha como las demás."
         },
+        "165kxxjhq7eqz": {
+            "source": "No templates",
+            "context": "title",
+            "locations": ["src/object-layout/phase.tsx"],
+            "translation": "Sin plantillas"
+        },
         "168bvnnop3trh": {
             "source": "Bump",
             "context": "action",
@@ -4342,6 +4348,12 @@
             "locations": ["src/alert/alert.tsx"],
             "translation": "Algo que salió mal o no se puede deshacer."
         },
+        "2zpmb8tit8oto": {
+            "source": "Trash is empty",
+            "context": "title",
+            "locations": ["src/object-layout/phase.tsx"],
+            "translation": "La papelera está vacía"
+        },
         "2ztr7qtuf3d3a": {
             "source": "urgent",
             "context": "label",
@@ -6723,6 +6735,12 @@
             "source": "Press Space to pick up an item. Use the arrow keys to move it, Space to drop it and Escape to cancel.",
             "locations": ["src/drag/announcer.tsx"],
             "translation": "Pulsa Espacio para coger un elemento. Muévelo con las teclas de flecha, suéltalo con Espacio o cancela con Escape."
+        },
+        "a64xbydxjp60": {
+            "source": "Archive is empty",
+            "context": "title",
+            "locations": ["src/object-layout/phase.tsx"],
+            "translation": "El archivo está vacío"
         },
         "acbo73ok457g": {
             "source": "No tabs open",

@@ -361,6 +361,12 @@
             "locations": ["src/tabs/tabs.tsx"],
             "translation": "Jeder Tab so breit wie die anderen."
         },
+        "165kxxjhq7eqz": {
+            "source": "No templates",
+            "context": "title",
+            "locations": ["src/object-layout/phase.tsx"],
+            "translation": "Keine Vorlagen"
+        },
         "168bvnnop3trh": {
             "source": "Bump",
             "context": "action",
@@ -4342,6 +4348,12 @@
             "locations": ["src/alert/alert.tsx"],
             "translation": "Etwas, das schiefgegangen ist oder nicht rückgängig zu machen ist."
         },
+        "2zpmb8tit8oto": {
+            "source": "Trash is empty",
+            "context": "title",
+            "locations": ["src/object-layout/phase.tsx"],
+            "translation": "Papierkorb ist leer"
+        },
         "2ztr7qtuf3d3a": {
             "source": "urgent",
             "context": "label",
@@ -6723,6 +6735,12 @@
             "source": "Press Space to pick up an item. Use the arrow keys to move it, Space to drop it and Escape to cancel.",
             "locations": ["src/drag/announcer.tsx"],
             "translation": "Drücke die Leertaste, um ein Element aufzunehmen. Verschiebe es mit den Pfeiltasten, lege es mit der Leertaste ab oder brich mit Escape ab."
+        },
+        "a64xbydxjp60": {
+            "source": "Archive is empty",
+            "context": "title",
+            "locations": ["src/object-layout/phase.tsx"],
+            "translation": "Archiv ist leer"
         },
         "acbo73ok457g": {
             "source": "No tabs open",

@@ -27,6 +27,7 @@ import {
 import { Icon } from "../icon/index.ts";
 import { Loader } from "../loader/index.ts";
 import { ViewErrored } from "../view-state/index.ts";
+import { LAYOUT_PHASES } from "./phase.tsx";
 
 /** The properties of a layout's content. */
 export interface ObjectLayoutContentProperties<Row extends ObjectRow> {
@@ -119,6 +120,18 @@ export function ObjectLayoutEmpty<Row extends ObjectRow>(properties: {
     return (
         <Empty role="status">
             <Switch>
+                {/* None in the trash, archive or templates the layout shows */}
+                <Match when={query().phase()}>
+                    {(phase) => (
+                        <EmptyHeader>
+                            <EmptyMedia variant="icon">
+                                <Icon icon={LAYOUT_PHASES[phase()].icon} />
+                            </EmptyMedia>
+                            <EmptyTitle>{locale().render(LAYOUT_PHASES[phase()].empty)}</EmptyTitle>
+                        </EmptyHeader>
+                    )}
+                </Match>
+
                 {/* None at all: the type, what it is, and its creation with the layout's values */}
                 <Match when={query().isNone()}>
                     <EmptyHeader>
