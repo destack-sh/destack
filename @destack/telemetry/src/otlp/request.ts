@@ -105,9 +105,15 @@ const OptionalSpan = schema
     .regex(/^(?:[0-9a-f]{16})?$/u)
     .exactOptional();
 
-/** The attribute holding an exception's symbolicated frames. */
+/** The attribute holding an exception's resolved frames. */
 const FramesEntry = schema.looseObject({
     key: schema.literal(FRAMES_ATTRIBUTE),
+    value: schema.looseObject({ stringValue: schema.string() }),
+});
+
+/** The attribute holding an exception's raw stack trace. */
+const StacktraceEntry = schema.looseObject({
+    key: schema.literal("exception.stacktrace"),
     value: schema.looseObject({ stringValue: schema.string() }),
 });
 
@@ -537,30 +543,30 @@ export class OtlpExport {
         return new OtlpExport(this.signal, { ...request, [groups]: stamped });
     }
 
-    /** Attribute the exception frames in the export's logs and span events. */
-    async attribute(
-        attribute: (frames: readonly StackFrame[]) => Promise<StackFrame[]>,
+    /** Resolve the exception frames in the export's logs and span events. */
+    async resolve(
+        resolve: (frames: readonly StackFrame[]) => Promise<StackFrame[]>,
     ): Promise<OtlpExport> {
-        // rewrite the frames of each log record
+        // resolve the frames of each log record
         if (this.signal === "logs") {
             const request = this.#read(OtlpLogsRequest);
             for (const group of request.resourceLogs) {
                 for (const scoped of group.scopeLogs) {
                     for (const record of scoped.logRecords) {
-                        record.attributes = await attributeFrames(record.attributes, attribute);
+                        record.attributes = await resolveFrames(record.attributes, resolve);
                     }
                 }
             }
 
             return new OtlpExport(this.signal, request);
         }
-        // rewrite the frames of each span's events
+        // resolve the frames of each span's events
         else if (this.signal === "traces") {
             const request = this.#read(OtlpTracesRequest);
             for (const group of request.resourceSpans) {
                 for (const scoped of group.scopeSpans) {
                     for (const event of scoped.spans.flatMap((span) => span.events)) {
-                        event.attributes = await attributeFrames(event.attributes, attribute);
+                        event.attributes = await resolveFrames(event.attributes, resolve);
                     }
                 }
             }
@@ -574,25 +580,38 @@ export class OtlpExport {
     }
 }
 
-/** Attribute an exception's symbolicated frames. */
-async function attributeFrames(
+/** Resolve an exception's frames from existing frames or its raw stack trace. */
+async function resolveFrames(
     attributes: OtlpAttributes,
-    attribute: (frames: readonly StackFrame[]) => Promise<StackFrame[]>,
+    resolve: (frames: readonly StackFrame[]) => Promise<StackFrame[]>,
 ): Promise<OtlpAttributes> {
-    return Promise.all(
-        attributes.map(async (entry) => {
-            // keep other attributes
-            const frames = FramesEntry.safeParse(entry);
-            if (!frames.success) {
-                return entry;
-            }
+    // rewrite existing frames when already attached
+    const existing = attributes.findIndex((entry) => FramesEntry.safeParse(entry).success);
+    if (existing !== -1) {
+        const parsed = FramesEntry.parse(attributes[existing]);
+        const read = StackFrame.array().parse(JSON.parse(parsed.value.stringValue));
+        const resolved = await resolve(read);
 
-            // rewrite the frames
-            const read = StackFrame.array().parse(JSON.parse(frames.data.value.stringValue));
+        return attributes.map((entry, index) =>
+            index === existing
+                ? { ...entry, value: { stringValue: JSON.stringify(resolved) } }
+                : entry,
+        );
+    }
 
-            return { ...entry, value: { stringValue: JSON.stringify(await attribute(read)) } };
-        }),
-    );
+    // otherwise parse the raw stack trace and attach the resolved frames
+    const stacktrace = attributes
+        .map((entry) => StacktraceEntry.safeParse(entry))
+        .find((parsed) => parsed.success);
+    if (stacktrace === undefined) {
+        return attributes;
+    }
+    const resolved = await resolve(StackFrame.read(stacktrace.data.value.stringValue));
+
+    return [
+        ...attributes,
+        { key: FRAMES_ATTRIBUTE, value: { stringValue: JSON.stringify(resolved) } },
+    ];
 }
 
 /** Nanoseconds per second. */

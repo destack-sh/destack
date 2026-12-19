@@ -13,7 +13,6 @@ import { BatchSpanProcessor, type ReadableSpan, type SpanExporter } from "@opent
 import type { TelemetryMeterProvider, TelemetryOptions } from "../sdk/index.ts";
 import { RatioSampler } from "../trace/sampler.ts";
 import { TailSampler } from "../trace/tail.ts";
-import { StackFrame, type Symbolicator } from "@destack/package/stack";
 import type { LineExporter } from "@destack/environment/line";
 import { type Environment, Random, Backoff, RetryPolicy } from "@destack/environment";
 import { TelemetryError } from "../error/error.ts";
@@ -116,10 +115,8 @@ export interface OtlpTarget {
 /** Deliver one OTLP/JSON export request of a signal, rejecting a refused or aborted delivery. */
 export type OtlpSend = (signal: OtlpSignal, body: Uint8Array, abort: AbortSignal) => Promise<void>;
 
-/** How an exporter reads exceptions and how long it lets a delivery take. */
+/** How long an exporter lets a delivery take. */
 export interface OtlpExporterOptions {
-    /** The symbolicator of the build the exceptions ran, absent where none is at hand. */
-    readonly symbolicator?: Pick<Symbolicator, "frames">;
     /** How long one delivery may take before its export fails, in milliseconds. */
     readonly timeout?: number;
 }
@@ -131,24 +128,17 @@ export class OtlpExporter {
 
     /** Deliver one request. */
     readonly #send: OtlpSend;
-    /** Report an exception whose frames the exporter could not read. */
+    /** Report a failed export delivery. */
     readonly #report: (error: Error) => void;
-    /** The symbolicator of the build the exceptions ran, absent where none is at hand. */
-    readonly #symbolicator: Pick<Symbolicator, "frames"> | undefined;
     /** The deliveries in flight. */
     readonly #pending = new Set<Promise<void>>();
     /** How long one delivery may take before its export fails, in milliseconds. */
     readonly #timeout: number;
 
-    /** The log record exporter, symbolicating exceptions first. */
+    /** The log record exporter. */
     readonly logs: LogRecordExporter = {
-        export: (records: ReadableLogRecord[], done: (result: ExportResult) => void) => {
-            const exporting = this.#symbolicate(records).then(() =>
-                this.deliver("logs", JsonLogsSerializer.serializeRequest(records), done),
-            );
-            this.#pending.add(exporting);
-            exporting.finally(() => this.#pending.delete(exporting)).catch(reportError);
-        },
+        export: (records: ReadableLogRecord[], done: (result: ExportResult) => void) =>
+            this.deliver("logs", JsonLogsSerializer.serializeRequest(records), done),
         shutdown: () => this.drain(),
         forceFlush: () => this.drain(),
     };
@@ -161,25 +151,19 @@ export class OtlpExporter {
         forceFlush: () => this.drain(),
     };
 
-    /** Export through a delivery, symbolicating through a build. */
+    /** Export through a delivery. */
     constructor(send: OtlpSend, report: (error: Error) => void, options: OtlpExporterOptions = {}) {
-        // keep the delivery, the report, the symbolicator and the timeout
+        // keep the delivery, the report and the timeout
         this.#send = send;
         this.#report = report;
-        this.#symbolicator = options.symbolicator;
         this.#timeout = options.timeout ?? EXPORT_TIMEOUT_MILLISECONDS;
     }
 
     /** Export over OTLP/HTTP below a target's endpoint, each signal at its `/v1/<signal>` path. */
-    static http(
-        target: OtlpTarget,
-        report: (error: Error) => void,
-        symbolicator?: Pick<Symbolicator, "frames">,
-    ): OtlpExporter {
+    static http(target: OtlpTarget, report: (error: Error) => void): OtlpExporter {
         return new OtlpExporter(
             (signal, body, abort) => OtlpExporter.post(target, signal, body, abort),
             report,
-            symbolicator === undefined ? {} : { symbolicator },
         );
     }
 
@@ -446,29 +430,6 @@ export class OtlpExporter {
         );
         this.#pending.add(delivery);
         delivery.finally(() => this.#pending.delete(delivery)).catch(reportError);
-    }
-
-    /** Attach each exception record's frames, symbolicated through the build it ran. */
-    async #symbolicate(records: readonly ReadableLogRecord[]): Promise<void> {
-        // leave records as they are without a build
-        const symbolicator = this.#symbolicator;
-        if (symbolicator === undefined) {
-            return;
-        }
-
-        // resolve each stack trace, keeping a record's raw trace when its resolution fails
-        for (const record of records) {
-            const stack = record.attributes["exception.stacktrace"];
-            if (typeof stack !== "string") {
-                continue;
-            }
-            try {
-                const frames = await symbolicator.frames(StackFrame.read(stack));
-                Object.assign(record.attributes, { [FRAMES_ATTRIBUTE]: JSON.stringify(frames) });
-            } catch (cause) {
-                this.#report(cause instanceof Error ? cause : new Error(String(cause)));
-            }
-        }
     }
 
     /** Wait for the deliveries in flight. */

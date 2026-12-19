@@ -10,6 +10,7 @@ import { schema } from "@destack/schema";
 import { startTelemetry } from "../bun/index.ts";
 import { OtlpExporter, type OtlpSignal } from "./exporter.ts";
 import { OtlpMetricExporter } from "./metric.ts";
+import { OtlpExport } from "./request.ts";
 
 /** The instrumented package. */
 const source = {
@@ -375,8 +376,8 @@ test("retry an unavailable receiver", async () => {
     });
 });
 
-test("export symbolicated exceptions", async () => {
-    // resolve each frame to its source, as a build's source maps do
+test("resolve exported exception stack traces", async () => {
+    // export a raw exception record, then resolve its frames at the receiver
     await using simulation = testSimulation();
     const environment = simulation.environment("test");
     const delivered: unknown[] = [];
@@ -388,12 +389,6 @@ test("export symbolicated exceptions", async () => {
         },
         (error) => {
             throw error;
-        },
-        {
-            symbolicator: {
-                frames: async (frames) =>
-                    frames.map((frame) => ({ ...frame, path: "src/note.ts", line: 7, column: 3 })),
-            },
         },
     );
     const telemetry = await startTelemetry(
@@ -414,6 +409,12 @@ test("export symbolicated exceptions", async () => {
     } finally {
         await telemetry.shutdown();
     }
+
+    // resolve the exported raw stack trace through OtlpExport.resolve
+    const resolved = await new OtlpExport("logs", delivered[0]).resolve(async (frames) =>
+        frames.map((frame) => ({ ...frame, path: "src/note.ts", line: 7, column: 3 })),
+    );
+    delivered[0] = resolved.body;
 
     // keep the resolved frames beside the raw trace
     const frames = [
