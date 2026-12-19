@@ -8,6 +8,12 @@ const BAR_RADIUS = 4;
 /** The share of a series color an area takes, as a wash under its line. */
 const AREA_WASH = 0.1;
 
+/** The dashes of a reference line in pixels: short, so it reads apart from the data. */
+const REFERENCE_DASHES = "3 3";
+
+/** The opacity of a reference line or rule, quieter than the data it frames. */
+const REFERENCE_OPACITY = 0.5;
+
 /** The angle between a donut's segments in radians, about a 2px gap on a 200px ring. */
 const ARC_GAP = 0.02;
 
@@ -22,6 +28,10 @@ export const chartMark = {
     stackedBar: { maxThickness: BAR_WIDTH, radius: { end: BAR_RADIUS, stack: "outer" } },
     /** An area, as a wash under its line. */
     area: { fillOpacity: AREA_WASH },
+    /** A reference line, such as an ideal pace, dashed and quiet. */
+    reference: { strokeDasharray: REFERENCE_DASHES, strokeOpacity: REFERENCE_OPACITY },
+    /** A rule marking a point on an axis, such as today. */
+    rule: { strokeOpacity: REFERENCE_OPACITY },
     /** A donut's or pie's segment, apart from its neighbours with rounded corners. */
     arc: { padAngle: () => ARC_GAP, cornerRadius: ARC_RADIUS },
 } as const;
