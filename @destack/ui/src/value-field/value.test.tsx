@@ -1,4 +1,4 @@
-import { ActionInput, field, type ValueType } from "@destack/object";
+import { ActionInput, field, Glyph, Icon, type ValueType } from "@destack/object";
 import { JsonValue, schema, toJsonSchema } from "@destack/schema";
 import { expect, test } from "@destack/test";
 import { render } from "@destack/view/test";
@@ -58,5 +58,23 @@ test("draw each value kind", () => {
         "0, 2.5",
         "Box· ellipse, 4, 3",
         "Group",
+    ]);
+});
+
+test("draw an icon as its glyph", () => {
+    // draw a glyph and an icon's glyph as an image named by the icon, never as JSON
+    const types = [field.json(Glyph).valueType, field.json(Icon).valueType];
+    const drawn = types.map((type) => {
+        const { container } = render(() => <Value type={type} value={{ icon: "brain-off" }} />);
+
+        return [
+            container.textContent,
+            container.querySelector('[role="img"]')?.getAttribute("aria-label"),
+        ];
+    });
+
+    expect(drawn).toEqual([
+        ["", "brain-off"],
+        ["", "brain-off"],
     ]);
 });

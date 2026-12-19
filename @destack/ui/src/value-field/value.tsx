@@ -7,7 +7,7 @@ import {
     ValueType,
     type ValueStructure,
 } from "@destack/object";
-import { type JsonObject, type JsonValue, PlainDate, schema } from "@destack/schema";
+import { type JsonObject, type JsonValue, PlainDate, present, schema } from "@destack/schema";
 import { linkHref } from "./link.tsx";
 import { Link } from "../link/index.ts";
 import { ObjectReference } from "@destack/sync";
@@ -24,6 +24,7 @@ import {
 } from "../object-chip/index.ts";
 import { ChoiceIcon } from "../choice-icon/index.ts";
 import { Icon } from "../icon/index.ts";
+import { Glyph } from "../glyph/index.ts";
 import { Badge } from "../badge/index.ts";
 import { Cluster } from "../cluster/index.ts";
 
@@ -182,6 +183,31 @@ function draw(type: ValueType, value: JsonValue | undefined, locale: Localizatio
                     )}
                 </For>
             </Cluster>
+        );
+    }
+
+    // show any other list as its items, each as its type shows it
+    const item = ActionInput.item(type);
+    if (item !== undefined) {
+        return (
+            <Cluster space="2">
+                <For each={schema.array(schema.json()).parse(value)}>
+                    {(each) => draw(item, each, locale)}
+                </For>
+            </Cluster>
+        );
+    }
+
+    // show a glyph as itself, named by its emoji or icon
+    const glyph = ValueType.glyph(type, value);
+    if (glyph !== undefined) {
+        return (
+            <span {...style.attrs(styles.icon)}>
+                <Glyph
+                    glyph={glyph}
+                    label={present(ValueType.plain(type, value, locale), "a glyph's name")}
+                />
+            </span>
         );
     }
 
