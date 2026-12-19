@@ -25,6 +25,7 @@ import {
     OrderBy,
     Row,
     type Scalar,
+    Excerpt,
     Expression,
     LogPosition,
     Search,
@@ -3503,14 +3504,26 @@ function changedOf(type: ObjectType): Expression {
         : Expression.literal(0);
 }
 
-/** Cut the passage of an object's searched long texts a search matches, absent without one. */
+/** Cut the passage of an object's searched long texts a search matches, else their start. */
 function excerptOf(type: ObjectType, search: Search, row: JsonObject): TextSpan[] | undefined {
-    for (const name of type.text.filter((each) => type.search?.text.includes(each) === true)) {
-        // cut the matched line with its nodes
-        const spans = schema.array(TextSpan).parse(row[name] ?? []);
+    // read each searched long text with its nodes
+    const texts = type.text
+        .filter((each) => type.search?.text.includes(each) === true)
+        .map((name) => schema.array(TextSpan).parse(row[name] ?? []));
+
+    // cut the first matched line
+    for (const spans of texts) {
         const excerpt = search.excerpt(TextSpan.lines(spans));
         if (excerpt !== undefined) {
             return TextSpan.excerpt(excerpt, TextSpan.nodes(spans));
+        }
+    }
+
+    // cut the start of the first text with words where none matches
+    for (const spans of texts) {
+        const start = Excerpt.start(TextSpan.lines(spans));
+        if (start !== undefined) {
+            return TextSpan.excerpt(start, TextSpan.nodes(spans));
         }
     }
 

@@ -236,6 +236,10 @@ test("search across presentable types with access control, text edits, typo corr
     // cut the matched line, a literal U+FFFC as a space
     expect(pageHit?.excerpt).toEqual([{ text: "Zero-downtime deployment with guide." }]);
 
+    // cut the body's start for a page found by its title alone
+    const titled = await store.search(alice, spaceId, "roadmap", { limit: 10 });
+    expect(titled.hits.map((hit) => hit.excerpt)).toEqual([[{ text: "Intro" }]]);
+
     // quoted phrases match contiguous words only
     const phraseHit = await store.search(alice, spaceId, '"zero-downtime deployment"', {
         limit: 10,

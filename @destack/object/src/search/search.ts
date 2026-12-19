@@ -1,6 +1,7 @@
 import { type AccessContext, PRESENT } from "@destack/access";
 import {
     Condition,
+    Excerpt,
     Expression,
     type JsonCondition,
     type Row,
@@ -697,7 +698,7 @@ function incrementFacet(
     counts[dimension] = bucket;
 }
 
-/** Cut the passage of a document a search matches, its body first, else its subtitle. */
+/** Cut the passage of a document a search matches: its body, its subtitle, else its start. */
 function excerptOf(document: SearchDocument, search: Search): TextSpan[] | undefined {
     // cut the body, reading its nodes back
     const body = search.excerpt(document.body);
@@ -707,8 +708,14 @@ function excerptOf(document: SearchDocument, search: Search): TextSpan[] | undef
 
     // cut the subtitle instead
     const subtitle = search.excerpt(document.subtitle);
+    if (subtitle !== undefined) {
+        return TextSpan.excerpt(subtitle, []);
+    }
 
-    return subtitle === undefined ? undefined : TextSpan.excerpt(subtitle, []);
+    // cut the body's start where nothing in it matches
+    const start = Excerpt.start(document.body);
+
+    return start === undefined ? undefined : TextSpan.excerpt(start, document.nodes);
 }
 
 /** Refuse a variable in a search's condition. */

@@ -291,7 +291,7 @@ test("search rich text as read", async () => {
         withTitle: [["Plans", [{ text: "The margins 東京都庁" }]]],
         joined: [],
         han: [["Plans", [{ text: "The margins 東京都庁" }]]],
-        title: [["Plans", undefined]],
+        title: [["Plans", [{ text: "Harbour" }]]],
         none: [],
     });
 });
