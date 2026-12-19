@@ -204,7 +204,14 @@ export class MemoryMachine {
 
         return {
             origin: network.origin,
-            fetch: (request, options) => network.fetch(request, options),
+            // fail fetches while offline, as a browser's fetch rejects without a network
+            fetch: async (request, options) => {
+                if (isOffline()) {
+                    throw new TypeError("network is invalid: the device is offline");
+                }
+
+                return await network.fetch(request, options);
+            },
             connect: (address, options) => network.connect(address, options),
             websocket: (url, protocols) => network.websocket(url, protocols),
             forward: (upgrade, url) => network.forward(upgrade, url),
