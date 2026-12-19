@@ -263,6 +263,13 @@ export const Numbered = {
         return Numbered.take(object, values, context);
     },
 
+    /** List the fields of a key on the face: its number, identifier and key field. */
+    face(numbering: Numbering): readonly string[] {
+        const key = numbering.key === undefined ? [] : [numbering.key];
+
+        return ["number", ...(numbering.identifier === undefined ? [] : ["identifier"]), ...key];
+    },
+
     /** Take the next number, as the columns it writes: the number and any frozen identifier. */
     async take(
         object: ObjectType,
