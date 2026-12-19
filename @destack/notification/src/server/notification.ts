@@ -109,8 +109,9 @@ async function deliver(
     const key = sends.length === 0 ? undefined : await readMessageKey(context);
     const push = { notification: row.id, notice: entry.notice };
     const source = notification.reference(context.scope, row.id);
+    const { title, body } = entry.notice;
     for (const { to } of sends) {
-        const content = compose(server, to, entry.notice.content, push, context.scope);
+        const content = compose(server, to, { title, body }, push, context.scope);
         await createMessage(context, present(key, "the home's message key"), to, content, source);
     }
 

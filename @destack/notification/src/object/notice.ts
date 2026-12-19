@@ -2,10 +2,10 @@ import { intersection, none, relation, through } from "@destack/access";
 import { space } from "@destack/account/object";
 import { type SelectRecord } from "@destack/db";
 import { argument, plural, t } from "@destack/locale";
-import { defineObject, expiring, field, nested } from "@destack/object";
+import { defineObject, expiring, field, nested, presentable } from "@destack/object";
 import { DeclarationName, PackageId } from "@destack/package";
 import { schema } from "@destack/schema";
-import { NotificationAction, NotificationContent } from "../notification/content.ts";
+import { NotificationAction } from "../notification/content.ts";
 import { REASONS } from "./subscription.ts";
 
 /** How strongly a notification interrupts, after mobile interruption levels. */
@@ -81,8 +81,10 @@ export const notice = defineObject(
             /** When it last occurred. */
             occurredAt: field.time(),
 
-            /** The text every channel shows, rendered in its recipient's locale. */
-            content: field.json(NotificationContent),
+            /** The headline every channel shows, in its recipient's locale. */
+            title: field.string(),
+            /** The text below the headline, in its recipient's locale. */
+            body: field.string(),
             /** The line a summary shows for it, such as "3 mentions", in its recipient's locale. */
             summary: field.string(),
             /** The actions offered beside it, the first the default. */
@@ -103,6 +105,7 @@ export const notice = defineObject(
             },
         },
         traits: [
+            presentable({ subtitle: "body" }),
             nested({ in: "any", add: "notify", on: { trait: "tracked", by: "read" } }),
             expiring([{ after: { days: 180 }, from: "occurredAt" }]),
         ],
