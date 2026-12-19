@@ -36,7 +36,6 @@ export const PackageError = defineErrorFamily(
 
             // not found
             OUTPUT_NOT_FOUND: {},
-            SOURCE_MAP_NOT_FOUND: {},
 
             // required
             VERSION_REQUIRED: {},

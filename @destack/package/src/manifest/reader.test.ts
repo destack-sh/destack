@@ -184,21 +184,15 @@ test("read lists once", async () => {
     ]);
 
     // read every list and the declarations twice, loading each file once after the failed read
-    const read = () => Promise.all([reader.files(), reader.sourceMaps(), reader.declarations()]);
+    const read = () => Promise.all([reader.files(), reader.declarations()]);
     const first = await read();
     const second = await read();
     expect(loaded.toSorted()).toEqual(
-        [
-            lists.files.path,
-            lists.files.path,
-            lists.sourceMaps.path,
-            lists.declarations.path,
-        ].toSorted(),
+        [lists.files.path, lists.files.path, lists.declarations.path].toSorted(),
     );
 
     // answer the second reads with the first reads' lists, deriving the same declarations
-    const isReused = second.slice(0, 2).map((value, index) => value === first[index]);
-    expect([isReused, second[2]]).toEqual([[true, true], first[2]]);
+    expect([second[0] === first[0], second[1]]).toEqual([true, first[1]]);
 });
 
 test("share frozen parsed lists", async () => {

@@ -7,7 +7,7 @@ import { BuildManifest } from "./manifest.ts";
 import type { PackageOutput } from "./output.ts";
 import { ViewDescription } from "./view.ts";
 import { Runtime } from "../runtime/index.ts";
-import { BuildListCache, BuildReader, MANIFEST_PATH, MAP_SUFFIX } from "./reader.ts";
+import { BuildListCache, BuildReader, MANIFEST_PATH } from "./reader.ts";
 import { Digest, present, schema } from "@destack/schema";
 
 /** The file of a layer directory indexing its releases, builds and files. */
@@ -394,13 +394,8 @@ export class BuildLayer {
         return this.#index.bundles.some((bundle) => bundle.digest === digest);
     }
 
-    /** Refuse a build's file the layer dropped: a source map, or an output file. */
+    /** Refuse a build's file the layer dropped. */
     #requireFile(manifest: BuildManifest, path: string): void {
-        // refuse a dropped source map
-        if (path.endsWith(MAP_SUFFIX)) {
-            this.requireMaps(path);
-        }
-
         // refuse an output file the machine's layer drops
         const { machine } = this.#index;
         const output = Object.values(manifest.outputs).find((each) =>
@@ -410,16 +405,6 @@ export class BuildLayer {
             throw PackageError.of(
                 "OUTPUT_NOT_FOUND",
                 `output file '${path}' not found: layer of machine '${machine}' drops it`,
-            );
-        }
-    }
-
-    /** Refuse a source map at a path when the layer dropped its source maps. */
-    requireMaps(path: string): void {
-        if (this.#index.machine === "cloud") {
-            throw PackageError.of(
-                "SOURCE_MAP_NOT_FOUND",
-                `source map '${path}' not found: the cloud layer dropped its source maps`,
             );
         }
     }

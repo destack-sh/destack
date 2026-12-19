@@ -26,8 +26,8 @@ import type { Runtime } from "../runtime/index.ts";
 
 /** The format of a build's manifest. */
 export const MANIFEST_FORMAT = new Format("@destack/package", "manifest", {
-    current: 3,
-    oldest: 3,
+    current: 4,
+    oldest: 4,
 });
 
 /** How a space installs a build: as a server or through a protocol's server. */
@@ -73,8 +73,6 @@ const manifest = schema.object({
     lists: schema.object({
         /** The source, executable and asset files. */
         files: PackageFile,
-        /** The source maps of generated files. */
-        sourceMaps: PackageFile,
         /** The declarations the build's evaluation described, with the members they derive. */
         declarations: PackageFile,
         /** The relationships between the declarations and members, as edges. */

@@ -18,12 +18,6 @@ const FIELDS = {
             size: 2,
             mediaType: "application/json",
         },
-        sourceMaps: {
-            path: "manifest/sourceMaps.json",
-            digest: "0".repeat(64),
-            size: 2,
-            mediaType: "application/json",
-        },
         declarations: {
             path: "manifest/declarations.json",
             digest: "0".repeat(64),
@@ -82,8 +76,8 @@ test("digest the manifest beside its format", async () => {
     // compare the digest beside the tag: a changed shape takes a raised number and a new digest
     const { crypto } = testSimulation().environment("test");
     expect(await MANIFEST_FORMAT.describe(toJsonShape(BuildManifest), crypto)).toEqual({
-        format: "destack.package.manifest/3",
-        oldest: 3,
-        digest: "ea4ed65c61d5b0bd4cdd17828541f7b351170a1c3bca4066614744122f9b79e5",
+        format: "destack.package.manifest/4",
+        oldest: 4,
+        digest: "17d1da4cb6e03ace7f266b8942b36f4b2812dcf628507aaa0d695b13768de02e",
     });
 });

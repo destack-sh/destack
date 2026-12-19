@@ -1,7 +1,6 @@
 import { type Crypto, type FileHandle, type FileSystem, Once } from "@destack/environment";
 import { Digest, type JsonObject, JsonValue, present, schema } from "@destack/schema";
 import { PackageFile, PackagePath } from "../file/file.ts";
-import { SourceMapReference } from "../source/map.ts";
 import { Declaration } from "../graph/declaration.ts";
 import { Edge } from "../graph/edge.ts";
 import { PackageError } from "../error/index.ts";
@@ -22,9 +21,6 @@ export const LOADED_RUNTIMES: ReadonlySet<Runtime> = new Set<Runtime>(["workerd"
 
 /** A specifier naming a package by name: no relative or absolute path, and no URL scheme. */
 const BARE_SPECIFIER = /^(?![./]|[a-z][a-z0-9+.-]*:)/u;
-
-/** The suffix of a module's source map beside it. */
-export const MAP_SUFFIX = ".map";
 
 /** The path of a JavaScript module. */
 const MODULE_PATH = /\.m?js$/u;
@@ -128,8 +124,6 @@ export class BuildReader {
     readonly stream: (path: string, signal?: AbortSignal) => Promise<ReadableStream<Uint8Array>>;
     /** The file list, read once. */
     readonly #files = new Once<readonly PackageFile[]>();
-    /** The source map list, read once. */
-    readonly #sourceMaps = new Once<readonly SourceMapReference[]>();
     /** The listed files by path, read once. */
     readonly #listed = new Once<ReadonlyMap<string, PackageFile>>();
     /** The manifest's digest, the build's address, taken once. */
@@ -242,16 +236,13 @@ export class BuildReader {
             .filter((output) => LOADED_RUNTIMES.has(output.runtime))
             .map((output) => `${output.directory}/`);
 
-        // leave out each module below them that no root reaches, with the source map beside it
+        // leave out each module below them that no root reaches
         const isLeft = (file: PackageFile) => {
-            const module = file.path.endsWith(MAP_SUFFIX)
-                ? file.path.slice(0, -MAP_SUFFIX.length)
-                : file.path;
             const isModule =
-                MODULE_PATH.test(module) &&
-                directories.some((directory) => module.startsWith(directory));
+                MODULE_PATH.test(file.path) &&
+                directories.some((directory) => file.path.startsWith(directory));
 
-            return isModule && !modules.has(`${build}/${module}`);
+            return isModule && !modules.has(`${build}/${file.path}`);
         };
 
         // keep bytes a kept file shares, such as a reached module copied for two runtimes
@@ -389,16 +380,7 @@ export class BuildReader {
         return [...new Set(imported)];
     }
 
-    /** Read the source maps of an output's files, which symbolicate what its runtime loads. */
-    async maps(name: string): Promise<readonly PackageFile[]> {
-        const { directory } = present(this.manifest.outputs[name], `the output ${name}`);
-
-        return (await this.files()).filter(
-            (file) => file.path.startsWith(`${directory}/`) && file.path.endsWith(".map"),
-        );
-    }
-
-    /** List the files runtimes run of the build: the lists and their outputs, without maps. */
+    /** List the files runtimes run of the build: the lists and their outputs. */
     async runFiles(runtimes: readonly Runtime[]): Promise<PackageFile[]> {
         // take the lists, then each output on the runtimes
         const names = Object.entries(this.manifest.outputs)
@@ -410,21 +392,13 @@ export class BuildReader {
         return [...new Map(files.map((file) => [file.path, file])).values()];
     }
 
-    /** Read generated-file and source-map associations. */
-    sourceMaps(): Promise<readonly SourceMapReference[]> {
-        return this.#sourceMaps.get(() =>
-            this.read<SourceMapReference[]>(this.manifest.lists.sourceMaps),
-        );
-    }
-
     /** List the manifest's own list files: its lists, states and each output's. */
     lists(): PackageFile[] {
-        const { files, sourceMaps, declarations, relationships, states, outputs, exports } =
+        const { files, declarations, relationships, states, outputs, exports } =
             this.manifest.lists;
 
         return [
             files,
-            sourceMaps,
             declarations,
             relationships,
             ...Object.values(states),
@@ -522,11 +496,10 @@ export class BuildReader {
     /** Refuse lists without their formats, as a store checks a build it takes in from outside. */
     async check(): Promise<void> {
         // parse each list against its format
-        const { files, sourceMaps, declarations, relationships, states, outputs, exports } =
+        const { files, declarations, relationships, states, outputs, exports } =
             this.manifest.lists;
         const checked = [
             [files, schema.array(PackageFile)],
-            [sourceMaps, schema.array(SourceMapReference)],
             [declarations, schema.array(Declaration)],
             [relationships, schema.array(Edge)],
             ...Object.values(states).map(

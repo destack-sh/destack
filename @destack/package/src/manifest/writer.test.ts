@@ -125,7 +125,7 @@ test("list loaded files", async () => {
         outputs: { bun: output("bun"), browser: output("browser") },
     });
 
-    // read each output's list, and the maps the Bun output carries beside it
+    // read each output's list
     const reader = new BuildReader(
         written,
         async (path) => new Blob([found(stored, path)]).stream(),
@@ -135,11 +135,9 @@ test("list loaded files", async () => {
     expect({
         bun: pathsOf(await reader.loaded("bun")),
         browser: pathsOf(await reader.loaded("browser")),
-        maps: pathsOf(await reader.maps("bun")),
     }).toEqual({
         bun: ["bun/index.js", "locale/de.json", "package.json"],
         browser: ["browser/index.js", "locale/de.json", "package.json"],
-        maps: ["bun/index.js.map"],
     });
 });
 

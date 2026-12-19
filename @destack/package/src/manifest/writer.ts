@@ -12,7 +12,6 @@ import type { Edge } from "../graph/edge.ts";
 import { PackageError } from "../error/error.ts";
 import { PackageFile } from "../file/file.ts";
 import { MediaType } from "../file/media.ts";
-import type { SourceMapReference } from "../source/map.ts";
 import { CATALOG_DIRECTORY, MANIFEST_FORMAT, BuildManifest, type SpaceRole } from "./manifest.ts";
 import { PackageOutput } from "./output.ts";
 import { MANIFEST_PATH } from "./reader.ts";
@@ -20,7 +19,6 @@ import { MANIFEST_PATH } from "./reader.ts";
 /** The path of each list a build's manifest references, inside the build. */
 export const MANIFEST_LISTS = {
     files: "manifest/files.json",
-    sourceMaps: "manifest/sourceMaps.json",
     declarations: "manifest/declarations.json",
     relationships: "manifest/relationships.json",
 } as const;
@@ -34,8 +32,8 @@ const OUTPUT_LISTS = "manifest/outputs";
 /** The directory of each output's list of its exports, inside the build. */
 const EXPORT_LISTS = "manifest/exports";
 
-/** The files a runtime never loads: source maps and type declarations. */
-const UNLOADED_PATTERN = /\.map$|\.d\.[cm]?ts$/u;
+/** The files a runtime never loads: type declarations. */
+const UNLOADED_PATTERN = /\.d\.[cm]?ts$/u;
 
 /** The package manifests a build retains, which define its exports, runtimes and stamps. */
 const DEFINITION_FILES: ReadonlySet<string> = new Set(["package.json", "destack.json"]);
@@ -69,8 +67,6 @@ export interface BuildContent {
     readonly requires?: Readonly<Record<string, string>>;
     /** The packages shared as one instance with the packages importing this package. */
     readonly singletons: readonly string[];
-    /** The source maps of generated files, none when absent. */
-    readonly sourceMaps?: readonly SourceMapReference[];
     /** The declarations the build's evaluation described, none when absent. */
     readonly declarations?: readonly Declaration[];
     /** The relationships between the declarations and members, none when absent. */
@@ -167,7 +163,6 @@ export class BuildWriter {
         }
         const lists = {
             files: await this.#writeJson(MANIFEST_LISTS.files, files),
-            sourceMaps: await this.#writeJson(MANIFEST_LISTS.sourceMaps, contents.sourceMaps ?? []),
             declarations: await this.#writeJson(MANIFEST_LISTS.declarations, declarations),
             relationships: await this.#writeJson(
                 MANIFEST_LISTS.relationships,
