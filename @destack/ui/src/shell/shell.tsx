@@ -113,6 +113,19 @@ const styles = style.create({
             boxShadow: `0 calc(-1 * ${stroke.border}) ${color.border}`,
         },
     },
+    // draw the header line across the sidebar, over its content
+    band: {
+        "::after": {
+            content: "''",
+            position: "absolute",
+            zIndex: 1,
+            pointerEvents: "none",
+            insetBlockStart: size[3],
+            insetInline: 0,
+            blockSize: stroke.border,
+            backgroundColor: color.border,
+        },
+    },
     // lay a side region over the content as a sheet in a narrow shell, its column taking no room
     sheet: {
         position: "absolute",
@@ -440,7 +453,7 @@ function ShellRegion(
 
             return [
                 styles.region,
-                properties.region === "start" && surface.sidebar,
+                properties.region === "start" && [surface.sidebar, styles.band],
                 properties.region === "end" && styles.card,
                 styles[properties.region],
                 sized,
