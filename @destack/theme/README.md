@@ -175,19 +175,20 @@ export const attributes = style.attrs(button);
 
 ### Motion
 
-Every kit part moves through the `motion` tokens and the `state` and `transition` styles, never through values of its own.
+Every part moves through the `motion` tokens and the `state` and `transition` styles, never through values of its own.
+The `style-motion` lint refuses timing a part writes out, and layout outside `transitionProperty`.
 
-| Rule             | Standard                                                                                                 |
-| ---------------- | -------------------------------------------------------------------------------------------------------- |
-| What moves       | `opacity` and `transform` only, never layout.                                                            |
-| Durations        | `durationShort` for hover and press, `durationMedium` for overlays, `durationLong` for drawers.          |
-| Easing           | `easingEmphasised` for things that enter, `easingStandard` for movement within the screen.               |
-| Exits            | Two thirds of the entrance.                                                                              |
-| Press            | Buttons with a surface shrink to 0.97 through `state.press`; quiet and link buttons and rows stay still. |
-| Overlays         | Grow from 0.96 at the side they are anchored to, never from nothing.                                     |
-| Keyboard         | Overlays opened or closed from the keyboard appear at once, through `data-instant`.                      |
-| Frequent actions | Typing, list navigation and the command menu do not animate.                                             |
-| Reduced motion   | Movement drops to a fade of at least 150 ms.                                                             |
+| Rule             | Standard                                                                                                                                |
+| ---------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| What moves       | `opacity` and `transform`; layout only through the lists of `transitionProperty` in `motion.stylex`.                                    |
+| Durations        | `durationShort` for hover and press, `durationMedium` for overlays, `durationLong` for drawers; loops take multiples of `durationLong`. |
+| Easing           | `easingEmphasised` for things that enter, `easingStandard` for movement within the screen, linear for spins and sweeps.                 |
+| Exits            | Two thirds of the entrance.                                                                                                             |
+| Press            | Buttons with a surface shrink to 0.97 through `state.press`; quiet and link buttons and rows stay still.                                |
+| Overlays         | Grow from 0.96 at the side they are anchored to, never from nothing.                                                                    |
+| Keyboard         | Overlays opened or closed from the keyboard appear at once, through `data-instant`.                                                     |
+| Frequent actions | Typing, list navigation and the command menu do not animate.                                                                            |
+| Reduced motion   | Movement drops to a fade of at least 150 ms.                                                                                            |
 
 A part with its own transition takes the tokens.
 
