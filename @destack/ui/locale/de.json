@@ -107,6 +107,12 @@
             ],
             "translation": "Notizen"
         },
+        "11yxjruvgpxut": {
+            "source": "Advanced",
+            "context": "title",
+            "locations": ["src/text-editor/block.tsx"],
+            "translation": "Erweitert"
+        },
         "11znuk1qty2ip": {
             "source": "Dashed",
             "context": "option",
@@ -968,7 +974,7 @@
         "1hkp2apqjz44l": {
             "source": "File",
             "context": "title",
-            "locations": ["src/action/action.ts"],
+            "locations": ["src/action/action.ts", "src/object-header/text.tsx"],
             "translation": "Datei"
         },
         "1hpav2hijijbl": {
@@ -1939,6 +1945,12 @@
             "locations": ["src/carousel/carousel.tsx"],
             "translation": "Folie"
         },
+        "1xtj3g6e0vci6": {
+            "source": "Linked from",
+            "context": "title",
+            "locations": ["src/inspector/inspector.tsx"],
+            "translation": "Verlinkt von"
+        },
         "1xtnwf9xa343s": {
             "source": "Clear selection",
             "context": "action",
@@ -2238,6 +2250,12 @@
                 "src/tabs/tabs.tsx"
             ],
             "translation": "Linie"
+        },
+        "22idsr4xi8l4c": {
+            "source": "Embed",
+            "context": "title",
+            "locations": ["src/object-header/text.tsx"],
+            "translation": "Einbetten"
         },
         "22km7rpz6ljz3": {
             "source": "{$p0} is smaller than {$p1}",
@@ -4765,12 +4783,6 @@
             "locations": ["src/value-field/box.tsx"],
             "translation": "Oben links"
         },
-        "372gooicf74mh": {
-            "source": "edited",
-            "context": "option",
-            "locations": ["src/activity/activity.tsx"],
-            "translation": "bearbeitet"
-        },
         "378uz5a7apvjw": {
             "source": "Newest first",
             "context": "option",
@@ -5478,6 +5490,12 @@
             "locations": ["src/motion-field/animation.tsx"],
             "translation": "Bereichsanfang"
         },
+        "3ic8cs3xrxcpn": {
+            "source": "Basic",
+            "context": "title",
+            "locations": ["src/text-editor/block.tsx"],
+            "translation": "Grundlagen"
+        },
         "3iceojg42lfu": {
             "source": "Add unit",
             "context": "action",
@@ -5727,6 +5745,12 @@
             "source": "New card in {$p0}",
             "locations": ["src/board/board.tsx"],
             "translation": "Neue Karte in {$p0}"
+        },
+        "3lxah1fqco9pp": {
+            "source": "Media",
+            "context": "title",
+            "locations": ["src/object-header/text.tsx"],
+            "translation": "Medien"
         },
         "3lyaue7u9lrah": {
             "source": "Due {$p0}",
@@ -6304,6 +6328,12 @@
             "context": "title",
             "locations": ["src/action/action.ts"],
             "translation": "Hilfe"
+        },
+        "3vie5x2amvlyo": {
+            "source": "Image",
+            "context": "title",
+            "locations": ["src/object-header/text.tsx"],
+            "translation": "Bild"
         },
         "3vjwxx8ut4yps": {
             "source": "Into the pane",
