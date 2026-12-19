@@ -100,6 +100,10 @@ const styles = style.create({
             ":hover": { default: null, [media.hover]: color.hover },
         },
     },
+    // show where files may go while they are dragged over the page
+    near: {
+        borderColor: { default: swatch.accentMark, [media.forcedColors]: "Highlight" },
+    },
     dragging: {
         borderColor: { default: swatch.accentMark, [media.forcedColors]: "Highlight" },
         borderStyle: "solid",
@@ -136,6 +140,11 @@ const styles = style.create({
         backgroundColor: `color-mix(in oklab, ${swatch.accentMark} 8%, ${surfaces.ground})`,
         fontWeight: weight.medium,
         pointerEvents: "none",
+    },
+    // show quietly where files may go while they are dragged elsewhere on the page
+    overlayNear: {
+        backgroundColor: `color-mix(in oklab, ${swatch.accentMark} 3%, ${surfaces.ground})`,
+        color: color.mutedForeground,
     },
     overlayPage: {
         position: "fixed",
@@ -291,7 +300,8 @@ export const Dropzone = defineComponent({
             onDrop: (dropped) => drop.take(dropped),
             onError: (error) => zone.onError?.(error),
         });
-        const drop = new DropzoneState(zone, dropzone.isDragging, dropzone.offered);
+        const [isNear, setNear] = createSignal(false, { ownedWrite: true });
+        const drop = new DropzoneState(zone, dropzone.isDragging, dropzone.offered, isNear);
         const paste = (event: ClipboardEvent): void => {
             // leave what a zone or a field inside took
             const pasted = [...(event.clipboardData?.files ?? [])];
@@ -314,6 +324,26 @@ export const Dropzone = defineComponent({
 
             return () => document.removeEventListener("paste", paste);
         });
+
+        // follow files dragged over the page until they drop or leave the window
+        const enter = (event: DragEvent) =>
+            setNear(event.dataTransfer?.types.includes("Files") === true);
+        const leave = (event: DragEvent) => event.relatedTarget === null && setNear(false);
+        const end = () => setNear(false);
+        createEffect(
+            () => true,
+            () => {
+                // listen on the document until the zone goes
+                const controller = new AbortController();
+                const { signal } = controller;
+                document.addEventListener("dragenter", enter, { signal });
+                document.addEventListener("dragleave", leave, { signal });
+                document.addEventListener("drop", end, { signal });
+                document.addEventListener("dragend", end, { signal });
+
+                return () => controller.abort();
+            },
+        );
 
         // submit the files there are, and forget them as the form resets
         createEffect(
@@ -355,6 +385,7 @@ export const Dropzone = defineComponent({
                 isOutline() && styles.outline,
                 isOutline() && (zone.size === "sm" ? styles.row : styles.tall),
                 isOutline() && !zone.disabled && styles.opens,
+                isOutline() && drop.isNear && !drop.isDragging && styles.near,
                 isOutline() && drop.isDragging && styles.dragging,
                 isOutline() && drop.drag === "reject" && styles.rejecting,
                 zone.disabled && styles.disabled,
@@ -581,7 +612,7 @@ export function DropzoneOverlay(properties: DropzoneOverlayProperties): JSX.Elem
     const isRejecting = (): boolean => zone.drag === "reject";
 
     return (
-        <Show when={zone.isDragging}>
+        <Show when={zone.isDragging || (zone.isNear && properties.target !== "page")}>
             {renderElement(
                 "div",
                 "dropzone-overlay",
@@ -589,6 +620,7 @@ export function DropzoneOverlay(properties: DropzoneOverlayProperties): JSX.Elem
                 () => [
                     properties.target === "page" ? text.lg : text.sm,
                     styles.overlay,
+                    !zone.isDragging && styles.overlayNear,
                     properties.target === "page" && styles.overlayPage,
                     isRejecting() && styles.overlayReject,
                 ],

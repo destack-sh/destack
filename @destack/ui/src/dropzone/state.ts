@@ -53,6 +53,8 @@ export class DropzoneState {
     readonly #isDragging: Accessor<boolean>;
     /** The media types of the files dragged over it. */
     readonly #offered: Accessor<readonly string[]>;
+    /** Whether files are dragged anywhere over the page. */
+    readonly #isNear: Accessor<boolean>;
     /** The files it took, while its owner passes none. */
     readonly #taken: Accessor<readonly File[]>;
     /** Replace the files it took. */
@@ -69,11 +71,13 @@ export class DropzoneState {
         options: DropzoneOptions,
         isDragging: Accessor<boolean>,
         offered: Accessor<readonly string[]>,
+        isNear: Accessor<boolean>,
     ) {
         // take and refuse nothing yet
         this.#options = options;
         this.#isDragging = isDragging;
         this.#offered = offered;
+        this.#isNear = isNear;
         [this.#taken, this.#setTaken] = createSignal<readonly File[]>([], { ownedWrite: true });
         [this.#refusals, this.#setRefusals] = createSignal<readonly Refusal[]>([], {
             ownedWrite: true,
@@ -98,6 +102,11 @@ export class DropzoneState {
     /** Whether files it may take are dragged over it. */
     get isDragging(): boolean {
         return this.#isDragging() && !this.isDisabled;
+    }
+
+    /** Whether files are dragged anywhere over the page, so it shows where they may go. */
+    get isNear(): boolean {
+        return this.#isNear() && !this.isDisabled;
     }
 
     /** Whether the files dragged over it fit as far as the browser tells, absent without a drag. */
