@@ -196,7 +196,7 @@ export interface InspectorObjectProperties {
     readonly children: JSX.Element;
 }
 
-/** Render inspected objects' properties, then one object's activity, set through their place. */
+/** Render what the inspector shows of objects of one type, set through their place. */
 export function InspectorObject(properties: InspectorObjectProperties): JSX.Element {
     // set one object as the current one, several as a selection
     const placed = () => {
@@ -210,9 +210,6 @@ export function InspectorObject(properties: InspectorObjectProperties): JSX.Elem
     return (
         <div ref={place(placed)} {...style.attrs(styles.object)}>
             {properties.children}
-            <InspectorChildren references={properties.references} />
-            <InspectorBacklinks references={properties.references} />
-            <InspectorActivity references={properties.references} />
         </div>
     );
 }
@@ -271,6 +268,9 @@ export function InspectorPanel(properties: { readonly view: View }): JSX.Element
                     {(references) => (
                         <InspectorObject references={references()}>
                             <InspectorProperties references={references()} />
+                            <InspectorChildren references={references()} />
+                            <InspectorBacklinks references={references()} />
+                            <InspectorActivity references={references()} />
                         </InspectorObject>
                     )}
                 </For>
@@ -307,7 +307,7 @@ function InspectorPropertiesValues(properties: {
 }
 
 /** Render the objects inside one object of a tree type, none without any. */
-function InspectorChildren(properties: {
+export function InspectorChildren(properties: {
     readonly references: readonly ObjectReference[];
 }): JSX.Element {
     // find the one object, of a tree type
@@ -361,7 +361,7 @@ function InspectorChildrenOf(properties: { readonly object: LookupObject }): JSX
 }
 
 /** Render the objects linking to one object, none without any. */
-function InspectorBacklinks(properties: {
+export function InspectorBacklinks(properties: {
     readonly references: readonly ObjectReference[];
 }): JSX.Element {
     // find the one object
@@ -429,7 +429,7 @@ function InspectorItem(properties: { readonly reference: ObjectReference }): JSX
 }
 
 /** Render one object's activity, where its type takes comments or is tracked. */
-function InspectorActivity(properties: {
+export function InspectorActivity(properties: {
     readonly references: readonly ObjectReference[];
 }): JSX.Element {
     // find the one object, of a type with activity
