@@ -598,6 +598,19 @@
             "source": "Add at least {$p0}",
             "locations": ["src/form/form.ts"],
             "translation": "Füge mindestens {$p0} hinzu"
+        },
+        "zsqkrcgd97b7": {
+            "source": [
+                ".input {$phase :string}",
+                ".match $phase",
+                "trashed {{Trash}}",
+                "archived {{Archive}}",
+                "template {{Templates}}",
+                "* {{Phases}}"
+            ],
+            "context": "title",
+            "locations": ["src/declare/view.ts"],
+            "translation": ".input {$phase :string} .match $phase trashed {{Papierkorb}} archived {{Archiv}} template {{Vorlagen}} * {{Phasen}}"
         }
     }
 }
