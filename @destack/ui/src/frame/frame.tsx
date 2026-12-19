@@ -20,6 +20,7 @@ import {
     useLink,
     useLocale,
     useSetting,
+    useTelemetry,
     useView,
     LocationState,
     ViewBoundary,
@@ -276,18 +277,29 @@ function FrameWindow(properties: { readonly view: View }): JSX.Element {
     const toaster = useToast();
     const link = useLink(properties.view);
     const panels = [...properties.view.panels, INSPECTOR];
+    const { log } = useTelemetry();
     const frames = new Map(
         panels.map((panel) => [
             panel.name,
             new Frame({
                 navigate: (path, history, state) => {
+                    // log the panel's move, then move the page
+                    log.info("destack.frame.navigate", {
+                        "destack.frame.panel": panel.name,
+                        "url.path": path,
+                        "destack.navigation.history": history,
+                    });
                     const url = new URL(ViewPath.join(root(), path), navigation.currentEntry.url);
                     navigation.navigate(url.href, { history, state });
                 },
                 traverse: (delta) => navigation.go(delta),
                 prompt: async (question) => await actions.ask(question),
                 open: (object) => {
-                    // show the object
+                    // log the panel's open, then show the object
+                    log.info("destack.frame.open", {
+                        "destack.frame.panel": panel.name,
+                        "destack.object.id": object.id,
+                    });
                     navigation.navigate(link(object).href);
 
                     // release the panel's focus to the page
