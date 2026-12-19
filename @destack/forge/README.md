@@ -45,6 +45,10 @@ export async function createSite(
 
 Every space comes with the forge, its Git storage and its credential vault.
 
+```sh
+destack installation forge
+```
+
 ### Repositories
 
 #### Hosting
