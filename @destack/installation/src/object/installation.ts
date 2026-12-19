@@ -383,7 +383,7 @@ export const installation = defineObject(
                 replicate: self(),
                 run: self(),
                 observe: none(),
-                control: union(self(), relation("machine")),
+                control: union(self(), relation("machine"), through("scope", "manage")),
                 analyze: none(),
                 reveal: none(),
                 apply: none(),
