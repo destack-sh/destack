@@ -66,6 +66,7 @@ const query = (procedures: ProcedureRouter): ObjectDeclaration => ({
     procedures,
     requireValid: () => {},
     permissionSet: {},
+    isTemplated: false,
 });
 
 /** Define a release of the package with some mounts. */
@@ -398,6 +399,7 @@ test("refuse mounts on routes", async () => {
         procedures: { create: procedure.route({ method: "POST", path: "/notes" }) },
         requireValid: () => {},
         permissionSet: {},
+        isTemplated: false,
     };
     const notes = defineMount({ name: "notes", path: "/notes" });
     const handle = definePackage({ ...testIdentity, objects: [routed], mounts: [notes] });

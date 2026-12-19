@@ -21,6 +21,7 @@ import { ResourceDeclaration } from "@destack/resource";
 import { type CamelCase, Casing } from "../object/name.ts";
 import { layout } from "../presentation/stored.ts";
 import { property } from "../property/property.ts";
+import { template } from "../template/template.ts";
 import { RelationGraph } from "../query/query.ts";
 import { ObjectType } from "../object/object.ts";
 
@@ -54,6 +55,8 @@ export interface ObjectDeclaration {
     readonly requireValid: () => void;
     /** Every permission roles may grant on its objects, in the scope a grant on them applies. */
     readonly permissionSet: PermissionSet;
+    /** Whether its objects can be saved as templates. */
+    readonly isTemplated: boolean;
 }
 
 /** A view of a package. */
@@ -374,9 +377,14 @@ function capabilitiesOf(
         return opened.size === 0 ? [] : [...own, layout, property];
     });
 
+    // grant the package's own code the templates its templated types save
+    const isTemplated = Object.values(objects).some((object) => object.isTemplated);
+    const templates = isTemplated ? [{ space: { space: [template.permission("create")] } }] : [];
+
     // merge them with the main grants and each view's permissions
     const grants = GrantDeclaration.merge([
         ...shown.map((object) => ({ user: object.permissionSet })),
+        ...templates,
         GrantDeclaration.parse(main.grants ?? {}),
         ...views.map((view) => view.permissions),
     ]);

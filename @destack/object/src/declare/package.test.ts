@@ -31,6 +31,7 @@ const note: ObjectDeclaration = {
     procedures: { create },
     requireValid: () => {},
     permissionSet: {},
+    isTemplated: false,
 };
 
 test("declare a package handle", async () => {

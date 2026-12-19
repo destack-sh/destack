@@ -2583,6 +2583,11 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         return nesting !== undefined && (nesting.object === "any" || nesting.object.same(parent));
     }
 
+    /** Whether the objects can be saved as templates. */
+    get isTemplated(): boolean {
+        return this.definition.templated !== undefined;
+    }
+
     /** Whether the objects take a copy method, which also copies them with their parent. */
     get isCopyable(): boolean {
         return Object.values(this.methods).some((method) => method.kind === "copy");
