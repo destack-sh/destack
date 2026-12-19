@@ -245,7 +245,7 @@ export const purgeCommand: CommandBody = {
     async run({ arguments: { package: given }, options, isJson: json }, context) {
         // ask before deleting the package's data, on a terminal or with --yes
         const asked = present(given, "the package argument");
-        const question = `Delete the data of '${asked}'? This cannot be undone.`;
+        const question = `Delete the data of '${asked}'? You cannot undo this.`;
         if (!(await context.isConfirmed(options["yes"] === true, question))) {
             throw CliError.of(
                 "COMMAND_BLOCKED",
