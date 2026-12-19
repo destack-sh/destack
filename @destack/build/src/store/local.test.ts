@@ -1518,13 +1518,66 @@ test("keep another version's store while a linked layer points into it", async (
     // keep the older version's store while the symlink points into it
     await LocalBuildStore.collect(root, environment);
     const isKeptWhileLinked = await files.exists(join(older, "layers", layerName));
+    const keptEvents = simulation.telemetry.logs
+        .filter((record) => record.eventName === "destack.build.store.kept")
+        .map((record) => record.attributes);
 
     // remove the older version's store once the symlink is gone
     await files.remove(linked, { force: true });
     await LocalBuildStore.collect(root, environment);
     const isRemovedAfterUnlink = !(await files.exists(older));
-    expect({ isKeptWhileLinked, isRemovedAfterUnlink }).toEqual({
+    const removedEvents = simulation.telemetry.logs
+        .filter(
+            (record) =>
+                record.eventName === "destack.build.store.removed" &&
+                record.attributes["destack.build.reason"] === "idle_version",
+        )
+        .map((record) => record.attributes);
+    expect({ isKeptWhileLinked, keptEvents, isRemovedAfterUnlink, removedEvents }).toEqual({
         isKeptWhileLinked: true,
+        keptEvents: [{ "destack.build.path": older, "destack.build.root": linked }],
         isRemovedAfterUnlink: true,
+        removedEvents: [{ "destack.build.path": older, "destack.build.reason": "idle_version" }],
     });
+});
+
+test("log layer and blob deletions with path and reason", async () => {
+    // write an unlisted blob into a standalone layer and prune it
+    const simulation = testSimulation();
+    const environment = simulation.environment("test");
+    const { files } = environment;
+    const directory = await files.makeTemporaryDirectory("test-stores-");
+    const standalone = await files.makeTemporaryDirectory("test-layer-");
+    const unlisted = join(standalone, LAYER_BLOBS, "stray");
+    let cachedLayer: string;
+    let buildDigest: Digest;
+    {
+        await using store = await LocalBuildStore.open(directory, environment);
+        buildDigest = await store.put(
+            await written("export const answer = 47;\n", environment.crypto),
+        );
+        const image = await imageAlone(store, buildDigest);
+        await store.writeLayer([image], [], standalone, "computer");
+        await files.writeFile(unlisted, MARKER);
+        await store.pruneLayer(standalone);
+        cachedLayer = await store.cacheLayer([image], []);
+    }
+
+    // collect past the week to drop the unrooted cached layer and its shared blobs
+    await simulation.jump(simulation.clock.now() + WEEK_MILLISECONDS);
+    await LocalBuildStore.collect(directory, environment);
+    const sharedBlob = join(
+        await files.realPath(join(directory, LocalBuildStore.version)),
+        "layer-blobs",
+        buildDigest,
+    );
+    const removed = simulation.telemetry.logs
+        .filter((record) => record.eventName === "destack.build.store.removed")
+        .map((record) => ({
+            path: record.attributes["destack.build.path"],
+            reason: record.attributes["destack.build.reason"],
+        }));
+    expect(removed).toContainEqual({ path: unlisted, reason: "unlisted_layer_blob" });
+    expect(removed).toContainEqual({ path: cachedLayer, reason: "missing_layer_build" });
+    expect(removed).toContainEqual({ path: sharedBlob, reason: "unlisted_shared_blob" });
 });

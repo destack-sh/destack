@@ -31,6 +31,7 @@ import {
 } from "@destack/package/manifest";
 import { BuildTree, BuildTreePackage, TREE_CACHE_KEY } from "../dependency/tree.ts";
 import { Digest, found, Identifier, JsonValue, present, schema, Uuid } from "@destack/schema";
+import { TelemetryScope } from "@destack/telemetry";
 import { Runtime } from "@destack/package/runtime";
 
 /** The URL prefix a layer names its builds' modules below. */
@@ -594,7 +595,12 @@ export class LocalBuildStore
         for (const entry of await files.readDirectory(blobs)) {
             const isListed = Digest.is(entry.name) && layer.size(entry.name) !== undefined;
             if (!isListed) {
-                await files.remove(join(blobs, entry.name), { force: true });
+                const path = join(blobs, entry.name);
+                this.scope.log.info("destack.build.store.removed", {
+                    "destack.build.path": path,
+                    "destack.build.reason": "unlisted_layer_blob",
+                });
+                await files.remove(path, { force: true });
             }
         }
     }
@@ -1066,7 +1072,13 @@ export class LocalBuildStore
             if (isComplete) {
                 kept.push(await BuildLayer.open(join(layers, entry), this.environment));
             } else {
-                await files.remove(join(layers, entry), { recursive: true, force: true });
+                const path = join(layers, entry);
+                const reason = index === undefined ? "invalid_layer" : "missing_layer_build";
+                this.scope.log.info("destack.build.store.removed", {
+                    "destack.build.path": path,
+                    "destack.build.reason": reason,
+                });
+                await files.remove(path, { recursive: true, force: true });
             }
         }
 
@@ -1076,7 +1088,12 @@ export class LocalBuildStore
             const isListed =
                 Digest.is(name) && kept.some((layer) => layer.size(name) !== undefined);
             if (!isListed) {
-                await files.remove(join(shared, name), { force: true });
+                const path = join(shared, name);
+                this.scope.log.info("destack.build.store.removed", {
+                    "destack.build.path": path,
+                    "destack.build.reason": "unlisted_shared_blob",
+                });
+                await files.remove(path, { force: true });
             }
         }
 
@@ -1146,7 +1163,12 @@ export class LocalBuildStore
         const manifests = await this.#stored(trees.map((tree) => tree.manifest));
         for (const tree of trees) {
             if (tree.manifest === undefined || !manifests.has(tree.manifest)) {
-                await files.remove(join(this.trees, tree.name), { recursive: true, force: true });
+                const path = join(this.trees, tree.name);
+                this.scope.log.info("destack.build.store.removed", {
+                    "destack.build.path": path,
+                    "destack.build.reason": "unretained_tree",
+                });
+                await files.remove(path, { recursive: true, force: true });
             }
         }
 
@@ -1162,6 +1184,10 @@ export class LocalBuildStore
                 ),
             );
             if (recorded === undefined || isWhole.includes(false)) {
+                this.scope.log.info("destack.build.store.removed", {
+                    "destack.build.path": path,
+                    "destack.build.reason": "stale_realized_tree",
+                });
                 await files.remove(path, { force: true });
             }
         }
@@ -1174,7 +1200,12 @@ export class LocalBuildStore
         const kept = await this.#stored(pooled.map((entry) => entry.digest));
         for (const entry of pooled) {
             if (entry.digest === undefined || !kept.has(entry.digest)) {
-                await files.remove(join(this.pooled, entry.name), { recursive: true, force: true });
+                const path = join(this.pooled, entry.name);
+                this.scope.log.info("destack.build.store.removed", {
+                    "destack.build.path": path,
+                    "destack.build.reason": "unretained_pooled_build",
+                });
+                await files.remove(path, { recursive: true, force: true });
             }
         }
     }
@@ -1323,10 +1354,22 @@ export class LocalBuildStore
                 : await files.tryLock(join(directory, STORE_LOCK), "exclusive");
         let staged: string | undefined;
         try {
-            // skip a store whose cached layers still have live symlinks on disk
+            // keep a store whose cached layers still have live symlinks on disk
             if (idle !== undefined) {
+                const scope = TelemetryScope.of(import.meta.destack.package, environment.telemetry);
                 const linked = await LocalBuildStore.#liveLink(directory, environment);
-                if (linked === undefined) {
+                if (linked !== undefined) {
+                    scope.log.info("destack.build.store.kept", {
+                        "destack.build.path": directory,
+                        "destack.build.root": linked,
+                    });
+                }
+                // rename the store aside atomically while locked, then remove its lock
+                else {
+                    scope.log.info("destack.build.store.removed", {
+                        "destack.build.path": directory,
+                        "destack.build.reason": "idle_version",
+                    });
                     await idle.close();
                     idle = undefined;
                     staged = `${directory}${REMOVING_SUFFIX}${Uuid.v7(environment)}`;
