@@ -6,7 +6,7 @@ import { testStore } from "@destack/build/test";
 import { Toolchain } from "@destack/package/toolchain";
 import { TelemetryScope } from "@destack/telemetry";
 import { Catalog, SOURCE_LOCALE } from "@destack/locale";
-import { dirname, join } from "node:path";
+import { join } from "node:path";
 import { OriginPath, PackageModule, PackageName } from "@destack/package";
 import { Resolver } from "@destack/package/resolver";
 import { MediaType, type PackageFile } from "@destack/package/file";
@@ -18,10 +18,9 @@ import {
     MANIFEST_PATH,
     ViewDescription,
 } from "@destack/package/manifest";
-import { FileSystemError } from "@destack/environment";
 import { Digest, present, schema } from "@destack/schema";
 import type { TestProject } from "@destack/test";
-import { FILES_VARIABLE, OPEN_SOCKET, OPEN_VARIABLE } from "@destack/test";
+import { FILES_VARIABLE, OPEN_VARIABLE } from "@destack/test";
 import { Watchdog } from "@destack/test/config";
 import { testHost } from "@destack/test/host";
 import { chromium } from "playwright";
@@ -188,13 +187,12 @@ export default async function setup(project: TestProject): Promise<() => Promise
 
     // tell an open run where the scenarios and the static site answer, live across its reruns
     if (isOpen) {
-        const socket = await openSession(project, started);
         const served = [...apps].map(
             ([label]) =>
                 `app: http://${label}.localhost:${listener.url.port}${OriginPath.scenario}\n`,
         );
         host.process.stderr.writeSync(
-            `scenarios: ${origin}${OriginPath.scenario}?name=<scenario>\nsite: ${origin}/\nsocket: ${socket}\n${served.join("")}`,
+            `scenarios: ${origin}${OriginPath.scenario}?name=<scenario>\nsite: ${origin}/\n${served.join("")}`,
         );
     }
 
@@ -887,106 +885,6 @@ function reachableImage(image: BuildImage, root: Digest): BuildImage {
     }
 
     return BuildImage.of(root, builds);
-}
-
-/** Request payload accepted by a live `--open` test session over its Unix socket. */
-const OpenRunRequest = schema.object({
-    files: schema.array(schema.string()).exactOptional(),
-    grep: schema.string().exactOptional(),
-    observe: schema.array(schema.string()).exactOptional(),
-});
-
-/** Expose a live `--open` test session on a Unix socket so CLI runs replay warm in seconds. */
-async function openSession(project: TestProject, started: AsyncDisposableStack): Promise<string> {
-    // lock the session exclusively so a stale `--open` process reports its PID instead of colliding
-    const host = testHost();
-    const socket = join(project.config.root, OPEN_SOCKET);
-    await host.files.mkdir(dirname(socket), { recursive: true });
-    const lockPath = join(dirname(socket), "open.lock");
-    const lock = await host.files.tryLock(lockPath, "exclusive");
-    if (lock === undefined) {
-        const holder = (
-            (await host.files.readTextFile(lockPath).catch(FileSystemError.absent)) ?? ""
-        ).trim();
-        const detail = holder === "" ? "already running" : `held by pid ${holder}`;
-        throw new Error(`cannot start open test session for '${project.config.root}': ${detail}`);
-    }
-    started.defer(() => lock.close());
-    await host.files.writeTextFile(lockPath, `${String(host.process.id)}\n`);
-    await host.files.remove(socket, { force: true });
-
-    // serialize warm reruns through one promise queue
-    let queue: Promise<unknown> = Promise.resolve();
-    const run = async (request: Request): Promise<Response> => {
-        // reject anything other than a POST /run request
-        const url = new URL(request.url);
-        if (request.method !== "POST" || url.pathname !== "/run") {
-            return new Response("not found", { status: 404 });
-        }
-        const body = OpenRunRequest.parse(await request.json());
-        const startedAt = host.clock.now();
-
-        // apply dynamic observe and grep overrides, then rerun only matching specs for this project
-        project.provide("observe", body.observe ?? []);
-        if (body.grep !== undefined) {
-            project.vitest.setGlobalTestNamePattern(body.grep);
-        } else {
-            project.vitest.resetGlobalTestNamePattern();
-        }
-        const allSpecs = await project.vitest.globTestSpecifications(body.files ?? []);
-        const specs = allSpecs.filter((spec) => spec.project.name === project.config.name);
-        if (specs.length === 0) {
-            return Response.json({
-                ok: true,
-                passed: 0,
-                failed: 0,
-                skipped: 0,
-                durationMs: host.clock.now() - startedAt,
-            });
-        }
-        const result = await project.vitest.rerunTestSpecifications(specs);
-        let passed = 0;
-        let failed = 0;
-        let skipped = 0;
-        for (const module of result.testModules) {
-            for (const testCase of module.children.allTests()) {
-                const state = testCase.result().state;
-                if (state === "passed") {
-                    passed += 1;
-                } else if (state === "failed") {
-                    failed += 1;
-                } else {
-                    skipped += 1;
-                }
-            }
-        }
-
-        return Response.json({
-            ok: failed === 0 && result.unhandledErrors.length === 0,
-            passed,
-            failed,
-            skipped,
-            durationMs: host.clock.now() - startedAt,
-        });
-    };
-
-    // listen on the Unix socket and remove it when the session exits
-    const serverHttp = host.server.http({
-        unix: socket,
-        idleTimeout: MAX_IDLE_SECONDS,
-        fetch: (request) => {
-            const next = queue.then(() => run(request));
-            queue = next.catch(() => undefined);
-
-            return next;
-        },
-    });
-    started.defer(async () => {
-        await serverHttp.stop(true);
-        await host.files.remove(socket, { force: true });
-    });
-
-    return socket;
 }
 
 /** Answer a build's file with the media type the build lists for it. */
