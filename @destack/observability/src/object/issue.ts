@@ -141,34 +141,36 @@ export const issue = defineObject(
             /** The declaration the culprit is or belongs to. */
             declaration: field.string(graph.Moniker).optional(),
             /** The most severe level of its exceptions. */
-            level: field.enum(ISSUE_LEVELS),
+            level: field.enum(ISSUE_LEVELS).labeled(t.context("label")`level`),
 
             /** Where the issue stands: open, resolved, failing again or ignored. */
-            status: field.state({
-                initial: "unresolved",
-                final: ["resolved", "ignored"],
-                transitions: {
-                    resolve: {
-                        from: ["unresolved", "regressed", "ignored"],
-                        to: "resolved",
-                        permission: "write",
-                        fields: ["until"],
+            status: field
+                .state({
+                    initial: "unresolved",
+                    final: ["resolved", "ignored"],
+                    transitions: {
+                        resolve: {
+                            from: ["unresolved", "regressed", "ignored"],
+                            to: "resolved",
+                            permission: "write",
+                            fields: ["until"],
+                        },
+                        ignore: {
+                            from: ["unresolved", "regressed"],
+                            to: "ignored",
+                            permission: "write",
+                            fields: ["until"],
+                        },
+                        reopen: {
+                            from: ["resolved", "ignored"],
+                            to: "unresolved",
+                            permission: "write",
+                        },
+                        regress: { from: ["resolved"], to: "regressed", permission: "detect" },
+                        escalate: { from: ["ignored"], to: "unresolved", permission: "detect" },
                     },
-                    ignore: {
-                        from: ["unresolved", "regressed"],
-                        to: "ignored",
-                        permission: "write",
-                        fields: ["until"],
-                    },
-                    reopen: {
-                        from: ["resolved", "ignored"],
-                        to: "unresolved",
-                        permission: "write",
-                    },
-                    regress: { from: ["resolved"], to: "regressed", permission: "detect" },
-                    escalate: { from: ["ignored"], to: "unresolved", permission: "detect" },
-                },
-            }),
+                })
+                .labeled(t.context("label")`status`),
             /** What reopens the issue once resolved or ignored. */
             until: field.json(Until),
             /** When the issue last regressed or escalated, in Unix milliseconds. */
