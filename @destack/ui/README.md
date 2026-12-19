@@ -438,8 +438,9 @@ A `PaneGroup` draws a `PaneLayout`, which the person splits, merges and resizes,
 Panes also float, open in windows of their own by `href`, and take files from the desktop by `accepts`.
 
 ```tsx
-import { PaneGroup, PaneLayout } from "@destack/ui/pane";
+import { PaneGroup } from "@destack/ui/pane";
 import { createSignal } from "@destack/view";
+import { PaneLayout } from "@destack/view/frame/pane";
 
 /** Draw files side by side. */
 export function Files() {
