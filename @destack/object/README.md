@@ -1962,6 +1962,14 @@ Put each object type in `object/<type>.ts`, and the package value in `package.ts
 | `object/<type>.ts` | constants, then the type with its fields, derived fields and methods |
 | `package.ts`       | `definePackage` with its object types, actions, views and resources  |
 
+Give a type that people refer to a `name`, and a type that people write a `title`.
+Point `presentable({ title })` at that field, so every part reads the object's title from it.
+
+| Field   | What it is                          | Types                                         |
+| ------- | ----------------------------------- | --------------------------------------------- |
+| `name`  | a short label people refer to it by | project, campaign, milestone, workspace, file |
+| `title` | the headline of what people write   | task, page, document                          |
+
 ### Copy
 
 Every text a package declares follows the copy conventions of [`@destack/locale`](../locale#copy).
