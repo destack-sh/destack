@@ -14,7 +14,7 @@ import { comment } from "@destack/object";
 import { present } from "@destack/schema";
 import * as style from "@destack/style";
 import { ObjectReference, ObjectTypeReference } from "@destack/sync";
-import { color, space } from "@destack/theme/tokens.stylex";
+import { space } from "@destack/theme/tokens.stylex";
 import type { View } from "@destack/view/declare";
 import {
     type Accessor,
@@ -69,7 +69,6 @@ const styles = style.create({
     // line a lone add button's icon up with the labels, as a property's
     add: {
         marginInlineStart: `calc(-1 * ${space[2]})`,
-        color: color.mutedForeground,
     },
     inspector: {
         display: "flex",
@@ -418,6 +417,7 @@ function InspectorItem(properties: { readonly reference: ObjectReference }): JSX
             {(shown) => (
                 <LinkListItem
                     ref={place(() => Place.current(properties.reference))}
+                    xstyle={text.chrome}
                     choice={Choice.object(properties.reference, shown())}
                     link={navigation?.link(properties.reference)}
                 >
@@ -482,7 +482,7 @@ function InspectorTags(properties: { readonly object: LookupObject }): JSX.Eleme
                 </For>
                 <ActionButton
                     action={tagging.action("create", properties.object.type)}
-                    variant="ghost"
+                    variant="quiet"
                     size="sm"
                     icon="plus"
                     isIconOnly={taggings().length > 0}
@@ -572,7 +572,7 @@ function InspectorFiles(properties: { readonly object: LookupObject }): JSX.Elem
                 {/* Add button */}
                 <DropzoneTrigger
                     render={(attributes) => (
-                        <Button {...attributes} variant="ghost" size="sm" xstyle={styles.add} />
+                        <Button {...attributes} variant="quiet" size="sm" xstyle={styles.add} />
                     )}
                 >
                     <Icon icon="plus" />
