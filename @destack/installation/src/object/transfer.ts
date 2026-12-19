@@ -84,6 +84,7 @@ export const transfer = defineObject(
             },
             elevated: { create: sudo },
             moving: ["receive", "write"],
+            reserved: ["receive"],
         },
         traits: [fencing({ by: "write" })],
     },
