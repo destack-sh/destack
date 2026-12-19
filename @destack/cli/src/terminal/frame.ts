@@ -94,13 +94,13 @@ export type Surface = Pick<
 >;
 
 /** The objects some rows reference, by reference field, then identifier. */
-export type References = ReadonlyMap<string, ReadonlyMap<string, Referenced>>;
+export type ReferencedObjects = ReadonlyMap<string, ReadonlyMap<string, Referenced>>;
 
 /** The types whose objects print as their address: people, accounts, spaces and installations. */
 const ADDRESSED: readonly ObjectType[] = [user, account, space, installation];
 
 /** The objects of one type that rows refer to in a column. */
-interface Reference {
+export interface Reference {
     /** The column holding the ids. */
     readonly column: string;
     /** The package declaring the type. */
@@ -109,6 +109,8 @@ interface Reference {
     readonly type: string;
     /** The ids, each with the scope of its object. */
     readonly ids: Map<string, string>;
+    /** Whether the column is the type's numbering key. */
+    readonly isKey: boolean;
 }
 
 /** An object a row refers to, and its type. */
@@ -141,11 +143,11 @@ export class Frame {
     readonly references: References;
 
     /** Create a frame of a terminal, where it draws, and the referenced objects. */
-    constructor(terminal: Surface, context: ActionContext, references: References) {
+    constructor(terminal: Surface, context: ActionContext, references: ReferencedObjects) {
         // draw on the terminal where it draws
         this.terminal = terminal;
         this.context = context;
-        this.references = references;
+        this.references = new References(terminal, references);
     }
 
     /** Open a frame for some rows, with the objects they reference for a person. */
@@ -157,76 +159,14 @@ export class Frame {
     ): Promise<Frame> {
         // read no references for a program, which reads identifiers
         const { terminal } = context;
-        const references = new Map<string, Map<string, Referenced>>();
         if (!terminal.isTerminal) {
-            return new Frame(terminal, acting, references);
+            return new Frame(terminal, acting, new Map());
         }
 
-        // read each referenced type's objects through its noun, once for every column referring to it
-        const discovery = await context.discovery();
-        for (const reference of Frame.#references(noun.type, rows)) {
-            // address the people, accounts, spaces and installations a column refers to
-            const byId = references.get(reference.column) ?? new Map<string, Referenced>();
-            references.set(reference.column, byId);
-            const addressed = ADDRESSED.find(
-                (type) =>
-                    type.typeReference.packageId === reference.packageId &&
-                    type.name === reference.type,
-            );
-            const listed = discovery.entries.find(
-                (each) =>
-                    each.entry.packageId === reference.packageId &&
-                    each.entry.type === reference.type,
-            );
-            if (addressed !== undefined) {
-                for (const [id, scope] of reference.ids) {
-                    const object = { ...addressed.typeReference, scope, id };
-                    const address = await context.address(Location.of(object));
-                    byId.set(id, { type: addressed, row: { id }, address });
-                }
-            }
-            // read the objects a column refers to through their type's noun, keeping each by id,
-            //  all of them for the key of identifiers, which an ancestor may give
-            else if (listed !== undefined) {
-                const found = await listed.open(context);
-                const remote = await found.client(context);
-                const ids = [...reference.ids.keys()];
-                const isKey = reference.column === noun.type.numbering?.key;
-                const where = isKey ? {} : { id: { in: ids } };
-                const objects = await remote.list(found.type, { where });
-                for (const object of objects) {
-                    byId.set(schema.string().parse(object["id"]), {
-                        type: found.type,
-                        row: object,
-                        address: undefined,
-                    });
-                }
-            }
-        }
+        // read each referenced type's objects
+        const references = await References.read(context, References.rows(noun.type, rows));
 
         return new Frame(terminal, acting, references);
-    }
-
-    /** Label a mention in a field by its object's handle or label, else by its id. */
-    #mention(field: string, subject: Subject): string {
-        const referenced = this.references.get(field)?.get(subject.id);
-
-        // write an addressed object's address without its sigil
-        if (referenced?.address !== undefined) {
-            const parts = Address.parts(Address.parse(referenced.address));
-
-            return parts.account === undefined
-                ? referenced.address
-                : Address.of({
-                      ...parts,
-                      account: undefined,
-                      path: [parts.account, ...parts.path],
-                  });
-        }
-        // write any other object's label, else its id
-        else {
-            return referenced === undefined ? subject.id : this.label(referenced);
-        }
     }
 
     /** Read the identifier a reference or person field's value refers to, none for no value. */
@@ -245,53 +185,6 @@ export class Frame {
             : ObjectReference.parse(value).id;
     }
 
-    /** List the objects rows refer to by field and type, each reference read from its value. */
-    static #references(type: ObjectType, rows: readonly JsonObject[]): Reference[] {
-        // read each row's reference fields, and the mentions and embeds in its rich text
-        const referred = Object.entries(type.fields).flatMap(([column, field]) => {
-            const { valueType } = field;
-
-            return rows.flatMap((row) => {
-                const value = row[column];
-                if (value === null || value === undefined) {
-                    return [];
-                } else if (field.isObjectReference) {
-                    return [{ column, reference: ObjectReference.parse(value) }];
-                } else if (valueType?.kind === "person") {
-                    return [{ column, reference: Subject.object(Subject.parse(value)) }];
-                } else if (valueType?.kind === "text" && valueType.form === "spans") {
-                    return schema
-                        .array(TextSpan)
-                        .parse(value)
-                        .flatMap((span) => {
-                            const mentioned = "node" in span ? Mention.of(span.node) : undefined;
-                            const embedded = "node" in span ? Embed.of(span.node) : undefined;
-
-                            return [
-                                ...(mentioned === undefined ? [] : [Subject.object(mentioned)]),
-                                ...(embedded === undefined ? [] : [embedded]),
-                            ];
-                        })
-                        .map((reference) => ({ column, reference }));
-                }
-
-                return [];
-            });
-        });
-
-        // group the ids by field and type, each with its object's scope
-        const found = new Map<string, Reference>();
-        for (const { column, reference } of referred) {
-            const { packageId, type: name, scope, id } = reference;
-            const key = JSON.stringify([column, packageId, name]);
-            const grouped = found.get(key) ?? { column, packageId, type: name, ids: new Map() };
-            grouped.ids.set(id, scope);
-            found.set(key, grouped);
-        }
-
-        return [...found.values()];
-    }
-
     /** Read the field titling a type's objects, the identifier for a type titling none. */
     static title(type: ObjectType): string {
         return type.presentation.title ?? "id";
@@ -307,13 +200,6 @@ export class Frame {
     /** Read a row's title as text in the terminal's locale, else its identifier. */
     titleText(type: ObjectType, row: JsonObject): string {
         return ObjectAppearance.title(type, row, this.terminal.localization);
-    }
-
-    /** Read the label of an object a row refers to: its key, else its title. */
-    label(referenced: Referenced): string {
-        const { type, row, address } = referenced;
-
-        return address ?? ObjectAppearance.label(type, row, this.terminal.localization);
     }
 
     /** Write a key the cursor and folds follow: text as it is, any other value as JSON. */
@@ -354,11 +240,11 @@ export class Frame {
             // write a reference as its object's label, any other value by its meaning
             const value = type.value(row, column);
             const id = Frame.#identifier(type, column, value);
-            const referenced = id === undefined ? undefined : this.references.get(column)?.get(id);
+            const referenced = id === undefined ? undefined : this.references.get(column, id);
             const cell =
                 referenced === undefined
                     ? Cell.of(type.valueType(column), value, terminal, this.context.moment.now)
-                    : Cell.plain(this.label(referenced));
+                    : Cell.plain(this.references.label(referenced));
 
             // mark the title with the object's color for a person
             return terminal.isTerminal && column === type.presentation.title && color !== undefined
@@ -480,7 +366,7 @@ export class Frame {
                           ? Cell.markdown(
                                 valueType,
                                 value,
-                                (subject) => this.#mention(field, subject),
+                                (subject) => this.references.mention(field, subject),
                                 "text",
                             )
                           : "";
@@ -556,7 +442,7 @@ export class Frame {
     /** List the objects a column's references point to as choices, in their own order. */
     #referenced(type: ObjectType, column: string, rows: readonly JsonObject[]): Choice[] {
         // label each object found, and leave one unread as its identifier
-        const referenced = this.references.get(column);
+        const referenced = this.references.column(column);
         const ids = new Set(
             rows.flatMap((row) => {
                 const id = Frame.#identifier(type, column, row[column]);
@@ -571,7 +457,7 @@ export class Frame {
 
         return ordered.map(({ id, object }) => ({
             value: id,
-            title: object === undefined ? id : this.label(object),
+            title: object === undefined ? id : this.references.label(object),
         }));
     }
 
@@ -815,6 +701,183 @@ export class Frame {
         return fields.length === 0
             ? [Cell.fit(label, width)]
             : [Cell.fit(label, width), Cell.fit(detail, width)];
+    }
+}
+
+/** The objects that rows and texts refer to, with their terminal labels. */
+export class References {
+    /** The terminal for the labels. */
+    readonly terminal: Pick<Surface, "localization">;
+    /** The objects by column, then identifier. */
+    readonly objects: ReferencedObjects;
+
+    /** Create references for a terminal. */
+    constructor(terminal: Pick<Surface, "localization">, objects: ReferencedObjects) {
+        this.terminal = terminal;
+        this.objects = objects;
+    }
+
+    /** Read an object a column refers to by its identifier. */
+    get(column: string, id: string): Referenced | undefined {
+        return this.objects.get(column)?.get(id);
+    }
+
+    /** Read the objects a column refers to. */
+    column(column: string): ReadonlyMap<string, Referenced> | undefined {
+        return this.objects.get(column);
+    }
+
+    /** Read a referenced object's key, else its title. */
+    label(referenced: Referenced): string {
+        const { type, row, address } = referenced;
+
+        return address ?? ObjectAppearance.label(type, row, this.terminal.localization);
+    }
+
+    /** Label a mention in a column. */
+    mention(column: string, subject: Subject): string {
+        const referenced = this.get(column, subject.id);
+
+        // write an addressed object's address without its sigil
+        if (referenced?.address !== undefined) {
+            const parts = Address.parts(Address.parse(referenced.address));
+
+            return parts.account === undefined
+                ? referenced.address
+                : Address.of({
+                      ...parts,
+                      account: undefined,
+                      path: [parts.account, ...parts.path],
+                  });
+        }
+        // write any other object's label or id
+        else {
+            return referenced === undefined ? subject.id : this.label(referenced);
+        }
+    }
+
+    /** Read the referenced objects by column and id. */
+    static async read(
+        context: CommandContext,
+        references: readonly Reference[],
+    ): Promise<ReferencedObjects> {
+        // read each referenced type's objects once per column
+        const discovery = await context.discovery();
+        const read = new Map<string, Map<string, Referenced>>();
+        for (const reference of references) {
+            // address people, accounts, spaces and installations
+            const byId = read.get(reference.column) ?? new Map<string, Referenced>();
+            read.set(reference.column, byId);
+            const addressed = ADDRESSED.find(
+                (type) =>
+                    type.typeReference.packageId === reference.packageId &&
+                    type.name === reference.type,
+            );
+            const listed = discovery.entries.find(
+                (each) =>
+                    each.entry.packageId === reference.packageId &&
+                    each.entry.type === reference.type,
+            );
+            if (addressed !== undefined) {
+                for (const [id, scope] of reference.ids) {
+                    const object = { ...addressed.typeReference, scope, id };
+                    const address = await context.address(Location.of(object));
+                    byId.set(id, { type: addressed, row: { id }, address });
+                }
+            }
+            // read other objects through their type's noun
+            else if (listed !== undefined) {
+                const found = await listed.open(context);
+                const remote = await found.client(context);
+                const ids = [...reference.ids.keys()];
+                const where = reference.isKey ? {} : { id: { in: ids } };
+                const objects = await remote.list(found.type, { where });
+                for (const object of objects) {
+                    byId.set(schema.string().parse(object["id"]), {
+                        type: found.type,
+                        row: object,
+                        address: undefined,
+                    });
+                }
+            }
+        }
+
+        return read;
+    }
+
+    /** List the objects that rows refer to. */
+    static rows(type: ObjectType, rows: readonly JsonObject[]): Reference[] {
+        // read reference fields and rich text mentions and embeds
+        const referred = Object.entries(type.fields).flatMap(([column, field]) => {
+            const { valueType } = field;
+
+            return rows.flatMap((row) => {
+                const value = row[column];
+                if (value === null || value === undefined) {
+                    return [];
+                } else if (field.isObjectReference) {
+                    return [{ column, reference: ObjectReference.parse(value) }];
+                } else if (valueType?.kind === "person") {
+                    return [{ column, reference: Subject.object(Subject.parse(value)) }];
+                } else if (valueType?.kind === "text" && valueType.form === "spans") {
+                    return References.#spanned(schema.array(TextSpan).parse(value)).map(
+                        (reference) => ({
+                            column,
+                            reference,
+                        }),
+                    );
+                }
+
+                return [];
+            });
+        });
+
+        return References.#group(referred, type.numbering?.key);
+    }
+
+    /** List the objects that spans mention or embed. */
+    static spans(column: string, spans: readonly TextSpan[]): Reference[] {
+        return References.#group(
+            References.#spanned(spans).map((reference) => ({ column, reference })),
+            undefined,
+        );
+    }
+
+    /** Read the objects spans mention or embed. */
+    static #spanned(spans: readonly TextSpan[]): ObjectReference[] {
+        return spans.flatMap((span) => {
+            const mentioned = "node" in span ? Mention.of(span.node) : undefined;
+            const embedded = "node" in span ? Embed.of(span.node) : undefined;
+
+            return [
+                ...(mentioned === undefined ? [] : [Subject.object(mentioned)]),
+                ...(embedded === undefined ? [] : [embedded]),
+            ];
+        });
+    }
+
+    /** Group referenced ids by column and type. */
+    static #group(
+        referred: readonly { readonly column: string; readonly reference: ObjectReference }[],
+        key: string | undefined,
+    ): Reference[] {
+        const found = new Map<string, Reference>();
+        for (const { column, reference } of referred) {
+            const { packageId, type: name, scope, id } = reference;
+            const grouping = JSON.stringify([column, packageId, name]);
+            const isKey = column === key;
+            const grouped = found.get(grouping) ?? {
+                column,
+                packageId,
+                type: name,
+                ids: new Map(),
+                isKey,
+            };
+            grouped.ids.set(id, scope);
+            found.set(grouping, grouped);
+        }
+
+        return [...found.values()];
     }
 }
 
