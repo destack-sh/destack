@@ -93,9 +93,9 @@ export class FileItemState {
         return this.#progress()?.share ?? 1;
     }
 
-    /** Why it could not be sent, absent for a failure its upload tells. */
+    /** Why it could not be sent: the given refusal, else its upload's error. */
     get error(): Refusal | string | undefined {
-        return this.#options.error;
+        return this.#options.error ?? this.#options.upload?.error?.message;
     }
 
     /** Why its upload failed, absent for one that did not. */

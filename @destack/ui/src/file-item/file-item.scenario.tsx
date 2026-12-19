@@ -55,6 +55,7 @@ const SENDING: Upload = {
     input: { name: "itinerary.pdf", type: "application/pdf" },
     status: "sending",
     reason: undefined,
+    error: undefined,
     loaded: 64,
     size: 100,
     done: new Promise(() => {}),

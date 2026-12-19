@@ -43,6 +43,7 @@ function ProjectPicker(properties: { readonly status: UploadStatus }): JSX.Eleme
             input: { name: file.name, type: file.type },
             status: properties.status,
             reason: properties.status === "failed" ? "connection" : undefined,
+            error: undefined,
             loaded: properties.status === "sending" ? file.size / 3 : file.size,
             size: file.size,
             done: Promise.resolve({

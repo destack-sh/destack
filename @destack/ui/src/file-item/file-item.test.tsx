@@ -36,6 +36,7 @@ function testUpload() {
         input: { name: "tram.jpg", type: "image/jpeg" },
         status: "sending",
         reason: undefined,
+        error: undefined,
         loaded: 0,
         size: 200,
         done: new Promise(() => {}),
