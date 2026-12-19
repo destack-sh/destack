@@ -1,6 +1,6 @@
 import { PLAN_PACKAGE } from "@destack/universe/test";
 import { principal } from "@destack/access";
-import { Tenancy, space } from "@destack/account/object";
+import { Tenancy, placement, space } from "@destack/account/object";
 import { eq } from "@destack/db";
 import { Scope } from "@destack/sync";
 import { present } from "@destack/schema";
@@ -46,12 +46,16 @@ async function choose(fixture: TestSpace, chosen: Tenancy | null): Promise<void>
     });
 }
 
-/** Read the space's placement reason and the transfers started from the managed machine. */
-async function placement(fixture: TestSpace) {
+/** Read the space's placement reason and status, and the transfers from its managed machine. */
+async function state(fixture: TestSpace) {
     const [row] = await fixture.database
         .select()
         .from(space.table)
         .where(eq(space.table.id, ids.space));
+    const placed = await fixture.database
+        .snapshot()
+        .read(placement.table)
+        .findFirst({ where: { space: { id: ids.space } } });
     const recorded = await fixture.database.snapshot().read(transfer.table).findMany();
     const transfers = recorded.map((entry) => ({
         sourceId: entry.source.id,
@@ -62,6 +66,7 @@ async function placement(fixture: TestSpace) {
 
     return {
         condition: row && Object.values(causeOf(space, row)),
+        status: present(placed, "the space's placement").status,
         transfers,
     };
 }
@@ -75,20 +80,22 @@ test("follow the universe's placement", async () => {
     const { fixture, laptop } = await open(["shared", "self"]);
 
     // keep the space on its machine while no tenancy is set
-    const placed = await placement(fixture);
+    const placed = await state(fixture);
 
     // move it to the laptop once a person sets its tenancy to local
     await choose(fixture, "self");
     await fixture.simulation.idle();
-    const moving = await placement(fixture);
+    const moving = await state(fixture);
 
     expect({ placed, moving }).toEqual({
         placed: {
             condition: [null, ""],
+            status: "serving",
             transfers: [],
         },
         moving: {
             condition: ["Moving", `moving to ${laptop}`],
+            status: "serving",
             transfers: [
                 {
                     sourceId: fixture.machine.id,
@@ -110,10 +117,11 @@ test("cancel a move the universe reverts", async () => {
     // unset its tenancy, which keeps it on its machine and cancels the move
     await choose(fixture, null);
     await fixture.simulation.idle();
-    const kept = await placement(fixture);
+    const kept = await state(fixture);
 
     expect(kept).toEqual({
         condition: [null, ""],
+        status: "serving",
         transfers: [
             {
                 sourceId: fixture.machine.id,
