@@ -1,6 +1,7 @@
 import { TelemetryScope } from "@destack/telemetry";
 import { basename, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { Invitation } from "@destack/access";
 import { Directory, IssuerCredential, MachineKey, Session } from "@destack/account/client";
 import { LocalBucket } from "@destack/bucket/bun";
 import { S3Server } from "@destack/bucket/s3";
@@ -130,21 +131,6 @@ export type LocalRuntime = (typeof LOCAL_RUNTIMES)[number];
 
 /** The package scope of the main universe's app checkouts. */
 const APP_SCOPE = "@destack";
-
-/** The invitations the cli's `invited --json` lists for the operator's login. */
-const Invited = schema.array(
-    schema.looseObject({
-        /** The invitation's identifier. */
-        id: schema.string(),
-        /** The relationship it offers: the relation or role on an object. */
-        relationship: schema.looseObject({
-            /** The relation it grants, absent for a role. */
-            relation: schema.string().exactOptional(),
-            /** The object it shares. */
-            object: schema.looseObject({ type: schema.string() }),
-        }),
-    }),
-);
 
 /** The directory of a local universe's run under workerd: its files and storage. */
 const WORKERD_DIRECTORY = "workerd";
@@ -696,14 +682,17 @@ export class LocalUniverse {
 
     /** Accept the universe's invitation to own the platform's organization. */
     async #acceptOwner(device: ComputerDevice): Promise<void> {
-        const invited = Invited.parse(JSON.parse(await this.cli(["invited", "--json"], device)));
-        const owning = invited.filter(
+        const words = ["user", "@me", "invitations", "--json"];
+        const { items } = schema
+            .object({ items: schema.array(Invitation.schema) })
+            .parse(JSON.parse(await this.cli(words, device)));
+        const owning = items.filter(
             (each) =>
                 each.relationship.object.type === "organization" &&
                 each.relationship.relation === "owner",
         );
         for (const invitation of owning) {
-            await this.cli(["accept", invitation.id], device);
+            await this.cli(["user", "@me", "accept", "--invitation", invitation.id], device);
         }
     }
 
