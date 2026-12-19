@@ -12,6 +12,9 @@ concurrency:
     group: release-${{ github.ref }}
     cancel-in-progress: false
 
+env:
+    DESTACK_CACHE_DIRECTORY: ${{ github.workspace }}/target/cache
+
 defaults:
     run:
         working-directory: "@platform/distribution"
@@ -103,9 +106,9 @@ jobs:
               with:
                   # the whole store, without its temporary files and locks
                   path: |
-                      target/releases/v*
-                      !target/releases/v*/tmp
-                      !target/releases/v*/*.lock
+                      target/cache/builds/v*
+                      !target/cache/builds/v*/tmp
+                      !target/cache/builds/v*/*.lock
                   key: release-store-${{ needs.prepare.outputs.commit }}
                   restore-keys: release-store-
             - name: Build first-party releases
@@ -115,9 +118,9 @@ jobs:
               with:
                   # the whole store, without its temporary files and locks
                   path: |
-                      target/releases/v*
-                      !target/releases/v*/tmp
-                      !target/releases/v*/*.lock
+                      target/cache/builds/v*
+                      !target/cache/builds/v*/tmp
+                      !target/cache/builds/v*/*.lock
                   key: release-store-${{ needs.prepare.outputs.commit }}
 
     build:
@@ -164,9 +167,9 @@ jobs:
               with:
                   # the whole store, without its temporary files and locks
                   path: |
-                      target/releases/v*
-                      !target/releases/v*/tmp
-                      !target/releases/v*/*.lock
+                      target/cache/builds/v*
+                      !target/cache/builds/v*/tmp
+                      !target/cache/builds/v*/*.lock
                   key: release-store-${{ needs.prepare.outputs.commit }}
                   fail-on-cache-miss: true
             - name: Cache the native desktop build
@@ -497,9 +500,9 @@ jobs:
               with:
                   # the whole store, without its temporary files and locks
                   path: |
-                      target/releases/v*
-                      !target/releases/v*/tmp
-                      !target/releases/v*/*.lock
+                      target/cache/builds/v*
+                      !target/cache/builds/v*/tmp
+                      !target/cache/builds/v*/*.lock
                   key: release-store-${{ needs.prepare.outputs.commit }}
                   fail-on-cache-miss: true
             - name: Assume deploy role
@@ -545,9 +548,9 @@ jobs:
               with:
                   # the whole store, without its temporary files and locks
                   path: |
-                      target/releases/v*
-                      !target/releases/v*/tmp
-                      !target/releases/v*/*.lock
+                      target/cache/builds/v*
+                      !target/cache/builds/v*/tmp
+                      !target/cache/builds/v*/*.lock
                   key: release-store-${{ needs.prepare.outputs.commit }}
                   fail-on-cache-miss: true
             - name: Deploy site

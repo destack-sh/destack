@@ -48,9 +48,6 @@ import accountPackage from "@destack/account/package";
 /** The prefix of a layer written beside the asset layers before it moves under its digest. */
 const ASSETS_STAGING = ".staging";
 
-/** The checkout's store of first-party releases, which every universe and target shares. */
-export const RELEASES_DIRECTORY = "target/releases";
-
 /** How a build publishes its packages: their commit and visibility. */
 export type PublishOptions = Pick<
     MethodInput<typeof packageObject, "publish">,
@@ -154,9 +151,9 @@ export class PlatformBuild implements AsyncDisposable {
         host: Environment<"files" | "process" | "host">,
         options: PlatformBuildOptions,
     ): Promise<PlatformBuild> {
-        // open the store and the compilers, closing the store when a build fails, then collecting it
+        // open the shared build store and the compilers, closing the store when a build fails, then collecting it
         await using opened = new AsyncDisposableStack();
-        const directory = join(root, RELEASES_DIRECTORY);
+        const directory = await LocalBuildStore.userRoot(host);
         opened.defer(() => LocalBuildStore.collect(directory, host));
         const store = opened.use(await LocalBuildStore.open(directory, host));
         await using compilers = await CompilerPool.open(store, async () => Toolchain.workspace());
@@ -305,9 +302,9 @@ export class PlatformBuild implements AsyncDisposable {
         root: string,
         host: Environment<"files" | "process" | "host">,
     ): Promise<readonly PackageVersion[]> {
-        // open the workspace over the release store, starting no compiler
+        // open the workspace over the shared build store, starting no compiler
         await using opened = new AsyncDisposableStack();
-        const store = opened.use(await LocalBuildStore.open(join(root, RELEASES_DIRECTORY), host));
+        const store = opened.use(await LocalBuildStore.user(host));
         await using compilers = await CompilerPool.open(store, async () => Toolchain.workspace());
         const workspace = await Workspace.open(root, compilers, {});
 
