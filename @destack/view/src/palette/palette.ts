@@ -18,7 +18,7 @@ import type { Identifier } from "@destack/schema";
 import { type ActionRegistry, palette, redo, undo } from "../page/action.ts";
 import type { FrameResult } from "../frame/method.ts";
 import { Keyboard, type Localization } from "@destack/locale";
-import { type Accessor, createSignal } from "../solid/reactive.ts";
+import { type Accessor, createSignal, untrack } from "../solid/reactive.ts";
 import { createContext, useContext } from "../solid/context.ts";
 
 /** The event a standard action the desktop's Edit menu chooses arrives as, its name the detail. */
@@ -50,6 +50,10 @@ export class Palette {
     readonly #localization: () => Localization;
     /** Set where the palette is open. */
     readonly #setOpening: (opening: PaletteOpening | null) => void;
+    /** The text typed since the palette opened, until its window follows it. */
+    #typed = "";
+    /** Where typed text goes once the palette's window follows it. */
+    #typing: ((text: string) => void) | null = null;
 
     /** Serve the palette over a page with its handled actions and its package's declared ones. */
     constructor(options: {
@@ -76,6 +80,12 @@ export class Palette {
         const listener = (event: KeyboardEvent) => {
             // leave the keys to the open palette, which is modal
             if (this.opening() !== null) {
+                // take the text typed before its search has focus
+                if (Keyboard.isPrintable(event) && !Palette.#isField(event.target)) {
+                    event.preventDefault();
+                    this.type(event.key);
+                }
+
                 return;
             }
 
@@ -150,7 +160,39 @@ export class Palette {
 
     /** Open the palette over a focus, at an action when one is asked for. */
     open(focus: Element | null, action?: DeclarationReference): void {
+        this.#typed = "";
         this.#setOpening({ focus, action: action ?? null });
+    }
+
+    /** Send text typed for the open palette to its window, else wait for the window to follow. */
+    type(text: string): void {
+        // drop text while the palette is closed
+        if (untrack(this.opening) === null) {
+            return;
+        }
+
+        // send it to the following window, else wait
+        if (this.#typing !== null) {
+            this.#typing(text);
+        } else {
+            this.#typed += text;
+        }
+    }
+
+    /** Send the typed text to a window, first what waits, until the returned stop. */
+    follow(write: (text: string) => void): () => void {
+        // send what waits, then each later piece
+        if (this.#typed !== "") {
+            write(this.#typed);
+            this.#typed = "";
+        }
+        this.#typing = write;
+
+        return () => {
+            if (this.#typing === write) {
+                this.#typing = null;
+            }
+        };
     }
 
     /** Address the palette view of a space's Home over a location, at the open palette's action. */

@@ -1,4 +1,4 @@
-import { t } from "@destack/locale";
+import { Keyboard, t } from "@destack/locale";
 import { defineAction } from "@destack/object";
 import { type DeclarationKey, DeclarationReference } from "@destack/package/declare";
 import { type JsonObject, type JsonValue, present } from "@destack/schema";
@@ -97,6 +97,8 @@ export class Shell {
     readonly #dismiss = Promise.withResolvers<(id: string) => Promise<void>>();
     /** The menu the shell shows for the app, null while none is open. */
     #menu: ShellMenu | null = null;
+    /** The text typed before a field in the app took focus. */
+    #typed = "";
 
     /** Open the channel to the shell until the signal aborts, the shell keeping the entries. */
     constructor(
@@ -146,6 +148,7 @@ export class Shell {
                 return null;
             },
             "focus.enter": ({ edge }) => this.#enter(edge),
+            "focus.type": ({ text }) => this.#type(text),
             // ignore what the shell sends a menu that closed meanwhile
             "menu.follow": ({ action, text }) => this.#menu?.follow(action, text),
             "menu.run": ({ action, value }) => this.#menu?.run(action, value),
@@ -165,6 +168,12 @@ export class Shell {
             host.kind === "frame"
                 ? FrameChannel.open(host.origin, handlers, signal)
                 : new FrameChannel(host.port, handlers, signal);
+
+        // give typed text to the first field that takes focus
+        this.root.addEventListener("focusin", (event) => this.#receive(event.target), { signal });
+
+        // drop typed text when the app loses focus
+        window.addEventListener("blur", () => this.#receive(null), { signal });
 
         // start the app's entries at its page's first address, asking the shell for each move
         const first = host.kind === "frame" ? environment.navigation.currentEntry.url : host.url;
@@ -206,15 +215,11 @@ export class Shell {
         signal.addEventListener("abort", stop, { once: true });
 
         // open the shell's palette over the app
-        const unhandle = actions.handle(palette, { run: () => this.run(palette.reference, {}) });
+        const unhandle = actions.handle(palette, { run: () => this.#open() });
         signal.addEventListener("abort", unhandle, { once: true });
 
         // run the shell's keybindings after the app's own
-        actions.forward(
-            keybindings,
-            (keybinding) => this.run(keybinding.action, keybinding.input),
-            signal,
-        );
+        actions.forward(keybindings, (keybinding) => this.#press(keybinding, actions), signal);
     }
 
     /** Read the object an address at the shell's origin shows, undefined for any other address. */
@@ -258,6 +263,44 @@ export class Shell {
         this.#channel
             .request("action.run", { action, input })
             .catch((error: unknown) => globalThis.reportError(error));
+    }
+
+    /** Open the shell's palette, forwarding the keys typed here until focus leaves the app. */
+    #open(): void {
+        // forward each printable key in place of the app's own handling
+        const stop = new AbortController();
+        const forward = (event: KeyboardEvent) => {
+            if (Keyboard.isPrintable(event)) {
+                event.preventDefault();
+                event.stopImmediatePropagation();
+                this.#channel.notify("keys.forward", { text: event.key });
+            }
+        };
+        window.addEventListener("keydown", forward, { capture: true, signal: stop.signal });
+
+        // stop once focus leaves the app or the person points
+        window.addEventListener("blur", () => stop.abort(), { once: true, signal: stop.signal });
+        window.addEventListener("pointerdown", () => stop.abort(), {
+            once: true,
+            signal: stop.signal,
+        });
+
+        // open the palette
+        this.run(palette.reference, {});
+    }
+
+    /** Run a shell keybinding through the app's handler where it has one, else in the shell. */
+    #press(keybinding: Keybinding, actions: ActionRegistry): void {
+        // run the app's handler, such as its palette opening the shell's
+        const action = actions.find(keybinding.action);
+        const focus = document.activeElement;
+        if (action !== undefined && actions.has(action, focus)) {
+            actions.start(action, focus, keybinding.input);
+        }
+        // else ask the shell
+        else {
+            this.run(keybinding.action, keybinding.input);
+        }
     }
 
     /** Move focus out of the app into the shell. */
@@ -373,6 +416,44 @@ export class Shell {
         else {
             element.focus();
         }
+    }
+
+    /** Type text into the focused field, else into the next element that takes focus in the app. */
+    #type(text: string): void {
+        // insert into the focused field, else wait for the next focus
+        const field = document.activeElement;
+        if (Shell.#isField(field)) {
+            Shell.#insert(field, text);
+        } else {
+            this.#typed += text;
+        }
+    }
+
+    /** Give the waiting typed text to an element that took focus in the app, when it is a field. */
+    #receive(focused: EventTarget | null): void {
+        // read the waiting text once
+        const typed = this.#typed;
+        this.#typed = "";
+
+        // insert it into a field
+        if (typed !== "" && Shell.#isField(focused)) {
+            Shell.#insert(focused, typed);
+        }
+    }
+
+    /** Check whether an element takes typed text: an input or a text area. */
+    static #isField(
+        element: EventTarget | null,
+    ): element is HTMLInputElement | HTMLTextAreaElement {
+        return element instanceof HTMLInputElement || element instanceof HTMLTextAreaElement;
+    }
+
+    /** Insert text at a field's selection, telling its listeners as typing does. */
+    static #insert(field: HTMLInputElement | HTMLTextAreaElement, text: string): void {
+        field.setRangeText(text, field.selectionStart ?? 0, field.selectionEnd ?? 0, "end");
+        field.dispatchEvent(
+            new InputEvent("input", { bubbles: true, inputType: "insertText", data: text }),
+        );
     }
 }
 

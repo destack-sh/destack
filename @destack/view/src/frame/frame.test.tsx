@@ -100,7 +100,8 @@ function frameApp() {
     const ran: { action: DeclarationReference; input: JsonObject }[] = [];
     const blurred: FrameDirection[] = [];
     const prompted: FrameQuestion[] = [];
-    const shell = { navigated, traversed, opened, ran, blurred, prompted };
+    const typed: string[] = [];
+    const shell = { navigated, traversed, opened, ran, blurred, prompted, typed };
     const frame = new Frame({
         navigate: (path, history, state) => void shell.navigated.push({ path, history, state }),
         traverse: (delta) => void shell.traversed.push(delta),
@@ -117,6 +118,7 @@ function frameApp() {
         toast: () => {},
         dismiss: () => {},
         close: () => {},
+        type: (text) => void shell.typed.push(text),
     });
     frame.forward([PALETTE]);
     frame.attach(
@@ -156,8 +158,19 @@ function connect(
     const dismissed: string[] = [];
     const prompted: FrameQuestion[] = [];
     const entered: FrameEdge[] = [];
+    const typed: string[] = [];
     const apps: FrameApp[] = [];
-    const called = { keys, lifecycles, entries, navigated, dismissed, prompted, entered, apps };
+    const called = {
+        keys,
+        lifecycles,
+        entries,
+        navigated,
+        dismissed,
+        prompted,
+        entered,
+        typed,
+        apps,
+    };
     const channel = new FrameChannel<"frame">(
         port1,
         {
@@ -172,6 +185,7 @@ function connect(
             },
             "action.run": () => null,
             "focus.enter": ({ edge }) => void called.entered.push(edge),
+            "focus.type": ({ text }) => void called.typed.push(text),
             "menu.follow": () => undefined,
             "menu.run": () => undefined,
             "lifecycle.set": ({ state }) => void called.lifecycles.push(state),
@@ -274,6 +288,7 @@ test("follow what a frame's own app says, and do what it asks of the shell", asy
                 ran: [OPENING],
                 blurred: ["forward"],
                 prompted: [],
+                typed: [],
             },
             called: {
                 keys: [["mod+k"]],
@@ -283,6 +298,7 @@ test("follow what a frame's own app says, and do what it asks of the shell", asy
                 dismissed: [REFUSED],
                 prompted: [],
                 entered: [],
+                typed: [],
                 apps: [],
             },
         });
@@ -534,6 +550,7 @@ test("move the app and set its lifecycle and presentation once it opens a channe
             dismissed: [],
             prompted: [],
             entered: [],
+            typed: [],
             apps: [
                 { title: "Tasks", icon: { icon: "app/tasks" } },
                 { title: "Launch", icon: { emoji: "🚀" } },
@@ -543,13 +560,18 @@ test("move the app and set its lifecycle and presentation once it opens a channe
 
 test("enter the app at once when shown, else once it shows", async () => {
     // ask for the focus before the app connects, then connect it and show it
-    const { element, frame, closing } = frameApp();
+    const { element, frame, shell, closing } = frameApp();
     frame.focus("first");
     const app = connect(element.contentWindow, APP_ORIGIN, closing.signal);
     await frame.navigate(TASK);
     const waited = [...app.called.entered];
     app.channel.notify("content.show", {});
     await expect.poll(() => app.called.entered).toEqual(["first"]);
+
+    // type into the app, and take the keys it forwards
+    frame.type("off");
+    app.channel.notify("keys.forward", { text: "s" });
+    await expect.poll(() => [app.called.typed, shell.typed]).toEqual([["off"], ["s"]]);
 
     // ask again while it shows
     frame.focus("last");
