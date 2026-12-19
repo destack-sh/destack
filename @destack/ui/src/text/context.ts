@@ -2,6 +2,7 @@ import { type Grammar } from "@destack/code";
 import { type TextBlock, type TextBlockNode } from "@destack/object";
 import { type JsonValue } from "@destack/schema";
 import { type Component, createContext, type JSX } from "@destack/view";
+import { type TextPictures } from "./picture.tsx";
 import { type Reveal } from "./reveal.ts";
 
 /** The read-only editing state. */
@@ -27,6 +28,7 @@ const PLAIN_TEXT: TextState = {
     blocks: () => [],
     isOpen: () => false,
     open: () => {},
+    pictures: { add: () => () => {}, open: () => {} },
 };
 
 /** The context of the text around a block. */
@@ -104,4 +106,6 @@ export interface TextState {
     readonly isOpen: (block: TextBlock) => boolean;
     /** Open or close a toggle. */
     readonly open: (block: TextBlock, isOpen: boolean) => void;
+    /** The pictures in the text, which a viewer shows. */
+    readonly pictures: Pick<TextPictures, "add" | "open">;
 }

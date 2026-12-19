@@ -1857,7 +1857,7 @@
         },
         "1vl8s17744rdd": {
             "source": "Open {$p0}",
-            "locations": ["src/file-item/file-item.tsx"],
+            "locations": ["src/file-item/file-item.tsx", "src/text/media.tsx"],
             "translation": "Ouvrir {$p0}"
         },
         "1vn6gkg41jd9d": {

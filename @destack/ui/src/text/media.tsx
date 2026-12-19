@@ -15,8 +15,10 @@ import {
     ActionRegistry,
     createMemo,
     createSignal,
+    handle,
     type JSX,
     Show,
+    untrack,
     useActions,
     useContext,
     useLocale,
@@ -25,6 +27,7 @@ import {
 } from "@destack/view";
 import { type TextBlockProperties, TextContext } from "./context.ts";
 import { TextVoid } from "./flow.tsx";
+import { frameMarker } from "./media.stylex.ts";
 import {
     ObjectChip,
     ObjectChipIcon,
@@ -34,6 +37,9 @@ import {
 } from "../object-chip/index.ts";
 import { TextLinkMark } from "./span.tsx";
 import { useObjectAppearance } from "../avatar/index.ts";
+import { openItem } from "../action/index.ts";
+import { Button } from "../button/index.ts";
+import { Icon } from "../icon/index.ts";
 
 /** The step an arrow key resizes an embed by, a tenth of the text's width. */
 const WIDTH_STEP = 0.1;
@@ -68,9 +74,15 @@ const styles = style.create({
     sized: (share: number) => ({
         inlineSize: `${share * 100}%`,
     }),
-    // the picture and the handle that resizes it
+    // a frame as wide as its picture, so its controls sit on it
     frame: {
         position: "relative",
+        inlineSize: "fit-content",
+        maxInlineSize: "100%",
+    },
+    // a frame as wide as its sized figure
+    frameFilled: {
+        inlineSize: "100%",
     },
     // a bar at the picture's end edge, shown on hover and focus
     handle: {
@@ -87,6 +99,17 @@ const styles = style.create({
         },
         cursor: "ew-resize",
         touchAction: "none",
+    },
+    // a button over the picture's top end corner, shown on hover and focus
+    open: {
+        position: "absolute",
+        insetBlockStart: space[2],
+        insetInlineEnd: space[2],
+        opacity: {
+            default: 0,
+            [style.when.ancestor(":has(:focus-visible)", frameMarker)]: 1,
+            [style.when.ancestor(":hover", frameMarker)]: { default: null, [media.hover]: 1 },
+        },
     },
     // a picture as wide as its sized figure
     filled: {
@@ -187,13 +210,18 @@ export function TextEmbedBlock(properties: TextBlockProperties): JSX.Element {
                         )}
                     >
                         {/* Picture, with a handle resizing it while editing */}
-                        <div {...style.attrs(styles.frame)}>
-                            <img
-                                src={shown().source}
-                                alt={shown().alternative}
-                                loading="lazy"
-                                decoding="async"
-                                {...style.attrs(styles.picture, width() !== null && styles.filled)}
+                        <div
+                            {...style.attrs(
+                                styles.frame,
+                                width() !== null && styles.frameFilled,
+                                frameMarker,
+                            )}
+                        >
+                            <TextEmbedPicture
+                                block={properties.block}
+                                source={shown().source}
+                                alternative={shown().alternative}
+                                isSized={width() !== null}
                             />
                             <Show when={editing.isEditing && onValueChange()}>
                                 {(change) => (
@@ -242,6 +270,63 @@ export function TextEmbedBlock(properties: TextBlockProperties): JSX.Element {
     );
 }
 
+/** Render an embed's picture, which opens the text's viewer. */
+function TextEmbedPicture(properties: {
+    readonly block: TextBlockProperties["block"];
+    readonly source: string;
+    readonly alternative: string;
+    readonly isSized: boolean;
+}): JSX.Element {
+    // list the picture in the text's viewer
+    const { pictures } = useContext(TextContext);
+    const locale = useLocale();
+    let image: HTMLImageElement | undefined;
+    const picture = {
+        key: untrack(() => properties.block.key),
+        get source() {
+            return properties.source;
+        },
+        get alternative() {
+            return properties.alternative;
+        },
+        element: () => image,
+    };
+    const thumbnail = pictures.add(picture);
+
+    return (
+        <>
+            {/* Image */}
+            <img
+                ref={[
+                    (element: HTMLImageElement) => {
+                        image = element;
+                        thumbnail(element);
+                    },
+                    handle(openItem, { run: () => pictures.open(picture) }),
+                ]}
+                src={properties.source}
+                alt={properties.alternative}
+                loading="lazy"
+                decoding="async"
+                onDblClick={(event) => pictures.open(picture, event)}
+                {...style.attrs(styles.picture, properties.isSized && styles.filled)}
+            />
+
+            {/* Open button, shown on hover and focus */}
+            <Button
+                variant="secondary"
+                size="sm"
+                isIconOnly
+                aria-label={locale().render(t`Open ${properties.alternative}`)}
+                onClick={(event) => pictures.open(picture, event)}
+                xstyle={styles.open}
+            >
+                <Icon icon="maximize-2" />
+            </Button>
+        </>
+    );
+}
+
 /** Resize an embed by its share of the text's width, by pointer or by arrow keys. */
 function TextEmbedHandle(properties: {
     /** The share it takes now. */
@@ -271,18 +356,18 @@ function TextEmbedHandle(properties: {
             onPointerDown={(event) => {
                 // capture the pointer
                 event.preventDefault();
-                const handle = event.currentTarget;
-                handle.setPointerCapture(event.pointerId);
+                const bar = event.currentTarget;
+                bar.setPointerCapture(event.pointerId);
 
                 // show the share while it moves, and store it once it lifts
                 const move = (moved: PointerEvent) =>
-                    properties.onDrag(shareAt(handle, moved.clientX));
+                    properties.onDrag(shareAt(bar, moved.clientX));
                 const lift = (lifted: PointerEvent) => {
-                    handle.removeEventListener("pointermove", move);
-                    properties.onWidthChange(shareAt(handle, lifted.clientX));
+                    bar.removeEventListener("pointermove", move);
+                    properties.onWidthChange(shareAt(bar, lifted.clientX));
                 };
-                handle.addEventListener("pointermove", move);
-                handle.addEventListener("pointerup", lift, { once: true });
+                bar.addEventListener("pointermove", move);
+                bar.addEventListener("pointerup", lift, { once: true });
             }}
             onKeyDown={(event) => {
                 // narrow it on the left arrow
@@ -301,9 +386,9 @@ function TextEmbedHandle(properties: {
 }
 
 /** Read the share of the text's width a resize handle points at, snapped and kept in bounds. */
-function shareAt(handle: HTMLElement, clientX: number): number {
+function shareAt(bar: HTMLElement, clientX: number): number {
     // measure from the figure's start against the text's width
-    const figure = present(handle.closest("figure"), "the embed's figure");
+    const figure = present(bar.closest("figure"), "the embed's figure");
     const text = present(figure.parentElement, "the text around the embed");
     const share = (clientX - figure.getBoundingClientRect().left) / text.clientWidth;
     const snapped = Math.round(share / WIDTH_SNAP) * WIDTH_SNAP;
