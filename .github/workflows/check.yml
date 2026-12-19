@@ -56,10 +56,13 @@ jobs:
 
     build:
         name: build
+        needs: [prepare]
+        if: needs.prepare.outputs.scenario != '[]'
         runs-on: ubuntu-24.04
         timeout-minutes: 15
         env:
             DESTACK_CACHE_DIRECTORY: /home/runner/.cache/destack
+            DESTACK_WARM_COMMIT: ${{ github.sha }}
         steps:
             - name: Check out repository
               uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -201,6 +204,7 @@ jobs:
         timeout-minutes: 20
         env:
             DESTACK_CACHE_DIRECTORY: /home/runner/.cache/destack
+            DESTACK_WARM_COMMIT: ${{ github.sha }}
         strategy:
             fail-fast: false
             matrix:
@@ -272,7 +276,7 @@ jobs:
 
     browser:
         name: ${{ matrix.label }}
-        needs: [prepare, build]
+        needs: [prepare]
         if: needs.prepare.outputs.browser != '[]'
         runs-on: ubuntu-24.04
         timeout-minutes: 20
@@ -306,7 +310,8 @@ jobs:
               with:
                   path: ${{ env.DESTACK_CACHE_DIRECTORY }}
                   key: build-${{ github.sha }}
-                  fail-on-cache-miss: true
+                  restore-keys: |
+                      build-
             - name: Wait for the test PostgreSQL
               if: contains(matrix.databases, 'postgresql')
               run: |
