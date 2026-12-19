@@ -170,7 +170,7 @@ function blocksOf(node: SyntaxNode, inline: Inline, offset: number): TextBlock[]
             const object = image === undefined ? undefined : Embed.object(image.source);
             // read a lone image of an object as its embed
             if (object !== undefined) {
-                return block("embed", { object, layout: null, width: null });
+                return block("embed", { object, layout: null, width: null, align: "start" });
             }
             // keep any other image
             else if (image !== undefined) {

@@ -795,7 +795,12 @@ test("edit blocks by offsets", async () => {
         }),
     );
     await text.edit((transaction) => transaction.mark(6, 10, TextType.bold, true));
-    const embedded = { object: document.reference(spaceId, id), layout: null, width: null };
+    const embedded = {
+        object: document.reference(spaceId, id),
+        layout: null,
+        width: null,
+        align: "start",
+    };
     await text.edit((transaction) =>
         transaction.change({
             from: 13,
@@ -834,7 +839,12 @@ test("resize an embedded object by setting its node", async () => {
     const text = alice.client.$text(document, id, "body");
     onTestFinished(() => text.close());
     await text.ready;
-    const embedded = { object: document.reference(spaceId, id), layout: null, width: null };
+    const embedded = {
+        object: document.reference(spaceId, id),
+        layout: null,
+        width: null,
+        align: "start",
+    };
     await text.edit((transaction) =>
         transaction.change({
             from: 0,

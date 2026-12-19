@@ -7,6 +7,11 @@ import { TextSchema } from "./schema.ts";
 /** The narrowest and widest share of the text's width an embed takes, a tenth to all of it. */
 export const EMBED_WIDTH = { min: 0.1, max: 1 } as const;
 
+/** Where content sits across its line: at its start, center or end. */
+export const TextAlign = schema.enum(["start", "center", "end"]);
+/** Where content sits across its line. */
+export type TextAlign = schema.Infer<typeof TextAlign>;
+
 /** A theme hue for a block, row or cell, null for none. */
 const COLOR = schema.union([Hue, schema.null()]);
 
@@ -59,7 +64,7 @@ export const TextValue = {
                 /** The width in CSS pixels, null for an equal share. */
                 width: schema.number().positive().nullable(),
                 /** The text alignment of its cells. */
-                align: schema.enum(["start", "center", "end"]),
+                align: TextAlign,
                 /** The background. */
                 background: COLOR,
             }),
@@ -89,6 +94,8 @@ export const TextValue = {
         layout: schema.string().min(1).nullable(),
         /** The share of the text's width it takes, null for its natural width. */
         width: schema.number().min(EMBED_WIDTH.min).max(EMBED_WIDTH.max).nullable(),
+        /** Where it sits across the text's width. */
+        align: TextAlign,
     }),
     /** A bookmarked page. */
     bookmark: schema.object({

@@ -554,7 +554,7 @@ test("roundtrip embeds as images of their objects", () => {
     }).toEqual({
         blocks: [
             { type: "paragraph", value: null },
-            { type: "embed", value: { object: brief, layout: null, width: null } },
+            { type: "embed", value: { object: brief, layout: null, width: null, align: "start" } },
         ],
         written: `Plan\n\n![Brief \\[draft\\]](${Mention.address(brief)})`,
         read: "Plan\n\nBrief [draft]",

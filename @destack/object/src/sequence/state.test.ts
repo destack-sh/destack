@@ -252,7 +252,10 @@ test("select an embed before erasing it", () => {
     };
     state.write("Plan");
     state.split();
-    state.turn({ type: "embed", value: { object: page, layout: null, width: null } });
+    state.turn({
+        type: "embed",
+        value: { object: page, layout: null, width: null, align: "start" },
+    });
     state.write("Next");
     state.select(state.start(state.lineAt(state.length())));
     state.erase("backward");
@@ -284,7 +287,11 @@ test("insert block lines above a line the caret starts", () => {
     state.split();
     state.write("Notes");
     state.select(state.start(state.lineAt(state.length())));
-    const embed = { type: "embed", value: { object: page, layout: null, width: null }, depth: 0 };
+    const embed = {
+        type: "embed",
+        value: { object: page, layout: null, width: null, align: "start" },
+        depth: 0,
+    };
     state.insert([{ node: embed }]);
 
     expect(read(state)).toEqual({
@@ -310,7 +317,11 @@ test("insert an embed where it was asked for, the caret staying", () => {
     state.split();
     const asked = state.edges.head;
     state.write("Notes");
-    const embed = { type: "embed", value: { object: page, layout: null, width: null }, depth: 0 };
+    const embed = {
+        type: "embed",
+        value: { object: page, layout: null, width: null, align: "start" },
+        depth: 0,
+    };
     state.insertAt(asked, [{ node: embed }]);
 
     expect(read(state)).toEqual({
@@ -336,7 +347,11 @@ test("remove an embed by key, the caret staying in the text after it", () => {
     state.split();
     const asked = state.edges.head;
     state.write("Notes");
-    const embed = { type: "embed", value: { object: page, layout: null, width: null }, depth: 0 };
+    const embed = {
+        type: "embed",
+        value: { object: page, layout: null, width: null, align: "start" },
+        depth: 0,
+    };
     state.insertAt(asked, [{ node: embed }]);
     const { key } = nth(state.current(), 1);
 
@@ -365,7 +380,11 @@ test("remove an embed that opens the text, the caret staying in the text after i
     };
     const asked = state.edges.head;
     state.write("Notes");
-    const embed = { type: "embed", value: { object: page, layout: null, width: null }, depth: 0 };
+    const embed = {
+        type: "embed",
+        value: { object: page, layout: null, width: null, align: "start" },
+        depth: 0,
+    };
     state.insertAt(asked, [{ node: embed }]);
     const { key } = nth(state.current(), 0);
 
