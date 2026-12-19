@@ -20,7 +20,7 @@ export default definePackage({
     capabilities: [
         {
             name: "main",
-            reason: t`Plan notifications and send their messages in the space`,
+            reason: t`Send notifications in this space`,
             on: "install",
             grants: {
                 space: {
@@ -42,7 +42,7 @@ export default definePackage({
         },
         {
             name: DELIVER_CAPABILITY,
-            reason: t`Deliver your notifications by email, push and on your desktops`,
+            reason: t`Send your notifications by email, push and to your desktop`,
             on: "install",
             grants: { space: { universe: [user.permission("contact")] } },
         },
