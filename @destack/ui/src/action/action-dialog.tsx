@@ -11,7 +11,6 @@ import {
     type Accessor,
     type ActionPrompt,
     type ActionAnswer,
-    type ActionQuestion,
     createEffect,
     createMemo,
     createSignal,
@@ -24,12 +23,14 @@ import {
     useActions,
     useActionContext,
     ActionRegistry,
+    ActionQuestion,
     useContext,
     Loading,
     useLocale,
     useClient,
     useForm,
     FormDraft,
+    type ActionQuestions,
 } from "@destack/view";
 import {
     AlertDialog,
@@ -245,7 +246,10 @@ interface Prompt {
 }
 
 /** Ask for what actions still need: a list for one choice, a form, and to confirm removals. */
-export function ActionDialog(): JSX.Element {
+export function ActionDialog(properties: {
+    /** The questions it answers, all by default. */
+    readonly questions?: ActionQuestions;
+}): JSX.Element {
     // show one question at a time, with the choices of its inputs
     const actions = useActions();
     const locale = useLocale();
@@ -303,19 +307,21 @@ export function ActionDialog(): JSX.Element {
     };
 
     // prompt while what is around it is open, as a closed dialog shows nothing
+    const questions = untrack(() => properties.questions) ?? "all";
     createEffect(useContext(OpenContext), (isShown) =>
-        isShown ? untrack(() => actions.prompt(ask)) : undefined,
+        isShown ? untrack(() => actions.prompt(ask, questions)) : undefined,
     );
 
-    // pick the one input left where it has choices
+    // pick the one input left from a list, or where it has choices
     const picked = (current: Prompt): ActionInput | undefined => {
         const [single, ...others] = current.question.asked;
         const isListed =
-            single !== undefined &&
-            (PICKED_KINDS.has(single.type.kind) ||
-                (current.choices.get(single.name) ?? []).length > 0);
+            single !== undefined && (current.choices.get(single.name) ?? []).length > 0;
 
-        return others.length === 0 && isListed ? single : undefined;
+        return (
+            ActionQuestion.pick(current.question) ??
+            (others.length === 0 && isListed ? single : undefined)
+        );
     };
 
     return (
@@ -776,7 +782,7 @@ function ActionForm(properties: {
 
     // stand beside the control the person pressed, except a new object's composer
     const { anchor } = question;
-    if (anchor !== null && !isCreation) {
+    if (anchor !== null && ActionQuestion.isBeside(question)) {
         return (
             <Popover open={properties.prompt.isOpen()} onOpenChange={close}>
                 <PopoverContent anchor={anchor} align="start" xstyle={styles.anchored}>

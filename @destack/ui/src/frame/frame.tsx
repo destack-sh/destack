@@ -190,8 +190,8 @@ export function FrameRoot(properties: FrameRootProperties): JSX.Element {
                             </Match>
                         </Switch>
 
-                        {/* The app's dialogs and those of actions, which a panel leaves to the shell */}
-                        <Show when={panel === null}>
+                        {/* The app's dialogs and those of actions, a panel's beside its controls alone */}
+                        <Show when={panel === null} fallback={<ActionDialog questions="beside" />}>
                             {properties.children}
                             <ActionDialog />
                         </Show>
