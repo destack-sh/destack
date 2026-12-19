@@ -296,12 +296,11 @@ export class Machine {
             authorize: async (request, audience, binding) =>
                 await this.authorize(audience, binding)(request),
         };
-        const { snapshot } = this.directory;
-        this.verifier = new TokenVerifier({
-            issuers: async (issuer) =>
-                Identity.trust(snapshot, issuer, (await this.universe()).issuer),
-            environment: options.environment,
-        });
+        this.verifier = Identity.verifier(
+            options.database,
+            async () => (await this.universe()).issuer,
+            options.environment,
+        );
 
         // set the spaces' storage, the builds and what the machine builds and enforces
         this.storage = options.storage;

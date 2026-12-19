@@ -193,11 +193,11 @@ export class CloudflareMachine {
         this.replica = fields.replica;
         this.issuer = fields.issuer;
         this.directory = new Directory(fields.replica.snapshot());
-        this.verifier = new TokenVerifier({
-            issuers: (issuer) =>
-                accountObject.Identity.trust(this.directory.snapshot, issuer, fields.issuer),
-            environment: fields.environment,
-        });
+        this.verifier = accountObject.Identity.verifier(
+            fields.replica,
+            () => fields.issuer,
+            fields.environment,
+        );
     }
 
     /** Read the universe's address from a Worker's bindings. */
