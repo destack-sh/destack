@@ -1,14 +1,7 @@
-import { argument, type Message, plural, t } from "@destack/locale";
-import { type ObjectRow, Place, type QueryPhase } from "@destack/object";
+import { type Message, t } from "@destack/locale";
+import type { ObjectRow, QueryPhase } from "@destack/object";
 import type { IconName } from "@destack/icon/name";
-import { Duration } from "@destack/schema";
-import { type JSX, type LayoutQuery, place, Show, untrack, useLocale } from "@destack/view";
-import { ActionButton } from "../action/index.ts";
-import { Banner, BannerAction, BannerDescription } from "../banner/index.ts";
-import { Icon } from "../icon/index.ts";
-
-/** The milliseconds of a day, which the trash's window counts in. */
-const DAY = 24 * 60 * 60 * 1000;
+import { type JSX, type LayoutQuery, useLocale } from "@destack/view";
 
 /** The title, icon and empty title of each lifecycle phase a layout shows. */
 export const LAYOUT_PHASES: Readonly<
@@ -50,94 +43,4 @@ export function ObjectLayoutTitle<Row extends ObjectRow>(properties: {
     };
 
     return <>{title()}</>;
-}
-
-/** Tell how long a layout's trash keeps its objects, with a button to empty it. */
-export function ObjectLayoutTrash<Row extends ObjectRow>(properties: {
-    /** The objects the layout shows, in its phase. */
-    readonly query: LayoutQuery<Row>;
-}): JSX.Element {
-    // read the type, its trash's window and its purge, which stay for the part's lifetime
-    const query = untrack(() => properties.query);
-    const { type } = query.catalog;
-    const { trashable } = type.lifecycle;
-    const purge = Object.entries(type.methods).find(([, method]) => method.kind === "purge");
-    const locale = useLocale();
-    const plurals = () => locale().render(type.declared.title, { count: 2 });
-
-    // empty the trash by purging every object it shows
-    const all = () =>
-        query
-            .groups()
-            .flatMap((group) => group.rows)
-            .map((row) => type.reference(row.scope, row.id));
-
-    return (
-        <Show when={query.phase() === "trashed" ? trashable : undefined}>
-            {(trash) => (
-                <Banner>
-                    <Icon icon="trash" />
-                    <BannerDescription>
-                        {locale().render(
-                            t`${argument("type")} in the trash are deleted forever after ${plural(argument("days"), { one: "# day", other: "# days" })}.`,
-                            {
-                                type: locale().capitalize(plurals()),
-                                days: Math.round(Duration.milliseconds(trash().within) / DAY),
-                            },
-                        )}
-                    </BannerDescription>
-
-                    {/* Empty the trash, while it holds any */}
-                    <Show when={purge !== undefined && all().length > 0 ? purge : undefined}>
-                        {(found) => (
-                            <BannerAction ref={place(() => Place.current(...all()))}>
-                                <ActionButton
-                                    action={type.action(found()[0])}
-                                    variant="outline"
-                                    size="sm"
-                                >
-                                    {locale().render(t.context("action")`Empty trash`)}
-                                </ActionButton>
-                            </BannerAction>
-                        )}
-                    </Show>
-                </Banner>
-            )}
-        </Show>
-    );
-}
-
-/** Tell what a layout's templates start, with a button to create one. */
-export function ObjectLayoutTemplates<Row extends ObjectRow>(properties: {
-    /** The objects the layout shows, in its phase. */
-    readonly query: LayoutQuery<Row>;
-}): JSX.Element {
-    // read the type, which stays for the part's lifetime
-    const query = untrack(() => properties.query);
-    const { type } = query.catalog;
-    const isTemplated = type.lifecycle.templated !== undefined;
-    const locale = useLocale();
-    const plurals = () => locale().render(type.declared.title, { count: 2 });
-
-    return (
-        <Show when={query.phase() === "template" && isTemplated}>
-            <Banner>
-                <Icon icon="layout-template" />
-                <BannerDescription>
-                    {locale().render(t`These ${argument("type")} are templates.`, {
-                        type: plurals(),
-                    })}
-                </BannerDescription>
-
-                {/* Create a template */}
-                <BannerAction>
-                    <ActionButton
-                        action={type.action("createTemplate")}
-                        variant="outline"
-                        size="sm"
-                    />
-                </BannerAction>
-            </Banner>
-        </Show>
-    );
 }
