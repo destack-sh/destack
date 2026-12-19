@@ -1,4 +1,4 @@
-import type { ObjectAppearance } from "@destack/object";
+import { type ObjectAppearance, PresentableField } from "@destack/object";
 import * as style from "@destack/style";
 import { ObjectReference } from "@destack/sync";
 import { color } from "@destack/theme/tokens.stylex";
@@ -7,12 +7,20 @@ import {
     createMemo,
     type JSX,
     Loading,
+    ObjectLookupContext,
     Show,
     useActionContext,
+    useContext,
     useLocale,
     useObject,
 } from "@destack/view";
-import { Avatar, AvatarFallback, type AvatarShape, type AvatarSize } from "./avatar.tsx";
+import {
+    Avatar,
+    AvatarFallback,
+    AvatarImage,
+    type AvatarShape,
+    type AvatarSize,
+} from "./avatar.tsx";
 import { ObjectIcon } from "../choice-icon/index.ts";
 import { Icon } from "../icon/index.ts";
 
@@ -83,7 +91,7 @@ export function ObjectTitle(properties: ObjectTitleProperties): JSX.Element {
     );
 }
 
-/** Render an object as its type presents it now: its icon, else its initials, none while unread. */
+/** Render an object as its type presents it now: its image or glyph, else its initials. */
 function Found(properties: {
     /** The object. */
     readonly reference: ObjectReference;
@@ -94,11 +102,30 @@ function Found(properties: {
     /** The styles a caller adds. */
     readonly xstyle: style.Styles | undefined;
 }): JSX.Element {
+    // follow how the object appears
     const appearance = useObjectAppearance(() => properties.reference);
+
+    // follow the object whose icon is a file
+    const lookup = useContext(ObjectLookupContext);
+    const image = () => {
+        const icon = appearance()?.icon;
+
+        return icon !== undefined && "file" in icon ? icon.file : undefined;
+    };
+    const object = useObject(() => (image() === undefined ? undefined : properties.reference));
+
+    // address the image below the store of the object's type
+    const source = () => {
+        const [row, file] = [object(), image()];
+
+        return row === undefined || file === undefined || lookup === null
+            ? undefined
+            : lookup.address(row, PresentableField.icon, file);
+    };
 
     return (
         <Show
-            when={appearance()?.icon === undefined ? undefined : appearance()}
+            when={appearance()?.icon !== undefined && image() === undefined && appearance()}
             fallback={
                 <Avatar
                     size={properties.size}
@@ -106,6 +133,9 @@ function Found(properties: {
                     color={appearance()?.color}
                     xstyle={properties.xstyle}
                 >
+                    <Show when={source()}>
+                        {(address) => <AvatarImage src={address()} alt="" />}
+                    </Show>
                     <AvatarFallback>
                         {Avatar.initials(appearance()?.title ?? "", properties.size ?? "default")}
                     </AvatarFallback>
