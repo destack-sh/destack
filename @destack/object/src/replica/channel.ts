@@ -1630,6 +1630,7 @@ export class ObjectChannel implements ObjectRemote {
                         }
 
                         // skip an older build's frame, as its page yields the device to this one
+                        // NOTE #Robustness: a pre-election leader never yields, so its page must be closed
                         const version = CHANNEL_FORMAT.compare(addressed.format);
                         if (version === "older") {
                             return;
