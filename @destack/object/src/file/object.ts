@@ -46,6 +46,9 @@ export const file = defineObject(
     (method) => ({
         create: method.create({ permission: "write", fields: ["content", "name", "description"] }),
         update: method.update({ fields: ["name", "description"] }),
-        delete: method.delete(),
+        delete: method.delete({
+            key: ["parent", "id"],
+            title: t.context("action")`Delete file`,
+        }),
     }),
 );

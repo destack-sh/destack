@@ -1271,6 +1271,12 @@
             "locations": ["src/filter/comparison.ts"],
             "translation": "beginnt mit"
         },
+        "3j2l50bg8rts0": {
+            "source": "Delete file",
+            "context": "action",
+            "locations": ["src/file/object.ts"],
+            "translation": "Datei löschen"
+        },
         "3j9atg3gzd9k4": {
             "source": "Drop",
             "context": "action",
