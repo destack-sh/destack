@@ -116,8 +116,19 @@ test directory *arguments:
 
 # build the workspace packages and fixture images into the shared build store once
 warm:
-    @cd "{{justfile_directory()}}/@destack/machine" && bun --conditions=development --preload @destack/package/bun/preload src/computer/test/warm.ts
-    @cd "{{justfile_directory()}}/@destack/cli" && bun --conditions=development --preload @destack/package/bun/preload src/test/warm.ts
+    #!/usr/bin/env bash
+    set -euo pipefail
+    # build the base distribution once so both warmers reuse it
+    (cd "{{justfile_directory()}}/@destack/machine" && bun --conditions=development --preload @destack/package/bun/preload src/computer/test/warm.ts --base)
+    # warm machine and cli scenario images in parallel across cores
+    (cd "{{justfile_directory()}}/@destack/machine" && bun --conditions=development --preload @destack/package/bun/preload src/computer/test/warm.ts --no-collect) &
+    machine_pid=$!
+    (cd "{{justfile_directory()}}/@destack/cli" && bun --conditions=development --preload @destack/package/bun/preload src/test/warm.ts --no-collect) &
+    cli_pid=$!
+    wait "$machine_pid"
+    wait "$cli_pid"
+    # evict stale commits' builds once both warmers finish
+    (cd "{{justfile_directory()}}/@destack/machine" && bun --conditions=development --preload @destack/package/bun/preload src/computer/test/warm.ts --collect)
 
 # bench every package's scenarios --count times in one run, then print the medians
 bench *arguments:
