@@ -608,29 +608,28 @@ test("wait for positions", async () => {
     await database.transaction((transaction) => transaction.insert(note).values(first).execute());
     const position = (await database.log.position()).sequence;
 
-    // return at once for a known position, failing each hung wait within its own second
-    // NOTE #Robustness: hangs about 1 in 20 runs on a loaded PostgreSQL
+    // return at once for a known position
     await waitFor(database, position);
 
     // wake on this connection's next commit
-    const mine = waitFor(database, position + 1);
-    await database.transaction((transaction) =>
-        transaction
-            .insert(note)
-            .values({ ...first, id: "b" })
-            .execute(),
+    await waitFor(database, position + 1, () =>
+        database.transaction((transaction) =>
+            transaction
+                .insert(note)
+                .values({ ...first, id: "b" })
+                .execute(),
+        ),
     );
-    await mine;
 
     // wake on another connection's commit
-    const foreign = waitFor(database, position + 2);
-    await other.transaction((transaction) =>
-        transaction
-            .insert(note)
-            .values({ ...first, id: "c" })
-            .execute(),
+    await waitFor(database, position + 2, () =>
+        other.transaction((transaction) =>
+            transaction
+                .insert(note)
+                .values({ ...first, id: "c" })
+                .execute(),
+        ),
     );
-    await foreign;
 
     // fail on timeout
     await expect(database.log.wait(position + 10, AbortSignal.timeout(20))).rejects.toHaveProperty(
@@ -639,10 +638,15 @@ test("wait for positions", async () => {
     );
 });
 
-/** Wait one second for a position, and report the commit watch's state on failure. */
-async function waitFor(database: DatabaseConnection, sequence: number): Promise<void> {
-    await database.log.wait(sequence, AbortSignal.timeout(1000)).catch((error: unknown) => {
-        // report the commit watch's state
+/** Wait for a position across a write, failing one second after the write. */
+async function waitFor(
+    database: DatabaseConnection,
+    sequence: number,
+    write: () => Promise<unknown> = async () => {},
+): Promise<void> {
+    // start waiting before the write, reporting the commit watch's state on failure
+    const controller = new AbortController();
+    const waited = database.log.wait(sequence, controller.signal).catch((error: unknown) => {
         const { commits } = database.state;
         const position = JSON.stringify(commits.position ?? null);
         throw new Error(
@@ -650,6 +654,15 @@ async function waitFor(database: DatabaseConnection, sequence: number): Promise<
             { cause: error },
         );
     });
+
+    // write, then give the wake one second
+    await write().catch((error: unknown) => {
+        controller.abort(error);
+        throw error;
+    });
+    const timeout = AbortSignal.timeout(1000);
+    timeout.addEventListener("abort", () => controller.abort(timeout.reason), { once: true });
+    await waited;
 }
 
 test("end pages on whole transactions", async () => {
