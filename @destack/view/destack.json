@@ -83,11 +83,6 @@
                 "reason": "untouched returns a stand-in typed as the node the caller names, which only its return type carries"
             },
             {
-                "files": ["src/test/dom.ts"],
-                "rules": ["eslint/id-length"],
-                "reason": "the hydration bootstrap keeps the r and fe fields the server's hydration script installs"
-            },
-            {
                 "files": ["src/document/script.tsx", "src/document/font.tsx"],
                 "rules": ["destack/prevent-abbreviations"],
                 "reason": "src is the script element's attribute and the font definition's file list, whose names they keep"
