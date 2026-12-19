@@ -3,6 +3,7 @@ import { GFM, parser } from "@lezer/markdown";
 import { canonicalize, nth } from "@destack/schema";
 import { TextBlock } from "../sequence/block.ts";
 import { closed } from "./close.ts";
+import { Embed } from "./embed.ts";
 import {
     ALERT,
     CALLOUTS,
@@ -166,10 +167,19 @@ function blocksOf(node: SyntaxNode, inline: Inline, offset: number): TextBlock[]
         case "HTMLBlock":
         case "Paragraph": {
             const image = inline.image(node);
-
-            return image === undefined
-                ? block("paragraph", null, { spans: inline.spans(node) })
-                : block("image", image);
+            const object = image === undefined ? undefined : Embed.object(image.source);
+            // read a lone image of an object as its embed
+            if (object !== undefined) {
+                return block("embed", { object, layout: null, width: null });
+            }
+            // keep any other image
+            else if (image !== undefined) {
+                return block("image", image);
+            }
+            // read anything else as a paragraph
+            else {
+                return block("paragraph", null, { spans: inline.spans(node) });
+            }
         }
         case "HorizontalRule":
             return block("divider", null);
