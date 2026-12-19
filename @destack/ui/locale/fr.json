@@ -510,6 +510,12 @@
             "locations": ["src/toast/toast.tsx"],
             "translation": "Le coin ou le bord de l'écran où les notifications s'empilent."
         },
+        "19cp2egryhlf8": {
+            "source": "Quiet",
+            "context": "option",
+            "locations": ["src/button/button.tsx"],
+            "translation": "Discret"
+        },
         "19f6lxha2v65x": {
             "source": "Bottom right",
             "context": "option",
@@ -7369,6 +7375,11 @@
             ],
             "locations": ["src/status/sync.tsx"],
             "translation": ".input {$p0 :number} .match $p0 one {{{$p0} échec}} * {{{$p0} échecs}}"
+        },
+        "ik7z184k8y7l": {
+            "source": "An action that adds to a list, such as a new row.",
+            "locations": ["src/button/button.tsx"],
+            "translation": "Une action qui ajoute à une liste, comme une nouvelle ligne."
         },
         "im24yjj7q2a": {
             "source": "Select {$group}",

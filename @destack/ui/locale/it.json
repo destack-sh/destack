@@ -510,6 +510,12 @@
             "locations": ["src/toast/toast.tsx"],
             "translation": "L'angolo o il bordo dello schermo dove si impilano gli avvisi."
         },
+        "19cp2egryhlf8": {
+            "source": "Quiet",
+            "context": "option",
+            "locations": ["src/button/button.tsx"],
+            "translation": "Discreto"
+        },
         "19f6lxha2v65x": {
             "source": "Bottom right",
             "context": "option",
@@ -7369,6 +7375,11 @@
             ],
             "locations": ["src/status/sync.tsx"],
             "translation": ".input {$p0 :number} .match $p0 one {{{$p0} non riuscito}} * {{{$p0} non riusciti}}"
+        },
+        "ik7z184k8y7l": {
+            "source": "An action that adds to a list, such as a new row.",
+            "locations": ["src/button/button.tsx"],
+            "translation": "Un’azione che aggiunge a un elenco, come una nuova riga."
         },
         "im24yjj7q2a": {
             "source": "Select {$group}",

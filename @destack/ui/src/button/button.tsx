@@ -35,7 +35,16 @@ import { Spinner } from "../spinner/index.ts";
 import { icons } from "../icon/icons.stylex.ts";
 
 /** The variants that are clear at rest and fill under the pointer. */
-const HOVER_VARIANTS: ReadonlySet<ButtonVariant> = new Set(["outline", "ghost"]);
+const HOVER_VARIANTS: ReadonlySet<ButtonVariant> = new Set(["outline", "ghost", "quiet"]);
+
+/** The variants with a surface, which shrink a little under a press; text-like ones stay still. */
+const PRESS_VARIANTS: ReadonlySet<ButtonVariant> = new Set([
+    "default",
+    "destructive",
+    "outline",
+    "secondary",
+    "ghost",
+]);
 
 /** The looks of a button, from most to least prominent, each with the case it suits. */
 const VARIANTS = {
@@ -58,6 +67,10 @@ const VARIANTS = {
     ghost: {
         title: t.context("option")`Ghost`,
         description: t`An action in a toolbar or a row.`,
+    },
+    quiet: {
+        title: t.context("option")`Quiet`,
+        description: t`An action that adds to a list, such as a new row.`,
     },
     link: {
         title: t.context("option")`Link`,
@@ -199,7 +212,7 @@ function buttonVariants(look: ButtonLook): style.Styles {
         look.size === "lg" ? text.sm : text.chrome,
         state.focus,
         state.disabled,
-        state.press,
+        PRESS_VARIANTS.has(look.variant) && state.press,
         HOVER_VARIANTS.has(look.variant) && state.hover,
         button.base,
         styles.icon,

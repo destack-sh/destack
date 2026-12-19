@@ -510,6 +510,12 @@
             "locations": ["src/toast/toast.tsx"],
             "translation": "De hoek of rand van het scherm waar de meldingen zich stapelen."
         },
+        "19cp2egryhlf8": {
+            "source": "Quiet",
+            "context": "option",
+            "locations": ["src/button/button.tsx"],
+            "translation": "Subtiel"
+        },
         "19f6lxha2v65x": {
             "source": "Bottom right",
             "context": "option",
@@ -7369,6 +7375,11 @@
             ],
             "locations": ["src/status/sync.tsx"],
             "translation": ".input {$p0 :number} .match $p0 one {{{$p0} mislukt}} * {{{$p0} mislukt}}"
+        },
+        "ik7z184k8y7l": {
+            "source": "An action that adds to a list, such as a new row.",
+            "locations": ["src/button/button.tsx"],
+            "translation": "Een actie die iets aan een lijst toevoegt, zoals een nieuwe rij."
         },
         "im24yjj7q2a": {
             "source": "Select {$group}",
