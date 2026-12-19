@@ -2,6 +2,8 @@ import type { SearchResult } from "@destack/object/client";
 import { schema } from "@destack/schema";
 import { expect, test } from "@destack/test";
 import type { Terminal } from "../terminal/index.ts";
+import { References } from "../terminal/frame.ts";
+import { TestCli } from "../test/cli.ts";
 import { render } from "./search.ts";
 
 /** A sample package identifier for search test hits. */
@@ -16,6 +18,9 @@ const SPACE_ID = schema.identifier("space").parse("space-01996ab0-0000-7000-8000
 const PLAIN_TERMINAL: Pick<Terminal, "style"> = {
     style: (_style, text) => text,
 };
+
+/** No mentioned objects, which writes each mention by its identifier. */
+const NO_REFERENCES = new References(TestCli.terminal(), new Map());
 
 test("render search results with excerpts, typo notice and facets", () => {
     // render a typo-corrected result with an excerpt and type facets
@@ -51,7 +56,7 @@ test("render search results with excerpts, typo notice and facets", () => {
         ],
         facets: { type: { page: 1 } },
     };
-    const rendered = render(first, PLAIN_TERMINAL);
+    const rendered = render(first, PLAIN_TERMINAL, NO_REFERENCES);
     expect(rendered).toBe(
         [
             'Showing results for "deployment"',
@@ -62,7 +67,7 @@ test("render search results with excerpts, typo notice and facets", () => {
     );
 
     // render empty results plainly
-    expect(render({ text: "missing", isCorrected: false, hits: [] }, PLAIN_TERMINAL)).toBe(
-        "No matches.",
-    );
+    expect(
+        render({ text: "missing", isCorrected: false, hits: [] }, PLAIN_TERMINAL, NO_REFERENCES),
+    ).toBe("No matches.");
 });
