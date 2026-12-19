@@ -42,7 +42,7 @@ import {
     type PackageImplementationDescription,
 } from "@destack/object";
 import { TERMINAL_SOURCE } from "../terminal/terminal.ts";
-import { type Action, type ActionCall, type ActionContext, Method } from "@destack/object";
+import { type Action, type ActionCall, type ActionContext, Address, Method } from "@destack/object";
 import { Frame } from "../terminal/frame.ts";
 import { FeedPage } from "../terminal/display/feed.ts";
 import { Pager } from "../terminal/pager.ts";
@@ -150,25 +150,26 @@ export class DiscoveryType {
         return this.entry.package;
     }
 
-    /** Open a client of the type's objects, at an owner's home when given. */
-    client(context: CommandContext, owner?: string): Promise<ObjectConnection> {
-        return this.entry.client(context, owner);
+    /** Open a client of the type's objects, at the store of an object's scope when given. */
+    client(context: CommandContext, scope?: string): Promise<ObjectConnection> {
+        return this.entry.client(context, scope);
     }
 
-    /** Watch the object a call returned, else the one it was given. */
+    /** Watch the object a call returned, else its target, at the store holding it. */
     async watch(
         result: unknown,
-        given: string | undefined,
+        target: string | undefined,
+        remote: ObjectConnection,
         context: CommandContext,
     ): Promise<ObjectWatch> {
         // read the object's identifier
         const returned = schema.looseObject({ id: schema.string() }).safeParse(result);
         const id = returned.success
             ? returned.data.id
-            : await this.identify(present(given, `the ${this.name} to watch`), context);
+            : present(target, `the ${this.name} to watch`);
 
         // follow it through the type's replica
-        const objects = await this.entry.replica(context, { type: this.type });
+        const objects = await this.entry.replica(context, { type: this.type }, remote);
 
         return new ObjectWatch(this.type, objects, id, context);
     }
@@ -215,20 +216,19 @@ export class DiscoveryType {
         return found[0];
     }
 
-    /** Find an object's row by its identifier, live number, key or title. */
-    async find(value: string, context: CommandContext): Promise<JsonObject> {
+    /** Find an object by its identifier, live number, key, title or address, with its store. */
+    async find(
+        value: string,
+        context: CommandContext,
+    ): Promise<{ readonly remote: ObjectConnection; readonly row: JsonObject }> {
         // read @me as the person, where the type is theirs
         const { type } = this;
         const me = value === ME ? await context.me() : undefined;
         if (me !== undefined && type.identifies(me)) {
-            const remote = await this.client(context);
-            const row = await remote.run(type, this.method("get"), { id: me });
-
-            return schema.jsonObject().parse(row);
+            return await this.#get(await this.client(context), me);
         }
-
-        // get an object by its universe-wide name at its owner's home
-        if (value.startsWith("@") && Claim.isUniversal(type)) {
+        // get an object by its universe-wide name, where its owner keeps it
+        else if (value.startsWith("@") && Claim.isUniversal(type)) {
             const holder = await Claim.identify(type, await context.claims(), value);
             if (holder === undefined) {
                 throw ObjectError.of(
@@ -236,24 +236,51 @@ export class DiscoveryType {
                     `'${this.type.name}' with key '${value}' not found`,
                 );
             }
-            const owned = await this.client(context, holder.scope);
-            const row = await owned.run(type, this.method("get"), { id: holder.id });
 
-            return schema.jsonObject().parse(row);
+            return await this.#get(
+                await this.client(context, this.entry.home(holder.scope)),
+                holder.id,
+            );
         }
+        // get an object by its address, unless the type's key takes the value
+        else if (value.startsWith("@") && type.keySchema?.safeParse(value).success !== true) {
+            const { object } = await context.resolve(Address.parse(value));
+            if (object.type !== type.name) {
+                throw CliError.of(
+                    "USAGE_INVALID",
+                    `address '${value}' is invalid: locates a ${object.type}`,
+                );
+            }
 
+            return await this.#get(await this.client(context, object.scope), object.id);
+        }
         // get the object by an identifier, a live number or a key, which its get method resolves
-        const remote = await this.client(context);
-        if (type.identifies(value) || type.identify(value) !== "id") {
-            const row = await remote.run(type, this.method("get"), { id: value });
-
-            return schema.jsonObject().parse(row);
+        else if (type.identifies(value) || type.identify(value) !== "id") {
+            return await this.#get(await this.client(context), value);
         }
 
-        // find the objects titled so, ignoring case
+        // find the one object titled so
+        const remote = await this.client(context);
+
+        return { remote, row: await this.#titled(remote, value) };
+    }
+
+    /** Get an object's row through the type's get method at a store. */
+    async #get(
+        remote: ObjectConnection,
+        id: string,
+    ): Promise<{ readonly remote: ObjectConnection; readonly row: JsonObject }> {
+        const row = await remote.run(this.type, this.method("get"), { id });
+
+        return { remote, row: schema.jsonObject().parse(row) };
+    }
+
+    /** Find the one object of a title at a store, ignoring case. */
+    async #titled(remote: ObjectConnection, value: string): Promise<JsonObject> {
+        // find the objects titled so
         const title = this.requireTitle(value);
         const where = Condition.schema.parse({ [title]: { ilike: Predicate.literal(value) } });
-        const rows = await remote.list(type, { where, limit: TITLE_MATCHES });
+        const rows = await remote.list(this.type, { where, limit: TITLE_MATCHES });
         const [row] = rows;
 
         // refuse no match and several matches, naming each match
@@ -299,15 +326,18 @@ export class DiscoveryType {
         }
     }
 
-    /** Find an object's identifier by a value, as `find` finds it. */
-    async identify(value: string, context: CommandContext): Promise<string> {
-        // take an identifier as given, else read the found row's
+    /** Locate an object by a value, as `find` finds it: the store holding it and its identifier. */
+    async locate(
+        value: string,
+        context: CommandContext,
+    ): Promise<{ readonly remote: ObjectConnection; readonly id: string }> {
+        // take an identifier at the type's store, else read the found row's
         if (this.type.identifies(value)) {
-            return value;
+            return { remote: await this.client(context), id: value };
         }
-        const row = await this.find(value, context);
+        const { remote, row } = await this.find(value, context);
 
-        return schema.looseObject({ id: schema.string() }).parse(row).id;
+        return { remote, id: schema.looseObject({ id: schema.string() }).parse(row).id };
     }
 }
 
@@ -425,6 +455,7 @@ function listCommand(noun: DiscoveryType): CommandBody {
                     for await (const rows of watch(
                         noun,
                         shaped.query,
+                        remote,
                         interrupted.signal,
                         context,
                     )) {
@@ -452,6 +483,7 @@ function listCommand(noun: DiscoveryType): CommandBody {
                     for await (const rows of watch(
                         noun,
                         shaped.query,
+                        remote,
                         interrupted.signal,
                         context,
                     )) {
@@ -497,7 +529,7 @@ async function page(paging: {
     const { type } = noun;
     const keys = terminal.keys();
     let shaped = paging.shaped;
-    let followed = watch(noun, shaped.query, signal, context);
+    let followed = watch(noun, shaped.query, remote, signal, context);
     let rows: readonly JsonObject[] = [];
     const acting = await noun.context(context, remote);
     let frame = await Frame.of(context, noun, rows, acting);
@@ -543,7 +575,7 @@ async function page(paging: {
                 } else if (step.kind === "layout") {
                     await followed.return(undefined);
                     shaped = shape(step.layout);
-                    followed = watch(noun, shaped.query, signal, context);
+                    followed = watch(noun, shaped.query, remote, signal, context);
                     nextRows = followed.next();
                 } else if (step.kind === "run") {
                     pager = pager.told(
@@ -834,11 +866,7 @@ function downloadCommand(noun: DiscoveryType, id: string): Command {
                     `file '${named}' is invalid: '${noun.name}' has '${names.join(", ")}'`,
                 );
             }
-            const remote = await noun.client(context);
-            const identified = await noun.identify(id, context);
-            const row = schema
-                .jsonObject()
-                .parse(await remote.run(noun.type, noun.method("get"), { id: identified }));
+            const { remote, row } = await noun.find(id, context);
             const found = noun.type.fields[field]?.file(row[field]);
             if (found === undefined) {
                 throw CliError.of(
@@ -852,7 +880,10 @@ function downloadCommand(noun: DiscoveryType, id: string): Command {
             const output = CommandOption.string(options["output"], "output");
             const path = output ?? file.name;
             const client = await remote.files();
-            const reference = noun.type.reference(schema.string().parse(row["scope"]), identified);
+            const reference = noun.type.reference(
+                schema.string().parse(row["scope"]),
+                schema.string().parse(row["id"]),
+            );
             const body = await client.open(reference, field);
             await saveFile(context, path, body, output === undefined);
             await context.terminal.print(
@@ -893,14 +924,13 @@ function canCommand(noun: DiscoveryType, id: string): Command {
             const permission = schema.string().parse(given["permission"]);
             const as = CommandOption.string(options["as"], "as");
             const app = CommandOption.string(options["app"], "app");
-            const row = await noun.find(id, context);
+            const { remote, row } = await noun.find(id, context);
             const { scope, ...object } = noun.type.reference(
                 schema.string().parse(row["scope"]),
                 schema.string().parse(row["id"]),
             );
 
             // check the permission
-            const remote = await noun.client(context);
             const explanation = await remote.check({
                 scope,
                 object,
@@ -992,8 +1022,9 @@ function getCommand(noun: DiscoveryType, id: string): Command {
         isJson: true,
         options: { watch: LIST_OPTIONS.watch },
         async run({ options, isJson: json }, context) {
-            // open the object's noun, showing it as fields or JSON
-            const remote = await noun.client(context);
+            // find the object, showing it as fields or JSON
+            const found = await noun.find(id, context);
+            const { remote } = found;
             const acting = await noun.context(context, remote);
             const show = async (row: JsonObject) =>
                 json
@@ -1003,19 +1034,17 @@ function getCommand(noun: DiscoveryType, id: string): Command {
             // follow the object as it changes until interrupted
             if (options["watch"] === true) {
                 const live = context.terminal.live(json);
-                const query = { where: { id: await noun.identify(id, context) } };
+                const query = { where: { id: schema.string().parse(found.row["id"]) } };
                 using interrupted = new Interrupt(context.environment.process);
-                for await (const rows of watch(noun, query, interrupted.signal, context)) {
+                for await (const rows of watch(noun, query, remote, interrupted.signal, context)) {
                     const [row] = rows;
                     await live.show(row === undefined ? `No ${noun.name} ${id}.` : await show(row));
                 }
                 interrupted.require();
             }
-            // read it once through the noun's get method
+            // write a program the row, and a person the record
             else {
-                const row = await noun.find(id, context);
-
-                // write a program the row, and a person the record
+                const { row } = found;
                 if (json || !context.terminal.isTerminal) {
                     await context.terminal.print(await show(row));
                 } else {
@@ -1069,15 +1098,19 @@ function methodCommand(noun: DiscoveryType, method: string, id: string | undefin
             // read the flags, whose references the method resolves by key
             const flags = FlagSet.input(noun.type, method);
 
+            // locate the object, else take the type's store
+            const { remote, id: target } =
+                id === undefined
+                    ? { remote: await noun.client(context), id: undefined }
+                    : await noun.locate(id, context);
+
             // build the input from the JSON option, the flags and the object's identifier
-            const remote = await noun.client(context);
             const written = await methodInput(noun, flags, options, remote, context);
-            const target = id === undefined ? undefined : await noun.identify(id, context);
             const input =
                 target === undefined
                     ? written
                     : {
-                          ...(await keyOf(noun, method, target, written, context)),
+                          ...(await keyOf(noun, method, target, written, remote)),
                           ...written,
                           id: target,
                       };
@@ -1117,7 +1150,7 @@ function methodCommand(noun: DiscoveryType, method: string, id: string | undefin
                           ),
                 );
                 if (options["wait"] === true) {
-                    const follow = await noun.watch(result, target, context);
+                    const follow = await noun.watch(result, target, remote, context);
                     await follow.settle(kind === "delete", json);
                 }
             }
@@ -1142,7 +1175,7 @@ async function keyOf(
     method: string,
     id: string,
     written: JsonObject,
-    context: CommandContext,
+    remote: ObjectConnection,
 ): Promise<JsonObject> {
     // take the key fields the input lacks
     const key = noun.type.method(method).key ?? [];
@@ -1152,7 +1185,7 @@ async function keyOf(
     }
 
     // read them from the object
-    const row = await noun.find(id, context);
+    const row = schema.jsonObject().parse(await remote.run(noun.type, noun.method("get"), { id }));
 
     return Object.fromEntries(
         missing.map((field) => [field, present(row[field], `the ${noun.name} key field ${field}`)]),
@@ -1198,8 +1231,10 @@ function actionCommand(noun: DiscoveryType, action: Action, id: string | undefin
         },
         async run(given, context) {
             // refuse an object the action does not apply to, or which the person may not call it on
-            const remote = await noun.client(context);
-            const target = id === undefined ? undefined : await noun.identify(id, context);
+            const { remote, id: target } =
+                id === undefined
+                    ? { remote: await noun.client(context), id: undefined }
+                    : await noun.locate(id, context);
             if (target !== undefined) {
                 const [applies] = await remote.list(noun.type, {
                     ...call.query([target]),
@@ -1243,7 +1278,7 @@ function actionCommand(noun: DiscoveryType, action: Action, id: string | undefin
             );
             if (given.options["wait"] === true) {
                 const isDelete = noun.type.method(call.method).kind === "delete";
-                const follow = await noun.watch(result, target, context);
+                const follow = await noun.watch(result, target, remote, context);
                 await follow.settle(isDelete, given.isJson);
             }
         },
@@ -1266,7 +1301,7 @@ async function identifyFlags(
             );
         }
 
-        return (await noun.open(context)).identify(value, context);
+        return (await (await noun.open(context)).locate(value, context)).id;
     });
 }
 
@@ -1294,9 +1329,9 @@ async function mentionOf(word: string, context: CommandContext): Promise<Subject
         );
     } else if (noun !== undefined) {
         const found = await noun.open(context);
-        const remote = await found.client(context);
+        const { remote, id } = await found.locate(word, context);
 
-        return found.type.reference(scopeOf(remote), await found.identify(word, context));
+        return found.type.reference(scopeOf(remote), id);
     }
 
     return await context.subject(`@${word}`);
@@ -1326,7 +1361,7 @@ async function methodInput(
     // send the files the flags give paths of
     const sent = new Map<FileFlag, JsonValue>();
     for (const { flag, path } of flags.files(options)) {
-        sent.set(flag, path === undefined ? null : await sendFile(noun, flag, path, context));
+        sent.set(flag, path === undefined ? null : await sendFile(flag, path, remote, context));
     }
 
     // resolve each identifier flag's value
@@ -1337,7 +1372,7 @@ async function methodInput(
 
         // read the value through its type
         if (found !== undefined) {
-            return await found.identify(value, context);
+            return (await found.locate(value, context)).id;
         }
 
         // take the value of an unlisted type as given
@@ -1400,11 +1435,11 @@ async function replaceTexts(
     }
 }
 
-/** Send a file at a path to a type's store, refusing a path without one. */
+/** Send a file at a path to a store, refusing a path without one. */
 async function sendFile(
-    noun: DiscoveryType,
     flag: FileFlag,
     path: string,
+    remote: ObjectConnection,
     context: CommandContext,
 ): Promise<ObjectFile> {
     // find it and its size
@@ -1433,7 +1468,6 @@ async function sendFile(
     const slice = (start: number, end: number) => ({
         bytes: () => readRange(context.environment, path, start, end),
     });
-    const remote = await noun.client(context);
     const client = await remote.files();
 
     return client.upload({ size, slice }, { name: basename(path), type }).done;
@@ -1509,6 +1543,7 @@ async function renderResult(
 async function* watch(
     noun: DiscoveryType,
     query: Pick<ObjectQueryInput, "where" | "orderBy" | "limit">,
+    remote: ObjectConnection,
     signal: AbortSignal,
     context: CommandContext,
 ): AsyncGenerator<readonly JsonObject[]> {
@@ -1522,7 +1557,7 @@ async function* watch(
     }
 
     // follow the rows as JSON
-    const objects = await noun.entry.replica(context, { type: noun.type });
+    const objects = await noun.entry.replica(context, { type: noun.type }, remote);
     for await (const rows of objects.type.findMany(query).watch(signal)) {
         yield rows.map((row) => Table.json(noun.type.table, row));
     }

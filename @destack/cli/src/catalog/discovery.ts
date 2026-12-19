@@ -173,13 +173,13 @@ export class DiscoveryEntry {
         return await this.#description.type(reference);
     }
 
-    /** Open a client of the type's objects, at an owner's home when given. */
-    async client(context: CommandContext, owner?: string): Promise<ObjectConnection> {
+    /** Open a client of the type's objects, at the store of an object's scope when given. */
+    async client(context: CommandContext, scope?: string): Promise<ObjectConnection> {
         return DiscoveryEntry.connect(
             context,
             this.store,
             this.package,
-            await this.#locate(context, owner),
+            await this.#locate(context, scope),
         );
     }
 
@@ -187,9 +187,9 @@ export class DiscoveryEntry {
     async replica<const Objects extends Readonly<Record<string, ObjectType>>>(
         context: CommandContext,
         objects: Objects,
+        remote: ObjectConnection,
     ): Promise<DeviceClient<Objects>> {
-        // connect to the type's store
-        const remote = await this.client(context);
+        // read the device
         const device = await context.device();
 
         // read the device's caller
@@ -214,38 +214,50 @@ export class DiscoveryEntry {
         return await device.replica(objects, remote, caller, stack);
     }
 
-    /** Locate the scope of the type's objects, at an owner's home when given. */
-    async #locate(context: CommandContext, owner?: string): Promise<string> {
-        // read the level the type lives in
+    /** Read the level the type's objects live in at its store, refusing several. */
+    get level(): string {
+        // take the store's own level among the type's, else the type's one level
         const { levels } = this.entry;
         const own = OWN_LEVELS[this.store];
         const owned = own.find((candidate) => levels.includes(candidate));
         const [level = nth(own, 0), ...others] = owned === undefined ? levels : [owned];
-        const refusal = `${this.plural} live in ${levels.join(" or ")} scopes, which the terminal does not resolve`;
+        if (others.length > 0 && level !== Scope.universe.id) {
+            throw CliError.of(
+                "USAGE_INVALID",
+                `noun '${this.plural}' is invalid: lives in '${levels.join("', '")}' scopes, which the terminal does not resolve`,
+            );
+        }
 
+        return level;
+    }
+
+    /** Locate the scope of an owner's objects: its home for space objects, else the owner. */
+    home(owner: string): string {
+        return this.level === "space" ? Account.home(owner) : owner;
+    }
+
+    /** Locate the store of the type's objects, at an object's scope when given. */
+    async #locate(context: CommandContext, scope?: string): Promise<string> {
         // read the universe
+        const { level } = this;
         if (level === Scope.universe.id) {
             return Scope.universe.id;
         }
-        // refuse a type of several scopes, which the terminal cannot choose among
-        else if (others.length > 0) {
-            throw CliError.of("USAGE_INVALID", refusal);
+        // read the object's home space, else the home of the registry's account
+        else if (level === "space" && this.store === "registry") {
+            return scope ?? Account.home(await context.account());
         }
-        // read the owner's home
-        else if (level === "space" && (owner !== undefined || this.store === "registry")) {
-            return Account.home(owner ?? (await context.account()));
-        }
-        // read the space the command line acts in
+        // read the object's space, else the space the command line acts in
         else if (level === "space") {
-            return (await context.locate()).placement.space;
+            return scope ?? (await context.locate()).placement.space;
         }
-        // read the account the space belongs to
+        // read the object's account, else the account the space belongs to
         else if (level === "account") {
-            return owner ?? (await context.account());
+            return scope ?? (await context.account());
         }
-        // read the person signed in
+        // read the object's person, else the person signed in
         else if (level === "user") {
-            return (await context.session()).credential.userId;
+            return scope ?? (await context.session()).credential.userId;
         }
         // read this computer's device
         else if (level === "device") {
@@ -259,7 +271,10 @@ export class DiscoveryEntry {
         }
         // refuse other scopes
         else {
-            throw CliError.of("USAGE_INVALID", refusal);
+            throw CliError.of(
+                "USAGE_INVALID",
+                `noun '${this.plural}' is invalid: lives in '${level}' scopes, which the terminal does not resolve`,
+            );
         }
     }
 
@@ -655,9 +670,7 @@ export class Discovery {
     }
 
     /** Find the noun of an object type. */
-    noun(type: ObjectType): DiscoveryEntry | undefined {
-        const { packageId, type: name } = type.typeReference;
-
+    noun({ packageId, type: name }: ObjectTypeReference): DiscoveryEntry | undefined {
         return this.entries.find(
             (noun) => noun.entry.packageId === packageId && noun.entry.type === name,
         );
