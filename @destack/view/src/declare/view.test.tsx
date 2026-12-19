@@ -13,6 +13,7 @@ import { account, space } from "@destack/account/object";
 import { describeView } from "../inspect/index.ts";
 import { Package } from "@destack/object";
 import {
+    definePhaseRoute,
     defineRoute,
     defineView,
     type RouteDefinition,
@@ -225,10 +226,21 @@ test("title a route by its listed type, else by its own title", () => {
         component: async () => ({ default: () => null }),
     });
 
-    expect([listing.title(localization), archive.title(localization)]).toEqual([
+    expect([listing.title(localization, {}), archive.title(localization, {})]).toEqual([
         "Notes",
         "Archive",
     ]);
+});
+
+test("title the phase route by the phase its address picks", () => {
+    const localization = Localization.of(SOURCE_LOCALE, [], { timeZone: "UTC" });
+    const phases = definePhaseRoute(async () => ({ default: () => null }));
+
+    expect([
+        phases.title(localization, { phase: "trashed" }),
+        phases.title(localization, { phase: "archived" }),
+        phases.title(localization, { phase: "template" }),
+    ]).toEqual(["Trash", "Archive", "Templates"]);
 });
 
 test("refuse a route with no object, list or title", async () => {

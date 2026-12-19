@@ -16,7 +16,7 @@ import {
     createContext,
     useContext,
 } from "solid-js";
-import type { Route, View } from "../declare/view.ts";
+import type { View } from "../declare/view.ts";
 import { ViewBoundary } from "../page/mount.ts";
 import { onBrowser } from "../solid/browser.ts";
 import { useActions } from "../page/action.ts";
@@ -110,7 +110,7 @@ export function Outlet<State extends schema.Object>(
     const shell = useShell();
     onBrowser(() => {
         if (shell !== null) {
-            followShell(properties.view, () => location().route, objects, navigate, settled, shell);
+            followShell(properties.view, location, objects, navigate, settled, shell);
         }
     });
 
@@ -281,13 +281,14 @@ function routeComponent(
 /** Tell the shell what the app shows, and move the app to the objects it asks for. */
 function followShell<State extends schema.Object>(
     view: View<State>,
-    route: Accessor<Route>,
+    location: Accessor<ViewLocation<State>>,
     objects: Accessor<readonly ObjectReference[]>,
     navigate: Navigate<State>,
     settled: () => Promise<void>,
     shell: Shell,
 ): void {
-    // read the innermost object the route shows, else the page's current one, such as a saved layout
+    // read the route, then the innermost object it shows, else the page's current one
+    const route = () => location().route;
     const actions = useActions();
     const current = createMemo(() =>
         route().types.length > 0 ? objects().at(-1) : Place.currents(actions.places(null)).at(0),
@@ -308,7 +309,11 @@ function followShell<State extends schema.Object>(
             }
             // title another route without an object by its own title
             else if (isPlain) {
-                return { title: route().title(localization()), icon: null, object: null };
+                return {
+                    title: route().title(localization(), location().query),
+                    icon: null,
+                    object: null,
+                };
             }
             // title a missing object as its route's content shows it
             else if (found === undefined) {

@@ -27,7 +27,7 @@ import { Failure } from "@destack/error";
 import type { Environment } from "@destack/environment";
 import { ViewError } from "../error/error.ts";
 import type { ContextScope } from "./context.ts";
-import { type Localization, Message, Shortcut } from "@destack/locale";
+import { argument, type Localization, Message, select, Shortcut, t } from "@destack/locale";
 import { canonicalize, type JsonObject, JsonValue, present, schema } from "@destack/schema";
 
 /** The name of the workload a build derives to render its package's views as their visitors. */
@@ -319,7 +319,7 @@ export class Route<Declared extends RouteParameters = RouteParameters> {
     }
 
     /** Read the title of the route without an object: its listed type's plural, else its own. */
-    title(localization: Localization): string {
+    title(localization: Localization, query: ViewQuery): string {
         // the listed type's plural title, as a sidebar lists it
         if (this.collection !== null) {
             const plural = localization.render(this.collection.declared.title, { count: 2 });
@@ -327,7 +327,10 @@ export class Route<Declared extends RouteParameters = RouteParameters> {
             return localization.capitalize(plural);
         }
 
-        return localization.render(present(this.#title, `the title of route '${this.path}'`));
+        // render its own title, which may select on the address's query
+        const title = present(this.#title, `the title of route '${this.path}'`);
+
+        return localization.render(title, { phase: query.phase ?? "" });
     }
 
     /** The types of the objects the route shows, by its parameters. */
@@ -532,6 +535,22 @@ export type Routes<Type extends ObjectType, Definition extends RoutesDefinition<
         ? Route<{}>
         : Route<ObjectParameters<Type>>;
 };
+
+/** The path of the route listing a view's objects in a lifecycle phase. */
+const PHASES_PATH = "/phases";
+
+/** The title of the route of a lifecycle phase, by the phase the address shows. */
+const PHASES_TITLE = t.context("title")`${select(argument("phase"), {
+    trashed: "Trash",
+    archived: "Archive",
+    template: "Templates",
+    other: "Phases",
+})}`;
+
+/** Declare the route listing a view's objects in the lifecycle phase its address picks. */
+export function definePhaseRoute(component: RouteComponent<{}>): Route<{}> {
+    return new Route(PHASES_PATH, {}, "default", null, PHASES_TITLE, component);
+}
 
 /** Declare a type's routes: its list at its plural, such as `/tasks`, and `/tasks/:task` below. */
 export function defineRoutes<
@@ -767,6 +786,11 @@ export class View<State extends schema.Object = schema.Object> {
             this.routes.find((route) => route.path === "/") ??
             this.routes.find((route) => route.collection !== null)
         );
+    }
+
+    /** Find the route listing the view's objects in a lifecycle phase, absent where none does. */
+    phases(): Route | undefined {
+        return this.routes.find((route) => route.path === PHASES_PATH);
     }
 
     /** Find the route listing a type's objects, absent where none does. */
