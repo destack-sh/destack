@@ -25,7 +25,7 @@ import type {
     UpdateManyOptions,
     UpdateOptions,
 } from "./builder.ts";
-import { KIND_ICONS, type MethodKind } from "./kind.ts";
+import { CREATING_KINDS, KIND_ICONS, type MethodKind } from "./kind.ts";
 import type { IconName } from "@destack/icon/name";
 import type { Step } from "./step.ts";
 import type { BranchEntry } from "../branch/entry.ts";
@@ -382,6 +382,11 @@ export const Method = {
         }
 
         return answer;
+    },
+
+    /** Decide whether a method creates the object it returns. */
+    creates(method: Method): boolean {
+        return CREATING_KINDS.includes(method.kind);
     },
 
     /** Read the identifier of the object a method returned. */

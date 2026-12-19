@@ -34,6 +34,9 @@ export const METHOD_KINDS = [
 /** The kind of a method. */
 export type MethodKind = (typeof METHOD_KINDS)[number];
 
+/** The kinds whose methods create the objects they return. */
+export const CREATING_KINDS: readonly MethodKind[] = ["create", "createMany", "copy"];
+
 /** The kinds whose methods always load their target before they run. */
 export type TargetKind =
     | "get"

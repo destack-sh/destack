@@ -5836,7 +5836,10 @@ export class ObjectStore {
             context,
             executed,
         );
-        const id = targetId ?? Method.resultId(executed);
+        // track the object the call changed: a created one, else its target
+        const id = Method.creates(method)
+            ? Method.resultId(executed)
+            : (targetId ?? Method.resultId(executed));
         if (method.mutates && id !== undefined) {
             const hasTextWrites =
                 object.text.length > 0 && transaction.changes.writes([textChunkTable]) > textWrites;
