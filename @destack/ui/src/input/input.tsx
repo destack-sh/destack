@@ -160,6 +160,24 @@ export const Input = defineComponent({
         const isInvalid = (): boolean =>
             fieldState?.isInvalid() === true || properties["aria-invalid"] === "true";
 
+        // bind autofocus and adopt any pre-hydration value already typed into the input
+        const focus = autofocus();
+        const bind = (element: HTMLInputElement): void => {
+            // adopt characters typed into an SSR-rendered input before hydration
+            const initial = properties.value;
+            if (element.value !== "" && (initial === undefined || initial === "")) {
+                const handler = properties.onInput;
+                if (typeof handler === "function") {
+                    const event = new InputEvent("input", { bubbles: true });
+                    Object.defineProperty(event, "currentTarget", { value: element });
+                    Object.defineProperty(event, "target", { value: element });
+                    // oxlint-disable-next-line typescript/consistent-type-assertions, typescript/no-unsafe-type-assertion -- event carries currentTarget and target for Solid's input handler
+                    handler(event as unknown as Parameters<typeof handler>[0]);
+                }
+            }
+            focus(element);
+        };
+
         return renderElement(
             "input",
             "input",
@@ -170,7 +188,7 @@ export const Input = defineComponent({
                 fieldSize === "sm" && [text.chrome, styles.sm],
                 join(),
             ],
-            merge(fieldState?.attributes() ?? {}, { ref: autofocus() }),
+            merge(fieldState?.attributes() ?? {}, { ref: bind }),
         );
     },
 });
