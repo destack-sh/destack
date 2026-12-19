@@ -29,11 +29,10 @@ import { RequestId, type Call, type Subject } from "@destack/sync";
 import type { ServerContext } from "@destack/object/workload";
 import { Failure } from "@destack/error";
 import { Attribution, Manager } from "@destack/access";
-import { canonicalize, present, schema } from "@destack/schema";
+import { canonicalize, present, schema, Timing } from "@destack/schema";
 import { LIVE_STATES } from "../run/run.ts";
 import type { TriggerType, Workflow } from "../workflow/workflow.ts";
 import type { ChangeOperation, ObjectChange } from "../trigger/change.ts";
-import { Schedule } from "./schedule.ts";
 import { ScheduleOn, ScheduleSkip } from "../trigger/schedule.ts";
 import {
     ChangeTrigger,
@@ -95,8 +94,7 @@ export class TriggerServer<Input> {
                 create: (call, next) => {
                     // check the created schedule and its runs' input
                     const schedule = this.#checked(call.input.schedule, call.input.input);
-                    const nextScheduledAt =
-                        new Schedule(schedule.timing).following(call.now) ?? null;
+                    const nextScheduledAt = Timing.following(schedule.timing, call.now) ?? null;
 
                     return next(call.with({ input: { ...call.input, schedule, nextScheduledAt } }));
                 },
@@ -107,8 +105,7 @@ export class TriggerServer<Input> {
                         input.schedule ?? target.schedule,
                         input.input ?? target.input,
                     );
-                    const nextScheduledAt =
-                        new Schedule(schedule.timing).following(call.now) ?? null;
+                    const nextScheduledAt = Timing.following(schedule.timing, call.now) ?? null;
 
                     return next(call.with({ input: { ...input, schedule, nextScheduledAt } }));
                 },
@@ -211,7 +208,7 @@ export class TriggerServer<Input> {
     #checked(schedule: unknown, input: unknown): ScheduleOn {
         // check the timing and the input
         const checked = parsed(ScheduleOn, schedule);
-        Schedule.require(checked.timing);
+        ScheduleOn.require(checked);
         parsed(this.#workflow.input, input);
 
         return checked;
@@ -224,10 +221,9 @@ export class TriggerServer<Input> {
         const schedule = ScheduleOn.parse(row.schedule);
         const { timing, deadline } = schedule;
         const after = row.lastScheduledAt ?? time - deadline - 1;
-        const occurrences = new Schedule(timing);
-        const { due, earlier } = occurrences.recent(after, time, MAX_MISSED_OCCURRENCES);
+        const { due, earlier } = Timing.recent(timing, after, time, MAX_MISSED_OCCURRENCES);
         const last = due.at(-1);
-        const next = occurrences.following(time) ?? null;
+        const next = Timing.following(timing, time) ?? null;
         if (last === undefined) {
             await reconciliation.mutate([
                 this.#workflow.trigger.call("record", {
@@ -450,7 +446,7 @@ export class TriggerServer<Input> {
         // create each missing declared trigger, and update an attached one's schedule that changed, each due at its next occurrence
         const calls: (readonly [string, Call])[] = [];
         const at = store.clock.now();
-        const due = (schedule: ScheduleOn) => new Schedule(schedule.timing).following(at) ?? null;
+        const due = (schedule: ScheduleOn) => Timing.following(schedule.timing, at) ?? null;
         for (const declared of this.#declared.values()) {
             const { kind } = declared;
             const schedule = declared.kind === "schedule" ? declared.schedule : undefined;

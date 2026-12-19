@@ -138,6 +138,6 @@ test("refuse unknown calendars", async () => {
     expect(await refusal((async () => describeWorkflow(nightly))())).toEqual([
         "BAD_REQUEST",
         "TIMING_INVALID",
-        "schedule timing is invalid: its calendar and time zone must be known",
+        "timing is invalid: its calendar and time zone must be known",
     ]);
 });

@@ -1,5 +1,5 @@
-import { Schedule } from "../server/schedule.ts";
 import { DeclarationReference } from "@destack/package/declare";
+import { ScheduleOn } from "../trigger/schedule.ts";
 import { type Trigger, TriggerDescription } from "../trigger/trigger.ts";
 
 /** Describe a workflow's trigger by what fires it, checking a schedule's timing. */
@@ -7,7 +7,7 @@ export function describeTrigger<Input>(trigger: Trigger<Input>): TriggerDescript
     // describe a schedule as declared, refusing a calendar or time zone nobody knows
     const { name } = trigger;
     if (trigger.kind === "schedule") {
-        Schedule.require(trigger.schedule.timing);
+        ScheduleOn.require(trigger.schedule);
 
         return TriggerDescription.parse({ name, kind: "schedule", schedule: trigger.schedule });
     }

@@ -23,8 +23,7 @@
         "@destack/resource": "workspace:*",
         "@destack/schema": "workspace:*",
         "@destack/sync": "workspace:*",
-        "@destack/telemetry": "workspace:*",
-        "cron-parser": "5.7.0"
+        "@destack/telemetry": "workspace:*"
     },
     "devDependencies": {
         "@destack/identity": "workspace:*",
