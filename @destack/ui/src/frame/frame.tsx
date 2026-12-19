@@ -306,6 +306,7 @@ function FrameWindow(properties: { readonly view: View }): JSX.Element {
                 start: (reference) => palette.start(reference, document.activeElement),
                 toast: (toast, run) => void toaster.receive(toast, run),
                 dismiss: (id) => toaster.dismiss(id),
+                type: (typed) => palette.type(typed),
                 close: () => {
                     const folded = untrack(layout).folded.filter((each) => each !== panel.region);
                     void store({ ...untrack(layout), folded: [...folded, panel.region] });

@@ -102,10 +102,14 @@ function PaletteWindow(properties: {
         toast: (toast, run) => void toaster.receive(toast, run),
         dismiss: (id) => toaster.dismiss(id),
         close: () => palette.close(),
+        type: (text) => palette.type(text),
     });
 
     // take the focus into the palette as it opens, to its search
     onSettled(() => frame.focus("first"));
+
+    // send the palette the keys typed before its search took focus
+    onCleanup(palette.follow((text) => frame.type(text)));
 
     return (
         <FramePane
