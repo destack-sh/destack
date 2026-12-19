@@ -39,7 +39,7 @@ import {
 } from "../icon-picker/index.ts";
 import { Popover, PopoverContent, PopoverTrigger, usePopover } from "../popover/index.ts";
 import type { ElementProperties } from "../render/index.ts";
-import { Tabs, TabsContent, TabsList, TabsTitle, TabsTrigger } from "../tabs/index.ts";
+import { Tabs, TabsContent, TabsList, TabsPanels, TabsTitle, TabsTrigger } from "../tabs/index.ts";
 
 /** The glyphs in each row of the picker's grids. */
 const COLUMNS = 10;
@@ -97,6 +97,19 @@ const styles = style.create({
     tab: {
         rowGap: space[2],
         margin: space[2],
+    },
+    // stretch to the tab's height, as tall as the tallest tab
+    stretch: {
+        flex: 1,
+    },
+    // centre the sent image in the tab
+    sent: {
+        display: "grid",
+        placeItems: "center",
+    },
+    // size the card at half the grid, as wide as five glyphs
+    card: {
+        inlineSize: `calc(${size[2]} * ${String(COLUMNS / 2)})`,
     },
     search: {
         display: "flex",
@@ -385,19 +398,22 @@ export function GlyphPickerUpload(properties: Omit<DropzoneProperties, "onFiles"
                                     send(onImage(), file);
                                 }
                             }}
-                            xstyle={[styles.tab, properties.xstyle]}
+                            xstyle={[styles.tab, styles.stretch, properties.xstyle]}
                         />
                     }
                 >
                     {(each) => (
-                        <FileItem
-                            file={each().file}
-                            source={each().file}
-                            upload={each().upload}
-                            onRetry={() => send(onImage(), each().file)}
-                            onRemove={remove}
-                            xstyle={styles.tab}
-                        />
+                        <div {...style.attrs(styles.tab, styles.stretch, styles.sent)}>
+                            <FileItem
+                                layout="card"
+                                file={each().file}
+                                source={each().file}
+                                upload={each().upload}
+                                onRetry={() => send(onImage(), each().file)}
+                                onRemove={remove}
+                                xstyle={styles.card}
+                            />
+                        </div>
                     )}
                 </Show>
             )}
@@ -431,41 +447,44 @@ export function GlyphPickerTabs(): JSX.Element {
                 <GlyphPickerRemove />
             </GlyphPickerHeader>
 
-            {/* Emoji */}
-            <TabsContent value="emoji">
-                <GlyphPickerEmojis>
-                    <GlyphPickerSearch>
-                        <EmojiPickerSearch autofocus />
-                        <EmojiPickerSkinToneSelector
-                            render={(attributes) => (
-                                <Button {...attributes} variant="outline" isIconOnly />
-                            )}
-                        />
-                    </GlyphPickerSearch>
-                    <EmojiPickerContent />
-                    <EmojiPickerCategories />
-                </GlyphPickerEmojis>
-            </TabsContent>
+            {/* Panels, at the tallest one's size */}
+            <TabsPanels>
+                {/* Emoji */}
+                <TabsContent value="emoji">
+                    <GlyphPickerEmojis>
+                        <GlyphPickerSearch>
+                            <EmojiPickerSearch autofocus />
+                            <EmojiPickerSkinToneSelector
+                                render={(attributes) => (
+                                    <Button {...attributes} variant="outline" isIconOnly />
+                                )}
+                            />
+                        </GlyphPickerSearch>
+                        <EmojiPickerContent />
+                        <EmojiPickerCategories />
+                    </GlyphPickerEmojis>
+                </TabsContent>
 
-            {/* Icons */}
-            <TabsContent value="icons">
-                <GlyphPickerIcons>
-                    <GlyphPickerSearch>
-                        <IconPickerSearch autofocus />
-                        <GlyphPickerColor>
-                            <GlyphPickerColorTrigger />
-                            <GlyphPickerColorContent />
-                        </GlyphPickerColor>
-                    </GlyphPickerSearch>
-                    <IconPickerContent />
-                    <IconPickerCategories />
-                </GlyphPickerIcons>
-            </TabsContent>
+                {/* Icons */}
+                <TabsContent value="icons">
+                    <GlyphPickerIcons>
+                        <GlyphPickerSearch>
+                            <IconPickerSearch autofocus />
+                            <GlyphPickerColor>
+                                <GlyphPickerColorTrigger />
+                                <GlyphPickerColorContent />
+                            </GlyphPickerColor>
+                        </GlyphPickerSearch>
+                        <IconPickerContent />
+                        <IconPickerCategories />
+                    </GlyphPickerIcons>
+                </TabsContent>
 
-            {/* Image */}
-            <TabsContent value="upload">
-                <GlyphPickerUpload limits={{ accept: IMAGE_TYPES }} />
-            </TabsContent>
+                {/* Image */}
+                <TabsContent value="upload">
+                    <GlyphPickerUpload limits={{ accept: IMAGE_TYPES }} />
+                </TabsContent>
+            </TabsPanels>
         </Tabs>
     );
 }
