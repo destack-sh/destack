@@ -4,9 +4,6 @@ import { JsonValue, type JsonObject } from "../json/json.ts";
 /** How a value is sensitive: a secret, or personal data. */
 export type Sensitivity = "secret" | "personal";
 
-/** The text a masked personal value shows. */
-const MASK = "****";
-
 /** The schemas whose values are sensitive and how, as zod metadata. */
 const SENSITIVE = z.registry<{ readonly sensitivity: Sensitivity }>();
 
@@ -86,19 +83,6 @@ export class Redaction {
 
             return undefined;
         });
-    }
-
-    /** Mask each personal value, leaving every other value as it is. */
-    mask(value: JsonValue): JsonValue {
-        // mask each personal value, which leaves every value present
-        const masked = this.map(value, (marked, sensitivity) =>
-            sensitivity === "personal" ? maskOf(marked) : marked,
-        );
-        if (masked === undefined) {
-            throw new TypeError("masking skipped a value");
-        }
-
-        return masked;
     }
 }
 
@@ -347,22 +331,6 @@ function mapFields(
             return mapped === undefined ? [] : [[name, mapped]];
         }),
     );
-}
-
-/** Mask a personal value: a list entry by entry, a record's every entry, a scalar whole. */
-function maskOf(value: JsonValue): JsonValue {
-    // mask a list entry by entry
-    if (Array.isArray(value)) {
-        return value.map(maskOf);
-    }
-    // mask each entry of a record
-    else if (typeof value === "object" && value !== null) {
-        return Object.fromEntries(Object.keys(value).map((key) => [key, MASK]));
-    }
-    // mask a scalar
-    else {
-        return MASK;
-    }
 }
 
 /** Report whether a schema wraps another: optional, nullable, defaulted or read-only. */
