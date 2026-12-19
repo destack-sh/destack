@@ -1,5 +1,5 @@
 import type { Clock } from "@destack/environment";
-import { type JsonValue, schema } from "@destack/schema";
+import { type JsonValue, present, schema } from "@destack/schema";
 import { computeAccessibleName, getRole, isDisabled, isInaccessible } from "dom-accessibility-api";
 import { OBSERVE } from "solid-js";
 import { PLACE_DEPTH, ScopeProfiler, SOURCE_LENGTH } from "./profiler.ts";
@@ -249,14 +249,10 @@ export class Screen {
 
     /** Focus the element a locator matches and paste files into it. */
     async paste(locator: Locator, files: readonly ClipboardFile[]): Promise<void> {
-        // focus the element, then build the files on a transfer
+        // focus the element, then build the files on a transfer of its window
         const element = await this.find(locator);
         element.focus({ focusVisible: true });
-        const transfer = new DataTransfer();
-        for (const each of files) {
-            const bytes = Uint8Array.fromBase64(each.base64);
-            transfer.items.add(new File([bytes], each.name, { type: each.type }));
-        }
+        const transfer = Screen.#transfer(element, files);
 
         // paste them where the focus is now
         const target = element.ownerDocument.activeElement ?? element;
@@ -271,13 +267,9 @@ export class Screen {
 
     /** Drop files onto the center of the element a locator matches, as a drag from the desktop. */
     async drop(locator: Locator, files: readonly ClipboardFile[]): Promise<void> {
-        // build the files on a transfer
+        // build the files on a transfer of the element's window
         const element = await this.find(locator);
-        const transfer = new DataTransfer();
-        for (const each of files) {
-            const bytes = Uint8Array.fromBase64(each.base64);
-            transfer.items.add(new File([bytes], each.name, { type: each.type }));
-        }
+        const transfer = Screen.#transfer(element, files);
 
         // drag them over the element's center, then let go
         const box = element.getBoundingClientRect();
@@ -451,6 +443,21 @@ export class Screen {
 
         // take the one match, failing on several, since a person cannot tell which one the step means
         return this.locate(locator);
+    }
+
+    /** Build files on a transfer of an element's window, which takes only its own files. */
+    static #transfer(element: HTMLElement, files: readonly ClipboardFile[]): DataTransfer {
+        // take the window's own constructors
+        const view = present(element.ownerDocument.defaultView, "the window of an element");
+        const transfer = new view.DataTransfer();
+
+        // add each file from its bytes
+        for (const each of files) {
+            const bytes = Uint8Array.fromBase64(each.base64);
+            transfer.items.add(new view.File([bytes], each.name, { type: each.type }));
+        }
+
+        return transfer;
     }
 
     /** Describe what a loading element shows, or a frame's page and what it shows and loads. */

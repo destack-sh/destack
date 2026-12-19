@@ -158,3 +158,25 @@ test("place a fanout at the run that raised it", () => {
         codes: ["[HOT_SCOPE_RERUNS]", "[HOT_SCOPE_FANOUT]"],
     });
 });
+
+test("paste files built in the page's window", async () => {
+    // listen for a paste on a field
+    const container = document.createElement("div");
+    container.innerHTML = `<input aria-label="Name" />`;
+    document.body.append(container);
+    onTestFinished(() => container.remove());
+    using screen = new Screen(container, async () => {}, { sleep: async () => {} });
+    const pasted: string[] = [];
+    container.addEventListener("paste", (event) => {
+        pasted.push(
+            ...[...(event.clipboardData?.files ?? [])].map(({ name, type }) => `${name} ${type}`),
+        );
+    });
+
+    // paste one image, which the page reads as its own file
+    await screen.paste({ role: "textbox", name: "Name" }, [
+        { name: "rocket.png", type: "image/png", base64: "AAAA" },
+    ]);
+
+    expect(pasted).toEqual(["rocket.png image/png"]);
+});
