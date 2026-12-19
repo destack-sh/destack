@@ -12,7 +12,7 @@ import {
     swatch,
 } from "@destack/theme/tokens.stylex";
 import { text } from "@destack/theme/text";
-import { type JSX, merge, omit } from "@destack/view";
+import { type JSX, merge, omit, untrack } from "@destack/view";
 import { readText, takeText, useFieldState, useFieldValue } from "../field/state.ts";
 import { useFieldSize } from "../field/field.tsx";
 import { useJoin } from "../join/index.ts";
@@ -164,16 +164,20 @@ export const Input = defineComponent({
         const focus = autofocus();
         const bind = (element: HTMLInputElement): void => {
             // adopt characters typed into an SSR-rendered input before hydration
-            const initial = properties.value;
-            if (element.value !== "" && (initial === undefined || initial === "")) {
-                const handler = properties.onInput;
-                if (typeof handler === "function") {
-                    const event = new InputEvent("input", { bubbles: true });
-                    Object.defineProperty(event, "currentTarget", { value: element });
-                    Object.defineProperty(event, "target", { value: element });
-                    // oxlint-disable-next-line typescript/consistent-type-assertions, typescript/no-unsafe-type-assertion -- event carries currentTarget and target for Solid's input handler
-                    handler(event as unknown as Parameters<typeof handler>[0]);
-                }
+            if (element.value !== "") {
+                untrack(() => {
+                    const initial = properties.value;
+                    if (initial === undefined || initial === "") {
+                        const handler = properties.onInput;
+                        if (typeof handler === "function") {
+                            const event = new InputEvent("input", { bubbles: true });
+                            Object.defineProperty(event, "currentTarget", { value: element });
+                            Object.defineProperty(event, "target", { value: element });
+                            // oxlint-disable-next-line typescript/consistent-type-assertions, typescript/no-unsafe-type-assertion -- event carries currentTarget and target for Solid's input handler
+                            handler(event as unknown as Parameters<typeof handler>[0]);
+                        }
+                    }
+                });
             }
             focus(element);
         };
