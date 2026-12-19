@@ -11,6 +11,7 @@ import {
     swatch,
     weight,
 } from "@destack/theme/tokens.stylex";
+import { transitionProperty } from "@destack/theme/motion.stylex";
 import { icons, weights } from "../icon/icons.stylex.ts";
 import { ground } from "./ground.stylex.ts";
 import { media } from "@destack/style/media.stylex";
@@ -177,7 +178,7 @@ const styles = style.create({
             translate: "0 -50%",
             borderRadius: radius.full,
             backgroundColor: { default: color.foreground, [media.forcedColors]: "Highlight" },
-            transitionProperty: "block-size",
+            transitionProperty: transitionProperty.indicator,
             transitionDuration: motion.durationShort,
             transitionTimingFunction: motion.easingStandard,
         },
@@ -247,7 +248,7 @@ const styles = style.create({
     // breathe while work is under way
     statusWorking: {
         animationName: breathe,
-        animationDuration: "1.6s",
+        animationDuration: `calc(3 * ${motion.durationLong})`,
         animationIterationCount: "infinite",
         animationTimingFunction: motion.easingStandard,
     },
