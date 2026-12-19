@@ -184,6 +184,32 @@ test("run keys and open actions", () => {
     });
 });
 
+test("leave the page's keys to an open palette", () => {
+    // open the palette, then press the page's copy keys under it
+    const { isCommand } = Keyboard.of(navigator.userAgent);
+    const press = () =>
+        window.dispatchEvent(
+            new KeyboardEvent("keydown", {
+                key: "c",
+                ctrlKey: !isCommand,
+                metaKey: isCommand,
+                shiftKey: true,
+                bubbles: true,
+            }),
+        );
+    const { shown, ran } = palette();
+    shown.open(null);
+    flush();
+    press();
+
+    // run them again once the palette closes
+    shown.close();
+    flush();
+    press();
+
+    expect(ran).toEqual(["copy"]);
+});
+
 test("run a mounted view's keys where the pointer rests", () => {
     // mount a view under the pointer that binds b to bold
     const { actions, ran } = palette();
