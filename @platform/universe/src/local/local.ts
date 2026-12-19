@@ -509,6 +509,8 @@ export class LocalUniverse {
                     break;
                 }
                 if (!isFresh) {
+                    // publish the apps against this platform
+                    await this.#phase("apps publish", () => this.#publishApps());
                     yield;
 
                     // wait for a manifest that ships other releases
@@ -584,7 +586,7 @@ export class LocalUniverse {
         }
         await this.#phase("liveness", () => this.#wait(LIVENESS, this.#regions(), signal));
 
-        // sign the operator in, then reuse one device for invitations, seeding, publishing and observability
+        // sign the operator in, then reuse one device for invitations, seeding and observability
         await this.#phase("login", () => this.#login());
         await using device = await ComputerDevice.open({
             home: this.home.directory,
@@ -593,19 +595,31 @@ export class LocalUniverse {
         });
         await this.#phase("accept owner", () => this.#acceptOwner(device));
         await this.#seed(device, initial);
-        const release = new Profile("release");
-        const main = new MachineHome(release, release.universe, this.environment.host.home);
-        await this.#phase("apps publish", async () => {
-            await Promise.all(
-                PACKAGES.map(async (name) => {
-                    const head = await this.#clone(main.checkout(`/${name}.git`));
-                    await this.cli(["publish", head, "--yes"], device);
-                    this.print("setup", `published ${name}`);
-                }),
-            );
-        });
 
         return true;
+    }
+
+    /** Publish the apps from their checkouts' HEADs against the serving platform. */
+    async #publishApps(): Promise<void> {
+        // read the main universe's app checkouts
+        const release = new Profile("release");
+        const main = new MachineHome(release, release.universe, this.environment.host.home);
+
+        // open the signed-in operator's device
+        await using device = await ComputerDevice.open({
+            home: this.home.directory,
+            environment: this.environment,
+            universe: this.home.universe,
+        });
+
+        // publish each app's HEAD against the serving platform
+        await Promise.all(
+            PACKAGES.map(async (name) => {
+                const head = await this.#clone(main.checkout(`/${name}.git`));
+                await this.cli(["publish", head, "--yes"], device);
+                this.print("apps", `published ${name}`);
+            }),
+        );
     }
 
     /** Clone a checkout's committed HEAD into the universe's releases. */
