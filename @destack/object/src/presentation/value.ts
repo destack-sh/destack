@@ -13,6 +13,7 @@ import {
 } from "@destack/schema";
 import { ObjectFile } from "../file/file.ts";
 import { Cover, Icon } from "../trait/presentable.ts";
+import { Glyph } from "./glyph.ts";
 import { ChoiceValue, FieldChoice } from "../field/choice.ts";
 import { StateMachine, type StateStage } from "../field/field.ts";
 import { TimeUnit } from "../field/unit.ts";
@@ -182,9 +183,39 @@ export const ValueType = {
         ) {
             return ValueType.text(type, value, localization);
         }
-        // write a stored file by its name
+        // write a glyph as its emoji or icon name, and a stored file by its name
         else {
+            const glyph = ValueType.glyph(type, value);
+            if (glyph !== undefined) {
+                return "emoji" in glyph
+                    ? glyph.emoji
+                    : typeof glyph.icon === "string"
+                      ? glyph.icon
+                      : glyph.icon.name;
+            }
+
             return ValueType.file(type, value)?.name;
+        }
+    },
+
+    /** Read the glyph of a value: a glyph, or an icon's glyph, none for an image. */
+    glyph(type: ValueType, value: JsonValue): Glyph | undefined {
+        // read the named schema
+        const root = type.kind === "json" ? SchemaReference.root(type.schema) : null;
+
+        // read a glyph as is
+        if (root === "object.glyph") {
+            return Glyph.parse(value);
+        }
+        // read an icon's glyph, none for an image
+        else if (root === "object.icon") {
+            const icon = Icon.parse(value);
+
+            return "file" in icon ? undefined : icon;
+        }
+        // else read none
+        else {
+            return undefined;
         }
     },
 
