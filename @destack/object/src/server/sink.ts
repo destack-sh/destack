@@ -1,3 +1,4 @@
+import { Failure } from "@destack/error";
 import { Suspendable, suspendable } from "../trait/suspendable.ts";
 import type { ChainOptions } from "@destack/access/authorizer";
 import { CHAIN_PUBLICATION } from "@destack/access";
@@ -671,8 +672,23 @@ export class ObjectSink {
                     await waitAborted(until);
                 }
             } catch (error) {
-                // follow the revised request
+                // fail on anything but a revised request
                 if (error !== revised.signal.reason) {
+                    // log a failed follow with the types the store follows, though not a shutdown
+                    if (!signal.aborted) {
+                        const { log: telemetry } = TelemetryScope.of(
+                            import.meta.destack.package,
+                            this.store.environment.telemetry,
+                        );
+                        telemetry.warn("destack.replica.failed", {
+                            "destack.replica.key": key,
+                            "destack.replica.publication": request.subscription.publication,
+                            "destack.object.types": this.store.followed.objects.map((object) =>
+                                sync.ObjectTypeReference.key(object.typeReference),
+                            ),
+                            ...Failure.attributes(Failure.of(error)),
+                        });
+                    }
                     throw error;
                 }
             } finally {
