@@ -321,6 +321,9 @@ test("guard columns by field", () => {
         updatedByScope: "read",
         updatedByType: "read",
     });
+
+    // need a separate permission only for the note, guarded past read
+    expect(card.guarded).toEqual(["note"]);
 });
 
 /** Declare cards with a guard and validate them, as serving them does. */

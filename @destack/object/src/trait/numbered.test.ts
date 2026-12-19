@@ -15,6 +15,7 @@ import {
     field,
     nested,
     numbered,
+    presentable,
     Numbered,
     trashable,
     shareable,
@@ -620,4 +621,27 @@ test("read the public identifier", () => {
         }),
         draft: ObjectAppearance.identifier(invoice, { id: "invoice-2", number: null }),
     }).toEqual({ issue: "TRK-214", order: "#1001", invoice: "INV-TRK-7", draft: "invoice-2" });
+});
+
+test("keep a key on the face", () => {
+    // declare presentable tickets keyed by their project
+    const keyed = defineObject({
+        name: "ticket",
+        plural: "tickets",
+        title: t`${plural(argument("count"), { one: "ticket", other: "tickets" })}`,
+        scope: space,
+        fields: {
+            project: field.reference(project, { delete: "restrict" }).optional(),
+            title: field.string(),
+            note: field.string(),
+        },
+        traits: [
+            numbered({ key: "project", defaultKey: "TCK", identifier: "frozen" }),
+            presentable({ title: "title" }),
+        ],
+    });
+
+    // guard the note alone, leaving the number, identifier, key and title readable
+    const fields = ["number", "identifier", "project", "title", "note"];
+    expect(fields.filter((name) => name in keyed.guards)).toEqual(["note"]);
 });
