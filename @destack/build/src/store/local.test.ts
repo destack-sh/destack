@@ -959,7 +959,10 @@ test("open a realized tree from its record alone", async () => {
     const root = await store.put(await written("export const app = 1;", crypto, ANSWER));
     const image = BuildImage.of(root, { [root]: {} });
     const realized = await store.tree(image, "bun");
-    const opened = await store.tree(image, "bun");
+
+    // reopen the store fresh so manifest caches are empty, then open the realized tree again
+    await using reopened = await LocalBuildStore.open(directory, environment);
+    const opened = await reopened.tree(image, "bun");
 
     // read the record and no package file, and open the same packages
     const spans = (await Recording.read(simulation.telemetry)).spans.filter(

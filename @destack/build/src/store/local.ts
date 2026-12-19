@@ -889,15 +889,20 @@ export class LocalBuildStore
     /** Lay out the tree an image runs on a runtime over the layer's builtins, once each. */
     tree(image: BuildImage, runtime: Runtime): Promise<BuildTree> {
         return this.scope.span("destack.build.tree", {}, async () => {
-            return await this.#tree(await this.host(image), runtime);
+            return await this.#tree(image, runtime);
         });
     }
 
     /** Open the tree realized for an image's inputs, else realize it and record it. */
     async #tree(image: BuildImage, runtime: Runtime): Promise<BuildTree> {
-        // open the tree the same image and runtime realized before
+        // open the tree the same image, runtime and layer realized before
         const { files, crypto, random } = this.environment;
-        const inputs = { format: TREE_CACHE_KEY, image, runtime };
+        const inputs = {
+            format: TREE_CACHE_KEY,
+            image,
+            runtime,
+            ...(this.layer.digest === undefined ? {} : { layer: this.layer.digest }),
+        };
         const record = join(this.realized, `${await Digest.json(inputs, crypto)}.json`);
         const text = await files.readTextFile(record).catch(FileSystemError.absent);
         const recorded =
@@ -914,8 +919,8 @@ export class LocalBuildStore
             return BuildTree.of(packages, [], roots);
         }
 
-        // realize the tree, then record its packages and roots, relative inside the store so it moves whole
-        const tree = await this.#realize(image, runtime);
+        // link host builtins and realize the tree, then record its packages and roots relative inside the store
+        const tree = await this.#realize(await this.host(image), runtime);
         const packages = Object.fromEntries(
             Object.entries(tree.packages).map(([name, entry]) => [
                 name,
