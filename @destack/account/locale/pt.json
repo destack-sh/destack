@@ -315,6 +315,7 @@
                 "src/object/client.ts",
                 "src/object/group.ts",
                 "src/object/organization.ts",
+                "src/object/space.ts",
                 "src/object/user.ts"
             ],
             "translation": "nome"
@@ -685,6 +686,12 @@
             ],
             "locations": ["src/object/placement.ts"],
             "translation": ".input {$count :number} .match $count one {{colocação}} * {{colocações}}"
+        },
+        "yomfqpt9muwf": {
+            "source": "hosting",
+            "context": "label",
+            "locations": ["src/object/space.ts"],
+            "translation": "hospedagem"
         }
     }
 }
