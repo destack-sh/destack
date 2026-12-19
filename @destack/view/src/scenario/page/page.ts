@@ -11,9 +11,10 @@ import { LogBuffer, OtlpExport, SpanBuffer } from "@destack/telemetry/otlp";
 import { TelemetryScope } from "@destack/telemetry";
 import { Scenario, SetStep } from "@destack/scenario";
 import { SimulationStep } from "@destack/environment/simulation/step";
-import { Digest, type JsonObject, present, schema, Uuid } from "@destack/schema";
+import { Digest, type JsonObject, JsonValue, present, schema, Uuid } from "@destack/schema";
 import { CallStep } from "@destack/object";
 import { Component } from "../../declare/component.ts";
+import { View } from "../../declare/view.ts";
 import { Catalog } from "@destack/locale";
 import { OriginPath, type PackageId } from "@destack/package";
 import { BuildImage, BuildListCache, BuildManifest, BuildReader } from "@destack/package/manifest";
@@ -149,6 +150,10 @@ export class SyntheticScreen {
                 ...Object.keys(definitions),
             ]),
         ];
+
+        // read a view's location once at its start, so it reads only the properties given
+        const isView = scenario.of instanceof View;
+        const read = isView ? Object.keys(properties) : declared;
         const defaults = Component.is(scenario.of) ? scenario.of.defaults : {};
         const [values, setValues] = createSignal<Record<string, unknown>>({
             ...defaults,
@@ -157,7 +162,7 @@ export class SyntheticScreen {
         const reactive = Object.defineProperties(
             {},
             Object.fromEntries(
-                declared.map((key) => [key, { enumerable: true, get: () => values()[key] }]),
+                read.map((key) => [key, { enumerable: true, get: () => values()[key] }]),
             ),
         );
 
@@ -208,7 +213,19 @@ export class SyntheticScreen {
         );
         const rendered = {
             declared,
-            set: (changed: JsonObject) => setValues((current) => ({ ...current, ...changed })),
+            set: (changed: JsonObject) => {
+                // refuse to move an open view, which reads its location once
+                const moved = Object.keys(changed).filter(
+                    (key) => !JsonValue.equals(changed[key], values()[key]),
+                );
+                if (isView && moved.length > 0) {
+                    const keys = moved.join("', '");
+                    throw new TypeError(
+                        `view '${scenario.name}' cannot set '${keys}' once open: start the scenario from a point that sets it`,
+                    );
+                }
+                setValues((current) => ({ ...current, ...changed }));
+            },
         };
 
         return new SyntheticScreen(
