@@ -21,7 +21,6 @@ import type {
     DefinitionModule,
     TransformCache,
 } from "@destack/package/build";
-import { type SourceMapReference } from "@destack/package/source";
 import {
     type BuildContent,
     BuildListCache,
@@ -469,13 +468,13 @@ export class CompilerWorker implements AsyncDisposable {
         return new ConstructorCatalog(this.#treeResolver(options), this.#stored);
     }
 
-    /** Compile a package into a directory. */
+    /** Compile a package into a directory, returning any hidden source maps to attach. */
     async build(
         options: RequestedBuild,
         declarations: readonly DeclarationExport[],
         destination: string,
         cache: TransformCache,
-    ): Promise<void> {
+    ): Promise<Record<string, string>> {
         // retain the manifests, template and catalogs, then compile every output, a prerender output among them when pages render
         const opened = await this.#open(options, declarations);
         const files = new BuildDirectory(destination, this.environment);
@@ -532,7 +531,6 @@ export class CompilerWorker implements AsyncDisposable {
             outputs,
             requires,
             singletons: opened.packageJson.definition.singletons ?? [],
-            sourceMaps: compiled.sourceMaps,
             declarations: described.list(),
             relationships: described.relationships(),
             interface: opened.extensions.flatMap((extension) => extension.interface ?? []),
@@ -546,6 +544,8 @@ export class CompilerWorker implements AsyncDisposable {
                       ),
                   }),
         });
+
+        return compiled.maps;
     }
 
     /** Serve a package's outputs live through their plugins, answering its socket and modules. */
@@ -1007,7 +1007,7 @@ export class CompilerWorker implements AsyncDisposable {
             string,
             Pick<OutputBuild, "output" | "inspection" | "destack" | "npm" | "effectful">
         >;
-        sourceMaps: SourceMapReference[];
+        maps: Record<string, string>;
     }> {
         // compile every output at once
         const context = this.#context(
@@ -1032,9 +1032,14 @@ export class CompilerWorker implements AsyncDisposable {
 
         // collect each output's description and every source map
         const outputs = new Map(compiled);
-        const sourceMaps = compiled.flatMap(([, entry]) => entry.sourceMaps);
+        const maps: Record<string, string> = {};
+        for (const [, entry] of compiled) {
+            for (const [generated, map] of entry.maps) {
+                maps[generated] = map;
+            }
+        }
 
-        return { outputs, sourceMaps };
+        return { outputs, maps };
     }
 
     /** List the packages a build requires: the imported ones and the declared ones. */
@@ -1081,7 +1086,7 @@ export class CompilerWorker implements AsyncDisposable {
         output: ModuleOptions,
         context: CompileContext,
     ): Promise<
-        Pick<OutputBuild, "output" | "inspection" | "destack" | "npm" | "effectful" | "sourceMaps">
+        Pick<OutputBuild, "output" | "inspection" | "destack" | "npm" | "effectful" | "maps">
     > {
         const attributes = {
             "destack.package.directory": context.options.directory,
@@ -1100,7 +1105,7 @@ export class CompilerWorker implements AsyncDisposable {
         output: ModuleOptions,
         context: CompileContext,
     ): Promise<
-        Pick<OutputBuild, "output" | "inspection" | "destack" | "npm" | "effectful" | "sourceMaps">
+        Pick<OutputBuild, "output" | "inspection" | "destack" | "npm" | "effectful" | "maps">
     > {
         // compile the output, kept warm when requested, and write its files
         const { options, files } = context;
@@ -1245,11 +1250,15 @@ export class CompilerWorker implements AsyncDisposable {
             // build the package on declarations evaluated before
             if (request.kind === "compile") {
                 const { options, declarations, destination } = request;
-                await compiler.build(options, declarations, destination, cache);
+                const maps = await compiler.build(options, declarations, destination, cache);
 
                 return {
                     kind: "result",
-                    result: { kind: "build", declarations: [...declarations] },
+                    result: {
+                        kind: "build",
+                        declarations: [...declarations],
+                        ...(Object.keys(maps).length === 0 ? {} : { maps }),
+                    },
                     traces: traces(),
                 };
             }
@@ -1405,6 +1414,7 @@ function createOutput(name: string, output: ModuleOptions, context: CompileConte
         context.cache,
         context.transformer,
         context.isWarm,
+        context.options.isMapped === true,
     );
 }
 

@@ -293,7 +293,6 @@ export async function expectManifest(
     // read each list independently and compare its complete serialized contents
     for (const [name, read] of [
         ["files", () => reader.files()],
-        ["sourceMaps", () => reader.sourceMaps()],
         ["declarations", () => reader.declarations()],
     ] as const) {
         loaded.length = 0;

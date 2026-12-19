@@ -15,6 +15,8 @@ export const BuildResult = schema.discriminatedUnion("kind", [
         kind: schema.literal("build"),
         /** The declarations the build compiled on. */
         declarations: schema.array(DeclarationExport),
+        /** The build's source maps by generated path, absent when none were emitted. */
+        maps: schema.record(schema.string(), schema.string()).exactOptional(),
     }),
     schema.object({
         kind: schema.literal("declarations"),
@@ -94,6 +96,8 @@ export const RequestedBuild = schema.object({
     dependencies: schema.record(schema.string(), DependencyRelease).readonly(),
     /** Whether the build develops the package, with scenario pages, or releases it. */
     mode: schema.enum(["release", "development"]),
+    /** Whether the compiler emits source maps to attach to the stored build. */
+    isMapped: schema.boolean().exactOptional(),
     /** Whether the compiler keeps warm file-watching bundles across rebuilds. */
     isWarm: schema.boolean().exactOptional(),
     /** The versions the build releases its source packages at, by package name. */

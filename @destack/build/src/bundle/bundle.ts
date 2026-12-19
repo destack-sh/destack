@@ -5,7 +5,6 @@ import {
     BUNDLE_LINKAGES,
     type BuildLayer,
     BuildManifest,
-    MAP_SUFFIX,
     parseImports,
 } from "@destack/package/manifest";
 import { canonicalize, Digest, type DigestCrypto, Format, present, schema } from "@destack/schema";
@@ -13,14 +12,14 @@ import { BuildError } from "../error/index.ts";
 import { BuildObject } from "../store/object.ts";
 import type { BuildStore } from "../store/store.ts";
 
-/** The file name of a chunk or its source map. */
-const CHUNK_FILE = /^(?<digest>[0-9a-f]{64})\.js(?<map>\.map)?$/u;
+/** The file name of a chunk. */
+const CHUNK_FILE = /^(?<digest>[0-9a-f]{64})\.js$/u;
 
 /** The format of a bundle's manifest, raised when its shape changes. */
-export const BUNDLE_FORMAT = new Format("@destack/build", "bundle", { current: 3, oldest: 2 });
+export const BUNDLE_FORMAT = new Format("@destack/build", "bundle", { current: 4, oldest: 4 });
 
 /** The cache key of linked bundles, raised when linking or Rolldown changes what a link writes. */
-export const LINK_CACHE_KEY = 18;
+export const LINK_CACHE_KEY = 19;
 
 /** The runtimes whose code links into bundles. */
 export const BUNDLE_RUNTIMES = ["browser", "workerd"] as const;
@@ -58,9 +57,6 @@ const CHUNK_PLACEHOLDER = '"\0chunk"';
 /** The URL of a file beside a chunk, as Rolldown writes an emitted file's. */
 const FILE_URL = /new URL\((?<quote>["'`])(?<path>[^"'`\\]+)\k<quote>,\s*import\.meta\.url\)/gu;
 
-/** The source map comment Rolldown ends a chunk with. */
-const SOURCE_MAP_COMMENT = /\n?\/\/# sourceMappingURL=[^\n]*\n?$/u;
-
 /** A bundle's export. */
 const entry = schema.object({
     /** The entry chunk's digest. */
@@ -79,12 +75,11 @@ export const BuildBundleManifest = schema.object({
     linkage: schema.enum(BUNDLE_LINKAGES),
     /** The images it links. */
     images: schema.array(Digest).min(1),
-    /** The blobs of each chunk's code and source map, and the chunks it imports. */
+    /** The blobs of each chunk's code, and the chunks it imports. */
     chunks: schema.record(
         Digest,
         schema.object({
             code: Digest,
-            map: Digest.nullable(),
             imports: schema.array(Digest),
             dynamicImports: schema.array(Digest),
             hostImports: schema.array(schema.string()).exactOptional(),
@@ -218,7 +213,6 @@ export class BuildBundle {
                 key(Digest.parse(chunk)),
                 {
                     code: each.code,
-                    map: each.map ?? undefined,
                     imports: each.imports.map(key),
                     dynamicImports: each.dynamicImports.map(key),
                     hostImports: each.hostImports,
@@ -252,8 +246,7 @@ export class BuildBundle {
         const chunks = new Map<Digest, ChunkBlobs>();
         for (const [digest, chunk] of content.chunks) {
             const code = await blob(encoder.encode(chunk.code));
-            const map = chunk.map === undefined ? undefined : await blob(encoder.encode(chunk.map));
-            chunks.set(digest, { ...chunk, code, map });
+            chunks.set(digest, { ...chunk, code });
         }
         const assets = new Map<string, Digest>();
         for (const [path, value] of content.assets) {
@@ -578,10 +571,8 @@ export class BuildBundle {
             return this.assets.has(path);
         }
 
-        // answer a chunk, or its source map
-        const chunk = this.chunks.get(Digest.parse(named["digest"]));
-
-        return named["map"] === undefined ? chunk !== undefined : chunk?.map !== undefined;
+        // answer a chunk
+        return this.chunks.has(Digest.parse(named["digest"]));
     }
 
     /** Read a file by path, absent for a path outside the bundle. */
@@ -595,18 +586,13 @@ export class BuildBundle {
                 : Promise.resolve(new TextEncoder().encode(module));
         }
 
-        // find the file's blob: an asset's, or a chunk's code or map
+        // find the file's blob: an asset's, or a chunk's code
         const named = CHUNK_FILE.exec(path)?.groups;
         const chunk =
             named === undefined ? undefined : this.chunks.get(Digest.parse(named["digest"]));
-        const blob =
-            named === undefined
-                ? this.assets.get(path)
-                : named["map"] === undefined
-                  ? chunk?.code
-                  : chunk?.map;
+        const blob = named === undefined ? this.assets.get(path) : chunk?.code;
 
-        return blob === undefined ? undefined : this.#file(path, blob);
+        return blob === undefined ? undefined : this.#blob(blob);
     }
 
     /** Write the module that re-exports an export at its host path, absent for none. */
@@ -628,15 +614,6 @@ export class BuildBundle {
         return `export * from ${from};\n${isDefault ? `export { default } from ${from};\n` : ""}`;
     }
 
-    /** Read a file's blob, refusing a source map its layer dropped. */
-    async #file(path: string, blob: Digest): Promise<Uint8Array<ArrayBuffer>> {
-        if (path.endsWith(MAP_SUFFIX) && this.#blobs.kind === "layered") {
-            this.#blobs.layer.requireMaps(path);
-        }
-
-        return await this.#blob(blob);
-    }
-
     /** Read a chunk's code. */
     async code(chunk: Digest): Promise<string> {
         const blobs = present(this.chunks.get(chunk), `chunk '${chunk}' of '${this.digest}'`);
@@ -644,15 +621,14 @@ export class BuildBundle {
         return new TextDecoder().decode(await this.#blob(blobs.code));
     }
 
-    /** Read the whole content: each chunk's code and map, and each asset's bytes. */
+    /** Read the whole content: each chunk's code and each asset's bytes. */
     async content(): Promise<BuildBundleContent> {
         // read the chunks and the assets
         const decoder = new TextDecoder();
         const text = async (blob: Digest) => decoder.decode(await this.#blob(blob));
         const chunks = new Map<Digest, ChunkContent>();
         for (const [digest, blobs] of this.chunks) {
-            const map = blobs.map === undefined ? undefined : await text(blobs.map);
-            chunks.set(digest, { ...blobs, code: await text(blobs.code), map });
+            chunks.set(digest, { ...blobs, code: await text(blobs.code) });
         }
         const assets = new Map<string, Uint8Array<ArrayBuffer>>();
         for (const [path, blob] of this.assets) {
@@ -867,9 +843,7 @@ export class BuildBundle {
             kind: "bundle",
             manifest: this.digest,
             blobs: [...this.chunks.values()]
-                .flatMap((chunk) =>
-                    chunk.map === undefined ? [chunk.code] : [chunk.code, chunk.map],
-                )
+                .map((chunk) => chunk.code)
                 .concat([...this.assets.values()]),
         });
     }
@@ -901,16 +875,14 @@ export class BuildBundle {
         await store.attach(present(this.images[0], "an image"), attached);
     }
 
-    /** List the files by path and digest: the manifest, each chunk's code and map, each asset. */
+    /** List the files by path and digest: the manifest, each chunk's code, each asset. */
     files(): { readonly path: string; readonly digest: Digest }[] {
         return [
             { path: MANIFEST_FILE, digest: this.digest },
-            ...[...this.chunks].flatMap(([digest, chunk]) => [
-                { path: `${digest}.js`, digest: chunk.code },
-                ...(chunk.map === undefined
-                    ? []
-                    : [{ path: `${digest}.js.map`, digest: chunk.map }]),
-            ]),
+            ...[...this.chunks].map(([digest, chunk]) => ({
+                path: `${digest}.js`,
+                digest: chunk.code,
+            })),
             ...[...this.assets].map(([path, digest]) => ({ path, digest })),
         ];
     }
@@ -932,7 +904,6 @@ export class BuildBundle {
         files: readonly {
             readonly fileName: string;
             readonly code: string;
-            readonly map: string | undefined;
         }[],
         isHosted: (specifier: string) => boolean,
         crypto: DigestCrypto,
@@ -942,7 +913,7 @@ export class BuildBundle {
         const read = await Promise.all(
             files.map(async (file) => {
                 // split own and host imports
-                const code = file.code.replace(SOURCE_MAP_COMMENT, "\n");
+                const { code } = file;
                 const [parsed] = await parseImports(code);
                 const spans: Span[] = [];
                 for (const imported of parsed) {
@@ -1057,12 +1028,9 @@ export class BuildBundle {
                     ),
                 ),
             ];
-            const comment =
-                each.file.map === undefined ? "" : `//# sourceMappingURL=${digest}.js.map\n`;
             digested.set(each.file.fileName, {
                 digest,
-                code: `${code}${comment}`,
-                map: each.file.map,
+                code,
                 imports: imported("static"),
                 dynamicImports: imported("dynamic"),
                 hostImports: hosted("static"),
@@ -1086,7 +1054,6 @@ export class BuildBundle {
                     digest,
                     {
                         code: each.code,
-                        map: each.map ?? null,
                         imports: [...each.imports],
                         dynamicImports: [...each.dynamicImports],
                         ...(each.hostImports === undefined
@@ -1118,12 +1085,10 @@ export class BuildBundle {
     }
 }
 
-/** A chunk: its code and source map, as text or blobs, and the chunks it imports. */
+/** A chunk: its code, as text or blobs, and the chunks it imports. */
 export interface Chunk<Value extends string> {
     /** Its code, importing chunks by digest. */
     readonly code: Value;
-    /** Its source map, absent for an empty chunk. */
-    readonly map: Value | undefined;
     /** The chunks of its bundle it imports statically. */
     readonly imports: readonly Digest[];
     /** The chunks of its bundle it imports dynamically. */

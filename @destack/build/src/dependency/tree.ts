@@ -752,19 +752,14 @@ export class BuildTree {
 
     /** List a build's files a tree places: what a compile reads, else what a run runs. */
     static async #placed(reader: BuildReader, scope: TreeScope): Promise<readonly PackageFile[]> {
-        // place a compile's sources, every output's modules, and the maps of the host's output
+        // place a compile's sources and every output's modules
         if (scope.kind === "compile") {
             const outputs = Object.entries(reader.manifest.outputs);
             const directories = outputs.map(([, output]) => `${output.directory}/`);
             const sources = (await reader.references()).filter(
                 (file) => !directories.some((directory) => file.path.startsWith(directory)),
             );
-            const loaded = await Promise.all(
-                outputs.map(async ([name, output]) => [
-                    ...(await reader.loaded(name)),
-                    ...(output.runtime === HOST_RUNTIME ? await reader.maps(name) : []),
-                ]),
-            );
+            const loaded = await Promise.all(outputs.map(([name]) => reader.loaded(name)));
             const placed = [...sources, ...loaded.flat()];
 
             return [...new Map(placed.map((file) => [file.path, file])).values()];

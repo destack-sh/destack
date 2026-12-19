@@ -115,7 +115,7 @@ test("build npm packages per runtime", async () => {
     const below = (await reader.references())
         .map((file) => file.path)
         .filter((path) => path.startsWith("bun/"));
-    const loaded = [...(await reader.loaded("bun")), ...(await reader.maps("bun"))]
+    const loaded = [...(await reader.loaded("bun"))]
         .map((file) => file.path)
         .filter((path) => path.startsWith("bun/"));
 

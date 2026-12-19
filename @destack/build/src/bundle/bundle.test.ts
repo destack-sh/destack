@@ -284,9 +284,9 @@ test("digest the bundle's manifest beside its format", async () => {
     await using simulation = testSimulation();
     const { crypto } = simulation.environment("test");
     expect(await BUNDLE_FORMAT.describe(toJsonShape(BuildBundleManifest), crypto)).toEqual({
-        format: "destack.build.bundle/3",
-        oldest: 2,
-        digest: "07295ae4cc9baee655d62ac9969a0fbf8f68289c4aaef57466475a9aa484a3e7",
+        format: "destack.build.bundle/4",
+        oldest: 4,
+        digest: "1846910a794405ad66daeb221ef0011f8e9be82bdcdfc818d91ebf04432c4626",
     });
 });
 
@@ -820,7 +820,7 @@ test("refuse bundles of another link or format as unsupported", async () => {
         [
             "NOT_IMPLEMENTED",
             "BUNDLE_UNSUPPORTED",
-            `bundle '${old.digest}' is not supported: its format 'destack.build.bundle/1' is outside 'destack.build.bundle/3'`,
+            `bundle '${old.digest}' is not supported: its format 'destack.build.bundle/1' is outside 'destack.build.bundle/4'`,
         ],
     ]);
 });
@@ -876,8 +876,8 @@ test("ship a bundle in each machine's layer", async () => {
     await using distributor = await LocalBuildStore.temporary(environment);
     const image = await platform(distributor, VIEW, crypto);
     const linked = await new BuildLinker(distributor, "release").link("browser", [image], "static");
-    const mapped = [...linked.chunks].find(([, chunk]) => chunk.map !== undefined);
-    const map = `${present(mapped, "a mapped chunk")[0]}.js.map`;
+    const [chunk] = [...linked.chunks.keys()];
+    const map = `${present(chunk, "a chunk")}.js.map`;
     const read = async (machine: BuildLayerMachine) => {
         const shipped = join(directory, machine);
         await distributor.writeLayer([image], [linked.digest], shipped, machine);
@@ -893,42 +893,26 @@ test("ship a bundle in each machine's layer", async () => {
             layer,
         });
 
-        // read the bundle and its source map
+        // read the bundle and verify no source map is served
         const bundle = await BuildBundle.read(linked.digest, layered);
-        const source = await present(bundle.file(map), "the source map").then(
-            (bytes) => bytes.byteLength,
-            (error: unknown) => {
-                const { code, reason, message } = Failure.of(error);
 
-                return [code, reason, message];
-            },
-        );
-
-        return { bundles: layer.bundles, read: fields(bundle), source };
+        return { bundles: layer.bundles, read: fields(bundle), map: bundle.file(map) };
     };
 
-    // expect each layer to list the bundle with its link and give it back, the cloud layer without its maps
-    const size = (await present(linked.file(map), "the source map")).byteLength;
+    // expect each layer to list the bundle with its link and omit source maps
     const link = {
         digest: linked.digest,
         runtime: linked.runtime,
         linkage: linked.linkage,
         images: linked.images,
     };
-    const expected = { bundles: [link], read: fields(linked), source: size };
+    const expected = { bundles: [link], read: fields(linked), map: undefined };
     expect({
         computer: await read("computer"),
         cloud: await read("cloud"),
     }).toEqual({
         computer: expected,
-        cloud: {
-            ...expected,
-            source: [
-                "NOT_FOUND",
-                "SOURCE_MAP_NOT_FOUND",
-                `source map '${map}' not found: the cloud layer dropped its source maps`,
-            ],
-        },
+        cloud: expected,
     });
 });
 
@@ -1029,7 +1013,7 @@ test("serve an app's page over the platform", async () => {
     expect({
         head,
         code: await text(linked.file(`${entry}.js`)),
-        map: await text(linked.file(`${entry}.js.map`)),
+        map: linked.file(`${entry}.js.map`),
         stylesheet: [await text(linked.file(stylesheet)), await text(base.file(stylesheet))],
         other: linked.file(`${view.chunk}.js`),
     }).toEqual({
@@ -1042,7 +1026,7 @@ test("serve an app's page over the platform", async () => {
             },
         },
         code: found(content.chunks, entry).code,
-        map: found(content.chunks, entry).map,
+        map: undefined,
         stylesheet: [undefined, ".view { color: red; }\n"],
         other: undefined,
     });
@@ -1160,6 +1144,6 @@ test("link a worker and refuse one over the limit", async () => {
     });
     await expect(large).rejects.toMatchObject({
         message:
-            "workload '@example/worker' is invalid: its code of '67108987' bytes exceeds '67108864'",
+            "workload '@example/worker' is invalid: its code of '67108893' bytes exceeds '67108864'",
     });
 });

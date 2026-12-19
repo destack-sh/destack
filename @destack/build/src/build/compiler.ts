@@ -497,9 +497,11 @@ export class Compiler implements AsyncDisposable {
         const built = await this.#serially(() => this.#build(options, declarations));
         const { destination } = built;
         try {
-            const build = await this.store.contents(
-                await this.store.move(destination, options.signal),
-            );
+            const manifest = await this.store.move(destination, options.signal);
+            if (built.maps.size > 0) {
+                await this.store.attachMaps(manifest, built.maps);
+            }
+            const build = await this.store.contents(manifest);
 
             return { build, declarations: built.declarations };
         } catch (error) {
@@ -526,6 +528,7 @@ export class Compiler implements AsyncDisposable {
     ): Promise<{
         readonly destination: string;
         readonly declarations: readonly DeclarationExport[];
+        readonly maps: ReadonlyMap<string, Uint8Array<ArrayBuffer>>;
     }> {
         // build into temporary files moved into place once complete
         const { files } = this.store.environment;
@@ -537,7 +540,7 @@ export class Compiler implements AsyncDisposable {
             const compiled = await this.#compile(request, declarations, written, signal, timeout);
             await files.rename(written, destination);
 
-            return { destination, declarations: compiled };
+            return { destination, declarations: compiled.declarations, maps: compiled.maps };
         } catch (error) {
             if (this.#stopping) {
                 await this.#closed;
@@ -548,14 +551,17 @@ export class Compiler implements AsyncDisposable {
         }
     }
 
-    /** Compile current source into a directory, answering the declarations it compiled on. */
+    /** Compile current source into a directory, answering its declarations and hidden maps. */
     async #compile(
         options: RequestedBuild,
         declarations: readonly DeclarationExport[] | undefined,
         destination: string,
         signal: AbortSignal | undefined,
         timeout: number | undefined,
-    ): Promise<readonly DeclarationExport[]> {
+    ): Promise<{
+        readonly declarations: readonly DeclarationExport[];
+        readonly maps: ReadonlyMap<string, Uint8Array<ArrayBuffer>>;
+    }> {
         // evaluate the declarations unless given
         const evaluated =
             declarations ?? (await this.#evaluate(options, signal, timeout)).declarations;
@@ -572,8 +578,15 @@ export class Compiler implements AsyncDisposable {
         if (response.kind !== "build") {
             throw Compiler.mismatched(request.kind, response.kind);
         }
+        const encoder = new TextEncoder();
+        const maps = new Map(
+            Object.entries(response.maps ?? {}).map(([generated, map]) => [
+                generated,
+                encoder.encode(map),
+            ]),
+        );
 
-        return response.declarations;
+        return { declarations: response.declarations, maps };
     }
 
     /** Serve a package live from the compiler, answering its socket, modules and declarations. */

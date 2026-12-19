@@ -26,7 +26,6 @@ import {
     LAYER_BLOBS,
     LAYER_CACHE_KEY,
     LAYER_INDEX,
-    MAP_SUFFIX,
     BuildLayerIndex,
     type BuildLayerMachine,
 } from "@destack/package/manifest";
@@ -597,15 +596,17 @@ export class LocalBuildStore
         }
     }
 
-    /** List each image's own attachments, leaving out bundle files. */
+    /** List each image's own attachments, leaving out bundle and source map files. */
     async #attachments(images: readonly Digest[]): Promise<Map<Digest, PackageFile[]>> {
-        // read each image's attachments outside its bundles
+        // read each image's attachments outside its bundles and source maps
         const attachments = new Map<Digest, PackageFile[]>();
         for (const image of images) {
             const attached = await this.attachments(image);
             attachments.set(
                 image,
-                attached.filter((file) => !BuildBundle.isPath(file.path)),
+                attached.filter(
+                    (file) => !BuildBundle.isPath(file.path) && !BuildStore.isMapPath(file.path),
+                ),
             );
         }
 
@@ -637,9 +638,7 @@ export class LocalBuildStore
                 images: [...bundle.images],
             });
             for (const file of bundle.files()) {
-                if (machine !== "cloud" || !file.path.endsWith(MAP_SUFFIX)) {
-                    attached.add(file.digest);
-                }
+                attached.add(file.digest);
             }
         }
 
@@ -723,7 +722,6 @@ export class LocalBuildStore
             const added = distributed
                 .filter((file) => isWhole || wanted.has(file.digest))
                 .filter((file) => !unreached.has(file.digest))
-                .filter((file) => machine !== "cloud" || !file.path.endsWith(MAP_SUFFIX))
                 .filter((file) => isShipped(file.path));
             for (const file of added) {
                 needed.set(file.digest, file.size);

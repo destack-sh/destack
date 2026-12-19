@@ -417,19 +417,16 @@ class BuildLink {
             ([, output]) => output.runtime === runtime,
         );
 
-        // digest them with their files and source maps
+        // digest them with their loaded files
         const code = {
             package: root.package.name,
             isPackage: BuildManifest.isPackage(root),
             role: root.role,
             sideEffects: root.sideEffects,
-            outputs: await Promise.all(
-                outputs.map(async ([name, output]) => ({
-                    output,
-                    loaded: present(root.lists.outputs[name], `output '${name}'`).digest,
-                    maps: (await reader.maps(name)).map((file) => file.digest),
-                })),
-            ),
+            outputs: outputs.map(([name, output]) => ({
+                output,
+                loaded: present(root.lists.outputs[name], `output '${name}'`).digest,
+            })),
         };
 
         return await Digest.json(code, store.environment.crypto);
@@ -615,9 +612,9 @@ class BuildLink {
                     format: "esm",
                     // escape non-ASCII characters for one-byte V8 strings
                     charset: "ascii",
-                    // leave a development bundle readable, unminified and without source maps
+                    // leave a development bundle readable and unminified
                     minify: this.mode === "release",
-                    sourcemap: this.mode === "release",
+                    sourcemap: false,
                     // fold shared browser modules into one shared chunk, keeping test and worker-only modules out
                     ...(this.runtime === "browser"
                         ? {
@@ -648,7 +645,6 @@ class BuildLink {
                     outputs.map((chunk) => ({
                         fileName: chunk.fileName,
                         code: chunk.code,
-                        map: chunk.map?.toString(),
                     })),
                     isExternal,
                     crypto,

@@ -46,7 +46,6 @@ import {
 } from "@destack/package";
 import { PackagePath } from "@destack/package/file";
 import { type PackageOutput, type PackageChunk, PUBLIC_DIRECTORY } from "@destack/package/manifest";
-import { type SourceMapReference } from "@destack/package/source";
 import { baselinePlugin, contextPlugin, modulePlugin } from "@destack/package/vite";
 import type { ModuleTransformer } from "@destack/package/transform";
 import { type Runtime } from "@destack/package/runtime";
@@ -88,9 +87,6 @@ const PLUGIN_TIMINGS = "PLUGIN_TIMINGS";
 /** The empty module standing in for a stylesheet a server output imports. */
 const EMPTY_STYLESHEET = "\0destack-empty-stylesheet";
 
-/** A chunk's trailing source map comment. */
-const SOURCE_MAP_COMMENT = /\n\/\/# sourceMappingURL=\S+\s*$/u;
-
 /** A module path, by its extension. */
 const MODULE = /\.[cm]?[jt]sx?$/u;
 
@@ -112,8 +108,8 @@ export interface OutputBuild {
     bins: Record<string, string>;
     /** Generated files and captured source assets. */
     files: Map<string, Uint8Array<ArrayBuffer>>;
-    /** Maps for generated JavaScript. */
-    sourceMaps: SourceMapReference[];
+    /** Source maps by generated file path, without embedded sourcesContent. */
+    maps: Map<string, string>;
     /** The Destack packages its modules import, external to the output. */
     destack: Set<string>;
     /** The npm packages its modules import, external to the output. */
@@ -160,6 +156,8 @@ export class ModuleOutput implements Compilation {
     readonly options: ModuleOptions;
     /** How the output bundles. */
     readonly mode: BundleMode;
+    /** Whether the output emits hidden source maps to attach to the build. */
+    readonly isMapped: boolean;
     /** Whether the output keeps a file-watching warm bundle across rebuilds. */
     readonly isWarm: boolean;
     /** The opened package source. */
@@ -199,11 +197,13 @@ export class ModuleOutput implements Compilation {
         cache: TransformCache,
         transformer: ModuleTransformer,
         isWarm = false,
+        isMapped = false,
     ) {
         // store the output's settings, package and inspection
         this.name = name;
         this.options = options;
         this.mode = mode;
+        this.isMapped = isMapped;
         this.isWarm = isWarm;
         this.project = project;
         this.declarations = declarations.map((declaration) => declaration.description);
@@ -626,7 +626,7 @@ export class ModuleOutput implements Compilation {
             exported: {},
             bins: {},
             files: new Map(),
-            sourceMaps: [],
+            maps: new Map(),
             destack: new Set(),
             npm: new Set(),
             effectful: new Set(),
@@ -793,7 +793,7 @@ export class ModuleOutput implements Compilation {
                 // minify the browser's modules in a release unless asked otherwise, leaving the server runtimes' as transpiled
                 minify:
                     project.runtime === "browser" && (options.minify ?? this.mode === "release"),
-                sourcemap: this.mode === "release",
+                sourcemap: this.isMapped ? "hidden" : false,
                 copyPublicDir: false,
                 rolldownOptions: this.#rolldownOptions(compiled, input, destination, locations),
             },
@@ -832,14 +832,18 @@ export class ModuleOutput implements Compilation {
             // expand template imports into literal ones over the files they match, as Vite's builds do
             plugins: [
                 ...ordered.map((plugin) => serverPlugin(plugin)),
-                dynamicImportVarsPlugin({ sourcemap: this.mode === "release" }),
+                dynamicImportVarsPlugin({ sourcemap: this.isMapped }),
                 importGlobPlugin(),
             ],
             transform: {
                 target: runtimeTarget(project.runtime),
                 define: { "process.env.NODE_ENV": JSON.stringify("production") },
             },
-            output: { ...options.output, dir: destination, sourcemap: this.mode === "release" },
+            output: {
+                ...options.output,
+                dir: destination,
+                sourcemap: this.isMapped ? "hidden" : false,
+            },
         };
     }
 
@@ -932,6 +936,8 @@ export class ModuleOutput implements Compilation {
                 // name each asset by its file's name alone, wherever its source lives
                 assetFileNames: ({ names: [name = "asset"] }) =>
                     `${ASSET_DIRECTORY}/${posix.basename(name, posix.extname(name))}-[hash][extname]`,
+                // omit embedded sourcesContent from emitted maps
+                sourcemapExcludeSources: true,
                 sourcemapPathTransform(source, map) {
                     const generatedMap = `${directory}/${relativePath(destination, map)}`;
 
@@ -948,23 +954,14 @@ export class ModuleOutput implements Compilation {
         const directory = compiled.output.directory;
         const unmapped = this.#unmapped(generated);
         for (const entry of generated) {
-            // skip the source map of a generated chunk
-            if (unmapped.has(entry.fileName)) {
+            // keep source map assets out of the runtime build files
+            if (entry.type === "asset" && entry.fileName.endsWith(".map")) {
                 continue;
             }
 
-            // write the file without a comment to a skipped map
+            // write the runtime file without any source map comment
             const path = PackagePath.parse(`${directory}/${entry.fileName}`);
-            const isMapped =
-                entry.type === "chunk" &&
-                entry.sourcemapFileName !== null &&
-                !unmapped.has(entry.sourcemapFileName);
-            const content =
-                entry.type === "asset"
-                    ? entry.source
-                    : isMapped
-                      ? entry.code
-                      : entry.code.replace(SOURCE_MAP_COMMENT, "\n");
+            const content = entry.type === "asset" ? entry.source : entry.code;
             compiled.files.set(
                 path,
                 typeof content === "string" ? ENCODER.encode(content) : Uint8Array.from(content),
@@ -1009,12 +1006,13 @@ export class ModuleOutput implements Compilation {
                 compiled.effectful.add(entry.fileName);
             }
 
-            // take a chunk's source map
-            if (entry.type === "chunk" && isMapped) {
-                compiled.sourceMaps.push({
-                    generated: path,
-                    map: `${directory}/${entry.sourcemapFileName}`,
-                });
+            // collect a chunk's hidden source map separately for attachment
+            if (
+                entry.type === "chunk" &&
+                entry.map !== null &&
+                (entry.sourcemapFileName === null || !unmapped.has(entry.sourcemapFileName))
+            ) {
+                compiled.maps.set(path, entry.map.toString());
             }
         }
     }

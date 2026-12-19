@@ -109,9 +109,6 @@ export class BuildCopy implements AsyncDisposable {
             Object.keys(manifest.outputs).map((name) => reader.output(name)),
         );
         const references = outputs.flatMap((output) => exportedPaths(manifest, output));
-        for (const source of await reader.sourceMaps()) {
-            references.push(source.generated, source.map);
-        }
         for (const path of references) {
             if (!paths.has(path)) {
                 throw PackageError.of("FILE_INVALID", `build file '${path}' is invalid: missing`);
@@ -257,6 +254,8 @@ export interface PackageBuildOptions {
     timeout?: number;
     /** Whether the build develops the package, with scenario pages, or releases it. */
     mode: BundleMode;
+    /** Whether the compiler emits source maps to attach to the stored build. */
+    isMapped?: boolean;
     /** Whether the compiler keeps warm file-watching bundles across rebuilds. */
     isWarm?: boolean;
     /** The versions the build releases its source packages at, by package name. */

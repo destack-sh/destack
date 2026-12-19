@@ -1608,7 +1608,15 @@ export class WorkspacePackage {
 
         // take its stored build across every output, indexing on the same compiler lease when requested
         const every = outputsOf(member.packageJson);
-        const options = await this.#options(member, { ...shared, outputs: every }, dependencies);
+        const options = await this.#options(
+            member,
+            {
+                ...shared,
+                outputs: every,
+                ...(isIndexed && this.mode === "release" ? { isMapped: true } : {}),
+            },
+            dependencies,
+        );
         const afterCompile = isIndexed
             ? (manifest: Digest, compiler: Compiler) =>
                   this.#attachGraph(member, manifest, required, compiler)
@@ -1763,13 +1771,20 @@ export class WorkspacePackage {
             return await this.#store.release(build, { version, destack });
         });
 
-        // copy the graph onto a cached release when the source build was indexed after the first release
+        // copy the graph and source maps onto a cached release when the source build carries them
         if (
             stamped !== build &&
             !(await this.#store.isIndexed(stamped)) &&
             (await this.#store.isIndexed(build))
         ) {
             await this.#store.copyGraph(build, stamped);
+        }
+        if (
+            stamped !== build &&
+            !(await this.#store.hasMaps(stamped)) &&
+            (await this.#store.hasMaps(build))
+        ) {
+            await this.#store.copyMaps(build, stamped);
         }
 
         return stamped;
@@ -1982,6 +1997,7 @@ export class WorkspacePackage {
             {
                 kind: "member",
                 ...(await this.#sources(member, options, checkout)),
+                ...(options.isMapped === true ? { isMapped: true } : {}),
                 interfaces: Object.fromEntries(interfaces),
                 declarations: await Digest.json(declarations, this.#store.environment.crypto),
             },

@@ -56,6 +56,9 @@ export const BATCH_ROWS = 500;
 /** The path prefix a build's module graph files are attached at, each by its module's path. */
 const GRAPH_PREFIX = "graph/";
 
+/** The path prefix a build's source map files are attached at, each by its generated path. */
+const MAP_PREFIX = "map/";
+
 /** The most bytes one upload sends: 64 MiB, under the 100 MB request body limit of Workers. */
 export const MAX_WRITE_BYTES = 64 * 1024 * 1024;
 
@@ -1297,6 +1300,66 @@ export class BuildStore<
         return attached.filter((file) => file.path.startsWith(GRAPH_PREFIX));
     }
 
+    /** Report whether an attachment path belongs to a build's source maps. */
+    static isMapPath(path: string): boolean {
+        return path.startsWith(MAP_PREFIX);
+    }
+
+    /** Store a build's source maps, each attached at its generated file's path. */
+    async attachMaps(
+        subject: Digest,
+        maps: ReadonlyMap<string, Uint8Array<ArrayBuffer>>,
+    ): Promise<void> {
+        if (maps.size === 0) {
+            return;
+        }
+        const encoded = [...maps].map(([generated, bytes]) => ({
+            path: `${MAP_PREFIX}${generated}`,
+            bytes,
+            mediaType: "application/json",
+        }));
+        await this.attachBytes(subject, encoded);
+    }
+
+    /** Attach a source build's source maps to a build when it has any. */
+    async copyMaps(source: Digest, subject: Digest): Promise<void> {
+        // leave builds without source maps as they are
+        const files = await this.#attachedMaps(source);
+        if (files.length === 0) {
+            return;
+        }
+        await this.blobs.put(
+            files.map((file) => ({
+                digest: file.digest,
+                size: file.size,
+                open: async () => BuildStore.#chunks(await this.file(file)),
+            })),
+            this.#lease,
+        );
+        await this.attach(subject, files);
+    }
+
+    /** Report whether a build carries source maps here or in a source, without pulling them. */
+    async hasMaps(subject: Digest): Promise<boolean> {
+        return (await this.#attachedMaps(subject)).length > 0;
+    }
+
+    /** Read lazy loaders for a build's attached source maps, keyed by generated path. */
+    async maps(subject: Digest): Promise<Map<string, () => Promise<Uint8Array<ArrayBuffer>>>> {
+        const attached = await this.#attachedMaps(subject);
+
+        return new Map(
+            attached.map((file) => [file.path.slice(MAP_PREFIX.length), () => this.file(file)]),
+        );
+    }
+
+    /** List the source map files attached to a build here or in a source. */
+    async #attachedMaps(subject: Digest): Promise<PackageFile[]> {
+        const attached = await this.attachments(subject);
+
+        return attached.filter((file) => file.path.startsWith(MAP_PREFIX));
+    }
+
     /** Read a build's graph: each module's file attached to it. */
     async graph(subject: Digest): Promise<graph.Module[]> {
         return await Promise.all(
@@ -1586,9 +1649,8 @@ export class BuildStore<
 
     /** List the digests of a build's lists. */
     static #lists(manifest: BuildManifest): Digest[] {
-        const { files, sourceMaps, declarations, relationships, states, outputs, exports } =
-            manifest.lists;
-        const lists = [files, sourceMaps, declarations, relationships];
+        const { files, declarations, relationships, states, outputs, exports } = manifest.lists;
+        const lists = [files, declarations, relationships];
 
         return [
             ...lists,

@@ -489,27 +489,37 @@ test("build generated sources without source maps", async () => {
             engine: await testEngine(),
             outputs: request.outputs,
             mode: "release",
+            isMapped: true,
             versions: { "@example/build-library": import.meta.destack.package.version },
         });
         const paths = (await build.files())
             .map((file) => unhashed(file.path))
             .filter((path) => path.startsWith("output/library/"));
+        const maps = await store.maps(await build.digest());
+        const mapTexts = await Promise.all(
+            [...maps.values()].map(async (load) => new TextDecoder().decode(await load())),
+        );
         const shape = present(
             (await build.files()).find((file) => file.path.includes("/shape-")),
             "the generated chunk",
         );
         const code = new TextDecoder().decode(await build.load(shape.path)).trim();
 
-        // expect maps for authored modules only
-        expect({ paths: paths.toSorted(), last: code.split("\n").at(-1) }).toEqual({
+        // expect no maps in build files and attached maps for authored modules only, without sourcesContent
+        expect({
+            paths: paths.toSorted(),
+            maps: [...maps.keys()].toSorted(),
+            hasSourcesContent: mapTexts.some((text) => text.includes('"sourcesContent"')),
+            last: code.split("\n").at(-1),
+        }).toEqual({
             paths: [
                 "output/library/chunk/rolldown-runtime-*.js",
                 "output/library/chunk/shape-*.js",
                 "output/library/src/index.js",
-                "output/library/src/index.js.map",
                 "output/library/src/note.js",
-                "output/library/src/note.js.map",
             ],
+            maps: ["output/library/src/index.js", "output/library/src/note.js"],
+            hasSourcesContent: false,
             last: "export { shape_default as default };",
         });
     } finally {
