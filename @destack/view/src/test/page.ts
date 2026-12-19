@@ -374,6 +374,12 @@ export class BrowserViewDriver implements Driver<Step, Observation> {
             await this.#screen.settle();
             await this.#screen.requireClean();
         }
+        // jump the page's paused time ahead, waking each due timer once
+        else if ("jump" in step && this.#screen.time === "paused") {
+            await this.#screen.page.clock.fastForward(step.jump);
+            await this.#screen.settle();
+            await this.#screen.requireClean();
+        }
         // run an action in a memory space as a call, or as the input its synthetic screen lists
         else if ("run" in step && this.#kind === "memory") {
             const bound = Step.parse(this.#bind(step));
