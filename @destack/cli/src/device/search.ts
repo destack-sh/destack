@@ -5,11 +5,15 @@ import { present } from "@destack/schema";
 import type { CommandBody } from "../command/command.ts";
 import type { Terminal } from "../terminal/index.ts";
 import { CliError } from "../error/index.ts";
+import { References } from "../terminal/frame.ts";
 import { PlacementEndpoint } from "@destack/account/object";
 import objectPackage from "@destack/object/package";
 
 /** Default maximum hits shown by `destack search`. */
 const DEFAULT_LIMIT = 20;
+
+/** The References column for excerpt mentions. */
+const EXCERPT = "excerpt";
 
 /** Search objects across the active space. */
 export const searchCommand: CommandBody = {
@@ -144,16 +148,28 @@ export const searchCommand: CommandBody = {
             ...(options["facets"] === true ? { facets: true } : {}),
         };
 
-        // run a single search and print the result
+        // run the search
         const result = await connection.search(query);
+        const excerpts = result.hits.flatMap((hit) => hit.excerpt ?? []);
+        const mentioned =
+            json || !context.terminal.isTerminal
+                ? new Map()
+                : await References.read(context, References.spans(EXCERPT, excerpts));
+
+        // print the result with mention labels
+        const references = new References(context.terminal, mentioned);
         await context.terminal.print(
-            json ? JSON.stringify(result) : render(result, context.terminal),
+            json ? JSON.stringify(result) : render(result, context.terminal, references),
         );
     },
 };
 
 /** Render a search result as concise terminal lines. */
-export function render(result: SearchResult, terminal: Pick<Terminal, "style">): string {
+export function render(
+    result: SearchResult,
+    terminal: Pick<Terminal, "style">,
+    references: References,
+): string {
     // show a correction notice when typos were fixed
     const lines: string[] = [];
     if (result.isCorrected) {
@@ -173,11 +189,18 @@ export function render(result: SearchResult, terminal: Pick<Terminal, "style">):
                 : typeof hit.row["name"] === "string"
                   ? hit.row["name"]
                   : hit.reference.id;
-        const label = `${terminal.style("dim", hit.reference.type)}  ${terminal.style("bold", title)}  ${terminal.style("dim", hit.reference.id)}`;
-        lines.push(label);
+        const heading = `${terminal.style("dim", hit.reference.type)}  ${terminal.style("bold", title)}  ${terminal.style("dim", hit.reference.id)}`;
+        lines.push(heading);
         if (hit.excerpt !== undefined) {
             lines.push(
-                `  ${terminal.style("dim", Markdown.inline(hit.excerpt, undefined, "text"))}`,
+                `  ${terminal.style(
+                    "dim",
+                    Markdown.inline(
+                        hit.excerpt,
+                        (subject) => references.mention(EXCERPT, subject),
+                        "text",
+                    ),
+                )}`,
             );
         }
     }
