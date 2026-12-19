@@ -1,0 +1,34 @@
+import { PermissionReference, principal } from "@destack/access";
+import { Authorizer } from "@destack/access/authorizer";
+import { argument, plural, t } from "@destack/locale";
+import { expect, test } from "@destack/test";
+import { field } from "../field/field.ts";
+import { defineObject } from "../object/index.ts";
+import { shareable } from "../trait/index.ts";
+import { comment } from "./comment.ts";
+
+test("reserve writing comments, leaving managing shared objects to roles", () => {
+    // define shared pages, managed by their owners and the space's managers
+    const page = defineObject({
+        name: "page",
+        plural: "pages",
+        title: t`${plural(argument("count"), { one: "page", other: "pages" })}`,
+        scope: [principal.space],
+        fields: { title: field.string() },
+        traits: [shareable({})],
+    });
+
+    // read whether roles may grant each permission by name
+    const authorizer = new Authorizer([page.policy, comment.policy], []);
+    const reserved = [
+        { type: page, name: "manage" },
+        { type: comment, name: "write" },
+    ].map(({ type, name }) =>
+        authorizer.schema.reserved.has(
+            PermissionReference.key({ packageId: type.package.id, type: type.name, name }),
+        ),
+    );
+
+    // reserve the author's comment, as a page's manage holds the scope's managers by declaration
+    expect(reserved).toEqual([false, true]);
+});

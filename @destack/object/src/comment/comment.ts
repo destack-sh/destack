@@ -74,6 +74,7 @@ export const comment = defineObject(
                 resolve: union(permission("write"), through("parent", "write")),
                 delete: union(permission("write"), through("parent", "manage")),
             },
+            reserved: ["write"],
         },
         traits: [
             tracked({ by: "read" }),
