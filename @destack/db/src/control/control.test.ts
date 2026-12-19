@@ -1428,7 +1428,7 @@ test("run again only the keys of a released lock", async () => {
     await waitEqual(simulation, requeued, ["a"]);
 });
 
-test("refuse a running reconciliation as unavailable once its loop stops", async () => {
+test("refuse a running reconciliation for an immediate retry once its loop stops", async () => {
     // hold one job's reconciliation until its signal aborts, keeping the abort's reason
     await using simulation = testSimulation();
     const { database, write } = await openJobs(simulation);
@@ -1460,9 +1460,13 @@ test("refuse a running reconciliation as unavailable once its loop stops", async
     await waitEqual(simulation, () => started, 1);
     await tasks.close();
 
-    expect(reasons.map((reason) => (DatabaseError.is(reason) ? reason.reason : reason))).toEqual([
-        "CONTROL_UNAVAILABLE",
-    ]);
+    // refuse it for an immediate retry
+    expect(
+        reasons.map((reason) => [
+            DatabaseError.is(reason) ? reason.reason : reason,
+            Failure.of(reason).retryAfter,
+        ]),
+    ).toEqual([["CONTROL_UNAVAILABLE", 0]]);
 });
 
 test("follow pending keys", async () => {

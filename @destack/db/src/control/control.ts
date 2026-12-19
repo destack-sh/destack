@@ -2205,13 +2205,14 @@ export class ControlLoop {
 
     /** Stop the running keys and wait for them. */
     async #stopRunning(): Promise<void> {
-        // stop the running keys
+        // stop the running keys for an immediate retry, as a GOAWAY does
         for (const job of this.#jobs) {
             for (const [key, stop] of job.running) {
                 stop.abort(
                     DatabaseError.of(
                         "CONTROL_UNAVAILABLE",
                         `the control loop is unavailable: stopping '${job.name}' at '${key}'`,
+                        { retryAfter: 0 },
                     ),
                 );
             }
