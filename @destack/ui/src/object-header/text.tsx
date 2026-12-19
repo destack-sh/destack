@@ -210,14 +210,15 @@ function ObjectTextMedia(properties: ObjectTextOwner): JSX.Element {
     );
 }
 
-/** Send files as files under an object, embedding each at the caret once it arrives. */
+/** Send files as files under an object, embedding each where it was asked for once it arrives. */
 function useObjectTextFiles(properties: ObjectTextOwner): (files: readonly File[]) => void {
     // send through the file type's client, and embed in the open editor
     const client = useClient({ file });
     const editor = useTextEditor();
 
     return (files) => {
-        // send each file's bytes
+        // note where they were asked for, then send each file's bytes
+        const asked = editor.state.edges.head;
         const sent = Promise.all(
             files.map((each) =>
                 client.file
@@ -226,11 +227,10 @@ function useObjectTextFiles(properties: ObjectTextOwner): (files: readonly File[
             ),
         );
 
-        // add each as a file under the object, then embed them all where the caret is
-        // NOTE #Incomplete: a slow upload lands where the caret is once it arrives
+        // add each as a file under the object, then embed them all where they were asked for
         const added = sent.then(async (arrived) => {
             const embeds = await Promise.all(arrived.map((each) => add(each)));
-            editor.apply({ spans: embeds });
+            editor.state.insertAt(asked, embeds);
         });
         added.then(undefined, (error: unknown) => globalThis.reportError(error));
     };
