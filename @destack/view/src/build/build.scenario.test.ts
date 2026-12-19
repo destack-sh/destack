@@ -133,12 +133,15 @@ test("bundle an app's image", async () => {
     const linked = await new BuildLinker(store, "release").link("browser", [image], "dynamic");
     const bundle = linked.bind(platform);
 
-    // expect a source map for every chunk except facades, which only import and re-export chunks
-    const facade = /^(?:(?:export\{\w+ as \w+\}from|import)"\.\/[0-9a-f]{64}\.js";)+$/u;
-    const unmapped = [...(await bundle.content()).chunks.values()].filter(
-        (chunk) => chunk.map === undefined && !facade.test(chunk.code),
+    // expect linked browser chunks without source map footers, and maps attached to the root build
+    const root = (await store.image(image)).root;
+    const footers = [...(await bundle.content()).chunks.values()].filter((chunk) =>
+        chunk.code.includes("sourceMappingURL"),
     );
-    expect(unmapped).toEqual([]);
+    expect({ footers, hasMaps: await store.hasMaps(root) }).toEqual({
+        footers: [],
+        hasMaps: true,
+    });
 
     // expect the app over the platform
     expect({
