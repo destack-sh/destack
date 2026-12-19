@@ -78,6 +78,11 @@ export class ConditionAudience implements Audience {
         return this.#concealed.get(table)?.columns ?? [];
     }
 
+    /** Read no permission, as conditions hide columns. */
+    permission(): string | undefined {
+        return undefined;
+    }
+
     /** List the columns hidden on each row. */
     async conceals(table: Table, rows: readonly Row[]): Promise<readonly (readonly string[])[]> {
         return rows.map((row) => this.hidden(table, row));

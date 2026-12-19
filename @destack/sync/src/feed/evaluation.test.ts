@@ -58,6 +58,11 @@ class SwitchingAudience implements Audience {
         ];
     }
 
+    /** Read no permission, as conditions hide columns. */
+    permission(): string | undefined {
+        return undefined;
+    }
+
     /** Hide the columns the current conditions hide. */
     conceals(table: Table, rows: readonly Row[]): Promise<readonly (readonly string[])[]> {
         return this.#current.conceals(table, rows);
@@ -128,6 +133,11 @@ class TimedAudience implements Audience {
     /** List no concealed columns. */
     concealable(): readonly string[] {
         return [];
+    }
+
+    /** Read no permission, as nothing is concealed. */
+    permission(): string | undefined {
+        return undefined;
     }
 
     /** Conceal nothing. */

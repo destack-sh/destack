@@ -23,6 +23,7 @@ export const EVERYONE: Audience = {
     key: "everyone",
     visible: async (_table, rows) => new Set(rows.keys()),
     concealable: () => [],
+    permission: () => undefined,
     conceals: async (_table, rows) => rows.map(() => []),
     invalidates: async () => Invalidation.none,
     until: async () => undefined,
@@ -79,6 +80,8 @@ export interface Audience {
     ) => Promise<ReadonlySet<number>>;
     /** List the columns the subscriber may not read on some rows, but a permission's. */
     readonly concealable: (table: Table, permission?: string) => readonly string[];
+    /** Read the permission whose holders read some columns on every row, absent for none. */
+    readonly permission: (table: Table, columns: readonly string[]) => string | undefined;
     /** List the columns the subscriber may not read on each row. */
     readonly conceals: (
         table: Table,
