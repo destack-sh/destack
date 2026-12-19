@@ -1,7 +1,14 @@
+import { testSimulation } from "@destack/test/world";
+import { Digest } from "@destack/schema";
 import { expect, test } from "@destack/test";
+import { PackageId } from "../definition/package.ts";
 import * as graph from "../graph/index.ts";
-import { StackFrame } from "./frame.ts";
-import { Symbolicator } from "./symbolicate.ts";
+import { Moniker } from "../graph/moniker.ts";
+import { MemoryBuild } from "../manifest/memory.ts";
+import { Stack } from "./stack.ts";
+
+/** The package the note module belongs to. */
+const PACKAGE_ID = PackageId.parse("package-01996ab0-0000-7000-8000-000000000001");
 
 /** The note module's source: a class with a rename method, and a helper outside it. */
 const SOURCE = [
@@ -16,7 +23,7 @@ const SOURCE = [
 ].join("\n");
 
 /** The note module's package and moniker prefix. */
-const AT = "package-01996ab0-0000-7000-8000-000000000001/src/note.ts";
+const AT = `${PACKAGE_ID}/src/note.ts`;
 
 /** Offset of a source line's start. */
 const lineAt = (line: number) =>
@@ -87,7 +94,7 @@ const module = graph.Module.parse({
     edges: [],
 });
 
-/** The workload's source map. */
+/** The workload's source map without sourcesContent. */
 const MAP = JSON.stringify({
     version: 3,
     sources: ["../../src/note.ts", "../../node_modules/@example/pad/index.js"],
@@ -96,42 +103,32 @@ const MAP = JSON.stringify({
     mappings: "AAEQ;AAIJ;ACNJ",
 });
 
-/** A build whose workload maps into the note module. */
-const build = {
-    sourceMaps: async () => [
-        { generated: "output/bun/workload.js", map: "output/bun/workload.js.map" },
-    ],
-    load: async (path: string) => new TextEncoder().encode(path.endsWith(".map") ? MAP : SOURCE),
-};
-
-test("symbolicate in-app frames", async () => {
-    // map the frames through the build's source map, then attribute them through the module's symbols
-    const located = { module, lines: StackFrame.lineStarts(SOURCE) };
-    const frames = await new Symbolicator(build).frames(
-        [1, 2, 3].map((line) => ({
+test("symbolicate and attribute in-app frames", async () => {
+    // resolve generated frames through the build's source map and module graph in one pass
+    const encoder = new TextEncoder();
+    const build = { load: async () => encoder.encode(SOURCE) };
+    const maps = new Map([["output/bun/workload.js", async () => encoder.encode(MAP)]]);
+    const stack = new Stack(build, maps, [module]);
+    const resolved = await stack.resolve([
+        ...[1, 2, 3].map((line) => ({
             function: "a",
             file: "file:///srv/output/bun/workload.js",
             line,
             column: 1,
             isInApp: true,
         })),
-    );
-    const elsewhere = await new Symbolicator(build).frames([
         { function: "c", file: "file:///srv/elsewhere.js", line: 1, column: 1, isInApp: true },
     ]);
 
-    // name the method's declaration, the helper without one, and leave the dependency's and an unmapped file's frames out of the app
-    const attributed = [...frames, ...elsewhere].map((frame) =>
-        StackFrame.attribute(frame, located),
-    );
+    // name the method's declaration, the helper without one, and leave dependency and unmapped frames out of the app
     expect(
-        attributed.map(({ path, line, column, isInApp, moniker, declaration }) => ({
+        resolved.map(({ path, line, column, isInApp, moniker, declaration }) => ({
             path,
             line,
             column,
             isInApp,
-            moniker: moniker?.slice(AT.length),
-            declaration: declaration?.name,
+            moniker,
+            declaration,
         })),
     ).toEqual([
         {
@@ -139,15 +136,19 @@ test("symbolicate in-app frames", async () => {
             line: 3,
             column: 9,
             isInApp: true,
-            moniker: "#Note.rename",
-            declaration: "rename",
+            moniker: `${AT}#Note.rename`,
+            declaration: {
+                moniker: `${AT}#Note:object:note.rename:method`,
+                kind: "method",
+                name: "rename",
+            },
         },
         {
             path: "src/note.ts",
             line: 7,
             column: 5,
             isInApp: true,
-            moniker: "#check",
+            moniker: `${AT}#check`,
             declaration: undefined,
         },
         {
@@ -169,23 +170,38 @@ test("symbolicate in-app frames", async () => {
     ]);
 });
 
-test("leave unmatched frames alone", () => {
-    // place frames in another module, past the last line, on the blank line between symbols, and in a dependency
-    const located = { module, lines: StackFrame.lineStarts(SOURCE) };
-    const frame = {
-        function: "a",
-        file: "workload.js",
-        line: 3,
-        column: 9,
-        isInApp: true,
-        path: "src/note.ts",
-    };
-    const frames = [
-        { ...frame, path: "src/other.ts" },
-        { ...frame, line: 40 },
-        { ...frame, line: 5, column: 2 },
-        { ...frame, isInApp: false },
-    ];
+test("attribute frames already mapped to a source path", async () => {
+    // build the note module and attribute frames with no source maps attached
+    await using simulation = testSimulation();
+    const { crypto } = simulation.environment("test");
+    const bytes = new TextEncoder().encode(SOURCE);
+    const digest = await Digest.of(bytes, crypto);
+    const owner = { id: PACKAGE_ID, name: "@example/note", version: "2026.10.0" };
+    const build = await MemoryBuild.write(
+        new Map([["src/note.ts", bytes]]),
+        { package: owner, role: "app" },
+        crypto,
+    );
+    const stack = new Stack(build, new Map(), [{ ...module, digest }]);
+    const inside = { file: "workload.js", line: 3, column: 9, isInApp: true, path: "src/note.ts" };
+    const elsewhere = { ...inside, path: "src/other.ts" };
+    const dependency = { file: "node_modules/x/index.js", line: 1, column: 1, isInApp: false };
 
-    expect(frames.map((each) => StackFrame.attribute(each, located))).toEqual(frames);
+    expect(await stack.resolve([inside, elsewhere, dependency])).toEqual([
+        {
+            ...inside,
+            moniker: Moniker.of({
+                packageId: PACKAGE_ID,
+                module: "src/note.ts",
+                name: "Note.rename",
+            }),
+            declaration: {
+                moniker: `${AT}#Note:object:note.rename:method`,
+                kind: "method",
+                name: "rename",
+            },
+        },
+        elsewhere,
+        dependency,
+    ]);
 });
