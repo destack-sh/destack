@@ -258,7 +258,9 @@ function useObjectTextFiles(properties: ObjectTextOwner): (files: readonly File[
         const { id } = CREATED.parse(await created.predicted);
         const object = { packageId: file.package.id, type: file.name, scope: properties.scope, id };
 
-        return { node: { type: "embed", value: { object, layout: null }, depth: 0 } } as const;
+        return {
+            node: { type: "embed", value: { object, layout: null, width: null }, depth: 0 },
+        } as const;
     }
 }
 
@@ -295,7 +297,15 @@ function ObjectTextChild(properties: ObjectTextOwner): JSX.Element {
             id,
         };
         menu.apply({
-            spans: [{ node: { type: "embed", value: { object: child, layout: null }, depth: 0 } }],
+            spans: [
+                {
+                    node: {
+                        type: "embed",
+                        value: { object: child, layout: null, width: null },
+                        depth: 0,
+                    },
+                },
+            ],
         });
 
         // enter it to write its title
@@ -387,5 +397,9 @@ function ObjectTextMentions(properties: {
 /** Embed a chosen object where the menu's trigger was. */
 function embedChoice(menu: TextEditorMenuState, choice: Choice): void {
     const object = Subject.parse(choice.value);
-    menu.apply({ spans: [{ node: { type: "embed", value: { object, layout: null }, depth: 0 } }] });
+    menu.apply({
+        spans: [
+            { node: { type: "embed", value: { object, layout: null, width: null }, depth: 0 } },
+        ],
+    });
 }

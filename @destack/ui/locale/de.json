@@ -3249,7 +3249,11 @@
         "2h3i6v7mybq3t": {
             "source": "Width",
             "context": "label",
-            "locations": ["src/value-field/size.tsx", "src/value-field/text.tsx"],
+            "locations": [
+                "src/text/media.tsx",
+                "src/value-field/size.tsx",
+                "src/value-field/text.tsx"
+            ],
             "translation": "Breite"
         },
         "2hatm12fg9veu": {

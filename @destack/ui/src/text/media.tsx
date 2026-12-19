@@ -1,11 +1,20 @@
-import { type ObjectRow, type ObjectType, Presentation, TextValue } from "@destack/object";
+import {
+    EMBED_WIDTH,
+    type ObjectRow,
+    type ObjectType,
+    Presentation,
+    TextValue,
+} from "@destack/object";
 import { t } from "@destack/locale";
 import { present } from "@destack/schema";
-import type { ObjectReference } from "@destack/sync";
+import { ObjectReference } from "@destack/sync";
 import * as style from "@destack/style";
+import { media } from "@destack/style/media.stylex";
 import { color, radius, space, stroke } from "@destack/theme/tokens.stylex";
 import {
     ActionRegistry,
+    createMemo,
+    createSignal,
     type JSX,
     Show,
     useActions,
@@ -25,6 +34,12 @@ import {
 } from "../object-chip/index.ts";
 import { TextLinkMark } from "./span.tsx";
 import { useObjectAppearance } from "../avatar/index.ts";
+
+/** The step an arrow key resizes an embed by, a tenth of the text's width. */
+const WIDTH_STEP = 0.1;
+
+/** The step a dragged width snaps to, a twentieth of the text's width. */
+const WIDTH_SNAP = 0.05;
 
 /** The styles of media blocks. */
 const styles = style.create({
@@ -48,6 +63,34 @@ const styles = style.create({
         gap: space[2],
         margin: 0,
         userSelect: "none",
+    },
+    // a figure at a share of the text's width
+    sized: (share: number) => ({
+        inlineSize: `${share * 100}%`,
+    }),
+    // the picture and the handle that resizes it
+    frame: {
+        position: "relative",
+    },
+    // a bar at the picture's end edge, shown on hover and focus
+    handle: {
+        position: "absolute",
+        insetBlock: space[2],
+        insetInlineEnd: space[1],
+        inlineSize: space[1],
+        borderRadius: radius.full,
+        backgroundColor: color.foreground,
+        opacity: {
+            default: 0,
+            ":hover": { default: null, [media.hover]: 0.5 },
+            ":focus-visible": 0.5,
+        },
+        cursor: "ew-resize",
+        touchAction: "none",
+    },
+    // a picture as wide as its sized figure
+    filled: {
+        inlineSize: "100%",
     },
     picture: {
         display: "block",
@@ -99,12 +142,17 @@ export function TextImageBlock(properties: TextBlockProperties): JSX.Element {
 
 /** Render an embedded object: its cover as a picture with its subtitle, else a card. */
 export function TextEmbedBlock(properties: TextBlockProperties): JSX.Element {
-    // read the object, and its cover where its type has one
+    // read the object, and its cover where its type has one, the same object across resizes
     const embed = () => TextValue.embed.parse(properties.block.value);
+    const reference = createMemo(() => embed().object, {
+        equals: (one, other) => ObjectReference.isSame(one, other),
+    });
     const lookup = useLookup();
-    const { editing } = useContext(TextContext);
-    const found = useObject(() => embed().object);
-    const appearance = useObjectAppearance(() => embed().object);
+    const { editing, onValueChange } = useContext(TextContext);
+    const [dragged, setDragged] = createSignal<number | undefined>(undefined);
+    const width = () => dragged() ?? embed().width;
+    const found = useObject(reference);
+    const appearance = useObjectAppearance(reference);
     const picture = () => {
         // show the cover once the object and its appearance load
         const object = found();
@@ -122,7 +170,7 @@ export function TextEmbedBlock(properties: TextBlockProperties): JSX.Element {
 
         return {
             object,
-            source: lookup.address(embed().object, cover.field),
+            source: lookup.address(reference(), cover.field),
             caption,
             alternative: caption ?? presented.title,
         };
@@ -130,16 +178,40 @@ export function TextEmbedBlock(properties: TextBlockProperties): JSX.Element {
 
     return (
         <TextVoid block={properties.block}>
-            <Show when={picture()} fallback={<TextEmbedCard object={embed().object} />}>
+            <Show when={picture()} fallback={<TextEmbedCard object={reference()} />}>
                 {(shown) => (
-                    <figure {...style.attrs(styles.figure)}>
-                        <img
-                            src={shown().source}
-                            alt={shown().alternative}
-                            loading="lazy"
-                            decoding="async"
-                            {...style.attrs(styles.picture)}
-                        />
+                    <figure
+                        {...style.attrs(
+                            styles.figure,
+                            width() !== null && styles.sized(width() ?? 1),
+                        )}
+                    >
+                        {/* Picture, with a handle resizing it while editing */}
+                        <div {...style.attrs(styles.frame)}>
+                            <img
+                                src={shown().source}
+                                alt={shown().alternative}
+                                loading="lazy"
+                                decoding="async"
+                                {...style.attrs(styles.picture, width() !== null && styles.filled)}
+                            />
+                            <Show when={editing.isEditing && onValueChange()}>
+                                {(change) => (
+                                    <TextEmbedHandle
+                                        width={width() ?? EMBED_WIDTH.max}
+                                        onDrag={setDragged}
+                                        onWidthChange={(share) => {
+                                            // store a full width as the natural one
+                                            setDragged(undefined);
+                                            change()(properties.block, {
+                                                ...embed(),
+                                                width: share >= EMBED_WIDTH.max ? null : share,
+                                            });
+                                        }}
+                                    />
+                                )}
+                            </Show>
+                        </div>
                         {/* Caption input while editing, else the caption */}
                         <Show
                             when={editing.isEditing && shown().object.type.presentation.subtitle}
@@ -168,6 +240,75 @@ export function TextEmbedBlock(properties: TextBlockProperties): JSX.Element {
             </Show>
         </TextVoid>
     );
+}
+
+/** Resize an embed by its share of the text's width, by pointer or by arrow keys. */
+function TextEmbedHandle(properties: {
+    /** The share it takes now. */
+    readonly width: number;
+    /** Show a share while the pointer drags. */
+    readonly onDrag: (share: number | undefined) => void;
+    /** Store a new share. */
+    readonly onWidthChange: (share: number) => void;
+}): JSX.Element {
+    // step the share by arrow keys, kept in bounds
+    const locale = useLocale();
+    const step = (by: number): void => {
+        const share = Math.round((properties.width + by) / WIDTH_STEP) * WIDTH_STEP;
+        properties.onWidthChange(Math.min(EMBED_WIDTH.max, Math.max(EMBED_WIDTH.min, share)));
+    };
+
+    return (
+        <div
+            {...style.attrs(styles.handle)}
+            role="slider"
+            tabindex="0"
+            aria-label={locale().render(t.context("label")`Width`)}
+            aria-valuemin={EMBED_WIDTH.min * 100}
+            aria-valuemax={EMBED_WIDTH.max * 100}
+            aria-valuenow={Math.round(properties.width * 100)}
+            aria-valuetext={`${Math.round(properties.width * 100)}%`}
+            onPointerDown={(event) => {
+                // capture the pointer
+                event.preventDefault();
+                const handle = event.currentTarget;
+                handle.setPointerCapture(event.pointerId);
+
+                // show the share while it moves, and store it once it lifts
+                const move = (moved: PointerEvent) =>
+                    properties.onDrag(shareAt(handle, moved.clientX));
+                const lift = (lifted: PointerEvent) => {
+                    handle.removeEventListener("pointermove", move);
+                    properties.onWidthChange(shareAt(handle, lifted.clientX));
+                };
+                handle.addEventListener("pointermove", move);
+                handle.addEventListener("pointerup", lift, { once: true });
+            }}
+            onKeyDown={(event) => {
+                // narrow it on the left arrow
+                if (event.key === "ArrowLeft") {
+                    event.preventDefault();
+                    step(-WIDTH_STEP);
+                }
+                // widen it on the right arrow
+                else if (event.key === "ArrowRight") {
+                    event.preventDefault();
+                    step(WIDTH_STEP);
+                }
+            }}
+        />
+    );
+}
+
+/** Read the share of the text's width a resize handle points at, snapped and kept in bounds. */
+function shareAt(handle: HTMLElement, clientX: number): number {
+    // measure from the figure's start against the text's width
+    const figure = present(handle.closest("figure"), "the embed's figure");
+    const text = present(figure.parentElement, "the text around the embed");
+    const share = (clientX - figure.getBoundingClientRect().left) / text.clientWidth;
+    const snapped = Math.round(share / WIDTH_SNAP) * WIDTH_SNAP;
+
+    return Math.min(EMBED_WIDTH.max, Math.max(EMBED_WIDTH.min, snapped));
 }
 
 /** Edit an embedded object's caption field in one line, written as the focus leaves. */
