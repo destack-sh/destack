@@ -1151,6 +1151,12 @@ export class Replica {
             readonly received?: (page: Page) => Promise<void>;
             /** End a stream silent for twice this lag, in milliseconds, to resume it. */
             readonly lag?: number;
+            /** Wait until a dormant source is ready to stream before arming silence. */
+            readonly wait?: (
+                from: Resumption,
+                signal: AbortSignal,
+                subscription: Subscription | undefined,
+            ) => Promise<void>;
             /** The network whose return ends a wait to resume. */
             readonly network: Pick<Network, "online">;
         },
@@ -1219,6 +1225,21 @@ export class Replica {
                         ? []
                         : (await options.prediction.inspect(database)).pending;
                 const resumed: Resumption = pending.length === 0 ? from : { ...from, pending };
+
+                // wait for a dormant source before arming silence or opening the stream
+                if (options.wait !== undefined) {
+                    try {
+                        await options.wait(resumed, signal, subscription);
+                    } catch (error) {
+                        if (signal.aborted && error === signal.reason) {
+                            break;
+                        }
+                        throw error;
+                    }
+                    if (signal.aborted) {
+                        break;
+                    }
+                }
                 const pages = source(resumed, streaming, subscription);
                 const opened = subscription === undefined ? options : { ...options, subscription };
                 silence();

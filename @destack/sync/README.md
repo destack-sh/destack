@@ -249,6 +249,12 @@ export class Replica {
             readonly received?: (page: Page) => Promise<void>;
             /** End a stream silent for twice this lag, in milliseconds, to resume it. */
             readonly lag?: number;
+            /** Wait until a dormant source is ready to stream before arming silence. */
+            readonly wait?: (
+                from: Resumption,
+                signal: AbortSignal,
+                subscription: Subscription | undefined,
+            ) => Promise<void>;
             /** The network whose return ends a wait to resume. */
             readonly network: Pick<Network, "online">;
         },

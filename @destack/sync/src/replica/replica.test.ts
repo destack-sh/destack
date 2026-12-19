@@ -2436,6 +2436,69 @@ test("stop silence timers on failure", async () => {
     });
 });
 
+test("skip arming silence while waiting on a dormant source", async () => {
+    const simulation = testSimulation({ seed: 1, start: 1000 });
+    const local = await openReplica({ simulation });
+    const notes = new Replica({ name: "notes", scope: "inbox", tables: [note] });
+    const epoch = "01996ab0-0000-7000-8000-000000000001";
+    let wake!: () => void;
+    const dormant = new Promise<void>((resolve) => {
+        wake = resolve;
+    });
+    let entered!: () => void;
+    const waiting = new Promise<void>((resolve) => {
+        entered = resolve;
+    });
+    let opened = 0;
+    let synced = 0;
+    const controller = new AbortController();
+
+    // start following with a wait that stays pending past two lags
+    const following = notes.follow(
+        local,
+        async function* (_from, signal) {
+            opened += 1;
+            yield {
+                reset: true,
+                complete: true,
+                changes: [],
+                position: { log: LOG, epoch, sequence: 1 },
+            };
+            await waitAborted(signal);
+        },
+        controller.signal,
+        {
+            network: simulation.network.of("replica"),
+            synced: () => {
+                synced += 1;
+            },
+            lag: 30_000,
+            wait: () => {
+                entered();
+
+                return dormant;
+            },
+        },
+    );
+
+    // advance well past two lags while dormant and confirm the source did not open or silence
+    await waiting;
+    await simulation.sleep(180_000);
+    const beforeWake = { opened, synced };
+
+    // wake the source and confirm it opens once and syncs
+    wake();
+    await simulation.until(() => synced === 1);
+    controller.abort();
+    await simulation.wait(following);
+    await local.close();
+
+    expect({ beforeWake, afterWake: { opened, synced } }).toEqual({
+        beforeWake: { opened: 0, synced: 0 },
+        afterWake: { opened: 1, synced: 1 },
+    });
+});
+
 test("keep live across follows", async () => {
     const simulation = testSimulation({ seed: 1, start: 1000 });
     const local = await openReplica({ simulation });

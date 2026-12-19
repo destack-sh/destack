@@ -295,6 +295,8 @@ function parseParameters<Parameters>(
 
 /** Serves a replica's subscriptions one step closer to its rows' home. */
 export interface Publisher {
+    /** Wait until a dormant source is ready to stream a resumed subscription. */
+    readonly wait?: (subscription: Subscription, signal: AbortSignal) => Promise<void>;
     /** Stream a subscription's pages from its position, or a snapshot without one. */
     readonly stream: (subscription: Subscription, signal: AbortSignal) => AsyncIterable<Page>;
     /** Record a subscription's request at its source: its parameters and its ask. */
