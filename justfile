@@ -124,11 +124,8 @@ warm:
     machine_pid=$!
     (cd "$root/@destack/cli" && bun --conditions=development --preload @destack/package/bun/preload src/test/warm.ts --no-collect) &
     cli_pid=$!
-    (cd "$root/@destack/view" && bun --conditions=development --preload @destack/package/bun/preload src/test/warm.ts "$root/@platform/site") &
-    view_pid=$!
     wait "$machine_pid"
     wait "$cli_pid"
-    wait "$view_pid"
     (cd "$root/@destack/machine" && bun --conditions=development --preload @destack/package/bun/preload src/computer/test/warm.ts --collect)
 
 # bench every package's scenarios --count times in one run, then print the medians
