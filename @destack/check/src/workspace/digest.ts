@@ -19,7 +19,10 @@ const DESKTOP_BUILDERS: ReadonlySet<string> = new Set(["@destack/machine"]);
 const DESKTOP_PACKAGE = "@destack/desktop";
 
 /** The digest format version, bumped whenever input rules change. */
-const DIGEST_FORMAT = 1;
+const DIGEST_FORMAT = 2;
+
+/** Test and scenario file suffixes that downstream packages never import. */
+const TEST_FILE_PATTERN = /\.(test|scenario)\.[cm]?[jt]sx?$/u;
 
 /** The UTF-8 decoder for git process output. */
 const UTF8 = new TextDecoder();
@@ -35,8 +38,11 @@ export async function packageDigests(
         return new Map();
     }
 
-    // read every package's git tree hash and root config hashes in one git invocation
-    const trees = await readTrees(root, packages, environment);
+    // read every package's full and non-test hashes and root config hashes
+    const [trees, sources] = await Promise.all([
+        readTrees(root, packages, environment),
+        readSources(root, packages, environment),
+    ]);
     if (trees.size === 0) {
         return new Map();
     }
@@ -80,9 +86,18 @@ export async function packageDigests(
                     }
                 }
             }
+            // use this package's full tree and each dependency's non-test source hash
             const inputs = [...visited]
                 .toSorted()
-                .map((member) => [member, trees.get(member) ?? ""] as const);
+                .map(
+                    (member) =>
+                        [
+                            member,
+                            member === name
+                                ? (trees.get(member) ?? "")
+                                : (sources.get(member) ?? trees.get(member) ?? ""),
+                        ] as const,
+                );
             const digest = await Digest.json(
                 { format: DIGEST_FORMAT, shared, inputs },
                 environment.crypto,
@@ -133,4 +148,53 @@ async function readTrees(
     }
 
     return trees;
+}
+
+/** Hash each package's non-test files at HEAD so test-only edits never invalidate dependents. */
+async function readSources(
+    root: string,
+    packages: readonly string[],
+    environment: Environment<"process">,
+): Promise<Map<string, string>> {
+    // list every blob under the workspace packages in one git call
+    const result = await environment.process.run(
+        ["git", "ls-tree", "-r", "HEAD", "--", ...packages],
+        { workingDirectory: root },
+    );
+    if (result.code !== 0) {
+        return new Map();
+    }
+
+    // group non-test file hashes by package directory
+    const grouped = new Map<string, [string, string][]>();
+    const sorted = [...packages].toSorted((one, other) => other.length - one.length);
+    for (const line of UTF8.decode(result.stdout).split("\n")) {
+        const tab = line.indexOf("\t");
+        if (tab === -1) {
+            continue;
+        }
+        const sha = line.slice(0, tab).split(" ").at(-1);
+        const path = line.slice(tab + 1);
+        if (sha === undefined || path === "" || TEST_FILE_PATTERN.test(path)) {
+            continue;
+        }
+        const owner = sorted.find((member) => path.startsWith(`${member}/`));
+        if (owner === undefined) {
+            continue;
+        }
+        const entries = grouped.get(owner) ?? [];
+        entries.push([path.slice(owner.length + 1), sha]);
+        grouped.set(owner, entries);
+    }
+
+    // hash each package's sorted non-test file entries
+    const sources = new Map<string, string>();
+    await Promise.all(
+        [...grouped.entries()].map(async ([member, entries]) => {
+            entries.sort(([one], [other]) => one.localeCompare(other));
+            sources.set(member, await Digest.json(entries, environment.crypto));
+        }),
+    );
+
+    return sources;
 }
