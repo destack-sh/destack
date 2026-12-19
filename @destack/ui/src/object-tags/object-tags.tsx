@@ -1,6 +1,7 @@
 import { swatches } from "@destack/theme/swatch";
 import { text } from "@destack/theme/text";
-import { color, radius, size, space, stroke, weight } from "@destack/theme/tokens.stylex";
+import { surfaces } from "@destack/theme/surface.stylex";
+import { color, radius, size, space, stroke } from "@destack/theme/tokens.stylex";
 import { media } from "@destack/style/media.stylex";
 import { type FindResult, type ObjectType, type tag, tagging } from "@destack/object";
 import * as style from "@destack/style";
@@ -12,19 +13,18 @@ import { tagMarker } from "./object-tags.stylex.ts";
 const styles = style.create({
     // stand as a quiet pill, its hue in a dot
     tag: {
+        position: "relative",
         display: "inline-flex",
         flexShrink: 0,
         alignItems: "center",
         gap: `calc(${space[1]} * 1.5)`,
         height: size[1],
-        paddingInlineStart: space[2],
-        paddingInlineEnd: `calc(${space[2]} + ${space[1]} / 2)`,
+        paddingInline: space[2],
         borderWidth: stroke.border,
         borderStyle: "solid",
         borderColor: color.border,
         borderRadius: radius.full,
         color: color.foreground,
-        fontWeight: weight.medium,
         whiteSpace: "nowrap",
     },
     dot: {
@@ -34,13 +34,16 @@ const styles = style.create({
         backgroundColor: color.mutedForeground,
     },
     hue: (background: string) => ({ backgroundColor: background }),
-    // show the cross under the pointer or the focus
+    // cover the pill's end with the cross under the pointer or the focus
     remove: {
+        position: "absolute",
+        insetInlineEnd: space[1],
         width: space[3],
         height: space[3],
         minWidth: 0,
         padding: 0,
-        marginInlineEnd: `calc(-1 * ${space[1]})`,
+        borderRadius: radius.full,
+        backgroundColor: surfaces.ground,
         color: color.mutedForeground,
         opacity: {
             default: 0,
