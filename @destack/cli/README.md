@@ -185,7 +185,7 @@ $ destack publish
       next  destack install @example/notebooks
 
 $ destack notebook plans delete
-         ?  Delete notebook 'plans'? This cannot be undone. yes/no
+         ?  Delete notebook 'plans'? You cannot undo this. yes/no
    Deleted  notebook 'Plans'
 
 $ destack notebook missing

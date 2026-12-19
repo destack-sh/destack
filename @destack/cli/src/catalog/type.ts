@@ -1006,7 +1006,7 @@ async function requireConfirmation(
     const target = id ?? noun.plural;
     const word = `${verb.charAt(0).toUpperCase()}${verb.slice(1)}`;
     const subject = id === undefined ? `'${noun.plural}'` : `${noun.name} '${id}'`;
-    const question = `${word} ${subject}? This cannot be undone.`;
+    const question = `${word} ${subject}? You cannot undo this.`;
     if (!(await context.isConfirmed(options["yes"] === true, question))) {
         throw CliError.of(
             "COMMAND_BLOCKED",
