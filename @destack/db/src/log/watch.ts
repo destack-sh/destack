@@ -436,14 +436,17 @@ export class CommitWatch {
 
     /** Take a commit's last sequence, forgetting the head after a logged commit without one. */
     #take(tables: readonly string[], sequence: number | undefined): void {
-        // count the head change, then advance to the sequence
-        this.#revision += 1;
+        // advance to the sequence, counting only a real advance so an already-taken echo keeps head reads valid
         if (sequence !== undefined) {
-            this.#sequence = Math.max(this.#sequence, sequence);
+            if (sequence > this.#sequence) {
+                this.#sequence = sequence;
+                this.#revision += 1;
+            }
         }
         // forget the head, which only a head read restores
         else if (tables.some((table) => !this.#unlogged.has(table))) {
             this.#head = undefined;
+            this.#revision += 1;
         }
     }
 
