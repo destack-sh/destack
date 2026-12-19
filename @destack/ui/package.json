@@ -196,13 +196,13 @@
         "./timeline": "./src/timeline/index.ts"
     },
     "scripts": {
-        "emoji": "bun run scripts/emoji.ts",
         "generate": "bun run src/chart/generate.ts"
     },
     "dependencies": {
         "@destack/access": "workspace:*",
         "@destack/code": "workspace:*",
         "@destack/db": "workspace:*",
+        "@destack/emoji": "workspace:*",
         "@destack/environment": "workspace:*",
         "@destack/error": "workspace:*",
         "@destack/icon": "workspace:*",
@@ -230,7 +230,6 @@
         "@destack/check": "workspace:*",
         "@destack/test": "workspace:*",
         "@jridgewell/trace-mapping": "0.3.31",
-        "emojibase-data": "17.0.0",
         "rolldown": "1.3.4",
         "vite": "8.4.1"
     }

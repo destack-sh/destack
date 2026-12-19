@@ -1,6 +1,7 @@
 import { field } from "@destack/object";
 import { schema } from "@destack/schema";
 import { Search } from "@destack/db";
+import { EMOJI_LOCALES } from "@destack/emoji";
 import type { IconName } from "@destack/icon";
 import { media } from "@destack/style/media.stylex";
 import { state } from "@destack/theme/state";
@@ -102,38 +103,6 @@ const CATEGORIES = [
     { group: 8, label: t.context("title")`Symbols`, icon: "circle-check" },
     { group: 9, label: t.context("title")`Flags`, icon: "flag" },
 ] as const;
-
-/** The emoji data file of each locale, by language tag. */
-const EMOJI_LOCALES: Readonly<Record<string, URL>> = {
-    bn: new URL("./data/bn.json", import.meta.url),
-    da: new URL("./data/da.json", import.meta.url),
-    de: new URL("./data/de.json", import.meta.url),
-    en: new URL("./data/en.json", import.meta.url),
-    "en-GB": new URL("./data/en-GB.json", import.meta.url),
-    es: new URL("./data/es.json", import.meta.url),
-    "es-MX": new URL("./data/es-MX.json", import.meta.url),
-    et: new URL("./data/et.json", import.meta.url),
-    fi: new URL("./data/fi.json", import.meta.url),
-    fr: new URL("./data/fr.json", import.meta.url),
-    hi: new URL("./data/hi.json", import.meta.url),
-    hu: new URL("./data/hu.json", import.meta.url),
-    it: new URL("./data/it.json", import.meta.url),
-    ja: new URL("./data/ja.json", import.meta.url),
-    ko: new URL("./data/ko.json", import.meta.url),
-    lt: new URL("./data/lt.json", import.meta.url),
-    ms: new URL("./data/ms.json", import.meta.url),
-    nb: new URL("./data/nb.json", import.meta.url),
-    nl: new URL("./data/nl.json", import.meta.url),
-    pl: new URL("./data/pl.json", import.meta.url),
-    pt: new URL("./data/pt.json", import.meta.url),
-    ru: new URL("./data/ru.json", import.meta.url),
-    sv: new URL("./data/sv.json", import.meta.url),
-    th: new URL("./data/th.json", import.meta.url),
-    uk: new URL("./data/uk.json", import.meta.url),
-    vi: new URL("./data/vi.json", import.meta.url),
-    zh: new URL("./data/zh.json", import.meta.url),
-    "zh-Hant": new URL("./data/zh-Hant.json", import.meta.url),
-};
 
 /** A skin tone, none for the default yellow. */
 export type SkinTone = (typeof SKIN_TONES)[number];
