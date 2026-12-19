@@ -7,10 +7,8 @@ import { Button } from "@destack/ui/button";
 import { Icon } from "@destack/ui/icon";
 import {
     Pane,
-    type PaneChange,
     PaneContent,
     PaneGroup,
-    PaneLayout,
     PaneTab,
     PaneTabLink,
     PaneTabs,
@@ -18,6 +16,7 @@ import {
 } from "@destack/ui/pane";
 import { Shell, ShellContent } from "@destack/ui/shell";
 import { ShellLayout } from "@destack/view/frame/layout";
+import { type PaneChange, PaneLayout } from "@destack/view/frame/pane";
 import { TabsClose, TabsTitle } from "@destack/ui/tabs";
 import { Cluster } from "@destack/ui/cluster";
 import {
