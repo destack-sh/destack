@@ -810,8 +810,19 @@ export class TextState {
                 return;
             }
 
-            // write the first line at the caret
+            // put block lines before a line the caret starts, leaving no empty line
             const isHeadText = this.contentOf(head) !== "none";
+            if (!isHeadText && from === this.start(line)) {
+                const end = lines.reduce(
+                    (at, each) => this.writeAt(at, spansOf({ ...each, depth: depthOf(each) })),
+                    this.start(line) - 1,
+                );
+                this.select(end + 1);
+
+                return;
+            }
+
+            // write the first line at the caret
             const caret = isHeadText ? this.writeAt(from, head.spans) : from;
             const whole = isHeadText ? rest : lines;
             if (whole.length === 0) {
