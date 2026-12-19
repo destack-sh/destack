@@ -27,9 +27,9 @@ export const templatesHome = defineScenario({
     of: Machine,
     interaction: machineInteraction,
     name: "templatesHome",
-    from: home,
+    from: starterHome,
     parameters: {},
-    when: [{ publish: "starter" }, { publish: "viewer" }, { publish: "greeter" }],
+    when: [{ publish: "viewer" }, { publish: "greeter" }],
 });
 
 /** The owner's home with the board installed as `work`. */
@@ -47,7 +47,7 @@ export const mentionHome = defineScenario({
     of: Machine,
     interaction: machineInteraction,
     name: "mentionHome",
-    from: home,
+    from: boardHome,
     parameters: {},
-    when: [{ install: "board", name: "work" }, { publish: "mention" }],
+    when: [{ publish: "mention" }],
 });
