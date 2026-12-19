@@ -128,8 +128,8 @@ const LOCAL_RUNTIMES = ["bun", "workerd"] as const;
 /** Where a local universe's managed machines run. */
 export type LocalRuntime = (typeof LOCAL_RUNTIMES)[number];
 
-/** The packages a fresh universe publishes from their checkouts' HEADs in the main universe. */
-const PACKAGES = ["@destack/home", "@destack/tasks", "@destack/pages"] as const;
+/** The package scope of the main universe's app checkouts. */
+const APP_SCOPE = "@destack";
 
 /** The invitations the cli's `invited --json` lists for the operator's login. */
 const Invited = schema.array(
@@ -602,8 +602,8 @@ export class LocalUniverse {
     /** Publish the apps from their checkouts' HEADs against the serving platform. */
     async #publishApps(): Promise<void> {
         // read the main universe's app checkouts
-        const release = new Profile("release");
-        const main = new MachineHome(release, release.universe, this.environment.host.home);
+        const main = LocalUniverse.#main(this.environment);
+        const apps = await LocalUniverse.#apps(this.environment);
 
         // open the signed-in operator's device
         await using device = await ComputerDevice.open({
@@ -614,12 +614,30 @@ export class LocalUniverse {
 
         // publish each app's HEAD against the serving platform
         await Promise.all(
-            PACKAGES.map(async (name) => {
+            apps.map(async (name) => {
                 const head = await this.#clone(main.checkout(`/${name}.git`));
                 await this.cli(["publish", head, "--yes"], device);
                 this.print("apps", `published ${name}`);
             }),
         );
+    }
+
+    /** Read the main universe's home, which holds the app checkouts. */
+    static #main(environment: Environment<HostCapability>): MachineHome {
+        const release = new Profile("release");
+
+        return new MachineHome(release, release.universe, environment.host.home);
+    }
+
+    /** List the apps checked out in the main universe, which a fresh universe publishes. */
+    static async #apps(environment: Environment<HostCapability>): Promise<readonly string[]> {
+        const directory = LocalUniverse.#main(environment).checkout(`/${APP_SCOPE}`);
+        const entries = await environment.files.readDirectory(directory);
+
+        return entries
+            .filter((entry) => entry.kind === "directory")
+            .map((entry) => `${APP_SCOPE}/${entry.name}`)
+            .toSorted();
     }
 
     /** Clone a checkout's committed HEAD into the universe's releases. */
@@ -926,10 +944,10 @@ export class LocalUniverse {
         );
 
         // read each seeded app's HEAD commit
-        const release = new Profile("release");
-        const main = new MachineHome(release, release.universe, environment.host.home);
+        const main = LocalUniverse.#main(environment);
+        const apps = await LocalUniverse.#apps(environment);
         const commits = await Promise.all(
-            PACKAGES.map(
+            apps.map(
                 async (name) =>
                     [name, await readCommit(main.checkout(`/${name}.git`), environment)] as const,
             ),
