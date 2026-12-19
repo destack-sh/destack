@@ -13,6 +13,7 @@ import { t } from "@destack/locale";
 import { Transitions } from "./transition.ts";
 import { Chunk } from "../text/chunk.ts";
 import { TextEdit } from "../sequence/index.ts";
+import { RecordSeries, RecordSeriesQuery, SeriesResult } from "../history/series.ts";
 
 /** The options of history tracking. */
 export interface TrackedDefinition<
@@ -33,6 +34,12 @@ export type TrackedMethodMap<History> = History extends TrackedDefinition
               output: typeof Reversion;
               mutates: true;
           }>;
+          readonly series: Method<{
+              kind: "series";
+              permission: "read";
+              output: typeof SeriesResult;
+              mutates: false;
+          }>;
       }
     : {};
 
@@ -41,6 +48,10 @@ export type TrackedProcedures<Object extends ObjectType> = {
     revert: Procedure<
         schema.Object<TargetFields<Object> & ReplayFields<Object> & PositionField>,
         typeof Reversion
+    >;
+    series: Procedure<
+        schema.Object<TargetFields<Object> & (typeof RecordSeriesQuery)["shape"]>,
+        typeof SeriesResult
     >;
 };
 
@@ -64,7 +75,7 @@ const trackedTrait: TraitBehavior<TrackedDefinition> = {
     options: (definition) => definition.tracked,
     columns: () => ({}),
     constraints: () => [],
-    methods: (options) => ({ revert: Tracked.revert(options.by) }),
+    methods: (options) => ({ revert: Tracked.revert(options.by), series: Tracked.series() }),
     validate: (options, object) => {
         // require a valid session
         if (options.session !== undefined) {
@@ -76,8 +87,31 @@ const trackedTrait: TraitBehavior<TrackedDefinition> = {
 /** Record objects' history, grouped into revisions. */
 export const tracked = callableTrait("tracked", trackedTrait);
 
-/** The history of tracked objects: reverting them and reading them as of a position. */
+/** The history of tracked objects: reverting them and reading them over time. */
 export const Tracked = {
+    /** Read a rollup of an object at each step's end, from its related objects' history. */
+    series(): Method {
+        return defineMethod<{
+            kind: "series";
+            permission: "read";
+            output: typeof SeriesResult;
+            mutates: false;
+        }>({
+            title: t.context("action")`Read series`,
+            kind: "series",
+            permission: "read",
+            mutates: false,
+            target: "object",
+            result: "value",
+            procedure: (_name, schemas) => ({
+                route: { method: "POST", path: "/{id}/series" },
+                input: schemas.target.extend(RecordSeriesQuery.shape),
+                output: SeriesResult,
+            }),
+            handler: (context) => RecordSeries.replay(context),
+        });
+    },
+
     /** Revert an object's fields and texts to a position. */
     revert(permission: string): Method {
         return defineMethod<{

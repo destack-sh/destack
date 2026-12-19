@@ -30,6 +30,7 @@ export const METHOD_KINDS = [
     "replace",
     "contains",
     "copy",
+    "series",
 ] as const;
 /** The kind of a method. */
 export type MethodKind = (typeof METHOD_KINDS)[number];
@@ -52,6 +53,7 @@ export type TargetKind =
     | "edit"
     | "replace"
     | "contains"
+    | "series"
     | "copy"
     | "revert";
 
@@ -82,4 +84,5 @@ export const KIND_ICONS: Readonly<Record<MethodKind, IconName>> = {
     replace: "replace",
     contains: "search",
     copy: "copy",
+    series: "chart-line",
 };

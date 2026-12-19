@@ -917,7 +917,7 @@
         "2n8sorixjhpe6": {
             "source": "Read series",
             "context": "action",
-            "locations": ["src/trait/series.ts"],
+            "locations": ["src/trait/series.ts", "src/trait/tracked.ts"],
             "translation": "Leggi serie"
         },
         "2nt5uim6jm0pu": {
