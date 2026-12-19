@@ -1338,6 +1338,12 @@
             "locations": ["src/date-picker/date-picker.tsx"],
             "translation": "Startdatum"
         },
+        "1n9oenpu3a0ji": {
+            "source": "the table",
+            "context": "title",
+            "locations": ["src/text-editor/handle.tsx"],
+            "translation": "de tabel"
+        },
         "1na7wu8t65vg8": {
             "source": "The emoji in each row of the grid.",
             "locations": ["src/emoji-picker/emoji-picker.tsx"],

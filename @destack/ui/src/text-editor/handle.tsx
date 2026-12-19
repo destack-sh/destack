@@ -137,6 +137,8 @@ export class TextEditorHandleState {
     readonly manager: DragManager;
     /** The dragged line. */
     readonly draggable: Draggable;
+    /** The drags that move the pointed table's rows and columns. */
+    readonly tables: { readonly row: TextEditorTableDrag; readonly column: TextEditorTableDrag };
     /** The drop target between two lines. */
     readonly drop: Accessor<AnchorBox | undefined>;
     /** The identifier that names the handle's anchor. */
@@ -184,7 +186,7 @@ export class TextEditorHandleState {
                 id: `${id}-handle`,
                 type: LINE,
                 kind: "move",
-                label: () => this.#lineElement(untrack(this.line))?.textContent?.trim() ?? "",
+                label: () => this.lineElement(untrack(this.line))?.textContent?.trim() ?? "",
                 element: () => editor.content(),
                 home: () => ({
                     kind: "list",
@@ -218,10 +220,17 @@ export class TextEditorHandleState {
                             this.#boxes[target.index]?.index ?? editor.state.current().length;
                         editor.state.moveTo(before);
                     }
+
+                    // hide the grip until the pointer moves
+                    this.hide();
                 },
             },
             manager,
         );
+        this.tables = {
+            row: new TextEditorTableDrag(this, "row", `${id}-rows`),
+            column: new TextEditorTableDrag(this, "column", `${id}-columns`),
+        };
         this.drop = createMemo(() => this.#dropOf(manager.operation()?.target), {
             equals: (one, other) => Position.isSameBox(one, other),
         });
@@ -331,7 +340,7 @@ export class TextEditorHandleState {
         const cell = untrack(this.cell);
         const lines = this.editor.state.current();
         const table = index === undefined ? undefined : TextTable.around(lines, index);
-        const line = this.#lineElement(index);
+        const line = this.lineElement(index);
 
         // stand beside a list item's marker or checkbox, else beside the line
         if (target === "line") {
@@ -343,18 +352,18 @@ export class TextEditorHandleState {
         }
         // stand beside the table
         else if (EDGES.has(target)) {
-            return this.#lineElement(table.index)?.querySelector("table") ?? undefined;
+            return this.lineElement(table.index)?.querySelector("table") ?? undefined;
         }
         // stand beside the row
         else if (target === "row") {
-            return this.#lineElement(table.rows[cell.row]?.index);
+            return this.lineElement(table.rows[cell.row]?.index);
         }
 
-        return this.#lineElement(table.cell(0, cell.column))?.closest("td, th") ?? undefined;
+        return this.lineElement(table.cell(0, cell.column))?.closest("td, th") ?? undefined;
     }
 
     /** Read a line element by index. */
-    #lineElement(index: number | undefined): HTMLElement | undefined {
+    lineElement(index: number | undefined): HTMLElement | undefined {
         const key = index === undefined ? undefined : this.editor.state.current()[index]?.key;
 
         return key === undefined
@@ -390,9 +399,13 @@ export class TextEditorHandleState {
         return position;
     }
 
-    /** Read the dragged line's element, for its preview. */
+    /** Read the dragged line's, row's or column's element, for its preview. */
     lifted(): HTMLElement | undefined {
-        return this.#lineElement(untrack(this.line));
+        // show a dragged row or column, else the line
+        const dragged = untrack(this.manager.operation)?.draggable;
+        const table = Object.values(this.tables).find((each) => each.draggable.id === dragged);
+
+        return table === undefined ? this.lineElement(untrack(this.line)) : table.lifted();
     }
 
     /** Measure the lines at drag start or scroll. */
@@ -461,6 +474,192 @@ export class TextEditorHandleState {
     }
 }
 
+/** A drag that moves a table's row or column between the others. */
+class TextEditorTableDrag {
+    /** The dragged row or column. */
+    readonly draggable: Draggable;
+    /** The drop line between two rows or columns. */
+    readonly drop: Accessor<AnchorBox | undefined>;
+    /** Whether it moves rows or columns. */
+    readonly #axis: "row" | "column";
+    /** The handle pointing at the table. */
+    readonly #handle: TextEditorHandleState;
+    /** The droppable's identifier. */
+    readonly #id: string;
+    /** The table and the boxes of its rows or columns at drag start. */
+    #measured: { readonly table: TextTable; readonly boxes: readonly DOMRect[] } | undefined;
+
+    /** Drag the pointed table's rows or columns. */
+    constructor(handle: TextEditorHandleState, axis: "row" | "column", id: string) {
+        // drag the pointed row or column from its place
+        const manager = handle.manager;
+        this.#axis = axis;
+        this.#handle = handle;
+        this.#id = id;
+        this.#measured = undefined;
+        this.draggable = new Draggable(
+            {
+                id: `${id}-handle`,
+                type: `text-editor-${axis}`,
+                kind: "move",
+                label: () => this.lifted()?.textContent?.trim() ?? "",
+                element: () => handle.editor.content(),
+                home: () => ({ kind: "list", droppable: id, index: this.#place() }),
+            },
+            manager,
+        );
+
+        // drop it between the others
+        const isRow = axis === "row";
+        void new Droppable(
+            {
+                id,
+                group: id,
+                axis: isRow ? "block" : "inline",
+                element: () => handle.editor.content(),
+                accepts: (source) => source.id === this.draggable.id,
+                measure: () => this.#measure(),
+                targetAt: (x, y) => this.#targetAt(isRow ? y : x),
+                step: (target, step) => this.#step(target, step),
+                enter: (from) => from,
+                describe: (target) => ({
+                    kind: "position",
+                    position: target.kind === "list" ? target.index + 1 : 1,
+                    count: this.#measured?.boxes.length ?? 0,
+                    list: manager.locale().render(t.context("title")`the table`),
+                }),
+                drop: ({ from, target }) => {
+                    // move the row or column before the target, else past the last
+                    const table = this.#measured?.table;
+                    if (from.kind === "list" && target.kind === "list" && table !== undefined) {
+                        const state = handle.editor.state;
+                        if (isRow) {
+                            table.moveRow(from.index, target.index, state);
+                        } else {
+                            table.moveColumn(from.index, target.index, state);
+                        }
+                    }
+
+                    // hide the grips until the pointer moves
+                    handle.hide();
+                },
+            },
+            manager,
+        );
+        this.drop = createMemo(() => this.#dropOf(manager.operation()?.target), {
+            equals: (one, other) => Position.isSameBox(one, other),
+        });
+    }
+
+    /** Read the dragged row's line, or the column's first cell, for its preview. */
+    lifted(): HTMLElement | undefined {
+        // read the pointed table and cell
+        const table = this.#table();
+        const cell = untrack(this.#handle.cell);
+        if (table === undefined || cell === undefined) {
+            return undefined;
+        }
+
+        return this.#axis === "row"
+            ? this.#handle.lineElement(table.rows[cell.row]?.index)
+            : this.#cellElement(table, cell.column);
+    }
+
+    /** Read the table the handle points at. */
+    #table(): TextTable | undefined {
+        const index = untrack(this.#handle.line);
+
+        return index === undefined
+            ? undefined
+            : TextTable.around(this.#handle.editor.state.current(), index);
+    }
+
+    /** Read a column's first cell element. */
+    #cellElement(table: TextTable, column: number): HTMLElement | undefined {
+        return this.#handle.lineElement(table.cell(0, column))?.closest("td, th") ?? undefined;
+    }
+
+    /** Read the pointed row's or column's place. */
+    #place(): number {
+        const cell = present(untrack(this.#handle.cell), "the pointed cell");
+
+        return this.#axis === "row" ? cell.row : cell.column;
+    }
+
+    /** Measure the rows or the columns at drag start or scroll. */
+    #measure(): void {
+        // measure the rows' lines, or each column's first cell
+        const table = present(this.#table(), "the pointed table");
+        const elements =
+            this.#axis === "row"
+                ? table.rows.map((row) => this.#handle.lineElement(row.index))
+                : table.value.columns.map((_, column) => this.#cellElement(table, column));
+        const boxes = elements.map((element) =>
+            present(element, `a ${this.#axis} of the table`).getBoundingClientRect(),
+        );
+        this.#measured = { table, boxes };
+    }
+
+    /** Target the first row or column whose middle is past a point, else the end. */
+    #targetAt(at: number): DragTarget {
+        // compare along the axis
+        const boxes = this.#measured?.boxes ?? [];
+        const isRow = this.#axis === "row";
+        const index = boxes.findIndex((box) =>
+            isRow ? at < box.top + box.height / 2 : at < box.left + box.width / 2,
+        );
+
+        return { kind: "list", droppable: this.#id, index: index === -1 ? boxes.length : index };
+    }
+
+    /** Move a target one row or column along its axis. */
+    #step(target: DragTarget, step: string): DragTarget | undefined {
+        // move within the rows or columns
+        const isRow = this.#axis === "row";
+        const back = isRow ? "block-start" : "inline-start";
+        const forward = isRow ? "block-end" : "inline-end";
+        if (target.kind !== "list" || (step !== back && step !== forward)) {
+            return undefined;
+        }
+        const index = target.index + (step === back ? -1 : 1);
+        const count = this.#measured?.boxes.length ?? 0;
+
+        return index < 0 || index > count ? undefined : { ...target, index };
+    }
+
+    /** Draw a target: a line before its row or column, or after the last. */
+    #dropOf(target: DragTarget | undefined): AnchorBox | undefined {
+        // skip a target elsewhere
+        const measured = this.#measured;
+        if (target?.kind !== "list" || target.droppable !== this.#id || measured === undefined) {
+            return undefined;
+        }
+
+        // read the table's box and the boxes around the target
+        const table = this.#handle.lineElement(measured.table.index)?.querySelector("table");
+        const around = table?.getBoundingClientRect();
+        const after = measured.boxes[target.index];
+        const before = measured.boxes[target.index - 1];
+
+        // draw nothing without the table
+        if (around === undefined) {
+            return undefined;
+        }
+        // draw across the table above the target row
+        else if (this.#axis === "row") {
+            const y = after === undefined ? (before?.bottom ?? around.top) : after.top;
+
+            return { x: around.left, y: y - 1, width: around.width, height: 2 };
+        }
+        // draw down the table before the target column
+        else {
+            const x = after === undefined ? (before?.right ?? around.left) : after.left;
+
+            return { x: x - 1, y: around.top, width: 2, height: around.height };
+        }
+    }
+}
+
 /** Render the grips beside the pointed line, and beside the pointed cell's row and column. */
 export function TextEditorHandle(): JSX.Element {
     // follow the pointed line and hide while typing
@@ -508,19 +707,16 @@ export function TextEditorHandle(): JSX.Element {
                 state={handle}
                 target="line"
                 label={locale().render(t.context("action")`Open block menu`)}
-                isDraggable
             />
             <TextEditorGrip
                 state={handle}
                 target="row"
                 label={locale().render(t.context("action")`Open row menu`)}
-                isDraggable={false}
             />
             <TextEditorGrip
                 state={handle}
                 target="column"
                 label={locale().render(t.context("action")`Open column menu`)}
-                isDraggable={false}
             />
             <TextEditorTableAdd
                 state={handle}
@@ -533,8 +729,8 @@ export function TextEditorHandle(): JSX.Element {
                 label={locale().render(t.context("action")`Add column`)}
             />
 
-            {/* Drop target and preview */}
-            <Show when={handle.drop()}>
+            {/* Drop targets and preview */}
+            <Show when={handle.drop() ?? handle.tables.row.drop() ?? handle.tables.column.drop()}>
                 {(box) => (
                     <div
                         aria-hidden="true"
@@ -559,8 +755,6 @@ function TextEditorGrip(properties: {
     readonly target: TextEditorGripTarget;
     /** The accessible label. */
     readonly label: string;
-    /** Whether a drag moves the selected lines. */
-    readonly isDraggable: boolean;
 }): JSX.Element {
     // stand beside the line or row, or above the column
     const { scheduler } = useEnvironment();
@@ -568,6 +762,10 @@ function TextEditorGrip(properties: {
     const { state: handle, target } = properties;
     const side = target === "column" ? "top" : "left";
     const press = (event: PointerEvent | MouseEvent) => handle.press(target, event.shiftKey);
+    const draggable = () =>
+        target === "row" || target === "column"
+            ? handle.tables[target].draggable
+            : handle.draggable;
 
     return (
         <div
@@ -591,10 +789,7 @@ function TextEditorGrip(properties: {
                 isIconOnly
                 aria-haspopup="menu"
                 aria-label={properties.label}
-                {...mergeProperties(
-                    properties.isDraggable ? handle.draggable.pointerAttributes() : {},
-                    { onPointerDown: press },
-                )}
+                {...mergeProperties(draggable().pointerAttributes(), { onPointerDown: press })}
                 onClick={(event) => {
                     // select it, extend the selection on Shift, else open the menu at the grip
                     press(event);
