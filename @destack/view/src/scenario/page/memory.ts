@@ -144,12 +144,22 @@ export interface MemoryViewProperties {
 export function MemoryView(properties: MemoryViewProperties): JSX.Element {
     // open the view at its start location in a history and storage of its own
     const { view } = properties;
-    const location = view.properties.parse({
+    const parsed = view.properties.safeParse({
         path: "/",
         query: {},
         state: {},
         ...untrack(() => ({ ...properties.location })),
     });
+
+    // refuse a start location the view does not take
+    if (!parsed.success) {
+        throw new TypeError(
+            `view '${view.name}' cannot open at its start: '${schema.prettifyError(parsed.error)}'`,
+        );
+    }
+    const location = parsed.data;
+
+    // read the start state into the address, under the host's environment
     const host = useEnvironment();
     const state = view.writeState(view.state.parse(location.state));
     const query = new URLSearchParams({ ...ViewQuery.write(location.query), ...state }).toString();
