@@ -297,6 +297,32 @@ test("insert block lines above a line the caret starts", () => {
     });
 });
 
+test("insert an embed where it was asked for, the caret staying", () => {
+    // anchor an empty line's caret, then type there before the embed arrives
+    const { state } = edit();
+    const page = {
+        packageId: "package-01a1075a-34ee-7343-832f-9faf3e1c456c",
+        type: "page",
+        scope: "launch",
+        id: "brief",
+    };
+    state.write("Plan");
+    state.split();
+    const asked = state.edges.head;
+    state.write("Notes");
+    const embed = { type: "embed", value: { object: page, layout: null, width: null }, depth: 0 };
+    state.insertAt(asked, [{ node: embed }]);
+
+    expect(read(state)).toEqual({
+        lines: [
+            { type: "paragraph", value: null, depth: 0, text: "Plan" },
+            { type: "embed", value: embed.value, depth: 0, text: "" },
+            { type: "paragraph", value: null, depth: 0, text: "Notes" },
+        ],
+        selection: { anchor: 12, head: 12, kind: "text" },
+    });
+});
+
 test("type in a mark toggled at the caret", () => {
     // turn bold on at the caret, type, then turn it off and type more
     const { state } = edit();

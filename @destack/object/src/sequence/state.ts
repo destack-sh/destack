@@ -447,6 +447,17 @@ export class TextState {
         this.#tell("edit");
     }
 
+    /** Insert spans where an anchor is now, as a slow upload lands, keeping the selection. */
+    insertAt(anchor: TextAnchor, spans: readonly TextSpan[]): void {
+        // insert at the anchor's offset, then put the person's selection back
+        const edges = this.#edges;
+        this.edit(() => {
+            this.select(this.#offset(anchor));
+            this.insert(spans);
+        });
+        this.restore(edges);
+    }
+
     /** Write characters over the selection, and apply Markdown shortcuts. */
     write(characters: string): void {
         this.edit(() => {
