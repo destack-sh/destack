@@ -43,7 +43,6 @@ import {
     PackageDescription,
     propagated,
     presentable,
-    searchable,
     Report,
     shareable,
     SYNCED,
@@ -434,7 +433,6 @@ export const installation = defineObject(
             }),
             propagated({}),
             shareable({ by: "write" }),
-            searchable(false),
         ],
     },
     (method) => ({
