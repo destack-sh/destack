@@ -165,6 +165,7 @@
                 "@destack/code": "library",
                 "@destack/connection": "builtin",
                 "@destack/db": "builtin",
+                "@destack/emoji": "library",
                 "@destack/environment": "builtin",
                 "@destack/error": "builtin",
                 "@destack/event": "builtin",
