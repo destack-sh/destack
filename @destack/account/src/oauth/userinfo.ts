@@ -79,9 +79,9 @@ export class UserInfoEndpoint {
     }
 }
 
-/** Read a person's profile claims: their name, picture, handle, locale and time zone. */
+/** Read a person's profile claims: their name, handle, locale and time zone. */
 async function profileClaims(
-    person: Pick<User, "id" | "name" | "image" | "timeZone" | "locale">,
+    person: Pick<User, "id" | "name" | "timeZone" | "locale">,
     database: DatabaseConnection,
 ) {
     // read the time zone and locale, and the handle of the personal account
@@ -96,7 +96,6 @@ async function profileClaims(
 
     return {
         name: person.name,
-        picture: person.image ?? undefined,
         preferred_username: present(personal, `the personal account of ${person.id}`).handle,
         locale,
         zoneinfo: timeZone,

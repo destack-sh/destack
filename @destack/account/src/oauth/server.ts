@@ -53,7 +53,6 @@ const CLAIMS = [
     "sid",
     "azp",
     "name",
-    "picture",
     "email",
     "email_verified",
     "preferred_username",

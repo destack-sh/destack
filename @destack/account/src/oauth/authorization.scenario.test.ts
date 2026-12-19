@@ -74,7 +74,6 @@ test("authorize an application with PKCE", async () => {
                 "sid",
                 "azp",
                 "name",
-                "picture",
                 "email",
                 "email_verified",
                 "preferred_username",
