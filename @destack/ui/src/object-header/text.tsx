@@ -1,5 +1,6 @@
 import { t } from "@destack/locale";
-import type { LogPosition } from "@destack/db";
+import { principal } from "@destack/access";
+import { type LogPosition, Search } from "@destack/db";
 import {
     type Choice,
     comment,
@@ -19,6 +20,7 @@ import {
     Show,
     untrack,
     useLocale,
+    useSubjects,
     useSearch,
     useClient,
     useContext,
@@ -59,6 +61,9 @@ const EMBEDDED = schema.looseObject({ object: schema.looseObject({ id: schema.st
 
 /** The most objects an @ offers: as many as a short list shows without scrolling. */
 const MENTIONS = 8;
+
+/** The principals a text mentions besides objects: people and installations. */
+const PRINCIPALS = [principal.user.typeReference, principal.installation.typeReference];
 
 /** The most objects a slash offers to embed: half of what an @ offers. */
 const EMBEDS = 4;
@@ -145,7 +150,7 @@ export function ObjectText(properties: ObjectTextProperties): JSX.Element {
                                 {/* Objects the search finds, to embed */}
                                 <ObjectTextEmbeds id={id} />
                             </TextEditorMenu>
-                            <ObjectTextMentions id={id} />
+                            <ObjectTextMentions object={object} scope={properties.scope} id={id} />
                             <TextEditorBubble>
                                 <TextEditorBubbleActions />
 
@@ -416,17 +421,36 @@ function ObjectTextEmbeds(properties: {
     );
 }
 
-/** Render the objects of the space an @ finds by their text, inserting a mention of one. */
+/** Render the people and objects the text after an @ finds, mentioning one. */
 function ObjectTextMentions(properties: {
+    /** The text's object type. */
+    readonly object: ObjectType;
+    /** The text's object scope. */
+    readonly scope: string;
     /** The identifier of the text's object, never offered. */
     readonly id: string;
 }): JSX.Element {
-    // search every searchable object of the space for the text after the @, one more for its own
+    // list who may read the object
     const locale = useLocale();
     const [search, setSearch] = createSignal<string | undefined>(undefined, { ownedWrite: true });
+    const subjects = useSubjects(
+        () => properties.object.reference(properties.scope, properties.id),
+        () =>
+            present(properties.object.reading, `the read permission of '${properties.object.name}'`)
+                .name,
+        PRINCIPALS,
+    );
+
+    // find the typed text in their titles, then in the space's objects, one more for its own
+    const principals = () => {
+        const typed = search();
+        const text = Search.of(typed ?? "");
+
+        return typed === undefined ? [] : subjects().filter((choice) => text.isIn([choice.title]));
+    };
     const found = useSearch(search, { limit: MENTIONS + 1 });
     const choices = () =>
-        (found.choices() ?? [])
+        [...principals(), ...(found.choices() ?? [])]
             .filter((choice) => Subject.parse(choice.value).id !== properties.id)
             .slice(0, MENTIONS);
 
