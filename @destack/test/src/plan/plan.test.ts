@@ -67,6 +67,36 @@ test("run an overridden file against its own databases", () => {
     ]);
 });
 
+test("run files under an overridden directory against its own databases", () => {
+    // plan a SQLite package with one directory on both databases
+    const targets = TestPlan.derive(
+        [
+            "src/server/store.test.ts",
+            "src/server/nested/query.test.ts",
+            "src/client/replica.test.ts",
+        ],
+        {
+            databases: ["sqlite"],
+            overrides: [{ files: ["src/server/"], databases: ["sqlite", "postgresql"] }],
+        },
+        {},
+        "dom",
+    );
+
+    // expect every file on SQLite, only the overridden directory on PostgreSQL
+    expect(targets.map((each) => [each.name, each.files])).toEqual([
+        [
+            "unit:bun:sqlite",
+            [
+                "src/client/replica.test.ts",
+                "src/server/nested/query.test.ts",
+                "src/server/store.test.ts",
+            ],
+        ],
+        ["unit:bun:postgresql", ["src/server/nested/query.test.ts", "src/server/store.test.ts"]],
+    ]);
+});
+
 test("play view scenarios in a browser only to screenshot or open them", () => {
     // read the view of each kind of run
     const views = [

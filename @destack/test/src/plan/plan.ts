@@ -205,10 +205,13 @@ export class TestPlan {
         });
         const groups = Map.groupBy(sorted, (each) => `${each.tier}:${each.kind}`);
 
-        // run each group's files per database, a file's override naming its own
+        // run each group's files per database, a file's override matching an exact file or directory prefix
         const databasesOf = (file: string) =>
-            settings.overrides?.find((override) => override.files.includes(file))?.databases ??
-            settings.databases;
+            settings.overrides?.find((override) =>
+                override.files.some((entry) =>
+                    entry.endsWith("/") ? file.startsWith(entry) : entry === file,
+                ),
+            )?.databases ?? settings.databases;
 
         return [...groups.values()].flatMap((group): TestTarget[] => {
             // take the group's tier, kind and setups
