@@ -5,6 +5,7 @@ import { testHost } from "@destack/test/host";
 import { integer, text } from "../table/column.ts";
 import { defineTable } from "../table/table.ts";
 import { asc } from "../sql/index.ts";
+import { Uuid } from "@destack/schema";
 import { TestDatabase } from "./database.ts";
 
 /** The moment the worlds start at: 2026-10-01T00:00:00Z. */
@@ -139,4 +140,23 @@ test("image a restored world on its image", async () => {
         ],
         again: [{ name: "started", value: 1 }],
     });
+});
+
+test("start each new database at its own log", async () => {
+    // migrate two databases of a table no claimed schema has yet
+    const fresh = defineTable(`fresh_${Uuid.v4(testHost().random).slice(0, 8)}`, {
+        /** The row's name. */
+        name: text("name").primaryKey(),
+    });
+    const environment = world().environment("database");
+    const first = await TestDatabase.create([fresh], { environment, isMigrated: true });
+    const second = await TestDatabase.create([fresh], { environment, isMigrated: true });
+    onTestFinished(() => first.close());
+    onTestFinished(() => second.close());
+
+    // expect two logs, as the claims drew two epochs
+    const logs = await Promise.all(
+        [first, second].map(async (each) => (await each.database.log.position()).log),
+    );
+    expect(new Set(logs).size).toEqual(2);
 });
