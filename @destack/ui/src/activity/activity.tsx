@@ -46,11 +46,12 @@ const styles = style.create({
     },
     // the words of a change, its values standing out from them
     change: {
+        // flow its words and values into the line, which wraps between them
+        display: "contents",
         color: color.mutedForeground,
     },
-    // set a value apart from the words before it
+    // mark a value among the words
     value: {
-        marginInlineStart: space[1],
         color: color.foreground,
         fontWeight: weight.medium,
     },
