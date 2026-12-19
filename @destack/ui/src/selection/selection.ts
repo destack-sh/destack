@@ -28,14 +28,14 @@ export type SingleSelection = {
     | {
           /** A press leaves the last selected value, as React Aria's segmented controls do. */
           readonly disallowEmptySelection: true;
-          /** Handle the selected value changing. */
-          readonly onValueChange?: (value: string) => void;
+          /** Handle the selected value changing, giving its write. */
+          readonly onValueChange?: (value: string) => unknown;
       }
     | {
           /** A press may drop the last selected value. */
           readonly disallowEmptySelection?: false | undefined;
-          /** Handle the selected value changing, undefined once none is selected. */
-          readonly onValueChange?: (value: string | undefined) => void;
+          /** Handle the selected value changing, undefined once none is, giving its write. */
+          readonly onValueChange?: (value: string | undefined) => unknown;
       }
 );
 
@@ -51,8 +51,8 @@ export interface MultipleSelection {
     readonly value?: readonly string[];
     /** The values selected at first while uncontrolled. */
     readonly defaultValue?: readonly string[];
-    /** Handle the selected values changing. */
-    readonly onValueChange?: (value: readonly string[]) => void;
+    /** Handle the selected values changing, giving their write. */
+    readonly onValueChange?: (value: readonly string[]) => unknown;
 }
 
 /** The names of a selection's properties, which a component leaves off its element. */
@@ -98,12 +98,14 @@ export class Selection {
                 // give several values, else the one value, else none where the selection may be empty
                 const [first] = next;
                 if (properties.multiple === true) {
-                    properties.onValueChange?.(next);
+                    return properties.onValueChange?.(next);
                 } else if (properties.disallowEmptySelection !== true) {
-                    properties.onValueChange?.(first);
+                    return properties.onValueChange?.(first);
                 } else if (first !== undefined) {
-                    properties.onValueChange?.(first);
+                    return properties.onValueChange?.(first);
                 }
+
+                return undefined;
             },
         });
         this.values = values;
