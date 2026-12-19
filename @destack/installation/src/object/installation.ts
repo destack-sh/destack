@@ -35,6 +35,7 @@ import {
     InstallationBindings,
     InstallationName,
     InstallationSource,
+    LATEST_CHANNEL,
     ObjectDescription,
     type ObjectType,
     PackageDescription,
@@ -273,7 +274,9 @@ export const installation = defineObject(
             /** The installed package. */
             packageId: field.string(PackageId),
             /** Where its code comes from: a release, channel, distribution, build or checkout. */
-            source: field.json(InstallationSource),
+            source: field
+                .json(InstallationSource)
+                .default({ kind: "channel", channel: LATEST_CHANNEL }),
             /** The row its source resolves to, observed by its controller. */
             version: field.reference().optional(),
             /** The machine whose checkout it selects, absent for another source. */
@@ -313,6 +316,7 @@ export const installation = defineObject(
                     trusted: { title: t.context("option")`Inside Home`, icon: "app-window" },
                     untrusted: { title: t.context("option")`In its own frame`, icon: "frame" },
                 })
+                .default("untrusted")
                 .labeled(t.context("label")`runs`),
             /** The installation of its space it is browsable below, absent at the top. */
             parent: field

@@ -74,7 +74,10 @@ export function implementInstallations(options: InstallationOptions) {
                     call.input.name,
                     call.environment.crypto,
                 );
-                const machine = machineOf(call.input.source);
+
+                // take the machine of a checkout, none for the default channel
+                const { source } = call.input;
+                const machine = source === undefined ? null : machineOf(source);
 
                 return await next(call.identify(id).with({ input: { ...call.input, machine } }));
             },
