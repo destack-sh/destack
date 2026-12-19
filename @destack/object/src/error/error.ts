@@ -28,7 +28,7 @@ export const ObjectError = defineErrorFamily({
         HOST_NOT_FOUND: {},
         INSTALLATION_NOT_FOUND: {},
         INSTANCE_NOT_FOUND: {},
-        OBJECT_NOT_FOUND: { description: t`This was deleted, or you can no longer see it.` },
+        OBJECT_NOT_FOUND: { description: t`It was deleted, or you lost access.` },
         PACKAGE_NOT_FOUND: {},
         PUBLICATION_NOT_FOUND: {},
         REFERENCE_NOT_FOUND: {},
@@ -40,9 +40,9 @@ export const ObjectError = defineErrorFamily({
         VIEW_NOT_FOUND: {},
 
         // exists
-        ID_EXISTS: { description: t`This already exists.` },
-        NAME_EXISTS: { description: t`That name is taken. Choose another one.` },
-        OBJECT_EXISTS: { description: t`This already exists.` },
+        ID_EXISTS: { description: t`It already exists.` },
+        NAME_EXISTS: { description: t`The name is taken. Choose another.` },
+        OBJECT_EXISTS: { description: t`It already exists.` },
 
         // conflict
         APPROVALS_CONFLICT: {},
@@ -148,24 +148,24 @@ export const ObjectError = defineErrorFamily({
 
         // denied
         MOUNT_REFUSES_CALLER_DENIED: {},
-        APPROVAL_DENIED: { data: ApprovalDenial, description: t`This needs approval first.` },
+        APPROVAL_DENIED: { data: ApprovalDenial, description: t`It needs approval first.` },
         CALLER_KIND_DENIED: {},
-        WRITE_DENIED: { description: t`You don't have access to do this.` },
+        WRITE_DENIED: { description: t`You do not have access.` },
         CHAIN_REPLICAS_DENIED: {},
         CHECK_DENIED: {},
         CREATOR_KIND_DENIED: {},
         DECIDER_DENIED: {},
         EXPLAIN_DENIED: {},
-        FIELD_DENIED: { description: t`You don't have access to do this.` },
+        FIELD_DENIED: { description: t`You do not have access.` },
         FOLLOWER_DENIED: {},
         FOLLOWER_OUTSIDE_TARGET_DENIED: {},
-        GRANT_DENIED: { data: GrantDenial, description: t`You don't have access to do this.` },
+        GRANT_DENIED: { data: GrantDenial, description: t`You do not have access.` },
         GRANT_REFUSES_METHOD_DENIED: {},
         HOOK_CALLER_DENIED: {},
-        INSERT_DENIED: { description: t`You don't have access to do this.` },
+        INSERT_DENIED: { description: t`You do not have access.` },
         LOOKUP_DENIED: {},
         MACHINE_PROCEDURE_DENIED: {},
-        PERMISSION_DENIED: { data: Denial, description: t`You don't have access to do this.` },
+        PERMISSION_DENIED: { data: Denial, description: t`You do not have access.` },
         PUBLISHER_OUTSIDE_SCOPE_DENIED: {},
         REVEAL_DENIED: {},
         ROW_OUTSIDE_SCOPE_DENIED: {},
@@ -174,13 +174,13 @@ export const ObjectError = defineErrorFamily({
 
         // blocked
         BRANCH_BLOCKED: {},
-        CALL_BLOCKED: { description: t`This doesn't apply here.` },
-        DELETION_BLOCKED: { description: t`This isn't in the trash.` },
+        CALL_BLOCKED: { description: t`The action does not apply here.` },
+        DELETION_BLOCKED: { description: t`It is not in the trash.` },
         ENCLOSING_SCOPE_BLOCKED: {},
         MERGE_BLOCKED: {},
-        OBJECT_BLOCKED: { description: t`This can't change now.` },
-        PURGE_BLOCKED: { description: t`This was deleted forever.` },
-        RECOVERY_BLOCKED: { description: t`This was deleted too long ago to restore.` },
+        OBJECT_BLOCKED: { description: t`It cannot change now.` },
+        PURGE_BLOCKED: { description: t`It was deleted for good.` },
+        RECOVERY_BLOCKED: { description: t`It was deleted too long ago to restore.` },
         REPLICA_BLOCKED: {},
         REQUEST_BLOCKED: {},
         SECRET_BLOCKED: {},
@@ -195,7 +195,7 @@ export const ObjectError = defineErrorFamily({
         RATE_EXHAUSTED: {
             description: t`Too many changes at once. Wait a moment, then try again.`,
         },
-        STORAGE_EXHAUSTED: { description: t`This space is out of storage.` },
+        STORAGE_EXHAUSTED: { description: t`The space has no storage left.` },
 
         // moved
         PARTITION_MOVED: { data: PartitionRoute },

@@ -25,6 +25,16 @@
             "locations": ["src/object/object.ts"],
             "translation": "Cambiar {$type}"
         },
+        "115hlshwh6q53": {
+            "source": "It is not in the trash.",
+            "locations": ["src/error/error.ts"],
+            "translation": "No está en la papelera."
+        },
+        "124xk0l3mpyr3": {
+            "source": "It cannot change now.",
+            "locations": ["src/error/error.ts"],
+            "translation": "No puede cambiar ahora."
+        },
         "12uv65jbnzmgm": {
             "source": [".input {$count :number}", ".match $count", "one {{proof}}", "* {{proofs}}"],
             "locations": ["src/access/proof.ts"],
@@ -94,11 +104,6 @@
             "locations": ["src/object/object.ts"],
             "translation": ".input {$count :number} .match $count one {{{$type}}} * {{{$count} {$type}}}"
         },
-        "15m9ywq74tvag": {
-            "source": "You don't have access to do this.",
-            "locations": ["src/error/error.ts"],
-            "translation": "No tienes acceso para hacer esto."
-        },
         "166vj1833ibqt": {
             "source": "Push",
             "context": "action",
@@ -120,11 +125,6 @@
             "source": "Restore {$objects}?",
             "locations": ["src/method/message.ts"],
             "translation": "¿Restaurar {$objects}?"
-        },
-        "19w13mfdxkp2p": {
-            "source": "This space is out of storage.",
-            "locations": ["src/error/error.ts"],
-            "translation": "Este espacio no tiene más almacenamiento."
         },
         "1a04y0ydjjhis": {
             "source": "revoked access to {$objects}",
@@ -201,6 +201,11 @@
             "locations": ["src/object/object.ts"],
             "translation": "«{$title}»"
         },
+        "1cj0igeohe1pu": {
+            "source": "The name is taken. Choose another.",
+            "locations": ["src/error/error.ts"],
+            "translation": "El nombre está ocupado. Elige otro."
+        },
         "1dg6iomp8qqxm": {
             "source": "Untitled",
             "context": "title",
@@ -261,11 +266,6 @@
             "source": "Could not archive {$objects}",
             "locations": ["src/method/message.ts"],
             "translation": "No se pudo archivar {$objects}"
-        },
-        "1gcvt0hduqn07": {
-            "source": "This needs approval first.",
-            "locations": ["src/error/error.ts"],
-            "translation": "Esto necesita aprobación primero."
         },
         "1gphi71ntugct": {
             "source": "Number",
@@ -511,11 +511,6 @@
             "locations": ["src/trait/verifiable.ts"],
             "translation": "hasta"
         },
-        "1v10peikmnl3p": {
-            "source": "This doesn't apply here.",
-            "locations": ["src/error/error.ts"],
-            "translation": "Esto no se aplica aquí."
-        },
         "1v4i4s3u8ib7t": {
             "source": "Could not move {$objects} to trash",
             "locations": ["src/method/message.ts"],
@@ -626,10 +621,10 @@
             "locations": ["src/filter/comparison.ts"],
             "translation": "es después de"
         },
-        "24d1q87qkivzm": {
-            "source": "This was deleted forever.",
+        "23rd6n55tagp7": {
+            "source": "The space has no storage left.",
             "locations": ["src/error/error.ts"],
-            "translation": "Esto se eliminó para siempre."
+            "translation": "El espacio no tiene almacenamiento libre."
         },
         "24depsfnwwvio": {
             "source": "Could not grant access to {$objects}",
@@ -802,11 +797,6 @@
             "context": "label",
             "locations": ["src/file/object.ts"],
             "translation": "descripción"
-        },
-        "2fq8vuuml7rix": {
-            "source": "This was deleted, or you can no longer see it.",
-            "locations": ["src/error/error.ts"],
-            "translation": "Esto se eliminó o ya no puedes verlo."
         },
         "2gnve0g4q29pu": {
             "source": "Archive option",
@@ -1030,6 +1020,11 @@
             "locations": ["src/link/link.ts"],
             "translation": "tipo"
         },
+        "2vc8j6td715ys": {
+            "source": "It was deleted too long ago to restore.",
+            "locations": ["src/error/error.ts"],
+            "translation": "Se eliminó hace demasiado tiempo para restaurarlo."
+        },
         "2x5puzs8bwkf8": {
             "source": "Delete term",
             "context": "action",
@@ -1073,6 +1068,11 @@
             "context": "action",
             "locations": ["src/trait/verifiable.ts"],
             "translation": "Marcar como desactualizado"
+        },
+        "30pwrczxgsac6": {
+            "source": "It was deleted, or you lost access.",
+            "locations": ["src/error/error.ts"],
+            "translation": "Se eliminó, o perdiste el acceso."
         },
         "31am9ga9u31xm": {
             "source": "Expire",
@@ -1124,11 +1124,6 @@
             "locations": ["src/object/object.ts"],
             "translation": "actualizado"
         },
-        "33vj9uwwxq7aq": {
-            "source": "This isn't in the trash.",
-            "locations": ["src/error/error.ts"],
-            "translation": "Esto no está en la papelera."
-        },
         "34zp5p7pawyac": {
             "source": "Email",
             "context": "option",
@@ -1176,6 +1171,11 @@
                 "one {{confirmación de lectura}}",
                 "* {{confirmaciones de lectura}}"
             ]
+        },
+        "38f9ec18iaonk": {
+            "source": "It already exists.",
+            "locations": ["src/error/error.ts"],
+            "translation": "Ya existe."
         },
         "38pbh9swjxgp2": {
             "source": "Show access",
@@ -1432,11 +1432,6 @@
             "locations": ["src/filter/comparison.ts"],
             "translation": "no contiene"
         },
-        "3sar4p8mo8uoi": {
-            "source": "That name is taken. Choose another one.",
-            "locations": ["src/error/error.ts"],
-            "translation": "Ese nombre ya está en uso. Elige otro."
-        },
         "3t99dpup2y5do": {
             "source": "Move",
             "context": "action",
@@ -1614,6 +1609,11 @@
             "locations": ["src/filter/comparison.ts"],
             "translation": "es el"
         },
+        "bzx3i8ubvhv0": {
+            "source": "You do not have access.",
+            "locations": ["src/error/error.ts"],
+            "translation": "No tienes acceso."
+        },
         "c05k55td13y2": {
             "source": [".input {$count :number}", ".match $count", "one {{draft}}", "* {{drafts}}"],
             "locations": ["src/draft/draft.ts"],
@@ -1708,6 +1708,11 @@
             "locations": ["src/filter/comparison.ts"],
             "translation": "en los próximos 7 días"
         },
+        "hzc4atdh9dxm": {
+            "source": "It needs approval first.",
+            "locations": ["src/error/error.ts"],
+            "translation": "Primero necesita aprobación."
+        },
         "ih5yyut6t7yc": {
             "source": "this week",
             "context": "option",
@@ -1731,10 +1736,10 @@
             "locations": ["src/trait/controlled.ts"],
             "translation": "Aprobar plan"
         },
-        "jvw89z8f3skf": {
-            "source": "This was deleted too long ago to restore.",
+        "jozjdgmtz0zs": {
+            "source": "The action does not apply here.",
             "locations": ["src/error/error.ts"],
-            "translation": "Esto se eliminó hace demasiado tiempo para restaurarlo."
+            "translation": "La acción no aplica aquí."
         },
         "kroqwh3400wa": {
             "source": "Release consumer",
@@ -1844,11 +1849,6 @@
             "locations": ["src/filter/comparison.ts"],
             "translation": "hoy"
         },
-        "up97eau9j4ap": {
-            "source": "This already exists.",
-            "locations": ["src/error/error.ts"],
-            "translation": "Esto ya existe."
-        },
         "v294wi41ozgq": {
             "source": [".input {$count :number}", ".match $count", "one {{term}}", "* {{terms}}"],
             "locations": ["src/dictionary/term.ts"],
@@ -1858,11 +1858,6 @@
                 "one {{término}}",
                 "* {{términos}}"
             ]
-        },
-        "v6dbp1t1n2k": {
-            "source": "This can't change now.",
-            "locations": ["src/error/error.ts"],
-            "translation": "Esto no se puede cambiar ahora."
         },
         "vl62a65k7erz": {
             "source": [
@@ -1883,6 +1878,11 @@
             ],
             "locations": ["src/presentation/value.ts"],
             "translation": ".input {$count :number} .match $count one {{cada minuto}} * {{cada {$count} minutos}}"
+        },
+        "w0jooq8kpy08": {
+            "source": "It was deleted for good.",
+            "locations": ["src/error/error.ts"],
+            "translation": "Se eliminó para siempre."
         },
         "xhrgswlvu3yu": {
             "source": "Could not change the state of {$objects}",
