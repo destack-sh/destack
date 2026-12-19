@@ -261,7 +261,8 @@ test("write a timing as how often it repeats", () => {
         "Every hour",
         "Every 15 minutes",
         "0 9 * * 1-5",
-        "Mar 23, 2026 at 9:00 AM",
+        // write a one-off as the locale writes its date and time, whose wording ICU owns
+        plain.date(Date.UTC(2026, 2, 23, 9), { dateStyle: "medium", timeStyle: "short" }),
         true,
     ]);
 });
