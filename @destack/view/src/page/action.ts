@@ -955,7 +955,10 @@ export class ActionRegistry {
                     const found = await this.#object(person, own);
                     const { type, row } = present(found, `the row of person '${person.id}'`);
 
-                    return Choice.object(type, person, row, own.$context(), localization);
+                    return Choice.object(
+                        person,
+                        type.appearance(row, own.$context(), localization),
+                    );
                 }),
             );
         } finally {
@@ -986,8 +989,11 @@ export class ActionRegistry {
                 const titling = by === undefined ? undefined : await this.#object(row[by]);
 
                 return titling === undefined
-                    ? Choice.object(type, reference, row, context, localization)
-                    : Choice.object(titling.type, reference, titling.row, context, localization);
+                    ? Choice.object(reference, type.appearance(row, context, localization))
+                    : Choice.object(
+                          reference,
+                          titling.type.appearance(titling.row, context, localization),
+                      );
             }),
         );
     }
@@ -1226,7 +1232,7 @@ export class ActionRegistry {
                 `the row of '${reference.id}'`,
             );
 
-            return Choice.object(type, reference, row, client.$context(), localization);
+            return Choice.object(reference, type.appearance(row, client.$context(), localization));
         } finally {
             opening.abort();
         }
