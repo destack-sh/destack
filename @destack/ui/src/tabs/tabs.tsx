@@ -108,6 +108,8 @@ const styles = style.create({
         boxSizing: "border-box",
         flexShrink: 0,
         blockSize: size[3],
+        // set its first button's glyph at the pane's inset, as rows set theirs
+        paddingInlineStart: `calc(${space[2]} + ${space.rowInset} - (${size[1]} - ${icon.base}) / 2)`,
     },
     // join a header's row
     tabs: {
