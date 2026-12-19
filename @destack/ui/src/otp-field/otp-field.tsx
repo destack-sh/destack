@@ -274,7 +274,7 @@ export function OtpField(given: OtpFieldProperties): JSX.Element {
     const focus = autofocus();
     const bind = (element: HTMLInputElement): void => {
         // adopt digits typed into an SSR-rendered OTP input before hydration
-        if (element.value !== "" && otp.value() === "") {
+        if (element.value !== "" && untrack(() => otp.value()) === "") {
             otp.input(element);
         }
         if (element.ownerDocument.activeElement === element) {
