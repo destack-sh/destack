@@ -13,6 +13,7 @@ import {
     testIdentity,
     testEvents,
     serversOf,
+    TestCaller,
     TestObjectStore,
 } from "../test/index.ts";
 import {
@@ -27,6 +28,9 @@ import {
     defineAction,
     definePackage,
     me,
+    presentable,
+    customizable,
+    archivable,
     selected,
     shareable,
 } from "../index.ts";
@@ -34,6 +38,7 @@ import {
     AccessContext,
     Caller,
     CONTAINED,
+    PRESENT,
     principal,
     through,
     accessTables,
@@ -1414,6 +1419,7 @@ test("write and read a text field through a tab", async () => {
     const shelves = tab.$collection(shelf).findMany().subscribe();
     onTestFinished(() => shelves.close());
     await shelves.ready;
+    // stop recording
     watching.abort();
     await watched;
 
@@ -1434,6 +1440,132 @@ test("write and read a text field through a tab", async () => {
         texts: ["Ship it"],
         divergences: 0,
     });
+});
+
+/** The package version serving crates. */
+const CRATES = PackageVersion.parse({
+    id: "package-01996ab0-0000-7000-8000-0000000000c5",
+    name: "@example/crates",
+    version: "2026.12.0",
+});
+
+/** Crates of a space in another package. */
+const crate = defineObject(
+    {
+        name: "crate",
+        plural: "crates",
+        title: t`${plural(argument("count"), { one: "crate", other: "crates" })}`,
+        scope: space,
+        fields: {},
+        traits: [presentable(), customizable(), archivable({ by: "write" })],
+        access: {
+            permissions: { read: through("scope", "read"), write: through("scope", "read") },
+        },
+    },
+    (method) => ({ create: method.create() }),
+    { package: CRATES },
+);
+
+/** The package serving crates. */
+const cratesPackage = definePackage({ ...testIdentity, objects: [crate] }, { package: CRATES });
+
+test("read another package's object after a declare", async () => {
+    // serve a private space alice reads
+    const simulation = testSimulation();
+    const world = simulation.environment("test");
+    const alice = Identifier.create("user", world);
+    const caller = principal.user.reference("universe", alice);
+    const objects = await TestObjectStore.open({
+        packages: [sheetsPackage, cratesPackage],
+        scope: space.reference(Scope.universe.id, spaceId),
+        visibility: "private",
+        simulation,
+        node: "machine",
+    });
+    onTestFinished(() => objects[Symbol.asyncDispose]());
+    const access = new TestAccess(objects.database, world);
+    await access.replicateRelationship(
+        space.reference(Scope.universe.id, spaceId),
+        "reader",
+        caller,
+        0,
+    );
+
+    // grant the frame sheets and PRESENT
+    const app = principal.client.reference(Scope.universe.id, "sheets-frame");
+    await access.replicateGrant(caller, app, [
+        { permission: sheet.permission("read"), scope: spaceId },
+        { permission: sheet.permission("write"), scope: spaceId },
+        { permission: PRESENT, scope: spaceId },
+    ]);
+    const frame = new TestCaller(objects, alice, false, [app]);
+
+    // open a tab of sheets through the frame
+    const environment = new BrowserSimulation(simulation).environment("browser");
+    const types = { sheet };
+    const browser = principal.device.reference("universe", Identifier.create("device", world));
+    const worker = deviceWorker({
+        database: await deviceDatabase(types, environment),
+        objects: types,
+        caller,
+        device: browser,
+        remote: (at: string) => frame.connect(sheetsPackage, { scope: at }),
+        environment,
+    });
+    const tab = ChannelReplica.open({
+        environment,
+        name: "notes",
+        objects: types,
+        scope: spaceId,
+        caller,
+        election: openElection(worker, environment),
+    });
+    onTestFinished(() => tab.$close());
+    await tab.$ready;
+    const crateId = (await objects.as(alice).client(cratesPackage).crate.create({ spaceId })).id;
+
+    // record each value of a live sheet query
+    const sheetId = (await tab.sheet.create({ spaceId })).id;
+    const sheets = tab.sheet.findMany({ where: { id: { in: [sheetId] } } }).subscribe();
+    onTestFinished(() => sheets.close());
+    await sheets.ready;
+    const values: string[] = [];
+    const stop = new AbortController();
+    const recording = (async () => {
+        for await (const snapshot of sheets.watch(stop.signal)) {
+            values.push(`${snapshot.value.length}:${snapshot.isComplete}`);
+        }
+    })().catch((error: unknown) => {
+        // end once stopped
+        if (error !== stop.signal.reason) {
+            throw error;
+        }
+    });
+
+    // wait for the first value
+    await expect.poll(() => values.length).toBeGreaterThan(0);
+
+    // follow a crate of another package by id
+    await tab.$declare([crate.typeReference]);
+    const crates = tab
+        .$collection(crate)
+        .findMany({
+            ...crate.lifecycle.everyPhase,
+            where: { id: { in: [crateId] } },
+            with: crate.extended,
+        })
+        .subscribe();
+    onTestFinished(() => crates.close());
+    await crates.ready;
+
+    stop.abort();
+    await recording;
+
+    // expect the crate and the sheet in every value
+    expect({
+        crates: (await crates.read()).map((each) => each.id),
+        sheets: [...new Set(values)],
+    }).toEqual({ crates: [crateId], sheets: ["1:true"] });
 });
 
 test("follow nested cards through reopen", async () => {
