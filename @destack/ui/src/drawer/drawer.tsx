@@ -3,6 +3,7 @@ import { field } from "@destack/object";
 import * as style from "@destack/style";
 import { transition } from "@destack/theme/motion";
 import { color, motion, radius, shadow, size, space } from "@destack/theme/tokens.stylex";
+import { transitionProperty } from "@destack/theme/motion.stylex";
 import {
     type Accessor,
     createContext,
@@ -85,7 +86,7 @@ const styles = style.create({
     snapping: {
         maxHeight: "none",
         maxWidth: "none",
-        transitionProperty: "transform, height, width, display, overlay",
+        transitionProperty: transitionProperty.sheet,
         transitionDuration: motion.durationMedium,
         transitionTimingFunction: motion.easingEmphasised,
     },
