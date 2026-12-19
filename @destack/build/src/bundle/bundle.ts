@@ -20,7 +20,7 @@ const CHUNK_FILE = /^(?<digest>[0-9a-f]{64})\.js(?<map>\.map)?$/u;
 export const BUNDLE_FORMAT = new Format("@destack/build", "bundle", { current: 3, oldest: 2 });
 
 /** The cache key of linked bundles, raised when linking or Rolldown changes what a link writes. */
-export const LINK_CACHE_KEY = 17;
+export const LINK_CACHE_KEY = 18;
 
 /** The runtimes whose code links into bundles. */
 export const BUNDLE_RUNTIMES = ["browser", "workerd"] as const;
