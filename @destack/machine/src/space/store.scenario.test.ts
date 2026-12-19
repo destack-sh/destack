@@ -526,7 +526,7 @@ test("project mentions across computers", async () => {
     const read = async () =>
         (await notifications.select().from(notice.table))
             .filter((row) => row.recipientId === recipient.id && row.scope === spaceId)
-            .map((row) => [row.content.body, row.content.title, row.summary]);
+            .map((row) => [row.body, row.title, row.summary]);
     await home.waitUntil(notifications, async () => (await read()).length === 1);
     expect(await read()).toEqual([
         ["@owner@example.test a question for you", "Mentioned in ⁨⁨Remark⁩ on ⁨Launch⁩⁩", "1 mention"],
