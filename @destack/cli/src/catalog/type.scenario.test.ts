@@ -330,6 +330,7 @@ Usage: destack card <command>
   <id> pin            Pin
   <id> copy           Duplicate
   <id> save-template  Save as template
+  <id> repeat         Repeat
   <id> relationships  Show access
   <id> grant          Share
   <id> invite         Invite
