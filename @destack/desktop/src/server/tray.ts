@@ -209,7 +209,9 @@ export class Tray {
     /** Show that the account is out of reach, in the status line and on hover. */
     async failed(): Promise<void> {
         // send the line in the section and the tooltip
-        const line = this.#localization.render(t`Cannot reach your account`);
+        const line = this.#localization.render(
+            t`Cannot reach your account. Check your connection and try again.`,
+        );
         await this.#menu.set("serving", [{ kind: "label", title: line }]);
         await this.#tooltip(this.#localization.render(TOOLTIP, { line }));
     }
