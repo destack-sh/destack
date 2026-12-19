@@ -127,17 +127,17 @@ export class Health {
         );
     }
 
-    /** Read when to ask again: later while starting, at once while draining, absent otherwise. */
+    /** Read when to ask again: later while starting or stopped, at once while draining. */
     static #wait(status: Exclude<HealthStatus, "up">): number | undefined {
-        // retry a starting server later
-        if (status === "starting") {
+        // retry a starting or stopped server later, as a stopped server restarts or is replaced
+        if (status === "starting" || status === "stopped") {
             return STARTING_RETRY_MILLISECONDS;
         }
         // retry a draining server at once
         else if (status === "draining") {
             return 0;
         }
-        // state no wait for a server that is down or stopped
+        // state no wait for a server that is down
         else {
             return undefined;
         }

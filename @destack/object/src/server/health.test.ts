@@ -100,19 +100,22 @@ test("wait for serving", async () => {
 });
 
 test("answer readiness probes with their waits", () => {
-    // probe a server still starting, one draining, and one that is down
+    // probe a server still starting, one draining, one stopped and one that is down
     const world = testSimulation().environment("test");
     const starting = new Health("notes", world.telemetry);
     const draining = new Health("tasks", world.telemetry);
     const down = new Health("files", world.telemetry);
+    const stopped = new Health("pages", world.telemetry);
     starting.set("starting", "the notes open");
     draining.set("draining", "it drains its spaces");
     down.set("down", "the files' database is missing");
+    stopped.set("stopped", "it stopped serving");
 
-    // ask the starting one to retry after a second, the draining one at once, and the down one never
-    expect([answer(starting), answer(draining), answer(down)]).toEqual([
+    // ask each to retry: later, at once, later, never
+    expect([answer(starting), answer(draining), answer(stopped), answer(down)]).toEqual([
         [503, "1"],
         [503, "0"],
+        [503, "1"],
         [503, null],
     ]);
 });
