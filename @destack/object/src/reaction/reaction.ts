@@ -1,4 +1,4 @@
-import { intersection, principal, relation, through } from "@destack/access";
+import { intersection, permission, principal, relation, through, union } from "@destack/access";
 import { defineObject } from "../object/object.ts";
 import { field } from "../field/field.ts";
 import { schema } from "@destack/schema";
@@ -31,6 +31,7 @@ export const reaction = defineObject(
             permissions: {
                 read: through("parent", "read"),
                 write: intersection(relation("author"), through("parent", "react")),
+                delete: union(permission("write"), through("parent", "manage")),
             },
             reserved: ["write"],
         },
