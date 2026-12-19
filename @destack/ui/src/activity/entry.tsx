@@ -441,11 +441,13 @@ export function ActivitySession(properties: {
                             keyed={(line) => ("field" in line ? line.field : line.kind)}
                         >
                             {(line) => (
-                                <ActivityChange
-                                    object={properties.object}
-                                    line={line()}
-                                    properties={properties.properties}
-                                />
+                                <ActivityLine>
+                                    <ActivityChange
+                                        object={properties.object}
+                                        line={line()}
+                                        properties={properties.properties}
+                                    />
+                                </ActivityLine>
                             )}
                         </For>
                     </ActivityChanges>
