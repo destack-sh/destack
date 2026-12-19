@@ -15,15 +15,21 @@ export const file = defineObject(
     {
         name: "file",
         plural: "files",
+        icon: "file",
         title: t`${plural(argument("count"), { one: "file", other: "files" })}`,
         scope: [principal.space],
         fields: {
             /** The bytes, with their name, media type and size. */
             content: field.file(),
             /** The name people see, the sent file's name at first. */
-            name: field.string(schema.string().min(1).max(NAME_LENGTH)),
+            name: field
+                .string(schema.string().min(1).max(NAME_LENGTH))
+                .labeled(t.context("label")`name`),
             /** The words that stand for it, such as an image's alt text and caption. */
-            description: field.string().default(""),
+            description: field
+                .string()
+                .default("")
+                .labeled(t.context("label")`description`),
         },
         access: {
             permissions: {

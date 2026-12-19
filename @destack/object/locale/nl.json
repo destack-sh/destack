@@ -769,6 +769,12 @@
             "locations": ["src/trait/bindable.ts"],
             "translation": "Afnemer koppelen"
         },
+        "2fmc41jtfo5pn": {
+            "source": "description",
+            "context": "label",
+            "locations": ["src/file/object.ts"],
+            "translation": "beschrijving"
+        },
         "2fq8vuuml7rix": {
             "source": "This was deleted, or you can no longer see it.",
             "locations": ["src/error/error.ts"],
@@ -920,7 +926,7 @@
         "2oy8fyg3032ec": {
             "source": "name",
             "context": "label",
-            "locations": ["src/property/property.ts", "src/tag/tag.ts"],
+            "locations": ["src/file/object.ts", "src/property/property.ts", "src/tag/tag.ts"],
             "translation": "naam"
         },
         "2q4nw3owcwd7c": {
