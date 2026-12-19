@@ -299,10 +299,17 @@ export class EphemeralStorage implements AsyncDisposable {
         this.#leaving.clear();
     }
 
-    /** Stop replicating, then close the memory database this store opened. */
+    /** Stop replicating, then close this store's memory database once its types are served. */
     async [Symbol.asyncDispose](): Promise<void> {
+        // stop replicating
         this.close();
-        await this.#memory?.close();
+
+        // finish migrating the served types, then close their database
+        try {
+            await this.#serving;
+        } finally {
+            await this.#memory?.close();
+        }
     }
 
     /** Apply another instance's message. */
