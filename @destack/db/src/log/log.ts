@@ -332,6 +332,7 @@ export class Log {
     async #position(version: number | undefined): Promise<LogPosition> {
         // read the head, with the tables written since the watch caught up on a shared log
         const { commits } = this.database.state;
+        const revision = commits.revision;
         const caught = commits.caughtUp;
         const isCatching = commits.isShared && this.database.driver.transaction === undefined;
         const [row] =
@@ -342,25 +343,26 @@ export class Log {
         const sequence = latestOf(head.logged, head.logStart);
         const position = { log: head.log, epoch: head.epoch, sequence };
 
-        // catch a shared log's watch up at the head
-        if (isCatching) {
+        // catch a shared log's watch up at the head when no commit, reconnect or expiry raced
+        if (isCatching && commits.revision === revision) {
+            const latest = commits.caughtUp;
             // start catching up at the head, the watch having received every commit since delivery began
-            if (caught === undefined) {
+            if (latest === undefined) {
                 commits.catchUp(position, []);
             }
             // wake every table after a restart, or once compaction removed the changes
-            else if (caught.epoch !== head.epoch || caught.sequence < head.logStart) {
+            else if (latest.epoch !== head.epoch || latest.sequence < head.logStart) {
                 commits.catchUp(position, "every");
             }
             // wake the tables of the commits the watch has yet to receive
-            else if (sequence > caught.sequence) {
+            else if (sequence > latest.sequence) {
                 commits.catchUp(position, head.written);
             }
         }
 
         // keep a head read outside a transaction, which sees committed entries only, after its wakes
         if (this.database.driver.transaction === undefined) {
-            commits.observe(position, version);
+            commits.observe(position, version, revision);
         }
 
         return position;

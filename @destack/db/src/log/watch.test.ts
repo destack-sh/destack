@@ -106,3 +106,36 @@ test("take an own commit's sequence once it follows every commit seen", () => {
         sequence: 8,
     });
 });
+
+test("drop a stale head read after a commit", () => {
+    // watch commits on a channel whose head was cleared by resume
+    let listening: ChannelListener<Commit> | undefined;
+    const channel: Channel<Commit> = {
+        notify: () => undefined,
+        listen: (given) => {
+            listening = given;
+
+            return () => undefined;
+        },
+        delivery: () => DELIVERED,
+        close: async () => {},
+    };
+    const scope = TelemetryScope.of(import.meta.destack.package, Telemetry.none(testHost().clock));
+    const watch = new CommitWatch(channel, new Set(), "writer", scope, "test");
+    watch.declare(["log_note"], ["log_note"]);
+    watch.listen();
+    present(listening, "the watch's listener").resume?.();
+
+    // start a head read at 3, commit 6 while it is in flight, then finish observing 3
+    const tables = new Set(["log_note"]);
+    watch.notify(tables, new Set(), 3);
+    const revision = watch.revision;
+    watch.notify(tables, new Set(), 6);
+    watch.observe({ log: "log", epoch: "epoch", sequence: 3 }, undefined, revision);
+
+    // keep 6 and leave the head unset instead of rewinding to 3
+    expect({ sequence: watch.sequence, position: watch.position }).toEqual({
+        sequence: 6,
+        position: undefined,
+    });
+});

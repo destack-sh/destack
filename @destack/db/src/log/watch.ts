@@ -56,6 +56,8 @@ export class CommitWatch {
     #caughtUp: Omit<LogPosition, "log"> | undefined;
     /** The wakes since the watch began: each commit received, delivery start and stop. */
     #generation = 0;
+    /** The head-affecting events since the watch began: commits, pauses, resumes and expiries. */
+    #revision = 0;
     /** The waits for this connection's commit tokens to reach every listening party. */
     readonly #deliveries = new Map<string, Delivery>();
     /** This connection's commit tokens the channel will echo, by their delivery round. */
@@ -131,7 +133,12 @@ export class CommitWatch {
     }
 
     /** Take a committed head read at a data version, restarting the sequence at a new epoch. */
-    observe(position: LogPosition, version: number | undefined): void {
+    observe(position: LogPosition, version: number | undefined, revision?: number): void {
+        // drop a head read that raced with a commit, pause, resume or expiry
+        if (revision !== undefined && revision !== this.#revision) {
+            return;
+        }
+
         // keep the log and epoch, raising the sequence within them and restarting it at new ones
         const head = this.#head;
         const isSame = head?.log === position.log && head.epoch === position.epoch;
@@ -164,6 +171,11 @@ export class CommitWatch {
     /** The wakes since the watch began: each commit received, delivery start and stop. */
     get generation(): number {
         return this.#generation;
+    }
+
+    /** The head-affecting events since the watch began: commits, pauses, resumes and expiries. */
+    get revision(): number {
+        return this.#revision;
     }
 
     /** Whether the watch listens for the commits announced on its channel. */
@@ -415,6 +427,8 @@ export class CommitWatch {
 
     /** Expire every cached read and the known head, waking no reader, such as after a lost race. */
     expire(): void {
+        // count the expiry, then clear cached reads and the known head
+        this.#revision += 1;
         this.#expire([...this.#tables, ...LOG_TABLES]);
         this.#head = undefined;
         this.#read = undefined;
@@ -422,7 +436,8 @@ export class CommitWatch {
 
     /** Take a commit's last sequence, forgetting the head after a logged commit without one. */
     #take(tables: readonly string[], sequence: number | undefined): void {
-        // advance to the sequence
+        // count the head change, then advance to the sequence
+        this.#revision += 1;
         if (sequence !== undefined) {
             this.#sequence = Math.max(this.#sequence, sequence);
         }
@@ -541,6 +556,7 @@ export class CommitWatch {
             resume: () => {
                 // receive from here on, forget the head and wake every reader, as a reconnect may have lost notifications
                 this.#isListening = true;
+                this.#revision += 1;
                 this.#head = undefined;
                 this.#forgetLost();
                 this.#settleListening();
@@ -550,6 +566,7 @@ export class CommitWatch {
             pause: () => {
                 // stop trusting what readers stored until delivery resumes, starting the next round
                 this.#isListening = false;
+                this.#revision += 1;
                 this.#round += 1;
             },
         });

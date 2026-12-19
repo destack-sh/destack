@@ -609,7 +609,6 @@ test("wait for positions", async () => {
     const position = (await database.log.position()).sequence;
 
     // return at once for a known position, failing each hung wait within its own second
-    // NOTE #Robustness: hangs about 1 in 20 runs on a loaded PostgreSQL
     await waitFor(database, position);
 
     // wake on this connection's next commit
