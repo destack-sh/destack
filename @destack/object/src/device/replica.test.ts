@@ -23,6 +23,7 @@ import {
     propagated,
     type CallableName,
     trashable,
+    DURABLE_PUBLICATION,
     defineAction,
     definePackage,
     me,
@@ -39,7 +40,17 @@ import {
     relation,
 } from "@destack/access";
 import { TestAccess } from "@destack/access/test";
-import { ObjectReference, RequestId, Scope, type Subject } from "@destack/sync";
+import {
+    ObjectReference,
+    ReplicaSet,
+    RequestId,
+    Scope,
+    type Subject,
+    replica,
+    replicaKey,
+    replicaScope,
+    replicaSubscription,
+} from "@destack/sync";
 import { TestDatabase } from "@destack/db/test";
 import type { DatabaseConnection } from "@destack/db/database";
 import { BrowserSimulation } from "@destack/environment/browser/simulation";
@@ -65,7 +76,7 @@ import { note, notebook, notesPackage } from "../test/note.ts";
 import { cycle, issue, milestone, team, trackerPackage } from "../test/tracker.ts";
 import objectPackage from "../package.ts";
 import { worldTelemetry } from "../test/world.ts";
-import { asc, defineDatabase, Table } from "@destack/db";
+import { asc, defineDatabase, eq, Table, TABLE } from "@destack/db";
 import { userContext, users, userName } from "../../tests/fixture/user.ts";
 import { request, type RequestInput } from "../../tests/fixture/request.ts";
 import { ObjectRemote } from "../replica/remote.ts";
@@ -536,7 +547,7 @@ test("fail follows once the remote refuses the connection for good", async () =>
     await DeviceReplica.migrate(storage.database, scope, { notebook, note });
     const connection = new Observable<ObjectConnectionState>(ObjectConnectionState.online);
     const remote = { ...objects.store.asRemote(Caller.of(caller)), connection };
-    const replica = await DeviceReplica.open({
+    const notes = await DeviceReplica.open({
         environment,
         database: storage.database,
         objects: { notebook, note },
@@ -544,15 +555,15 @@ test("fail follows once the remote refuses the connection for good", async () =>
         caller,
         remote,
     });
-    onTestFinished(() => replica.$close());
+    onTestFinished(() => notes.$close());
 
     // end the person's session while a follow waits, then follow again
     const ended = CallError.http("UNAUTHORIZED", {
         message: "authentication required: the person's session ended",
     });
-    const open = replica.notebook.findMany().subscribe();
+    const open = notes.notebook.findMany().subscribe();
     connection.set(ObjectConnectionState.offline(ended));
-    const later = replica.notebook.findMany().subscribe();
+    const later = notes.notebook.findMany().subscribe();
 
     // expect both follows to fail with the refusal, neither to wait for the replica
     const refused = [
@@ -2338,6 +2349,109 @@ test("predict a nested create under its home's identifier", async () => {
         rows: [original.id, stored].toSorted(),
         refused: "cannot predict 'chore.stamp' inside a predicted call: it is unpredicted",
     });
+});
+
+test("read an include held in another scope's replica", async () => {
+    // serve the tracker, beside a team of another space
+    const objects = await TestObjectStore.open({
+        packages: [trackerPackage],
+        scope: space.reference(Scope.universe.id, spaceId),
+    });
+    onTestFinished(() => objects[Symbol.asyncDispose]());
+    const { database, environment } = objects;
+    const other = Identifier.create("space", environment);
+    const client = objects.as(users.alice).client(trackerPackage);
+    const ops = await client.team.create({ spaceId, key: "OPS" });
+
+    // hold the team in a replica of the other space decided for alice below her home, as a follow on her behalf writes it
+    const alice = principal.user.reference("universe", users.alice);
+    const table = team.table[TABLE].sqlName;
+    await database.transaction(async (replicating) => {
+        await replicating.update(team.table).set({ scope: other }).where(eq(team.table.id, ops.id));
+        await replicating
+            .insert(replica)
+            .values(
+                Table.completeRow(
+                    replica,
+                    Table.values(replica, { name: "teams", scope: other, tables: [table] }),
+                ),
+            );
+        await replicating.insert(replicaScope).values(
+            Table.completeRow(
+                replicaScope,
+                Table.values(replicaScope, {
+                    name: "teams",
+                    scope: other,
+                    table,
+                    living: other,
+                }),
+            ),
+        );
+        await replicating.insert(replicaSubscription).values(
+            ReplicaSet.subscriptionColumns(
+                { name: "teams", scope: other },
+                {
+                    name: "teams",
+                    publication: DURABLE_PUBLICATION,
+                    scope: other,
+                    target: spaceId,
+                    subject: alice,
+                    parameters: {},
+                },
+                "caller",
+                "pull",
+            ),
+        );
+        await replicating.insert(replicaKey).values(
+            Table.completeRow(
+                replicaKey,
+                Table.values(replicaKey, {
+                    name: "teams",
+                    scope: other,
+                    table,
+                    key: JSON.stringify([table, ops.id]),
+                    concealed: [],
+                }),
+            ),
+        );
+    });
+
+    // file an issue of that team in alice's home
+    const filed = await client.issue.create({ spaceId, team: { id: ops.id }, title: "Ship" });
+
+    // follow the home on a device
+    const storage = await TestDatabase.create([], { environment, dialect: "sqlite" });
+    onTestFinished(() => storage.close());
+    const objectsOf = { issue, team, milestone, cycle };
+    await DeviceReplica.migrate(storage.database, spaceId, objectsOf);
+    const home = await DeviceReplica.open({
+        environment,
+        database: storage.database,
+        objects: objectsOf,
+        scope: spaceId,
+        caller: alice,
+        remote: objects.store.asRemote(Caller.of(alice)),
+    });
+    const tasks = new TaskGroup();
+    tasks.run((signal) => home.$follow(signal));
+    onTestFinished(async () => {
+        await tasks.close();
+        await home.$close();
+    });
+
+    // follow the issues with their teams, then read them on the device as the server reads them
+    const followed = home
+        .$collection(issue)
+        .findMany({ with: { team: true } })
+        .subscribe();
+    onTestFinished(() => followed.close());
+    await followed.ready;
+    const read = async () =>
+        (await home.issue.findMany({ with: { team: true } })).map((row) => [
+            row.id,
+            row.team?.key ?? null,
+        ]);
+    expect(await read()).toEqual([[filed.id, "OPS"]]);
 });
 
 test.for([

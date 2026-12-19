@@ -2578,9 +2578,11 @@ export class DeviceReplica<
         }
 
         // read the scopes as the source does, so relations it measured keep their names
+        // TODO #Incomplete: rows of a replica the source stops sending stay until evicted
         const chain = await this.$replica.chain(this.$database);
+        const replicas = await this.$replica.replicas(this.$database);
 
-        return { ...query, scopes: object.readScopes(chain) };
+        return sync.Node.widen({ ...query, scopes: object.readScopes(chain) }, replicas);
     }
 
     /** Read a query's items from the local replica, stepping its shared dataflow. */
