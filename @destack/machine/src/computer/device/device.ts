@@ -78,7 +78,7 @@ import { DeviceReplica, type DeviceClient } from "@destack/object/device";
 import { PackageVersion, PackageId } from "@destack/package";
 import { Format, Identifier, nth, Ordinal, present, schema } from "@destack/schema";
 import { Scope, Subject } from "@destack/sync";
-import type { Setting } from "@destack/setting";
+import type { Setting, SettingResolution } from "@destack/setting";
 import { deviceSetting, setting, SettingValue } from "@destack/setting/object";
 import settingPackage from "@destack/setting/package";
 import machinePackage from "../../package.ts";
@@ -640,49 +640,56 @@ export class ComputerDevice<
         }
     }
 
-    /** Resolve a setting on this computer. */
+    /** Resolve a setting on this computer, refusing a person's setting while nobody signs in. */
     async setting<Value extends schema.Schema>(
         declared: Setting<Value>,
     ): Promise<schema.Infer<Value>> {
+        // refuse a person's setting without a person
+        if (declared.definition.scope === "user" && (await this.login()) === undefined) {
+            throw MachineError.of("SIGN_IN_UNAUTHENTICATED", "authentication required: signed out");
+        }
+
+        return (await this.resolve(declared)).value;
+    }
+
+    /** Resolve a setting with its sources, this device's values among them. */
+    async resolve<Value extends schema.Schema>(
+        declared: Setting<Value>,
+        space?: Identifier<"space">,
+    ): Promise<SettingResolution<schema.Infer<Value>>> {
+        // read this device's values of the setting, which only the device stores
+        const own = await this.local.deviceSetting.findMany({ where: declared.reference });
         const { scope } = declared.definition;
+        const signedIn = await this.login();
 
-        // read the person's values along their scope chain at the universe
-        if (scope === "user") {
-            const signedIn = await this.login();
-            if (signedIn === undefined) {
-                throw MachineError.of(
-                    "SIGN_IN_UNAUTHENTICATED",
-                    "authentication required: signed out",
-                );
-            }
-
-            // follow the person's values at the universe as the person
-            const session = await this.session(signedIn.id);
-            const userScope = session.credential.subject.id;
-            await using stack = new AsyncDisposableStack();
-            const settings = await this.open(session, { scope: userScope }, { setting }, stack);
-
-            // wait until the follow holds them, as a query's first answer does, then resolve along the chain
-            await settings.setting.findMany({});
-
-            return await SettingValue.resolve(settings.$database.snapshot(), declared, {
-                scope: userScope,
-            });
+        // resolve a device's setting here
+        if (scope === "device") {
+            return declared.resolve({ scope: this.id }, [], [this.id], own);
         }
-        // read the values this device stores
-        else if (scope === "device") {
-            const stored = await this.local.deviceSetting.findMany({
-                where: declared.reference,
-            });
-            const selection = { scope: this.id };
-
-            return declared.resolve(selection, [], [this.id], stored).value;
+        // resolve a person's setting here while nobody signs in
+        else if (scope === "user" && signedIn === undefined) {
+            return declared.resolve({ scope: null }, [], [], own);
+        }
+        // refuse a space setting without a person
+        else if (signedIn === undefined) {
+            throw MachineError.of("SIGN_IN_UNAUTHENTICATED", "authentication required: signed out");
         }
 
-        throw MachineError.of(
-            "SETTING_SCOPE_INVALID",
-            `setting '${declared.name}' is invalid: a '${scope}' setting, and a device can only resolve device and person settings`,
-        );
+        // follow the chain's values as the person
+        const session = await this.session(signedIn.id);
+        const owner =
+            scope === "user"
+                ? session.credential.subject.id
+                : present(space, "the space of a space setting");
+        const location = scope === "user" ? { scope: owner } : { space: owner };
+        await using stack = new AsyncDisposableStack();
+        const settings = await this.open(session, location, { setting }, stack);
+
+        // resolve once the follow has the values
+        await settings.setting.findMany({});
+        const selection = { scope: owner };
+
+        return await SettingValue.resolve(settings.$database.snapshot(), declared, selection, own);
     }
 
     /** Set a setting on this computer, replacing the value set before. */

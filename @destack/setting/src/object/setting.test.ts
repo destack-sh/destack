@@ -171,8 +171,8 @@ test("resolve along the chain", async () => {
     // resolve the set value and the other setting's default
     const view = served.database.snapshot();
     expect([
-        await SettingValue.resolve(view, editor, { scope: alice }),
-        await SettingValue.resolve(view, lineNumbers, { scope: alice }),
+        (await SettingValue.resolve(view, editor, { scope: alice })).value,
+        (await SettingValue.resolve(view, lineNumbers, { scope: alice })).value,
     ]).toEqual(["vim", true]);
 });
 

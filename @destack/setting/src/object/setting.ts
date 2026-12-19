@@ -123,12 +123,13 @@ export interface SettingChain {
 
 /** Reads of the setting values placed in a database. */
 export const SettingValue = {
-    /** Resolve a setting for a selection from the values placed along its scope's chain. */
+    /** Resolve a setting for a selection from the values along its scope's chain and a device's. */
     async resolve<Value extends schema.Schema>(
         reader: Pick<Snapshot, "read">,
         declared: Setting<Value>,
         selection: SettingSelection & { readonly scope: string },
-    ): Promise<schema.Infer<Value>> {
+        device: readonly DeviceValue[] = [],
+    ): Promise<SettingResolution<schema.Infer<Value>>> {
         // read the values the scope and the scopes above it set
         const chain = await SettingValue.chain(reader, selection.scope);
         const values = await reader.read(setting.table).findMany({
@@ -137,7 +138,7 @@ export const SettingValue = {
             },
         });
 
-        return declared.resolve(selection, values, chain).value;
+        return declared.resolve(selection, values, chain, device);
     },
 
     /** List the settings without a default that no value along a selection's chain sets. */

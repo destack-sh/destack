@@ -938,7 +938,7 @@ export class SpacePartition {
                 DeclarationReference.key(each.reference),
                 schema
                     .json()
-                    .parse(await SettingValue.resolve(connection.snapshot(), each, target)),
+                    .parse((await SettingValue.resolve(connection.snapshot(), each, target)).value),
             ]),
         );
 
