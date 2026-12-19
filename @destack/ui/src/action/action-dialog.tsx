@@ -629,7 +629,7 @@ function ActionConfirm(properties: {
                     </AlertDialogTitle>
                     <AlertDialogDescription>
                         {locale().render(
-                            t`${plural(count, { one: "This cannot be undone.", other: "This affects # items and cannot be undone." })}`,
+                            t`${plural(count, { one: "You cannot undo this.", other: "This affects # items. You cannot undo this." })}`,
                         )}
                     </AlertDialogDescription>
                 </AlertDialogHeader>
