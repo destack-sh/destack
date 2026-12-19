@@ -72,6 +72,33 @@ const presence = defineObject(
     }),
 );
 
+/** Where a board's members point, served after presence. */
+const cursor = defineObject(
+    {
+        name: "cursor",
+        plural: "cursors",
+        title: t`${plural(argument("count"), { one: "cursor", other: "cursors" })}`,
+        scope: space,
+        storage: "ephemeral",
+        fields: {
+            member: field.reference(principal.user).caller(),
+            offset: field.integer(),
+        },
+        constraints: {
+            writer: { kind: "unique", on: ["parent", "writerId"] },
+        },
+        access: {
+            permissions: {
+                read: through("parent", "join"),
+                write: intersection(relation("member"), through("parent", "join")),
+            },
+            reserved: ["write"],
+        },
+        traits: [nested({ in: "any", add: "join" })],
+    },
+    (method) => ({ create: method.create() }),
+);
+
 /** Boards their owner shares with viewers, who are present on them. */
 const board = defineObject(
     {
@@ -502,6 +529,33 @@ test("count live viewers", async () => {
             message: "relation 'presences' of object board is invalid: has another origin",
         });
     })();
+});
+
+test("finish serving types before closing", async () => {
+    // keep presence over a durable database's tracker
+    const world = testSimulation().environment("test");
+    const storage = await TestDatabase.create(
+        defineDatabase({
+            name: "main",
+            ...tablesOf({ packages: [objectPackage], follows: [], tables: [] }),
+        }),
+        { environment: world, isMigrated: true },
+    );
+    onTestFinished(() => storage.close());
+    const durable = await storage.connect(storage.database.tables);
+    const ephemeral = present(
+        await EphemeralStorage.open(spaceId, [presence], durable.tracker, (tables) =>
+            sqlite.connectBunSqlite(":memory:", tables, { environment: world }),
+        ),
+        "the ephemeral storage",
+    );
+
+    // serve cursors, then close at once
+    ephemeral.serve([cursor]);
+    const ready = ephemeral.ready();
+    await ephemeral[Symbol.asyncDispose]();
+
+    await expect(ready).resolves.toBeUndefined();
 });
 
 /** Serve boards from two instances over one durable database. */
