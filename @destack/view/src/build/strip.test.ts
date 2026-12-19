@@ -105,3 +105,30 @@ test("expand shorthand component properties on workerd", () => {
 test("skip modules without view declarations on workerd", () => {
     expect(stripView(`export const value = 1;`, "plain.ts", "workerd")).toBe(undefined);
 });
+
+test("refuse static .tsx imports on workerd", () => {
+    // static default import from a route declaration
+    const route = [
+        `import StartRoute from "./start.tsx";`,
+        `import { defineRoute } from "@destack/view/declare";`,
+        `export const start = defineRoute("/", { title: "Start", component: () => Promise.resolve({ default: StartRoute }) });`,
+    ].join("\n");
+    expect(() => stripView(route, "src/view/main/route.ts", "workerd")).toThrow(
+        "module 'src/view/main/route.ts' is invalid: static import './start.tsx' pulls a view module into workerd",
+    );
+
+    // static named import from a package declaration
+    const packageSource = `import { HOME_ICON } from "./view/installation/icon.tsx";\nexport const icon = HOME_ICON;\n`;
+    expect(() => stripView(packageSource, "src/package.ts", "workerd")).toThrow(
+        "module 'src/package.ts' is invalid: static import './view/installation/icon.tsx' pulls a view module into workerd",
+    );
+
+    // allow type-only imports from .tsx modules, both whole-declaration and inline
+    const typed = [
+        `import type { StartProps } from "./start.tsx";`,
+        `import { type OtherProps } from "./other.tsx";`,
+        `export { type StartProps } from "./start.tsx";`,
+        `export type Props = StartProps & OtherProps;`,
+    ].join("\n");
+    expect(stripView(typed, "src/view/main/route.ts", "workerd")).toBe(undefined);
+});

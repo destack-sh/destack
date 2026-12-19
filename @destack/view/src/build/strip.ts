@@ -19,6 +19,9 @@ const ROUTES_COMPONENT_PROPERTIES = new Set(["list", "object"]);
 /** The refusal replacing a stripped view component thunk on runtimes that render no views. */
 const UNAVAILABLE_COMPONENT = `() => Promise.reject(new Error("view components cannot load on workerd"))`;
 
+/** A static import or re-export targeting a JSX/TSX view module. */
+const VIEW_MODULE = /\.[jt]sx$/u;
+
 /** One source span replacement produced by view stripping. */
 interface Edit {
     /** Start offset in the source text. */
@@ -31,7 +34,10 @@ interface Edit {
 
 /** Strip runtime-foreign modules from view and route declarations for a target runtime. */
 export function stripPlugin(runtime: StripRuntime): Plugin {
-    const code = runtime === "browser" ? /defineView/u : /define(?:View|Route|Routes|PhaseRoute)/u;
+    const code =
+        runtime === "browser"
+            ? /defineView/u
+            : /define(?:View|Route|Routes|PhaseRoute)|\.[jt]sx["']/u;
 
     return {
         name: `${VIEW_PACKAGE}/strip`,
@@ -62,7 +68,7 @@ export function stripView(
     }
 
     // collect the edits for this runtime
-    const edits = collectEdits(parsed.program, code, runtime);
+    const edits = collectEdits(parsed.program, code, path, runtime);
     if (edits.length === 0) {
         return undefined;
     }
@@ -80,10 +86,30 @@ export function stripView(
 }
 
 /** List the source edits stripping runtime-foreign view modules in a parsed program. */
-function collectEdits(program: ESTree.Program, code: string, runtime: StripRuntime): Edit[] {
+function collectEdits(
+    program: ESTree.Program,
+    code: string,
+    path: string,
+    runtime: StripRuntime,
+): Edit[] {
     // collect removals and component replacements in one AST pass
     const edits: Edit[] = [];
     const isWorkerd = runtime === "workerd";
+
+    // refuse static runtime imports of JSX/TSX view modules on workerd
+    const refuseViewImport = (specifier: string | undefined, kind: string | undefined): void => {
+        if (
+            isWorkerd &&
+            kind !== "type" &&
+            specifier !== undefined &&
+            VIEW_MODULE.test(specifier)
+        ) {
+            throw ViewError.of(
+                "SOURCE_INVALID",
+                `module '${path}' is invalid: static import '${specifier}' pulls a view module into workerd; load components lazily with () => import(...)`,
+            );
+        }
+    };
 
     // delete a property along with any trailing comma
     const remove = (property: ESTree.Node): void => {
@@ -112,8 +138,28 @@ function collectEdits(program: ESTree.Program, code: string, runtime: StripRunti
         );
     };
 
-    // walk view and route declaration calls in the module
+    // walk imports and view/route declaration calls in the module
     new Visitor({
+        ImportDeclaration(node) {
+            const isTypeOnly =
+                node.importKind === "type" ||
+                (node.specifiers.length > 0 &&
+                    node.specifiers.every(
+                        (specifier) =>
+                            specifier.type === "ImportSpecifier" && specifier.importKind === "type",
+                    ));
+            refuseViewImport(node.source.value, isTypeOnly ? "type" : node.importKind);
+        },
+        ExportNamedDeclaration(node) {
+            const isTypeOnly =
+                node.exportKind === "type" ||
+                (node.specifiers.length > 0 &&
+                    node.specifiers.every((specifier) => specifier.exportKind === "type"));
+            refuseViewImport(node.source?.value, isTypeOnly ? "type" : node.exportKind);
+        },
+        ExportAllDeclaration(node) {
+            refuseViewImport(node.source.value, node.exportKind);
+        },
         CallExpression(node) {
             if (node.callee.type !== "Identifier") {
                 return;
