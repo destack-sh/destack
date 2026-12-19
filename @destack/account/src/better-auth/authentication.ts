@@ -25,10 +25,15 @@ import { AccountError } from "../error/error.ts";
 export const AccountAuthentication = {
     /** Verify the universe's access tokens by its current keys in a reader of its identities. */
     universe(
-        reader: Pick<Snapshot, "read">,
+        reader: DatabaseConnection | Pick<Snapshot, "read">,
         issuer: string,
         environment: Pick<Environment, "crypto" | "telemetry">,
     ): TokenVerifier {
+        // cache issuer trust by table commit version when given a database connection
+        if ("cacheVersions" in reader) {
+            return Identity.verifier(reader, () => issuer, environment, { isUniverseOnly: true });
+        }
+
         return new TokenVerifier({
             issuers: async (name) =>
                 name === issuer ? await Identity.trust(reader, name, issuer) : undefined,

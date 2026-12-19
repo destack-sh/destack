@@ -4,12 +4,12 @@ import {
     Bearer,
     type TokenTrust,
     type TokenVerification,
-    type TokenVerifier,
+    TokenVerifier,
 } from "@destack/access/token";
-import type { Crypto } from "@destack/environment";
+import type { Crypto, Environment } from "@destack/environment";
 import { Scope } from "@destack/sync";
-import type { SelectRecord } from "@destack/db";
-import type { Snapshot } from "@destack/db/database";
+import { TABLE, type SelectRecord } from "@destack/db";
+import type { DatabaseConnection, Snapshot } from "@destack/db/database";
 import { EVERY_SCOPE, defineObject, field, nested, type Shape } from "@destack/object";
 import { IdentityOperation, KeySet, PublicKey } from "@destack/identity";
 import { Key } from "./key.ts";
@@ -221,6 +221,49 @@ export const Identity = {
         }
 
         return { authority: signer.authority, keys: { keys: found.signingKeys } };
+    },
+
+    /** Build a token verifier caching issuer trust by the identity tables' commit versions. */
+    verifier(
+        database: DatabaseConnection,
+        universe: () => string | Promise<string>,
+        environment: Pick<Environment, "crypto" | "telemetry">,
+        options: { readonly isUniverseOnly?: boolean } = {},
+    ): TokenVerifier {
+        // cache per-issuer trust while the identity and operation tables' commit versions match
+        const watched = [identity.table[TABLE].sqlName, operation.table[TABLE].sqlName];
+        const snapshot = database.snapshot();
+        let cache:
+            | { readonly stamp: string; readonly entries: Map<string, TokenTrust | undefined> }
+            | undefined;
+
+        return new TokenVerifier({
+            issuers: async (issuer) => {
+                // reuse the cached trust when the identity tables have not committed since
+                const stamp = database.cacheVersions(watched)?.join(",");
+                if (stamp !== undefined && cache?.stamp === stamp && cache.entries.has(issuer)) {
+                    return cache.entries.get(issuer);
+                }
+
+                // resolve the issuer's trust and store it under the current table commit stamp
+                const expected = await universe();
+                const resolved =
+                    options.isUniverseOnly === true && issuer !== expected
+                        ? undefined
+                        : await Identity.trust(snapshot, issuer, expected);
+                if (stamp !== undefined) {
+                    const entries =
+                        cache?.stamp === stamp
+                            ? cache.entries
+                            : new Map<string, TokenTrust | undefined>();
+                    entries.set(issuer, resolved);
+                    cache = { stamp, entries };
+                }
+
+                return resolved;
+            },
+            environment,
+        });
     },
 
     /** Verify a request's bearer token and a machine token's key, absent without a token. */
