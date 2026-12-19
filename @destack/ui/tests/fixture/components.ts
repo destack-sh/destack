@@ -20,11 +20,13 @@ const STATE = new Set([
 /** The components only browser scenarios show: painters, and readers of a view's objects. */
 const BROWSER: ReadonlySet<string> = new Set([
     "backdrop",
+    "favicon",
     "frame",
     "object-activity",
     "object-chip",
     "object-layout",
     "object-phase",
+    "object-picture",
     "object-term",
 ]);
 
