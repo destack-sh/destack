@@ -668,9 +668,8 @@ export class ObjectSource {
             );
         const unknown = entries.find(([, query]) => !isKnown(query));
 
-        // leave out unknown types in a scope homed here, which has none of their rows
+        // log and leave out unknown types in a scope homed here, which has none of their rows
         if (unknown === undefined || isHome) {
-            // log each left out query, which its stream never answers
             for (const [name, query] of entries.filter(([, each]) => !isKnown(each))) {
                 this.store.instruments.log.warn("destack.object.query.unserved", {
                     "destack.query.name": name,
