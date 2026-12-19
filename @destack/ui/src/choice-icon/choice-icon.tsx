@@ -1,13 +1,14 @@
 import { swatches } from "@destack/theme/swatch";
 import * as style from "@destack/style";
 import { icon, radius } from "@destack/theme/tokens.stylex";
-import { type Choice, PresentableField } from "@destack/object";
+import { type Choice, type Icon, type ObjectAppearance, PresentableField } from "@destack/object";
+import type { SwatchName } from "@destack/style";
 import { ObjectReference } from "@destack/sync";
 import { createMemo, type JSX, ObjectLookupContext, Show, useContext } from "@destack/view";
 import { Glyph, GlyphValue } from "../glyph/index.ts";
 import { icons } from "../icon/icons.stylex.ts";
 
-/** The styles of a choice's icon and of its color. */
+/** The styles of an icon and of its color. */
 const styles = style.create({
     // take the size its container sets, else the size of the text around it, as icons do
     glyph: {
@@ -41,13 +42,45 @@ export function ChoiceIcon(properties: {
     /** The choice. */
     readonly choice: Choice;
 }): JSX.Element {
-    // follow the choice, showing an image icon from the object it is on
+    return (
+        <Mark
+            icon={properties.choice.icon}
+            color={properties.choice.color}
+            image={() => ObjectReference.parse(properties.choice.value)}
+        />
+    );
+}
+
+/** Render an object's icon as it appears, else its color as a dot, nothing without either. */
+export function ObjectIcon(properties: {
+    /** The object. */
+    readonly reference: ObjectReference;
+    /** How the object appears. */
+    readonly appearance: ObjectAppearance;
+}): JSX.Element {
+    return (
+        <Mark
+            icon={properties.appearance.icon}
+            color={properties.appearance.color}
+            image={() => properties.reference}
+        />
+    );
+}
+
+/** Render an icon, else a color as a dot, nothing without either. */
+function Mark(properties: {
+    /** The icon, none without one. */
+    readonly icon: Icon | undefined;
+    /** The color, none without one. */
+    readonly color: SwatchName | undefined;
+    /** Read the object whose stored image the icon is. */
+    readonly image: () => ObjectReference;
+}): JSX.Element {
+    // show an image icon from the object it is on
     const lookup = useContext(ObjectLookupContext);
-    const hue = () => properties.choice.color;
     const glyph = createMemo(
         (): GlyphValue | undefined => {
-            const chosen = properties.choice.icon;
-            const value = properties.choice.value;
+            const chosen = properties.icon;
 
             // show a chosen icon as it is
             if (chosen === undefined || !("file" in chosen)) {
@@ -55,19 +88,17 @@ export function ChoiceIcon(properties: {
             }
             // show a stored image from the object it is on
             else if (lookup !== null) {
-                return {
-                    source: lookup.address(ObjectReference.parse(value), PresentableField.icon),
-                };
+                return { source: lookup.address(properties.image(), PresentableField.icon) };
             }
             // refuse a stored image outside a mounted view
             else {
-                throw new TypeError("a choice's stored image needs a mounted view");
+                throw new TypeError("a stored image icon needs a mounted view");
             }
         },
         { equals: (one, other) => GlyphValue.isSame(one, other) },
     );
     const tint = () => {
-        const own = hue();
+        const own = properties.color;
 
         return own === undefined ? undefined : swatches[own].mark;
     };
@@ -85,13 +116,7 @@ export function ChoiceIcon(properties: {
                 </Show>
             }
         >
-            {(shown) => (
-                <Glyph
-                    glyph={shown()}
-
-                    xstyle={[styles.glyph, colorOf(tint())]}
-                />
-            )}
+            {(shown) => <Glyph glyph={shown()} xstyle={[styles.glyph, colorOf(tint())]} />}
         </Show>
     );
 }
