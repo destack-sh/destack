@@ -77,7 +77,9 @@ const styles = style.create({
         minBlockSize: 0,
         overflowY: "auto",
         gap: space[6],
-        padding: space[4],
+        paddingBlock: space[4],
+        // set its content at the pane's inset, under its header's first glyph
+        paddingInline: `calc(${space[2]} + ${space.rowInset})`,
     },
     // stack an object's groups of properties as the inspector stacks its objects
     object: {
