@@ -51,12 +51,17 @@ export class ObjectLookup {
         this.#owner = getOwner();
     }
 
-    /** Write the address of an object's file version below the origin of its type's package. */
+    /** Write the address of an object's file version, which the page loads with its own cookie. */
     address(object: LookupObject, field: string, file: ObjectFile): string {
         // address the field's file below the package storing its type
         const reference = object.type.reference(object.row.scope, object.row.id);
         const path = ScopePath.package(reference.scope, object.type.package.id);
-        const address = new URL(ObjectFile.address(this.mount.origin(path).url, reference, field));
+
+        // take the shell's origin for a mounted view, as the page it renders in has that origin
+        const host = this.mount.host;
+        const base =
+            host?.kind === "mount" ? new URL(path, host.origin).href : this.mount.origin(path).url;
+        const address = new URL(ObjectFile.address(base, reference, field));
 
         // mark the version by its signature, so a replaced file loads anew
         address.searchParams.set(VERSION_PARAMETER, file.signature);

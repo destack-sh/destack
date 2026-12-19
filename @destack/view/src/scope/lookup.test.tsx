@@ -13,6 +13,9 @@ import { ObjectLookup } from "./lookup.ts";
 /** The origin the test view reaches its stores below. */
 const ORIGIN = "https://notes--personal--florian.localhost";
 
+/** The origin of the shell a mounted view renders in. */
+const SHELL = "https://personal--florian.localhost";
+
 /** What a host gives a view mounted in a test. */
 const CONTEXT = ViewContext.parse({
     installation: { id: "installation-01996ab0-0000-7000-8000-00000000f001", name: "home" },
@@ -117,6 +120,42 @@ test("address a person's file in the store of the package declaring their type",
     );
     expect(lookup.address({ type: user, row }, "icon", file)).toBe(
         `${ORIGIN}/.destack/universe/${user.package.id}/store/file/universe/user/${row.id}/icon?v=a`,
+    );
+});
+
+test("address a mounted view's file below the shell's origin, where its page loads it", () => {
+    // mount the view into a shell's page at another origin
+    const channel = new MessageChannel();
+    const lookup = new ObjectLookup({
+        ...ViewMount.detached({
+            context: CONTEXT,
+            clients: () => new Map(),
+            signal: new AbortController().signal,
+            open: never,
+            host: {
+                kind: "mount",
+                origin: SHELL,
+                port: channel.port1,
+                element: document.createElement("div"),
+                url: `${ORIGIN}/main`,
+                category: "main",
+                panel: null,
+            },
+        }),
+        origin: (path) => ({ url: new URL(path, ORIGIN).href, fetch: never }),
+    });
+
+    // address it at the shell, as an image's request carries only the page's cookie
+    const file = {
+        parts: [],
+        size: 0,
+        name: "icon.png",
+        type: "image/png",
+        image: null,
+        signature: "a",
+    };
+    expect(lookup.address({ type: project, row: PROJECT }, "icon", file)).toBe(
+        `${SHELL}/.destack/${PROJECT.scope}/${NOTES.id}/store/file/${PROJECT.scope}/project/${PROJECT.id}/icon?v=a`,
     );
 });
 
