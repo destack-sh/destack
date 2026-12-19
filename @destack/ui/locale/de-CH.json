@@ -2,16 +2,16 @@
     "package": "package-01a1075a-34ee-7343-832f-9faf3e1c456c",
     "locale": "de-CH",
     "messages": {
+        "11jdtyeqbeq4j": {
+            "source": "{$p0} is too large. Choose a file under {$p1}.",
+            "locations": ["src/file-item/limits.ts"],
+            "translation": "{$p0} ist zu gross. Wähle eine Datei unter {$p1}."
+        },
         "1don1gxlmc74u": {
             "source": "Size",
             "context": "label",
             "locations": ["src/value-field/design.scenario.tsx", "src/value-field/typography.tsx"],
             "translation": "Grösse"
-        },
-        "1o6pdeuzb5fwk": {
-            "source": "{$p0} is larger than {$p1}",
-            "locations": ["src/file-item/limits.ts"],
-            "translation": "{$p0} ist grösser als {$p1}"
         },
         "21uc1khhwt22r": {
             "source": "Whether the hours count to 12 beside a day period or to 23, the language's by default.",

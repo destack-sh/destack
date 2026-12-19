@@ -86,6 +86,11 @@
             "locations": ["src/icon-picker/icon-picker.tsx"],
             "translation": "Personas"
         },
+        "11jdtyeqbeq4j": {
+            "source": "{$p0} is too large. Choose a file under {$p1}.",
+            "locations": ["src/file-item/limits.ts"],
+            "translation": "{$p0} es demasiado grande. Elige un archivo de menos de {$p1}."
+        },
         "11nmkqwpq6g4f": {
             "source": "How it takes the focus and closes, as the popover attribute says.",
             "locations": ["src/popover/popover.tsx"],
@@ -419,6 +424,12 @@
             "locations": ["src/glyph-picker/glyph-picker.tsx"],
             "translation": "Icono"
         },
+        "17kz46xbjcm93": {
+            "source": "No headings",
+            "context": "title",
+            "locations": ["src/text/contents.tsx"],
+            "translation": "Sin encabezados"
+        },
         "17q9sbfa3kypo": {
             "source": "Items apart, each in its own box.",
             "locations": ["src/item/item.tsx"],
@@ -453,11 +464,6 @@
             "context": "label",
             "locations": ["src/value-field/tags.tsx"],
             "translation": "Etiqueta"
-        },
-        "184y6x0k48wpv": {
-            "source": "Moving {$p0} was canceled. It returned to position {$p1} of {$p2} in {$p3}.",
-            "locations": ["src/drag/drag.ts"],
-            "translation": "Movimiento de {$p0} cancelado. Vuelve a la posición {$p1} de {$p2} en {$p3}."
         },
         "187ey1zqsvan5": {
             "source": "Go to slide {$p0}",
@@ -1125,11 +1131,6 @@
             "locations": ["src/file-item/limits.ts"],
             "translation": "texto"
         },
-        "1km83du0iwg4f": {
-            "source": "This could not be played.",
-            "locations": ["src/player/player.tsx"],
-            "translation": "No se pudo reproducir."
-        },
         "1kt0xi2rx739x": {
             "source": "Filter",
             "context": "title",
@@ -1234,6 +1235,11 @@
             "source": "Whether the content sits beside a line.",
             "locations": ["src/collapsible/collapsible.tsx"],
             "translation": "Si el contenido va junto a una línea."
+        },
+        "1m7o587bp1148": {
+            "source": "Move canceled. {$p0} is back at position {$p1} of {$p2} in {$p3}.",
+            "locations": ["src/drag/drag.ts"],
+            "translation": "Movimiento cancelado. {$p0} vuelve a la posición {$p1} de {$p2} en {$p3}."
         },
         "1mah4idx8zpyj": {
             "source": "read only",
@@ -1356,11 +1362,6 @@
             "source": "Go to the previous page",
             "locations": ["src/pagination/pagination.tsx"],
             "translation": "Ir a la página anterior"
-        },
-        "1o6pdeuzb5fwk": {
-            "source": "{$p0} is larger than {$p1}",
-            "locations": ["src/file-item/limits.ts"],
-            "translation": "{$p0} supera {$p1}"
         },
         "1o87apecqpcz": {
             "source": "stage",
@@ -1804,11 +1805,6 @@
             "locations": ["src/object-filter/object-filter.scenario.tsx"],
             "translation": "Abierta"
         },
-        "1uqfu9sqh4ofh": {
-            "source": "{$p0} is over no place to drop.",
-            "locations": ["src/drag/drag.ts"],
-            "translation": "{$p0} no se puede soltar aquí."
-        },
         "1uv9qw2qyy0rp": {
             "source": "Italic",
             "context": "action",
@@ -1859,11 +1855,6 @@
             "source": "Open {$p0}",
             "locations": ["src/file-item/file-item.tsx", "src/text/media.tsx"],
             "translation": "Abrir {$p0}"
-        },
-        "1vn6gkg41jd9d": {
-            "source": "Another kind of file",
-            "locations": ["src/file-item/limits.ts"],
-            "translation": "Otro tipo de archivo"
         },
         "1vqjt2w33d0q2": {
             "source": "Clear",
@@ -1949,6 +1940,11 @@
             "context": "action",
             "locations": ["src/value-field/state.tsx"],
             "translation": "Restablecer {$p0}"
+        },
+        "1x4c673lg554k": {
+            "source": "Cannot play this.",
+            "locations": ["src/player/player.tsx"],
+            "translation": "No se puede reproducir."
         },
         "1xdrej6vqh6ng": {
             "source": "No fonts.",
@@ -2280,11 +2276,6 @@
             "context": "title",
             "locations": ["src/object-header/text.tsx"],
             "translation": "Insertar"
-        },
-        "22km7rpz6ljz3": {
-            "source": "{$p0} is smaller than {$p1}",
-            "locations": ["src/file-item/limits.ts"],
-            "translation": "{$p0} pesa menos de {$p1}"
         },
         "22n4jz51jsd66": {
             "source": "Remove color",
@@ -3247,6 +3238,11 @@
             "locations": ["src/tabs/tabs.tsx"],
             "translation": "Cómo distinguen las pestañas la que se muestra."
         },
+        "2gnibvp04bwyd": {
+            "source": "Could not save this. Try again.",
+            "locations": ["src/form/form.tsx"],
+            "translation": "No se pudo guardar. Inténtalo de nuevo."
+        },
         "2gp5ulvs2elgv": {
             "source": "Emoji",
             "context": "title",
@@ -3326,11 +3322,6 @@
             "context": "action",
             "locations": ["src/text-editor/actions.ts"],
             "translation": "Negrita"
-        },
-        "2hpe0xjbkcc21": {
-            "source": "{$p0} is another kind of file",
-            "locations": ["src/file-item/limits.ts"],
-            "translation": "{$p0} es de otro tipo de archivo"
         },
         "2hwfcgw30eg6c": {
             "source": "autohide",
@@ -3414,11 +3405,6 @@
             "locations": ["src/diff/diff.tsx"],
             "translation": "espacios"
         },
-        "2jahiuukslejw": {
-            "source": "This could not be saved. Try again.",
-            "locations": ["src/form/form.tsx"],
-            "translation": "No se pudo guardar. Inténtalo de nuevo."
-        },
         "2jgl6k1mfqiwp": {
             "source": "Weeks",
             "context": "option",
@@ -3492,6 +3478,11 @@
                 "* {{cuadernos}}"
             ]
         },
+        "2kkbgljagu2r": {
+            "source": "Wrong kind of file",
+            "locations": ["src/file-item/limits.ts"],
+            "translation": "Tipo de archivo incorrecto"
+        },
         "2ko6l4lmhea66": {
             "source": "No {$type}",
             "context": "title",
@@ -3559,6 +3550,11 @@
             "context": "option",
             "locations": ["src/object-filter/facet.scenario.tsx"],
             "translation": "Sin etapa"
+        },
+        "2lzy5xy2t30n0": {
+            "source": "Move canceled. {$p0} is back at {$p1}.",
+            "locations": ["src/drag/drag.ts"],
+            "translation": "Movimiento cancelado. {$p0} vuelve a {$p1}."
         },
         "2m131cvd4sryp": {
             "source": "End",
@@ -4004,6 +4000,11 @@
             "context": "title",
             "locations": ["src/toast/toast.tsx"],
             "translation": "Notificaciones"
+        },
+        "2skccevatjtd": {
+            "source": "These {$type} are templates.",
+            "locations": ["src/object-layout/phase.tsx"],
+            "translation": "Estos elementos ({$type}) son plantillas."
         },
         "2sl7cgcjodtjz": {
             "source": "Between two lines, as a day is.",
@@ -4726,21 +4727,6 @@
             "locations": ["src/action/action.ts"],
             "translation": "Descargar"
         },
-        "35l5ibpsh5hh2": {
-            "source": [
-                ".input {$p0 :number}",
-                ".match $p0",
-                "one {{This cannot be undone.}}",
-                "* {{This affects {$p0} items and cannot be undone.}}"
-            ],
-            "locations": ["src/action/action-dialog.tsx"],
-            "translation": [
-                ".input {$p0 :number}",
-                ".match $p0",
-                "one {{Esta acción no se puede deshacer.}}",
-                "* {{Esta acción afecta a {$p0} elementos y no se puede deshacer.}}"
-            ]
-        },
         "35z5vubzhhzgs": {
             "source": "very dark",
             "context": "option",
@@ -4801,11 +4787,6 @@
                 "src/position/position.ts"
             ],
             "translation": "Abajo"
-        },
-        "36rjyodn1brt0": {
-            "source": "Add headings to list them here.",
-            "locations": ["src/text/contents.tsx"],
-            "translation": "Añade encabezados para verlos aquí."
         },
         "36rzs7e7rh1tp": {
             "source": "layout",
@@ -5165,6 +5146,21 @@
             "locations": ["src/event-calendar/state.ts"],
             "translation": ".input {$p0 :number} .match $p0 one {{{$p0} día}} * {{{$p0} días}}"
         },
+        "3cguokvzxr1sv": {
+            "source": [
+                ".input {$p0 :number}",
+                ".match $p0",
+                "one {{You cannot undo this.}}",
+                "* {{This affects {$p0} items. You cannot undo this.}}"
+            ],
+            "locations": ["src/action/action-dialog.tsx"],
+            "translation": [
+                ".input {$p0 :number}",
+                ".match $p0",
+                "one {{No puedes deshacer esta acción.}}",
+                "* {{Esto afecta a {$p0} elementos. No puedes deshacer esta acción.}}"
+            ]
+        },
         "3chpg1x910ze1": {
             "source": "Lock or unlock",
             "context": "action",
@@ -5448,6 +5444,11 @@
             "context": "option",
             "locations": ["src/alignment-field/alignment-field.tsx"],
             "translation": "En medio centrado"
+        },
+        "3gvkn7qyzf6fy": {
+            "source": "{$p0} is a folder. Choose a file.",
+            "locations": ["src/file-item/limits.ts"],
+            "translation": "{$p0} es una carpeta. Elige un archivo."
         },
         "3gyc99802sx8n": {
             "source": "Change the skin tone",
@@ -5968,6 +5969,11 @@
             "locations": ["src/value-field/shortcut.tsx"],
             "translation": "Grabar atajo"
         },
+        "3of727cauheef": {
+            "source": "{$p0} is not over a drop target.",
+            "locations": ["src/drag/drag.ts"],
+            "translation": "{$p0} no está sobre un destino."
+        },
         "3ogpzometj3r7": {
             "source": "A chat's size, or smaller for a comment.",
             "locations": ["src/composer/composer.tsx"],
@@ -6113,11 +6119,6 @@
             "locations": ["src/emoji-picker/emoji-picker.tsx"],
             "translation": "Caritas y emociones"
         },
-        "3r8hvkjxfm8v5": {
-            "source": "Moving {$p0} was canceled. It returned to {$p1}.",
-            "locations": ["src/drag/drag.ts"],
-            "translation": "Movimiento de {$p0} cancelado. Vuelve a: {$p1}."
-        },
         "3r8nhf5h55r3t": {
             "source": "Added {$p0}",
             "locations": ["src/dropzone/dropzone.tsx", "src/tag-field/tag-field.tsx"],
@@ -6230,11 +6231,6 @@
             "context": "title",
             "locations": ["src/breadcrumb/breadcrumb.tsx"],
             "translation": "Más"
-        },
-        "3t92w8t3e7k1i": {
-            "source": "{$p0} is a folder",
-            "locations": ["src/file-item/limits.ts"],
-            "translation": "{$p0} es una carpeta"
         },
         "3t99dpup2y5do": {
             "source": "Move",
@@ -6744,6 +6740,11 @@
             ],
             "translation": "Archivar"
         },
+        "98uxbqrcwvl3": {
+            "source": "{$p0} is too small. Choose a file over {$p1}.",
+            "locations": ["src/file-item/limits.ts"],
+            "translation": "{$p0} es demasiado pequeño. Elige un archivo de más de {$p1}."
+        },
         "9cnr8qwd9tg1": {
             "source": "Reactions",
             "context": "title",
@@ -7073,6 +7074,11 @@
             "context": "label",
             "locations": ["src/motion-field/frame.tsx"],
             "translation": "Sin valores"
+        },
+        "eipfn7n63njs": {
+            "source": "{$p0} is the wrong kind of file.",
+            "locations": ["src/file-item/limits.ts"],
+            "translation": "{$p0} es del tipo de archivo incorrecto."
         },
         "ejlj8smtaepc": {
             "source": "Whether the sections stack in a column or lie in a row.",
