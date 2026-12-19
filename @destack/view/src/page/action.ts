@@ -220,6 +220,72 @@ export interface ActionHost {
 
 /** What a page calls methods with: its clients, and the space it is in. */
 export const ActionHost = {
+    /** List the people and installations with a permission on an object, each titled. */
+    async subjects(
+        host: Pick<ActionHost, "clients" | "open">,
+        object: ObjectReference,
+        permission: string,
+        kinds: readonly ObjectTypeReference[],
+        localization: Localization,
+    ): Promise<Choice[]> {
+        // ask the object's space who of each kind has the permission
+        const client = present(
+            host.clients.get(object.scope),
+            `the client of scope '${object.scope}'`,
+        );
+        const relationships = client.$collection(relationship);
+        const pages = await Promise.all(
+            kinds.map(
+                async (type) =>
+                    await relationships.lookup({ object, permission, type, limit: CHOICES }),
+            ),
+        );
+        const subjects = pages.flatMap(({ items }) =>
+            items.map((subject) => ObjectReference.parse(subject)),
+        );
+
+        // title each by its row in its own scope, opening the scope if needed
+        const opening = new AbortController();
+        try {
+            return await Promise.all(
+                subjects.map(async (subject) => {
+                    // read the subject in its own scope
+                    const own =
+                        host.clients.get(subject.scope) ??
+                        (await host.open(subject.scope, opening.signal));
+                    const found = await ActionHost.read(own, subject);
+                    const { type, row } = present(found, `the row of subject '${subject.id}'`);
+
+                    return Choice.object(
+                        subject,
+                        type.appearance(row, own.$context(), localization),
+                    );
+                }),
+            );
+        } finally {
+            opening.abort();
+        }
+    },
+
+    /** Read an object's type and row in a replica, declaring its type there first. */
+    async read(
+        client: ObjectReplica,
+        reference: ObjectReference,
+    ): Promise<{ readonly type: ObjectType; readonly row: JsonObject } | undefined> {
+        // read its row with its type
+        const type = await ActionHost.type(client, reference);
+        const [row] = await client.$collection(type).getMany([reference]);
+
+        return row === undefined ? undefined : { type, row: JsonValue.object(row) };
+    },
+
+    /** Find a type a replica holds by its reference, declaring it there first. */
+    async type(client: ObjectReplica, reference: ObjectTypeReference): Promise<ObjectType> {
+        await client.$declare([{ packageId: reference.packageId, type: reference.type }]);
+
+        return client.$type(reference);
+    },
+
     /** Refuse to open a scope, for a page that only has the clients it starts with. */
     closed: async (scope: string): Promise<ObjectReplica> => {
         throw new TypeError(
@@ -946,54 +1012,10 @@ export class ActionRegistry {
         // ask about the first object the action is on, none before there is one
         const [target] = this.#on(action, element);
         const host = this.#host;
-        if (target === undefined || host === undefined) {
-            return [];
-        }
 
-        // ask the object's space who of each kind may read it
-        const client = present(
-            host.clients.get(target.scope),
-            `the client of scope '${target.scope}'`,
-        );
-        const relationships = client.$collection(relationship);
-        const pages = await Promise.all(
-            kinds.map(
-                async (type) =>
-                    await relationships.lookup({
-                        object: target,
-                        permission: reading.name,
-                        type,
-                        limit: CHOICES,
-                    }),
-            ),
-        );
-
-        // take each subject as the person it refers to
-        const people = pages.flatMap(({ items }) =>
-            items.map((subject) => ObjectReference.parse(subject)),
-        );
-
-        // title each by its row in its own scope, opened for the read
-        const opening = new AbortController();
-        try {
-            return await Promise.all(
-                people.map(async (person) => {
-                    // read the person's row from their scope
-                    const own =
-                        host.clients.get(person.scope) ??
-                        (await host.open(person.scope, opening.signal));
-                    const found = await this.#object(person, own);
-                    const { type, row } = present(found, `the row of person '${person.id}'`);
-
-                    return Choice.object(
-                        person,
-                        type.appearance(row, own.$context(), localization),
-                    );
-                }),
-            );
-        } finally {
-            opening.abort();
-        }
+        return target === undefined || host === undefined
+            ? []
+            : await ActionHost.subjects(host, target, reading.name, kinds, localization);
     }
 
     /** List the objects under those an action is on, each titled as its type presents it. */
@@ -1051,7 +1073,7 @@ export class ActionRegistry {
             this.#host?.clients.get(first.scope),
             `the client of scope '${first.scope}'`,
         );
-        const type = await this.#type(client, reference);
+        const type = await ActionHost.type(client, reference);
 
         // read those referring to them
         const ids = on.map(({ id }) => id);
@@ -1081,24 +1103,10 @@ export class ActionRegistry {
         value: JsonValue | undefined,
         client = this.#host?.clients.get(ObjectReference.parse(value).scope),
     ): Promise<{ readonly type: ObjectType; readonly row: JsonObject } | undefined> {
-        // hold its type in the replica of its scope, as the scope's home describes it
-        const reference = ObjectReference.parse(value);
-        if (client === undefined) {
-            return undefined;
-        }
-        const type = await this.#type(client, reference);
-
-        // read its row
-        const [row] = await client.$collection(type).getMany([reference]);
-
-        return row === undefined ? undefined : { type, row: JsonValue.object(row) };
-    }
-
-    /** Find a type a replica holds by its reference, declaring it there first. */
-    async #type(client: ObjectReplica, reference: ObjectTypeReference): Promise<ObjectType> {
-        await client.$declare([{ packageId: reference.packageId, type: reference.type }]);
-
-        return client.$type(reference);
+        // read it in the replica of its scope
+        return client === undefined
+            ? undefined
+            : await ActionHost.read(client, ObjectReference.parse(value));
     }
 
     /** Read the condition of the objects an input offers, besides those other inputs have. */
@@ -1381,7 +1389,7 @@ export class ActionRegistry {
             const isOneType = several.every(
                 (each) => each.packageId === lone.packageId && each.type === lone.type,
             );
-            const type = isOneType ? await this.#type(client, lone) : undefined;
+            const type = isOneType ? await ActionHost.type(client, lone) : undefined;
             const count = localization.number(several.length);
 
             return type === undefined
@@ -2106,7 +2114,7 @@ export class ActionRegistry {
                         `input '${input.name}' starts at an object of exactly one type`,
                     );
                 }
-                const type = await this.#type(client, reference);
+                const type = await ActionHost.type(client, reference);
 
                 // take the one object meeting the initial condition
                 const live = client
