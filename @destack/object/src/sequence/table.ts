@@ -1,7 +1,7 @@
 import { nth, present, type schema } from "@destack/schema";
 import type { Hue } from "@destack/style";
 import type { TextLine } from "./block.ts";
-import { TextValue } from "./rich.ts";
+import { type TextAlign, TextValue } from "./rich.ts";
 import type { TextState } from "./state.ts";
 
 /** A table's value: its columns and header flags. */
@@ -270,7 +270,7 @@ export class TextTable {
     }
 
     /** Align the text of the selected columns. */
-    align(align: "start" | "center" | "end", state: TextState): void {
+    align(align: TextAlign, state: TextState): void {
         const columns = this.columnsSelected(state);
         state.change(this.index, {
             ...this.value,

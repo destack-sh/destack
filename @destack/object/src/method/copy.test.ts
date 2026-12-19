@@ -122,7 +122,12 @@ test("copy a task with its sub-tasks, tags and text", async () => {
     const draft = await work.task.create({ scope, title: "Draft", parent });
     const embed = {
         type: "embed",
-        value: { object: task.reference(scope, draft.id), layout: null },
+        value: {
+            object: task.reference(scope, draft.id),
+            layout: null,
+            width: null,
+            align: "start",
+        },
     };
     const review = await work.task.create({
         scope,

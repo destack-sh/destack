@@ -795,7 +795,12 @@ test("edit blocks by offsets", async () => {
         }),
     );
     await text.edit((transaction) => transaction.mark(6, 10, TextType.bold, true));
-    const embedded = { object: document.reference(spaceId, id), layout: null };
+    const embedded = {
+        object: document.reference(spaceId, id),
+        layout: null,
+        width: null,
+        align: "start",
+    };
     await text.edit((transaction) =>
         transaction.change({
             from: 13,
@@ -821,6 +826,44 @@ test("edit blocks by offsets", async () => {
         ],
         [],
     ]);
+});
+
+test("resize an embedded object by setting its node", async () => {
+    // embed a document in a document's body
+    const world = testSimulation().environment("test");
+    const { connection } = await serveDocuments(world);
+    const alice = await openClient(world, users.alice, connection(users.alice));
+    const created = alice.client.document.create({ title: "Plan" });
+    const { id } = await created.predicted;
+    await created;
+    const text = alice.client.$text(document, id, "body");
+    onTestFinished(() => text.close());
+    await text.ready;
+    const embedded = {
+        object: document.reference(spaceId, id),
+        layout: null,
+        width: null,
+        align: "start",
+    };
+    await text.edit((transaction) =>
+        transaction.change({
+            from: 0,
+            to: 0,
+            insert: { type: "embed", value: embedded, depth: 0 },
+        }),
+    );
+
+    // set it to half the text's width
+    const resized = { ...embedded, width: 0.5 };
+    await text.edit((transaction) =>
+        transaction.set(0, { type: "embed", value: resized, depth: 0 }),
+    );
+
+    // read the one embed at its new width
+    const allowed = present(document.fields.body.textSchema, "the body's text schema");
+    const blocks = text.rope.read().blocks(allowed);
+    const shapes = blocks.map(({ type, value }) => ({ type, value }));
+    expect([shapes, alice.errors]).toEqual([[{ type: "embed", value: resized }], []]);
 });
 
 test("format with marks and nodes", async () => {
