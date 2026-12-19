@@ -5660,7 +5660,6 @@
             "context": "title",
             "locations": [
                 "src/inspector/inspector.tsx",
-                "src/object-properties/actions.ts",
                 "src/object-properties/object-properties.scenario.tsx"
             ],
             "translation": "Eigenschappen"
@@ -5967,12 +5966,6 @@
             "context": "label",
             "locations": ["src/calendar/calendar.tsx"],
             "translation": "Week"
-        },
-        "3n8gzm9pdiuwl": {
-            "source": "Add property",
-            "context": "action",
-            "locations": ["src/object-properties/actions.ts"],
-            "translation": "Eigenschap toevoegen"
         },
         "3ndralm101ylq": {
             "source": [
