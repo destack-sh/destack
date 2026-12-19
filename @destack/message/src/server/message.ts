@@ -14,7 +14,8 @@ import {
     messageAttempt,
     MessageKey,
     RETRYING,
-    SEND_CONDITION,
+    SENT_CONDITION,
+    SEND_CONTROLLER,
     task,
 } from "../object/index.ts";
 import type { Delivery, MessageProvider, Outcome } from "../provider/index.ts";
@@ -121,7 +122,7 @@ export function implementMessage(options: MessageOptions) {
         controllers: [
             // send pending messages, and each refused one again once its next try is due
             {
-                name: SEND_CONDITION,
+                name: SEND_CONTROLLER,
                 when: {
                     status: "pending",
                     OR: [{ retryAt: { isNull: true } }, { retryAt: { lte: now } }],
@@ -191,7 +192,7 @@ async function observe(
                 parent: { id: row.id },
                 outcome,
             }),
-            Report.call(message, row, observed, SEND_CONDITION),
+            Report.call(message, row, observed, SENT_CONDITION),
             ...forget,
         ],
         { scope: row.scope },

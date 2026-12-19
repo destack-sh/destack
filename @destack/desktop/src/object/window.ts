@@ -5,8 +5,11 @@ import { schema } from "@destack/schema";
 import { controlled } from "@destack/object";
 import { argument, plural, t } from "@destack/locale";
 
-/** The condition the desktop decides once it shows a window's row, releasing a closed one. */
-export const SHOW_CONDITION = "show";
+/** Whether the desktop shows a window. */
+export const VISIBLE_CONDITION = "visible";
+
+/** The desktop's controller showing windows, releasing a closed one. */
+export const SHOW_CONTROLLER = "show";
 
 /** A window's place on its screen, in logical pixels from the screen's top left corner. */
 export const WindowBounds = schema.object({
@@ -53,7 +56,12 @@ export const window = defineObject(
                 delete: through("device", "use"),
             },
         },
-        traits: [controlled({ conditions: [SHOW_CONDITION], finalizers: [SHOW_CONDITION] })],
+        traits: [
+            controlled({
+                conditions: { [VISIBLE_CONDITION]: SHOW_CONTROLLER },
+                finalizers: [SHOW_CONTROLLER],
+            }),
+        ],
     },
     (method) => ({
         /** Open a window at a link, where its bounds place it, a view's unless a palette. */

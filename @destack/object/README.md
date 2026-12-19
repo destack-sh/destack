@@ -363,31 +363,31 @@ export const task = defineObject({
 
 `traits` lists each trait with its options.
 
-| Trait          | What it does                                                                | Example                                                        |
-| -------------- | --------------------------------------------------------------------------- | -------------------------------------------------------------- |
-| `shareable`    | shares objects through relationships and invitations                        | `shareable({})`                                                |
-| `nested`       | nests objects under a parent, or in a tree of their type                    | `nested({ in: notebook, delete: "cascade", add: "write" })`    |
-| `searchable`   | finds objects by text, and filters and sorts them                           | `searchable({ text: ["title"], sort: ["title"] })`             |
-| `orderable`    | orders objects among their siblings                                         | `orderable({ within: "state", move: "write" })`                |
-| `presentable`  | shows objects with an icon, a cover, a color and layouts                    | `presentable({ subtitle: "summary" })`                         |
-| `numbered`     | numbers objects, each number issued once                                    | `numbered({ within: "team", identifier: "live" })`             |
-| `trashable`    | deletes objects to a restorable trash                                       | `trashable({ within: { days: 30 }, by: "delete" })`            |
-| `archivable`   | archives objects out of lists until they are unarchived                     | `archivable({ by: "manage" })`                                 |
-| `expiring`     | removes objects once a window passes                                        | `expiring([{ after: { days: 7 }, from: "expiresAt" }])`        |
-| `tracked`      | records the history of objects as revisions                                 | `tracked({ by: "update" })`                                    |
-| `authored`     | makes objects people author: tracked, trashable, presentable and searchable | `authored({ by: "write" })`                                    |
-| `controlled`   | reconciles records, one condition per controller                            | `controlled({ conditions: ["place"], finalizers: ["place"] })` |
-| `bindable`     | lets installations and machines bind to objects                             | `bindable({ by: "manage" })`                                   |
-| `suspendable`  | lets people suspend objects                                                 | `suspendable({ by: "manage", read: "act" })`                   |
-| `templated`    | lets people save objects as templates                                       | `templated({ by: "write" })`                                   |
-| `fencing`      | fences a scope while it moves between machines                              | `fencing({ by: "cancel" })`                                    |
-| `provisioned`  | provisions objects as resources of a kind                                   | `provisioned({ kind: ConnectionKind })`                        |
-| `propagated`   | copies objects into the scopes inside their own                             | `propagated({})`                                               |
-| `published`    | publishes some fields to a scope further up                                 | `published({ to: "universe", fields: ["title"] })`             |
-| `audited`      | records reads in the audit, beside writes                                   | `audited({ reads: true })`                                     |
-| `declarable`   | lets stacks declare objects                                                 | `declarable(["release"])`                                      |
-| `customizable` | lets people add their own fields to the type                                | `customizable()`                                               |
-| `verifiable`   | marks objects verified until a time, or flagged as outdated                 | `verifiable({ by: "manage", flag: "read" })`                   |
+| Trait          | What it does                                                                | Example                                                     |
+| -------------- | --------------------------------------------------------------------------- | ----------------------------------------------------------- |
+| `shareable`    | shares objects through relationships and invitations                        | `shareable({})`                                             |
+| `nested`       | nests objects under a parent, or in a tree of their type                    | `nested({ in: notebook, delete: "cascade", add: "write" })` |
+| `searchable`   | finds objects by text, and filters and sorts them                           | `searchable({ text: ["title"], sort: ["title"] })`          |
+| `orderable`    | orders objects among their siblings                                         | `orderable({ within: "state", move: "write" })`             |
+| `presentable`  | shows objects with an icon, a cover, a color and layouts                    | `presentable({ subtitle: "summary" })`                      |
+| `numbered`     | numbers objects, each number issued once                                    | `numbered({ within: "team", identifier: "live" })`          |
+| `trashable`    | deletes objects to a restorable trash                                       | `trashable({ within: { days: 30 }, by: "delete" })`         |
+| `archivable`   | archives objects out of lists until they are unarchived                     | `archivable({ by: "manage" })`                              |
+| `expiring`     | removes objects once a window passes                                        | `expiring([{ after: { days: 7 }, from: "expiresAt" }])`     |
+| `tracked`      | records the history of objects as revisions                                 | `tracked({ by: "update" })`                                 |
+| `authored`     | makes objects people author: tracked, trashable, presentable and searchable | `authored({ by: "write" })`                                 |
+| `controlled`   | reconciles records, one condition per controller                            | `controlled({ conditions: { scheduled: "place" } })`        |
+| `bindable`     | lets installations and machines bind to objects                             | `bindable({ by: "manage" })`                                |
+| `suspendable`  | lets people suspend objects                                                 | `suspendable({ by: "manage", read: "act" })`                |
+| `templated`    | lets people save objects as templates                                       | `templated({ by: "write" })`                                |
+| `fencing`      | fences a scope while it moves between machines                              | `fencing({ by: "cancel" })`                                 |
+| `provisioned`  | provisions objects as resources of a kind                                   | `provisioned({ kind: ConnectionKind })`                     |
+| `propagated`   | copies objects into the scopes inside their own                             | `propagated({})`                                            |
+| `published`    | publishes some fields to a scope further up                                 | `published({ to: "universe", fields: ["title"] })`          |
+| `audited`      | records reads in the audit, beside writes                                   | `audited({ reads: true })`                                  |
+| `declarable`   | lets stacks declare objects                                                 | `declarable(["release"])`                                   |
+| `customizable` | lets people add their own fields to the type                                | `customizable()`                                            |
+| `verifiable`   | marks objects verified until a time, or flagged as outdated                 | `verifiable({ by: "manage", flag: "read" })`                |
 
 Each object is in one phase, which its traits give it.
 An object is in the first phase whose mark it has, in this order.
@@ -852,7 +852,7 @@ Each change raises the record's `generation`, and each controller decides its ow
 {
     "generation": 3,
     "conditions": {
-        "deploy": {
+        "deployed": {
             "status": "unknown",
             "reason": "Certifying",
             "message": "waiting for the certificate",
@@ -864,13 +864,13 @@ Each change raises the record's `generation`, and each controller decides its ow
 }
 ```
 
-A condition is one named entry in `conditions`, and a package exports each name as a constant, such as `PROVISION_CONDITION`.
-The trait's `conditions` lists the ones a record needs.
+A condition describes a state that is true when good, such as `deployed`, and a controller describes its work, such as `deploy`.
+The trait's `conditions` maps each condition to its controller, and a package exports each as a constant, such as `PROVISIONED_CONDITION`.
 
-| Condition                  | Counts toward progress                                    |
-| -------------------------- | --------------------------------------------------------- |
-| listed in `conditions`     | at every generation, as `waiting` while missing or behind |
-| any other, such as `claim` | only at the generation it was decided at                  |
+| Condition                    | Counts toward progress                                    |
+| ---------------------------- | --------------------------------------------------------- |
+| listed in `conditions`       | at every generation, as `waiting` while missing or behind |
+| any other, such as `claimed` | only at the generation it was decided at                  |
 
 A controller writes its condition with `observe`, and a pass that writes none reports `true` with the reason `SYNCED`.
 (A failed pass reports `false` with the error's reason.)
@@ -892,14 +892,14 @@ The first row that matches a counted condition decides the overall condition.
 | `status: "unknown"`                     | `waiting`  |
 | `status: "true"`                        | `current`  |
 
-A deleted record stays until each of its finalizers calls `finalize`, and `released` lists the ones that did.
-A type without finalizers deletes its records at once.
+A deleted record stays until each of its finalizers, controllers that decide a condition, calls `finalize`.
+The record's `released` lists the ones that did, and a type without finalizers deletes its records at once.
 
 ```ts
 import { controlled } from "@destack/object";
 
 // keep a deleted site until the deploy controller removes its deployment
-controlled({ conditions: ["deploy"], finalizers: ["deploy"] });
+controlled({ conditions: { deployed: "deploy" }, finalizers: ["deploy"] });
 ```
 
 ### Clients
@@ -1636,7 +1636,7 @@ export const site = defineObject(
         container: "scope",
         fields: { domain: field.string(), url: field.string().optional() },
         access: { permissions: ["write", "control"] },
-        traits: [controlled({ conditions: ["deploy"], finalizers: ["deploy"] })],
+        traits: [controlled({ conditions: { deployed: "deploy" }, finalizers: ["deploy"] })],
     },
     (method) => ({
         create: method.create(),

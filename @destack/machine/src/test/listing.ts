@@ -1,19 +1,13 @@
 import { type Row, TABLE, Table } from "@destack/db";
-import { Condition, type ObjectType, type Status, controlled } from "@destack/object";
+import { type ObjectType, controlled } from "@destack/object";
 import type { ObjectStore } from "@destack/object/server";
-import { type JsonObject, type JsonValue, schema } from "@destack/schema";
+import type { JsonObject, JsonValue } from "@destack/schema";
 
 /** The longest cell a summary table shows before cutting it, as a terminal line holds a few. */
 const CELL_LENGTH = 48;
 
 /** The columns a summary adds for a controlled type: how far each record is, and why. */
 const CONTROLLED_COLUMNS = ["progress", "cause"] as const;
-
-/** The status columns of a controlled record, which every controlled type's rows have. */
-const CONTROLLED_STATUS = schema.looseObject({
-    generation: schema.number(),
-    conditions: schema.record(schema.string(), Condition),
-});
 
 /** The objects a store holds of one type, for a failed test's report. */
 export class ObjectListing {
@@ -84,12 +78,12 @@ export class ObjectListing {
     /** Write a row's cell for a column, a controlled record's progress and cause derived. */
     #cell(row: Row, column: string): string {
         // derive how far a controlled record is, and the condition that keeps it from current
-        const status = this.type.has(controlled) ? CONTROLLED_STATUS.parse(row) : undefined;
+        const isControlled = this.type.has(controlled);
         let value: JsonValue | undefined;
-        if (status !== undefined && column === "progress") {
-            value = this.type.progress(status);
-        } else if (status !== undefined && column === "cause") {
-            const cause = this.type.cause(status);
+        if (isControlled && column === "progress") {
+            value = this.type.progress(row);
+        } else if (isControlled && column === "cause") {
+            const cause = this.type.cause(row);
             value =
                 cause === null ? null : `${cause.name}: ${cause.condition?.reason ?? "missing"}`;
         } else {
@@ -111,7 +105,7 @@ export class ObjectListing {
 /** Read the reason and message of a record's cause, null and empty for none. */
 export function causeOf(
     type: ObjectType,
-    row: Status,
+    row: Row,
 ): { readonly reason: string | null; readonly message: string } {
     const condition = type.cause(row)?.condition ?? null;
 

@@ -1,4 +1,14 @@
-import { check, integer, json, Table, TABLE, text, type Check, textEnum } from "@destack/db";
+import {
+    check,
+    integer,
+    json,
+    type Row,
+    Table,
+    TABLE,
+    text,
+    type Check,
+    textEnum,
+} from "@destack/db";
 import { Plan, RISKS } from "@destack/resource";
 import { Digest, schema } from "@destack/schema";
 import { STATE_ATTRIBUTE } from "@destack/environment";
@@ -7,8 +17,11 @@ import { Trashable } from "./trashable.ts";
 import { derivePermissions, type TraitBehavior, callableTrait } from "./trait.ts";
 import { ObjectError } from "../error/error.ts";
 import { MethodBuilder } from "../method/builder.ts";
-import { Condition, Report } from "../object/status.ts";
+import { Condition, Report, type Status } from "../object/status.ts";
 import type { TraitTable } from "../object/table.ts";
+
+/** The conditions of a controlled record, by name. */
+const CONDITIONS = schema.record(schema.string(), Condition);
 
 /** The method declarations of controlled objects. */
 const controlledMethod = new MethodBuilder<TraitTable<{ readonly controlled: true }>>();
@@ -22,22 +35,30 @@ const approvalMethod = new MethodBuilder<
 const controlledDefinition = schema.union([
     schema.literal(true),
     schema.object({
-        /** The conditions decided at each generation, by controller or method name. */
-        conditions: schema.array(schema.string().min(1)).exactOptional(),
-        /** The conditions that release a deleted record before it goes, among the conditions. */
+        /** The conditions decided at each generation, each with the controller deciding it. */
+        conditions: schema.record(schema.string().min(1), schema.string().min(1)).exactOptional(),
+        /** The deciding controllers that release a deleted record before it goes. */
         finalizers: schema.array(schema.string().min(1)).exactOptional(),
         /** Whether plans at the space's approval risk wait for an approver. */
         approval: schema.literal(true).exactOptional(),
     }),
 ]);
 
+/** A controlled type's conditions with the controllers deciding them, and its finalizers. */
+export interface ControlledDeclaration {
+    /** The conditions decided at each generation, each with the controller deciding it. */
+    readonly conditions: Readonly<Record<string, string>>;
+    /** The controllers that release a deleted record before it goes. */
+    readonly finalizers: readonly string[];
+}
+
 /** How controllers reconcile records: their conditions and finalizers, and whether plans wait. */
 export type ControlledDefinition =
     | true
     | {
-          /** The conditions decided at each generation, by controller or method name. */
-          readonly conditions?: readonly string[];
-          /** The conditions that release a deleted record before it goes, among the conditions. */
+          /** The conditions decided at each generation, each with the controller deciding it. */
+          readonly conditions?: Readonly<Record<string, string>>;
+          /** The deciding controllers that release a deleted record before it goes. */
           readonly finalizers?: readonly string[];
           /** Whether plans at the space's approval risk wait for an approver. */
           readonly approval?: true;
@@ -91,6 +112,14 @@ export const Controlled = {
     /** Declare the desired generation, the conditions and the finalizers' releases. */
     columns: controlledColumns,
 
+    /** Read a controlled record's status through the columns. */
+    status(row: Row): Status {
+        return {
+            generation: schema.number().int().parse(row["generation"]),
+            conditions: CONDITIONS.parse(row["conditions"]),
+        };
+    },
+
     /** Declare the approval threshold, the waiting plan and the accepted plan digest. */
     approvalColumns: approvalColumns,
 
@@ -99,20 +128,21 @@ export const Controlled = {
         return definition !== true && definition.approval === true;
     },
 
-    /** Read a type's declared conditions and finalizers from its trait options. */
-    declared(options: unknown): { conditions: readonly string[]; finalizers: readonly string[] } {
+    /** Read a type's declared conditions with their controllers, and its finalizers. */
+    declared(options: unknown): ControlledDeclaration {
         // read the declaration, none for a bare trait
         const definition = controlledDefinition.parse(options);
         if (definition === true) {
-            return { conditions: [], finalizers: [] };
+            return { conditions: {}, finalizers: [] };
         }
 
-        // refuse a finalizer that is no condition
-        const conditions = definition.conditions ?? [];
+        // refuse a finalizer that decides no condition
+        const conditions = definition.conditions ?? {};
         const finalizers = definition.finalizers ?? [];
-        const stranger = finalizers.find((finalizer) => !conditions.includes(finalizer));
+        const deciders = new Set(Object.values(conditions));
+        const stranger = finalizers.find((finalizer) => !deciders.has(finalizer));
         if (stranger !== undefined) {
-            throw new TypeError(`finalizer '${stranger}' must be one of the conditions`);
+            throw new TypeError(`finalizer '${stranger}' must decide one of the conditions`);
         }
 
         return { conditions, finalizers };
@@ -257,9 +287,7 @@ function controlledColumns() {
         /** The desired state's generation. */
         generation: integer("generation").notNull().default(1),
         /** The conditions, by name. */
-        conditions: json("conditions", schema.record(schema.string(), Condition))
-            .notNull()
-            .default({}),
+        conditions: json("conditions", CONDITIONS).notNull().default({}),
         /** The finalizers that released the deleted record, empty before its deletion. */
         released: json("released", schema.array(schema.string())).notNull().default([]),
     };

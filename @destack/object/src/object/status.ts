@@ -9,8 +9,8 @@ export const AWAITING_APPROVAL = "AwaitingApproval";
 /** The reason of a condition that reconciled a record's generation to the end. */
 export const SYNCED = "Synced";
 
-/** The condition of a controlled record one of whose names another object holds. */
-export const CLAIM_CONDITION = "claim";
+/** Whether a controlled record claims its names. */
+export const CLAIMED_CONDITION = "claimed";
 
 /** How far a controlled record is with its latest change, as kstatus reads a resource. */
 export const Progress = schema.enum(["current", "waiting", "approval", "failed"]);

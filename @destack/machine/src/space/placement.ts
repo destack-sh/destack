@@ -11,7 +11,8 @@ import { job } from "@destack/workflow";
 import { MAIN_DATABASE } from "@destack/installation/declare";
 import * as accountObject from "@destack/account/object";
 import {
-    LIMIT_CONDITION,
+    ADMITTED_CONDITION,
+    LIMIT_CONTROLLER,
     Space,
     space,
     SPACE_RESOURCES,
@@ -72,7 +73,7 @@ function limit(options: Parameters<typeof implementSpace>[0]): ObjectController<
     const { isEnforcingEntitlements } = options;
 
     return {
-        name: LIMIT_CONDITION,
+        name: LIMIT_CONTROLLER,
         reads: [
             ...Space.primary.watches,
             ...Scheduler.watches,
@@ -110,7 +111,7 @@ function limit(options: Parameters<typeof implementSpace>[0]): ObjectController<
             const report = observe(placed, allowed);
 
             // record the pass's decision, and whether its row has it already
-            const isRecorded = Report.isRecorded(row, report, LIMIT_CONDITION);
+            const isRecorded = Report.isRecorded(row, report, ADMITTED_CONDITION);
             options.scope.span.current()?.setAttributes({
                 "destack.space.reason": report.decision?.reason ?? "",
                 "destack.space.is_recorded": isRecorded,
@@ -197,7 +198,7 @@ async function remove(
     const finalize = space.call("finalize", {
         accountId: row.scope,
         id: row.id,
-        finalizer: LIMIT_CONDITION,
+        finalizer: LIMIT_CONTROLLER,
     });
     await ObjectRemote.mutate(options.remote, row.scope, {
         id: RequestId.create(store.environment),
@@ -250,7 +251,7 @@ async function send(
     signal: AbortSignal,
 ): Promise<void> {
     // decide under the limit condition
-    const call = Report.call(space, row, report, LIMIT_CONDITION);
+    const call = Report.call(space, row, report, ADMITTED_CONDITION);
     const { watermark } = await ObjectRemote.mutate(
         remote,
         row.scope,

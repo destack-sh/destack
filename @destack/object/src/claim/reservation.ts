@@ -9,7 +9,7 @@ import type { Bookmark } from "../procedure/bookmark.ts";
 import type * as sync from "@destack/sync";
 import type { ObjectStore } from "../server/store.ts";
 import { ObjectKey, type ObjectType } from "../object/object.ts";
-import { CLAIM_CONDITION, type Decision, Condition } from "../object/status.ts";
+import { CLAIMED_CONDITION, type Decision, Condition } from "../object/status.ts";
 import { Claim, Claimant, ClaimRefusal, RESERVATION_MILLISECONDS } from "./claim.ts";
 import type { ClaimType } from "./method.ts";
 import { ObjectRemote, type Signer } from "../replica/remote.ts";
@@ -316,7 +316,7 @@ export class Reservation implements Participant {
         // observe a taken name, and a name held again after one was taken
         const refused = taken.find((entry) => entry.objectId === reservation.objectId);
         const conditions = schema.record(schema.string(), Condition).parse(row["conditions"]);
-        const isTaken = conditions[CLAIM_CONDITION]?.reason === NAME_TAKEN;
+        const isTaken = conditions[CLAIMED_CONDITION]?.reason === NAME_TAKEN;
         if (refused === undefined && !isTaken) {
             return;
         }
@@ -334,7 +334,7 @@ export class Reservation implements Participant {
                 object.call("observe", {
                     ...object.target(ObjectKey.parse(row)),
                     observedGeneration: row["generation"],
-                    condition: CLAIM_CONDITION,
+                    condition: CLAIMED_CONDITION,
                     decision,
                 }),
             ],

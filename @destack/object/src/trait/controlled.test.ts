@@ -41,7 +41,12 @@ const machine = defineObject(
         access: {
             permissions: { read: relation("owner"), write: relation("owner"), provision: none() },
         },
-        traits: [controlled({ conditions: ["place", "limit"], finalizers: ["place", "limit"] })],
+        traits: [
+            controlled({
+                conditions: { scheduled: "place", admitted: "limit" },
+                finalizers: ["place", "limit"],
+            }),
+        ],
     },
     (method) => ({
         create: method.create({ fields: ["size"] }),
@@ -120,7 +125,7 @@ test("observe and finalize", async () => {
             machine.call("observe", {
                 ...machine.target(created),
                 observedGeneration: 1,
-                condition: "place",
+                condition: "scheduled",
                 decision: provisioning,
             }),
         ],
@@ -131,7 +136,7 @@ test("observe and finalize", async () => {
             machine.call("observe", {
                 ...machine.target(present(await read(), "the machine")),
                 observedGeneration: 1,
-                condition: "place",
+                condition: "scheduled",
                 decision: { ...provisioning, message: "waiting for capacity" },
                 fields: { address: "10.0.0.1" },
             }),
@@ -180,7 +185,7 @@ test("observe and finalize", async () => {
             machine.call("observe", {
                 ...machine.target(present(await read(), "the machine")),
                 observedGeneration: 1,
-                condition: "place",
+                condition: "scheduled",
             }),
         ],
     });
@@ -204,7 +209,7 @@ test("observe and finalize", async () => {
             3,
             "10.0.0.1",
             {
-                place: {
+                scheduled: {
                     ...provisioning,
                     message: "waiting for capacity",
                     observedGeneration: 1,
@@ -323,7 +328,7 @@ test("keep newer conditions", async () => {
         machine.call("observe", {
             ...target,
             observedGeneration: 2,
-            condition: "place",
+            condition: "scheduled",
             decision: synced,
         }),
     );
@@ -333,7 +338,7 @@ test("keep newer conditions", async () => {
         machine.call("observe", {
             ...target,
             observedGeneration: 1,
-            condition: "place",
+            condition: "scheduled",
             decision: { status: "false", reason: "ReconcileError", message: "stale" },
         }),
     );
@@ -342,7 +347,7 @@ test("keep newer conditions", async () => {
     const [row] = await storage.database.select().from(machine.table);
     expect([row?.generation, row?.conditions]).toEqual([
         2,
-        { place: { ...synced, observedGeneration: 2, changedAt: 0 } },
+        { scheduled: { ...synced, observedGeneration: 2, changedAt: 0 } },
     ]);
 });
 
@@ -391,7 +396,7 @@ test("decide progress from each condition", async () => {
         machine.call("observe", {
             ...target,
             observedGeneration: 1,
-            condition: "limit",
+            condition: "admitted",
             decision: cancelled,
         }),
     );
@@ -399,7 +404,7 @@ test("decide progress from each condition", async () => {
         machine.call("observe", {
             ...target,
             observedGeneration: 1,
-            condition: "place",
+            condition: "scheduled",
             decision: synced,
         }),
     );
@@ -410,7 +415,7 @@ test("decide progress from each condition", async () => {
         machine.call("observe", {
             ...target,
             observedGeneration: 1,
-            condition: "limit",
+            condition: "admitted",
             decision: synced,
         }),
     );
@@ -422,15 +427,22 @@ test("decide progress from each condition", async () => {
         waiting: [machine.progress(waiting), machine.cause(waiting)],
         current: [machine.progress(current), machine.cause(current), current.conditions],
     }).toEqual({
-        unobserved: ["waiting", { name: "place", progress: "waiting", condition: null }],
+        unobserved: ["waiting", { name: "scheduled", progress: "waiting", condition: null }],
         waiting: [
             "waiting",
-            { name: "limit", progress: "waiting", condition: { ...cancelled, ...observedAtStart } },
+            {
+                name: "admitted",
+                progress: "waiting",
+                condition: { ...cancelled, ...observedAtStart },
+            },
         ],
         current: [
             "current",
             null,
-            { limit: { ...synced, ...observedAtStart }, place: { ...synced, ...observedAtStart } },
+            {
+                admitted: { ...synced, ...observedAtStart },
+                scheduled: { ...synced, ...observedAtStart },
+            },
         ],
     });
 });
@@ -476,7 +488,7 @@ test("record any condition, refuse unknown observed fields", async () => {
             machine.call("observe", {
                 ...target,
                 observedGeneration: 1,
-                condition: "place",
+                condition: "scheduled",
                 fields: { address: "10.0.0.1", icon: "cpu" },
             }),
         ),
@@ -566,7 +578,7 @@ const agent = defineObject(
             represents: principal.contact,
             permissions: { read: none(), write: none() },
         },
-        traits: [controlled({ conditions: ["reconcile"] })],
+        traits: [controlled({ conditions: { reconciled: "reconcile" } })],
     },
     (method) => ({ create: method.create() }),
 );
@@ -648,7 +660,9 @@ test("control local objects", async () => {
             access: {
                 permissions: { write: none() },
             },
-            traits: [controlled({ conditions: ["reconcile"], finalizers: ["reconcile"] })],
+            traits: [
+                controlled({ conditions: { reconciled: "reconcile" }, finalizers: ["reconcile"] }),
+            ],
         },
         (method) => ({
             create: method.create({ fields: ["color"] }),

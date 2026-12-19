@@ -21,13 +21,14 @@ import {
 } from "../webhook/message.ts";
 import { MessageError } from "../error/error.ts";
 import {
-    DELIVER_CONDITION,
+    DELIVERED_CONDITION,
+    DELIVER_CONTROLLER,
     Endpoint,
     endpoint,
     type Message,
     message,
     MessageKey,
-    SEND_CONDITION,
+    SENT_CONDITION,
 } from "../object/index.ts";
 
 /** The reason of an endpoint whose last settled message failed. */
@@ -83,7 +84,7 @@ export function implementEndpoint(keys: Pick<Deriver, "derivePrivateKey">) {
         },
         controllers: [
             {
-                name: DELIVER_CONDITION,
+                name: DELIVER_CONTROLLER,
                 when: { status: "enabled", deletedAt: { isNull: true } },
                 reads: [
                     // wake the endpoint of a sent message
@@ -194,7 +195,7 @@ async function mark(
     let decision: Decision;
     // fail with the send's refusal
     if (settled.status === "failed") {
-        const sent = present(settled.conditions[SEND_CONDITION], "a failed message's send");
+        const sent = present(settled.conditions[SENT_CONDITION], "a failed message's send");
         decision = { status: "false", reason: FAILING, message: `${sent.reason}: ${sent.message}` };
     }
     // deliver otherwise
@@ -202,12 +203,12 @@ async function mark(
         decision = { status: "true", reason: SYNCED, message: "" };
     }
     const delivered = { decision };
-    if (Report.isRecorded(row, delivered, DELIVER_CONDITION)) {
+    if (Report.isRecorded(row, delivered, DELIVERED_CONDITION)) {
         return;
     }
 
     // record the changed decision
-    await reconciliation.mutate([Report.call(endpoint, row, delivered, DELIVER_CONDITION)]);
+    await reconciliation.mutate([Report.call(endpoint, row, delivered, DELIVERED_CONDITION)]);
 }
 
 /** Report whether an endpoint receives a call: one of its events, by anyone but its deliverer. */

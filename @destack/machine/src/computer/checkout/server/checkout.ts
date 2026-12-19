@@ -21,7 +21,7 @@ import { canonicalize, Commit, Digest, Identifier, present, schema } from "@dest
 import {
     type Checkout,
     checkout,
-    DEVELOP_CONDITION,
+    SYNCED_CONDITION,
     WorkingTree,
     type WorkingTreeSource,
 } from "../object/index.ts";
@@ -415,14 +415,14 @@ export class CheckoutServer {
             .snapshot()
             .read(checkout.table)
             .findFirst({ where: { id } });
-        if (row === undefined || Report.isRecorded(row, report, DEVELOP_CONDITION)) {
+        if (row === undefined || Report.isRecorded(row, report, SYNCED_CONDITION)) {
             return;
         }
 
         // observe it as the machine
         await store.mutate(store.as(checkout, store.clock.now()), {
             id: RequestId.create(store.environment),
-            calls: [Report.call(checkout, row, report, DEVELOP_CONDITION)],
+            calls: [Report.call(checkout, row, report, SYNCED_CONDITION)],
         });
     }
 

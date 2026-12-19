@@ -4,7 +4,7 @@ import { notification, subscription, notice, Notification } from "../object/inde
 import { document, documentParent, release, remark, review, change } from "../test/notes.ts";
 import { TestNotification, type Person } from "../test/notification.ts";
 import { eq, Table } from "@destack/db";
-import { message, SEND_CONDITION } from "@destack/message/object";
+import { message, SENT_CONDITION } from "@destack/message/object";
 import { allowed, delivery, off, quietHours, quietUntil } from "../setting/index.ts";
 import { Subject, type Page, Scope } from "@destack/sync";
 import { FOLLOWER_REVISION } from "@destack/sync/test";
@@ -379,7 +379,7 @@ test("defer through quiet hours", async () => {
                               id: row.id,
                               client: row.to.client,
                               status: row.status,
-                              reason: row.conditions[SEND_CONDITION]?.reason ?? null,
+                              reason: row.conditions[SENT_CONDITION]?.reason ?? null,
                           },
                       ]
                     : [],

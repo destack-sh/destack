@@ -53,11 +53,23 @@ export const SpaceRole = schema.enum(SPACE_ROLES);
 /** What a space is for. */
 export type SpaceRole = schema.Infer<typeof SpaceRole>;
 
-/** The condition the universe decides on where it places a space. */
-export const PLACE_CONDITION = "place";
+/** Whether the universe placed a space on a machine. */
+export const SCHEDULED_CONDITION = "scheduled";
 
-/** The condition a space's machine decides on its entitlements. */
-export const LIMIT_CONDITION = "limit";
+/** The universe's controller placing spaces. */
+export const PLACE_CONTROLLER = "place";
+
+/** Whether a space stays within its account's entitlements. */
+export const ADMITTED_CONDITION = "admitted";
+
+/** The machine's controller limiting a space, releasing a deleted one. */
+export const LIMIT_CONTROLLER = "limit";
+
+/** Whether a space's machine serves it and its installations. */
+export const READY_CONDITION = "ready";
+
+/** The machine serving a space. */
+export const SERVE_CONTROLLER = "serve";
 
 /** The resources an account's plan limits a space's use of. */
 export const SPACE_RESOURCES = ["database", "bucket", "compute", "network"] as const;
@@ -144,8 +156,12 @@ export const space = defineObject(
         },
         traits: [
             controlled({
-                conditions: [PLACE_CONDITION, LIMIT_CONDITION],
-                finalizers: [LIMIT_CONDITION],
+                conditions: {
+                    [SCHEDULED_CONDITION]: PLACE_CONTROLLER,
+                    [ADMITTED_CONDITION]: LIMIT_CONTROLLER,
+                    [READY_CONDITION]: SERVE_CONTROLLER,
+                },
+                finalizers: [LIMIT_CONTROLLER],
             }),
             shareable({ isPublic: true }),
             suspendable({ by: "manage" }),

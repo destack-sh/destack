@@ -9,7 +9,7 @@ import {
     authorizationRequest,
     connection,
     integration,
-    REFRESH_CONDITION,
+    AUTHORIZED_CONDITION,
 } from "../object/index.ts";
 import { OWNER, TestConnection, RESOURCE, TEST_CONNECTION } from "../test/index.ts";
 
@@ -209,7 +209,7 @@ test("refuse replicated client credentials", async () => {
     expect({
         connection: [
             reference.id,
-            present(row, "the connection").conditions[REFRESH_CONDITION]?.message,
+            present(row, "the connection").conditions[AUTHORIZED_CONDITION]?.message,
         ],
         asPerson,
         requested: primary.server.requests,

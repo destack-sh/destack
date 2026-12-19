@@ -161,8 +161,11 @@ export const AlertAction = schema.discriminatedUnion("kind", [
 /** What a firing alert does. */
 export type AlertAction = schema.Infer<typeof AlertAction>;
 
-/** The condition its controller decides on each evaluation. */
-export const EVALUATE_CONDITION = "evaluate";
+/** Whether an alert rule evaluated at its latest change. */
+export const EVALUATED_CONDITION = "evaluated";
+
+/** The controller evaluating alert rules, releasing a deleted one. */
+export const EVALUATE_CONTROLLER = "evaluate";
 
 /** A rule its controller evaluates against a space's issues and events. */
 export const alertRule = defineObject(
@@ -200,7 +203,10 @@ export const alertRule = defineObject(
         },
         traits: [
             tracked({ by: "read" }),
-            controlled({ conditions: [EVALUATE_CONDITION], finalizers: [EVALUATE_CONDITION] }),
+            controlled({
+                conditions: { [EVALUATED_CONDITION]: EVALUATE_CONTROLLER },
+                finalizers: [EVALUATE_CONTROLLER],
+            }),
         ],
     },
     (method) => ({
@@ -304,7 +310,7 @@ export class AlertRule {
             await reconciliation.mutate([
                 alertRule.call("finalize", {
                     ...alertRule.target(this.row),
-                    finalizer: EVALUATE_CONDITION,
+                    finalizer: EVALUATE_CONTROLLER,
                 }),
             ]);
         }
@@ -375,7 +381,7 @@ export class AlertRule {
         // mark them due now
         if (waiting.length > 0) {
             const calls = waiting.map((row) =>
-                Report.call(alertRule, row, { fields: { evaluateAt: now } }, EVALUATE_CONDITION),
+                Report.call(alertRule, row, { fields: { evaluateAt: now } }, EVALUATED_CONDITION),
             );
             await store.mutate(
                 store.as(alertRule, now),

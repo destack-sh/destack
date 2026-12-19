@@ -3,7 +3,12 @@ export { authored } from "./authored.ts";
 export { templated, Templated } from "./templated.ts";
 export { trashable, Trashable } from "./trashable.ts";
 export type { ManagedTable } from "./record.ts";
-export { controlled, Controlled, type ControlledDefinition } from "./controlled.ts";
+export {
+    controlled,
+    Controlled,
+    type ControlledDeclaration,
+    type ControlledDefinition,
+} from "./controlled.ts";
 export { suspendable, Suspendable, type SuspendableDefinition } from "./suspendable.ts";
 export {
     verifiable,
@@ -19,7 +24,8 @@ export {
     Provisioned,
     type ProvisionedDefinition,
     RECREATING,
-    PROVISION_CONDITION,
+    PROVISIONED_CONDITION,
+    PROVISION_CONTROLLER,
     type ResourceType,
     type Resource,
 } from "./provisioned.ts";

@@ -1,6 +1,8 @@
 import {
-    DEPLOY_CONDITION,
-    PLAN_CONDITION,
+    DEPLOYED_CONDITION,
+    DEPLOY_CONTROLLER,
+    PLANNED_CONDITION,
+    PLAN_CONTROLLER,
     installation,
     Build,
     Deployment,
@@ -316,8 +318,8 @@ export class InstallationController {
                     "deletedAt",
                     "desiredId",
                     "currentId",
-                    `conditions.${PLAN_CONDITION}`,
-                    `conditions.${DEPLOY_CONDITION}`,
+                    `conditions.${PLANNED_CONDITION}`,
+                    `conditions.${DEPLOYED_CONDITION}`,
                     "approvedPlan",
                 ],
                 ...sameSpace,
@@ -436,7 +438,7 @@ export class InstallationController {
                 const context = ObjectController.context(
                     store,
                     installation,
-                    PLAN_CONDITION,
+                    PLANNED_CONDITION,
                     [row],
                     reconciliation,
                 );
@@ -456,7 +458,7 @@ export class InstallationController {
             return (
                 after === undefined ||
                 after.desired?.id !== row.desired?.id ||
-                after.released.includes(PLAN_CONDITION) !== row.released.includes(PLAN_CONDITION)
+                after.released.includes(PLAN_CONTROLLER) !== row.released.includes(PLAN_CONTROLLER)
             );
         });
 
@@ -473,16 +475,16 @@ export class InstallationController {
         // build reconcile, observe and finalize calls for every pending installation
         const planned: Report = { decision: { status: "true", reason: SYNCED, message: "" } };
         const calls = targets.flatMap((target) => {
-            const observe = Report.isRecorded(target, planned, PLAN_CONDITION)
+            const observe = Report.isRecorded(target, planned, PLANNED_CONDITION)
                 ? []
-                : [Report.call(installation, target, planned, PLAN_CONDITION)];
+                : [Report.call(installation, target, planned, PLANNED_CONDITION)];
             const finalize =
                 target.deletedAt === null
                     ? []
                     : [
                           installation.call("finalize", {
                               ...installation.target(target),
-                              finalizer: PLAN_CONDITION,
+                              finalizer: PLAN_CONTROLLER,
                           }),
                       ];
 
@@ -495,7 +497,7 @@ export class InstallationController {
         const context = ObjectController.context(
             store,
             installation,
-            PLAN_CONDITION,
+            PLANNED_CONDITION,
             targets,
             reconciliation,
         );
@@ -522,9 +524,9 @@ export class InstallationController {
         const { scope: telemetry } = served.machine;
         const { attributes } = new InstallationTarget(target, served);
         const planned: Report = { decision: { status: "true", reason: SYNCED, message: "" } };
-        const observe = Report.isRecorded(target, planned, PLAN_CONDITION)
+        const observe = Report.isRecorded(target, planned, PLANNED_CONDITION)
             ? []
-            : [Report.call(installation, target, planned, PLAN_CONDITION)];
+            : [Report.call(installation, target, planned, PLANNED_CONDITION)];
         try {
             await telemetry.span("destack.installation.plan", attributes, () =>
                 reconciliation.mutate([
@@ -538,7 +540,7 @@ export class InstallationController {
                 await reconciliation.mutate([
                     installation.call("finalize", {
                         ...installation.target(target),
-                        finalizer: PLAN_CONDITION,
+                        finalizer: PLAN_CONTROLLER,
                     }),
                 ]);
             }
@@ -559,7 +561,7 @@ export class InstallationController {
         builds: ReadonlyMap<string, Build>,
     ): Promise<boolean> {
         // skip an installation whose plan finalizer already released
-        if (row.released.includes(PLAN_CONDITION)) {
+        if (row.released.includes(PLAN_CONTROLLER)) {
             return false;
         }
 
@@ -569,7 +571,7 @@ export class InstallationController {
         }
 
         // plan an installation whose generation moved since its last plan
-        const planned = row.conditions[PLAN_CONDITION];
+        const planned = row.conditions[PLANNED_CONDITION];
         if (planned === undefined || planned.observedGeneration !== row.generation) {
             return true;
         }
@@ -588,7 +590,7 @@ export class InstallationController {
             const target = new InstallationTarget(row, served);
             if (
                 target.failed !== undefined &&
-                row.conditions[DEPLOY_CONDITION]?.reason !== target.failed.reason
+                row.conditions[DEPLOYED_CONDITION]?.reason !== target.failed.reason
             ) {
                 return true;
             }
@@ -602,7 +604,7 @@ export class InstallationController {
             } else if (
                 latest !== undefined &&
                 latest.state === "failed" &&
-                row.conditions[DEPLOY_CONDITION]?.reason !== "BuildFailed"
+                row.conditions[DEPLOYED_CONDITION]?.reason !== "BuildFailed"
             ) {
                 return true;
             } else if (target.checkout !== undefined && latest === undefined) {
@@ -633,7 +635,7 @@ export class InstallationController {
             return (
                 row.source.kind === "distribution" ||
                 (row.source.kind === "release" &&
-                    row.conditions[DEPLOY_CONDITION]?.reason !== "WaitingForRelease")
+                    row.conditions[DEPLOYED_CONDITION]?.reason !== "WaitingForRelease")
             );
         }
 
@@ -842,7 +844,7 @@ export class InstallationController {
                     failed.has(row.id) ||
                     tried.has(row.id) ||
                     !Installation.isPlanned(row) ||
-                    row.released.includes(DEPLOY_CONDITION) ||
+                    row.released.includes(DEPLOY_CONTROLLER) ||
                     (mainState !== undefined && !appliedMain.has(mainState)) ||
                     (await InstallationController.#isWaiting(store, binder, row))
                 ) {
@@ -903,7 +905,7 @@ export class InstallationController {
                     continue;
                 }
                 const after = afterById.get(row.id);
-                const condition = after?.conditions[DEPLOY_CONDITION];
+                const condition = after?.conditions[DEPLOYED_CONDITION];
                 if (condition?.reason === "WaitingForBuild") {
                     failed.add(row.id);
                     firstError ??= InstallationError.of(
@@ -915,8 +917,8 @@ export class InstallationController {
                 const isUpdated =
                     after === undefined ||
                     after.current?.id !== row.current?.id ||
-                    after.released.includes(DEPLOY_CONDITION) !==
-                        row.released.includes(DEPLOY_CONDITION) ||
+                    after.released.includes(DEPLOY_CONTROLLER) !==
+                        row.released.includes(DEPLOY_CONTROLLER) ||
                     canonicalize(after.inputs) !== canonicalize(row.inputs);
                 if (isUpdated) {
                     isProgressed = true;
@@ -1006,7 +1008,7 @@ export class InstallationController {
         const context = ObjectController.context(
             store,
             installation,
-            DEPLOY_CONDITION,
+            DEPLOYED_CONDITION,
             targets,
             reconciliation,
         );
@@ -1040,7 +1042,7 @@ export class InstallationController {
         const context = ObjectController.context(
             store,
             installation,
-            DEPLOY_CONDITION,
+            DEPLOYED_CONDITION,
             [row],
             reconciliation,
         );
@@ -1066,7 +1068,7 @@ export class InstallationController {
         row: Installation,
     ): Promise<boolean> {
         // take a wait or a binding refusal observed at the installation's current generation
-        const observed = row.conditions[DEPLOY_CONDITION];
+        const observed = row.conditions[DEPLOYED_CONDITION];
         if (
             observed?.status === "false" &&
             observed.reason === "BINDING_BLOCKED" &&
@@ -1350,7 +1352,7 @@ export class InstallationController {
                         {
                             fields: { ...pending, desired, ...hosted },
                         },
-                        DEPLOY_CONDITION,
+                        DEPLOYED_CONDITION,
                     ),
                 ]);
 
@@ -1361,7 +1363,7 @@ export class InstallationController {
         // flush any pending presentation or version fields when no new revision was targeted
         if (Object.keys(pending).length > 0) {
             await call.mutate(call.self, [
-                Report.call(installation, target, { fields: pending }, DEPLOY_CONDITION),
+                Report.call(installation, target, { fields: pending }, DEPLOYED_CONDITION),
             ]);
         }
 
@@ -1539,7 +1541,7 @@ export class InstallationController {
                     installation,
                     target,
                     Installation.waitingForFinalizers(target.name),
-                    DEPLOY_CONDITION,
+                    DEPLOYED_CONDITION,
                 );
 
                 return;
@@ -1561,7 +1563,7 @@ export class InstallationController {
                 await call.mutate(call.self, [
                     installation.call("finalize", {
                         ...installation.target(target),
-                        finalizer: DEPLOY_CONDITION,
+                        finalizer: DEPLOY_CONTROLLER,
                     }),
                 ]);
 
@@ -1627,7 +1629,7 @@ export class InstallationController {
                 installation,
                 target,
                 Installation.waiting("WaitingForHost", message),
-                DEPLOY_CONDITION,
+                DEPLOYED_CONDITION,
             );
 
             return;
@@ -1639,7 +1641,7 @@ export class InstallationController {
                 installation,
                 target,
                 Installation.waitingForBuild(image),
-                DEPLOY_CONDITION,
+                DEPLOYED_CONDITION,
             );
 
             return;
@@ -1755,7 +1757,7 @@ export class InstallationController {
                 installation,
                 target,
                 { ...Installation.waiting("WaitingForResources", message), fields: { waits } },
-                DEPLOY_CONDITION,
+                DEPLOYED_CONDITION,
             );
 
             return;
@@ -1776,7 +1778,7 @@ export class InstallationController {
                 installation,
                 target,
                 await this.#wait(call, unready),
-                DEPLOY_CONDITION,
+                DEPLOYED_CONDITION,
             );
 
             return;
@@ -1797,7 +1799,7 @@ export class InstallationController {
                 installation,
                 target,
                 Installation.waiting("WaitingForSettings", message),
-                DEPLOY_CONDITION,
+                DEPLOYED_CONDITION,
             );
 
             return;
@@ -1917,7 +1919,7 @@ export class InstallationController {
                 decision,
                 fields: { plan: null, approvedPlan: null, inputs, ...wait, ...presentation },
             },
-            DEPLOY_CONDITION,
+            DEPLOYED_CONDITION,
         );
     }
 
@@ -2134,7 +2136,7 @@ export class InstallationController {
             installation,
             target,
             { ...Installation.waiting("WaitingForSpace", unserved.message), fields },
-            DEPLOY_CONDITION,
+            DEPLOYED_CONDITION,
         );
 
         return true;
@@ -2184,7 +2186,7 @@ export class InstallationController {
         // observe the upgrade waiting for approval
         const waiting = await Rollout.waiting(call, target, plan, call.environment.crypto);
         if (waiting !== undefined) {
-            await call.observe(installation, target, waiting, DEPLOY_CONDITION);
+            await call.observe(installation, target, waiting, DEPLOYED_CONDITION);
         }
 
         return waiting !== undefined;

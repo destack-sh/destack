@@ -10,7 +10,7 @@ import {
     installationRevision,
     type InstallationRevisionSpec,
     type ResourceRequirement,
-    DEPLOY_CONDITION,
+    DEPLOYED_CONDITION,
 } from "@destack/installation/object";
 import type { Machine } from "../machine/machine.ts";
 import type { SpacePartition } from "../space/partition.ts";
@@ -284,7 +284,7 @@ export class InstallationTarget {
                 installation,
                 this.row,
                 { ...waiting, ...(Object.keys(fields).length > 0 ? { fields } : {}) },
-                DEPLOY_CONDITION,
+                DEPLOYED_CONDITION,
             );
 
             return undefined;
@@ -553,10 +553,10 @@ export class InstallationTarget {
         root: PackageId,
         reading: Pick<SpacePartition, "machine" | "read">,
     ): Promise<PackageBuild[]> {
-        // list the Destack builds other than the root's and the space's own packages
+        // list the Destack builds other than the space's own packages
         const own = new Set<PackageId>(Object.values(BOOTSTRAP_PACKAGES).map((each) => each.id));
         const destack = Object.values(requires).flatMap((entry) =>
-            entry.kind === "destack" && entry.package.id !== root && !own.has(entry.package.id)
+            entry.kind === "destack" && !own.has(entry.package.id)
                 ? [{ package: entry.package, manifest: entry.manifest }]
                 : [],
         );
@@ -569,7 +569,10 @@ export class InstallationTarget {
                 ),
             ),
         );
-        const installable = resolved.filter((built) => built !== undefined);
+        // keep one build per package, leaving out the root
+        const installable = resolved
+            .filter((built) => built !== undefined)
+            .filter((built) => built.package.id !== root);
 
         return [...new Map(installable.map((built) => [built.package.id, built])).values()];
     }

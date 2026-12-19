@@ -29,7 +29,8 @@ import { AWAITING_APPROVAL, type Decision, Report, SYNCED } from "../object/stat
 import type { ObjectType } from "../object/object.ts";
 import { CONSUMER } from "../trait/bindable.ts";
 import {
-    PROVISION_CONDITION,
+    PROVISIONED_CONDITION,
+    PROVISION_CONTROLLER,
     Provisioned,
     RECREATING,
     type ResourceType,
@@ -122,7 +123,7 @@ export class ResourceController {
         return [
             {
                 // project every resource on start and as it changes, skipping applied ones
-                name: PROVISION_CONDITION,
+                name: PROVISION_CONTROLLER,
                 reads: this.#watches,
                 reconcile,
             },
@@ -179,7 +180,7 @@ export class ResourceController {
                 const context = ObjectController.context(
                     store,
                     this.#object,
-                    PROVISION_CONDITION,
+                    PROVISIONED_CONDITION,
                     [row],
                     reconciliation,
                 );
@@ -193,7 +194,7 @@ export class ResourceController {
                     if (Failure.isRefusal(error)) {
                         const report = ObjectController.failed(failure);
                         await context.mutate([
-                            Report.call(this.#object, row, report, PROVISION_CONDITION),
+                            Report.call(this.#object, row, report, PROVISIONED_CONDITION),
                         ]);
                     }
                 }
@@ -597,7 +598,7 @@ export class ResourceController {
 
         // finish the record's deletion
         await reconciliation.mutate([
-            object.call("finalize", { ...object.target(row), finalizer: PROVISION_CONDITION }),
+            object.call("finalize", { ...object.target(row), finalizer: PROVISION_CONTROLLER }),
         ]);
     }
 
@@ -634,11 +635,11 @@ export class ResourceController {
     ): Promise<Resource> {
         // observe the generation, the decision and the fields once, as the provisioner
         const report = { decision, fields };
-        if (Report.isRecorded(row, report, PROVISION_CONDITION)) {
+        if (Report.isRecorded(row, report, PROVISIONED_CONDITION)) {
             return row;
         }
         const [observed] = await reconciliation.mutate([
-            Report.call(object, row, report, PROVISION_CONDITION),
+            Report.call(object, row, report, PROVISIONED_CONDITION),
         ]);
 
         return Table.selectSchema(object.table).parse(observed);

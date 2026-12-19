@@ -3,7 +3,7 @@ import { type Address, SYNCED } from "@destack/object";
 import { Link } from "../link/index.ts";
 import {
     type DESKTOP_OBJECTS,
-    SHOW_CONDITION,
+    VISIBLE_CONDITION,
     window,
     type WindowBounds,
     type WindowRow,
@@ -274,7 +274,7 @@ export class Window {
         await this.#context.objects.window.observe({
             id: row.id,
             observedGeneration: row.generation,
-            condition: SHOW_CONDITION,
+            condition: VISIBLE_CONDITION,
             decision: { status: "true", reason: SYNCED, message: "" },
             ...(fields === undefined ? {} : { fields }),
         });

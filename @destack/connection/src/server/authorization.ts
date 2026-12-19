@@ -22,7 +22,7 @@ import {
     AUTHORIZED,
     type Connection,
     connection,
-    REFRESH_CONDITION,
+    AUTHORIZED_CONDITION,
 } from "../object/connection.ts";
 import { Pkce } from "@destack/access/token";
 import { DEVICE_CODE } from "../oauth/server.ts";
@@ -174,7 +174,7 @@ export class ConnectionAuthorization {
 
         // decide it authorized under the refresh condition
         const [observed] = await context.mutate(context.self, [
-            Report.call(connection, target, { decision: AUTHORIZED, fields }, REFRESH_CONDITION),
+            Report.call(connection, target, { decision: AUTHORIZED, fields }, AUTHORIZED_CONDITION),
         ]);
 
         return observed;

@@ -29,7 +29,7 @@ function installed(name: string, kind: "manual" | "automatic") {
 
 /** Refuse notes under one condition, as its reason and its wait. */
 function refuse(
-    condition: "deploy" | "serve",
+    condition: "deployed" | "ready",
     status: "true" | "false" | "unknown",
     reason: string,
     state: "enabled" | "suspended" = "enabled",
@@ -93,14 +93,14 @@ test("drop unrooted cycles", () => {
 test("refuse an installation by its cause", () => {
     // expect a retry only while it installs or its server restarts
     expect({
-        suspended: refuse("deploy", "true", "Synced", "suspended"),
-        restarting: refuse("serve", "false", "ServerFailed"),
-        failed: refuse("deploy", "false", "BuildFailed"),
-        approval: refuse("deploy", "unknown", "AwaitingApproval"),
-        channel: refuse("deploy", "unknown", "WaitingForChannel"),
-        release: refuse("deploy", "unknown", "WaitingForRelease"),
-        settings: refuse("deploy", "unknown", "WaitingForSettings"),
-        building: refuse("deploy", "unknown", "WaitingForBuild"),
+        suspended: refuse("deployed", "true", "Synced", "suspended"),
+        restarting: refuse("ready", "false", "ServerFailed"),
+        failed: refuse("deployed", "false", "BuildFailed"),
+        approval: refuse("deployed", "unknown", "AwaitingApproval"),
+        channel: refuse("deployed", "unknown", "WaitingForChannel"),
+        release: refuse("deployed", "unknown", "WaitingForRelease"),
+        settings: refuse("deployed", "unknown", "WaitingForSettings"),
+        building: refuse("deployed", "unknown", "WaitingForBuild"),
     }).toEqual({
         suspended: ["INSTALLATION_BLOCKED", null],
         restarting: ["SERVING_UNAVAILABLE", 1000],

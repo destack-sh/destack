@@ -87,7 +87,7 @@ const gate = defineObject(
         access: {
             permissions: { read: relation("owner"), write: relation("owner") },
         },
-        traits: [controlled({ conditions: ["sync"] })],
+        traits: [controlled({ conditions: { synced: "sync" } })],
     },
     (method) => ({
         create: method.create({ fields: ["outcome"] }),
@@ -143,7 +143,7 @@ const latch = defineObject(
         access: {
             permissions: { read: relation("owner"), write: relation("owner") },
         },
-        traits: [controlled({ conditions: ["derive"] })],
+        traits: [controlled({ conditions: { derived: "derive" } })],
     },
     (method) => ({
         create: method.create({ fields: ["outcome"] }),
@@ -181,7 +181,7 @@ const toggle = defineObject(
         access: {
             permissions: { read: relation("owner"), write: relation("owner") },
         },
-        traits: [controlled({ conditions: ["derive"] })],
+        traits: [controlled({ conditions: { derived: "derive" } })],
     },
     (method) => ({ create: method.create({ fields: [] }) }),
 );
@@ -582,7 +582,7 @@ test("record lasting reconcile failures", async () => {
     const state = async () =>
         Object.fromEntries(
             (await database.select().from(gate.table).orderBy(asc(gate.table.outcome))).map(
-                (row) => [row.outcome, reported(row, "sync")],
+                (row) => [row.outcome, reported(row, "synced")],
             ),
         );
     const recorded = await state();
@@ -746,7 +746,7 @@ test("reconcile changes during a pass", async () => {
     const rows = await database.select().from(gate.table);
     expect({
         outcomes: passes.outcomes,
-        gates: rows.map((row) => [row.outcome, row.generation, reported(row, "sync")]),
+        gates: rows.map((row) => [row.outcome, row.generation, reported(row, "synced")]),
         reported: worldTelemetry(world).exceptions(),
     }).toEqual({
         outcomes: ["held", "open"],
@@ -791,7 +791,7 @@ test("record lasting projection failures", async () => {
     const state = async () => {
         const [row] = await database.select().from(latch.table);
 
-        return reported(present(row, "the latch"), "derive");
+        return reported(present(row, "the latch"), "derived");
     };
     const refused = await state();
     await store.mutate(access, {
@@ -864,7 +864,7 @@ test("report projections on the object", async () => {
     const state = async () => {
         const [row] = await database.select().from(toggle.table);
 
-        return reported(present(row, "the toggle"), "derive");
+        return reported(present(row, "the toggle"), "derived");
     };
     const refused = await state();
     await store.mutate(access, {

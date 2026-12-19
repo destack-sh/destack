@@ -170,6 +170,7 @@ import {
 import {
     controlled,
     Controlled,
+    type ControlledDeclaration,
     type ControlledDefinition,
     type ControlledMethodMap,
 } from "../trait/controlled.ts";
@@ -317,7 +318,7 @@ interface ObjectCache<Self extends ObjectType = ObjectType> {
     /** The read permission each guarded column needs, in column order. */
     guards?: Readonly<Record<string, string>>;
     /** The conditions and finalizers its controlled trait declares. */
-    controlled?: { readonly conditions: readonly string[]; readonly finalizers: readonly string[] };
+    controlled?: ControlledDeclaration;
     /** The schema of one stack declaration, derived from the create input. */
     declaration?: schema.Schema;
     /** The references a declaration gives, by created field. */
@@ -4696,7 +4697,14 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
 
     /** The conditions decided at every generation of its controlled records, by name. */
     get conditions(): readonly string[] {
-        return this.#controlled().conditions;
+        return Object.keys(this.#controlled().conditions);
+    }
+
+    /** Find the condition a controller decides, absent for a controller deciding none. */
+    decides(controller: string): string | undefined {
+        const declared = Object.entries(this.#controlled().conditions);
+
+        return declared.find(([, decider]) => decider === controller)?.[0];
     }
 
     /** The conditions that release its deleted controlled records before they go. */
@@ -4705,20 +4713,17 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
     }
 
     /** Read how far a controlled record is with its latest change. */
-    progress(status: Status): Progress {
-        return Status.progress(status, this.conditions);
+    progress(row: Row): Progress {
+        return Status.progress(Controlled.status(row), this.conditions);
     }
 
     /** Find the condition keeping a controlled record from current, null once it is current. */
-    cause(status: Status): Standing | null {
-        return Status.cause(status, this.conditions);
+    cause(row: Row): Standing | null {
+        return Status.cause(Controlled.status(row), this.conditions);
     }
 
     /** Read the conditions and finalizers once from the controlled trait, none without it. */
-    #controlled(): {
-        readonly conditions: readonly string[];
-        readonly finalizers: readonly string[];
-    } {
+    #controlled(): ControlledDeclaration {
         const declared =
             this.cache.controlled ??
             Controlled.declared(

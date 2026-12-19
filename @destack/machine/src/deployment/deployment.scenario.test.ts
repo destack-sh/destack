@@ -14,7 +14,6 @@ import {
     InstallationBindingSpec,
     shareable,
 } from "@destack/object";
-import type { ObjectStore } from "@destack/object/server";
 import { BucketKind } from "@destack/bucket/declare";
 import {
     and,
@@ -463,7 +462,7 @@ async function openSpace<Runtime extends TestRuntime>(
         fixture,
         runtime: present(runtime, "the test's runtime"),
         store,
-        approve: (id: Identifier<"installation">) => approvePlan(fixture.database, store, id),
+        approve: (id: Identifier<"installation">) => fixture.approve(id),
         uninstall: (id: Identifier<"installation">) =>
             store.mutate(store.as(object.installation), {
                 id: RequestId.create(fixture.machine.environment),
@@ -560,45 +559,6 @@ async function readiness(database: DatabaseConnection, id: Identifier<"installat
         installation.progress(installed),
         installation.cause(installed)?.condition?.message ?? "",
     ];
-}
-
-/** Approve the plan an installation waits on as it stands. */
-async function approvePlan(
-    database: DatabaseConnection,
-    store: ObjectStore,
-    id: Identifier<"installation">,
-) {
-    // read the plan the installation waits on
-    const [target] = await database
-        .select()
-        .from(object.installation.table)
-        .where(eq(object.installation.table.id, id));
-    const resources = [object.database, object.dependency];
-    const { crypto } = database.state.environment;
-    const rollout = await Rollout.read(
-        database.snapshot(),
-        resources,
-        Table.record(object.installation.table, present(target, "the installation's rollout")),
-        crypto,
-    );
-    const plan = rollout.plan();
-    const digest = await Plan.digest(plan, crypto);
-
-    // approve it as the system, answering the approved plan
-    await store.mutate(store.as(object.installation), {
-        id: RequestId.create(store.environment),
-        calls: [
-            object.installation.call("approve", {
-                ...object.installation.target({
-                    scope: present(target, "the installation's rollout").scope,
-                    id: present(target, "the installation's rollout").id,
-                }),
-                plan: digest,
-            }),
-        ],
-    });
-
-    return plan;
 }
 
 test("retire a suspended deployment", async () => {
@@ -2334,7 +2294,7 @@ test("wait for an object kind's provider", async () => {
 function readyOf(installed: Awaited<ReturnType<typeof readInstalled>>) {
     const { reason, message } = causeOf(installation, installed);
 
-    return [installed.conditions[object.DEPLOY_CONDITION]?.observedGeneration, reason, message];
+    return [installed.conditions[object.DEPLOYED_CONDITION]?.observedGeneration, reason, message];
 }
 
 /** The origin the owner's laptop answers at. */

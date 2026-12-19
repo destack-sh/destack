@@ -8,7 +8,7 @@ import {
     alert,
     alertRule,
     AlertRule,
-    EVALUATE_CONDITION,
+    EVALUATE_CONTROLLER,
     NO_PENDING,
     Issue,
     issue,
@@ -275,7 +275,7 @@ export default implementPackage(observabilityPackage, {
             cursors: [(store) => AlertRule.cursor(store)],
             controllers: [
                 {
-                    name: EVALUATE_CONDITION,
+                    name: EVALUATE_CONTROLLER,
                     // evaluate a deleted or due rule
                     when: {
                         OR: [{ deletedAt: { isNotNull: true } }, { evaluateAt: { lte: now } }],

@@ -11,7 +11,13 @@ import { machine } from "../object/machine.ts";
 import { Placement, placement } from "../object/placement.ts";
 import type { Entitlement } from "./entitlement.ts";
 import { decideSchedule } from "./placement.ts";
-import { PLACE_CONDITION, Space, space } from "../object/space.ts";
+import {
+    PLACE_CONTROLLER,
+    READY_CONDITION,
+    SERVE_CONTROLLER,
+    Space,
+    space,
+} from "../object/space.ts";
 import type { Installations } from "../object/installations.ts";
 import { AccountError } from "../error/error.ts";
 
@@ -37,7 +43,7 @@ export function implementSpace(
         controllers: [
             {
                 // TODO #Performance: select only pending spaces, once space keeps its machine as Kubernetes' spec.nodeName
-                name: PLACE_CONDITION,
+                name: PLACE_CONTROLLER,
                 // place a live space without a placement once a machine hosts its account
                 when: { deletedAt: { isNull: true } },
                 reads: [
@@ -191,10 +197,10 @@ async function place(
 ): Promise<void> {
     // read which spaces have no placement yet
     const reader = reconciliation.database.snapshot();
-    const placed = await reader.read(placement.table).findMany({
+    const placements = await reader.read(placement.table).findMany({
         where: { space: { id: { in: reconciliation.rows.map((row) => row.id) } } },
     });
-    const isPlaced = new Set<string>(placed.map((entry) => entry.space.id));
+    const isPlaced = new Set<string>(placements.map((entry) => entry.space.id));
     const pending = reconciliation.rows.filter((row) => !isPlaced.has(row.id));
 
     // place each on the machine that scores highest for it

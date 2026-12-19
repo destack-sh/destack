@@ -35,7 +35,7 @@ import {
     message,
     messageAttempt,
     MessageKey,
-    SEND_CONDITION,
+    SENT_CONDITION,
 } from "../object/index.ts";
 import messagePackage from "../package.ts";
 import messageServer from "../server.ts";
@@ -353,7 +353,7 @@ export class TestMessage {
 
         return {
             status: found.status,
-            reason: found.conditions[SEND_CONDITION]?.reason ?? null,
+            reason: found.conditions[SENT_CONDITION]?.reason ?? null,
             isErased: found.ciphertext === null,
             attempts: attempts.map(({ outcome }) => outcome.kind),
         };

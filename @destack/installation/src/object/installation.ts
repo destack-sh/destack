@@ -82,17 +82,23 @@ const DESCRIBE_DESCRIPTION = t`See the titles of everything you can read here.`;
 /** The milliseconds a caller waits for an installation not served yet: a deploy takes seconds. */
 const NOT_SERVED_RETRY_MILLISECONDS = 1000;
 
-/** The condition a space decides on what it serves. */
-export const SERVE_CONDITION = "serve";
+/** Whether a space serves an installation at its revision. */
+export const READY_CONDITION = "ready";
 
-/** The condition a space decides on each revision it deploys. */
-export const DEPLOY_CONDITION = "deploy";
+/** Whether a space deployed an installation's revision. */
+export const DEPLOYED_CONDITION = "deployed";
 
-/** The condition the plan controller decides on the revision it targets. */
-export const PLAN_CONDITION = "plan";
+/** The controller deploying an installation's revision, releasing a deleted one. */
+export const DEPLOY_CONTROLLER = "deploy";
 
-/** The condition machines decide on an installation from the instances of its live deployments. */
-export const RUN_CONDITION = "run";
+/** Whether a plan targets a revision for an installation's latest change. */
+export const PLANNED_CONDITION = "planned";
+
+/** The controller planning an installation's revision, releasing a deleted one. */
+export const PLAN_CONTROLLER = "plan";
+
+/** Whether an installation's live deployments run their instances. */
+export const AVAILABLE_CONDITION = "available";
 
 /** The schema of a view of an installation's revision for a client to open. */
 const installationView = schema.object({
@@ -405,8 +411,11 @@ export const installation = defineObject(
             }),
             controlled({
                 approval: true,
-                conditions: [DEPLOY_CONDITION, PLAN_CONDITION],
-                finalizers: [DEPLOY_CONDITION, PLAN_CONDITION],
+                conditions: {
+                    [DEPLOYED_CONDITION]: DEPLOY_CONTROLLER,
+                    [PLANNED_CONDITION]: PLAN_CONTROLLER,
+                },
+                finalizers: [DEPLOY_CONTROLLER, PLAN_CONTROLLER],
             }),
             propagated({}),
             shareable({ by: "write" }),
@@ -820,7 +829,7 @@ export const Installation = {
                     outcome === undefined ? undefined : Installation.refusal(row, outcome);
                 const report = Installation.served(outcome);
 
-                return refusal === undefined || Report.isRecorded(row, report, SERVE_CONDITION)
+                return refusal === undefined || Report.isRecorded(row, report, READY_CONDITION)
                     ? []
                     : [[row.id, refusal] as const];
             }),
@@ -844,7 +853,7 @@ export const Installation = {
             const report = Installation.served(outcome);
             const isRecorded =
                 (row.current?.id ?? null) === served &&
-                Report.isRecorded(row, report, SERVE_CONDITION);
+                Report.isRecorded(row, report, READY_CONDITION);
 
             return isRecorded
                 ? []
@@ -861,7 +870,7 @@ export const Installation = {
                                           : installationRevision.reference(row.scope, served),
                               },
                           },
-                          SERVE_CONDITION,
+                          READY_CONDITION,
                       ),
                   ];
         });
@@ -1002,7 +1011,7 @@ export const Installation = {
     /** Report whether its bound resources and settings are ready at its latest change. */
     isBound(installed: Pick<Installation, "generation" | "conditions">): boolean {
         // count a deploy that only waits for the space to serve this revision, or for a newer plan
-        const deployed = installed.conditions[DEPLOY_CONDITION];
+        const deployed = installed.conditions[DEPLOYED_CONDITION];
         const isReached =
             deployed?.status === "true" ||
             deployed?.reason === "WaitingForSpace" ||
@@ -1021,7 +1030,7 @@ export const Installation = {
     /** Report whether deploy applied the latest change. */
     isApplied(installed: Pick<Installation, "conditions" | "generation">): boolean {
         // read the deploy's decision at the latest change, counting a wait for a plan as applied
-        const deployed = installed.conditions[DEPLOY_CONDITION];
+        const deployed = installed.conditions[DEPLOYED_CONDITION];
 
         return (
             deployed?.observedGeneration === installed.generation &&
@@ -1045,14 +1054,14 @@ export const Installation = {
 
     /** Report whether the plan targeted a revision for the installation's latest change. */
     isPlanned(installed: Pick<Installation, "generation" | "conditions">): boolean {
-        const planned = installed.conditions[PLAN_CONDITION];
+        const planned = installed.conditions[PLANNED_CONDITION];
 
         return planned?.observedGeneration === installed.generation && planned.status === "true";
     },
 
     /** Report whether its space refuses to serve the generation it targets. */
     isRefused(installed: Pick<Installation, "conditions" | "generation">): boolean {
-        const served = installed.conditions[SERVE_CONDITION];
+        const served = installed.conditions[READY_CONDITION];
 
         return served?.observedGeneration === installed.generation && served.status === "false";
     },
@@ -1077,7 +1086,7 @@ export const Installation = {
         // retry an installation whose server restarts
         else if (Installation.isRefused(installed)) {
             const served = present(
-                installed.conditions[SERVE_CONDITION],
+                installed.conditions[READY_CONDITION],
                 "a refused installation's serve condition",
             );
 

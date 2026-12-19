@@ -127,8 +127,11 @@ export const Refusal = schema.object({
 /** Why a provider refused a message. */
 export type Refusal = schema.Infer<typeof Refusal>;
 
-/** The condition its provider decides on each message it sends. */
-export const SEND_CONDITION = "send";
+/** Whether a message's provider sent it. */
+export const SENT_CONDITION = "sent";
+
+/** The provider's controller sending messages. */
+export const SEND_CONTROLLER = "send";
 
 /** The reason of a message a provider deferred, which its controller tries again. */
 export const RETRYING = "Retrying";

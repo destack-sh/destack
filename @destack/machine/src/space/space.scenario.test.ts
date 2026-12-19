@@ -1,5 +1,5 @@
 import {
-    DEPLOY_CONDITION,
+    DEPLOYED_CONDITION,
     installation,
     database,
     installationRevision,
@@ -387,7 +387,7 @@ test("serve once bound, leaving out a refused build", async () => {
         async (transaction) =>
             await transaction
                 .update(installation.table)
-                .set({ conditions: { [DEPLOY_CONDITION]: deployed } })
+                .set({ conditions: { [DEPLOYED_CONDITION]: deployed } })
                 .where(eq(installation.table.id, ids.notes)),
     );
     const applied = await served();

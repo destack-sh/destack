@@ -173,8 +173,11 @@ export const DISCONNECTED: Decision = {
     message: "disconnected",
 };
 
-/** The condition its refresh controller decides on a connection's authorization. */
-export const REFRESH_CONDITION = "refresh";
+/** Whether a connection's authorization has a valid token. */
+export const AUTHORIZED_CONDITION = "authorized";
+
+/** The controller refreshing a connection's token. */
+export const REFRESH_CONTROLLER = "refresh";
 
 /** One external account's credential, the resource of the connection kind, leased to calls. */
 export const connection = defineObject(
@@ -213,7 +216,10 @@ export const connection = defineObject(
             reserved: ["use"],
         },
         traits: [
-            provisioned({ kind: ConnectionKind, conditions: [REFRESH_CONDITION] }),
+            provisioned({
+                kind: ConnectionKind,
+                conditions: { [AUTHORIZED_CONDITION]: REFRESH_CONTROLLER },
+            }),
             bindable({ by: "manage" }),
             propagated({}),
         ],
@@ -313,7 +319,7 @@ export const Connection = {
 
     /** Read a connection's refresh condition, absent before the first refresh. */
     authorization(row: Pick<Connection, "conditions">): Condition | undefined {
-        return row.conditions[REFRESH_CONDITION];
+        return row.conditions[AUTHORIZED_CONDITION];
     },
 
     /** Report whether a connection leases: authorized, or failing to refresh a live token. */

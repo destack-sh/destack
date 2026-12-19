@@ -7,7 +7,7 @@ import {
     installation,
     installationRevision,
     Build,
-    DEPLOY_CONDITION,
+    DEPLOYED_CONDITION,
     InstallationPresentation,
 } from "@destack/installation/object";
 import type accountPackage from "@destack/account/package";
@@ -102,7 +102,7 @@ export function implementInstallations(options: InstallationOptions) {
                     : {};
                 const fields = { ...submitted, ...unresolved };
                 if (Object.keys(fields).length > 0) {
-                    await call.observe(installation, updated, { fields }, DEPLOY_CONDITION);
+                    await call.observe(installation, updated, { fields }, DEPLOYED_CONDITION);
                 }
 
                 return { ...updated, ...fields };

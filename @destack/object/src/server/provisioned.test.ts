@@ -22,7 +22,8 @@ import {
     defineObject,
     ObjectController,
     type ObjectType,
-    PROVISION_CONDITION,
+    PROVISIONED_CONDITION,
+    PROVISION_CONTROLLER,
     provisioned,
     type Status,
     tablesOf,
@@ -259,7 +260,7 @@ async function serve(
                 .find(
                     (each) =>
                         each.name ===
-                        ObjectController.job(name === "box" ? box : wire, PROVISION_CONDITION),
+                        ObjectController.job(name === "box" ? box : wire, PROVISION_CONTROLLER),
                 ),
             `the ${name} projection`,
         );
@@ -738,7 +739,7 @@ test("refuse declared controlled traits", () => {
 
 /** Read a resource's provision condition as its reason and message, null before the first. */
 function provision(row: Pick<Status, "conditions"> | undefined) {
-    const condition = row?.conditions[PROVISION_CONDITION];
+    const condition = row?.conditions[PROVISIONED_CONDITION];
 
     return { reason: condition?.reason ?? null, message: condition?.message ?? null };
 }

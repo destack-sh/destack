@@ -44,7 +44,7 @@ import {
     type ConnectionProtocolKind,
     connection,
     DISCONNECTED,
-    REFRESH_CONDITION,
+    AUTHORIZED_CONDITION,
 } from "../object/connection.ts";
 import { Assertion } from "../oauth/assertion.ts";
 import { SecretReading } from "@destack/resource";
@@ -382,7 +382,7 @@ export class ConnectionCredential {
         const observed = isDisconnected ? DISCONNECTED : decision;
         await runner.mutate(runner.self, [
             // decide under the refresh condition
-            Report.call(connection, current, { decision: observed, fields }, REFRESH_CONDITION),
+            Report.call(connection, current, { decision: observed, fields }, AUTHORIZED_CONDITION),
         ]);
     }
 

@@ -18,7 +18,7 @@ import type {
 } from "@destack/db/database";
 import { AccessContext } from "@destack/access";
 import { Failure, FailureReason } from "@destack/error";
-import { JsonValue, schema } from "@destack/schema";
+import { JsonValue, present, schema } from "@destack/schema";
 import { waitAborted } from "@destack/environment";
 import { TelemetryScope } from "@destack/telemetry";
 import { PackageName } from "@destack/package";
@@ -489,14 +489,22 @@ export const ObjectController = {
             reconciliation,
         );
         const { mutate } = context;
-        const isObserved =
-            ObjectController.isObserved(store, object) && object.conditions.includes(declared.name);
+        const condition = object.decides(declared.name);
+        const isObserved = ObjectController.isObserved(store, object) && condition !== undefined;
         const read = (isObserved ? rows : []).map((row) => ({
             ...row,
             ...ObservedFields.parse(row),
         }));
-        const observeRead = async (judge: (current: ControlledRecord) => Report) => {
+        const observeRead = async (
+            judge: (current: ControlledRecord, condition: string) => Report,
+        ) => {
+            // skip a pass that observes no rows
+            if (read.length === 0) {
+                return;
+            }
+
             // observe each row at the generation the pass read, leaving out the ones removed since
+            const decided = present(condition, `the condition ${declared.name} decides`);
             const reread = await ObjectController.reread(
                 store,
                 object,
@@ -509,11 +517,11 @@ export const ObjectController = {
                 if (left === undefined) {
                     return [];
                 }
-                const report = judge(left);
+                const report = judge(left, decided);
 
-                return Report.isRecorded(left, report, declared.name)
+                return Report.isRecorded(left, report, decided)
                     ? []
-                    : [Report.call(object, row, report, declared.name)];
+                    : [Report.call(object, row, report, decided)];
             });
             if (calls.length > 0) {
                 await mutate(calls);
@@ -526,8 +534,8 @@ export const ObjectController = {
             const outcome = await declared.reconcile(context);
             if (outcome !== "waiting") {
                 const before = new Map(read.map((row) => [row.id, row]));
-                await observeRead((left) =>
-                    ObjectController.synced(before.get(left.id), left, declared.name),
+                await observeRead((left, decided) =>
+                    ObjectController.synced(before.get(left.id), left, decided),
                 );
             }
         } catch (error) {
@@ -563,9 +571,9 @@ export const ObjectController = {
             object,
             identifiers: (rows) => rows.map((row) => ObjectController.readIdentifier(row)),
         };
+        const condition = reported.object.decides(work.name);
         const isObserved =
-            ObjectController.isObserved(store, reported.object) &&
-            reported.object.conditions.includes(work.name);
+            ObjectController.isObserved(store, reported.object) && condition !== undefined;
         const reread = async () =>
             isObserved
                 ? await ObjectController.reread(
@@ -574,17 +582,21 @@ export const ObjectController = {
                       reported.identifiers(context.rows),
                   )
                 : [];
-        const record = async (judge: (current: ControlledRecord) => Report) => {
+        const record = async (judge: (current: ControlledRecord, condition: string) => Report) => {
             // read the objects again as the pass left them, none the store only replicates
             const rows = await reread();
+            if (rows.length === 0) {
+                return;
+            }
 
             // observe each one lacking it, in one mutation
+            const decided = present(condition, `the condition ${work.name} decides`);
             const calls = rows.flatMap((row) => {
-                const report = judge(row);
+                const report = judge(row, decided);
 
-                return Report.isRecorded(row, report, work.name)
+                return Report.isRecorded(row, report, decided)
                     ? []
-                    : [Report.call(reported.object, row, report, work.name)];
+                    : [Report.call(reported.object, row, report, decided)];
             });
             if (calls.length > 0) {
                 await context.mutate(calls);
@@ -597,8 +609,8 @@ export const ObjectController = {
             const before = new Map((await reread()).map((row) => [row.id, row]));
             const outcome = await work.reconcile(context);
             if (outcome !== "waiting") {
-                await record((left) =>
-                    ObjectController.synced(before.get(left.id), left, work.name),
+                await record((left, decided) =>
+                    ObjectController.synced(before.get(left.id), left, decided),
                 );
             }
         } catch (error) {

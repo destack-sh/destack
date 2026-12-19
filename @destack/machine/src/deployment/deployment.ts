@@ -12,7 +12,7 @@ import {
     InstallationRevision,
     dependency,
     type ObjectBindingKind,
-    RUN_CONDITION,
+    AVAILABLE_CONDITION,
 } from "@destack/installation/object";
 import type { RevisionOptions } from "../installation/target.ts";
 import {
@@ -1039,9 +1039,9 @@ async function decideRun(
         return [];
     }
 
-    return Report.isRecorded(installed, report, RUN_CONDITION)
+    return Report.isRecorded(installed, report, AVAILABLE_CONDITION)
         ? []
-        : [Report.call(installation, installed, report, RUN_CONDITION)];
+        : [Report.call(installation, installed, report, AVAILABLE_CONDITION)];
 }
 
 /** Match the deployments the machine runs: those selecting it, or selecting none. */

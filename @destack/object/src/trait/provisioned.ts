@@ -29,8 +29,11 @@ import type { Kind, Provisioning } from "@destack/package";
 /** The reason of a resource waiting for its draining consumers to stop before recreation. */
 export const RECREATING = "Recreating";
 
-/** The condition and finalizer of a resource: its provisioner, whichever controller runs it. */
-export const PROVISION_CONDITION = "provision";
+/** Whether a resource's provider provisioned it. */
+export const PROVISIONED_CONDITION = "provisioned";
+
+/** The controller provisioning resources, releasing a deleted one. */
+export const PROVISION_CONTROLLER = "provision";
 
 /** The constraints every resource takes. */
 const RESOURCE_CONSTRAINTS: Readonly<Record<string, ObjectConstraint>> = {
@@ -66,8 +69,8 @@ export interface ProvisionedDefinition<
 > {
     /** The resource kind, whose specification the objects store. */
     readonly kind: Provisioned;
-    /** The conditions the type's own controllers decide, beside its provisioner's. */
-    readonly conditions?: readonly string[];
+    /** The conditions the type's own controllers decide, each with its controller. */
+    readonly conditions?: Readonly<Record<string, string>>;
 }
 
 /** The fields of a kind's resources. */
@@ -218,8 +221,11 @@ export const Provisioned = {
             ...definition,
             controlled: {
                 approval: true,
-                conditions: [PROVISION_CONDITION, ...(provisioned.conditions ?? [])],
-                finalizers: [PROVISION_CONDITION],
+                conditions: {
+                    [PROVISIONED_CONDITION]: PROVISION_CONTROLLER,
+                    ...provisioned.conditions,
+                },
+                finalizers: [PROVISION_CONTROLLER],
             },
             // bind consumers by the binder, or also one at a time where the definition gates it
             bindable: definition.bindable ?? true,
@@ -251,7 +257,7 @@ export const Provisioned = {
 
     /** Read a resource's provision condition, absent before its first decision. */
     condition(row: Pick<Resource, "conditions">): Condition | undefined {
-        return row.conditions[PROVISION_CONDITION];
+        return row.conditions[PROVISIONED_CONDITION];
     },
 
     /** Report whether its provisioner observed a resource's current generation. */

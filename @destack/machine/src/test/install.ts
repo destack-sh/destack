@@ -1,7 +1,7 @@
 import {
     installation,
     build,
-    DEPLOY_CONDITION,
+    DEPLOYED_CONDITION,
     Build,
     deployment,
     installationRevision,
@@ -302,7 +302,7 @@ async function installNotes(
     await database.transaction(async (transaction) => {
         await transaction
             .update(installation.table)
-            .set({ desiredId: revisionId, conditions: { [DEPLOY_CONDITION]: deployed } })
+            .set({ desiredId: revisionId, conditions: { [DEPLOYED_CONDITION]: deployed } })
             .where(eq(installation.table.id, ids.notes));
     });
 

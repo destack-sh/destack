@@ -5,7 +5,7 @@ import { schema } from "@destack/schema";
 import { expect, refusal, test } from "@destack/test";
 import { secret } from "@destack/vault/object";
 import vaultPackage from "@destack/vault/package";
-import { DELIVER_CONDITION, endpoint, message } from "../object/index.ts";
+import { DELIVERED_CONDITION, endpoint, message } from "../object/index.ts";
 import messagePackage from "../package.ts";
 import { documentsPackage, TestMessage, type TestRequest } from "../test/index.ts";
 
@@ -49,7 +49,7 @@ async function delivery(fixture: TestMessage, id: string) {
         .from(message.table)
         .where(eq(message.table.sourceId, id));
 
-    const delivered = row?.conditions[DELIVER_CONDITION];
+    const delivered = row?.conditions[DELIVERED_CONDITION];
 
     return {
         messages: sent.length,

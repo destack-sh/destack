@@ -1,4 +1,9 @@
-import { DEPLOY_CONDITION, installation, Installation } from "@destack/installation/object";
+import {
+    DEPLOYED_CONDITION,
+    installation,
+    Installation,
+    type InstallationPlan,
+} from "@destack/installation/object";
 import { space } from "@destack/account/object";
 import type { Snapshot } from "@destack/db/database";
 import {
@@ -81,7 +86,8 @@ export class Rollout {
 
             // take its own unapproved plan
             const installed = entry;
-            const isAwaiting = installed.conditions[DEPLOY_CONDITION]?.reason === AWAITING_APPROVAL;
+            const isAwaiting =
+                installed.conditions[DEPLOYED_CONDITION]?.reason === AWAITING_APPROVAL;
             if (
                 installed.plan !== null &&
                 isAwaiting &&

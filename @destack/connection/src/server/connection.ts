@@ -3,7 +3,7 @@ import {
     type Condition,
     type MethodCallOf,
     type ObjectReconciliation,
-    PROVISION_CONDITION,
+    PROVISION_CONTROLLER,
     Report,
     type ResultOf,
 } from "@destack/object";
@@ -19,7 +19,8 @@ import {
     AUTHORIZED,
     type ConnectionLease,
     DISCONNECTED,
-    REFRESH_CONDITION,
+    AUTHORIZED_CONDITION,
+    REFRESH_CONTROLLER,
 } from "../object/connection.ts";
 import { EGRESS_PROVIDER } from "@destack/resource";
 import {
@@ -114,7 +115,7 @@ export function implementConnection(tokens: ConnectionCredential): typeof connec
         controllers: [
             // reconcile a deleted or due connection
             {
-                name: REFRESH_CONDITION,
+                name: REFRESH_CONTROLLER,
                 when: {
                     OR: [{ deletedAt: { isNotNull: true } }, { renewAt: { lte: now } }],
                 },
@@ -166,7 +167,7 @@ async function disconnect(
             connection,
             context.target,
             { decision: DISCONNECTED, fields },
-            REFRESH_CONDITION,
+            AUTHORIZED_CONDITION,
         ),
     ]);
 
@@ -222,12 +223,12 @@ async function reconcile(
     }
     // act on a live one, its authorization judged again at each generation, and record when it is next due
     else {
-        const judged = current.conditions[REFRESH_CONDITION];
+        const judged = current.conditions[AUTHORIZED_CONDITION];
         if (judged !== undefined && judged.observedGeneration < current.generation) {
             const { status, reason, message } = judged;
             const decision = { status, reason, message };
             await reconciliation.mutate([
-                Report.call(connection, current, { decision }, REFRESH_CONDITION),
+                Report.call(connection, current, { decision }, AUTHORIZED_CONDITION),
             ]);
         }
         const renewAt = await advance(reconciliation, current, tokens, authorization);
@@ -305,7 +306,7 @@ async function schedule(
 
     // observe the due time at the connection's revision
     await reconciliation.mutate([
-        Report.call(connection, current, { fields: { renewAt } }, REFRESH_CONDITION),
+        Report.call(connection, current, { fields: { renewAt } }, AUTHORIZED_CONDITION),
     ]);
 }
 
@@ -316,7 +317,7 @@ async function finalize(
     tokens: ConnectionCredential,
 ): Promise<void> {
     await withdraw(Runner.of(reconciliation.store), current, tokens);
-    const finalizer = PROVISION_CONDITION;
+    const finalizer = PROVISION_CONTROLLER;
     await reconciliation.mutate([
         connection.call("finalize", { ...connection.target(current), finalizer }),
     ]);
