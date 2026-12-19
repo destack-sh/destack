@@ -1,4 +1,5 @@
 import { Icon } from "@destack/ui/icon";
+import { fade } from "@destack/theme/motion.stylex";
 import { t } from "@destack/locale";
 import * as style from "@destack/style";
 import { surface } from "@destack/theme/surface";
@@ -60,9 +61,6 @@ const DIALOG_WIDTH = width.dialog;
 /** The opacity of a backdrop over another dialog, half as the page is dimmed already. */
 const NESTED_SCRIM = "0.5";
 
-/** The time a backdrop fades for, kept when reduced motion drops movement. */
-const SCRIM_FADE = `max(calc(${motion.durationMedium} * 2 / 3), 150ms)`;
-
 /** The styles of a dialog and its elements. */
 const styles = style.create({
     // start icons at the text's size again, as a layer of its own whatever it opens from
@@ -80,7 +78,7 @@ const styles = style.create({
         // take the focus without a ring where nothing inside takes it
         outlineStyle: "none",
         // fade the backdrop with the dialog, which a drag may fade further
-        [scrim.fade]: { default: SCRIM_FADE, ":is([data-instant])": "0s" },
+        [scrim.fade]: { default: fade.dialog, ":is([data-instant])": "0s" },
         [scrim.opacity]: {
             default: "0",
             ":modal": { default: "1", ":is(:modal *)": NESTED_SCRIM },
