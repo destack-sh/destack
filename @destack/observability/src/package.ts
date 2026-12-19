@@ -49,7 +49,7 @@ export default definePackage({
     capabilities: [
         {
             name: "main",
-            reason: t`Group issues and raise alerts in the space`,
+            reason: t`Group issues and raise alerts in this space`,
             on: "install",
             grants: {
                 space: {
@@ -66,7 +66,7 @@ export default definePackage({
         },
         {
             name: RESPOND_CAPABILITY,
-            reason: t`Deploy installations when an alert rule you write fires`,
+            reason: t`Deploy apps when your alert rules fire`,
             on: "use",
             grants: {
                 space: { space: [installation.permission("apply")] },
