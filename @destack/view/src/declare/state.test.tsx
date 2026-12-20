@@ -56,15 +56,17 @@ test("read the state and the request of a failure", () => {
 });
 
 test("read the state of a version mismatch", () => {
-    // refuse for a newer build, a newer app and an older app
+    // refuse for a newer build, a newer app, a newer Home and an older app
     const failures = [
         refused("CONFLICT", "BUILD_CONFLICT"),
         refused("CONFLICT", "FRAME_FORMAT_CONFLICT"),
+        refused("CONFLICT", "SESSION_CONFLICT"),
         refused("BAD_REQUEST", "FRAME_FORMAT_UNSUPPORTED"),
     ];
 
     // expect a reload for the newer versions, and an update for the older app
     expect(failures.map((failure) => ViewState.of(failure))).toEqual([
+        "outdated",
         "outdated",
         "outdated",
         "unsupported",
