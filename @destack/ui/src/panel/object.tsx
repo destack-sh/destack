@@ -1,7 +1,8 @@
 import type { ObjectReference } from "@destack/sync";
-import { type JSX, useLink } from "@destack/view";
+import { type JSX, Show, useLink, useObjectAppearance } from "@destack/view";
 import type { View } from "@destack/view/declare";
-import { ObjectAvatar, ObjectTitle } from "../avatar/index.ts";
+import { ObjectTitle } from "../avatar/index.ts";
+import { ObjectIcon } from "../choice-icon/index.ts";
 import { PanelMenuButton, PanelMenuItem } from "./panel.tsx";
 
 /** Render a menu entry linking to an object's page in a view, with its icon and title. */
@@ -11,12 +12,18 @@ export function PanelMenuObject(properties: {
     /** The object. */
     readonly reference: ObjectReference;
 }): JSX.Element {
+    // show the object's icon as a tree row does
     const link = useLink(properties.view);
+    const appearance = useObjectAppearance(() => properties.reference);
 
     return (
         <PanelMenuItem>
             <PanelMenuButton {...link(properties.reference)}>
-                <ObjectAvatar reference={properties.reference} size="sm" />
+                <Show when={appearance()}>
+                    {(shown) => (
+                        <ObjectIcon reference={properties.reference} appearance={shown()} />
+                    )}
+                </Show>
                 <ObjectTitle reference={properties.reference} />
             </PanelMenuButton>
         </PanelMenuItem>
