@@ -2493,12 +2493,6 @@
             "locations": ["src/object-verification/object-verification.tsx"],
             "translation": "Blijvend verifiëren"
         },
-        "255kut4j67v3e": {
-            "source": "Number field",
-            "context": "title",
-            "locations": ["src/number-field/number-field.tsx"],
-            "translation": "Getalveld"
-        },
         "256e6tx0bbzob": {
             "source": "Sign in",
             "context": "action",

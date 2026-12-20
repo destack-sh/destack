@@ -231,7 +231,6 @@ export function NumberFieldInput(
 ): JSX.Element {
     // step by keys, and by the wheel where it may
     const state = useNumberField();
-    const locale = useLocale();
     const options = state.options;
     const attributes = merge(() => attributesOf(options));
     const keys = (event: KeyboardEvent): void => {
@@ -277,8 +276,18 @@ export function NumberFieldInput(
                     },
                     autocomplete: "off",
                     spellcheck: "false" as const,
-                    get "aria-roledescription"() {
-                        return locale().render(t.context("title")`Number field`);
+                    role: "spinbutton" as const,
+                    get "aria-valuenow"() {
+                        return state.value();
+                    },
+                    get "aria-valuetext"() {
+                        return state.written() || undefined;
+                    },
+                    get "aria-valuemin"() {
+                        return state.options.min;
+                    },
+                    get "aria-valuemax"() {
+                        return state.options.max;
                     },
                     onKeyDown: keys,
                     onWheel: wheel,
