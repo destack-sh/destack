@@ -907,16 +907,36 @@ export class AuthorizationRequestEndpoint {
     }
 }
 
-/** Require a decision posted from a trusted origin, refusing one another site sends. */
+/** Require a request from a trusted origin or the same origin, refusing other sites. */
 export async function requireOrigin(
     request: Request,
     context: Promise<Pick<AuthContext, "isTrustedOrigin">>,
 ): Promise<void> {
+    // trust the origin, else a same-origin fetch site
     const origin = request.headers.get("origin");
-    if (origin === null || !(await context).isTrustedOrigin(origin)) {
+    const site = request.headers.get("sec-fetch-site");
+    const isTrusted =
+        origin === null ? site === "same-origin" : (await context).isTrustedOrigin(origin);
+
+    // refuse an untrusted origin
+    if (!isTrusted && origin !== null) {
         throw AccountError.of(
             "ORIGIN_DENIED",
-            `request is forbidden: came from '${origin ?? "nowhere"}'`,
+            `request is forbidden: came with origin '${origin}'`,
+        );
+    }
+    // refuse another fetch site
+    else if (!isTrusted && site !== null) {
+        throw AccountError.of(
+            "ORIGIN_DENIED",
+            `request is forbidden: came with fetch site '${site}'`,
+        );
+    }
+    // refuse a request with neither
+    else if (!isTrusted) {
+        throw AccountError.of(
+            "ORIGIN_DENIED",
+            "request is forbidden: came with neither an origin nor a fetch site",
         );
     }
 }

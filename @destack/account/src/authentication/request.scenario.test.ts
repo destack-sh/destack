@@ -174,7 +174,11 @@ test("approve a client at the issuer", async () => {
             isLoginDue: false,
             grant: null,
         },
-        forgery: [403, "ORIGIN_DENIED", "request is forbidden: came from 'https://elsewhere.test'"],
+        forgery: [
+            403,
+            "ORIGIN_DENIED",
+            "request is forbidden: came with origin 'https://elsewhere.test'",
+        ],
         callback: [redirect, "state-1", true],
     });
 });
@@ -1702,30 +1706,45 @@ test("list regions to a signed-out browser", async () => {
     ]);
 });
 
-test("refuse a session from another origin", async () => {
-    // send the signed-in browser's cookies to the account's objects from a foreign page
+test("take a session from its own origin only", async () => {
+    // send the signed-in browser's cookies with each page's origin headers
     await using fixture = await TestAccount.open();
     const { person, browser } = await fixture.signInBrowser("ada@example.com", "ada");
-    const foreign = ObjectCollection.http(
-        accountPackage,
-        {
-            url: PackageMount.url(new URL(browser.base).origin, accountPackage.id),
-            fetch: async (request) => {
-                const headers = new Headers(request.headers);
-                const cookies = [...browser.cookies].map(([name, value]) => `${name}=${value}`);
-                headers.set("cookie", cookies.join("; "));
-                headers.set("origin", "https://elsewhere.example");
+    const from = (sent: Record<string, string>) =>
+        ObjectCollection.http(
+            accountPackage,
+            {
+                url: PackageMount.url(new URL(browser.base).origin, accountPackage.id),
+                fetch: async (request) => {
+                    const headers = new Headers(request.headers);
+                    const cookies = [...browser.cookies].map(([name, value]) => `${name}=${value}`);
+                    headers.set("cookie", cookies.join("; "));
+                    headers.delete("origin");
+                    for (const [name, value] of Object.entries(sent)) {
+                        headers.set(name, value);
+                    }
 
-                return await browser.send(new Request(request, { headers }));
+                    return await browser.send(new Request(request, { headers }));
+                },
             },
-        },
-        fixture.environment,
-    );
-    const answer = await foreign.oauthConsent.findMany({ scope: person.id }).then(
-        () => undefined,
-        (error: unknown) => (error instanceof Error ? error.message : error),
-    );
+            fixture.environment,
+        )
+            .oauthConsent.findMany({ scope: person.id })
+            .then(
+                (rows) => rows.length,
+                (error: unknown) => (error instanceof Error ? error.message : error),
+            );
 
-    // refuse the cookie, which any page sends along
-    expect(answer).toEqual("request is forbidden: came from 'https://elsewhere.example'");
+    // allow same-origin reads, and refuse other sites
+    expect({
+        foreign: await from({ origin: "https://elsewhere.example" }),
+        same: await from({ "sec-fetch-site": "same-origin" }),
+        crossSite: await from({ "sec-fetch-site": "cross-site" }),
+        unknown: await from({}),
+    }).toEqual({
+        foreign: "request is forbidden: came with origin 'https://elsewhere.example'",
+        same: 1,
+        crossSite: "request is forbidden: came with fetch site 'cross-site'",
+        unknown: "request is forbidden: came with neither an origin nor a fetch site",
+    });
 });
