@@ -1177,11 +1177,13 @@ export class Origin {
 
     /** Read a page's request: its installation at its revision, and its visitor. */
     async #page(request: Request, url: URL, found: Installation, mount: ViewMount): Promise<Page> {
-        // serve a route's visitors anonymously, else the cookie's person
-        const visitor = isRoute(mount)
-            ? ANONYMOUS_VISITOR
-            : await this.#visitor(request, url, found);
-        const linkSecrets = isRoute(mount) ? [] : OriginSigner.linkSecrets(request, url);
+        // serve a route's visitors and static chunk reads anonymously, else the cookie's person
+        const isChunk =
+            (request.method === "GET" || request.method === "HEAD") &&
+            url.pathname.startsWith(`${OriginPath.chunk}/`);
+        const isAnonymous = isRoute(mount) || isChunk;
+        const visitor = isAnonymous ? ANONYMOUS_VISITOR : await this.#visitor(request, url, found);
+        const linkSecrets = isAnonymous ? [] : OriginSigner.linkSecrets(request, url);
 
         // serve the image of the revision the installation follows
         const { image, reader } = await this.#image(found);
