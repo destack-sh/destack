@@ -741,29 +741,37 @@ test("undo typing in bursts", async () => {
     await alice.client.$undoStack.close();
     await type("?");
 
-    // undo each burst, reading the text and the edit calls each undo made
-    const undone = [];
+    // undo each burst, waiting for its text, then reading the calls each undo ran
+    const texts = ["Hello wo there!", "Hello wo there", "Hello wo", "Hello world", "Hello", ""];
     const Steps = schema.array(
-        schema.looseObject({
-            input: schema.looseObject({ edits: schema.array(schema.unknown()) }),
-        }),
+        schema.union([
+            schema.looseObject({ name: schema.literal("undo") }),
+            schema.looseObject({
+                name: schema.literal("edit"),
+                input: schema.looseObject({ edits: schema.array(schema.unknown()) }),
+            }),
+        ]),
     );
-    for (let step = 0; step < 6; step += 1) {
+    const undone = [];
+    for (const expected of texts) {
         await alice.client.$undoStack.undo();
+        await expect.poll(() => text.rope.read().text()).toBe(expected);
         const entry = await alice.client.$undoStack.latest("undone");
-        const steps = Steps.parse(entry?.steps);
-        undone.push({
-            text: text.rope.read().text(),
-            edits: steps.map((each) => each.input.edits.length),
-        });
+        undone.push(
+            Steps.parse(entry?.steps).map((each) =>
+                each.name === "edit" ? each.input.edits.length : each.name,
+            ),
+        );
     }
+
+    // undo each request of a burst in its own undo call, newest first
     expect(undone).toEqual([
-        { text: "Hello wo there!", edits: [1] },
-        { text: "Hello wo there", edits: [1] },
-        { text: "Hello wo", edits: [1] },
-        { text: "Hello world", edits: [1] },
-        { text: "Hello", edits: [1] },
-        { text: "", edits: [1] },
+        ["undo", 1],
+        ["undo", 1],
+        ["undo", 1],
+        ["undo", 1],
+        ["undo", 1, "undo", 1],
+        ["undo", 1, "undo", 1],
     ]);
     expect(alice.errors).toEqual([]);
 });

@@ -935,6 +935,84 @@ test("undo and redo a call's nested updates in one entry", async () => {
     await client.$close();
 });
 
+test("undo a carry of objects the device never read", async () => {
+    // serve a space's sprints and items, stored on a device that pushes and follows
+    const world = testSimulation().environment("test");
+    const storage = await TestDatabase.create(
+        defineDatabase({
+            name: "main",
+            ...tablesOf({
+                packages: [objectPackage, { objects: { sprint, item }, tables: [] }],
+                follows: [],
+                tables: [],
+            }),
+        }),
+        { environment: world, isMigrated: true },
+    );
+    onTestFinished(() => storage.close());
+    await openSpace(storage.database, world, spaceId);
+    const sprints = definePackage({ ...testIdentity, objects: [sprint, item] });
+    const served = TestObjectStore.serve(
+        await ObjectStore.memory(space.reference(Scope.universe.id, spaceId), {
+            servers: [testLocal(implementPackage(sprints, {}))],
+            chain: async () => undefined,
+            environment: world,
+            origin: { package: PackageVersion.of(sprints) },
+            principal: spacePrincipal(spaceId),
+            callKey: testCallKey,
+            events: await testEvents(storage.database, world),
+        }),
+    );
+    onTestFinished(() => served[Symbol.asyncDispose]());
+    const local = await TestDatabase.create(DeviceReplica.tables({ sprint, item }), {
+        environment: world,
+        dialect: "sqlite",
+        storage: "file",
+    });
+    onTestFinished(() => local.close());
+    await DeviceReplica.migrate(local.database, spaceId, { sprint, item });
+    const client = await DeviceReplica.open({
+        environment: world,
+        database: local.database,
+        objects: { sprint, item },
+        scope: spaceId,
+        caller: principal.user.reference("universe", users.alice),
+        remote: served.as(users.alice).connect(sprints, { scope: spaceId }),
+    });
+    const loops = new TaskGroup();
+    loops.run((signal) => client.$follow(signal));
+    loops.run((signal) => client.$push(signal));
+
+    // give the first sprint an item on the device and one straight at the space
+    const first = await client.sprint.create({ title: "One", startsAt: 5 });
+    const next = await client.sprint.create({ title: "Two", startsAt: 6 });
+    const at = sprint.reference(spaceId, first.id);
+    await client.item.create({ title: "Draft", status: "open", sprint: at });
+    const remote = served.as(users.alice).client(sprints);
+    await remote.item.create({ spaceId, title: "Plan", status: "open", sprint: at });
+
+    // read both sprints and only the device's own item
+    await client.sprint.findMany({});
+    await client.item.findMany({ where: { title: "Draft" } });
+
+    // finish it into the next, then undo once the space moved both
+    await client.sprint.finish({
+        id: first.id,
+        endsAt: 1,
+        carryTo: sprint.reference(spaceId, next.id),
+    });
+    await client.$undoStack.undo();
+    await loops.close();
+
+    // read both items back in the first sprint at the space
+    const items = await remote.item.findMany({ orderBy: { title: "asc" }, scope: spaceId });
+    expect(items.map((row) => [row.title, row.sprint?.id])).toEqual([
+        ["Draft", first.id],
+        ["Plan", first.id],
+    ]);
+    await client.$close();
+});
+
 test("undo binary, struct and variant fields", async () => {
     // run in a world of its own
     const world = testSimulation().environment("test");

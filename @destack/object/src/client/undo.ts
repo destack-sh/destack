@@ -1,5 +1,4 @@
-import { TABLE } from "@destack/db";
-import { schema } from "@destack/schema";
+import { JsonValue, schema } from "@destack/schema";
 import { RequestId } from "@destack/sync";
 import * as sync from "@destack/sync";
 import { TelemetryScope } from "@destack/telemetry";
@@ -192,9 +191,14 @@ export class UndoStack {
         const isOpen = latest !== undefined && latest.id === this.#open;
         this.#open = undefined;
 
-        // require an inverse for every call, and stored changes: ephemeral objects have none to take back
+        // require an inverse for every call, a changed row, and stored changes: ephemeral objects have none to take back
         const isUndoable =
-            steps.length > 0 &&
+            steps.some(
+                (step) =>
+                    step.before === undefined ||
+                    step.after === undefined ||
+                    !JsonValue.equals(step.before, step.after),
+            ) &&
             steps.every((step) => {
                 const { object, method } = this.client.$method({
                     type: step.object,
@@ -382,15 +386,16 @@ export class UndoStack {
                 return false;
             }
 
-            // invert its steps, dropping a group with nothing to invert
-            const calls = await this.#inverseCalls(entries);
-            if (calls.length === 0) {
+            // undo its requests newest first, dropping a group a type's release left behind
+            const calls = this.#undoCalls(entries);
+            if (calls === undefined) {
                 this.#deleteGroup(first.group);
                 continue;
             }
 
-            // submit the inverse as one mutation, and log what it inverts
-            await this.#submitInverse(first, calls, to, mutationId);
+            // submit the undo as one mutation, predicted from the steps it takes back, and log it
+            const requests = new Map(entries.map((entry) => [entry.mutationId, entry.steps]));
+            await this.#submitInverse(first, calls, to, mutationId, requests);
             TelemetryScope.of(
                 import.meta.destack.package,
                 this.client.$environment.telemetry,
@@ -447,28 +452,18 @@ export class UndoStack {
         return this.#entries.filter((entry) => entry.group === latest.group);
     }
 
-    /** Invert a group's composed steps in reverse order, none once a type changed release. */
-    async #inverseCalls(entries: readonly UndoEntry[]): Promise<sync.Call[]> {
-        // compose the entries' steps, keeping apart steps that stay apart
-        let composed: Step[] = [];
-        for (const entry of entries) {
-            const steps = this.#steps(entry.steps);
-            if (steps === undefined) {
-                return [];
-            }
-            composed = this.#compose(composed, steps) ?? [...composed, ...steps];
-        }
-
-        // invert each step against the object's current row
+    /** Call undo on each entry's request newest first, none once a type changed release. */
+    #undoCalls(entries: readonly UndoEntry[]): sync.Call[] | undefined {
         const calls: sync.Call[] = [];
-        for (const step of composed.toReversed()) {
-            const id = step.after?.["id"] ?? step.input["id"];
-            const row =
-                typeof id === "string"
-                    ? await this.client.$row(this.client.$database, step.object, id)
-                    : undefined;
-            const current = row && step.object.table[TABLE].encodeRecord(row);
-            calls.push(...Step.inverse(step, current));
+        for (const entry of entries.toReversed()) {
+            // read the object of the request's first step, refusing one another release recorded
+            const [root] = this.#steps(entry.steps) ?? [];
+            const id = root === undefined ? undefined : Step.id(root);
+            if (root === undefined || id === undefined) {
+                return undefined;
+            }
+            const target = Step.reference(root, id);
+            calls.push(Step.record(root, "undo", { ...target, request: entry.mutationId }));
         }
 
         return calls;
@@ -488,8 +483,9 @@ export class UndoStack {
         // store the composed steps by their types' references and releases
         const composed = this.#compose(earlier, later);
 
-        return composed?.map(({ object, current: _current, ...step }) => ({
+        return composed?.map(({ object, current: _current, result, ...step }) => ({
             ...step,
+            ...(result === undefined ? {} : { result: JsonValue.of(result) }),
             object: object.typeReference,
             release: object.package.version,
         }));
@@ -541,6 +537,7 @@ export class UndoStack {
         calls: readonly sync.Call[],
         to: "done" | "undone",
         mutationId: string,
+        requests: ReadonlyMap<string, readonly StoredStep[]>,
     ): Promise<void> {
         // predict the inverse mutation first, then fold the group into its first entry
         let inverseSteps: StoredStep[] = [];
@@ -559,7 +556,7 @@ export class UndoStack {
                         object,
                         name,
                         call.input,
-                        { id: mutationId, position },
+                        { id: mutationId, position, requests },
                         true,
                     );
                     position = stepped.position;
