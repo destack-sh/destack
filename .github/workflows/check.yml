@@ -57,8 +57,6 @@ jobs:
 
     build:
         name: build
-        needs: [prepare]
-        if: needs.prepare.outputs.distribution != '[]'
         runs-on: ubuntu-24.04
         timeout-minutes: 15
         env:
@@ -71,8 +69,8 @@ jobs:
                   persist-credentials: false
                   fetch-depth: 0
                   filter: tree:0
-            - name: Set up the toolchain
-              uses: ./.github/actions/setup-toolchain
+            - name: Build the toolchain the runners unpack
+              uses: ./.github/actions/build-toolchain
             - name: Restore the previous build store
               id: build-cache
               uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -349,14 +347,34 @@ jobs:
               env:
                   WORK: ${{ toJSON(matrix.work) }}
               run: |
-                  failed=()
+                  logs="$(mktemp -d)"
+                  names=()
                   while read -r item; do
+                      index="${#names[@]}"
                       package="$(jq --raw-output .package <<< "$item")"
                       mapfile -t files < <(jq --raw-output '.files[]' <<< "$item")
-                      echo "::group::$package"
-                      just test "$package" --scenario ${files[@]+"${files[@]}"} || failed+=("$package scenario tests")
-                      echo "::endgroup::"
+                      names+=("$package")
+                      (
+                          status=0
+                          just test "$package" --scenario ${files[@]+"${files[@]}"} > "$logs/$index.log" 2>&1 || status=$?
+                          printf '%s\n' "$status" > "$logs/$index.status"
+                      ) &
+                      if [ "$(jobs -rp | wc -l)" -ge 2 ]; then
+                          wait -n || true
+                      fi
                   done < <(jq --compact-output '.[]' <<< "$WORK")
+                  wait
+                  failed=()
+                  for index in "${!names[@]}"; do
+                      package="${names[$index]}"
+                      echo "::group::$package"
+                      cat "$logs/$index.log"
+                      echo "::endgroup::"
+                      if [ "$(cat "$logs/$index.status")" -ne 0 ]; then
+                          failed+=("$package scenario tests")
+                      fi
+                  done
+                  rm -rf "$logs"
                   if [ "${#failed[@]}" -gt 0 ]; then
                       for title in "${failed[@]}"; do
                           echo "::error::check failed: $title"
