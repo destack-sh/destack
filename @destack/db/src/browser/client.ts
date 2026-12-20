@@ -188,6 +188,11 @@ export class WasmQuery implements SqliteQueryClient {
 export class WasmClient extends WasmQuery implements SqliteImageClient {
     /** The realm's SQLite runtime, compiled and instantiated once, as a realm loads a library. */
     static #runtime: ReturnType<typeof init> | undefined;
+    /** The realm's installed OPFS SyncAccessHandle pools, keyed by pool name. */
+    static readonly #pools = new Map<
+        string,
+        Promise<Awaited<ReturnType<Awaited<ReturnType<typeof init>>["installOpfsSAHPoolVfs"]>>>
+    >();
 
     /** The work queue. */
     readonly #queue: SqliteWorkQueue;
@@ -243,15 +248,31 @@ export class WasmClient extends WasmQuery implements SqliteImageClient {
     }
 
     /** Open a file of the origin's private file system, which one worker holds at a time. */
-    static async opfs(name: string, environment: DatabaseEnvironment): Promise<WasmClient> {
-        // load the runtime, then take the database's pool of access handles, each step in its span
+    static async opfs(
+        name: string,
+        environment: DatabaseEnvironment,
+        poolName?: string,
+    ): Promise<WasmClient> {
+        // load the runtime, then take or reuse the pool of access handles, each step in its span
         const scope = TelemetryScope.of(import.meta.destack.package, environment.telemetry);
         const sqlite = await scope.span("destack.database.runtime", {}, () =>
             WasmClient.#sqlite(environment),
         );
-        const pool = await scope.span("destack.database.pool", {}, () =>
-            sqlite.installOpfsSAHPoolVfs({ name: `destack-${name}` }),
-        );
+        const key = poolName ?? `destack-${name}`;
+        const pool = await scope.span("destack.database.pool", {}, () => {
+            let opened = WasmClient.#pools.get(key);
+            if (opened === undefined) {
+                opened = sqlite.installOpfsSAHPoolVfs({ name: key }).catch((error: unknown) => {
+                    if (WasmClient.#pools.get(key) === opened) {
+                        WasmClient.#pools.delete(key);
+                    }
+                    throw error;
+                });
+                WasmClient.#pools.set(key, opened);
+            }
+
+            return opened;
+        });
 
         // open the file in its span
         return scope.span("destack.database.file", {}, async () => {
