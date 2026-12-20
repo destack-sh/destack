@@ -381,20 +381,23 @@ test("write each revision as lines of its labeled fields", async () => {
         [{ kind: "revoke", subject: bob }],
     ]);
 
-    // render each line as text, the values in it
+    // render each line as text
     const localization = Localization.of("en", [], { timeZone: "UTC" });
+    const title = (subject: Subject) => (Subject.same(subject, bob) ? "Bob" : subject.id);
     const texts = listed.items
         .toSorted((left, right) => left.startedAt - right.startedAt)
-        .map((each) => page.lines(each, {}).map((line) => page.render(line, {}, localization)));
+        .map((each) =>
+            page.lines(each, {}).map((line) => page.render(line, {}, localization, title)),
+        );
     expect(texts).toEqual([
         [`created ${isolate("page")}`],
         [
             `changed ${isolate("title")} from ${isolate("Plan")} to ${isolate("Roadmap")}`,
             `cleared ${isolate("body")}`,
         ],
-        [`shared with ${isolate(users.bob)} as ${isolate("editor")}`],
+        [`shared with ${isolate("Bob")} as ${isolate("editor")}`],
         [`set ${isolate("body")} to ${isolate("notes")}`],
-        [`stopped sharing with ${isolate(users.bob)} as ${isolate("editor")}`],
+        [`stopped sharing with ${isolate("Bob")} as ${isolate("editor")}`],
     ]);
 
     // render a changed reference as an edit, as its value has no plain text
@@ -406,7 +409,7 @@ test("write each revision as lines of its labeled fields", async () => {
         before: null,
         after: owner,
     } as const;
-    expect(page.render(changed, {}, localization)).toBe(`edited ${isolate("owner")}`);
+    expect(page.render(changed, {}, localization, title)).toBe(`edited ${isolate("owner")}`);
 });
 
 test("record trash, restore, archive and unarchive as revisions", async () => {
@@ -441,7 +444,9 @@ test("record trash, restore, archive and unarchive as revisions", async () => {
     ]);
     const localization = Localization.of("en", [], { timeZone: "UTC" });
     const texts = sessions.map((each) =>
-        ticket.lines(each, {}).map((line) => ticket.render(line, {}, localization)),
+        ticket
+            .lines(each, {})
+            .map((line) => ticket.render(line, {}, localization, (subject) => subject.id)),
     );
     expect(texts).toEqual([
         [`created ${isolate("ticket")}`],

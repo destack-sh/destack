@@ -2452,10 +2452,11 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         line: RevisionLine,
         properties: Readonly<Record<string, Field>>,
         localization: Localization,
+        title: (subject: Subject) => string,
     ): string {
-        // write a share with its subject's identifier
+        // write a share with its subject's title
         if ("subject" in line) {
-            const subject = ValueType.plain({ kind: "person" }, line.subject, localization);
+            const subject = title(line.subject);
 
             return localization.render({
                 ...line.message,
