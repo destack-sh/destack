@@ -82,36 +82,70 @@ export class ActionCall {
     readonly object: ObjectType;
     /** The method the action calls. */
     readonly method: string;
-    /** The inputs the template reads. */
-    readonly inputs: readonly ActionInput[];
-    /** The method's input over the inputs. */
-    readonly template: Template;
     /** The name of the input with the objects it calls, absent for a call on its scope. */
     readonly target: string | undefined;
     /** The name of the input with the objects it calls under, as their attachments' parent. */
     readonly parent: string | undefined;
+    /** The action's name, which its refusals give. */
+    readonly #name: string;
+    /** Read the inputs and the template over them, once the types they refer to exist. */
+    readonly #read: () => Pick<ActionCall, "inputs" | "template">;
+    /** The inputs and the template, read on first use. */
+    #body: Pick<ActionCall, "inputs" | "template"> | undefined;
 
-    /** Create a call, refusing inputs the template cannot read. */
+    /** Create a call, whose inputs and template are read and checked on first use. */
     constructor(
         name: string,
-        definition: Pick<
-            ActionCall,
-            "object" | "method" | "inputs" | "template" | "target" | "parent"
-        >,
+        definition: Pick<ActionCall, "object" | "method" | "target" | "parent"> & {
+            readonly read: () => Pick<ActionCall, "inputs" | "template">;
+        },
     ) {
-        // take the method, its inputs and its template
+        // take the method, and how to read its inputs and template
         this.object = definition.object;
         this.method = definition.method;
-        this.inputs = definition.inputs;
-        this.template = definition.template;
         this.target = definition.target;
         this.parent = definition.parent;
+        this.#name = name;
+        this.#read = definition.read;
+    }
 
+    /** The inputs the template reads. */
+    get inputs(): readonly ActionInput[] {
+        return this.#resolve().inputs;
+    }
+
+    /** The method's input over the inputs. */
+    get template(): Template {
+        return this.#resolve().template;
+    }
+
+    /** Read and check the inputs and template once, as their types may come after the action. */
+    #resolve(): Pick<ActionCall, "inputs" | "template"> {
+        // read them on first use, refusing inputs the template cannot read
+        if (this.#body === undefined) {
+            const body = this.#read();
+            this.#check(body);
+            this.#body = body;
+        }
+
+        return this.#body;
+    }
+
+    /** Read and check the inputs and template now, returning the call. */
+    check(): ActionCall {
+        this.#resolve();
+
+        return this;
+    }
+
+    /** Refuse inputs the template cannot read. */
+    #check({ inputs, template }: Pick<ActionCall, "inputs" | "template">): void {
         // refuse a reserved name, a variable of no input, several objects for one value, and acting on and under objects
-        const names = this.inputs.map((each) => each.name);
+        const name = this.#name;
+        const names = inputs.map((each) => each.name);
         const reserved = names.find((each) => Template.isReserved(each));
-        const unknown = this.template.inputs.find((each) => !names.includes(each));
-        const several = this.inputs.find(
+        const unknown = template.inputs.find((each) => !names.includes(each));
+        const several = inputs.find(
             (each) =>
                 each.objects?.source === "selected" &&
                 each.name !== this.target &&
@@ -147,16 +181,19 @@ export class ActionCall {
 
     /** Build an action's call from its inputs and the call its definition prepares. */
     static prepared(name: string, inputs: ActionInputs, prepared: ActionTemplate): ActionCall {
+        // check a declared action now, so its definition fails where it is written
         return new ActionCall(name, {
             object: prepared.object,
             method: prepared.method,
-            inputs: Object.entries(inputs).map(([input, definition]) =>
-                ActionInput.of(input, definition),
-            ),
-            template: Template.of(prepared.input),
+            read: () => ({
+                inputs: Object.entries(inputs).map(([input, definition]) =>
+                    ActionInput.of(input, definition),
+                ),
+                template: Template.of(prepared.input),
+            }),
             target: prepared.target,
             parent: undefined,
-        });
+        }).check();
     }
 
     /** Reference the objects the call's answers created, none for a call that creates none. */
@@ -176,12 +213,9 @@ export class ActionCall {
 
     /** Build the call of a method's own action: its objects, and every input it takes. */
     static of(object: ObjectType, method: string): ActionCall {
-        // take the method's inputs and the selected objects where it acts on them,
-        //  but no guarded field of a creation, whose write permission needs the object to exist
+        // take the selected objects where the method acts on them
         const isCreation = object.method(method).kind === "create";
-        const inputs = object
-            .inputs(method)
-            .filter(({ name }) => !isCreation || object.fields[name]?.access?.write === undefined);
+        const isTargeted = object.method(method).target !== "scope";
         const target = new ActionInput({
             name: TARGET_INPUT,
             label: object.title,
@@ -196,14 +230,28 @@ export class ActionCall {
                 initial: undefined,
             },
         });
-        const isTargeted = object.method(method).target !== "scope";
-        const input = Object.fromEntries(inputs.map(({ name }) => [name, new Variable(name)]));
 
         return new ActionCall(method, {
             object,
             method,
-            inputs: isTargeted ? [target, ...inputs] : inputs,
-            template: Template.of(input),
+            read: () => {
+                // take every input, but no guarded field of a creation,
+                //  whose write permission needs the object to exist
+                const inputs = object
+                    .inputs(method)
+                    .filter(
+                        ({ name }) =>
+                            !isCreation || object.fields[name]?.access?.write === undefined,
+                    );
+                const input = Object.fromEntries(
+                    inputs.map(({ name }) => [name, new Variable(name)]),
+                );
+
+                return {
+                    inputs: isTargeted ? [target, ...inputs] : inputs,
+                    template: Template.of(input),
+                };
+            },
             target: isTargeted ? TARGET_INPUT : undefined,
             parent: undefined,
         });
@@ -226,16 +274,22 @@ export class ActionCall {
                 initial: undefined,
             },
         });
-        const input = present(
-            object.inputs(method).find(({ name }) => name === field),
-            `field '${field}' of ${object.name}'s method '${method}'`,
-        );
 
         return new ActionCall(method, {
             object,
             method,
-            inputs: [target, input],
-            template: Template.of({ [input.name]: new Variable(input.name) }),
+            read: () => {
+                // take the one field's input
+                const input = present(
+                    object.inputs(method).find(({ name }) => name === field),
+                    `field '${field}' of ${object.name}'s method '${method}'`,
+                );
+
+                return {
+                    inputs: [target, input],
+                    template: Template.of({ [input.name]: new Variable(input.name) }),
+                };
+            },
             target: TARGET_INPUT,
             parent: undefined,
         });
@@ -258,13 +312,14 @@ export class ActionCall {
                 initial: undefined,
             },
         });
-        const input = field.actionInput(key, "optional");
 
         return new ActionCall(method, {
             object,
             method,
-            inputs: [target, input],
-            template: Template.of({ properties: { [key]: new Variable(key) } }),
+            read: () => ({
+                inputs: [target, field.actionInput(key, "optional")],
+                template: Template.of({ properties: { [key]: new Variable(key) } }),
+            }),
             target: TARGET_INPUT,
             parent: undefined,
         });
@@ -525,8 +580,10 @@ export class ActionCall {
         return new ActionCall(name, {
             object,
             method,
-            inputs: inputs.map((each) => ActionInput.from(each)),
-            template: new Template(input),
+            read: () => ({
+                inputs: inputs.map((each) => ActionInput.from(each)),
+                template: new Template(input),
+            }),
             target,
             parent,
         });

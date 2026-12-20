@@ -1,12 +1,12 @@
 import { testSimulation, testEvents, serversOf } from "../test/index.ts";
 import { none, principal, relation, through } from "@destack/access";
-import { defineDatabase, TABLE, type Table } from "@destack/db";
+import { Composite, defineDatabase, type Stored, TABLE, type Table } from "@destack/db";
 import { TestDatabase } from "@destack/db/test";
 import { RequestId, ObjectReference, Scope, Subject } from "@destack/sync";
 import { testCallKey } from "@destack/object/test";
 import { schema } from "@destack/schema";
 import { expect, onTestFinished, refusal, test } from "@destack/test";
-import { defineObject, field, tablesOf } from "../index.ts";
+import { defineObject, field, type ObjectType, tablesOf } from "../index.ts";
 import { request } from "../../tests/fixture/request.ts";
 import { openSpace, space, spacePrincipal } from "../test/space.ts";
 import { userContext, users } from "../../tests/fixture/user.ts";
@@ -144,6 +144,52 @@ test("store a reference's columns", async () => {
     });
 });
 
+test("define two types referring to each other through later targets", () => {
+    // refer to the book before it exists, as modules that import each other do
+    const chapter = defineObject(
+        {
+            name: "chapter",
+            plural: "chapters",
+            title: t`${plural(argument("count"), { one: "chapter", other: "chapters" })}`,
+            scope: space,
+            fields: {
+                book: field
+                    .reference((): ObjectType => book, { delete: "keep" })
+                    .local()
+                    .optional()
+                    .inverse("chapters"),
+            },
+            access: { permissions: { read: none(), write: none() } },
+        },
+        (method) => ({ create: method.create({ title: t.context("action")`New chapter` }) }),
+    );
+
+    // declare the chapter's creation before the book exists, as a module does
+    const create = chapter.action("create");
+    const book = defineObject(
+        {
+            name: "book",
+            plural: "books",
+            title: t`${plural(argument("count"), { one: "book", other: "books" })}`,
+            scope: space,
+            fields: { opening: field.reference((): ObjectType => chapter).optional() },
+            access: { permissions: { read: none(), write: none() } },
+        },
+        (method) => ({ create: method.create() }),
+    );
+
+    // resolve each reference's type once both exist
+    expect({
+        inputs: create.inputs.map(({ name }) => name),
+        chapter: constantsOf(chapter.table[TABLE].composites["book"]),
+        book: constantsOf(book.table[TABLE].composites["opening"]),
+    }).toEqual({
+        inputs: ["book", "labels"],
+        chapter: { packageId: book.package.id, type: "book" },
+        book: { packageId: chapter.package.id, type: "chapter" },
+    });
+});
+
 test("index references read by access", () => {
     // read tasks through their project, one task type declaring its own index on the project
     const project = defineObject(
@@ -185,4 +231,9 @@ function projectIndexes(table: Table): string[] {
         .constraints("sqlite")
         .flatMap((constraint) => (constraint.kind === "index" ? [constraint.name] : []))
         .filter((name) => /project/iu.test(name));
+}
+
+/** Read a stored value's constant parts, none for a variant. */
+function constantsOf(stored: Stored | undefined): Readonly<Record<string, string>> | undefined {
+    return stored instanceof Composite ? stored.constants : undefined;
 }

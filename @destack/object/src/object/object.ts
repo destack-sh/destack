@@ -3138,15 +3138,18 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
 
         // take the selected objects as the parents, and every other input the method takes
         const parents = this.#parents();
-        const { inputs, template } =
-            method.kind === "delete"
-                ? this.#removing(attachment, name)
-                : this.#adding(attachment, name);
         const call = new ActionCall(name, {
             object: attachment,
             method: name,
-            inputs: [parents, ...inputs],
-            template,
+            read: () => {
+                // add or remove under the parents
+                const { inputs, template } =
+                    method.kind === "delete"
+                        ? this.#removing(attachment, name)
+                        : this.#adding(attachment, name);
+
+                return { inputs: [parents, ...inputs], template };
+            },
             target: undefined,
             parent: this.plural,
         });
@@ -3561,8 +3564,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         const call = new ActionCall(create, {
             object: attachment,
             method: create,
-            inputs: [this.#parents(), ...asked],
-            template,
+            read: () => ({ inputs: [this.#parents(), ...asked], template }),
             target: undefined,
             parent: this.plural,
         });

@@ -93,8 +93,8 @@ export class Action<Inputs extends ActionInputs = ActionInputs> {
     readonly isDestructive: boolean;
     /** Whether a person runs it for several choices in a row, its list staying open. */
     readonly isRepeated: boolean;
-    /** The inputs people and programs give it. */
-    readonly inputs: readonly ActionInput[];
+    /** The inputs it takes, absent to take its call's. */
+    readonly #inputs: readonly ActionInput[] | undefined;
     /** The method it calls, absent for an action the open view handles. */
     readonly call: ActionCall | undefined;
 
@@ -103,7 +103,7 @@ export class Action<Inputs extends ActionInputs = ActionInputs> {
         owner: PackageVersion,
         definition: Omit<ActionDefinition<Inputs>, "call" | "input">,
         call: ActionCall | undefined,
-        inputs: readonly ActionInput[] = call?.inputs ?? [],
+        inputs?: readonly ActionInput[],
     ) {
         // set the package and the definition
         this.package = owner;
@@ -121,13 +121,18 @@ export class Action<Inputs extends ActionInputs = ActionInputs> {
                 : Keybinding.of(this.reference, this.focus, definition.keybinding);
         this.isDestructive = definition.isDestructive ?? call?.isDestructive ?? false;
         this.isRepeated = definition.isRepeated ?? false;
-        this.inputs = inputs;
+        this.#inputs = inputs;
         this.call = call;
 
         // refuse key combinations editors do not write
         for (const keybinding of this.keybindings) {
             this.#check(keybinding);
         }
+    }
+
+    /** The inputs people and programs give it, its call's unless given. */
+    get inputs(): readonly ActionInput[] {
+        return this.#inputs ?? this.call?.inputs ?? [];
     }
 
     /** Whether it runs without a selected or current object, as its app's menu offers it. */
