@@ -6,8 +6,8 @@ import { BOOKMARK_HEADER } from "../procedure/bookmark.ts";
 import { present, schema } from "@destack/schema";
 import { PackageId } from "@destack/package";
 import {
-    type ClientSocket,
     type Environment,
+    type MemoryWebSocket,
     Telemetry,
     type WebSocketUpgrade,
 } from "@destack/environment";
@@ -216,7 +216,10 @@ export class ObjectConnectionHost {
     }
 
     /** Open a socket through a fetch answering its upgrade, keeping the accepted socket here. */
-    open(fetch: (upgrade: Request) => Promise<Response>, upgrade: WebSocketUpgrade): ClientSocket {
+    open(
+        fetch: (upgrade: Request) => Promise<Response>,
+        upgrade: WebSocketUpgrade,
+    ): MemoryWebSocket {
         return this.#host.open(fetch, upgrade);
     }
 

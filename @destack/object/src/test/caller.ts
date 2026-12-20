@@ -1,6 +1,6 @@
 import { ObjectStorePath } from "../declare/store.ts";
 import type { Simulation } from "@destack/environment/simulation";
-import type { ClientSocket, Environment } from "@destack/environment";
+import type { Environment, MemoryWebSocket } from "@destack/environment";
 import { principal, universe } from "@destack/access";
 import { schema } from "@destack/schema";
 import { type Call, type ObjectTypeReference, RequestId, Scope, type Subject } from "@destack/sync";
@@ -53,7 +53,7 @@ export interface TestScope {
         signer: TestSigner,
         url: string,
         protocols: readonly string[],
-    ) => ClientSocket;
+    ) => MemoryWebSocket;
 }
 
 /** A caller of a served scope, calling through typed clients and making examples' calls. */
@@ -147,7 +147,7 @@ export class TestCaller {
     websocket(
         handle: Package,
         audience: Package = handle,
-    ): (url: string, protocols: readonly string[]) => ClientSocket {
+    ): (url: string, protocols: readonly string[]) => MemoryWebSocket {
         return (url, protocols) => this.#scope.open(handle, this.#signer(audience), url, protocols);
     }
 

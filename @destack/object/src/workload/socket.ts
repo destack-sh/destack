@@ -4,7 +4,6 @@ import { present, schema, type JsonValue } from "@destack/schema";
 import { CallError } from "../error/call.ts";
 import { ObjectError } from "../error/error.ts";
 import {
-    type ClientSocket,
     type Environment,
     MemoryWebSocket,
     REFUSAL_PROTOCOL,
@@ -607,7 +606,10 @@ export class HibernationHost {
     }
 
     /** Open a WebSocket in this process: its upgrade through a fetch, its server end kept here. */
-    open(fetch: (request: Request) => Promise<Response>, upgrade: WebSocketUpgrade): ClientSocket {
+    open(
+        fetch: (request: Request) => Promise<Response>,
+        upgrade: WebSocketUpgrade,
+    ): MemoryWebSocket {
         // connect the client's end to the server's end the host keeps
         let server: HostSocket | undefined;
         const client: MemoryWebSocket = new MemoryWebSocket(

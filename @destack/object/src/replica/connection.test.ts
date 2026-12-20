@@ -1,6 +1,7 @@
 import { TOKEN_LIFETIME_MILLISECONDS } from "@destack/access/token";
 import {
     type ClientSocket,
+    type MemoryWebSocket,
     REFUSAL_PROTOCOL,
     WebSocketClosure,
     WebSocketUpgrade,
@@ -46,13 +47,16 @@ const FOLLOWS = 8;
 async function connect() {
     const served = await serveNotes();
     const opened: ClientSocket[] = [];
+    const sockets: MemoryWebSocket[] = [];
     const websocket = served.websocket(users.alice);
     const connection = ObjectConnection.open({
         scope: spaceId,
         url: TEST_CONNECTION_URL,
         authorize: served.authorize(users.alice),
         websocket: (url, protocols) => {
-            const socket = tapSocket(websocket(url, protocols), (frame) => frame);
+            const opening = websocket(url, protocols);
+            const socket = tapSocket(opening, (frame) => frame);
+            sockets.push(opening);
             opened.push(socket);
 
             return socket;
@@ -60,7 +64,11 @@ async function connect() {
         environment: served.environment,
     });
 
-    return { served, connection, opened };
+    // close a socket from the server's end, as the host's server end does
+    const close = (index: number, code: number, reason: string) =>
+        present(sockets[index], "an opened socket").closed(code, reason);
+
+    return { served, connection, opened, close };
 }
 
 /** Follow alice's access rows of the space under a name, from a snapshot. */
@@ -91,12 +99,12 @@ async function lose(
     reason: string,
 ): Promise<readonly [string, number | undefined, string]> {
     // follow, then close the socket under the follow
-    const { connection, opened } = await connect();
+    const { connection, close } = await connect();
     const stopping = new AbortController();
     const stream = connection.stream(access("lost"), stopping.signal);
     const pages = stream[Symbol.asyncIterator]();
     await pages.next();
-    opened[0]?.close(code, reason);
+    close(0, code, reason);
 
     // read the follow's failure, then stop
     const lost = await complete({ [Symbol.asyncIterator]: () => pages }).then(
@@ -174,13 +182,13 @@ test("stop one follow", async () => {
 });
 
 test("fail follows of a dropped socket", async () => {
-    const { connection, opened } = await connect();
+    const { connection, opened, close } = await connect();
     const stopping = new AbortController();
 
-    // follow, then drop the socket under the follow
+    // follow, then drop the socket under the follow from the server's end
     const pages = connection.stream(access("dropped"), stopping.signal)[Symbol.asyncIterator]();
     const first = await pages.next();
-    opened[0]?.close(WebSocketClosure.internalError, "upstream lost");
+    close(0, WebSocketClosure.internalError, "upstream lost");
     const dropped = await refusal(complete({ [Symbol.asyncIterator]: () => pages }));
 
     // call again over a new socket

@@ -11,7 +11,7 @@ import {
     type Environment,
     TaskGroup,
     WebSocketUpgrade,
-    type ClientSocket,
+    type MemoryWebSocket,
 } from "@destack/environment";
 import { Simulation, SimulatedScheduler } from "@destack/environment/simulation";
 import { PackageVersion, PackageId } from "@destack/package";
@@ -457,7 +457,7 @@ export class TestObjectStore implements TestScope, AsyncDisposable {
         signer: TestSigner,
         url: string,
         protocols: readonly string[],
-    ): ClientSocket {
+    ): MemoryWebSocket {
         return this.#sockets.open(
             async (upgrade) =>
                 this.simulation.wait(this.server(handle).fetch(await this.sign(upgrade, signer))),
