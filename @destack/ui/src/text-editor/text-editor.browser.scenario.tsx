@@ -342,3 +342,23 @@ export const textEditorEditTable = defineScenario({
         },
     ],
 });
+
+/** A small square image, as a person drags one from the desktop. */
+const SQUARE =
+    "iVBORw0KGgoAAAANSUhEUgAAADAAAAAwCAIAAADYYG7QAAAAOklEQVR42u3OQQ0AAAgEoAtmMBObwxbOBxsByHS9EiEhISEhISEhISEhISEhISEhISEhISEhISGhOwuBTmrTsUFXjQAAAABJRU5ErkJggg==";
+
+/** Hold a photo over the text, which shows the line it lands on. */
+export const textEditorHoldPhoto = defineScenario({
+    of: TextEditor,
+    interaction: viewInteraction,
+    name: "holdPhoto",
+    from: textEditorDocument,
+    parameters: {},
+    when: [
+        {
+            dragOver: { role: "heading", name: "Steps" },
+            files: [{ name: "beach.png", type: "image/png", base64: SQUARE }],
+            then: [{ visible: { css: "[data-slot=text-editor-drop]" }, is: true }],
+        },
+    ],
+});
