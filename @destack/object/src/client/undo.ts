@@ -1,11 +1,10 @@
-import { type Row, TABLE } from "@destack/db";
-import { type JsonObject, schema, Version } from "@destack/schema";
-import { ObjectTypeReference, RequestId } from "@destack/sync";
+import { TABLE } from "@destack/db";
+import { schema } from "@destack/schema";
+import { RequestId } from "@destack/sync";
 import * as sync from "@destack/sync";
 import { TelemetryScope } from "@destack/telemetry";
-import type { Step } from "../method/step.ts";
+import { Step, StoredStep } from "../method/step.ts";
 import type { DeviceReplica } from "../device/replica.ts";
-import type { ObjectType } from "../object/object.ts";
 import { Submission } from "./submission.ts";
 
 /** The members of a client its undo stack reads and writes through. */
@@ -27,53 +26,6 @@ const UNDO_DELAY = 500;
 
 /** The most undo groups a party stores, as ProseMirror's history depth. */
 const UNDO_DEPTH = 100;
-
-/** A stored step with its object type. */
-export type StoredStep = Omit<Step, "object" | "current"> & {
-    /** The package-qualified object type. */
-    readonly object: ObjectTypeReference;
-    /** The release of the object type's package the step was taken at. */
-    readonly release: Version;
-};
-
-/** The stored steps of calls, built one way for a mutation's calls and the calls they ran. */
-export const StoredStep = {
-    /** Store a call's step, its rows as JSON records, an object result as its row after. */
-    of(
-        object: ObjectType,
-        name: string,
-        input: JsonObject,
-        rows: { readonly before: Row | undefined; readonly after: Row | undefined },
-        result: unknown,
-    ): StoredStep {
-        // answer an object method with its row after, as the server answers it
-        const table = object.table[TABLE];
-        const after = rows.after === undefined ? undefined : table.encodeRecord(rows.after);
-        const isRow = object.method(name).result === "object" && result !== undefined;
-        const answered = isRow ? after : result;
-
-        return {
-            object: object.typeReference,
-            release: object.package.version,
-            name,
-            input,
-            ...(answered === undefined ? {} : { result: answered }),
-            ...(rows.before === undefined ? {} : { before: table.encodeRecord(rows.before) }),
-            ...(after === undefined ? {} : { after }),
-        };
-    },
-};
-
-/** The schema of a stored step, for worker channel transport. */
-const StoredStepSchema = schema.looseObject({
-    object: ObjectTypeReference,
-    release: Version,
-    name: schema.string(),
-    input: schema.jsonObject(),
-    result: schema.unknown().exactOptional(),
-    before: schema.jsonObject().exactOptional(),
-    after: schema.jsonObject().exactOptional(),
-});
 
 /** One entry on a client's undo or redo stack. */
 export interface UndoEntry {
@@ -102,7 +54,7 @@ export const UndoEntry = schema.object({
     sequence: schema.number(),
     group: schema.string(),
     state: schema.enum(["done", "undone"]),
-    steps: schema.array(StoredStepSchema),
+    steps: schema.array(StoredStep.schema),
     mutationId: schema.string(),
     time: schema.number(),
 });
@@ -516,10 +468,7 @@ export class UndoStack {
                     ? await this.client.$row(this.client.$database, step.object, id)
                     : undefined;
             const current = row && step.object.table[TABLE].encodeRecord(row);
-            const method = step.object.method(step.name);
-            calls.push(
-                ...(method.inverse?.(current === undefined ? step : { ...step, current }) ?? []),
-            );
+            calls.push(...Step.inverse(step, current));
         }
 
         return calls;
@@ -575,11 +524,12 @@ export class UndoStack {
         const steps: Step[] = [];
         for (const step of stored) {
             // refuse a step recorded by another release
-            const { object, name } = this.client.$method({ type: step.object, method: step.name });
-            if (step.release !== object.package.version) {
+            const { object } = this.client.$method({ type: step.object, method: step.name });
+            const resolved = StoredStep.resolve(step, object);
+            if (resolved === undefined) {
                 return undefined;
             }
-            steps.push({ ...step, object, name });
+            steps.push(resolved);
         }
 
         return steps;

@@ -1,8 +1,21 @@
-import { type JsonObject, JsonValue, present } from "@destack/schema";
+import { type Row, TABLE } from "@destack/db";
+import { type JsonObject, JsonValue, present, schema, Version } from "@destack/schema";
+import { ObjectTypeReference } from "@destack/sync";
 import type * as sync from "@destack/sync";
 import type { ObjectType } from "../object/object.ts";
 import { StateMachine } from "../field/field.ts";
 import type { MethodKind } from "./method.ts";
+
+/** The schema of a stored step, for worker channels and request logs. */
+const STORED_STEP_SCHEMA = schema.looseObject({
+    object: ObjectTypeReference,
+    release: Version,
+    name: schema.string(),
+    input: schema.jsonObject(),
+    result: schema.unknown().exactOptional(),
+    before: schema.jsonObject().exactOptional(),
+    after: schema.jsonObject().exactOptional(),
+});
 
 /** A call that happened, with the target's rows before, after and now in their JSON form. */
 export interface Step {
@@ -95,6 +108,13 @@ export const Step = {
         return JsonValue.equals(left ?? null, right ?? null);
     },
 
+    /** Invert a step against its object's row now, through its method's inverse. */
+    inverse(step: Step, current: JsonObject | undefined): readonly sync.Call[] {
+        const method = step.object.method(step.name);
+
+        return method.inverse?.(current === undefined ? step : { ...step, current }) ?? [];
+    },
+
     /** Decide whether restoring a step moves each state it changed back as its machine allows. */
     isReversible(step: Step, names: readonly string[]): boolean {
         return names.every((name) => {
@@ -111,5 +131,50 @@ export const Step = {
                 StateMachine.allows(machine, from, to)
             );
         });
+    },
+};
+
+/** A stored step with its object type. */
+export type StoredStep = Omit<Step, "object" | "current"> & {
+    /** The package-qualified object type. */
+    readonly object: ObjectTypeReference;
+    /** The release of the object type's package the step was taken at. */
+    readonly release: Version;
+};
+
+/** The stored steps of calls, built one way for a mutation's calls and the calls they ran. */
+export const StoredStep = {
+    /** The schema of a stored step. */
+    schema: STORED_STEP_SCHEMA,
+
+    /** Store a call's step, its rows as JSON records, an object result as its row after. */
+    of(
+        object: ObjectType,
+        name: string,
+        input: JsonObject,
+        rows: { readonly before: Row | undefined; readonly after: Row | undefined },
+        result: unknown,
+    ): StoredStep {
+        // answer an object method with its row after, as the server answers it
+        // TODO #Performance: keep only the fields a call changed and its identity, as inverses read the rest from current
+        const table = object.table[TABLE];
+        const after = rows.after === undefined ? undefined : table.encodeRecord(rows.after);
+        const isRow = object.method(name).result === "object" && result !== undefined;
+        const answered = isRow ? after : result;
+
+        return {
+            object: object.typeReference,
+            release: object.package.version,
+            name,
+            input,
+            ...(answered === undefined ? {} : { result: answered }),
+            ...(rows.before === undefined ? {} : { before: table.encodeRecord(rows.before) }),
+            ...(after === undefined ? {} : { after }),
+        };
+    },
+
+    /** Resolve a stored step to its object type, absent once the type changed release. */
+    resolve(stored: StoredStep, object: ObjectType): Step | undefined {
+        return stored.release === object.package.version ? { ...stored, object } : undefined;
     },
 };

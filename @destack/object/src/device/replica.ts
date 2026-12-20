@@ -87,7 +87,8 @@ import * as sync from "@destack/sync";
 import * as dataflow from "@destack/sync/dataflow";
 import { Failure } from "@destack/error";
 import { Branch, type BranchChange, type BranchEntry, BranchType } from "../branch/index.ts";
-import { StoredStep, UndoStack } from "../client/undo.ts";
+import { UndoStack } from "../client/undo.ts";
+import { StoredStep } from "../method/step.ts";
 import { Method } from "../method/method.ts";
 import { BatchItem } from "../method/record.ts";
 
