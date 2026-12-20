@@ -1,6 +1,6 @@
 import type { SimulationImageStore } from "@destack/environment/simulation";
 import type { TestProject } from "@destack/test";
-import { testImageStore, testImages } from "@destack/test/scenario";
+import { type SharedImages, testImageStore, testImages } from "@destack/test/scenario";
 import { TestDatabase } from "./database.ts";
 import type { Dialect } from "../dialect/dialect.ts";
 import { PackageDefinition } from "@destack/package";
@@ -27,9 +27,11 @@ export const TestRun = {
             readonly variables?: Readonly<Record<string, string>>;
             /** Build an image the tests restore, outside any test's timeout. */
             readonly images?: readonly ((run: TestRun) => Promise<unknown>)[];
+            /** Upstream packages whose scenario images this run reuses, by package name. */
+            readonly shared?: Readonly<Record<string, SharedImages>>;
         } = {},
     ): (project: TestProject) => Promise<() => Promise<void>> {
-        const { variables = {}, images = [] } = options;
+        const { variables = {}, images = [], shared = {} } = options;
 
         return async (project) => {
             // create the test database on PostgreSQL, dropping the schemas of ended runs
@@ -38,7 +40,16 @@ export const TestRun = {
             const server = dialect === "postgresql" ? { server: TestDatabase.address() } : {};
 
             // open the run's images
-            const release = await testImages(module, { ...variables, ...server })(project);
+            const release = await testImages(
+                module,
+                { ...variables, ...server },
+                Object.fromEntries(
+                    Object.entries(shared).map(([name, source]) => [
+                        name,
+                        { ...source, variables: { ...source.variables, ...server } },
+                    ]),
+                ),
+            )(project);
             const run = { store: await testImageStore(), variables, dialect };
 
             // build the images in parallel, except for an override's files, which restore none
