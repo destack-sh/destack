@@ -26,6 +26,7 @@ export const METHOD_KINDS = [
     "revoke",
     "bind",
     "revert",
+    "undo",
     "edit",
     "replace",
     "contains",
@@ -55,7 +56,8 @@ export type TargetKind =
     | "contains"
     | "series"
     | "copy"
-    | "revert";
+    | "revert"
+    | "undo";
 
 /** The icon of each kind's action, which a method's own icon replaces. */
 export const KIND_ICONS: Readonly<Record<MethodKind, IconName>> = {
@@ -80,6 +82,7 @@ export const KIND_ICONS: Readonly<Record<MethodKind, IconName>> = {
     revoke: "key-minus",
     bind: "link",
     revert: "rotate-ccw-clock",
+    undo: "undo-2",
     edit: "pencil",
     replace: "replace",
     contains: "search",

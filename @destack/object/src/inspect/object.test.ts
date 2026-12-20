@@ -122,6 +122,7 @@ test("list a task's stored terms", () => {
         reopen: "transition",
         restore: "restore",
         revoke: "revoke",
+        undo: "undo",
         update: "update",
     };
 

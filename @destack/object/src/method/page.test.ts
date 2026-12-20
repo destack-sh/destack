@@ -10,7 +10,7 @@ import { DeviceReplica } from "../device/index.ts";
 import { PackageVersion } from "@destack/package";
 import { present, schema, type Identifier } from "@destack/schema";
 import { ObjectCollection, type ClientOptions } from "@destack/object/client";
-import { Scope } from "@destack/sync";
+import { RequestId, Scope } from "@destack/sync";
 import { anyone, principal, LinkSecret, type ExplanationStep } from "@destack/access";
 import { TestAccess } from "@destack/access/test";
 import { page, pageDatabase, pagesPackage } from "../../tests/fixture/page.ts";
@@ -581,3 +581,72 @@ function shelf(
 function pathLine(steps: readonly ExplanationStep[]): string {
     return steps.map((step) => `${step.name} ${step.object.type} ${step.object.id}`).join(" / ");
 }
+
+test("undo an editor's update of a shared page", async () => {
+    // run in a world of its own
+    const world = testSimulation().environment("test");
+    const { as } = await servePages(world);
+    const alice = as(users.alice).client(pagesPackage);
+
+    // share a page with bob as an editor, who reads the space only through the share
+    const handbook = await alice.page.create({ spaceId, title: "Handbook" });
+    await alice.page.grant({
+        spaceId,
+        id: handbook.id,
+        relation: "editor",
+        subject: principal.user.reference("universe", users.bob),
+    });
+
+    // rename it on bob's device, then undo the rename there
+    const device = await openDevice(world, users.bob, as(users.bob).connect(pagesPackage));
+    const title = async () => (await alice.page.get({ scope: spaceId, id: handbook.id })).title;
+    await expect.poll(() => device.titles()).toEqual(["Handbook"]);
+    await device.client.page.update({ id: handbook.id, title: "Guide" });
+    const renamed = await title();
+    await device.client.$undoStack.undo();
+    await expect.poll(title).toBe("Handbook");
+
+    expect({ renamed, titles: await device.titles(), errors: device.errors }).toEqual({
+        renamed: "Guide",
+        titles: ["Handbook"],
+        errors: [],
+    });
+});
+
+test("refuse undoing another caller's request", async () => {
+    // run in a world of its own
+    const world = testSimulation().environment("test");
+    const { as, store } = await servePages(world);
+    const alice = as(users.alice).client(pagesPackage);
+
+    // create a page as alice under a known request
+    const request = RequestId.create(world);
+    const caller = (user: Identifier<"user">) =>
+        userContext(user, spaceId, { environment: world }).access();
+    const [created] = await store.mutate(caller(users.alice), {
+        id: request,
+        calls: [page.call("create", { spaceId, title: "Handbook" })],
+    });
+    const { id } = schema.looseObject({ id: schema.identifier("page") }).parse(created);
+    await alice.page.grant({
+        spaceId,
+        id,
+        relation: "editor",
+        subject: principal.user.reference("universe", users.bob),
+    });
+
+    // undo it as bob, who edits the page, then as alice, who made the request
+    const undo = (user: Identifier<"user">) =>
+        store.mutate(caller(user), {
+            id: RequestId.create(world),
+            calls: [page.record("undo", { id, request }, spaceId)],
+        });
+    const refused = await refusal(undo(users.bob));
+    await undo(users.alice);
+    const trashed = await alice.page.findMany({ scope: spaceId, deleted: "only" });
+
+    expect({ refused, trashed: trashed.map((row) => row.id) }).toEqual({
+        refused: ["NOT_FOUND", "REQUEST_NOT_FOUND", `request '${request}' not found`],
+        trashed: [id],
+    });
+});

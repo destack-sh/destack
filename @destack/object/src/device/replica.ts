@@ -152,6 +152,8 @@ export interface MutationRequest {
     readonly id: string;
     /** The position of the request's next derived identifier. */
     readonly position: number;
+    /** The steps of the requests the mutation undoes, by request. */
+    readonly requests?: ReadonlyMap<string, readonly StoredStep[]>;
 }
 
 /** How a client replicates one scope's objects in its local database. */
@@ -3270,7 +3272,11 @@ export class DeviceReplica<
                     database,
                     { id: request.id, calls: [call] },
                     await this.$store.callerContext(this.#readScope(object), database),
-                    { position: request.position, ...(targets === undefined ? {} : { targets }) },
+                    {
+                        position: request.position,
+                        ...(targets === undefined ? {} : { targets }),
+                        ...(request.requests === undefined ? {} : { requests: request.requests }),
+                    },
                 );
 
                 return { result: results[0], changes, position, nested };

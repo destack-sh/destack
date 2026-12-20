@@ -235,6 +235,11 @@
             "locations": ["src/filter/comparison.ts"],
             "translation": "contiene"
         },
+        "1e3iigb24jn1o": {
+            "source": "It is too old to undo, or it was not yours.",
+            "locations": ["src/error/error.ts"],
+            "translation": "Es demasiado antiguo para deshacerlo, o no era tuyo."
+        },
         "1e86hkjxm8mr0": {
             "source": "Add tag",
             "context": "action",
@@ -1056,6 +1061,11 @@
             "locations": ["src/trait/bindable.ts"],
             "translation": "Vincular"
         },
+        "2s1em1i887m68": {
+            "source": "It changed since, so it cannot be undone.",
+            "locations": ["src/error/error.ts"],
+            "translation": "Ha cambiado desde entonces, así que no se puede deshacer."
+        },
         "2sgnxdayg3gm7": {
             "source": "“{$action}” did not work",
             "locations": ["src/method/message.ts"],
@@ -1093,6 +1103,12 @@
             "context": "label",
             "locations": ["src/link/link.ts"],
             "translation": "tipo"
+        },
+        "2ux2hhr5qibkn": {
+            "source": "Undo",
+            "context": "action",
+            "locations": ["src/trait/undoable.ts"],
+            "translation": "Deshacer"
         },
         "2vc8j6td715ys": {
             "source": "It was deleted too long ago to restore.",

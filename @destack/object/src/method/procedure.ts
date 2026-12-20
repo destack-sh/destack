@@ -48,6 +48,7 @@ import type { MoveProcedures } from "../trait/move.ts";
 import type { ShareableProcedures } from "../trait/shareable.ts";
 import type { BindableProcedures } from "../trait/bindable.ts";
 import type { TrackedProcedures } from "../trait/tracked.ts";
+import type { UndoableProcedures } from "../trait/undoable.ts";
 import type { TextProcedures } from "../trait/text.ts";
 import type { TransitionProcedures } from "../trait/transition.ts";
 
@@ -334,6 +335,7 @@ type MethodProcedureOf<
           ShareableProcedures<Object> &
           BindableProcedures &
           TrackedProcedures<Object> &
+          UndoableProcedures<Object> &
           TextProcedures<Object>)[Declaration["kind"]];
 
 /** The names of an object type's mutating methods. */

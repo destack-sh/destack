@@ -3323,6 +3323,8 @@ export class ObjectStore {
             readonly targets?: ReadonlyMap<string, Row>;
             /** The position of the mutation's next derived identifier, past its earlier calls. */
             readonly position: number;
+            /** The steps of the requests the mutation undoes, by request. */
+            readonly requests?: ReadonlyMap<string, readonly StoredStep[]>;
         },
     ): Promise<{
         readonly results: unknown[];
@@ -3333,7 +3335,7 @@ export class ObjectStore {
         // run each predicted call in one uncommitted transaction over the replica, as the caller
         const transaction = Transaction.reading(database, options.position);
         const nested: NestedCall[] = [];
-        const run = this.#predictor(transaction, mutation.id, options.targets, nested);
+        const run = this.#predictor(transaction, mutation.id, options, nested);
         const results: unknown[] = [];
         try {
             for (const entry of mutation.calls) {
@@ -5284,7 +5286,10 @@ export class ObjectStore {
     #predictor(
         transaction: Transaction,
         requestId: string,
-        targets: ReadonlyMap<string, Row> | undefined,
+        given: {
+            readonly targets?: ReadonlyMap<string, Row>;
+            readonly requests?: ReadonlyMap<string, readonly StoredStep[]>;
+        },
         nested: NestedCall[],
     ): Run {
         const runner =
@@ -5318,7 +5323,7 @@ export class ObjectStore {
                         input,
                         caller,
                         requestId,
-                        targets,
+                        given,
                     );
 
                     // run the call, recording a nested one at its start with its rows and result
@@ -5348,7 +5353,10 @@ export class ObjectStore {
         input: JsonObject,
         caller: AccessContext,
         requestId: string,
-        targets?: ReadonlyMap<string, Row>,
+        given: {
+            readonly targets?: ReadonlyMap<string, Row>;
+            readonly requests?: ReadonlyMap<string, readonly StoredStep[]>;
+        },
     ): Promise<MethodCall> {
         // parse the input, resolving the target's key, as the home does
         const method = object.method(name);
@@ -5365,6 +5373,7 @@ export class ObjectStore {
             transaction,
             callId: Identifier.create("call", this.environment),
             isPredicted: true,
+            ...(given.requests === undefined ? {} : { requests: given.requests }),
         };
         const context: MethodCall = new MethodCall({
             object,
@@ -5387,7 +5396,7 @@ export class ObjectStore {
         const known =
             Method.loads(method) && targetId !== undefined
                 ? (transaction.changes.written(object.table, { id: targetId }) ??
-                  targets?.get(targetId))
+                  given.targets?.get(targetId))
                 : undefined;
         const target = await ObjectStore.#load(
             context,
@@ -5949,6 +5958,10 @@ export class ObjectStore {
         // authorize the call here unless prepared, or asked at its rows' home for a caller acting alone, which the home authorizes
         let executed: unknown;
         const at = steps?.length;
+        const prior =
+            steps !== undefined && method.onConflict !== undefined
+                ? transaction.changes.copy()
+                : undefined;
         const isHomeQuery = this.#isHomeQuery(object, method);
         try {
             if (prepared === undefined && (!isHomeQuery || caller.actors.length > 0)) {
@@ -5969,7 +5982,19 @@ export class ObjectStore {
         if (steps !== undefined && at !== undefined && method.mutates) {
             const isRow = method.result === "object" && executed !== undefined;
             const after = isRow ? object.table[TABLE].row(Row.parse(executed)) : undefined;
-            const before: Row | undefined = context.target;
+
+            // read an upsert's row before it from the writes before the call, else before the transaction
+            const id = Method.resultId(executed);
+            const key = id === undefined ? undefined : { id };
+            const written =
+                prior === undefined || key === undefined
+                    ? undefined
+                    : prior.written(object.table, key);
+            const found =
+                written === undefined && prior !== undefined && key !== undefined
+                    ? transaction.changes.change(object.table, key)?.before
+                    : written;
+            const before: Row | undefined = context.target ?? found ?? undefined;
             steps.splice(at, 0, StoredStep.of(object, name, input, { before, after }, executed));
         }
 

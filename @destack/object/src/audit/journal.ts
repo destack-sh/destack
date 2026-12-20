@@ -4,7 +4,7 @@ import type { DatabaseConnection } from "@destack/db/database";
 import { type EventKind, EventTime } from "@destack/event";
 import type { EventStore } from "@destack/event/store";
 import { canonicalize, Digest, schema } from "@destack/schema";
-import type { StoredStep } from "../method/step.ts";
+import { StoredStep } from "../method/step.ts";
 import type { CallKey } from "./key.ts";
 import { RequestId, Outcome, Subject } from "@destack/sync";
 
@@ -234,7 +234,7 @@ export class Journal {
         return {
             ...first.key,
             results: keyed.map(({ result }) => result),
-            steps: schema.array(schema.json()).parse(keyed.flatMap(({ steps }) => steps)),
+            steps: keyed.flatMap(({ steps }) => steps),
         };
     }
 
@@ -328,6 +328,18 @@ export class Journal {
         const recorded = await this.#recorded(database, request);
 
         return recorded.at(-1)?.outcome;
+    }
+
+    /** Read the steps of a request's calls in the order they started, absent before it ran. */
+    async steps(
+        request: RequestIdentity,
+        database: DatabaseConnection = this.database,
+    ): Promise<readonly StoredStep[] | undefined> {
+        const recorded = await database.log.request(request.caller, Journal.#request(request));
+
+        return recorded === undefined
+            ? undefined
+            : schema.array(StoredStep.schema).parse(recorded.steps);
     }
 
     /** Read a request's recorded call results in order. */

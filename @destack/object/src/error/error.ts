@@ -32,6 +32,7 @@ export const ObjectError = defineErrorFamily({
         PACKAGE_NOT_FOUND: {},
         PUBLICATION_NOT_FOUND: {},
         REFERENCE_NOT_FOUND: {},
+        REQUEST_NOT_FOUND: { description: t`It is too old to undo, or it was not yours.` },
         ROUTE_NOT_FOUND: {},
         SCOPE_NOT_FOUND: {},
         SCOPE_OUTSIDE_REQUEST_NOT_FOUND: {},
@@ -48,6 +49,7 @@ export const ObjectError = defineErrorFamily({
         APPROVALS_CONFLICT: {},
         BUILD_CONFLICT: {},
         GENERATION_CONFLICT: {},
+        REQUEST_CONFLICT: { description: t`It changed since, so it cannot be undone.` },
         REVISION_CONFLICT: {
             description: t`Someone else changed this at the same time. Try again.`,
         },

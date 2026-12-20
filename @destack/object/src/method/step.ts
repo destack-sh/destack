@@ -6,13 +6,16 @@ import type { ObjectType } from "../object/object.ts";
 import { StateMachine } from "../field/field.ts";
 import type { MethodKind } from "./method.ts";
 
+/** The identifiers of the objects a bulk creation created, in item order. */
+export const BatchIds = schema.object({ ids: schema.array(schema.string()) });
+
 /** The schema of a stored step, for worker channels and request logs. */
 const STORED_STEP_SCHEMA = schema.looseObject({
     object: ObjectTypeReference,
     release: Version,
     name: schema.string(),
     input: schema.jsonObject(),
-    result: schema.unknown().exactOptional(),
+    result: schema.json().exactOptional(),
     before: schema.jsonObject().exactOptional(),
     after: schema.jsonObject().exactOptional(),
 });
@@ -37,6 +40,16 @@ export interface Step {
 
 /** The operations inverses and compositions use on steps. */
 export const Step = {
+    /** Read the object a step changed, else the first one a bulk creation made. */
+    id(step: Step): string | undefined {
+        // read the changed object's identifier, else the batch's first
+        const batch = BatchIds.safeParse(step.result);
+        const first = batch.success ? batch.data.ids[0] : undefined;
+        const id = step.after?.["id"] ?? step.before?.["id"] ?? step.input["id"] ?? first;
+
+        return typeof id === "string" ? id : undefined;
+    },
+
     /** Compose two steps on one object into one, keeping the first row before and revision. */
     compose(previous: Step, next: Step): Step | undefined {
         // compose only steps on the same object
@@ -134,8 +147,10 @@ export const Step = {
     },
 };
 
-/** A stored step with its object type. */
-export type StoredStep = Omit<Step, "object" | "current"> & {
+/** A stored step with its object type, all of it JSON. */
+export type StoredStep = Omit<Step, "object" | "current" | "result"> & {
+    /** The result as the server answers it, absent for none. */
+    readonly result?: JsonValue;
     /** The package-qualified object type. */
     readonly object: ObjectTypeReference;
     /** The release of the object type's package the step was taken at. */
@@ -160,7 +175,7 @@ export const StoredStep = {
         const table = object.table[TABLE];
         const after = rows.after === undefined ? undefined : table.encodeRecord(rows.after);
         const isRow = object.method(name).result === "object" && result !== undefined;
-        const answered = isRow ? after : result;
+        const answered = isRow ? after : result === undefined ? undefined : JsonValue.of(result);
 
         return {
             object: object.typeReference,

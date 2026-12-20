@@ -708,7 +708,7 @@ test("change state by transitions", () => {
     expect([article.created, article.updated, Object.keys(article.methods).toSorted()]).toEqual([
         ["title", "review"],
         ["title", "review"],
-        ["approve", "attach", "create", "detach", "get", "list", "update"],
+        ["approve", "attach", "create", "detach", "get", "list", "undo", "update"],
     ]);
 });
 
