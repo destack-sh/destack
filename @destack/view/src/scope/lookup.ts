@@ -58,14 +58,11 @@ export class ObjectLookup {
 
     /** Read the principals of the person's spaces, asking once per page. */
     async principals(localization: Localization): Promise<readonly Choice[]> {
-        // ask once, again after a failure
+        // ask once
         //  NOTE #Incomplete: a member who joins later shows after a reload
         const { clients, open } = this.mount;
         const host = { clients: clients(), open };
-        this.#principals ??= ActionHost.principals(host).catch((error: unknown) => {
-            this.#principals = undefined;
-            throw error;
-        });
+        this.#principals ??= ActionHost.principals(host);
 
         // title them in the person's language
         return await ActionHost.choices(host, await this.#principals, localization);
