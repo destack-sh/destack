@@ -13,7 +13,7 @@ import { ObjectReference } from "@destack/sync";
 import * as style from "@destack/style";
 import { color, space } from "@destack/theme/tokens.stylex";
 import type { Localization } from "@destack/locale";
-import { For, type JSX, Show, useLocale } from "@destack/view";
+import { For, type JSX, Show, useLocale, useRelations } from "@destack/view";
 import {
     ObjectChip,
     ObjectChipPreview,
@@ -86,7 +86,9 @@ export interface ObjectFieldValueProperties {
 /** Render an object's field value as it is, another object or a person by its face. */
 export function ObjectFieldValue(properties: ObjectFieldValueProperties): JSX.Element {
     // read the value by its field, a property's under the object's properties
-    const type = () => properties.object.valueType(properties.name, properties.properties);
+    const relations = useRelations();
+    const type = () =>
+        relations().valueType(properties.object, properties.name, properties.properties);
 
     return <Value type={type()} value={properties.object.value(properties.row, properties.name)} />;
 }

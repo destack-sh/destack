@@ -19,6 +19,7 @@ import {
     Show,
     useContext,
     useLocale,
+    useRelations,
 } from "@destack/view";
 import { Button } from "../button/index.ts";
 import { Field, FieldLabel, FieldSet } from "../field/index.ts";
@@ -308,8 +309,10 @@ export function ObjectLayoutOptionsDisplay(): JSX.Element {
 
 /** Render the choice of the field the objects group by. */
 export function ObjectLayoutOptionsGrouping(): JSX.Element {
+    // read the options and the relations that type them
     const locale = useLocale();
     const options = useOptions();
+    const relations = useRelations();
 
     return (
         <Field orientation="horizontal" xstyle={styles.row}>
@@ -332,7 +335,7 @@ export function ObjectLayoutOptionsGrouping(): JSX.Element {
                     <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                    <For each={options.object.groupings()}>
+                    <For each={options.object.groupings({}, relations())}>
                         {(grouping) => (
                             <SelectItem value={grouping.name}>
                                 {grouping.title(locale())}
@@ -350,9 +353,10 @@ export function ObjectLayoutOptionsSubgrouping(): JSX.Element {
     // offer every grouping but the outer one
     const locale = useLocale();
     const options = useOptions();
+    const relations = useRelations();
     const outer = () => options.layout.groupBy?.[0];
     const groupings = () =>
-        options.object.groupings().filter((grouping) => grouping.name !== outer());
+        options.object.groupings({}, relations()).filter((grouping) => grouping.name !== outer());
 
     return (
         <Show when={outer()}>
@@ -396,8 +400,10 @@ export function ObjectLayoutOptionsSubgrouping(): JSX.Element {
 
 /** Render the choice of the field whose values count the objects beside the layout, or none. */
 export function ObjectLayoutOptionsFacet(): JSX.Element {
+    // read the options and the relations that type them
     const locale = useLocale();
     const options = useOptions();
+    const relations = useRelations();
 
     return (
         <Field orientation="horizontal" xstyle={styles.row}>
@@ -419,7 +425,7 @@ export function ObjectLayoutOptionsFacet(): JSX.Element {
                     <SelectItem value={NONE}>
                         {locale().render(t.context("option")`No facet`)}
                     </SelectItem>
-                    <For each={options.object.groupings()}>
+                    <For each={options.object.groupings({}, relations())}>
                         {(grouping) => (
                             <SelectItem value={grouping.name}>
                                 {grouping.title(locale())}
@@ -437,6 +443,7 @@ export function ObjectLayoutOptionsOrdering(): JSX.Element {
     // read the order as one field and its direction
     const locale = useLocale();
     const options = useOptions();
+    const relations = useRelations();
     const ordering = () => Object.entries(options.layout.orderBy ?? {}).at(0);
     const direction = () => ordering()?.[1] ?? "asc";
     const order = (name: string, next: "asc" | "desc") =>
@@ -481,7 +488,7 @@ export function ObjectLayoutOptionsOrdering(): JSX.Element {
                     <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                    <For each={options.object.sorts()}>
+                    <For each={options.object.sorts({}, relations())}>
                         {(sort) => (
                             <SelectItem value={sort.name}>{sort.title(locale())}</SelectItem>
                         )}
