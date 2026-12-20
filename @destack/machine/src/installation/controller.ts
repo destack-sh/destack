@@ -310,10 +310,18 @@ export class InstallationController {
         const sameSpace = { on: { scope: "scope" } };
 
         return [
-            // installations of this space: spec, approvals and removal
+            // installations of this space: spec, target, applied state, approvals and removal
             {
                 table: installation.table,
-                fields: ["generation", "deletedAt", "approvedPlan"],
+                fields: [
+                    "generation",
+                    "deletedAt",
+                    "desiredId",
+                    "currentId",
+                    `conditions.${PLANNED_CONDITION}`,
+                    `conditions.${DEPLOYED_CONDITION}`,
+                    "approvedPlan",
+                ],
                 ...sameSpace,
             },
             // deployments of this space as workloads start, drain or retire
