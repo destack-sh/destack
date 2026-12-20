@@ -110,6 +110,18 @@ export function useQuery<Value>(query: () => ObjectQuery<Value>): QueryAccessor<
             signal,
         );
 
+        // log when the follow is ready, with how long it waited
+        const opened = environment.clock.now();
+        live.ready.then(
+            () =>
+                instruments.log.debug("destack.view.query.ready", {
+                    "destack.object.type": plain.object.name,
+                    "destack.view.wait": environment.clock.now() - opened,
+                }),
+            // leave a failed follow to the query, which reports it
+            () => undefined,
+        );
+
         return QueryState.of(live, offline, plain.object, signal);
     });
 
