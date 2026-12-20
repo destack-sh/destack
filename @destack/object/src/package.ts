@@ -22,6 +22,7 @@ import { draft } from "./draft/draft.ts";
 import { receipt } from "./receipt/receipt.ts";
 import { preview } from "./preview/preview.ts";
 import { comment } from "./comment/comment.ts";
+import { update } from "./update/update.ts";
 import { reaction } from "./reaction/reaction.ts";
 import { favorite } from "./favorite/favorite.ts";
 import { file } from "./file/object.ts";
@@ -56,6 +57,7 @@ export default definePackage({
         receipt,
         preview,
         comment,
+        update,
         reaction,
         favorite,
         file,

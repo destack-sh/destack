@@ -20,6 +20,7 @@ export * from "./draft/index.ts";
 export * from "./receipt/index.ts";
 export * from "./preview/index.ts";
 export * from "./comment/index.ts";
+export * from "./update/index.ts";
 export * from "./reaction/index.ts";
 export * from "./favorite/index.ts";
 export { file } from "./file/object.ts";

@@ -79,6 +79,12 @@
             "locations": ["src/method/message.ts"],
             "translation": "Status van {$objects} wijzigen?"
         },
+        "14ztrdkhtkmp": {
+            "source": "health",
+            "context": "label",
+            "locations": ["src/update/update.ts"],
+            "translation": "status"
+        },
         "154oz6ilyp5mj": {
             "source": [
                 ".input {$count :number}",
@@ -370,6 +376,12 @@
             "locations": ["src/history/line.ts"],
             "translation": "heeft {$field} op {$after} gezet"
         },
+        "1nbbxd5km9ng6": {
+            "source": "update",
+            "context": "label",
+            "locations": ["src/update/update.ts"],
+            "translation": "update"
+        },
         "1nfig4xu8m3v": {
             "source": "Revert",
             "context": "action",
@@ -420,6 +432,12 @@
             "context": "action",
             "locations": ["src/access/relationship.ts"],
             "translation": "Opzoeken"
+        },
+        "1qmguhljb0fq4": {
+            "source": "Post update",
+            "context": "action",
+            "locations": ["src/update/update.ts"],
+            "translation": "Update plaatsen"
         },
         "1rc7wgzfn0pao": {
             "source": "Table",
@@ -478,6 +496,12 @@
             "context": "action",
             "locations": ["src/tag/tag.ts"],
             "translation": "Nieuwe tag"
+        },
+        "1u4sia8nuyo6m": {
+            "source": "On track",
+            "context": "option",
+            "locations": ["src/update/update.ts"],
+            "translation": "Op schema"
         },
         "1ubqj6okv0nl3": {
             "source": "{$objects} archived",
@@ -955,6 +979,12 @@
             "locations": ["src/object/device.ts"],
             "translation": ".input {$count :number} .match $count one {{apparaat}} * {{apparaten}}"
         },
+        "2qn0iukh8ysgi": {
+            "source": "Off track",
+            "context": "option",
+            "locations": ["src/update/update.ts"],
+            "translation": "Achter op schema"
+        },
         "2qnzftd75iwzi": {
             "source": [
                 ".input {$count :number}",
@@ -1377,7 +1407,7 @@
         "3kh4blb7tq2qg": {
             "source": "author",
             "context": "label",
-            "locations": ["src/comment/comment.ts", "src/trait/record.ts"],
+            "locations": ["src/comment/comment.ts", "src/trait/record.ts", "src/update/update.ts"],
             "translation": "auteur"
         },
         "3lb31w0wwap9v": {
@@ -1676,6 +1706,12 @@
             "locations": ["src/object/object.ts"],
             "translation": "Dupliceren"
         },
+        "f53f98wpu3g": {
+            "source": "At risk",
+            "context": "option",
+            "locations": ["src/update/update.ts"],
+            "translation": "Risico"
+        },
         "f8ftqvffd6nv": {
             "source": "{$action}: done",
             "locations": ["src/method/message.ts"],
@@ -1767,6 +1803,21 @@
             "context": "action",
             "locations": ["src/branch/object.ts"],
             "translation": "Opnieuw opbouwen"
+        },
+        "mm6ihf41t9l4": {
+            "source": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{update}}",
+                "* {{updates}}"
+            ],
+            "locations": ["src/update/update.ts"],
+            "translation": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{update}}",
+                "* {{updates}}"
+            ]
         },
         "mn3zz19emsra": {
             "source": "Proposed",
