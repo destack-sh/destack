@@ -1,7 +1,7 @@
 import * as style from "@destack/style";
 import { type JsonValue, schema } from "@destack/schema";
 import { color, font, radius, space, stroke, swatch } from "@destack/theme/tokens.stylex";
-import { createEffect, createSignal, type JSX, onCleanup, Show, useContext } from "@destack/view";
+import { createEffect, createSignal, type JSX, Show, useContext } from "@destack/view";
 import { TextContext, type TextBlockProperties } from "./context.ts";
 import { TextLine } from "./flow.tsx";
 import { plainOf } from "./span.tsx";
@@ -50,7 +50,7 @@ const styles = style.create({
 export function TextMathBlock(properties: TextBlockProperties): JSX.Element {
     // load temml on demand and typeset the block formula
     const { editing } = useContext(TextContext);
-    const rendered = useTypeset(() => plainOf(properties.block.spans), true);
+    const rendered = createMath(() => plainOf(properties.block.spans), true);
     const formula = (onMouseDown?: (event: MouseEvent) => void) => (
         <div
             data-decoration=""
@@ -86,20 +86,17 @@ export function TextMathNode(properties: {
     /** The TeX. */
     readonly value: JsonValue;
 }): JSX.Element {
-    const rendered = useTypeset(() => MathValue.parse(properties.value), false);
+    const rendered = createMath(() => MathValue.parse(properties.value), false);
 
     return <span {...style.attrs(styles.inline)} innerHTML={rendered()} />;
 }
 
 /** Typeset TeX as MathML once temml loads; errors show in the destructive color. */
-function useTypeset(read: () => string, isDisplay: boolean): () => string {
+function createMath(read: () => string, isDisplay: boolean): () => string {
     const [markup, setMarkup] = createSignal("");
     createEffect(read, (tex) => {
         // load temml on demand and typeset while this effect is active
         let isActive = true;
-        onCleanup(() => {
-            isActive = false;
-        });
         const load = async () => {
             const { default: temml } = await import("temml");
             if (!isActive) {
@@ -115,7 +112,11 @@ function useTypeset(read: () => string, isDisplay: boolean): () => string {
                 }),
             );
         };
-        load().catch(() => undefined);
+        load().catch((error: unknown) => reportError(error));
+
+        return () => {
+            isActive = false;
+        };
     });
 
     return markup;

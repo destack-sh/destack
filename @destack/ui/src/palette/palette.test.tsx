@@ -1,4 +1,4 @@
-import { expect, test } from "@destack/test";
+import { expect, test, vi } from "@destack/test";
 import { flush } from "@destack/view";
 import { ScopeProfiler, render, stubPopovers } from "@destack/view/test";
 import { CommandPalette } from "./palette.tsx";
@@ -41,7 +41,7 @@ test("open many entries with a few runs of each scope", () => {
     }).toEqual({ entries: 450, hot: [] });
 });
 
-test("show an excerpt with its inline nodes", () => {
+test("show an excerpt with its inline nodes", async () => {
     const root: PalettePage = {
         id: "root",
         title: "Commands",
@@ -77,10 +77,12 @@ test("show an excerpt with its inline nodes", () => {
     ));
     flush();
 
-    // show the formula between the text spans
-    const option = container.ownerDocument.querySelector("[role=option]");
-    expect({
-        text: option?.textContent,
-        formulas: option?.querySelectorAll(".katex, math").length,
-    }).toEqual({ text: "LaunchFormula x in the plan", formulas: 1 });
+    // show the formula between the text spans once temml loads
+    await vi.waitFor(() => {
+        const option = container.ownerDocument.querySelector("[role=option]");
+        expect({
+            text: option?.textContent,
+            formulas: option?.querySelectorAll(".katex, math").length,
+        }).toEqual({ text: "LaunchFormula x in the plan", formulas: 1 });
+    });
 });
