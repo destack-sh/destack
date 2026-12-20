@@ -1,0 +1,17 @@
+{
+    "package": "package-01a11ddd-95ad-728d-abd8-459120203e22",
+    "locale": "fr",
+    "messages": {
+        "2elz94zwceyog": {
+            "source": "Run a universe: the account, object, setting and universe packages over one store at one origin.",
+            "locations": ["src/package.ts"],
+            "translation": "Exécute un univers : les paquets account, object, setting et universe sur un stockage à une origine."
+        },
+        "3ce6ujyze13cs": {
+            "source": "Universe",
+            "context": "title",
+            "locations": ["src/package.ts"],
+            "translation": "Univers"
+        }
+    }
+}
