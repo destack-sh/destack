@@ -1,0 +1,17 @@
+{
+    "package": "package-01a0e787-4dd2-71d6-9f43-ab1eb076c56e",
+    "locale": "es",
+    "messages": {
+        "1m0tan0t40fks": {
+            "source": "Relay HTTP requests for Destack names to the machines serving them.",
+            "locations": ["src/package.ts"],
+            "translation": "Retransmite las solicitudes HTTP de nombres de Destack a las máquinas que los sirven."
+        },
+        "g0pa99mgctog": {
+            "source": "Relay",
+            "context": "title",
+            "locations": ["src/package.ts"],
+            "translation": "Relay"
+        }
+    }
+}
