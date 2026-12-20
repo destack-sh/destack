@@ -78,3 +78,34 @@ test("open at the pointer", () => {
         "--x-left: 40px; --x-top: 120px;",
     );
 });
+
+test("open only the innermost menu", () => {
+    // right-click a row's menu inside an area's menu
+    stubPopovers();
+    const { container } = render(() => (
+        <ContextMenu>
+            <ContextMenuTrigger>
+                <ContextMenu>
+                    <ContextMenuTrigger id="row">Groceries</ContextMenuTrigger>
+                    <ContextMenuContent aria-label="Row">
+                        <MenuAction action={open} />
+                    </ContextMenuContent>
+                </ContextMenu>
+            </ContextMenuTrigger>
+            <ContextMenuContent aria-label="Area">
+                <MenuAction action={open} />
+            </ContextMenuContent>
+        </ContextMenu>
+    ));
+    flush();
+    container
+        .querySelector("#row")
+        ?.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }));
+    flush();
+
+    // open the row's menu alone
+    const menus = [...document.querySelectorAll("[role=menu]")].filter((menu) =>
+        menu.matches(":popover-open"),
+    );
+    expect(menus.map((menu) => menu.getAttribute("aria-label"))).toEqual(["Row"]);
+});

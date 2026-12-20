@@ -97,6 +97,11 @@ export function ContextMenuTrigger<Payload = unknown>(
             }
         },
         onContextMenu: (event) => {
+            // leave a press an inner trigger opened its menu for
+            if (event.defaultPrevented) {
+                return;
+            }
+
             // open at the pointer, wait for one still down, and focus the first item
             event.preventDefault();
             const point = { x: event.clientX, y: event.clientY };
