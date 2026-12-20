@@ -1,0 +1,170 @@
+{
+    "package": "package-01a0c80b-614c-76c0-bfd8-6a08282d26f0",
+    "locale": "es",
+    "messages": {
+        "19gaglgvpe3kz": {
+            "source": "New Window",
+            "context": "action",
+            "locations": ["src/workload/desktop.ts"],
+            "translation": "Nueva ventana"
+        },
+        "19v7k98gvne1t": {
+            "source": "Open at Login",
+            "locations": ["src/server/autostart.ts"],
+            "translation": "Abrir al iniciar sesión"
+        },
+        "1aw45vqpt17am": {
+            "source": "Quit",
+            "context": "action",
+            "locations": ["src/workload/desktop.ts"],
+            "translation": "Salir"
+        },
+        "1e821d4ok0r0p": {
+            "source": "Desktop",
+            "context": "title",
+            "locations": ["src/setting/setting.ts"],
+            "translation": "Escritorio"
+        },
+        "1ixmavakm5vnw": {
+            "source": "Settings…",
+            "context": "action",
+            "locations": ["src/workload/workbench.ts"],
+            "translation": "Ajustes…"
+        },
+        "1o1epfaf5bmp4": {
+            "source": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{Serving {$count} space}}",
+                "* {{Serving {$count} spaces}}"
+            ],
+            "locations": ["src/server/tray.ts"],
+            "translation": ".input {$count :number} .match $count one {{Sirviendo {$count} espacio}} * {{Sirviendo {$count} espacios}}"
+        },
+        "1qi85oztd17wb": {
+            "source": "Commands",
+            "context": "action",
+            "locations": ["src/workload/workbench.ts"],
+            "translation": "Comandos"
+        },
+        "1uaqxydvkq2e3": {
+            "source": "Offline",
+            "context": "option",
+            "locations": ["src/server/tray.ts"],
+            "translation": "Sin conexión"
+        },
+        "1yrf569o608ho": {
+            "source": "This computer left its account",
+            "locations": ["src/server/tray.ts"],
+            "translation": "Este ordenador dejó su cuenta"
+        },
+        "1zutfcy0mutbr": {
+            "source": "No space to run commands in",
+            "locations": ["src/workload/desktop.ts"],
+            "translation": "Ningún espacio donde ejecutar comandos"
+        },
+        "2ekjmaa5tciko": {
+            "source": "Sign Out",
+            "context": "action",
+            "locations": ["src/workload/desktop.ts"],
+            "translation": "Cerrar sesión"
+        },
+        "2kthxdjgj261x": {
+            "source": "Open at login",
+            "context": "title",
+            "locations": ["src/setting/setting.ts"],
+            "translation": "Abrir al iniciar sesión"
+        },
+        "2lo2jfl2bfwqt": {
+            "source": "Sign In…",
+            "context": "action",
+            "locations": ["src/workload/desktop.ts"],
+            "translation": "Iniciar sesión…"
+        },
+        "2lq7ta5uf4qpm": {
+            "source": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{window}}",
+                "* {{windows}}"
+            ],
+            "locations": ["src/object/window.ts"],
+            "translation": ".input {$count :number} .match $count one {{ventana}} * {{ventanas}}"
+        },
+        "2pqe5ksixkqmm": {
+            "source": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{Syncing {$count} space}}",
+                "* {{Syncing {$count} spaces}}"
+            ],
+            "locations": ["src/server/tray.ts"],
+            "translation": ".input {$count :number} .match $count one {{Sincronizando {$count} espacio}} * {{Sincronizando {$count} espacios}}"
+        },
+        "2sqf7nmslhb0y": {
+            "source": "Destack: {$line}",
+            "locations": ["src/server/tray.ts"],
+            "translation": "Destack: {$line}"
+        },
+        "2t66rfdwze6zi": {
+            "source": "Destack is up to date",
+            "locations": ["src/workload/desktop.ts"],
+            "translation": "Destack está actualizado"
+        },
+        "2ulb8fwtambh6": {
+            "source": "Signing In…",
+            "context": "option",
+            "locations": ["src/workload/desktop.ts"],
+            "translation": "Iniciando sesión…"
+        },
+        "3v7m0uzd0xc": {
+            "source": "Cannot open this link",
+            "locations": ["src/workload/workbench.ts"],
+            "translation": "No se puede abrir este enlace"
+        },
+        "3w3lz1x9vspf3": {
+            "source": "Open a view, or set the desktop's start link.",
+            "locations": ["src/workload/desktop.ts"],
+            "translation": "Abre una vista o define el enlace de inicio del escritorio."
+        },
+        "4rnyema1ka3i": {
+            "source": "Switch Account…",
+            "context": "action",
+            "locations": ["src/workload/desktop.ts"],
+            "translation": "Cambiar de cuenta…"
+        },
+        "6xyee15gxd2u": {
+            "source": "Paused",
+            "context": "option",
+            "locations": ["src/server/tray.ts"],
+            "translation": "En pausa"
+        },
+        "jd09vxyr5j44": {
+            "source": "Cancel Sign-In",
+            "context": "action",
+            "locations": ["src/workload/desktop.ts"],
+            "translation": "Cancelar inicio de sesión"
+        },
+        "o363wf7qf763": {
+            "source": "Destack {$version} is the latest release.",
+            "locations": ["src/workload/desktop.ts"],
+            "translation": "Destack {$version} es la última versión."
+        },
+        "t8h15iwr9cyq": {
+            "source": "Cannot reach your account. Check your connection and try again.",
+            "locations": ["src/server/tray.ts"],
+            "translation": "No se puede acceder a tu cuenta. Comprueba tu conexión e inténtalo de nuevo."
+        },
+        "yh2vp6bv8lx7": {
+            "source": "Focus",
+            "context": "action",
+            "locations": ["src/object/window.ts"],
+            "translation": "Enfocar"
+        },
+        "z40b0n53a8u1": {
+            "source": "{$title} (Syncing)",
+            "locations": ["src/server/tray.ts"],
+            "translation": "{$title} (sincronizando)"
+        }
+    }
+}
