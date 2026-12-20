@@ -3,7 +3,15 @@ import type { schema } from "@destack/schema";
 import * as style from "@destack/style";
 import { color, space } from "@destack/theme/tokens.stylex";
 import { ObjectReference } from "@destack/sync";
-import { type JSX, Show, useContext, useLink, useLocale, useObject } from "@destack/view";
+import {
+    createMemo,
+    type JSX,
+    Show,
+    useContext,
+    useLink,
+    useLocale,
+    useObject,
+} from "@destack/view";
 import { useApp } from "@destack/view/frame";
 import type { View } from "@destack/view/declare";
 import { ObjectTitle } from "../avatar/index.ts";
@@ -87,12 +95,15 @@ function ObjectTrailParents<State extends schema.Object>(
 ): JSX.Element {
     // follow the object to read its type and its parent, none for a type without parents
     const found = useObject(() => properties.reference);
-    const parent = () => {
-        const object = found();
-        const given = object?.type.parent === undefined ? null : object.row["parent"];
+    const parent = createMemo(
+        () => {
+            const object = found();
+            const given = object?.type.parent === undefined ? null : object.row["parent"];
 
-        return given === null || given === undefined ? null : ObjectReference.parse(given);
-    };
+            return given === null || given === undefined ? null : ObjectReference.parse(given);
+        },
+        { equals: (one, other) => ObjectReference.isSame(one ?? undefined, other ?? undefined) },
+    );
 
     return (
         <Show when={found()}>
