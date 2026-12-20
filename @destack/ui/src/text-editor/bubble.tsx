@@ -1,5 +1,5 @@
 import { t } from "@destack/locale";
-import { TextType } from "@destack/object";
+import { type Choice, TextType } from "@destack/object";
 import { schema } from "@destack/schema";
 import * as style from "@destack/style";
 import { Hue } from "@destack/style";
@@ -18,12 +18,10 @@ import {
 } from "@destack/view";
 import { Icon } from "../icon/index.ts";
 import { Input } from "../input/index.ts";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from "../dropdown-menu/index.ts";
 import { Popover, PopoverContent } from "../popover/index.ts";
 import type { AnchorBox } from "../position/index.ts";
 import { Toolbar, ToolbarButton, ToolbarSeparator } from "../toolbar/index.ts";
-import { ActionButton, ActionSelect, MenuActionInput } from "../action/index.ts";
-import { MenuLabel, MenuSeparator } from "../menu/index.ts";
+import { ActionButton, ActionSelect } from "../action/index.ts";
 import { colorBackground, colorText, linkText, turnBlock } from "./actions.ts";
 import { TextEditorSwatch } from "./color.tsx";
 import { type TextEditorState, useTextEditor } from "./state.ts";
@@ -265,50 +263,34 @@ function TextEditorBubbleAddress(): JSX.Element {
     );
 }
 
-/** The properties of the text and background color button. */
-export interface TextEditorBubbleColorProperties {
-    /** The accessible label, such as Color. */
-    readonly "aria-label": string;
-}
-
-/** Render a button whose menu sets or clears text and background colors. */
-export function TextEditorBubbleColor(properties: TextEditorBubbleColorProperties): JSX.Element {
-    // read the colors of the first selected character
-    const bubble = useTextEditorBubble();
-    const editor = bubble.editor;
-    const locale = useLocale();
-    const hueAt = (type: string) => {
-        editor.lines();
-        const hue = editor.state.markAt(type, editor.state.from());
-
-        return hue === undefined ? undefined : Hue.parse(hue);
-    };
+/** Render buttons whose menus set or clear the text color and the background color. */
+export function TextEditorBubbleColors(): JSX.Element {
+    // show each as a letter in its color, the default plain
+    const editor = useTextEditorBubble().editor;
 
     return (
-        <DropdownMenu finalFocus={() => editor.focus()}>
-            <DropdownMenuTrigger
-                render={(attributes) => (
-                    <ToolbarButton {...attributes} aria-label={properties["aria-label"]} />
+        <>
+            <ActionSelect action={colorText} finalFocus={() => editor.focus()}>
+                {(chosen) => (
+                    <TextEditorSwatch icon={colorText.icon} text={hueOf(chosen)} tint={undefined} />
                 )}
-            >
-                <TextEditorSwatch text={hueAt("color")} tint={hueAt("background")} />
-            </DropdownMenuTrigger>
-            <DropdownMenuContent>
-                {/* Text colors, then backgrounds; the first of each clears it */}
-                <MenuLabel>{locale().render(colorText.title)}</MenuLabel>
-                <MenuActionInput action={colorText} />
-                <MenuSeparator />
-                <MenuLabel>{locale().render(colorBackground.title)}</MenuLabel>
-                <MenuActionInput action={colorBackground} />
-            </DropdownMenuContent>
-        </DropdownMenu>
+            </ActionSelect>
+            <ActionSelect action={colorBackground} finalFocus={() => editor.focus()}>
+                {(chosen) => (
+                    <TextEditorSwatch
+                        icon={colorBackground.icon}
+                        text={undefined}
+                        tint={hueOf(chosen)}
+                    />
+                )}
+            </ActionSelect>
+        </>
     );
 }
 
 /** Render the bubble's actions: turn into, the offered marks, colors and the link. */
 export function TextEditorBubbleActions(): JSX.Element {
     // run each on the selected text
-    const locale = useLocale();
     const editor = useTextEditorBubble().editor;
     const marks = editor.text.schema.marks;
 
@@ -334,11 +316,18 @@ export function TextEditorBubbleActions(): JSX.Element {
 
             {/* Colors and link */}
             <Show when={marks.has(TextType.color.name) && marks.has(TextType.background.name)}>
-                <TextEditorBubbleColor aria-label={locale().render(t.context("action")`Color`)} />
+                <TextEditorBubbleColors />
             </Show>
             <Show when={marks.has(TextType.link.name)}>
                 <ActionButton action={linkText} icon="link" isIconOnly size="sm" variant="ghost" />
             </Show>
         </>
     );
+}
+
+/** Read the hue of a color choice, undefined for the default. */
+function hueOf(chosen: readonly Choice[]): Hue | undefined {
+    const value = chosen[0]?.value;
+
+    return value === undefined || value === "default" ? undefined : Hue.parse(value);
 }

@@ -70,8 +70,13 @@ export const textEditorTurnFromBubble = defineScenario({
             then: [{ texts: { css: "blockquote" }, is: ["Ship it"] }],
         },
         {
-            click: { role: "button", name: "Color" },
-            then: [{ names: { role: "menuitemradio" }, is: [...COLORS, ...COLORS] }],
+            click: { role: "button", name: "Text color: Default" },
+            then: [{ names: { role: "menuitemradio" }, is: COLORS }],
+        },
+        { press: "Escape" },
+        {
+            click: { role: "button", name: "Background: Default" },
+            then: [{ names: { role: "menuitemradio" }, is: COLORS }],
         },
     ],
 });

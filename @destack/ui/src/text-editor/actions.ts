@@ -86,10 +86,8 @@ const KINDS = field
     )
     .labeled(t.context("label")`block`);
 
-/** The colors of text and its background: a hue, or the default. */
-const COLORS = field
-    .enum({ default: { title: t.context("option")`Default` }, ...Hue.choices })
-    .labeled(t.context("label")`color`);
+/** The colors text and backgrounds take, the default first. */
+const COLORS = field.enum({ default: { title: t.context("option")`Default` }, ...Hue.choices });
 
 /** Color the selected text. */
 export const colorText = defineAction({
@@ -97,7 +95,7 @@ export const colorText = defineAction({
     title: t.context("action")`Text color`,
     icon: "baseline",
     category: t.context("title")`Format`,
-    input: { items: items.exactOptional(), color: COLORS },
+    input: { items: items.exactOptional(), color: COLORS.labeled(t.context("label")`text color`) },
     focus: "any",
 });
 
@@ -107,7 +105,7 @@ export const colorBackground = defineAction({
     title: t.context("action")`Background`,
     icon: "highlighter",
     category: t.context("title")`Format`,
-    input: { items: items.exactOptional(), color: COLORS },
+    input: { items: items.exactOptional(), color: COLORS.labeled(t.context("label")`background`) },
     focus: "any",
 });
 

@@ -622,7 +622,7 @@ export const textEditorActFromHandle = defineScenario({
         { click: { role: "button", name: "Open block menu" } },
         { click: { role: "menuitem", name: "Turn into" } },
         {
-            click: { role: "menuitem", name: "Heading 2" },
+            click: { role: "menuitemradio", name: "Heading 2" },
             then: [{ count: { role: "heading", name: "Pick a date" }, is: 1 }],
         },
     ],
