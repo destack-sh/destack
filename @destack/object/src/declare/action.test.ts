@@ -29,12 +29,12 @@ import { ActionContext, Template } from "./template.ts";
 import {
     creating,
     current,
-    defineVariable,
+    definePlaceKey,
     installation,
     me,
     type ObjectInput,
     picked,
-    type PlaceVariable,
+    type PlaceValue,
     selected,
     space,
     Variable,
@@ -432,9 +432,7 @@ test("give places what objects start with", () => {
 
     // take a status the issue has, and refuse one it lacks
     type Start =
-        ReturnType<typeof creating<typeof issue>> extends PlaceVariable<infer Value>
-            ? Value
-            : never;
+        ReturnType<typeof creating<typeof issue>> extends PlaceValue<infer Value> ? Value : never;
     type Given = Parameters<typeof known.with<Start>>[1];
     expectTypeOf<{ readonly status: "doing" }>().toExtend<Given>();
     expectTypeOf<{ readonly status: "lost" }>().not.toExtend<Given>();
@@ -1839,14 +1837,14 @@ test("read schema choices", () => {
     ]);
 });
 
-test("read declared variables", async () => {
+test("read declared place keys", async () => {
     // plan the week a calendar shows, named by its space
     const owner = { package: notes };
-    const visibleWeek = defineVariable(
+    const visibleWeek = definePlaceKey(
         {
             name: "visible-week",
             label: t`Week`,
-            value: schema.object({ start: schema.number(), end: schema.number() }),
+            schema: schema.object({ start: schema.number(), end: schema.number() }),
         },
         owner,
     );
@@ -1890,8 +1888,8 @@ test("read declared variables", async () => {
                 label: t`Week`,
                 presence: "required",
                 kind: "json",
-                schema: JsonValue.object(toJsonSchema(visibleWeek.value)),
-                variable: visibleWeek.key,
+                schema: JsonValue.object(toJsonSchema(visibleWeek.schema)),
+                placeKey: visibleWeek.key,
             },
         ],
         resolved: { values: { week: { start: 1, end: 2 } }, initial: {}, asked: [] },

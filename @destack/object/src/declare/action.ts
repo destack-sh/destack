@@ -21,7 +21,7 @@ import {
     type ActionInputDefinition,
     type ActionInputs,
     type ActionTemplate,
-    ContextVariable,
+    PlaceKey,
     ObjectInput,
     Variable,
     type ValuesOf,
@@ -178,9 +178,9 @@ export class Action<Inputs extends ActionInputs = ActionInputs> {
         // take what a call is on, else the first input a place gives
         const { target } = this.call ?? {};
 
-        return this.inputs.find(({ name, type, variable }) =>
+        return this.inputs.find(({ name, type, placeKey }) =>
             target === undefined
-                ? variable !== undefined || (type.kind === "object" && type.source !== "picked")
+                ? placeKey !== undefined || (type.kind === "object" && type.source !== "picked")
                 : name === target,
         );
     }
@@ -353,7 +353,7 @@ function requireName(name: string, { object, method }: ActionTemplate): void {
 function variableOf(definition: ActionInputDefinition, name: string): Variable {
     if (definition instanceof ObjectInput) {
         return definition.object.variable(name);
-    } else if (definition instanceof ContextVariable) {
+    } else if (definition instanceof PlaceKey) {
         return definition.variable(name);
     }
 

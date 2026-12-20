@@ -83,8 +83,8 @@ export type ObjectVariable<Object extends ObjectType> = Variable<
 export type ActionSource = "selected" | "current" | "picked";
 
 /** A value places give, by its key: a declared one, or objects of a type from a source. */
-export interface PlaceVariable<Value = unknown> {
-    /** The key, unique among the variables places give. */
+export interface PlaceValue<Value = unknown> {
+    /** The key, unique among the keys places give values by. */
     readonly key: string;
     /** The value places give, as a type only. */
     readonly [VALUE]?: Value;
@@ -95,9 +95,7 @@ export class ObjectInput<
     Object extends ObjectType = ObjectType,
     Source extends ActionSource = ActionSource,
     Optional extends boolean = boolean,
-> implements PlaceVariable<
-    Source extends "selected" ? readonly ObjectReference[] : ObjectReference
-> {
+> implements PlaceValue<Source extends "selected" ? readonly ObjectReference[] : ObjectReference> {
     /** The value places give, as a type only. */
     declare readonly [VALUE]?: Source extends "selected"
         ? readonly ObjectReference[]
@@ -200,7 +198,7 @@ export function picked<Object extends ObjectType>(
 }
 
 /** What an object of a type created at a place starts with, such as a column's status. */
-export class ObjectStart<Object extends ObjectType = ObjectType> implements PlaceVariable<
+export class ObjectStart<Object extends ObjectType = ObjectType> implements PlaceValue<
     Readonly<Partial<InstanceOf<Object>>>
 > {
     /** The value places give, as a type only. */
@@ -240,38 +238,38 @@ export function creating<Object extends ObjectType>(object: Object): ObjectStart
     return new ObjectStart(object);
 }
 
-/** A value some places give, such as the dates a calendar shows, which actions take as an input. */
-export class ContextVariable<
+/** A key places hold a typed value under, such as the dates a calendar shows. */
+export class PlaceKey<
     Type extends schema.Schema = schema.Schema,
     Optional extends boolean = boolean,
-> implements PlaceVariable<schema.Output<Type>> {
+> implements PlaceValue<schema.Output<Type>> {
     /** The value places give, as a type only. */
     declare readonly [VALUE]?: schema.Output<Type>;
     /** The declaring package. */
     readonly package: PackageVersion;
-    /** The name, unique among the package's variables. */
+    /** The name, unique among the package's place keys. */
     readonly name: string;
     /** The value's name as people read it, absent for one nobody is asked for. */
     readonly label: Message | undefined;
     /** The value's schema. */
-    readonly value: Type;
+    readonly schema: Type;
     /** Whether the action runs without it. */
     readonly isOptional: Optional;
 
-    /** Create a variable of a package. */
-    constructor(owner: PackageVersion, definition: VariableDefinition<Type>, isOptional: Optional) {
+    /** Create a place key of a package. */
+    constructor(owner: PackageVersion, definition: PlaceKeyDefinition<Type>, isOptional: Optional) {
         // take the package and the definition
         this.package = owner;
         this.isOptional = isOptional;
         this.name = definition.name;
         this.label = definition.label;
-        this.value = definition.value;
+        this.schema = definition.schema;
     }
 
     /** Build the variable a call reads the value by, with the fields of an object's. */
     variable(name: string): Variable {
         // read each field of an object's schema
-        const shape: unknown = "shape" in this.value ? this.value.shape : undefined;
+        const shape: unknown = "shape" in this.schema ? this.schema.shape : undefined;
         const fields =
             typeof shape === "object" && shape !== null
                 ? Object.keys(shape).map((field): [string, Variable] => [
@@ -287,48 +285,48 @@ export class ContextVariable<
     read(places: readonly Place[]): schema.Output<Type> | undefined {
         const nearest = Place.nearest(places, [this.key]);
 
-        return nearest === undefined ? undefined : this.value.parse(nearest);
+        return nearest === undefined ? undefined : this.schema.parse(nearest);
     }
 
     /** Let the action run without it, as a schema's property may be absent. */
-    exactOptional(): ContextVariable<Type, true> {
-        const { name, label, value } = this;
+    exactOptional(): PlaceKey<Type, true> {
+        const { name, label } = this;
 
-        return new ContextVariable(
+        return new PlaceKey(
             this.package,
-            { name, value, ...(label === undefined ? {} : { label }) },
+            { name, schema: this.schema, ...(label === undefined ? {} : { label }) },
             true,
         );
     }
 
-    /** The variable's key: its package and name. */
+    /** The key: its package and name. */
     get key(): string {
         return `${this.package.id}/${this.name}`;
     }
 }
 
-/** A variable as its package defines it. */
-export interface VariableDefinition<Type extends schema.Schema = schema.Schema> {
-    /** The name, unique among the package's variables. */
+/** A place key as its package defines it. */
+export interface PlaceKeyDefinition<Type extends schema.Schema = schema.Schema> {
+    /** The name, unique among the package's place keys. */
     readonly name: string;
     /** The value's name as people read it, absent for one nobody is asked for. */
     readonly label?: Message;
     /** The value's schema. */
-    readonly value: Type;
+    readonly schema: Type;
 }
 
-/** Declare a value some places give, which actions take as an input. */
-export function defineVariable<const Type extends schema.Schema>(
-    definition: VariableDefinition<Type>,
+/** Declare a key places hold a typed value under, which actions take as an input. */
+export function definePlaceKey<const Type extends schema.Schema>(
+    definition: PlaceKeyDefinition<Type>,
     module?: ModuleMetadata,
-): ContextVariable<Type, false> {
-    const owner = ModuleMetadata.require(module, "defineVariable").package;
+): PlaceKey<Type, false> {
+    const owner = ModuleMetadata.require(module, "definePlaceKey").package;
 
-    return new ContextVariable(owner, definition, false);
+    return new PlaceKey(owner, definition, false);
 }
 
 /** An input of an action: objects, a variable places give, or a field or schema a person gives. */
-export type ActionInputDefinition = ObjectInput | ContextVariable | Field | schema.Schema;
+export type ActionInputDefinition = ObjectInput | PlaceKey | Field | schema.Schema;
 
 /** The inputs of an action, by name. */
 export type ActionInputs = Readonly<Record<string, ActionInputDefinition>>;
@@ -343,7 +341,7 @@ type ValueFields<Value> =
 type VariableOf<Definition> =
     Definition extends ObjectInput<infer Object>
         ? ObjectVariable<Object>
-        : Definition extends ContextVariable<infer Type>
+        : Definition extends PlaceKey<infer Type>
           ? Variable<schema.Output<Type>> & ValueFields<schema.Output<Type>>
           : Definition extends Field<infer Configuration>
             ? Variable<Configuration["value"]>
@@ -362,7 +360,7 @@ type ValueOf<Definition> =
         ? "selected" extends Source
             ? ObjectReference | readonly ObjectReference[]
             : ObjectReference
-        : Definition extends ContextVariable<infer Type>
+        : Definition extends PlaceKey<infer Type>
           ? schema.Output<Type>
           : Definition extends Field<infer Configuration>
             ? Configuration["reference"] extends "none"
@@ -376,7 +374,7 @@ type ValueOf<Definition> =
 type IsOptional<Definition> =
     Definition extends ObjectInput<ObjectType, ActionSource, infer Optional>
         ? Optional
-        : Definition extends ContextVariable<schema.Schema, infer Optional>
+        : Definition extends PlaceKey<schema.Schema, infer Optional>
           ? Optional
           : Definition extends Field<infer Configuration>
             ? Configuration extends { readonly default: true }

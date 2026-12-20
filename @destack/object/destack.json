@@ -129,7 +129,7 @@
         "defineAction": {
             "module": 1
         },
-        "defineVariable": {
+        "definePlaceKey": {
             "module": 1
         }
     },

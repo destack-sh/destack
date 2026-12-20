@@ -1,13 +1,13 @@
 import { type JsonValue, schema } from "@destack/schema";
 import { ObjectReference } from "@destack/sync";
-import { ObjectInput, type PlaceVariable } from "./variable.ts";
+import { ObjectInput, type PlaceValue } from "./variable.ts";
 
-/** The values a part of a page gives to the actions in it, by variable. */
+/** The values a part of a page gives to the actions in it, by key. */
 export class Place {
-    /** The values, by the key of their variable. */
+    /** The values, by key. */
     readonly #values: ReadonlyMap<string, JsonValue>;
 
-    /** Create a place without values, or with those by the keys of their variables. */
+    /** Create a place without values, or with those by key. */
     constructor(values: ReadonlyMap<string, JsonValue> = new Map()) {
         this.#values = values;
     }
@@ -30,9 +30,9 @@ export class Place {
         return new Place(byType);
     }
 
-    /** Give a variable's value too. */
-    with<Value>(variable: PlaceVariable<Value>, value: Readonly<Value> & JsonValue): Place {
-        return new Place(new Map([...this.#values, [variable.key, value]]));
+    /** Give a key's value too. */
+    with<Value>(key: PlaceValue<Value>, value: Readonly<Value> & JsonValue): Place {
+        return new Place(new Map([...this.#values, [key.key, value]]));
     }
 
     /** Read the value a key has here, absent for none. */

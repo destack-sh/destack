@@ -28,7 +28,7 @@ import { OBJECT_SCHEMAS } from "../trait/presentable.ts";
 import {
     type ActionInputDefinition,
     type ActionSource,
-    ContextVariable,
+    PlaceKey,
     ObjectInput,
 } from "./variable.ts";
 
@@ -162,8 +162,8 @@ export class ActionInput {
     readonly presence: InputPresence;
     /** What it takes. */
     readonly type: ActionType;
-    /** The key of the variable places give it by, absent for any other input. */
-    readonly variable: string | undefined;
+    /** The key places give it by, absent for any other input. */
+    readonly placeKey: string | undefined;
     /** The icon beside its name, absent for none. */
     readonly icon: IconName | undefined;
     /** One sentence on what it takes and when to change it, absent for none. */
@@ -181,14 +181,14 @@ export class ActionInput {
             Partial<
                 Pick<ActionInput, "icon" | "description" | "default" | "isHidden" | "isNullable">
             > &
-            Partial<Pick<ActionInput, "variable">>,
+            Partial<Pick<ActionInput, "placeKey">>,
     ) {
         // take the name, the label, the presence and the value
         this.name = definition.name;
         this.label = definition.label;
         this.presence = definition.presence;
         this.type = definition.type;
-        this.variable = definition.variable;
+        this.placeKey = definition.placeKey;
         this.icon = definition.icon;
         this.description = definition.description;
         this.default = definition.default;
@@ -220,7 +220,7 @@ export class ActionInput {
 
     /** Copy the input with some of its parts replaced. */
     #with(changes: Partial<ConstructorParameters<typeof ActionInput>[0]>): ActionInput {
-        const { name, label, presence, type, variable, icon, description, isHidden, isNullable } =
+        const { name, label, presence, type, placeKey, icon, description, isHidden, isNullable } =
             this;
 
         return new ActionInput({
@@ -228,7 +228,7 @@ export class ActionInput {
             label,
             presence,
             type,
-            variable,
+            placeKey,
             icon,
             description,
             default: this.default,
@@ -305,16 +305,16 @@ export class ActionInput {
                     initial: undefined,
                 },
             });
-        } else if (definition instanceof ContextVariable) {
-            const { label, key: variable, isOptional } = definition;
-            const inner = ActionInput.of(name, definition.value);
+        } else if (definition instanceof PlaceKey) {
+            const { label, key: placeKey, isOptional } = definition;
+            const inner = ActionInput.of(name, definition.schema);
 
             return new ActionInput({
                 name,
                 label,
                 presence: isOptional ? "default" : inner.presence,
                 type: inner.type,
-                variable,
+                placeKey,
                 default: inner.default,
             });
         } else if ("actionInput" in definition) {
@@ -361,10 +361,10 @@ export class ActionInput {
 
     /** Read what places give for the input, the nearest first. */
     shown(places: readonly Place[]): JsonValue | undefined {
-        // take a variable's nearest value, and leave what a person gives and picks to them
-        const { objects, variable } = this;
+        // take a key's nearest value, and leave what a person gives and picks to them
+        const { objects, placeKey } = this;
         if (objects === undefined) {
-            return variable === undefined ? undefined : Place.nearest(places, [variable]);
+            return placeKey === undefined ? undefined : Place.nearest(places, [placeKey]);
         }
 
         // take the nearest objects of each type, for objects places give rather than people pick
@@ -519,7 +519,7 @@ export class ActionInput {
     /** Describe the input by its name, its label, its presence and what it takes. */
     describe(): ActionInputDescription {
         // describe what each kind needs: choices, numbers, a schema, objects, a form or a unit
-        const { name, label, presence, type, variable, icon, description, isHidden, isNullable } =
+        const { name, label, presence, type, placeKey, icon, description, isHidden, isNullable } =
             this;
         const given = this.default;
         const shared = {
@@ -527,7 +527,7 @@ export class ActionInput {
             ...(label === undefined ? {} : { label }),
             presence,
             kind: type.kind,
-            ...(variable === undefined ? {} : { variable }),
+            ...(placeKey === undefined ? {} : { placeKey }),
             ...(icon === undefined ? {} : { icon }),
             ...(description === undefined ? {} : { description }),
             ...(given === undefined ? {} : { default: given }),
@@ -583,7 +583,7 @@ export class ActionInput {
             label,
             presence,
             type: ActionInput.#type(description),
-            variable: description.variable,
+            placeKey: description.placeKey,
             icon,
             description: description.description,
             default: description.default,
@@ -797,8 +797,8 @@ export const ActionInputDescription = schema.object({
     presence: schema.enum(["required", "optional", "default"]),
     /** What it takes. */
     kind: schema.enum(VALUE_KINDS),
-    /** The key of the variable places give it by. */
-    variable: schema.string().min(1).exactOptional(),
+    /** The key places give it by. */
+    placeKey: schema.string().min(1).exactOptional(),
     /** Whether no form asks for it. */
     isHidden: schema.literal(true).exactOptional(),
     /** Whether it takes null to clear a value. */
