@@ -310,13 +310,16 @@ test("start a change's run as the agent its row names", async () => {
     const fixture = await openWorkflow(delegated, async () => {}, undefined, [notice]);
     await fixture.waitUntil(() => true);
 
-    // send alice's notice to an agent
+    // send alice's notice to herself, which names no agent, then one to an agent
     const agent = principal.agent.reference(fixture.served.scope, "agent-1");
+    await fixture
+        .objects(alice)
+        .run(notice, "create", { spaceId: fixture.served.scope, recipient: alice });
     await fixture
         .objects(alice)
         .run(notice, "create", { spaceId: fixture.served.scope, recipient: Subject.object(agent) });
 
-    // act as the agent
+    // skip her own notice and act as the agent
     const runs = await fixture.waitUntil((started) => started.length === 1);
     const actors = runs.map((run) => [
         run["actorPackageId"],

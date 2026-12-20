@@ -1,9 +1,10 @@
 import type { Condition } from "@destack/db";
+import type { ObjectType } from "@destack/object";
 import { DeclarationName } from "@destack/package";
 import { schema } from "@destack/schema";
 import { ChangeOn, type ChangeOperation, type ObjectChange } from "./change.ts";
 import { ScheduleOn } from "./schedule.ts";
-import { type Declaration, DeclarationReference } from "@destack/package/declare";
+import { DeclarationReference } from "@destack/package/declare";
 import type { Webhook, WebhookDelivery } from "../webhook/webhook.ts";
 
 /** The digits an event's numbers take in its key: every safe integer. */
@@ -48,7 +49,7 @@ export type TriggerDescription = schema.Infer<typeof TriggerDescription>;
 /** The changes of one object type a trigger fires on, as its package declares them. */
 export interface ChangeTriggerOn {
     /** The changed object type. */
-    readonly object: Declaration;
+    readonly object: ObjectType;
     /** The condition on the object's rows. */
     readonly where?: Condition;
     /** The operations fired on. */
@@ -116,6 +117,15 @@ export class ChangeTrigger<Input = unknown> {
         else if (from === "snapshot" && actor === "change") {
             throw new TypeError(
                 `trigger '${checked}' acts for each change's actor but starts with a snapshot, whose rows have none`,
+            );
+        }
+        // refuse acting as the agent in a field that stores no subject
+        else if (
+            typeof actor === "object" &&
+            object.fields[actor.field]?.source.builder !== "subject"
+        ) {
+            throw new TypeError(
+                `trigger '${checked}' acts as the agent in '${actor.field}', which is no subject field of '${object.name}'`,
             );
         }
         this.kind = "change";

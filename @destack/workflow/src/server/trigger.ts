@@ -545,16 +545,18 @@ export class TriggerServer<Input> {
         // start each matching change's run page by page, advancing the checkpoint past each page of changes
         let read = 0;
         let started = 0;
+        let skipped = 0;
         try {
             let after = placed ?? (await this.#begin(store, trigger, position));
-            span?.setAttribute("destack.trigger.after", after);
+            span?.setAttribute("destack.trigger.from", after);
             for (;;) {
                 const page = await log.read({ tables: [table], after });
                 for (const logged of page.changes) {
                     const matching = TriggerServer.#see(change.operations, logged, timeline, match);
                     if (matching !== undefined) {
-                        await this.#startChange(store, trigger, matching, logged);
-                        started += 1;
+                        const isStarted = await this.#startChange(store, trigger, matching, logged);
+                        started += isStarted ? 1 : 0;
+                        skipped += isStarted ? 0 : 1;
                     }
                 }
                 read += page.changes.length;
@@ -576,6 +578,7 @@ export class TriggerServer<Input> {
             span?.setAttributes({
                 "destack.trigger.read": read,
                 "destack.trigger.started": started,
+                "destack.trigger.skipped": skipped,
             });
         }
     }
@@ -675,38 +678,45 @@ export class TriggerServer<Input> {
         return sequence;
     }
 
-    /** Start a change's run once per change, however often the trigger looks at it. */
+    /** Start a change's run once per change, reporting whether the change fires the trigger. */
     async #startChange(
         store: ObjectStore,
         trigger: ChangeTrigger<Input>,
         change: ObjectChange,
         logged: Pick<Change, "changedAt" | "transaction">,
-    ): Promise<void> {
-        // act for the change's actor, the agent a field names, or the package, as the trigger asks
+    ): Promise<boolean> {
+        // act for the change's actor where the trigger asks
         const { name } = trigger;
         const { actor } = trigger.change;
         const event = { key: ChangeTrigger.key(change), at: logged.changedAt };
-        const invoked =
-            actor === "change"
-                ? await TriggerServer.#invoked(store, logged.transaction)
-                : actor === "package"
-                  ? {}
-                  : { actor: TriggerServer.#agent(trigger, change, actor.field) };
+        let invoked: { readonly actor?: Subject; readonly cause?: string };
+        if (actor === "change") {
+            invoked = await TriggerServer.#invoked(store, logged.transaction);
+        }
+        // act as the agent the row's field names, skipping a row that names none
+        else if (actor !== "package") {
+            const agent = TriggerServer.#agent(change, actor.field);
+            if (agent === undefined) {
+                return false;
+            }
+            invoked = { actor: agent };
+        }
+        // act as the package
+        else {
+            invoked = {};
+        }
         await this.start(store, name, trigger.input(change), event, invoked);
+
+        return true;
     }
 
-    /** Read the agent a changed row's field names, refusing anything else. */
-    static #agent(trigger: ChangeTrigger, change: ObjectChange, field: string): Subject {
+    /** Read the agent a changed row's subject field names, if it names one. */
+    static #agent(change: ObjectChange, field: string): Subject | undefined {
         // read the subject the field stores over its columns in the row after the change
         const subject =
             change.after === undefined ? null : Subject.composite(field).read(change.after);
-        if (subject === null || !principal.agent.is(subject)) {
-            throw new TypeError(
-                `trigger '${trigger.name}' acts as the agent in '${field}', but its row names none`,
-            );
-        }
 
-        return subject;
+        return subject !== null && principal.agent.is(subject) ? subject : undefined;
     }
 
     /** Read the actor of a logged transaction, with the transaction as a run's cause. */
