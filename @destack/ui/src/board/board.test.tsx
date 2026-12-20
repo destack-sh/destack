@@ -550,9 +550,9 @@ test("open a card's context menu", async () => {
     await choose(board.container, "c", "Move to…");
     const titles = menuTitles();
     const columns = [
-        ...document.querySelectorAll("[data-slot=action-menu] [role=menu] [role=menuitem]"),
+        ...document.querySelectorAll("[data-slot=action-menu] [role=menu] [role=menuitemradio]"),
     ].map((item) => item.textContent);
-    [...document.querySelectorAll<HTMLElement>("[role=menuitem]")]
+    [...document.querySelectorAll<HTMLElement>("[role=menuitemradio]")]
         .find((item) => item.textContent === "done")
         ?.click();
     flush();
@@ -1120,9 +1120,9 @@ test("limit the selection menu's moves", async () => {
     await choose(board.container, "b", "Move to…");
     const titles = menuTitles();
     const columns = [
-        ...document.querySelectorAll("[data-slot=action-menu] [role=menu] [role=menuitem]"),
+        ...document.querySelectorAll("[data-slot=action-menu] [role=menu] [role=menuitemradio]"),
     ].map((item) => item.textContent);
-    [...document.querySelectorAll<HTMLElement>("[role=menuitem]")]
+    [...document.querySelectorAll<HTMLElement>("[role=menuitemradio]")]
         .find((item) => item.textContent === "doing")
         ?.click();
     flush();
@@ -1212,7 +1212,7 @@ async function choose(
     );
     flush();
     for (const title of path) {
-        [...document.querySelectorAll<HTMLElement>("[role=menuitem]")]
+        [...document.querySelectorAll<HTMLElement>("[role=menuitem], [role=menuitemradio]")]
             .find((each) => each.textContent?.includes(title))
             ?.click();
         flush();
