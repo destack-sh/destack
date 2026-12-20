@@ -37,6 +37,8 @@ export const principal = {
     }),
     /** An application installed into a space: the principal of software. */
     installation: new Policy(OWNER, { name: "installation", permissions: {} }),
+    /** A service identity of an account or an organization, acting with its own roles. */
+    agent: new Policy(OWNER, { name: "agent", permissions: {} }),
     /** A space, which signs with its key and stores replicas for itself. */
     space: new Policy(OWNER, {
         name: "space",
@@ -52,7 +54,7 @@ export const principal = {
     /** A set of people, software and other groups that objects are shared with at once. */
     group: new Policy(OWNER, {
         name: "group",
-        relations: { member: { subjects: ["user", "installation", "group#member"] } },
+        relations: { member: { subjects: ["user", "installation", "agent", "group#member"] } },
         permissions: {},
     }),
 };
@@ -171,6 +173,7 @@ export const INTRINSIC_POLICIES: readonly Policy[] = [
     principal.client,
     principal.device,
     principal.installation,
+    principal.agent,
     principal.space,
     principal.contact,
     principal.anonymous,
