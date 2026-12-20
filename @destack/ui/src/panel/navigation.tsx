@@ -3,6 +3,7 @@ import { DeclarationReference } from "@destack/package/declare";
 import { type JSX, For, palette, useActions, useLocale } from "@destack/view";
 import type { View } from "@destack/view/declare";
 import { PanelMenuLayouts, PanelMenuListing } from "./listing.tsx";
+import { PanelMenuSortable } from "./sortable.tsx";
 import {
     PanelContent,
     PanelGroup,
@@ -38,7 +39,7 @@ export function PanelNavigation(properties: {
             {/* Each listed type */}
             <PanelGroup>
                 <PanelGroupContent>
-                    <PanelMenu>
+                    <PanelMenuSortable view={properties.view}>
                         <For each={types()}>
                             {(type) => (
                                 <PanelMenuListing view={properties.view} type={type}>
@@ -46,7 +47,7 @@ export function PanelNavigation(properties: {
                                 </PanelMenuListing>
                             )}
                         </For>
-                    </PanelMenu>
+                    </PanelMenuSortable>
                 </PanelGroupContent>
             </PanelGroup>
         </PanelContent>
