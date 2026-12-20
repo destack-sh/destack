@@ -216,34 +216,9 @@ async function publish(
     const account = await context.claimant(PackageName.split(read.package.name).handle);
     const home = Account.home(account.id);
 
-    // build the package at its newest release's version, skipping a yanked release
-    //  TODO #Performance: a changed package builds twice, as the image digest covers the version
+    // build the package once at its next release version
     const { client, home: forge, package: found } = await context.published(read.package.name);
     const newest = await Release.newest(client, forge, found?.id);
-    if (newest !== undefined && newest.yankedAt === null) {
-        const rebuilt = await build(context, directory, json, values, home, {
-            kind: "release",
-            version: Version.parse(newest.version),
-        });
-
-        // stop when the image matches the release
-        if (rebuilt.image === newest.image) {
-            const unchanged = { releases: [] };
-            await context.terminal.print(
-                json
-                    ? JSON.stringify(unchanged)
-                    : context.terminal.event(
-                          "Unchanged",
-                          "done",
-                          `release '${read.package.name}@${newest.version}'`,
-                      ),
-            );
-
-            return;
-        }
-    }
-
-    // build it at the next version
     const now = context.environment.clock.now();
     const next = Version.parse(Version.after(newest?.version, now));
     const built = await build(context, directory, json, values, home, {
@@ -261,6 +236,21 @@ async function publish(
         account,
         ...(typeof channel === "string" ? { channel } : {}),
     });
+
+    // report unchanged when the build matched the newest unyanked release
+    if (published.releases.length === 0 && newest !== undefined) {
+        await context.terminal.print(
+            json
+                ? JSON.stringify(published)
+                : context.terminal.event(
+                      "Unchanged",
+                      "done",
+                      `release '${read.package.name}@${newest.version}'`,
+                  ),
+        );
+
+        return;
+    }
 
     // print each release, its dependencies before it
     const lines = published.releases.map((release) =>
