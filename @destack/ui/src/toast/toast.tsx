@@ -36,7 +36,9 @@ import {
     useEnvironment,
     useActions,
     useLocale,
+    useMount,
 } from "@destack/view";
+import { ViewState } from "@destack/view/declare";
 import { type FrameToast, useShell } from "@destack/view/frame";
 import { usePageVisibility } from "@destack/view/primitives/page-visibility";
 import { createResizeObserver } from "@destack/view/primitives/resize-observer";
@@ -381,6 +383,9 @@ const TOASTER_PROPERTIES = {
         .default("bottom-right"),
 };
 
+/** The id of the toast offering a reload of an outdated page, which stands once. */
+const OUTDATED_TOAST = "outdated";
+
 /** Give a page toasts, drawn in a live region over it that F6 moves the focus to and back. */
 export const Toaster = defineComponent({
     name: "toaster",
@@ -461,6 +466,31 @@ export const Toaster = defineComponent({
             },
         );
         onCleanup(reporting);
+
+        // offer a reload once the page's origin serves another build, standing until the person reloads
+        const mount = useMount();
+        const page = useEnvironment().navigation;
+        createEffect(
+            () => mount().isOutdated(),
+            (isOutdated) => {
+                // wait for the change
+                if (!isOutdated) {
+                    return;
+                }
+
+                // stand one toast, its button reloading this page
+                const described = ViewState.describe("outdated");
+                manager.show(locale().render(described.title), {
+                    id: OUTDATED_TOAST,
+                    description: locale().render(described.description),
+                    duration: Number.POSITIVE_INFINITY,
+                    action: {
+                        label: locale().render(t.context("action")`Reload`),
+                        onClick: () => page.reload(),
+                    },
+                });
+            },
+        );
         let region: HTMLElement | undefined;
         let stack: HTMLElement | undefined;
 

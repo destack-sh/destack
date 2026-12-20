@@ -1,8 +1,8 @@
 import { present } from "@destack/schema";
 import { expect, onTestFinished, test } from "@destack/test";
-import { flush } from "@destack/view";
+import { flush, type ViewMount, ViewMountContext } from "@destack/view";
 import { Toaster, type ToastManager, useToast } from "./index.ts";
-import { render, stubPopovers, testWorld, wait } from "@destack/view/test";
+import { render, stubPopovers, testMount, testWorld, wait } from "@destack/view/test";
 
 /** The milliseconds past a 30 ms toast's end, which the simulated clock sleeps. */
 const PAST_DURATION = 60;
@@ -13,8 +13,11 @@ const PAST_LEAVING = 250;
 /** The milliseconds a toast with an action shows. */
 const ACTION_TIME = 8000;
 
-/** Render a toaster, answering its element and its toasts. */
-function drawToaster(duration: number): {
+/** Render a toaster on a page's mount, answering its element and its toasts. */
+function drawToaster(
+    duration: number,
+    mount: ViewMount = testMount(null),
+): {
     readonly container: HTMLElement;
     readonly toast: ToastManager;
 } {
@@ -27,9 +30,11 @@ function drawToaster(duration: number): {
         return null;
     };
     const { container } = render(() => (
-        <Toaster duration={duration}>
-            <Page />
-        </Toaster>
+        <ViewMountContext value={() => mount}>
+            <Toaster duration={duration}>
+                <Page />
+            </Toaster>
+        </ViewMountContext>
     ));
 
     return { container, toast: present(toast, "the toaster's toasts") };
@@ -287,5 +292,18 @@ test("fade pushed-out toasts", () => {
         limited: ["Note 5", "Note 4", "Note 3"],
         after: ["default: Note 7", "default: Note 6", "default: Note 5"],
         left: ["Note 4", "Note 3", "Note 2"],
+    });
+});
+
+test("offer a reload once the page is outdated", () => {
+    // render on a page whose origin serves another build
+    const { container } = drawToaster(30, { ...testMount(null), isOutdated: () => true });
+    flush();
+
+    // stand one toast with the new version and its reload
+    const button = container.querySelector("[data-slot=toast] button:not([aria-label])");
+    expect({ shown: shown(container), button: button?.textContent }).toEqual({
+        shown: ["default: New version"],
+        button: "Reload",
     });
 });

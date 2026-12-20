@@ -7455,7 +7455,7 @@
         "h7bkqtw0nf4k": {
             "source": "Reload",
             "context": "action",
-            "locations": ["src/view-state/view-state.tsx"],
+            "locations": ["src/toast/toast.tsx", "src/view-state/view-state.tsx"],
             "translation": "Recarregar"
         },
         "hdgtbkd68qg": {

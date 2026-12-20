@@ -1,5 +1,5 @@
 import * as style from "@destack/style";
-import { type JSX, Show } from "@destack/view";
+import { type JSX, Show, useMount } from "@destack/view";
 import { ViewState } from "@destack/view/declare";
 import { FrameElement, type FrameElementProperties } from "@destack/view/frame";
 import { Loader } from "../loader/index.ts";
@@ -22,15 +22,21 @@ export function FramePane(properties: FrameElementProperties): JSX.Element {
     // show the indicator until the frame shows or fails
     const isLoading = () => !properties.frame.isShown() && properties.frame.failure() === null;
 
-    // show a failure, but leave a panel's missing grant to its screens
-    const failure = () => {
-        const failed = properties.frame.failure();
-        const isPanelGrant =
-            failed !== null &&
-            properties.panel !== undefined &&
-            ViewState.of(failed) === "ungranted";
+    // follow the shell's mount
+    const mount = useMount();
 
-        return isPanelGrant ? null : failed;
+    // show a failure, but leave a panel's missing grant to its screens
+    //  and keep the content of a frame the outdated shell offers to reload
+    const failure = () => {
+        // read the frame's failure and its state
+        const failed = properties.frame.failure();
+        const state = failed === null ? null : ViewState.of(failed);
+
+        // hide a panel's missing grant and a conflict the shell's reload settles
+        const isPanelGrant = properties.panel !== undefined && state === "ungranted";
+        const isShellOutdated = mount().isOutdated() && state === "outdated";
+
+        return isPanelGrant || isShellOutdated ? null : failed;
     };
 
     return (
