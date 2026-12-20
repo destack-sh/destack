@@ -85,7 +85,7 @@ function readText(locale: LocaleTag, environment: BrowserEnvironment): string {
         actions: new ActionRegistry(),
         theme: destackTheme,
         sprite: new IconSprite(new IconLibrary([]), new IconSpriteDocument(document)),
-        mount: ViewMount.detached({
+        mount: ViewMount.of({
             context: CONTEXT,
             clients: () => new Map(),
             signal: new AbortController().signal,
@@ -190,7 +190,7 @@ test("call declared packages only", async () => {
         actions: new ActionRegistry(),
         theme: destackTheme,
         sprite: new IconSprite(new IconLibrary([]), new IconSpriteDocument(document)),
-        mount: ViewMount.detached({
+        mount: ViewMount.of({
             context: CONTEXT,
             clients: () => new Map(),
             signal: new AbortController().signal,
@@ -224,7 +224,7 @@ test("call declared packages only", async () => {
             actions: new ActionRegistry(),
             theme: destackTheme,
             sprite: new IconSprite(new IconLibrary([]), new IconSpriteDocument(document)),
-            mount: ViewMount.detached({
+            mount: ViewMount.of({
                 context: CONTEXT,
                 clients: () => new Map(),
                 signal: new AbortController().signal,
@@ -258,7 +258,7 @@ test("tick the view's clock", async () => {
         actions: new ActionRegistry(),
         theme: destackTheme,
         sprite: new IconSprite(new IconLibrary([]), new IconSpriteDocument(document)),
-        mount: ViewMount.detached({
+        mount: ViewMount.of({
             context: CONTEXT,
             clients: () => new Map(),
             signal: new AbortController().signal,

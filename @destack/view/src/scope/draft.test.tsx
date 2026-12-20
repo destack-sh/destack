@@ -62,7 +62,7 @@ test("keep a draft after a pause", async () => {
             actions: new ActionRegistry(),
             theme: destackTheme,
             sprite: new IconSprite(new IconLibrary([]), new IconSpriteDocument(document)),
-            mount: ViewMount.detached({
+            mount: ViewMount.of({
                 context: ViewContext.parse({
                     installation: { id: INSTALLATION, name: "home" },
                     space: "space-01996ab0-0000-7000-8000-000000000005",

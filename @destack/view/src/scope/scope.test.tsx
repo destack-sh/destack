@@ -198,7 +198,7 @@ test("show and rerender rows", async () => {
                 actions: new ActionRegistry(),
                 theme: destackTheme,
                 sprite: new IconSprite(new IconLibrary([]), new IconSpriteDocument(document)),
-                mount: ViewMount.detached({
+                mount: ViewMount.of({
                     context: CONTEXT,
                     clients: () =>
                         new Map<string, ObjectReplica>([
@@ -274,7 +274,7 @@ test("wait for a query whole from an effect", async () => {
                 actions: new ActionRegistry(),
                 theme: destackTheme,
                 sprite: new IconSprite(new IconLibrary([]), new IconSpriteDocument(document)),
-                mount: ViewMount.detached({
+                mount: ViewMount.of({
                     context: CONTEXT,
                     clients: () =>
                         new Map<string, ObjectReplica>([
@@ -330,7 +330,7 @@ test("tell of a refused change", async () => {
             actions,
             theme: destackTheme,
             sprite: new IconSprite(new IconLibrary([]), new IconSpriteDocument(document)),
-            mount: ViewMount.detached({
+            mount: ViewMount.of({
                 context: CONTEXT,
                 clients: () =>
                     new Map<string, ObjectReplica>([
@@ -393,7 +393,7 @@ test("show the connection and waiting changes", async () => {
                 actions: new ActionRegistry(),
                 theme: destackTheme,
                 sprite: new IconSprite(new IconLibrary([]), new IconSpriteDocument(document)),
-                mount: ViewMount.detached({
+                mount: ViewMount.of({
                     context: CONTEXT,
                     clients: () =>
                         new Map<string, ObjectReplica>([
@@ -453,7 +453,7 @@ test("follow a changing filter", async () => {
                 actions: new ActionRegistry(),
                 theme: destackTheme,
                 sprite: new IconSprite(new IconLibrary([]), new IconSpriteDocument(document)),
-                mount: ViewMount.detached({
+                mount: ViewMount.of({
                     context: CONTEXT,
                     clients: () =>
                         new Map<string, ObjectReplica>([
@@ -592,7 +592,7 @@ test("end a query quietly once its scope stops opening", async () => {
             actions: new ActionRegistry(),
             theme: destackTheme,
             sprite: new IconSprite(new IconLibrary([]), new IconSpriteDocument(document)),
-            mount: ViewMount.detached({
+            mount: ViewMount.of({
                 context: CONTEXT,
                 clients: () => new Map([[CONTEXT.user.id, settings]]),
                 signal: new AbortController().signal,
@@ -640,7 +640,7 @@ test("follow objects by reference", async () => {
                 actions: new ActionRegistry(),
                 theme: destackTheme,
                 sprite: new IconSprite(new IconLibrary([]), new IconSpriteDocument(document)),
-                mount: ViewMount.detached({
+                mount: ViewMount.of({
                     context: CONTEXT,
                     clients: () =>
                         new Map<string, ObjectReplica>([
@@ -731,7 +731,7 @@ test("follow an object of a type the replica opens without", async () => {
                 actions: new ActionRegistry(),
                 theme: destackTheme,
                 sprite: new IconSprite(new IconLibrary([]), new IconSpriteDocument(document)),
-                mount: ViewMount.detached({
+                mount: ViewMount.of({
                     context: CONTEXT,
                     clients: () =>
                         new Map<string, ObjectReplica>([
@@ -774,7 +774,7 @@ test("show an object its only reader waits for", async () => {
                 actions: new ActionRegistry(),
                 theme: destackTheme,
                 sprite: new IconSprite(new IconLibrary([]), new IconSpriteDocument(document)),
-                mount: ViewMount.detached({
+                mount: ViewMount.of({
                     context: CONTEXT,
                     clients: () =>
                         new Map<string, ObjectReplica>([
@@ -846,7 +846,7 @@ test("switch to an object whose reader holds another of its group", async () => 
                 actions: new ActionRegistry(),
                 theme: destackTheme,
                 sprite: new IconSprite(new IconLibrary([]), new IconSpriteDocument(document)),
-                mount: ViewMount.detached({
+                mount: ViewMount.of({
                     context: CONTEXT,
                     clients: () =>
                         new Map<string, ObjectReplica>([
@@ -926,7 +926,7 @@ test("open and close a space", async () => {
             actions: new ActionRegistry(),
             theme: destackTheme,
             sprite: new IconSprite(new IconLibrary([]), new IconSpriteDocument(document)),
-            mount: ViewMount.detached({
+            mount: ViewMount.of({
                 context: CONTEXT,
                 clients: () => new Map([[CONTEXT.user.id, settings]]),
                 signal: new AbortController().signal,
@@ -986,7 +986,7 @@ test("keep an opened space as the page's tabs arrive", async () => {
                 actions: new ActionRegistry(),
                 theme: destackTheme,
                 sprite: new IconSprite(new IconLibrary([]), new IconSpriteDocument(document)),
-                mount: ViewMount.detached({
+                mount: ViewMount.of({
                     context: CONTEXT,
                     clients,
                     signal: new AbortController().signal,
@@ -1047,7 +1047,7 @@ test("fail types the home does not describe", async () => {
                 actions: new ActionRegistry(),
                 theme: destackTheme,
                 sprite: new IconSprite(new IconLibrary([]), new IconSpriteDocument(document)),
-                mount: ViewMount.detached({
+                mount: ViewMount.of({
                     context: CONTEXT,
                     clients: () =>
                         new Map<string, ObjectReplica>([
@@ -1096,7 +1096,7 @@ test("fail a query its home refuses for good", async () => {
                 actions: new ActionRegistry(),
                 theme: destackTheme,
                 sprite: new IconSprite(new IconLibrary([]), new IconSpriteDocument(document)),
-                mount: ViewMount.detached({
+                mount: ViewMount.of({
                     context: CONTEXT,
                     clients: () =>
                         new Map<string, ObjectReplica>([
@@ -1172,7 +1172,7 @@ test("show a setting's value and move it", async () => {
             actions: new ActionRegistry(),
             theme: destackTheme,
             sprite: new IconSprite(new IconLibrary([]), new IconSpriteDocument(document)),
-            mount: ViewMount.detached({
+            mount: ViewMount.of({
                 context: ViewContext.parse({
                     ...CONTEXT,
                     space: "space-01996ab0-0000-7000-8000-000000000005",
@@ -1242,7 +1242,7 @@ test("refuse a device setting on a page without a device", async () => {
                 actions: new ActionRegistry(),
                 theme: destackTheme,
                 sprite: new IconSprite(new IconLibrary([]), new IconSpriteDocument(document)),
-                mount: ViewMount.detached({
+                mount: ViewMount.of({
                     context: CONTEXT,
                     clients: () =>
                         new Map<string, ObjectReplica>([
@@ -1296,7 +1296,7 @@ test("show and set a device's own setting", async () => {
             actions: new ActionRegistry(),
             theme: destackTheme,
             sprite: new IconSprite(new IconLibrary([]), new IconSpriteDocument(document)),
-            mount: ViewMount.detached({
+            mount: ViewMount.of({
                 context: { ...CONTEXT, device: DEVICE_ID },
                 clients: () => new Map([[CONTEXT.user.id, client]]),
                 signal: new AbortController().signal,

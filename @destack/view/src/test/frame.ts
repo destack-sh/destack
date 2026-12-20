@@ -11,7 +11,7 @@ function unreached(): never {
 
 /** Take the mount of a page a shell at Home opens, on one of its panels or on its routes. */
 export function framedMount(panel: string | null): ViewMount {
-    return ViewMount.detached({
+    return ViewMount.of({
         context: ViewContext.parse({
             installation: { id: "installation-01996ab0-0000-7000-8000-00000000f009", name: "home" },
             space: "space-01996ab0-0000-7000-8000-00000000f002",

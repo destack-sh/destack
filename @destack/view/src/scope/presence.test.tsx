@@ -135,7 +135,7 @@ test("show and leave a presence", async () => {
             actions: new ActionRegistry(),
             theme: destackTheme,
             sprite: new IconSprite(new IconLibrary([]), new IconSpriteDocument(document)),
-            mount: ViewMount.detached({
+            mount: ViewMount.of({
                 context: ViewContext.parse({
                     installation: {
                         id: "installation-01996ab0-0000-7000-8000-000000000006",

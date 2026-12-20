@@ -66,20 +66,20 @@ function never(): never {
     throw new TypeError("the test view reaches nothing");
 }
 
-test("address an object's file version in the store of its type's package", () => {
+test("address a file version", () => {
     // look objects up below the test origin
-    const detached = ViewMount.detached({
+    const mount = ViewMount.of({
         context: CONTEXT,
         clients: () => new Map(),
         signal: new AbortController().signal,
         open: never,
     });
     const lookup = new ObjectLookup({
-        ...detached,
+        ...mount,
         origin: (path) => ({ url: new URL(path, ORIGIN).href, fetch: never }),
     });
 
-    // address it below its scope and package, as the store serves it, at its version
+    // expect the scope, package and version in the path
     const file = {
         parts: [],
         size: 0,
@@ -93,10 +93,10 @@ test("address an object's file version in the store of its type's package", () =
     );
 });
 
-test("address a person's file in the store of the package declaring their type", () => {
+test("address a person's file", () => {
     // look objects up below the test origin
     const lookup = new ObjectLookup({
-        ...ViewMount.detached({
+        ...ViewMount.of({
             context: CONTEXT,
             clients: () => new Map(),
             signal: new AbortController().signal,
@@ -105,7 +105,7 @@ test("address a person's file in the store of the package declaring their type",
         origin: (path) => ({ url: new URL(path, ORIGIN).href, fetch: never }),
     });
 
-    // address it below account, though the person's reference names the principal's package
+    // expect the account package in the path
     const row = { scope: "universe", id: "user-01996ab0-0000-7000-8000-000000000004" };
     const file = {
         parts: [],
@@ -123,11 +123,11 @@ test("address a person's file in the store of the package declaring their type",
     );
 });
 
-test("address a mounted view's file below the shell's origin, where its page loads it", () => {
-    // mount the view into a shell's page at another origin
+test("address a mounted view's file at the shell's origin", () => {
+    // mount the view in a shell at another origin
     const channel = new MessageChannel();
     const lookup = new ObjectLookup({
-        ...ViewMount.detached({
+        ...ViewMount.of({
             context: CONTEXT,
             clients: () => new Map(),
             signal: new AbortController().signal,
@@ -145,7 +145,7 @@ test("address a mounted view's file below the shell's origin, where its page loa
         origin: (path) => ({ url: new URL(path, ORIGIN).href, fetch: never }),
     });
 
-    // address it at the shell, as an image's request carries only the page's cookie
+    // expect the shell's origin, which carries the page's cookie
     const file = {
         parts: [],
         size: 0,
@@ -159,10 +159,10 @@ test("address a mounted view's file below the shell's origin, where its page loa
     );
 });
 
-test("reference an addressed identifier without reading it", async () => {
+test("reference an identifier without reading it", async () => {
     // look objects up on a mount that opens no replica
     const lookup = new ObjectLookup(
-        ViewMount.detached({
+        ViewMount.of({
             context: CONTEXT,
             clients: () => new Map(),
             signal: new AbortController().signal,
