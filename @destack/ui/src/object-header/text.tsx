@@ -544,7 +544,7 @@ function ObjectTextMentions(properties: {
             <For each={[...objects()]}>
                 {([, choices]) => (
                     <ListBoxGroup>
-                        <ListBoxGroupLabel>{choices[0]?.typeTitle}</ListBoxGroupLabel>
+                        <ListBoxGroupLabel>{choices[0]?.typePlural}</ListBoxGroupLabel>
                         <For each={choices}>
                             {(choice) => <ObjectTextMention choice={choice} isReader />}
                         </For>
