@@ -3563,7 +3563,11 @@
         "2krdtpaoron79": {
             "source": "Blocks",
             "context": "title",
-            "locations": ["src/object-header/text.tsx", "src/text-editor/actions.ts"],
+            "locations": [
+                "src/object-header/text.tsx",
+                "src/text-editor/actions.ts",
+                "src/value-field/rich.tsx"
+            ],
             "translation": "Bloques"
         },
         "2kw7q5bu5zmh1": {
@@ -3789,6 +3793,12 @@
             "context": "action",
             "locations": ["src/motion-field/motion-field.tsx"],
             "translation": "Añadir animación"
+        },
+        "2o08pwv6fvpsa": {
+            "source": "Write…",
+            "context": "label",
+            "locations": ["src/value-field/rich.tsx"],
+            "translation": "Escribe…"
         },
         "2ofrohgytrx9c": {
             "source": "Refuses the thumbs where the value cannot change now, as its field does when absent.",
@@ -5805,7 +5815,7 @@
         "3kd5ueym4eodu": {
             "source": "Activity",
             "context": "title",
-            "locations": ["src/object-activity/object-activity.tsx"],
+            "locations": ["src/inspector/inspector.tsx", "src/object-activity/object-activity.tsx"],
             "translation": "Actividad"
         },
         "3kd6p42hustow": {
