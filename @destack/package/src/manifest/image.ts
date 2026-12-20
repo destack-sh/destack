@@ -68,6 +68,25 @@ export const BuildImage = Object.assign(image, {
         return BuildImage.of(root, { ...others, [root]: links }, value.builtins);
     },
 
+    /** Compute the digest an image would have with its root manifest stamped at another version. */
+    async atVersion(
+        value: BuildImage,
+        root: BuildManifest,
+        version: Version,
+        crypto: Crypto,
+    ): Promise<Digest> {
+        // leave npm units untouched, and restamp a package manifest's version alone
+        if (!BuildManifest.isPackage(root) || root.package.version === version) {
+            return await BuildImage.digest(value, crypto);
+        }
+        const restamped = await Digest.json(
+            { ...root, package: { ...root.package, version } },
+            crypto,
+        );
+
+        return await BuildImage.digest(BuildImage.reroot(value, restamped), crypto);
+    },
+
     /** Make an image of a root with one build per package, hoisted as npm does, linked by name. */
     async hoisted(
         root: Digest,

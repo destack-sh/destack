@@ -1,11 +1,11 @@
 import { testSimulation } from "@destack/test/world";
 import { expect, test } from "@destack/test";
 import type { Crypto } from "@destack/environment";
-import { Digest, present, toJsonShape } from "@destack/schema";
+import { Digest, present, toJsonShape, Version } from "@destack/schema";
 import { PackageId } from "../definition/index.ts";
 import { MemoryBuild } from "./memory.ts";
 import { BuildImage, IMAGE_FORMAT } from "./image.ts";
-import { type BuildManifest } from "./manifest.ts";
+import { BuildManifest } from "./manifest.ts";
 import { ImportMap, type PackageOutput } from "./output.ts";
 import type { BuildReader } from "./reader.ts";
 
@@ -370,5 +370,38 @@ test("digest the image beside its format", async () => {
         format: "destack.package.image/1",
         oldest: 1,
         digest: "eb2d30f9d82bb348c3370db723e9102cedbc74ef7631c337c0b2f1503ed1c4c0",
+    });
+});
+
+test("digest an image at another package version", async () => {
+    // build the same package content at two versions with the same dependency
+    const { crypto } = testSimulation().environment("test");
+    const { put, read } = stored();
+    const dep = await put(await written({ "src/dep.ts": "export {};\n" }, crypto));
+    const v1Reader = await written(SOURCES, crypto);
+    const v1Root = await put(v1Reader);
+    const v1Image = BuildImage.of(v1Root, { [v1Root]: { "@example/dep": dep }, [dep]: {} });
+    const v1Digest = await BuildImage.digest(v1Image, crypto);
+
+    // stamp the root manifest at a second version and compare via atVersion
+    const v2Manifest = {
+        ...v1Reader.manifest,
+        package: {
+            ...BuildManifest.package(v1Reader.manifest),
+            version: Version.parse("2026.10.2"),
+        },
+    };
+    const v2Root = await Digest.json(v2Manifest, crypto);
+    const v2Image = BuildImage.reroot(v1Image, v2Root);
+    const v1FromV2 = await BuildImage.atVersion(
+        v2Image,
+        v2Manifest,
+        BuildManifest.package(v1Reader.manifest).version,
+        crypto,
+    );
+    const same = await read(v1Root);
+    expect({ v1FromV2, hasSame: same.manifest.format === v1Reader.manifest.format }).toEqual({
+        v1FromV2: v1Digest,
+        hasSame: true,
     });
 });
