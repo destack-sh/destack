@@ -383,6 +383,35 @@ test("call the universe for a person under an installation's grant", async () =>
     expect(schema.looseObject({ id: schema.string() }).parse(called).id).toBe(owner.id);
 });
 
+test("act as an agent as its editor", async () => {
+    // create the owner's agent in the account
+    const { fixture, notes } = await serveInstallation();
+    const accounts = fixture.owner.client(accountPackage);
+    const created = await accounts.agent.create({ scope: ids.account, name: "Release Manager" });
+    const writer = principal.agent.reference(ids.account, created.id);
+
+    // refuse notes, then let it act as the agent as an editor
+    const store = await fixture.store();
+    const now = fixture.environment.clock.now();
+    const before = await refusal(store.impersonate(notes, writer, now));
+    await accounts.agent.grant({
+        scope: ids.account,
+        id: created.id,
+        relation: "editor",
+        subject: notes,
+    });
+    const after = await store.impersonate(notes, writer, now);
+
+    expect({ before, after: [after.subject, after.actors] }).toEqual({
+        before: [
+            "BAD_REQUEST",
+            "CLIENT_INVALID",
+            "the token endpoint refused the request: unauthorized_client: impersonation is forbidden: needs permission 'impersonate'",
+        ],
+        after: [writer, [notes]],
+    });
+});
+
 /** Serve a space with one installation below its account, next to another space of the account. */
 async function serveInstallation() {
     // install notes and create the account's other space

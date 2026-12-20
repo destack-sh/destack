@@ -99,6 +99,24 @@ export class SpaceStore {
                     subject,
                     () => store,
                 ),
+            // act as a user or an agent through the universe's token exchange
+            impersonate: async (acting, subject) => {
+                // exchange the acting principal's token for one as the subject
+                const audience = objectPackage.id;
+                const partition = schema.identifier("space").parse(space.principal.id);
+                const token = await space
+                    .identityOf(acting)
+                    .exchange(audience, { subject, partition });
+
+                // verify it as the space's object package reads it
+                const verified = await space.machine.verifier.verify(token, {
+                    audience,
+                    partition,
+                    now: space.machine.clock.now(),
+                });
+
+                return verified.caller;
+            },
             origin: { package: installationPackage, machineId: space.machine.id },
             configuration: {
                 runtimes: space.machine.runtimes.map((runtime) => runtime.name),
