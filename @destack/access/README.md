@@ -450,6 +450,7 @@ export async function delegateReading(
 ```
 
 `Grant.act` returns the caller that acts for a delegator, and `Grant.chain` follows a chain of delegates.
+`Grant.narrow` limits an app's grant from a person by the app's own grant in its space.
 
 ```ts excerpt src/grant/grant.ts
 declare const Grant: {

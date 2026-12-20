@@ -7,7 +7,7 @@ import type { FamilyError } from "@destack/error";
 import { defineTable, eq, Table, text, integer, defineDatabase, asc, type Row } from "@destack/db";
 import { type DatabaseConnection, type Snapshot, Transaction } from "@destack/db/database";
 import { nth, Identifier, present, schema } from "@destack/schema";
-import { type ObjectReference, Scope, type Subject } from "@destack/sync";
+import { type ObjectReference, replica, Scope, Subject } from "@destack/sync";
 import {
     AccessError,
     type AccessExpression,
@@ -577,7 +577,7 @@ databaseTest(
             "INVITATION_ADDRESSEE_DENIED",
             "invitation is forbidden: addressed to someone else",
         ]);
-        const agent = principal.installation.reference("personal", "assistant");
+        const assistant = principal.installation.reference("personal", "assistant");
         expect(
             await refusal(
                 Authorization.run(
@@ -586,7 +586,7 @@ databaseTest(
                     () => ({
                         ...carolContext,
                         subject: userSubject("carol"),
-                        actors: [agent],
+                        actors: [assistant],
                         grants: [Identifier.create("grant", environment)],
                         permissions: [],
                     }),
@@ -721,6 +721,7 @@ databaseTest(
             scope: string,
             delegate: Subject = assistant,
             permissions: GrantPermission[] = [editing("a"), editing("b")],
+            app: { readonly packageId?: Identifier<"package"> } = {},
         ) =>
             Authorization.run(
                 authorizer,
@@ -735,11 +736,23 @@ databaseTest(
                             delegate,
                             permissions,
                             expiresAt: 2000,
+                            ...app,
                         },
                         authorization,
                     ),
             );
         const [forAlice, forBob] = [await grant(alice, "alice"), await grant(bob, "bob")];
+        const personal = principal.space.reference(Scope.universe.id, "personal");
+        const approve = (permissions: GrantPermission[]) =>
+            new TestAccess(database, environment).replicateGrant(
+                personal,
+                assistant,
+                permissions,
+                alice.now,
+                Identifier.create("grant", environment),
+                "actors",
+            );
+        await approve([editing("a"), editing("b")]);
         const refusals = await Promise.all([
             outcome(grant(bob, "alice")),
             outcome(grant(alice, "alice", { ...userSubject("carol"), relation: "member" })),
@@ -751,6 +764,11 @@ databaseTest(
             ),
             outcome(
                 grant(alice, "alice", assistant, [{ ...editing("a"), where: { app: "notes" } }]),
+            ),
+            outcome(
+                grant(alice, "alice", userSubject("carol"), [], {
+                    packageId: Identifier.create("package", environment),
+                }),
             ),
         ]);
 
@@ -774,6 +792,33 @@ databaseTest(
             ["a", "b", "c"],
         );
 
+        // narrow alice's grant to what the space lets the assistant edit
+        await approve([editing("a")]);
+        await expectEditable(database, authorizer, node, delegated(alice, forAlice), ["a"]);
+
+        // bound the grant at its home
+        await database.transaction(async (transaction) => {
+            await transaction
+                .insert(replica)
+                .values({ name: "space", scope: "personal", tables: [] });
+        });
+        await expectEditable(database, authorizer, node, delegated(alice, forAlice), ["a"]);
+        await database.transaction(async (transaction) => {
+            await transaction.delete(replica).where(eq(replica.scope, "personal"));
+        });
+
+        // use the grant alone in a replica
+        const replicating = new Authorizer(policies, mappings, {
+            replicated: new Set([accessGrant]),
+        });
+        await expectEditable(database, replicating, node, delegated(alice, forAlice), ["a", "b"]);
+
+        // narrow an unscoped grant in every scope
+        const everywhere = await grant(alice, "alice", assistant, [
+            { permission: node.permission("write"), objectId: "b" },
+        ]);
+        await expectEditable(database, authorizer, node, delegated(alice, everywhere), []);
+
         // refuse invalid grants
         expect({
             delegateScopes: [forAlice.delegate.scope, forBob.delegate.scope],
@@ -786,6 +831,7 @@ databaseTest(
                 "PERMISSION_INVALID: wildcard is invalid: must have a scope",
                 "PERMISSION_INVALID: wildcard is invalid: cannot have a condition",
                 "PERMISSION_INVALID: condition is invalid: 'node' declares no attribute 'app'",
+                "DELEGATE_DENIED: grant is forbidden: only an installation delegate runs a package",
             ],
         });
     },
@@ -850,42 +896,42 @@ databaseTest(
 );
 
 databaseTest("give a chain what every grant it carries gives", async ({ fixture }) => {
-    // let alice's agent edit a and b, and its sub-agent edit b and c
+    // let the assistant edit a and b, and its helper b and c
     const { database, alice, environment } = fixture;
-    const agent = principal.installation.reference("personal", "agent");
-    const subagent = principal.installation.reference("personal", "subagent");
+    const assistant = principal.installation.reference("personal", "assistant");
+    const helper = principal.installation.reference("personal", "helper");
     const sharing = {
         permission: node.permission("manage"),
         scope: "personal",
         mode: "approval" as const,
     };
     const access = new TestAccess(database, environment);
-    const toAgent = await access.replicateGrant(
+    const toAssistant = await access.replicateGrant(
         alice.subject,
-        agent,
+        assistant,
         [editing("a"), editing("b"), sharing],
         1,
     );
-    const toSubagent = await access.replicateGrant(
-        agent,
-        subagent,
+    const toHelper = await access.replicateGrant(
+        assistant,
+        helper,
         [editing("b"), editing("c")],
         1,
     );
     const caller = AccessContext.of(
         Grant.caller(
-            { subject: alice.subject, actors: [agent, subagent] },
-            [toAgent, toSubagent],
+            { subject: alice.subject, actors: [assistant, helper] },
+            [toAssistant, toHelper],
             1000,
         ),
         1000,
     );
     const agentAlone = AccessContext.of(
-        Grant.caller({ subject: alice.subject, actors: [agent] }, [toAgent], 1000),
+        Grant.caller({ subject: alice.subject, actors: [assistant] }, [toAssistant], 1000),
         1000,
     );
 
-    // give the sub-agent what both grants give
+    // give the helper what both grants allow
     expect([Grant.permissions(caller), Grant.permissions(agentAlone)]).toEqual([
         [editing("b")],
         [editing("a"), editing("b"), sharing],

@@ -5,7 +5,7 @@ import { isPrincipal, principal } from "../declare/principal.ts";
 import type { Authorization } from "../authorizer/authorization.ts";
 import type { Snapshot } from "@destack/db/database";
 import { Identifier, Instant, nth, schema } from "@destack/schema";
-import { ObjectReference, Subject } from "@destack/sync";
+import { ObjectReference, Scope, Subject } from "@destack/sync";
 import { AccessError } from "../error/index.ts";
 import { PRESENT } from "../declare/permission.ts";
 import { GrantPermission } from "./permission.ts";
@@ -24,6 +24,8 @@ const grantInputSchema = schema.object({
     sessionId: schema.identifier("session").exactOptional(),
     /** For whom the delegate acts: the delegator by default, or a space's invoking actors. */
     delegation: schema.enum(DELEGATIONS).exactOptional(),
+    /** The package the installation delegate runs. */
+    packageId: schema.identifier("package").exactOptional(),
 });
 
 /** A delegator's grant of permissions to a delegate acting for it. */
@@ -82,6 +84,47 @@ export const Grant = {
         return context.grants.length === 0
             ? undefined
             : GrantPermission.live(context.permissions, context.now);
+    },
+
+    /**
+     * Narrow a delegated caller's grants to what each installation's space grants it.
+     *
+     * A store outside the grants' home uses the signed grants alone, and the home decides.
+     */
+    async narrow(
+        reader: Pick<Snapshot, "read">,
+        context: AccessContext,
+        chain: readonly string[],
+    ): Promise<GrantPermission[] | undefined> {
+        // pass on the grants of a caller other than a person
+        const permissions = Grant.permissions(context);
+        if (permissions === undefined || !principal.user.is(context.subject)) {
+            return permissions;
+        }
+
+        // narrow each space's entries to its grant to the installation
+        const installations = context.actors.filter(
+            (actor) => principal.installation.is(actor) && chain.includes(actor.scope),
+        );
+        if (installations.length === 0) {
+            return permissions;
+        }
+
+        // repeat an unscoped entry in each scope of the chain
+        let entries = permissions.flatMap((entry) =>
+            entry.scope === undefined ? chain.map((scope) => ({ ...entry, scope })) : [entry],
+        );
+        for (const installation of installations) {
+            const space = principal.space.reference(Scope.universe.id, installation.scope);
+            const parties = { delegator: space, delegate: installation };
+            const bound = await Grant.find(reader, parties, context.now, "actors");
+            const inside = entries.filter((entry) => entry.scope === installation.scope);
+            const outside = entries.filter((entry) => entry.scope !== installation.scope);
+            const within = GrantPermission.within(inside, bound?.permissions ?? []);
+            entries = [...outside, ...within];
+        }
+
+        return entries;
     },
 
     /** Find a delegator's unexpired grant of a delegation to a delegate, absent without one. */
@@ -300,6 +343,13 @@ async function write(
             "authority is forbidden: only a space lets a delegate act for its actors",
         );
     }
+    // refuse a package on a delegate other than an installation
+    else if (input.packageId !== undefined && !principal.installation.is(delegate)) {
+        throw AccessError.of(
+            "DELEGATE_DENIED",
+            "grant is forbidden: only an installation delegate runs a package",
+        );
+    }
 
     // validate each condition and cap any carried assurance by the delegator's own
     const callerContext = authorization.context();
@@ -354,6 +404,7 @@ async function write(
         isMerging &&
         earlier.expiresAt === expiresAt &&
         earlier.sessionId === sessionId &&
+        (input.packageId === undefined || earlier.packageId === input.packageId) &&
         GrantPermission.includes(earlier.permissions, input.permissions);
     if (isGiven) {
         return earlier;
@@ -365,7 +416,8 @@ async function write(
             GrantPermission.live(earlier.permissions, context.now),
             input.permissions,
         );
-        const grant = { ...earlier, permissions, expiresAt, sessionId };
+        const packageId = input.packageId ?? earlier.packageId;
+        const grant = { ...earlier, permissions, expiresAt, sessionId, packageId };
         await authorization.transaction.write({
             table: accessGrant,
             before: earlier,
@@ -388,6 +440,7 @@ async function write(
         delegator: Subject.object(delegator),
         delegate: Subject.object(delegate),
         delegateSpaceId: Grant.spaceId(delegate),
+        packageId: input.packageId ?? null,
         permissions: [...input.permissions],
         expiresAt,
         sessionId,

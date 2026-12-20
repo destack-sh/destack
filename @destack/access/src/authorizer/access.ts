@@ -193,9 +193,8 @@ export class Access {
             );
         }
 
-        // read what the chain's grants give, as the universe signed them into the caller
+        // refuse a caller without its signed chain
         Caller.requireChain(context);
-        const permissions = Grant.permissions(context);
 
         // read the subject sets of the caller with their containing scopes, beside the chain's roles
         const [replicas, represented, chained] = await Promise.all([
@@ -207,6 +206,11 @@ export class Access {
             ),
             Access.#readRoleRows(snapshot, chain, "scope"),
         ]);
+
+        // read the chain's grants, each within its space
+        const permissions = authorizer.schema.isGrantHome
+            ? await Grant.narrow(snapshot, context, chain)
+            : Grant.permissions(context);
 
         // add the roles bound to the caller outside the chain
         const bindings = represented.bindings;

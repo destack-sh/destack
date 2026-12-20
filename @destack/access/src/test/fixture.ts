@@ -117,6 +117,7 @@ export const node = new Policy(module1.package, {
                 principal.user,
                 group.members("member"),
                 principal.installation,
+                principal.agent,
                 anyone.all(),
             ],
         },

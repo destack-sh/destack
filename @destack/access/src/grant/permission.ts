@@ -124,6 +124,26 @@ export const GrantPermission = {
         );
     },
 
+    /** Narrow entries to a bound, with each entry's own sign-in assurance. */
+    within(
+        entries: readonly GrantPermission[],
+        bound: readonly GrantPermission[],
+    ): GrantPermission[] {
+        return entries.flatMap((entry) =>
+            bound.flatMap((other) => {
+                // take what both give, with the entry's assurance
+                const { assurance: _, ...limit } = other;
+                const proven =
+                    entry.assurance === undefined
+                        ? limit
+                        : { ...limit, assurance: entry.assurance };
+                const both = GrantPermission.narrow(entry, proven);
+
+                return both === undefined ? [] : [both];
+            }),
+        );
+    },
+
     /** Take what two entries both give, or undefined when disjoint. */
     narrow(entry: GrantPermission, other: GrantPermission): GrantPermission | undefined {
         // take the narrower permission
