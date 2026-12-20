@@ -1,9 +1,11 @@
+import { Account, Space } from "@destack/account/object";
 import { Installation } from "@destack/installation/object";
 import {
     AccessContext,
     Caller,
     type Delegation,
     Grant,
+    GrantDeclaration,
     type GrantPermission,
     PermissionSet,
     principal,
@@ -100,13 +102,21 @@ export const InstallationAccess = {
             "self",
         );
 
-        // let it act in the space for the actors whose changes invoke it, within what it asks of each user there
-        const { space: asked = [] } = PackageDescription.grants(description, "install").user ?? {};
+        // bound the installation by what it may ask of its users
+        const users = GrantDeclaration.merge([
+            PackageDescription.grants(description, "install"),
+            PackageDescription.grants(description, "use"),
+        ]).user;
+        const { space: asked = [], home = [] } = users ?? {};
+
+        // give home permissions only in its account's home space
+        const space = await Space.read(reader, target.scope);
+        const isHome = Account.home(space.scope) === target.scope;
         const forActors = PermissionSet.grant(
-            { space: asked },
+            { space: asked, home },
             {
                 space: target.scope,
-                home: [],
+                home: isHome ? [target.scope] : [],
                 account: undefined,
                 installation: target.id,
                 package: target.packageId,

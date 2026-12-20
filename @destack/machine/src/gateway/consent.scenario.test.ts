@@ -1,6 +1,6 @@
 import accountPackage from "@destack/account/package";
 import * as accountObject from "@destack/account/object";
-import { anyone, LinkSecret } from "@destack/access";
+import { accessGrant, anyone, LinkSecret } from "@destack/access";
 import { TOKEN_LIFETIME_MILLISECONDS } from "@destack/access/token";
 import {
     PackageMount,
@@ -101,7 +101,13 @@ test("ask for consent at Home", async () => {
         new Request(header(reauthorized, "location"), { headers: { cookie: firstCookie(asked) } }),
     );
 
-    // expect the frame and the merged optional grant
+    // read the app package of the grant to notes
+    const consented = await universe.storage.database
+        .select({ app: accessGrant.packageId })
+        .from(accessGrant)
+        .where(eq(accessGrant.delegateId, merged.delegate.id));
+
+    // expect the frame and the merged grant
     expect({
         frame: [frame.document.status, await viewOf(frame.document)],
         asked: [asked.status, new URL(header(asked, "location")).pathname],
@@ -112,12 +118,14 @@ test("ask for consent at Home", async () => {
                 : entry.permission.name,
         ),
         returned: new URL(header(returned, "location"), frame.origin).pathname,
+        consented,
     }).toEqual({
         frame: [200, "home"],
         asked: [302, OriginPath.authorize],
         authorizing: [302, "/oauth/oauth2/authorize"],
         permissions: ["write", "write"],
         returned: "/editor",
+        consented: [{ app: merged.packageId }],
     });
 });
 
