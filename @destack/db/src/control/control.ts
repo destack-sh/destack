@@ -1209,11 +1209,9 @@ export class ControlLoop {
                     }
                 }
                 isFirst = false;
-                await Promise.all(
-                    active()
-                        .filter((controller) => !continued.has(controller))
-                        .map((controller) => this.#list(controller, "start")),
-                );
+                const pending = active().filter((controller) => !continued.has(controller));
+                await this.#probeEmpty(pending);
+                await Promise.all(pending.map((controller) => this.#list(controller, "start")));
                 this.#followed = after;
                 this.#selected = after;
                 this.#isListed = true;
@@ -1329,11 +1327,9 @@ export class ControlLoop {
             });
 
             // list the jobs it did not continue
-            await Promise.all(
-                active
-                    .filter((job) => !isResumed || !this.#continued.has(job))
-                    .map((job) => this.#list(job, "activation")),
-            );
+            const pending = active.filter((job) => !isResumed || !this.#continued.has(job));
+            await this.#probeEmpty(pending);
+            await Promise.all(pending.map((job) => this.#list(job, "activation")));
         } finally {
             // settle the loop and the activated jobs
             for (const job of active) {
@@ -1810,6 +1806,61 @@ export class ControlLoop {
         }
     }
 
+    /** Probe empty tables of a job batch in one query, recording their commit versions. */
+    async #probeEmpty(jobs: readonly Job[]): Promise<void> {
+        // collect distinct tables across controllers and projections when the watch versions commits
+        const { commits } = this.database.state;
+        if (!commits.isComplete) {
+            return;
+        }
+        const tables = new Map<string, Table>();
+        for (const job of jobs) {
+            const { definition } = job;
+            if (ControlLoop.#isCursor(definition)) {
+                continue;
+            } else if (ControlLoop.#isProjection(definition)) {
+                for (const input of definition.all) {
+                    tables.set(input.table[TABLE].sqlName, input.table);
+                }
+            } else {
+                const table = present(job.compiled, job.name).controller.table;
+                tables.set(table[TABLE].sqlName, table);
+            }
+        }
+        if (tables.size < 2) {
+            return;
+        }
+
+        // check every table's emptiness in one statement, recording tables whose version held
+        const entries = [...tables.entries()];
+        const names = entries.map(([name]) => name);
+        if (!names.every((name) => commits.isVersioned(name))) {
+            return;
+        }
+        const before = this.database.cacheVersions(names);
+        if (before === undefined) {
+            return;
+        }
+        const probes = entries.map(
+            ([, table], index) =>
+                sql`(EXISTS (SELECT 1 FROM ${table})) AS ${sql.identifier(`t${index}`)}`,
+        );
+        const [row] = await this.database.all(sql`SELECT ${sql.join(probes, sql`, `)}`);
+        const after = this.database.cacheVersions(names);
+        if (row === undefined || after === undefined) {
+            return;
+        }
+        for (let index = 0; index < names.length; index += 1) {
+            const name = nth(names, index);
+            const value = row[`t${index}`];
+            const version = before[index];
+            const isEmpty = value === 0 || value === false || value === "0";
+            if (isEmpty && version !== undefined && version === after[index]) {
+                this.#emptyTables.set(name, version);
+            }
+        }
+    }
+
     /** List a controller's matching keys and its next wake, one listing at a time. */
     #list(controller: Job, by: Listing): Promise<void> {
         // count the listing by what listed it
@@ -1870,6 +1921,14 @@ export class ControlLoop {
         if (ControlLoop.#isProjection(definition)) {
             const keys = new Set<string>();
             for (const { table, column, where } of definition.all) {
+                const tableName = table[TABLE].sqlName;
+                const version = this.#emptyTables.get(tableName);
+                if (
+                    version !== undefined &&
+                    this.database.cacheVersions([tableName])?.[0] === version
+                ) {
+                    continue;
+                }
                 const condition =
                     where === undefined
                         ? undefined
@@ -1894,12 +1953,17 @@ export class ControlLoop {
             return;
         }
 
-        // read the matching keys at the loop's time
+        // read the matching keys at the loop's time, skipping tables probed empty at the same version
         const compiled = present(job.compiled, job.name);
         const { controller } = compiled;
         const { table } = controller;
         const at = this.#clock.now();
         job.wake = undefined;
+        const tableName = table[TABLE].sqlName;
+        const version = this.#emptyTables.get(tableName);
+        if (version !== undefined && this.database.cacheVersions([tableName])?.[0] === version) {
+            return;
+        }
 
         // check a keyless single-time controller with one earliest-row aggregate
         const [only] = compiled.terms;
