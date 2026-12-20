@@ -5,6 +5,9 @@ import type { Attachment } from "../object/object.ts";
 import type { TraitBehavior } from "./trait.ts";
 import { installedPackage, STANDARD_VERBS } from "@destack/access";
 
+/** The standard verbs, which an attachment never derives in place of the policy's defaults. */
+const STANDARD: ReadonlySet<string> = new Set(STANDARD_VERBS);
+
 /** Objects taking attachments of other types. */
 export const attachments: TraitBehavior<readonly Attachment[]> = {
     key: "attachments",
@@ -62,9 +65,9 @@ export const attachments: TraitBehavior<readonly Attachment[]> = {
                 }
             }
             // refuse deriving a standard verb, which would replace the policy's own default
-            else if (new Set<string>(STANDARD_VERBS).has(add)) {
+            else if (STANDARD.has(add)) {
                 throw new TypeError(
-                    `object ${object.name} cannot derive standard permission '${add}' for '${plural}'`,
+                    `object ${object.name} must declare permission '${add}' to take '${plural}'`,
                 );
             }
             // refuse a second attachment deriving the same permission

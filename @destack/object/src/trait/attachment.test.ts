@@ -893,7 +893,7 @@ test("refuse an attachment deriving a standard permission", () => {
 
     // refuse deriving create, which would replace its default of write
     expect(() => ObjectType.compose([memo, bulletin]).map((each) => each.policy)).toThrow(
-        "object memo cannot derive standard permission 'create' for 'bulletins'",
+        "object memo must declare permission 'create' to take 'bulletins'",
     );
 });
 
