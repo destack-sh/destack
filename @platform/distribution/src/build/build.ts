@@ -36,11 +36,11 @@ import {
     BuildManifest,
 } from "@destack/package/manifest";
 import { Runtime } from "@destack/package/runtime";
-import { Digest, found, present, schema, Uuid, Version } from "@destack/schema";
+import { Digest, found, schema, Uuid, Version } from "@destack/schema";
 import { RemoteBuildStore } from "@destack/build/store";
 import { ObjectCollection } from "@destack/object/client";
 import type { MethodInput } from "@destack/object";
-import { packageObject, Release } from "@destack/registry/object";
+import type { packageObject } from "@destack/registry/object";
 import registryPackage from "@destack/registry/package";
 import { Toolchain } from "@destack/package/toolchain";
 import accountPackage from "@destack/account/package";
@@ -333,8 +333,20 @@ export class PlatformBuild implements AsyncDisposable {
             "platform.release.publish",
             {},
             async (span) => {
+                // reuse each handle's located forge between the unchanged check and publishing
+                const forges = new Map<string, Forge>();
+                const forge = async (handle: string): Promise<Forge> => {
+                    let located = forges.get(handle);
+                    if (located === undefined) {
+                        located = await openForge(session, handle, environment);
+                        forges.set(handle, located);
+                    }
+
+                    return located;
+                };
+
                 // leave the forges as they are while every package's latest release holds its content
-                if (await this.#isReleased(session)) {
+                if (await this.#isReleased(forge)) {
                     span.setAttribute("platform.release.unchanged", true);
 
                     return false;
@@ -344,11 +356,7 @@ export class PlatformBuild implements AsyncDisposable {
                 let isPublished = false;
                 for (const { handle, names } of PlatformBuild.#runs(this.releases)) {
                     // find the handle's images its forge has yet to release
-                    const { registry, home, owner, url, fetch } = await PlatformBuild.#registry(
-                        session,
-                        handle,
-                        environment,
-                    );
+                    const { registry, home, owner, url, fetch } = await forge(handle);
                     const items = await registry.release.findMany({
                         scope: home,
                         where: { image: { in: names.map((name) => found(this.images, name)) } },
@@ -390,11 +398,11 @@ export class PlatformBuild implements AsyncDisposable {
     }
 
     /** Report whether every package's latest release holds its built content, as stored here. */
-    async #isReleased(session: Session): Promise<boolean> {
+    async #isReleased(forge: (handle: string) => Promise<Forge>): Promise<boolean> {
         const { environment } = this.store;
         for (const { handle, names } of PlatformBuild.#runs(this.releases)) {
             // read the release each package's latest channel follows, in two queries
-            const { registry, home } = await PlatformBuild.#registry(session, handle, environment);
+            const { registry, home } = await forge(handle);
             const packages = names.map((name) => ({
                 name,
                 id: BuildManifest.package(found(this.releases, name).manifest).id,
@@ -405,11 +413,14 @@ export class PlatformBuild implements AsyncDisposable {
                 where: { parent: { id: { in: ids } }, name: LATEST_CHANNEL },
                 limit: ids.length,
             });
-            const latest = await registry.release.findMany({
-                scope: home,
-                where: { id: { in: channels.map((channel) => channel.release.id) } },
-                limit: ids.length,
-            });
+            const latest =
+                channels.length === 0
+                    ? []
+                    : await registry.release.findMany({
+                          scope: home,
+                          where: { id: { in: channels.map((channel) => channel.release.id) } },
+                          limit: channels.length,
+                      });
             PlatformBuild.#log(environment, "platform.release.read", handle, {
                 "platform.release.count": latest.length,
             });
@@ -453,22 +464,21 @@ export class PlatformBuild implements AsyncDisposable {
         const lists = await Promise.all(
             [...handles].map(async ([handle, owned]) => {
                 // read the latest channels, then their releases, logging how many it found
-                const { registry, home } = await PlatformBuild.#registry(
-                    session,
-                    handle,
-                    environment,
-                );
+                const { registry, home } = await openForge(session, handle, environment);
                 const ids = owned.map((each) => each.id);
                 const channels = await registry.channel.findMany({
                     scope: home,
                     where: { parent: { id: { in: ids } }, name: LATEST_CHANNEL },
                     limit: ids.length,
                 });
-                const releases = await registry.release.findMany({
-                    scope: home,
-                    where: { id: { in: channels.map((channel) => channel.release.id) } },
-                    limit: channels.length,
-                });
+                const releases =
+                    channels.length === 0
+                        ? []
+                        : await registry.release.findMany({
+                              scope: home,
+                              where: { id: { in: channels.map((channel) => channel.release.id) } },
+                              limit: channels.length,
+                          });
                 PlatformBuild.#log(environment, "platform.release.read", handle, {
                     "platform.release.count": releases.length,
                 });
@@ -531,70 +541,13 @@ export class PlatformBuild implements AsyncDisposable {
         return Object.fromEntries(unchanged.filter((each) => each !== undefined));
     }
 
-    /** Ask the forges for the version every released package may take next, the highest. */
-    static async next(
-        session: Session,
-        environment: Environment,
-        names: readonly string[],
-    ): Promise<string> {
-        // ask each handle's forge for the next version of each of its packages concurrently
-        const handles = Map.groupBy(names, (name) => PackageName.split(name).handle);
-        const versions = (
-            await Promise.all(
-                [...handles].map(async ([handle, named]) => {
-                    const { registry, home, owner } = await PlatformBuild.#registry(
-                        session,
-                        handle,
-                        environment,
-                    );
+    /** Derive the version every changed package may take next, after the highest latest release. */
+    static next(latest: ReadonlyMap<string, PackageRelease>, now: number): string {
+        const highest = [...latest.values()]
+            .map((each) => each.package.version)
+            .toSorted((left, right) => Version.compare(right, left))[0];
 
-                    return Promise.all(
-                        named.map(async (name) => {
-                            // take this month's first release before the package's first, else ask the package
-                            const { local } = PackageName.split(name);
-                            const key = Claim.key(packageObject, "name", [owner.id, local]);
-                            const claimed = await session.client(accountPackage).claim.owner(key);
-                            const packageId =
-                                claimed === null
-                                    ? undefined
-                                    : packageObject.identifier(claimed.objectId);
-
-                            return Release.next(registry, home, packageId, environment.clock.now());
-                        }),
-                    );
-                }),
-            )
-        ).flat();
-
-        // take the highest, which every one of them may release at
-        return present(
-            versions.toSorted((left, right) => Version.compare(right, left))[0],
-            "a released package",
-        );
-    }
-
-    /** Open the forge of a handle's account at the machine serving its home, as the session. */
-    static async #registry(session: Session, handle: string, environment: Environment) {
-        // find the handle's account and its home, which serves its forge
-        const accounts = session.client(accountPackage);
-        const claimed = await accounts.claim.owner(Claim.key(account, "handle", [handle]));
-        if (claimed === null) {
-            throw AccountError.of("ACCOUNT_NOT_FOUND", `account '@${handle}' not found`);
-        }
-        const owner = account.reference(claimed.owner, account.identifier(claimed.objectId));
-        const home = Account.home(owner.id);
-
-        // call the forge at the machine serving the home, as the session bound to the home
-        const located = await accounts.space.locate({ accountId: owner.id, id: home });
-        const url = `${PlacementEndpoint.host(located).url}${PackageMount.path(registryPackage.id)}`;
-        const fetch = session.fetch(registryPackage.id, { partition: home });
-        const registry = ObjectCollection.http(registryPackage, { url, fetch }, environment);
-        PlatformBuild.#log(environment, "platform.forge.located", handle, {
-            "destack.space.id": home,
-            "url.full": url,
-        });
-
-        return { registry, home, owner, url, fetch };
+        return Version.after(highest, now);
     }
 
     /** Log a step of a handle's release. */
@@ -811,4 +764,33 @@ export class PlatformBuild implements AsyncDisposable {
         await files.writeTextFile(written, text);
         await files.rename(written, manifest);
     }
+}
+
+/** A handle's located forge: its registry client, home space, owner, URL and bound fetch. */
+type Forge = Awaited<ReturnType<typeof openForge>>;
+
+/** Open the forge of a handle's account at the machine serving its home, as the session. */
+async function openForge(session: Session, handle: string, environment: Environment) {
+    // find the handle's account and its home, which serves its forge
+    const accounts = session.client(accountPackage);
+    const claimed = await accounts.claim.owner(Claim.key(account, "handle", [handle]));
+    if (claimed === null) {
+        throw AccountError.of("ACCOUNT_NOT_FOUND", `account '@${handle}' not found`);
+    }
+    const owner = account.reference(claimed.owner, account.identifier(claimed.objectId));
+    const home = Account.home(owner.id);
+
+    // call the forge at the machine serving the home, as the session bound to the home
+    const located = await accounts.space.locate({ accountId: owner.id, id: home });
+    const url = `${PlacementEndpoint.host(located).url}${PackageMount.path(registryPackage.id)}`;
+    const fetch = session.fetch(registryPackage.id, { partition: home });
+    const registry = ObjectCollection.http(registryPackage, { url, fetch }, environment);
+    const { log } = TelemetryScope.of(import.meta.destack.package, environment.telemetry);
+    log.info("platform.forge.located", {
+        "platform.release.handle": handle,
+        "platform.space.id": home,
+        "url.full": url,
+    });
+
+    return { registry, home, owner, url, fetch };
 }
