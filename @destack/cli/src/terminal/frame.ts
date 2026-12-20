@@ -11,6 +11,7 @@ import {
     Layout,
     ObjectTableDisplay,
     TextSpan,
+    RelationGraph,
 } from "@destack/object";
 import { account, space, user } from "@destack/account/object";
 import { t } from "@destack/locale";
@@ -141,13 +142,21 @@ export class Frame {
     readonly context: ActionContext;
     /** The objects the rows reference, which a person reads by title, none for a program. */
     readonly references: References;
+    /** The relations between the drawn types. */
+    readonly relations: RelationGraph;
 
-    /** Create a frame of a terminal, where it draws, and the referenced objects. */
-    constructor(terminal: Surface, context: ActionContext, references: ReferencedObjects) {
+    /** Create a frame on a terminal. */
+    constructor(
+        terminal: Surface,
+        context: ActionContext,
+        references: ReferencedObjects,
+        relations: RelationGraph,
+    ) {
         // draw on the terminal where it draws
         this.terminal = terminal;
         this.context = context;
         this.references = new References(terminal, references);
+        this.relations = relations;
     }
 
     /** Open a frame for some rows, with the objects they reference for a person. */
@@ -160,25 +169,22 @@ export class Frame {
         // read no references for a program, which reads identifiers
         const { terminal } = context;
         if (!terminal.isTerminal) {
-            return new Frame(terminal, acting, new Map());
+            return new Frame(terminal, acting, new Map(), noun.relations);
         }
 
         // read each referenced type's objects
         const references = await References.read(context, References.rows(noun.type, rows));
 
-        return new Frame(terminal, acting, references);
+        return new Frame(terminal, acting, references, noun.relations);
     }
 
     /** Read the identifier a reference or person field's value refers to, none for no value. */
-    static #identifier(
-        type: ObjectType,
-        field: string,
-        value: JsonValue | undefined,
-    ): string | undefined {
+    #identifier(type: ObjectType, field: string, value: JsonValue | undefined): string | undefined {
         const declared = type.fields[field];
         const isReferring =
             declared !== undefined &&
-            (declared.reference !== "none" || declared.valueType.kind === "person");
+            (declared.reference !== "none" ||
+                this.relations.valueType(type, field).kind === "person");
 
         return !isReferring || value === null || value === undefined
             ? undefined
@@ -239,11 +245,16 @@ export class Frame {
 
             // write a reference as its object's label, any other value by its meaning
             const value = type.value(row, column);
-            const id = Frame.#identifier(type, column, value);
+            const id = this.#identifier(type, column, value);
             const referenced = id === undefined ? undefined : this.references.get(column, id);
             const cell =
                 referenced === undefined
-                    ? Cell.of(type.valueType(column), value, terminal, this.context.moment.now)
+                    ? Cell.of(
+                          this.relations.valueType(type, column),
+                          value,
+                          terminal,
+                          this.context.moment.now,
+                      )
                     : Cell.plain(this.references.label(referenced));
 
             // mark the title with the object's color for a person
@@ -355,7 +366,10 @@ export class Frame {
         const texts = terminal.isTerminal
             ? Object.keys(row).flatMap((field) => {
                   // draw the type's unhidden rich text, and leave an empty or absent one out
-                  const valueType = type.fields[field]?.valueType;
+                  const valueType =
+                      type.fields[field] === undefined
+                          ? undefined
+                          : this.relations.valueType(type, field);
                   const value = row[field];
                   const markdown =
                       type.fields[field]?.isHidden === false &&
@@ -445,7 +459,7 @@ export class Frame {
         const referenced = this.references.column(column);
         const ids = new Set(
             rows.flatMap((row) => {
-                const id = Frame.#identifier(type, column, row[column]);
+                const id = this.#identifier(type, column, row[column]);
 
                 return id === undefined ? [] : [id];
             }),

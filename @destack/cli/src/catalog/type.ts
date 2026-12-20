@@ -9,6 +9,7 @@ import {
     Layout,
     type ObjectQueryInput,
     QueryPhase,
+    RelationGraph,
 } from "@destack/object";
 import { principal } from "@destack/access";
 import { type ObjectReference, ObjectTypeReference, Scope, type Subject } from "@destack/sync";
@@ -125,12 +126,21 @@ export class DiscoveryType {
     readonly type: ObjectType;
     /** The actions the installation declares calling the type's methods. */
     readonly actions: readonly Action[];
+    /** The relations between the store's types. */
+    readonly relations: RelationGraph;
 
-    /** Keep a listed entry with its type and its actions. */
-    constructor(entry: DiscoveryEntry, type: ObjectType, actions: readonly Action[]) {
+    /** Create a noun of an entry, its type, actions and relations. */
+    constructor(
+        entry: DiscoveryEntry,
+        type: ObjectType,
+        actions: readonly Action[],
+        relations: RelationGraph,
+    ) {
+        // copy the entry, type, actions and relations
         this.entry = entry;
         this.type = type;
         this.actions = actions;
+        this.relations = relations;
     }
 
     /** Read the singular word. */
@@ -1431,7 +1441,8 @@ async function replaceTexts(
     // report each replaced text by the object's title and the identifier people use
     const read = await remote.run(noun.type, noun.method("get"), { id });
     const row = schema.jsonObject().parse(read);
-    const frame = new Frame(context.terminal, await noun.context(context, remote), new Map());
+    const acting = await noun.context(context, remote);
+    const frame = new Frame(context.terminal, acting, new Map(), noun.relations);
     for (const field of Object.keys(texts)) {
         const subject = `${Casing.kebab(field)} of ${noun.name}`;
         await context.terminal.print(frame.event("Replaced", subject, noun.type, row, id));
@@ -1515,7 +1526,7 @@ async function renderResult(
 
     // say what a method answering no object did to the object it addressed
     if (word !== undefined && declared.result === "value") {
-        const frame = new Frame(context.terminal, acting, new Map());
+        const frame = new Frame(context.terminal, acting, new Map(), noun.relations);
 
         return frame.event(word, noun.name, noun.type, {}, addressed);
     }
@@ -1525,7 +1536,7 @@ async function renderResult(
     }
     // say the state a transition moved the object to
     else if (to !== undefined) {
-        const frame = new Frame(context.terminal, acting, new Map());
+        const frame = new Frame(context.terminal, acting, new Map(), noun.relations);
 
         return frame.transition(plain(to), noun.name, noun.type, row.data, addressed);
     }
@@ -1537,7 +1548,7 @@ async function renderResult(
     }
 
     // say what happened to the object
-    const frame = new Frame(context.terminal, acting, new Map());
+    const frame = new Frame(context.terminal, acting, new Map(), noun.relations);
 
     return frame.event(word, noun.name, noun.type, row.data, addressed);
 }

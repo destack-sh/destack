@@ -14,6 +14,7 @@ import {
     ObjectTypeEntry,
     StoreDescription,
     ObjectDescription,
+    RelationGraph,
 } from "@destack/object";
 import { graph } from "@destack/package";
 import registryPackage from "@destack/registry/package";
@@ -165,7 +166,12 @@ export class DiscoveryEntry {
         const actions = await current.#description.actions(type);
         const opened = await context.module(() => import("./type.ts"));
 
-        return new opened.DiscoveryType(current, type, actions);
+        // relate the store's types
+        // NOTE #Incomplete: a value rollup over a type outside the descriptions fails
+        const known = [...current.#description.pool.objects.values()];
+        const relations = new RelationGraph(RelationGraph.withExtensions(known));
+
+        return new opened.DiscoveryType(current, type, actions, relations);
     }
 
     /** Declare a type the store serves, as its description reads it. */

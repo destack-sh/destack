@@ -9,6 +9,7 @@ import {
     type ObjectDisplay,
     type ObjectType,
     type Layout,
+    RelationGraph,
 } from "@destack/object";
 import { expect, test } from "@destack/test";
 import { TestCli } from "../test/cli.ts";
@@ -106,6 +107,7 @@ function pressed(keys: readonly string[], type: ObjectType = ticket): PagerAnswe
             moment: { now: NOW, timeZone: "UTC" },
         },
         new Map(),
+        new RelationGraph([ticket]),
     );
     const page = frame.page(ROWS, layoutOf({ kind: "table" }), type);
     let answered: PagerAnswer = {
