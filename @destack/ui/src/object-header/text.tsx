@@ -5,6 +5,7 @@ import {
     type Choice,
     comment,
     file,
+    presence,
     type MethodMessage,
     type ObjectType,
     relationship,
@@ -29,6 +30,7 @@ import {
     useClient,
     useQuery,
     useContext,
+    useMount,
     useTextField,
 } from "@destack/view";
 import { ChoiceIcon } from "../choice-icon/index.ts";
@@ -58,6 +60,7 @@ import { FileItemGroup } from "../file-item/index.ts";
 import { ToolbarSeparator } from "../toolbar/index.ts";
 import { type ObjectUpload, ObjectUploadItems, ObjectUploads } from "../object-upload/index.ts";
 import { ObjectTextCommentButton, ObjectTextComments } from "./comment.tsx";
+import { ObjectTextPresence } from "./presence.tsx";
 
 /** The part of a new object's row the menu embeds: its identifier. */
 const CREATED = schema.looseObject({ id: schema.string().min(1) });
@@ -98,6 +101,11 @@ export function ObjectText(properties: ObjectTextProperties): JSX.Element {
         field: properties.field,
         at: properties.at,
     }));
+
+    // show others' carets where the type takes presences and the view opens them
+    const mount = useMount();
+    const isPresent = () =>
+        object.attaches(presence) && mount().relations.objects.some((type) => type.same(presence));
 
     // read it live, else as it stood
     const text = useTextField(object, id, field, {
@@ -169,6 +177,14 @@ export function ObjectText(properties: ObjectTextProperties): JSX.Element {
                                 <ObjectTextComments object={object} id={id} field={field} />
                             </Show>
                             <TextEditorHandle />
+                        </Show>
+
+                        {/* Others' carets, in a type that takes presences */}
+                        <Show when={isPresent()}>
+                            <ObjectTextPresence
+                                reference={object.reference(properties.scope, id)}
+                                field={field}
+                            />
                         </Show>
                     </ObjectTextUploadsProvider>
                 </TextEditor>
