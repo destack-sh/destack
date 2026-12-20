@@ -215,7 +215,7 @@ test("hide sensitive input everywhere", async () => {
     });
 });
 
-test("type an optional field's input without null, as its schema refuses null", () => {
+test("type an optional field's input with null, as its schema reads null as absent", () => {
     const fields = {
         note: field
             .string()
@@ -224,7 +224,7 @@ test("type an optional field's input without null, as its schema refuses null", 
     };
     const input = InputSchema.of(fields);
 
-    // refuse null at runtime, and in the type
-    expect(input.safeParse({ note: null }).success).toBe(false);
-    expectTypeOf<schema.Infer<InputOf<typeof fields>>>().toEqualTypeOf<{ note?: string }>();
+    // take null at runtime, and in the type
+    expect(input.safeParse({ note: null }).success).toBe(true);
+    expectTypeOf<schema.Infer<InputOf<typeof fields>>>().toEqualTypeOf<{ note?: string | null }>();
 });

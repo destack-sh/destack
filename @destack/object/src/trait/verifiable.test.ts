@@ -1,5 +1,5 @@
 import { principal, relation, through } from "@destack/access";
-import { type JsonObject, schema } from "@destack/schema";
+import { type JsonObject, present, schema } from "@destack/schema";
 import { type ObjectReference, Scope } from "@destack/sync";
 import { expect, refusal, test } from "@destack/test";
 import { defineObject, definePackage, field, verifiable, Verifiable } from "../index.ts";
@@ -147,5 +147,49 @@ test("verify, flag and unverify a guide by its owner's permission", async () => 
         ],
         expired: "expired",
         unknown: "verified",
+    });
+});
+
+test("verify a guide for good from its action, given null for its time", async () => {
+    // offer verify on a guide alice owns
+    await using objects = await TestObjectStore.open({
+        packages: [guidesPackage],
+        scope: space.reference(Scope.universe.id, "space-01996ab0-0000-7000-8000-000000000321"),
+        owners: [principal.user.reference(Scope.universe.id, users.alice)],
+    });
+    const alice = objects.as(users.alice).client(guidesPackage);
+    const row = await alice.guide.create({ spaceId: objects.scope, title: "Onboarding" });
+    const context = {
+        subject: principal.user.reference(Scope.universe.id, users.alice),
+        scope: objects.scope,
+        installation: undefined,
+        moment: { now: objects.environment.clock.now(), timeZone: "UTC" },
+    };
+    const verify = present(
+        guide.actions([row], [], context).find(({ name }) => name === "guide.verify"),
+        "the verify action",
+    );
+    const call = present(verify.call, "the verify call");
+    const target = present(call.target, "the verify target");
+
+    // resolve it on the guide without a time, then with none given, as a menu's "for good" gives
+    const targets = { [target]: [guide.reference(objects.scope, row.id)] };
+    const open = call.resolve([], targets);
+    const answered = call.resolve([], { ...targets, until: null });
+    const runner = { context, typeOf: () => guide, read: async () => [row] };
+    const called = await call.calls(answered, runner);
+    const verified = await alice.guide.verify({ spaceId: objects.scope, id: row.id, until: null });
+
+    // offer the time while open, ask nothing once answered, and verify for good with none
+    expect({
+        open: open.asked.map((input) => [input.name, input.presence, input.isNullable]),
+        answered: answered.asked.map((input) => input.name),
+        until: called.map(({ input }) => input["until"]),
+        verified: verified.verifiedUntil ?? null,
+    }).toEqual({
+        open: [["until", "optional", true]],
+        answered: [],
+        until: [null],
+        verified: null,
     });
 });

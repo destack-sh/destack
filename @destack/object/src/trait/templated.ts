@@ -153,9 +153,9 @@ export const Templated = {
             })
             .replace((call) => {
                 // save the target under the given title and values
-                const { title, values = {} } = call.input;
+                const { title, values } = call.input;
 
-                return call.saveTemplate(title, values);
+                return call.saveTemplate(title, values ?? {});
             });
     },
 };
