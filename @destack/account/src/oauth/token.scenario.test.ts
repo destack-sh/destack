@@ -272,6 +272,7 @@ test("issue and revoke a token client", async () => {
             delegator: Subject.object(owner.subject),
             delegate: Subject.object(token),
             delegateSpaceId: null,
+            appPackageId: null,
             permissions,
             expiresAt,
             sessionId: null,

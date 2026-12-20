@@ -136,6 +136,9 @@ export const GrantDetail = Object.assign(grantDetailSchema, {
                         ...grant.in(person),
                         delegate: detail.delegate,
                         delegation: detail.delegation,
+                        ...(principal.installation.is(detail.delegate)
+                            ? { appPackageId: detail.packageId }
+                            : {}),
                         permissions: detail.permissions.map((prompt) => prompt.entry),
                         ...(session === undefined
                             ? {}
