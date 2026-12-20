@@ -31,6 +31,7 @@ import {
     Search,
     asc,
     type Select,
+    DatabaseError,
 } from "@destack/db";
 import {
     BlobStore,
@@ -1385,28 +1386,74 @@ export class DeviceReplica<
         }
     }
 
-    /** Check whether the caller has a permission on an object, over the client's replica. */
-    async $check<Object extends ObjectType>(
+    /** Follow whether the caller has a permission on an object, over the client's replica. */
+    $check<Object extends ObjectType>(
         object: Object,
         id: string,
         permission: PermissionOf<Object>,
-    ): Promise<boolean> {
-        // wait for the access rows with the scope's chain
-        await this.#access();
+    ): Subscription<boolean> {
+        // decide in the store over its replica of the caller's access rows
+        const database = this.$database;
+        const decide = async (): Promise<boolean> => {
+            // wait for the access rows, then read the caller's authorization
+            await this.#access();
+            const caller = await this.$store.callerContext(this.$scope, database);
+            const transaction = Transaction.reading(database);
+            const authorization = await this.$store.authorize(transaction, this.$scope, caller);
 
-        // decide in the store over its replica of the caller's access rows, as their home decides
-        const caller = await this.$store.callerContext(this.$scope, this.$database);
-        const authorization = await this.$store.authorize(
-            Transaction.reading(this.$database),
-            this.$scope,
-            caller,
-        );
-        const decision = await authorization.check(
-            object.permission(permission),
-            object.reference(this.$scope, id),
-        );
+            // check the permission on the object, as its home decides
+            const reference = object.reference(this.$scope, id);
+            const decision = await authorization.check(object.permission(permission), reference);
 
-        return decision.isAllowed;
+            return decision.isAllowed;
+        };
+
+        // decide again after each change of the access rows
+        const tables = [...accessTables, ...decisionTables];
+        const changes = async function* (
+            signal: AbortSignal,
+        ): AsyncGenerator<QuerySnapshot<boolean>> {
+            let last: boolean | undefined;
+            while (!signal.aborted) {
+                // decide at the log's position, answering only a different decision
+                const position = await database.log.position();
+                const value = await decide();
+                if (value !== last) {
+                    last = value;
+                    yield { value, position, isComplete: true };
+                }
+
+                // follow the access tables after the position, restarting once compacted away
+                try {
+                    for await (const page of database.log.follow(
+                        { tables, after: position.sequence },
+                        signal,
+                    )) {
+                        // decide again after a change, answering a different decision
+                        const next: boolean | undefined =
+                            page.changes.length === 0 ? last : await decide();
+                        if (next !== undefined && next !== last) {
+                            last = next;
+                            const at = await database.log.position();
+                            yield { value: next, position: at, isComplete: true };
+                        }
+                    }
+                } catch (error) {
+                    // fail on anything but compacted changes
+                    if (!DatabaseError.is(error, "CHANGES_NOT_FOUND")) {
+                        throw error;
+                    }
+                }
+            }
+        };
+
+        return Subscription.from({
+            ready: this.#access(),
+            read: decide,
+            latest: () => undefined,
+            watch: changes,
+            close: async () => {},
+        });
     }
 
     /** Push the queued mutations and follow the open queries until aborted. */

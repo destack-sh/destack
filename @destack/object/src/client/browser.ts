@@ -222,12 +222,12 @@ export class ChannelReplica<
         return this.#remote.chain(this.$scope, scope);
     }
 
-    /** Check at the device whether the caller has a permission on an object. */
+    /** Follow at the device whether the caller has a permission on an object. */
     $check<Object extends ObjectType>(
         object: Object,
         id: string,
         permission: PermissionOf<Object>,
-    ): Promise<boolean> {
+    ): Subscription<boolean> {
         return this.#remote.check(this.$scope, object, id, permission);
     }
 
