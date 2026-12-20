@@ -92,6 +92,14 @@ import { userContext, users, userName } from "../../tests/fixture/user.ts";
 import { request, type RequestInput } from "../../tests/fixture/request.ts";
 import { ObjectRemote } from "../replica/remote.ts";
 import { testLocal } from "../test/server.ts";
+import {
+    carryingLane,
+    carryingPackage,
+    closingCard,
+    closingLane,
+    closingPackage,
+    LANES_NEXT,
+} from "../test/lane.ts";
 
 /** The status code of a span that did not fail, as OpenTelemetry's `SpanStatusCode.UNSET`. */
 const UNSET_STATUS = 0;
@@ -2695,3 +2703,74 @@ test.for([
         });
     },
 );
+
+test("take a transition input a later release adds", async () => {
+    // serve lanes that close without carrying
+    const world = testSimulation().environment("test");
+    const storage = await TestDatabase.create(
+        defineDatabase({
+            name: "main",
+            ...tablesOf({
+                packages: [objectPackage, { objects: { closingLane, closingCard }, tables: [] }],
+                follows: [],
+                tables: [],
+            }),
+        }),
+        { environment: world, isMigrated: true },
+    );
+    onTestFinished(() => storage.close());
+    await openSpace(storage.database, world, spaceId);
+    const served = TestObjectStore.serve(
+        await ObjectStore.memory(space.reference(Scope.universe.id, spaceId), {
+            servers: [testLocal(implementPackage(closingPackage, {}))],
+            chain: async () => undefined,
+            environment: world,
+            origin: { package: PackageVersion.of(closingPackage) },
+            principal: spacePrincipal(spaceId),
+            callKey: testCallKey,
+            events: await testEvents(storage.database, world),
+        }),
+    );
+    onTestFinished(() => served[Symbol.asyncDispose]());
+
+    // store the lanes on a device that pushes and follows, with two lanes and an open card
+    const local = await TestDatabase.create(DeviceReplica.tables({ closingLane, closingCard }), {
+        environment: world,
+        dialect: "sqlite",
+        storage: "file",
+    });
+    onTestFinished(() => local.close());
+    await DeviceReplica.migrate(local.database, spaceId, { closingLane, closingCard });
+    const client = await DeviceReplica.open({
+        environment: world,
+        database: local.database,
+        objects: { closingLane, closingCard },
+        scope: spaceId,
+        caller: principal.user.reference("universe", users.alice),
+        remote: served.as(users.alice).connect(closingPackage, { scope: spaceId }),
+    });
+    const tasks = new TaskGroup();
+    tasks.run((signal) => client.$follow(signal));
+    tasks.run((signal) => client.$push(signal));
+    onTestFinished(() => tasks.close());
+    const from = await client.$collection(closingLane).create({ spaceId, title: "Today" });
+    const to = await client.$collection(closingLane).create({ spaceId, title: "Tomorrow" });
+    const lane = closingLane.reference(spaceId, from.id);
+    await client.$collection(closingCard).create({ spaceId, title: "Plan", isDone: false, lane });
+
+    // read the lanes and cards back from the home
+    await client.$collection(closingLane).findMany();
+    await client.$collection(closingCard).findMany();
+
+    // apply the release that carries, then close the first lane into the second
+    served.apply([testLocal(implementPackage(carryingPackage, {}))]);
+    const target = carryingLane.reference(spaceId, to.id);
+    const closed = await client.$collection(carryingLane).close({ id: from.id, carryTo: target })
+        .predicted;
+
+    // predict the close under the release the call names
+    expect({
+        status: closed.status,
+        release: client.$type(carryingLane.typeReference).package.version,
+    }).toEqual({ status: "closed", release: LANES_NEXT.version });
+});

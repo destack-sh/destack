@@ -52,6 +52,7 @@ import {
     present,
     schema,
     Uuid,
+    Version,
     zip,
 } from "@destack/schema";
 import {
@@ -700,11 +701,19 @@ export class DeviceReplica<
 
             return present(pool.objects.get(key), `the type ${key}`);
         });
+        await this.#apply(declared);
+    }
 
+    /** Serve declared types beside or in place of the client's types of the same reference. */
+    async #apply(declared: readonly ObjectType[]): Promise<void> {
         // create the tables the store lacks, then serve and follow them
-        const added = declared.filter((object) => !base.#types.some((type) => type.same(object)));
+        const base = this.#base ?? this;
+        const added = declared.filter((object) => !base.#types.includes(object));
         if (added.length > 0) {
-            base.#types = [...base.#types, ...added];
+            base.#types = [
+                ...base.#types.filter((type) => !added.some((object) => object.same(type))),
+                ...added,
+            ];
             const served = Object.fromEntries(
                 base.#types.map(
                     (object) =>
@@ -724,7 +733,10 @@ export class DeviceReplica<
         }
 
         // relate, replicate and feed the declared types beside the client's own
-        this.#relations = DeviceReplica.#related([...this.$objects.value, ...declared]);
+        const kept = this.$objects.value.filter(
+            (type) => !declared.some((each) => each.same(type)),
+        );
+        this.#relations = DeviceReplica.#related([...kept, ...declared]);
         this.$replica = this.#replicate();
         this.#ephemeral = this.#replicateSeparately(EPHEMERAL_PUBLICATION);
         this.#external = this.#replicateSeparately(EXTERNAL_PUBLICATION);
@@ -756,6 +768,60 @@ export class DeviceReplica<
         await this.#followAccess();
     }
 
+    /** Take the home's descriptions of the types calls name at later releases. */
+    async #upgrade(calls: readonly Pick<sync.Call, "type" | "release">[]): Promise<void> {
+        // take the types the calls name at a later release
+        const later = new Map(
+            calls
+                .filter((call) => this.#isLater(call))
+                .map((call) => [sync.ObjectTypeReference.key(call.type), call.type] as const),
+        );
+        if (later.size === 0) {
+            return;
+        }
+
+        // declare the home's descriptions, keeping only releases later than the client's
+        const base = this.#base ?? this;
+        const described = await this.#remote.types(
+            this.$scope,
+            [...later.values()],
+            this.#closing.signal,
+        );
+        const declared = base.#pool
+            .declare(described)
+            .filter((type) =>
+                this.#isLater({ type: type.typeReference, release: type.package.version }),
+            );
+        await this.#apply(declared);
+    }
+
+    /** Decide whether a call names its type at a later release than the client's. */
+    #isLater(call: Pick<sync.Call, "type" | "release">): boolean {
+        const held = ObjectType.find(this.$objects.value, call);
+
+        return held !== undefined && Version.compare(call.release, held.package.version) > 0;
+    }
+
+    /** Submit calls once the client knows the releases they name. */
+    #awaitReleases<Value>(
+        calls: readonly Pick<sync.Call, "type" | "release">[],
+        submit: () => Submission<Value>,
+    ): Submission<Value> {
+        // submit at once when the client knows every release
+        if (!calls.some((call) => this.#isLater(call))) {
+            return submit();
+        }
+
+        // submit after the upgrade, which runs after the declarations before
+        const upgrading = this.#declaring.then(async () => await this.#upgrade(calls));
+        this.#declaring = upgrading.catch(() => undefined);
+        const submitted = upgrading.then(() => ({ submission: submit() }));
+
+        return new Submission(
+            submitted.then(async ({ submission }) => await submission.predicted),
+            submitted.then(async ({ submission }) => await submission),
+        );
+    }
     /** Read a client as holding a collection per object type, which its constructor defined. */
     static #collected<Objects extends Readonly<Record<string, ObjectType>>>(
         client: DeviceReplica<Objects>,
@@ -1042,28 +1108,33 @@ export class DeviceReplica<
             return new Submission(done, done);
         }
 
-        // predict only the call, on the main line for a branch's methods
-        const queued = this.#queue(
-            (context) => context.call(object, name, input),
-            this.#isBranchType(object),
-            mutation,
-        );
-        const predicted = queued.then((entry) => entry.result.value);
-        const answered = queued.then(async (entry) => {
-            // answer its prediction once settled where it composed into the latest mutation
-            if (entry.result.isComposed) {
-                await this.$outcome(entry.id);
+        // predict only the call, on the main line for a branch's methods, at its type's release
+        const release = { type: object.typeReference, release: object.package.version };
 
-                return entry.result.value;
-            }
+        return this.#awaitReleases([release], () => {
+            // queue the prediction, answering once the home settles it
+            const queued = this.#queue(
+                (context) => context.call(object, name, input),
+                this.#isBranchType(object),
+                mutation,
+            );
+            const predicted = queued.then((entry) => entry.result.value);
+            const answered = queued.then(async (entry) => {
+                // answer its prediction once settled where it composed into the latest mutation
+                if (entry.result.isComposed) {
+                    await this.$outcome(entry.id);
 
-            // else the home's result of the mutation's one call
-            const [result] = await this.#outbox.results(entry.id);
+                    return entry.result.value;
+                }
 
-            return result;
+                // else the home's result of the mutation's one call
+                const [result] = await this.#outbox.results(entry.id);
+
+                return result;
+            });
+
+            return new Submission(predicted, answered);
         });
-
-        return new Submission(predicted, answered);
     }
 
     /** Run an action's call on resolved inputs as one mutation, predicted and undone as one. */
@@ -1224,15 +1295,17 @@ export class DeviceReplica<
 
     /** Predict recorded calls and queue them as one mutation. */
     $submit(calls: readonly sync.Call[]): Submission<void> {
-        return this.#mutation(
-            async (mutation) => {
-                for (const entry of calls) {
-                    const { object, name } = this.$method(entry);
-                    await mutation.call(object, name, entry.input);
-                }
-            },
-            false,
-            RequestId.create(this.$environment),
+        return this.#awaitReleases(calls, () =>
+            this.#mutation(
+                async (mutation) => {
+                    for (const entry of calls) {
+                        const { object, name } = this.$method(entry);
+                        await mutation.call(object, name, entry.input);
+                    }
+                },
+                false,
+                RequestId.create(this.$environment),
+            ),
         );
     }
 
