@@ -12,6 +12,7 @@ import { present } from "@destack/schema";
 import { ObjectReference } from "@destack/sync";
 import * as style from "@destack/style";
 import { media } from "@destack/style/media.stylex";
+import { surface } from "@destack/theme/surface";
 import { color, radius, space, stroke } from "@destack/theme/tokens.stylex";
 import {
     ActionRegistry,
@@ -42,7 +43,7 @@ import {
 } from "../object-chip/index.ts";
 import { TextLinkMark } from "./span.tsx";
 import { openItem } from "../action/index.ts";
-import { Button } from "../button/index.ts";
+import { Toolbar, ToolbarButton, ToolbarSeparator } from "../toolbar/index.ts";
 import { Icon } from "../icon/index.ts";
 import { ToggleGroup, ToggleGroupItem } from "../toggle-group/index.ts";
 
@@ -111,17 +112,12 @@ const styles = style.create({
         cursor: "ew-resize",
         touchAction: "none",
     },
-    // an alignment track as solid as the open button, so it reads over a picture
-    align: {
-        backgroundColor: color.muted,
-    },
     // the tools over the picture's top end corner, shown on hover and focus
     tools: {
         position: "absolute",
         insetBlockStart: space[2],
         insetInlineEnd: space[2],
-        display: "flex",
-        gap: space[1],
+        padding: space.surfaceInset,
         opacity: {
             default: 0,
             [style.when.ancestor(":has(:focus-visible)", frameMarker)]: 1,
@@ -252,6 +248,7 @@ export function TextEmbedBlock(properties: TextBlockProperties): JSX.Element {
                                                         })
                                                     }
                                                 />
+                                                <ToolbarSeparator />
                                                 <Show
                                                     when={
                                                         shown().object.type.presentation
@@ -362,12 +359,13 @@ function TextEmbedPicture(properties: {
             />
 
             {/* Tools and open button, shown on hover and focus */}
-            <div {...style.attrs(styles.tools)}>
+            <Toolbar
+                aria-label={locale().render(t.context("label")`Image`)}
+                xstyle={[surface.overlay, styles.tools]}
+            >
                 {properties.tools}
-                <Button
-                    variant="secondary"
+                <ToolbarButton
                     size="sm"
-                    isIconOnly
                     aria-label={locale().render(t.context("action")`Download`)}
                     onClick={(event) =>
                         void download(
@@ -379,17 +377,15 @@ function TextEmbedPicture(properties: {
                     }
                 >
                     <Icon icon="download" />
-                </Button>
-                <Button
-                    variant="secondary"
+                </ToolbarButton>
+                <ToolbarButton
                     size="sm"
-                    isIconOnly
                     aria-label={locale().render(t`Open ${properties.alternative}`)}
                     onClick={(event) => pictures.open(picture, event)}
                 >
                     <Icon icon="maximize-2" />
-                </Button>
-            </div>
+                </ToolbarButton>
+            </Toolbar>
         </>
     );
 }
@@ -426,15 +422,13 @@ function TextEmbedCaptionButton(properties: {
     const locale = useLocale();
 
     return (
-        <Button
-            variant="secondary"
+        <ToolbarButton
             size="sm"
-            isIconOnly
             aria-label={locale().render(t.context("action")`Add a caption`)}
             onClick={() => properties.onPress()}
         >
             <Icon icon="captions" />
-        </Button>
+        </ToolbarButton>
     );
 }
 
@@ -456,13 +450,11 @@ function TextEmbedAlign(properties: {
 
     return (
         <ToggleGroup
-            variant="segmented"
             size="sm"
             aria-label={locale().render(t.context("label")`Alignment`)}
             value={properties.align}
             disallowEmptySelection
             onValueChange={(value) => properties.onAlignChange(TextAlign.parse(value))}
-            xstyle={styles.align}
         >
             <For each={TextAlign.options}>
                 {(align) => (
