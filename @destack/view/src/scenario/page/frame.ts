@@ -11,6 +11,7 @@ import { PaletteContext, Palette } from "../../palette/palette.ts";
 import { type Catalog, Localization, LocaleTag, SOURCE_LOCALE } from "@destack/locale";
 import { ActionHost, ActionRegistry } from "../../page/action.ts";
 import { ViewRoot } from "../../page/mount.ts";
+import { ViewMountContext } from "../../page/context.ts";
 import { ViewState } from "../../declare/state.ts";
 import { Errored } from "../../solid/flow.ts";
 import { type PropertiesOf, Scenario, type ScenarioLayout } from "@destack/scenario";
@@ -305,6 +306,7 @@ export function renderScenario<Of, Step, Observation, Scope, Instance>(
                 value: palette,
                 get children() {
                     return createComponent(ViewRoot, {
+                        isOutdated: () => false,
                         package: frame.scenario.package,
                         environment,
                         actions,
@@ -323,7 +325,13 @@ export function renderScenario<Of, Step, Observation, Scope, Instance>(
                                     return null;
                                 },
                                 get children() {
-                                    return renderFrame(frame, opened, restyle, localize);
+                                    return renderFrame(
+                                        frame,
+                                        opened,
+                                        restyle,
+                                        localize,
+                                        closing.signal,
+                                    );
                                 },
                             });
                         },
@@ -351,6 +359,7 @@ function renderFrame<Of, Step, Observation, Scope, Instance>(
     opened: (memory: MemorySpace) => void,
     restyle: (theme: Theme, display: Display) => void,
     localize: MemoryViewProperties["localize"],
+    signal: AbortSignal,
 ): JSX.Element {
     // read the properties its set steps and a host's controls give, as its declaration takes them
     const { scenario } = frame;
@@ -389,9 +398,17 @@ function renderFrame<Of, Step, Observation, Scope, Instance>(
             `render function or view of scenario '${scenario.name}' is required`,
         );
     }
-    // render it with the properties, as an element
+    // render the part in the memory space
     else {
-        return elementOf(scenario.render(properties));
+        const part = scenario.render;
+        const mount = MemorySpace.mount(signal);
+
+        return createComponent(ViewMountContext, {
+            value: () => mount,
+            get children() {
+                return elementOf(part(properties));
+            },
+        });
     }
 }
 
