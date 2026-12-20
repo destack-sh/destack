@@ -48,7 +48,7 @@ const end = new Variant({
                 shape: new Composite({
                     schema: reference,
                     parts: { scope: "formPathEndBoundShapeScope", id: "formPathEndBoundShapeId" },
-                    constants: () => ({ packageId: "canvas", type: "shape" }),
+                    constants: { packageId: () => "canvas", type: () => "shape" },
                     key: "id",
                 }),
                 anchor: stored("formPathEndBoundAnchor", "x"),

@@ -27,7 +27,7 @@ export class Composite<Value extends JsonObject = JsonObject, Columns extends st
     /** The row's own column of each shared part, read and compared but never written. */
     readonly shared: Readonly<Record<string, string>>;
     /** Read the value of each part every row has, stored in no column, by part. */
-    readonly #constants: () => Readonly<Record<string, string>>;
+    readonly #constants: Readonly<Record<string, () => string>>;
     /** The part whose absence is the value's absence, none for a value always present. */
     readonly key: string | undefined;
     /** The parts in the schema's order, the order a parse gives a value's keys. */
@@ -60,7 +60,7 @@ export class Composite<Value extends JsonObject = JsonObject, Columns extends st
             schema.Object<Record<string, schema.Schema<JsonValue | undefined>>>;
         readonly parts: { readonly [Part in keyof Value & string]?: CompositePart<Columns> };
         readonly shared?: { readonly [Part in keyof Value & string]?: string };
-        readonly constants?: () => Readonly<Record<string, string>>;
+        readonly constants?: { readonly [Part in keyof Value & string]?: () => string };
         readonly completed?: readonly (keyof Value & string)[];
         readonly key?: keyof Value & string;
     }) {
@@ -76,7 +76,11 @@ export class Composite<Value extends JsonObject = JsonObject, Columns extends st
                 column === undefined ? [] : [[part, column]],
             ),
         );
-        this.#constants = definition.constants ?? (() => ({}));
+        this.#constants = Object.fromEntries(
+            Object.entries(definition.constants ?? {}).flatMap(([part, read]) =>
+                read === undefined ? [] : [[part, read]],
+            ),
+        );
         this.key = definition.key;
         this.#order = Object.keys(definition.schema.shape);
         this.completed = definition.completed ?? [];
@@ -85,11 +89,11 @@ export class Composite<Value extends JsonObject = JsonObject, Columns extends st
 
     /** Read the schema of written values: its shared, constant and completed parts optional. */
     get input(): schema.Object<Record<string, schema.Schema<JsonValue | undefined>>> {
-        // make each shared, constant and completed part optional, once the type resolves its constants
+        // make each shared, constant and completed part optional, before the constants resolve
         if (this.#input === undefined) {
             const omitted = [
                 ...Object.keys(this.shared),
-                ...Object.keys(this.constants),
+                ...Object.keys(this.#constants),
                 ...this.completed,
             ];
             const optional = Object.fromEntries(
@@ -102,12 +106,16 @@ export class Composite<Value extends JsonObject = JsonObject, Columns extends st
             // take each value within as it is written, as optional as the whole value takes it
             const within = Object.fromEntries(
                 Object.entries(this.parts).flatMap(([part, column]) => {
+                    // skip a part stored in a column, whose schema may resolve its target later
+                    if (typeof column === "string") {
+                        return [];
+                    }
+
+                    // take a nested value as optional as its part
                     const shape = present(this.#shape.shape[part], `the part ${part}`);
                     const isOptional = schema.isOptional(shape);
 
-                    return typeof column === "string"
-                        ? []
-                        : [[part, isOptional ? column.input.exactOptional() : column.input]];
+                    return [[part, isOptional ? column.input.exactOptional() : column.input]];
                 }),
             );
             this.#input = this.#shape.extend({ ...within, ...optional });
@@ -118,7 +126,9 @@ export class Composite<Value extends JsonObject = JsonObject, Columns extends st
 
     /** The value of each part every row has, stored in no column, by part. */
     get constants(): Readonly<Record<string, string>> {
-        return this.#constants();
+        return Object.fromEntries(
+            Object.entries(this.#constants).map(([part, read]) => [part, read()]),
+        );
     }
 
     /** Read the column whose absence is the value's absence. */
@@ -318,7 +328,7 @@ export class Composite<Value extends JsonObject = JsonObject, Columns extends st
                 operators.has(name) ||
                 Object.hasOwn(this.parts, name) ||
                 Object.hasOwn(this.shared, name) ||
-                Object.hasOwn(this.constants, name),
+                Object.hasOwn(this.#constants, name),
         );
     }
 

@@ -28,7 +28,7 @@ const target = new Composite({
 const list = new Composite({
     schema: reference,
     parts: { scope: "listScope", id: "listId" },
-    constants: () => ({ packageId: "package-1", type: "list" }),
+    constants: { packageId: () => "package-1", type: () => "list" },
     key: "id",
 });
 
@@ -243,7 +243,7 @@ test("complete parts on write", () => {
     const completed = new Composite({
         schema: reference,
         parts: { scope: "placeScope", id: "placeId" },
-        constants: () => ({ packageId: "package-1", type: "place" }),
+        constants: { packageId: () => "package-1", type: () => "place" },
         completed: ["scope"],
         key: "id",
     });
