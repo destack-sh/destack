@@ -46,11 +46,14 @@ const styles = style.create({
         color: color.foreground,
         fontWeight: weight.medium,
     },
-    // pin the time to the line's end, on one line
+    // follow the change with its time, after a dot, on one line
     time: {
-        marginInlineStart: "auto",
         color: color.mutedForeground,
         whiteSpace: "nowrap",
+        "::before": {
+            content: "'·'",
+            marginInlineEnd: space[2],
+        },
     },
     // the words of a change, its values standing out from them
     change: {
