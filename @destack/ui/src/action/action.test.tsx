@@ -239,6 +239,17 @@ test("create from a title and chips", async () => {
     });
 });
 
+/** A clipboard item as a test reads it back: its data by type. */
+class CopiedItem {
+    /** The data by type. */
+    readonly items: Readonly<Record<string, Promise<Blob>>>;
+
+    /** Keep an item's data. */
+    constructor(items: Readonly<Record<string, Promise<Blob>>>) {
+        this.items = items;
+    }
+}
+
 test("copy a creation as its command", async () => {
     // keep what the page copies
     stubPopovers();
@@ -246,7 +257,23 @@ test("copy a creation as its command", async () => {
     const clipboard = Object.getOwnPropertyDescriptor(navigator, "clipboard");
     Object.defineProperty(navigator, "clipboard", {
         configurable: true,
-        value: { writeText: async (text: string) => void copied.push(text) },
+        value: {
+            writeText: async (text: string) => {
+                copied.push(text);
+            },
+            write: async ([item]: readonly CopiedItem[]) => {
+                const blob = await present(item, "the copied item").items["text/plain"];
+                copied.push(await present(blob, "the copied text").text());
+            },
+        },
+    });
+    const ClipboardItemBefore = globalThis.ClipboardItem;
+    Object.defineProperty(globalThis, "ClipboardItem", { configurable: true, value: CopiedItem });
+    onTestFinished(() => {
+        Object.defineProperty(globalThis, "ClipboardItem", {
+            configurable: true,
+            value: ClipboardItemBefore,
+        });
     });
     onTestFinished(() => {
         Object.defineProperty(
@@ -283,11 +310,20 @@ test("copy a creation as its command", async () => {
     heading.value = "Plan Ada's trip";
     heading.dispatchEvent(new Event("input", { bubbles: true }));
     flush();
+
+    // hold Option to show the command, then copy it
+    heading.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "Alt", altKey: true, bubbles: true }),
+    );
+    await wait(0);
+    flush();
+    const shown = document.querySelector("form [data-slot=command-line] code")?.textContent;
     document.querySelector<HTMLButtonElement>("form [data-slot=copy-button]")?.click();
     await wait(0);
 
-    // quote the title as a shell reads it
-    expect(copied).toEqual(["destack note create --title 'Plan Ada'\\''s trip'"]);
+    // show and copy the title quoted as a shell reads it
+    const command = "destack note create --title 'Plan Ada'\\''s trip'";
+    expect({ shown, copied }).toEqual({ shown: command, copied: [command] });
 });
 
 test("label a form's object by its field", async () => {

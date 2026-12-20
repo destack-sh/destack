@@ -81,7 +81,7 @@ import {
 } from "../dialog/index.ts";
 import { Highlight } from "../highlight/index.ts";
 import { Icon } from "../icon/index.ts";
-import { CopyButton } from "../copy-button/index.ts";
+import { CommandLine } from "../copy-button/index.ts";
 import { FieldGroup } from "../field/index.ts";
 import { useFieldState } from "../field/state.ts";
 import { OpenContext } from "../layer/index.ts";
@@ -755,8 +755,8 @@ function ActionForm(properties: {
     };
 
     // write the command that runs the action with the values
-    const command = (): string =>
-        actions.command(action, question.element, values(), locale()).join("\n");
+    const command = (): Promise<string> =>
+        actions.command(action, question.element, values(), locale());
 
     // send files where the action's objects keep them
     const type = action.call?.object;
@@ -800,6 +800,11 @@ function ActionForm(properties: {
                 </FilesContext>
             </div>
 
+            {/* The command, while Option is held */}
+            <Show when={action.call !== undefined && actions.isAlternate()}>
+                <CommandLine value={command} />
+            </Show>
+
             {/* Create more and answer, or cancel and answer */}
             <Footer>
                 <Show
@@ -816,13 +821,6 @@ function ActionForm(properties: {
                         <Switch size="sm" checked={isMore()} onCheckedChange={setMore} />
                         {locale().render(t.context("label")`Create more`)}
                     </Label>
-                </Show>
-                <Show when={action.call !== undefined}>
-                    <CopyButton
-                        variant="ghost"
-                        value={command()}
-                        label={locale().render(t.context("action")`Copy as command`)}
-                    />
                 </Show>
                 <FormSubmit disabled={!isComplete()}>{locale().render(action.title)}</FormSubmit>
             </Footer>
