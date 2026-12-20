@@ -1,3 +1,4 @@
+import type { RelationGraph } from "../query/query.ts";
 import {
     type FieldRevision,
     REVISION_MESSAGES,
@@ -115,6 +116,7 @@ import {
     type RollupField,
     type TextField,
     StateMachine,
+    VALUE_ROLLUPS,
 } from "../field/field.ts";
 import type { Handler, TypesOf } from "../method/call.ts";
 import { CallSite } from "../method/site.ts";
@@ -2456,9 +2458,17 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
 
     /** Read what a field's, a property's or a column's values are, by its name. */
     valueType(name: string, properties: Readonly<Record<string, Field>> = {}): ValueType {
-        // read a field's own type
+        // refuse a value rollup: RelationGraph types it
         const field = this.field(name, properties);
-        if (field !== undefined) {
+        const rollup = this.rollups[name];
+        if (rollup?.kind === "rollup" && VALUE_ROLLUPS.has(rollup.function)) {
+            throw ObjectError.of(
+                "OBJECT_INVALID",
+                `field '${name}' of '${this.name}' is invalid: RelationGraph.valueType types its value`,
+            );
+        }
+        // read a field's own type
+        else if (field !== undefined) {
             return field.valueType;
         }
         // read an event's time to the millisecond
@@ -2506,18 +2516,23 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
     filter(
         this: ObjectType,
         name: string,
-        properties: Readonly<Record<string, Field>> = {},
+        properties: Readonly<Record<string, Field>>,
+        relations: RelationGraph,
     ): FilterField | undefined {
-        return this.filters(properties).find((each) => each.input.name === name);
+        return this.filters(properties, relations).find((each) => each.input.name === name);
     }
 
     /** List the fields people filter the objects by, named by the columns conditions compare. */
-    filters(this: ObjectType, properties: Readonly<Record<string, Field>> = {}): FilterField[] {
+    filters(
+        this: ObjectType,
+        properties: Readonly<Record<string, Field>>,
+        relations: RelationGraph,
+    ): FilterField[] {
         // take each labeled field and property, leaving text in chunks to search
         const filters = Object.entries({ ...this.fields, ...properties }).flatMap(([name, field]) =>
             field.label === undefined || field.type === "text"
                 ? []
-                : [new FilterField(field.actionInput(name, "optional"))],
+                : [new FilterField(this.#input(name, field, properties, relations))],
         );
 
         // lead with the type's properties in their order, the rest after as declared
@@ -2563,14 +2578,18 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
     }
 
     /** List the fields people sort the objects by, named by the columns orders take. */
-    sorts(this: ObjectType, properties: Readonly<Record<string, Field>> = {}): ActionInput[] {
+    sorts(
+        this: ObjectType,
+        properties: Readonly<Record<string, Field>>,
+        relations: RelationGraph,
+    ): ActionInput[] {
         const fields = Object.entries({ ...this.fields, ...properties }).flatMap(
             ([name, field]) => {
                 // order by stored values people read in that order, choices by number or in declared order
                 if (field.label === undefined || field.type === "text") {
                     return [];
                 }
-                const input = field.actionInput(name, "optional");
+                const input = this.#input(name, field, properties, relations);
                 const { type } = input;
                 const isDeclared =
                     this.table[TABLE].columns[name]?.definition.enumValues !== undefined;
@@ -2591,14 +2610,29 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
     }
 
     /** List the fields people group the objects by, named as layouts group by them. */
-    groupings(this: ObjectType, properties: Readonly<Record<string, Field>> = {}): ActionInput[] {
+    groupings(
+        this: ObjectType,
+        properties: Readonly<Record<string, Field>>,
+        relations: RelationGraph,
+    ): ActionInput[] {
         const { fields = {} } = this.declared.source;
 
         return Object.entries({ ...fields, ...properties }).flatMap(([name, field]) =>
             field.label === undefined || !field.isGrouping
                 ? []
-                : [field.actionInput(name, "optional")],
+                : [this.#input(name, field, properties, relations)],
         );
+    }
+
+    /** Build a field's optional input through the relations. */
+    #input(
+        this: ObjectType,
+        name: string,
+        field: Field,
+        properties: Readonly<Record<string, Field>>,
+        relations: RelationGraph,
+    ): ActionInput {
+        return field.actionInput(name, "optional", relations.valueType(this, name, properties));
     }
 
     /** List the fields referring to objects of other types, by name, each with that type. */
@@ -6617,7 +6651,11 @@ export type PatchedFieldName<Fields extends Readonly<Record<string, Field>>> = {
 export type RollupValues<Fields extends Readonly<Record<string, Field>>> = {
     readonly [
         Name in keyof Fields & string as Fields[Name] extends RollupField ? Name : never
-    ]: Fields[Name] extends RollupField<true> ? number : number | null;
+    ]: Fields[Name] extends RollupField<infer Required, infer Value>
+        ? Required extends true
+            ? Value
+            : Value | null
+        : never;
 };
 
 /** The name of a field with sensitive values. */

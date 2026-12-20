@@ -1,3 +1,4 @@
+import { RelationGraph } from "../query/query.ts";
 import { principal } from "@destack/access";
 import { argument, Localization, plural, SOURCE_LOCALE, t } from "@destack/locale";
 import { present, schema } from "@destack/schema";
@@ -215,9 +216,11 @@ test("define, set and query properties", async () => {
     // offer the active properties to filter, sort and group by, and show one in a deal's detail
     const localization = Localization.of(SOURCE_LOCALE, [], { timeZone: "UTC" });
     const offered = {
-        filters: deal.filters(fields).map((each) => each.input.title(localization)),
-        sorts: deal.sorts(fields).map((each) => each.name),
-        groupings: deal.groupings(fields).map((each) => each.name),
+        filters: deal
+            .filters(fields, new RelationGraph([]))
+            .map((each) => each.input.title(localization)),
+        sorts: deal.sorts(fields, new RelationGraph([])).map((each) => each.name),
+        groupings: deal.groupings(fields, new RelationGraph([])).map((each) => each.name),
     };
     const chosen = deal.valueType("properties.priority", fields);
     const held = globex.properties["priority"];

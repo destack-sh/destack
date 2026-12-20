@@ -71,6 +71,9 @@ import {
 } from "../sequence/index.ts";
 import { OBJECT_SCHEMAS } from "../trait/presentable.ts";
 
+/** The rollups that take one related value. */
+export const VALUE_ROLLUPS: ReadonlySet<Rollup> = new Set(["min", "max", "last"]);
+
 /** The field types objects never show beside their title: long text, structure and ordering. */
 const UNSHOWN_TYPES: ReadonlySet<FieldType> = new Set([
     "text",
@@ -1199,6 +1202,10 @@ export class Field<Configuration extends FieldConfiguration = FieldConfiguration
             return { kind: "time", unit: "millisecond", precision: "minute" };
         } else if (source.builder === "duration") {
             return { kind: "duration", unit: source.arguments[0] };
+        }
+        // refuse a value rollup: RelationGraph types it
+        else if (source.builder === "rollup" && VALUE_ROLLUPS.has(source.arguments[0])) {
+            throw new TypeError("RelationGraph.valueType types a value rollup");
         } else if (this.type === "rollup") {
             return {
                 kind: "number",
@@ -1247,9 +1254,12 @@ export class Field<Configuration extends FieldConfiguration = FieldConfiguration
     }
 
     /** Build the action input the field takes: objects picked, else a value of its type. */
-    actionInput(name: string, presence?: InputPresence): ActionInput {
+    actionInput(
+        name: string,
+        presence?: InputPresence,
+        valueType: ValueType = this.valueType,
+    ): ActionInput {
         // pick objects of a reference's type within the field's scope, or of its types anywhere
-        const { valueType } = this;
         const within = this.shared;
         const type: ActionType =
             valueType.kind === "object"
@@ -2714,16 +2724,27 @@ type TextConfiguration = FieldConfigurationOf<{
 export type TextField = Field<TextConfiguration>;
 
 /** The configuration of a field computed on each read from related objects. */
-type RollupConfiguration<Required extends boolean> = FieldConfigurationOf<{
+type RollupConfiguration<
+    Required extends boolean,
+    Value extends ColumnValue,
+> = FieldConfigurationOf<{
     type: "rollup";
-    value: number;
+    value: Value;
     required: Required;
     default: true;
     written: false;
 }>;
 
 /** A field computed on each read from related objects, stored nowhere. */
-export type RollupField<Required extends boolean = boolean> = Field<RollupConfiguration<Required>>;
+export type RollupField<
+    Required extends boolean = boolean,
+    Value extends ColumnValue = number | string | boolean,
+> = Field<RollupConfiguration<Required, Value>>;
+
+/** The value of a rollup measure. */
+type RollupValue<Measure extends Rollup> = Measure extends "min" | "max" | "last"
+    ? number | string | boolean
+    : number;
 
 /** What a rollup measures of its related objects. */
 export type RollupOptions = {
@@ -2740,8 +2761,8 @@ function rollup<const Measure extends Rollup>(
     measure: Measure,
     via: string,
     ...[options]: RollupOptionsOf<Measure>
-): RollupField<(typeof ROLLUP_REQUIRED)[Measure]> {
-    return new Field<RollupConfiguration<(typeof ROLLUP_REQUIRED)[Measure]>>({
+): RollupField<(typeof ROLLUP_REQUIRED)[Measure], RollupValue<Measure>> {
+    return new Field<RollupConfiguration<(typeof ROLLUP_REQUIRED)[Measure], RollupValue<Measure>>>({
         source: {
             builder: "rollup",
             arguments: options === undefined ? [measure, via] : [measure, via, options],

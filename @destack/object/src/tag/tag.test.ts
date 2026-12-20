@@ -1,3 +1,4 @@
+import { RelationGraph } from "../query/query.ts";
 import { principal, through } from "@destack/access";
 import { PackageId } from "@destack/package";
 import { argument, plural, t } from "@destack/locale";
@@ -90,7 +91,7 @@ test("tag and filter objects", async () => {
         with: { taggings: { with: { tag: true } } },
     });
     const [has] = present(
-        task.filters().find(({ input }) => input.name === "taggings"),
+        task.filters({}, new RelationGraph([])).find(({ input }) => input.name === "taggings"),
         "the filter by tag",
     ).comparisons;
     const api = objects.as(users.alice).procedures(workPackage);
