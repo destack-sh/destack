@@ -789,6 +789,12 @@ databaseTest(
         await approve([editing("a")]);
         await expectEditable(database, authorizer, node, delegated(alice, forAlice), ["a"]);
 
+        // narrow a grant of b in every scope alike, which the space never approved
+        const everywhere = await grant(alice, "alice", assistant, [
+            { permission: node.permission("write"), objectId: "b" },
+        ]);
+        await expectEditable(database, authorizer, node, delegated(alice, everywhere), []);
+
         // refuse invalid grants
         expect({
             delegateScopes: [forAlice.delegate.scope, forBob.delegate.scope],

@@ -104,7 +104,14 @@ export const Grant = {
         const installations = context.actors.filter(
             (actor) => principal.installation.is(actor) && chain.includes(actor.scope),
         );
-        let usable = permissions;
+        if (installations.length === 0) {
+            return permissions;
+        }
+
+        // spell an unscoped entry out in each scope of the chain, so each space bounds its own
+        let usable = permissions.flatMap((entry) =>
+            entry.scope === undefined ? chain.map((scope) => ({ ...entry, scope })) : [entry],
+        );
         for (const installation of installations) {
             const space = principal.space.reference(Scope.universe.id, installation.scope);
             const parties = { delegator: space, delegate: installation };
