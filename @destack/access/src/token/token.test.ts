@@ -404,6 +404,21 @@ test("verify scoped tokens", async () => {
         identity,
     ]);
 
+    // refuse an agent acting without a grant, which only an agent's own link may allow
+    const agent = principal.agent.reference(spaceId, "agent-019f7480-0000-7000-8000-000000000006");
+    const ungranted = await signing.sign(
+        { ...claims, exp: issuedAt + 30, act: [agent] },
+        { typ: ACCESS_TOKEN_TYPE },
+    );
+    expect(
+        await refusal(
+            verifier.authenticate(
+                new Request(request, { headers: { authorization: `Bearer ${ungranted}` } }),
+                { audience: audience, now: issuedAt * 1000, partition: spaceId },
+            ),
+        ),
+    ).toEqual(delegation);
+
     // reject space authorities delegating for global users
     const local = new TokenIssuer({ ...signing, authority: { kind: "space", space: spaceId } });
     expect(await refusal(local.issue(delegated, issuedAt * 1000, world))).toEqual([

@@ -40,11 +40,11 @@ export const Grant = {
     /** The schema of what a delegator grants: delegate, permissions and lapse. */
     input: grantInputSchema,
 
-    /** Read the id of the space a delegate acts in: its own, else an installation's or agent's. */
+    /** Read the id of the space a delegate acts in: its own or its installation's, else none. */
     spaceId(delegate: Subject): string | null {
         return principal.space.is(delegate)
             ? delegate.id
-            : principal.installation.is(delegate) || principal.agent.is(delegate)
+            : principal.installation.is(delegate)
               ? delegate.scope
               : null;
     },
