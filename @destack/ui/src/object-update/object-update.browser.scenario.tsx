@@ -66,7 +66,7 @@ export const objectUpdateNewest = defineScenario({
     ],
     then: [
         { count: { role: "heading", name: "Latest update" }, is: 1 },
-        { texts: { css: "[data-slot=card] [data-slot=badge]" }, is: ["At risk"] },
+        { texts: { css: "[data-slot=activity-card] [data-slot=badge]" }, is: ["At risk"] },
         { count: { text: "Train strike" }, is: 1 },
         { count: { text: "Venue booked" }, is: 0 },
         { count: { role: "button", name: "Post update" }, is: 1 },

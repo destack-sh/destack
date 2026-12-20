@@ -426,8 +426,25 @@ export function ActivityThreadCard(properties: {
     );
 }
 
-/** Render an update: its author, its health and its note, in a card. */
+/** Render an update in the timeline: its megaphone, then its lines in a card. */
 export function ActivityUpdate(properties: {
+    /** The update. */
+    readonly update: ActivityUpdateRow;
+}): JSX.Element {
+    return (
+        <ActivityItem>
+            <ActivityBadge>
+                <Icon icon="megaphone" />
+            </ActivityBadge>
+            <ActivityBody>
+                <ActivityUpdateCard update={properties.update} />
+            </ActivityBody>
+        </ActivityItem>
+    );
+}
+
+/** Render an update's card: its author and time, its health, then its note. */
+export function ActivityUpdateCard(properties: {
     /** The update. */
     readonly update: ActivityUpdateRow;
 }): JSX.Element {
@@ -436,40 +453,33 @@ export function ActivityUpdate(properties: {
     const health = () => update.fields.health.choice(properties.update.health, locale());
 
     return (
-        <ActivityItem>
-            <ActivityBadge>
-                <Icon icon="megaphone" />
-            </ActivityBadge>
-            <ActivityBody>
-                <ActivityCard>
-                    {/* Author and time */}
-                    <ActivityLine>
-                        <ActivityActor>
-                            <ObjectChip reference={properties.update.author}>
-                                <ObjectChipTrigger variant="plain">
-                                    <ObjectChipAvatar />
-                                    <ObjectChipTitle />
-                                </ObjectChipTrigger>
-                                <ObjectChipPreview />
-                            </ObjectChip>
-                        </ActivityActor>
-                        <ActivityVerb>{locale().render(t`posted an update`)}</ActivityVerb>
-                        <ActivityTime>
-                            <RelativeTime value={properties.update.createdAt} length="narrow" />
-                        </ActivityTime>
-                    </ActivityLine>
+        <ActivityCard>
+            {/* Author and time */}
+            <ActivityLine>
+                <ActivityActor>
+                    <ObjectChip reference={properties.update.author}>
+                        <ObjectChipTrigger variant="plain">
+                            <ObjectChipAvatar />
+                            <ObjectChipTitle />
+                        </ObjectChipTrigger>
+                        <ObjectChipPreview />
+                    </ObjectChip>
+                </ActivityActor>
+                <ActivityVerb>{locale().render(t`posted an update`)}</ActivityVerb>
+                <ActivityTime>
+                    <RelativeTime value={properties.update.createdAt} length="narrow" />
+                </ActivityTime>
+            </ActivityLine>
 
-                    {/* Health, then the note */}
-                    <ActivityLine>
-                        <Badge variant="soft" color={Hue.parse(health().color)}>
-                            <ChoiceIcon choice={health()} />
-                            {health().title}
-                        </Badge>
-                    </ActivityLine>
-                    <ActivityCommentBody body={properties.update.body} />
-                </ActivityCard>
-            </ActivityBody>
-        </ActivityItem>
+            {/* Health, then the note */}
+            <ActivityLine>
+                <Badge variant="soft" color={Hue.parse(health().color)}>
+                    <ChoiceIcon choice={health()} />
+                    {health().title}
+                </Badge>
+            </ActivityLine>
+            <ActivityCommentBody body={properties.update.body} />
+        </ActivityCard>
     );
 }
 
