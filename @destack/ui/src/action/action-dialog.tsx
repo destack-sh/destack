@@ -710,6 +710,7 @@ function ActionForm(properties: {
     const { question, answer } = properties.prompt;
     const { action } = question;
     const isCreation = action.call?.isCreation === true;
+    const isRepeatable = isCreation && !action.call?.object.isAttachment;
     const inputs = inputsOf(question);
     const start = Object.fromEntries(
         inputs.flatMap(({ name, presence, type }) => {
@@ -797,7 +798,7 @@ function ActionForm(properties: {
             {/* Create more and answer, or cancel and answer */}
             <Footer>
                 <Show
-                    when={isCreation}
+                    when={isRepeatable}
                     fallback={
                         <Close
                             render={(attributes) => <Button {...attributes} variant="outline" />}
