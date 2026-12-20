@@ -1,6 +1,7 @@
 import * as access from "@destack/access";
 import { accessInvitation, Invitation } from "@destack/access";
-import { InviteFields, Shareable } from "../trait/shareable.ts";
+import { InviteFields } from "./input.ts";
+import { Shareable } from "../trait/shareable.ts";
 import { Empty } from "../method/procedure.ts";
 import { ObjectReference } from "@destack/sync";
 import { schema } from "@destack/schema";

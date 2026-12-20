@@ -1,6 +1,7 @@
 import * as access from "@destack/access";
 import { accessRelationship, Relationship } from "@destack/access";
-import { GrantFields, Shareable } from "../trait/shareable.ts";
+import { GrantFields } from "./input.ts";
+import { Shareable } from "../trait/shareable.ts";
 import { ObjectReference, Subject } from "@destack/sync";
 import { StackTarget } from "../stack/reference.ts";
 import { schema } from "@destack/schema";
