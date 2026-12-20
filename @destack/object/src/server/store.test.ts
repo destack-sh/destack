@@ -47,6 +47,7 @@ import { Environment, TaskGroup } from "@destack/environment";
 import objectPackage from "../package.ts";
 import { argument, plural, t } from "@destack/locale";
 import { pagesPackage, page, pageDatabase } from "../../tests/fixture/page.ts";
+import { LANES, carryingPackage, closingPackage } from "../test/lane.ts";
 import { BuildLayer } from "@destack/package/manifest";
 import { ResourceContext } from "@destack/resource/context";
 import { ObjectCollection } from "@destack/object/client";
@@ -1257,6 +1258,40 @@ const labelsPackage = definePackage(
     },
     { package: LABELS },
 );
+
+test("take a transition input a later release adds", async () => {
+    // serve lanes that close without carrying, with two lanes and an open card
+    const simulation = testSimulation();
+    const scope = space.reference(Scope.universe.id, "space-01996ab0-0000-7000-8000-000000000403");
+    await using objects = await TestObjectStore.open({
+        packages: [closingPackage],
+        scope,
+        simulation,
+        owners: [principal.user.reference(Scope.universe.id, users.alice)],
+    });
+    const lanes = objects.as(users.alice).client(closingPackage);
+    const from = await lanes.lane.create({ spaceId: objects.scope, title: "Today" });
+    const to = await lanes.lane.create({ spaceId: objects.scope, title: "Tomorrow" });
+    const into = { packageId: LANES.id, type: "lane", scope: objects.scope, id: from.id };
+    await lanes.card.create({ spaceId: objects.scope, title: "Plan", isDone: false, lane: into });
+
+    // apply the release that carries, then close the first lane into the second
+    objects.apply([testLocal(implementPackage(carryingPackage, {}))]);
+    const carrying = objects.as(users.alice).client(carryingPackage);
+    const target = { packageId: LANES.id, type: "lane", scope: objects.scope, id: to.id };
+    const closed = await carrying.lane.close({
+        spaceId: objects.scope,
+        id: from.id,
+        carryTo: target,
+    });
+    const cards = await carrying.card.findMany({ scope: objects.scope });
+
+    // close it and move its open card, as the applied release declares
+    expect({
+        status: closed.status,
+        lanes: cards.map((each) => each.lane?.id),
+    }).toEqual({ status: "closed", lanes: [to.id] });
+});
 
 test("serve a later applied package", async () => {
     // serve notes and pages over a database that stores labels too
