@@ -35,12 +35,13 @@ import {
     useContext,
     useEnvironment,
     reload,
+    type ActionRegistry,
     useActions,
     useLocale,
     useOutdated,
 } from "@destack/view";
 import { ViewState } from "@destack/view/declare";
-import { type FrameToast, useShell } from "@destack/view/frame";
+import { type FrameToast, type Shell, useShell } from "@destack/view/frame";
 import { usePageVisibility } from "@destack/view/primitives/page-visibility";
 import { createResizeObserver } from "@destack/view/primitives/resize-observer";
 import { Timeout } from "@destack/view/primitives/timer";
@@ -126,6 +127,33 @@ export function useToast(): ToastManager {
     }
 
     return manager;
+}
+
+/** Read how to show a toast: at the shell framing the page, else at the nearest toaster. */
+export function useToastShow(): (toast: FrameToast) => void {
+    // read the shell, the toaster and the actions a toast's button runs
+    const shell = useShell();
+    const manager = useContext(ToastContext);
+    const actions = useActions();
+
+    return (toast) => showToast(toast, shell, manager, actions);
+}
+
+/** Show a toast at the shell framing the page, else at a toaster, running its button here. */
+function showToast(
+    toast: FrameToast,
+    shell: Shell | null,
+    manager: ToastManager | null,
+    actions: ActionRegistry,
+): void {
+    // forward it to the shell
+    if (shell !== null) {
+        shell.toast(toast);
+    }
+    // else show it here, where a toaster is
+    else if (manager !== null) {
+        manager.receive(toast, (action) => actions.start(actions.require(action), null));
+    }
 }
 
 /** The styles of a toaster and its toasts. */
@@ -430,16 +458,7 @@ export const Toaster = defineComponent({
         });
 
         // show a toast here, or at the shell framing the page
-        function show(toast: FrameToast): void {
-            // forward it to the shell
-            if (shell !== null) {
-                shell.toast(toast);
-            }
-            // else run its button here
-            else {
-                manager.receive(toast, (action) => actions.start(actions.require(action), null));
-            }
-        }
+        const show = (toast: FrameToast): void => showToast(toast, shell, manager, actions);
 
         // close the offer once another change is the newest, which undo would take back instead
         createEffect(
