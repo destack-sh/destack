@@ -161,6 +161,7 @@ import {
     DURABLE_PUBLICATION,
     type ObjectPublication,
     type ObjectQueryInput,
+    WriterId,
 } from "../replica/replica.ts";
 import { record, type ManagedTable } from "../trait/record.ts";
 import { series, type SeriesMethodMap } from "../trait/series.ts";
@@ -3921,7 +3922,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         environment: UuidEnvironment,
     ):
         | { readonly kind: "query"; readonly call: Call }
-        | { readonly kind: "mutation"; readonly mutation: Mutation } {
+        | { readonly kind: "mutation"; readonly mutation: Mutation; readonly writerId?: string } {
         // find the method, refusing one the type does not declare or keeps from clients
         const declared = this.methods[name];
         const procedures: ObjectType["procedures"] = this.procedures;
@@ -3933,11 +3934,12 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
             );
         }
 
-        // set the scope and a change's request, and validate the input
+        // set the scope and a durable change's request, an ephemeral one naming its writer instead
         const field = this.route.field;
+        const isReplayed = declared.mutates && this.storage !== "ephemeral";
         const scoped = {
             ...(field === undefined ? {} : { [field]: scope }),
-            ...(declared.mutates ? { [REQUEST_FIELD]: RequestId.create(environment) } : {}),
+            ...(isReplayed ? { [REQUEST_FIELD]: RequestId.create(environment) } : {}),
             ...input,
         };
         const validated = present(procedure.inputSchema, `the input of ${name}`).safeParse(scoped);
@@ -3945,12 +3947,15 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
             throw refuseInput(scoped, validated.error.issues);
         }
 
-        // record a query as it is, and a change under its request
-        const { [REQUEST_FIELD]: request, ...fields } = JSON_OBJECT.parse(validated.data);
+        // record a query as it is, a durable change under its request, an ephemeral one by its writer
+        const replay = isReplayed ? REQUEST_FIELD : "writerId";
+        const { [replay]: named, ...fields } = JSON_OBJECT.parse(validated.data);
         const call = ObjectType.#record(this, name, fields);
+        const id = isReplayed ? schema.string().parse(named) : RequestId.create(environment);
+        const writer = isReplayed || !declared.mutates ? {} : { writerId: WriterId.parse(named) };
 
         return declared.mutates
-            ? { kind: "mutation", mutation: { id: schema.string().parse(request), calls: [call] } }
+            ? { kind: "mutation", mutation: { id, calls: [call] }, ...writer }
             : { kind: "query", call };
     }
 
