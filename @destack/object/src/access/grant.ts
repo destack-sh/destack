@@ -41,7 +41,11 @@ export const grant = defineObject(
                 ),
             ),
         revoke: method
-            .delete({ permission: "revoke", isPredicted: false })
+            .delete({
+                permission: "revoke",
+                isPredicted: false,
+                title: t.context("action")`Revoke`,
+            })
             .replace(async (call) => {
                 // revoke the grant as its delegator
                 await Grant.revoke(
