@@ -3234,12 +3234,16 @@ export class DeviceReplica<
 
     /** Send one ephemeral call as this client. */
     async #send(call: sync.Call, home: string): Promise<unknown> {
-        // push only the call to its home
-        const { outcomes } = await this.#remote.push(home, {
-            mutations: [{ id: RequestId.create(this.$environment), calls: [call] }],
-            writerId: this.$writerId,
-            chain: [],
-        });
+        // push only the call to its home, until the client closes
+        const { outcomes } = await this.#remote.push(
+            home,
+            {
+                mutations: [{ id: RequestId.create(this.$environment), calls: [call] }],
+                writerId: this.$writerId,
+                chain: [],
+            },
+            this.#closing.signal,
+        );
 
         // throw a failure or return the result
         const { outcome } = present(outcomes[0], "the pushed call's outcome");
