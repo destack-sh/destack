@@ -339,6 +339,7 @@ Usage: destack card <command>
   <id> series         Read series
   <id> detach         Detach
   <id> attach         Attach
+  <id> undo           Undo
   <id> retitle-ideas  Retitle to Ideas
 
   -h, --help              Show help
