@@ -457,7 +457,11 @@ export class Universe implements AsyncDisposable {
         connected.resolve(session);
 
         // answer each package to bearers of the universe's access tokens
-        const verifier = AccountAuthentication.universe(database, issuer, options.environment);
+        const verifier = AccountAuthentication.universe(
+            database.snapshot(),
+            issuer,
+            options.environment,
+        );
         const connections = new ObjectConnectionHost(options.environment.telemetry);
         const catalogue = UNIVERSE_CATALOGUE.map((catalogued) =>
             store.implement(
