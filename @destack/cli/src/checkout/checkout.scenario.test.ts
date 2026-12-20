@@ -15,7 +15,7 @@ const NEXT_RELEASE = "2026.10.0";
 const Created = schema.looseObject({ id: schema.identifier("installation") });
 
 /** A printed release's version and image. */
-const Published = schema.looseObject({
+const PublishOutput = schema.looseObject({
     releases: schema.array(
         schema.looseObject({
             package: schema.looseObject({ version: schema.string() }),
@@ -24,8 +24,11 @@ const Published = schema.looseObject({
     ),
 });
 
+/** A printed release list's identifiers. */
+const ReleaseOutput = schema.array(schema.looseObject({ id: schema.identifier("release") }));
+
 /** A printed installation revision's build. */
-const Revised = schema.looseObject({
+const RevisionOutput = schema.looseObject({
     build: schema.looseObject({ id: schema.identifier("build") }),
 });
 
@@ -59,7 +62,9 @@ async function json(
 async function build(terminal: TestCli, target: Installation) {
     // read the revision, then its build
     const revisionId = present(target.desired, `the revision of ${target.name}`).id;
-    const revision = Revised.parse(await json(terminal, ["installation-revision", revisionId]));
+    const revision = RevisionOutput.parse(
+        await json(terminal, ["installation-revision", revisionId]),
+    );
     const built = Built.parse(await json(terminal, ["installation:build", revision.build.id]));
 
     return { source: built.source, image: built.image, state: built.state };
@@ -117,7 +122,7 @@ test("follow latest then pin", async () => {
 
     // publish a committed checkout, allowing the stack to publish
     const { name, directory } = await notebooks(terminal, "committed");
-    const published = Published.parse(
+    const published = PublishOutput.parse(
         await json(terminal, ["publish", directory], { stdin: "yes\n" }),
     );
     const released = present(published.releases.at(-1), "the published checkout");
@@ -176,7 +181,7 @@ test("publish checkouts with --yes", async () => {
     await git(directory, "remote", "set-url", remote, new URL("/@gone/notebooks.git", url).href);
 
     // publish it, then try one with uncommitted changes
-    const published = Published.parse(await json(terminal, ["publish", directory, "--yes"]));
+    const published = PublishOutput.parse(await json(terminal, ["publish", directory, "--yes"]));
     const uncommitted = await notebooks(terminal, "uncommitted");
     const refused = await terminal.run([
         "--space",
@@ -200,4 +205,41 @@ test("publish checkouts with --yes", async () => {
             `error  cannot release checkout '${uncommitted.directory}': uncommitted changes in 'src/change.ts'`,
         ],
     });
+});
+
+test("publish a checkout again only once it changes", async () => {
+    // publish a committed checkout twice
+    const world = await TestWorld.open(starterHome, { localObjects: DESKTOP_OBJECTS });
+    const terminal = await TestCli.open(await world.computer(HOME), world.owner, { NO_COLOR: "1" });
+    const { directory } = await notebooks(terminal, "committed");
+    const first = PublishOutput.parse(await json(terminal, ["publish", directory, "--yes"]));
+    const again = PublishOutput.parse(await json(terminal, ["publish", directory, "--yes"]));
+
+    // yank the release, then publish the same commit
+    const where = ["--where", `version = ${NEXT_RELEASE}`];
+    const listed = ReleaseOutput.parse(
+        await json(terminal, ["--space", "home", "releases", ...where]),
+    );
+    const newest = present(listed[0], "the first release");
+    const yank = await terminal.run(["release", newest.id, "yank", "--is-yanked"]);
+    expect([yank.code, yank.error]).toEqual([0, ""]);
+    const afterYank = PublishOutput.parse(await json(terminal, ["publish", directory, "--yes"]));
+
+    // commit a change the build reads, then publish it
+    const { files } = terminal.device.environment;
+    const definition = join(directory, "src/package.ts");
+    const source = await files.readTextFile(definition);
+    await files.writeTextFile(definition, source.replace("Start a package", "Begin a package"));
+    await git(directory, "commit", "--quiet", "--all", "--message", "change description");
+    const afterChange = PublishOutput.parse(await json(terminal, ["publish", directory, "--yes"]));
+
+    // expect no release while the image matches, then the next versions after the yank and the change
+    const versions = (output: typeof first) =>
+        output.releases.map((release) => release.package.version);
+    expect([versions(first), versions(again), versions(afterYank), versions(afterChange)]).toEqual([
+        [NEXT_RELEASE],
+        [],
+        ["2026.10.1"],
+        ["2026.10.2"],
+    ]);
 });
