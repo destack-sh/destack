@@ -19,7 +19,7 @@ import {
     renderToString,
     ViewMountContext,
 } from "@destack/view";
-import { framedMount, testMount } from "@destack/view/test";
+import { testMount } from "@destack/view/test";
 import { defineView } from "@destack/view/declare";
 import { ViewServer } from "@destack/view/static";
 import { Scenario } from "@destack/scenario";
@@ -231,7 +231,7 @@ test.each(RENDERED)("render %s to a string", async (_exported, scenario) => {
     );
 
     // mount the part outside a shell, as a page showing rows has a mount
-    const mount = { ...framedMount(null), host: null };
+    const mount = testMount(null);
     const warned = warn.mock.calls.length;
     const errored = error.mock.calls.length;
     const html = renderToString(() => (
