@@ -1339,7 +1339,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         return this.cache.guards;
     }
 
-    /** The type's guard: declared, else a presentable type's showing its face and where it is. */
+    /** The type's guard: declared, else a presentable type's showing its presentation and place. */
     get guard(): ObjectGuard | undefined {
         // take the declared guard, else none for a type without one
         const guard = ObjectGuard.of(this.definition);
@@ -1347,15 +1347,15 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
             return guard;
         }
 
-        // show the columns that find, order and decide on an object beside its face
+        // show the presentation and the columns that find and order
         const parent = this.parent === undefined ? [] : ["parent"];
         const place = this.ordering === undefined ? [] : [...this.ordering.within, "position"];
         const attributes = Object.values(this.mapping.attributes);
         const key = this.numbering === undefined ? [] : Numbered.fields(this.numbering);
         const marks = this.lifecycle.marks;
-        const face = [...guard.except, ...key, ...parent, ...place, ...marks, ...attributes];
+        const shown = [...guard.except, ...key, ...parent, ...place, ...marks, ...attributes];
 
-        return { read: guard.read, except: [...new Set(face)] };
+        return { read: guard.read, except: [...new Set(shown)] };
     }
 
     /** Report whether rows show a reader a guarded field with personal values, unconcealed. */

@@ -19,7 +19,7 @@ type GuardedDefinition = Pick<
 
 /** How a type's guard and listing decide who reads each field. */
 export const ObjectGuard = {
-    /** Read a type's guard: declared, else a presentable type's over every field but its face. */
+    /** Read a type's guard: declared, else a presentable type's over all but its presentation. */
     of(definition: GuardedDefinition): ObjectGuard | undefined {
         const reading = ObjectGuard.reading(definition);
 
@@ -27,7 +27,7 @@ export const ObjectGuard = {
         if (definition.guard !== undefined) {
             return definition.guard;
         }
-        // guard a presentable type's fields at its read permission, but its face
+        // guard a presentable type's fields at its read permission, but its presentation
         else if (Presentable.options(definition) !== undefined && reading !== undefined) {
             return { read: reading, except: Presentation.columns(Presentable.of(definition)) };
         }
