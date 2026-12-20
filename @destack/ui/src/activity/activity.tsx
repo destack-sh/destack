@@ -369,6 +369,11 @@ export function ActivityVerb(properties: ActivityElementProperties<HTMLSpanEleme
     return renderElement("span", "activity-verb", properties, styles.change);
 }
 
+/** Render a value in a line, such as the state a change picked. */
+export function ActivityValue(properties: ActivityElementProperties<HTMLSpanElement>): JSX.Element {
+    return renderElement("span", "activity-value", properties, styles.value);
+}
+
 /** The properties of one change of an object's revision. */
 export interface ActivityChangeProperties {
     /** The object's type, which draws its fields' values. */
@@ -415,9 +420,9 @@ function placed(
     // draw the subject of a share as its chip
     else if (part.name === "subject" && "subject" in line) {
         return (
-            <span {...style.attrs(styles.value)}>
+            <ActivityValue>
                 <Value type={{ kind: "person" }} value={line.subject} />
-            </span>
+            </ActivityValue>
         );
     }
 
@@ -433,9 +438,9 @@ function placed(
     }
 
     return (
-        <span {...style.attrs(styles.value)}>
+        <ActivityValue>
             <Value type={object.valueType(line.field, properties)} value={value ?? undefined} />
-        </span>
+        </ActivityValue>
     );
 }
 
