@@ -76,10 +76,10 @@ const styles = style.create({
         alignItems: "center",
         borderWidth: stroke.border,
         borderStyle: "dashed",
-        borderColor: color.input,
+        borderColor: color.border,
         borderRadius: radius[3],
         color: color.foreground,
-        transitionProperty: "background-color, border-color",
+        transitionProperty: "background-color, border-color, box-shadow",
         transitionDuration: motion.durationShort,
         transitionTimingFunction: motion.easingStandard,
     },
@@ -102,12 +102,18 @@ const styles = style.create({
     },
     // show where files may go while they are dragged over the page
     near: {
-        borderColor: { default: swatch.accentMark, [media.forcedColors]: "Highlight" },
+        borderColor: "transparent",
+        outlineWidth: stroke.ring,
+        outlineStyle: "dashed",
+        outlineColor: { default: swatch.accentMark, [media.forcedColors]: "Highlight" },
+        outlineOffset: `calc(-1 * ${stroke.ring})`,
     },
+    // ring the zone the files are over, filled with the accent
     dragging: {
         borderColor: { default: swatch.accentMark, [media.forcedColors]: "Highlight" },
         borderStyle: "solid",
-        backgroundColor: `color-mix(in oklab, ${swatch.accentMark} 8%, ${surfaces.ground})`,
+        boxShadow: `inset 0 0 0 calc(${stroke.ring} - ${stroke.border}) ${swatch.accentMark}`,
+        backgroundColor: swatch.accentTint,
     },
     rejecting: {
         borderColor: { default: swatch.destructiveMark, [media.forcedColors]: "CanvasText" },
@@ -133,18 +139,18 @@ const styles = style.create({
         alignItems: "center",
         justifyContent: "center",
         gap: space[2],
-        borderWidth: stroke.border,
+        borderWidth: stroke.ring,
         borderStyle: "dashed",
         borderColor: { default: swatch.accentMark, [media.forcedColors]: "Highlight" },
-        borderRadius: radius[3],
-        backgroundColor: `color-mix(in oklab, ${swatch.accentMark} 8%, ${surfaces.ground})`,
+        borderRadius: "inherit",
+        backgroundColor: swatch.accentTint,
+        color: swatch.accentTintText,
         fontWeight: weight.medium,
         pointerEvents: "none",
     },
-    // show quietly where files may go while they are dragged elsewhere on the page
+    // ring where files may go, unfilled, while they are dragged elsewhere on the page
     overlayNear: {
-        backgroundColor: `color-mix(in oklab, ${swatch.accentMark} 3%, ${surfaces.ground})`,
-        color: color.mutedForeground,
+        backgroundColor: "transparent",
     },
     overlayPage: {
         position: "fixed",
@@ -157,8 +163,8 @@ const styles = style.create({
     },
     overlayReject: {
         borderColor: { default: swatch.destructiveMark, [media.forcedColors]: "Highlight" },
-        backgroundColor: `color-mix(in oklab, ${surfaces.ground} 92%, transparent)`,
-        color: swatch.destructiveText,
+        backgroundColor: swatch.destructiveTint,
+        color: swatch.destructiveTintText,
     },
     frame: {
         display: "flex",
@@ -170,6 +176,9 @@ const styles = style.create({
         borderRadius: radius[2],
         backgroundColor: color.muted,
         color: color.mutedForeground,
+    },
+    // an icon as large as a resting zone's
+    glyph: {
         fontSize: `calc(5 * ${space[1]})`,
     },
     content: {
@@ -407,6 +416,9 @@ export const Dropzone = defineComponent({
                 get "data-dragging"() {
                     return drop.isDragging ? "" : undefined;
                 },
+                get "data-near"() {
+                    return drop.isNear ? "" : undefined;
+                },
                 get "data-drag"() {
                     return drop.drag;
                 },
@@ -449,6 +461,11 @@ export const Dropzone = defineComponent({
                                             <DropzoneHint />
                                             <DropzoneRefusal />
                                         </DropzoneContent>
+
+                                        {/* Label over the zone the files are over */}
+                                        <Show when={drop.isDragging}>
+                                            <DropzoneOverlay />
+                                        </Show>
                                     </>
                                 ))}
                             </DropzoneContext>
@@ -517,7 +534,7 @@ export function DropzoneTrigger(
 export function DropzoneMedia(properties: DropzoneElementProperties): JSX.Element {
     const zone = useDropzone();
 
-    return renderElement("div", "dropzone-media", properties, styles.frame, {
+    return renderElement("div", "dropzone-media", properties, [styles.frame, styles.glyph], {
         get children() {
             return contentOr(properties, () => (
                 <Icon icon={zone.drag === "reject" ? "ban" : "upload"} />
@@ -625,10 +642,18 @@ export function DropzoneOverlay(properties: DropzoneOverlayProperties): JSX.Elem
                     isRejecting() && styles.overlayReject,
                 ],
                 {
+                    // label the zone only while the files are over it
                     get children() {
+                        if (!zone.isDragging) {
+                            return undefined;
+                        }
+
                         return contentOr(properties, () => (
                             <>
-                                <Icon icon={isRejecting() ? "ban" : "upload"} />
+                                <Icon
+                                    icon={isRejecting() ? "ban" : "upload"}
+                                    xstyle={styles.glyph}
+                                />
                                 {locale().render(
                                     isRejecting() ? t`These files do not fit` : t`Drop to add`,
                                 )}
