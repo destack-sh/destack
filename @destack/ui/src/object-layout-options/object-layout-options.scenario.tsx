@@ -2,6 +2,7 @@ import { none } from "@destack/access";
 import { argument, plural, t } from "@destack/locale";
 import { defineObject, field, type Layout } from "@destack/object";
 import { defineScenario } from "@destack/scenario";
+import { viewInteraction } from "@destack/view/scenario";
 import { schema } from "@destack/schema";
 import { Scope } from "@destack/sync";
 import { createSignal, Show, useLocale } from "@destack/view";
@@ -17,6 +18,7 @@ import {
     ObjectLayoutOptionsGrouping,
     ObjectLayoutOptionsDisplay,
     ObjectLayoutOptionsChildren,
+    ObjectLayoutOptionsCommand,
     ObjectLayoutOptionsNote,
     ObjectLayoutOptionsOrdering,
     ObjectLayoutOptionsGroup,
@@ -111,9 +113,36 @@ export const objectLayoutOptionsNotes = defineScenario({
                                 </Button>
                             </ObjectLayoutOptionsFooter>
                         </Show>
+                        <ObjectLayoutOptionsCommand />
                     </ObjectLayoutOptionsContent>
                 </Popover>
             </ObjectLayoutOptions>
         );
     },
+});
+
+/** Show the command listing the notes as shown while Option is held. */
+export const objectLayoutOptionsCommand = defineScenario({
+    of: ObjectLayoutOptions,
+    interaction: viewInteraction,
+    name: "command",
+    from: objectLayoutOptionsNotes,
+    parameters: {},
+    when: [
+        {
+            click: { role: "radio", name: "List" },
+            then: [{ count: { css: "[data-slot=command-line]" }, is: 0 }],
+        },
+        {
+            keyDown: "Alt",
+            then: [
+                {
+                    text: { css: "[data-slot=command-line] code" },
+                    is: "destack notes --layout priorities",
+                },
+            ],
+        },
+        { keyUp: "Alt" },
+    ],
+    then: [{ count: { css: "[data-slot=command-line]" }, is: 0 }],
 });

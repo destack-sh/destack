@@ -8,6 +8,7 @@ import { Stack } from "../stack/index.ts";
 import { Toaster } from "../toast/index.ts";
 import { ActionButton } from "./action-button.tsx";
 import { ActionDialog } from "./action-dialog.tsx";
+import { ActionMenuButton } from "./action-menu.tsx";
 
 /** Two notes, each to duplicate or save as a template, and a new note. */
 export const actionNotes = defineScenario({
@@ -106,6 +107,51 @@ export const actionCreateFromTemplate = defineScenario({
     ],
 });
 
+/** Show a new note's command while Option is held. */
+export const actionCommandForm = defineScenario({
+    of: wiki,
+    interaction: viewInteraction,
+    name: "commandForm",
+    from: actionNotes,
+    parameters: {},
+    when: [
+        { click: { role: "button", name: "New note" } },
+        {
+            fill: { role: "textbox", name: "Title" },
+            value: "Plan Ada's trip",
+            then: [{ count: { css: "[data-slot=command-line]" }, is: 0 }],
+        },
+        {
+            keyDown: "Alt",
+            then: [
+                {
+                    text: { css: "[data-slot=command-line] code" },
+                    is: "destack note create --title 'Plan Ada'\\''s trip'",
+                },
+            ],
+        },
+        { keyUp: "Alt" },
+    ],
+    then: [{ count: { css: "[data-slot=command-line]" }, is: 0 }],
+});
+
+/** Mark each action of a note's menu as a command to copy while Option is held. */
+export const actionCommandMenu = defineScenario({
+    of: wiki,
+    interaction: viewInteraction,
+    name: "commandMenu",
+    from: actionNotes,
+    parameters: {},
+    when: [
+        { click: { role: "button", name: "More for Incidents" } },
+        {
+            keyDown: "Alt",
+            then: [{ count: { css: "[role=menu] [data-slot=menu-choice]" }, is: 4 }],
+        },
+        { keyUp: "Alt", then: [{ count: { css: "[role=menu] [data-slot=menu-choice]" }, is: 0 }] },
+    ],
+});
+
 /** Render the space's notes and templates, with their actions and a new note. */
 function Notes(): JSX.Element {
     // read the notes and templates by title
@@ -135,6 +181,7 @@ function Notes(): JSX.Element {
                                         aria-label={`Save ${each.title} as template`}
                                         variant="ghost"
                                     />
+                                    <ActionMenuButton aria-label={`More for ${each.title}`} />
                                 </Cluster>
                             </li>
                         );
