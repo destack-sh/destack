@@ -344,9 +344,9 @@ export function ObjectPreview(properties: ObjectPreviewProperties): JSX.Element 
                     </Show>
 
                     {/* Card */}
-                    <Show when={object.type.card.length > 0}>
+                    <Show when={object.type.readable(object.row, object.type.card).length > 0}>
                         <dl {...style.attrs(text.sm, styles.card)}>
-                            <For each={object.type.card}>
+                            <For each={object.type.readable(object.row, object.type.card)}>
                                 {(name) => (
                                     <>
                                         <dt {...style.attrs(styles.label)}>
