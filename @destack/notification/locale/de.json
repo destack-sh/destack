@@ -115,6 +115,16 @@
             "locations": ["src/object/notice.ts"],
             "translation": "Unterbrechung"
         },
+        "1w2g1taav2mza": {
+            "source": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{{$count} update}}",
+                "* {{{$count} updates}}"
+            ],
+            "locations": ["src/object/post.ts"],
+            "translation": ".input {$count :number} .match $count one {{{$count} Update}} * {{{$count} Updates}}"
+        },
         "1xtu0pasq4lsa": {
             "source": "person",
             "context": "label",
@@ -126,6 +136,11 @@
             "context": "option",
             "locations": ["src/setting/setting.ts"],
             "translation": "Push"
+        },
+        "1z9vrppefx9cq": {
+            "source": "{$actor} posted an update on {$title}",
+            "locations": ["src/object/post.ts"],
+            "translation": "{$actor} hat ein Update zu {$title} gepostet"
         },
         "22wr1f76xzgax": {
             "source": "Show banners",
@@ -219,6 +234,11 @@
             "locations": ["src/object/thread.ts"],
             "translation": ".input {$count :number} .match $count one {{{$count} Antwort}} * {{{$count} Antworten}}"
         },
+        "2u6ty32s7chuj": {
+            "source": "Someone posts an update on something you take part in.",
+            "locations": ["src/object/post.ts"],
+            "translation": "Jemand postet ein Update zu etwas, an dem du beteiligt bist."
+        },
         "31sl1zn720dlu": {
             "source": "Scheduled summary",
             "context": "title",
@@ -310,6 +330,12 @@
             "context": "action",
             "locations": ["src/object/notification.ts"],
             "translation": "Zustellen"
+        },
+        "3tsaugbmr8sd7": {
+            "source": "Updates",
+            "context": "title",
+            "locations": ["src/object/post.ts"],
+            "translation": "Updates"
         },
         "6lcknf86lbqt": {
             "source": "Someone starts a comment thread on something you take part in.",

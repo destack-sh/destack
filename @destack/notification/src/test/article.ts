@@ -5,18 +5,18 @@ import { defineObject, definePackage, field, RICH_TEXT, tracked } from "@destack
 import { implementPackage } from "@destack/object/server";
 import { PackageVersion } from "@destack/package";
 import { schema } from "@destack/schema";
-import { comment, presence, reaction } from "@destack/object";
+import { comment, presence, reaction, update } from "@destack/object";
 import { shareable } from "@destack/object";
 import { argument, plural, t } from "@destack/locale";
 
-/** The articles application, whose articles carry comments, reactions and presence. */
+/** The articles application, whose articles carry comments, reactions, updates and presence. */
 export const ARTICLES = PackageVersion.parse({
     id: "package-019f5530-8000-7000-8000-0000000000e2",
     name: "@example/articles",
     version: "2026.10.0",
 });
 
-/** Articles with comments, reactions and presence, shared with editors, commenters and viewers. */
+/** Articles with comments, reactions, updates and presence, shared by role. */
 export const article = defineObject(
     {
         name: "article",
@@ -36,6 +36,7 @@ export const article = defineObject(
         attachments: [
             comment.attach({ by: "comment" }),
             reaction.attach({ by: "comment" }),
+            update.attach({ by: "write" }),
             presence.attach({ by: "read" }),
         ],
         traits: [shareable({}), tracked({ by: "read" })],
