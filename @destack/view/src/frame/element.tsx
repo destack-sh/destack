@@ -324,11 +324,11 @@ function useView(
             else if (next.trust !== previous.trust) {
                 load("trust");
             }
-            // open it at another revision once the initial revision was already known
+            // open it at another revision, or at its first once the open failed
             else if (
-                previous.revision !== undefined &&
                 next.revision !== undefined &&
-                next.revision !== previous.revision
+                next.revision !== previous.revision &&
+                (previous.revision !== undefined || untrack(frame.failure) !== null)
             ) {
                 load("revision");
             }
