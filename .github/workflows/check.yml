@@ -61,7 +61,7 @@ jobs:
         timeout-minutes: 15
         env:
             DESTACK_CACHE_DIRECTORY: /home/runner/.cache/destack
-            DESTACK_WARM_COMMIT: ${{ github.sha }}
+            DESTACK_PREBUILD_COMMIT: ${{ github.sha }}
         steps:
             - name: Check out repository
               uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -81,7 +81,7 @@ jobs:
                       build-
             - name: Build workspace packages and fixture images
               if: steps.build-cache.outputs.cache-hit != 'true'
-              run: just warm
+              run: just prebuild
             - name: Save the build store for scenario runners
               if: steps.build-cache.outputs.cache-hit != 'true'
               uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -302,7 +302,7 @@ jobs:
         timeout-minutes: 20
         env:
             DESTACK_CACHE_DIRECTORY: /home/runner/.cache/destack
-            DESTACK_WARM_COMMIT: ${{ github.sha }}
+            DESTACK_PREBUILD_COMMIT: ${{ github.sha }}
         strategy:
             fail-fast: false
             matrix:

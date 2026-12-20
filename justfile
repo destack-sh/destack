@@ -114,9 +114,9 @@ test directory *arguments:
     cd "{{justfile_directory()}}/@destack/cli"
     bun run --silent dev test "{{justfile_directory()}}/{{directory}}" ${options[@]+"${options[@]}"} ${files[@]+"${files[@]}"}
 
-# build the workspace packages and fixture images into the shared build store once
-warm:
-    cd "{{justfile_directory()}}/@destack/cli" && bun --conditions=development --preload @destack/package/bun/preload src/test/warm.ts
+# prebuild the workspace packages, layer and scenario images into the shared build store once
+prebuild:
+    cd "{{justfile_directory()}}/@destack/cli" && bun --conditions=development --preload @destack/package/bun/preload src/test/prebuild.ts
 
 # bench every package's scenarios --count times in one run, then print the medians
 bench *arguments:
