@@ -145,10 +145,11 @@ export const ViewState = {
         if (isRequestable && failure.code === "FORBIDDEN") {
             return "ungranted";
         }
-        // a newer build or frame format is open
+        // a newer build, frame format or Home revision is open
         else if (
             failure.reason === "BUILD_CONFLICT" ||
-            failure.reason === "FRAME_FORMAT_CONFLICT"
+            failure.reason === "FRAME_FORMAT_CONFLICT" ||
+            failure.reason === "SESSION_CONFLICT"
         ) {
             return "outdated";
         }
