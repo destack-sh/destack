@@ -387,11 +387,23 @@
                 "* {{{$count} cambios}}"
             ]
         },
+        "l8zdpvrq6wps": {
+            "source": "anonymous",
+            "context": "label",
+            "locations": ["src/server/notice.ts"],
+            "translation": "anónimo"
+        },
         "m1k5gbq9lubi": {
             "source": "Time-sensitive alerts",
             "context": "title",
             "locations": ["src/setting/setting.ts"],
             "translation": "Avisos urgentes"
+        },
+        "n394p9fnxt9x": {
+            "source": "anyone",
+            "context": "label",
+            "locations": ["src/server/notice.ts"],
+            "translation": "cualquiera"
         },
         "n5wzr2pt5m9q": {
             "source": "{$actor} replied in {$title}",

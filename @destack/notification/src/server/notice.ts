@@ -1,3 +1,4 @@
+import { principal } from "@destack/access";
 import { Table, TABLE } from "@destack/db";
 import { argument, type Localization, SOURCE_LOCALIZATION, t } from "@destack/locale";
 import {
@@ -322,11 +323,20 @@ async function readObject(
     return { type, record: type.table[TABLE].encode(row) };
 }
 
-/** Read a principal's title from its row, which the space follows. */
+/** Read a principal's title from its row, or name a principal without one. */
 async function readTitle(
     call: MethodCallOf<typeof notice, "notify">,
     subject: Subject,
 ): Promise<string> {
+    // name a caller without identity
+    if (principal.anonymous.is(subject)) {
+        return SOURCE_LOCALIZATION.render(t.context("label")`anonymous`);
+    }
+    // name every caller of a kind as anyone
+    else if (Subject.isWildcard(subject)) {
+        return SOURCE_LOCALIZATION.render(t.context("label")`anyone`);
+    }
+
     // read its row, retried until it arrives
     const reference = Subject.object(subject);
     const type = call.requireType(reference);
