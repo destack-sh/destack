@@ -918,7 +918,7 @@ test("keep shown objects while another of their group joins later", async () => 
                 actions: new ActionRegistry(),
                 theme: destackTheme,
                 sprite: new IconSprite(new IconLibrary([]), new IconSpriteDocument(document)),
-                mount: ViewMount.detached({
+                mount: ViewMount.of({
                     context: CONTEXT,
                     clients: () =>
                         new Map<string, ObjectReplica>([
