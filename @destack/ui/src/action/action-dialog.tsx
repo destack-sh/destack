@@ -1199,7 +1199,7 @@ function ActionChipObjects(properties: {
         <Show when={appearance()}>
             {(shown) => (
                 <>
-                    <ObjectIcon reference={properties.references[0]} appearance={shown()} />
+                    <ObjectIcon reference={properties.references[0]} appearance={appearance()} />
                     {shown().title}
                     <Show when={more() > 0}>
                         <span {...style.attrs(styles.count)}>+{locale().number(more())}</span>

@@ -1,5 +1,5 @@
 import type { ObjectReference } from "@destack/sync";
-import { type JSX, Show, useLink, useObjectAppearance } from "@destack/view";
+import { type JSX, useLink, useObjectAppearance } from "@destack/view";
 import type { View } from "@destack/view/declare";
 import { ObjectTitle } from "../avatar/index.ts";
 import { ObjectIcon } from "../choice-icon/index.ts";
@@ -19,11 +19,7 @@ export function PanelMenuObject(properties: {
     return (
         <PanelMenuItem>
             <PanelMenuButton {...link(properties.reference)}>
-                <Show when={appearance()}>
-                    {(shown) => (
-                        <ObjectIcon reference={properties.reference} appearance={shown()} />
-                    )}
-                </Show>
+                <ObjectIcon reference={properties.reference} appearance={appearance()} />
                 <ObjectTitle reference={properties.reference} />
             </PanelMenuButton>
         </PanelMenuItem>

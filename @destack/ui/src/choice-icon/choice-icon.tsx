@@ -88,13 +88,13 @@ export function ChoiceIcon(properties: {
 export function ObjectIcon(properties: {
     /** The object. */
     readonly reference: ObjectReference;
-    /** How the object appears. */
-    readonly appearance: ObjectAppearance;
+    /** How the object appears, nothing while unread. */
+    readonly appearance: ObjectAppearance | undefined;
 }): JSX.Element {
     return (
         <Mark
-            icon={properties.appearance.icon}
-            color={properties.appearance.color}
+            icon={properties.appearance?.icon}
+            color={properties.appearance?.color}
             image={() => properties.reference}
         />
     );

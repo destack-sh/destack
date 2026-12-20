@@ -248,12 +248,10 @@ export function ObjectChipIcon(): JSX.Element {
     const chip = useObjectChip();
 
     return (
-        <Show when={chip.appearance().icon === undefined ? undefined : chip.appearance()} keyed>
-            {(appearance) => (
-                <span data-slot="object-chip-icon" {...style.attrs(styles.icon)}>
-                    <ObjectIcon reference={chip.reference} appearance={appearance} />
-                </span>
-            )}
+        <Show when={chip.appearance().icon !== undefined}>
+            <span data-slot="object-chip-icon" {...style.attrs(styles.icon)}>
+                <ObjectIcon reference={chip.reference} appearance={chip.appearance()} />
+            </span>
         </Show>
     );
 }
@@ -340,11 +338,7 @@ export function ObjectPreview(properties: ObjectPreviewProperties): JSX.Element 
                 <div data-slot="object-preview" {...style.attrs(styles.preview)}>
                     {/* Icon and type */}
                     <div {...style.attrs(text.xs, styles.type)}>
-                        <Show when={appearance()} keyed>
-                            {(shown) => (
-                                <ObjectIcon reference={properties.reference} appearance={shown} />
-                            )}
-                        </Show>
+                        <ObjectIcon reference={properties.reference} appearance={appearance()} />
                         {locale().capitalize(
                             locale().render(object.type.declared.title, { count: 1 }),
                         )}

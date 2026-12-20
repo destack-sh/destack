@@ -122,7 +122,7 @@ function Found(properties: {
 
     return (
         <Show
-            when={appearance()?.icon !== undefined && image() === undefined && appearance()}
+            when={appearance()?.icon !== undefined && image() === undefined}
             fallback={
                 <Avatar
                     size={properties.size}
@@ -139,18 +139,16 @@ function Found(properties: {
                 </Avatar>
             }
         >
-            {(iconed) => (
-                <Avatar
-                    size={properties.size}
-                    shape={properties.shape}
-                    color={iconed().color}
-                    xstyle={properties.xstyle}
-                >
-                    <AvatarFallback>
-                        <ObjectIcon reference={properties.reference} appearance={iconed()} />
-                    </AvatarFallback>
-                </Avatar>
-            )}
+            <Avatar
+                size={properties.size}
+                shape={properties.shape}
+                color={appearance()?.color}
+                xstyle={properties.xstyle}
+            >
+                <AvatarFallback>
+                    <ObjectIcon reference={properties.reference} appearance={appearance()} />
+                </AvatarFallback>
+            </Avatar>
         </Show>
     );
 }
