@@ -690,7 +690,7 @@ test("take a duration typed in its unit from a select's menu", async () => {
     await wait(0);
     flush();
 
-    // open its menu, read the field in hours, then type ninety minutes and press Enter
+    // open its menu, read the field in hours, then type an hour and a half and press Enter
     container.querySelector<HTMLElement>("[data-slot=action-select]")?.click();
     await wait(0);
     flush();
@@ -699,7 +699,7 @@ test("take a duration typed in its unit from a select's menu", async () => {
         "the estimate's field",
     );
     const shown = typed.value;
-    typed.value = "90m";
+    typed.value = "1h 30m";
     typed.dispatchEvent(new InputEvent("input", { bubbles: true }));
     flush();
     typed.dispatchEvent(

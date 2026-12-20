@@ -95,15 +95,32 @@ test("edit text and numbers", () => {
     expect([text.given, number.given]).toEqual([["Lake", undefined], [0.25]]);
 });
 
-test("write a duration in its largest unit and read typed units", () => {
-    // show three hours, then type ninety minutes, then two days
-    const duration = drawKind({ kind: "duration", unit: "millisecond" }, 10_800_000);
+test("write a duration as people read it and give typed durations as they read", () => {
+    // show three hours and a half, then type ninety minutes, two days, minus an hour and words
+    const duration = drawKind({ kind: "duration", unit: "millisecond" }, 12_600_000);
     const input = present(duration.container.querySelector("input"), "the input");
     const shown = input.value;
-    duration.type("90m");
-    duration.type("2d");
+    const enter = (text: string) => {
+        duration.type(text);
+        input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+        flush();
 
-    expect([shown, duration.given, input.value]).toEqual(["3h", [5_400_000, 172_800_000], "2d"]);
+        return input.value;
+    };
+    const entered = ["90m", "2d", "-PT1H", "soon"].map(enter);
+
+    // give the durations read back as written, and mark a negative length and words
+    expect({
+        shown,
+        entered,
+        given: duration.given,
+        invalid: input.getAttribute("aria-invalid"),
+    }).toEqual({
+        shown: "3h 30m",
+        entered: ["1h 30m", "2d", "-PT1H", "soon"],
+        given: [5_400_000, 172_800_000],
+        invalid: "true",
+    });
 });
 
 test("edit a struct's members and a variant's kind", () => {
