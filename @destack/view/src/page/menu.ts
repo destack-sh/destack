@@ -120,6 +120,8 @@ export interface MenuSource {
     readonly follow: (entry: MenuEntry, text: Accessor<string | null>) => MenuInput;
     /** Run an entry, with its input's value where it asks for one. */
     readonly run: (entry: MenuEntry, value: JsonValue | undefined) => void;
+    /** Show what an entry would do with a value of its input, or stop showing it at undefined. */
+    readonly preview: (entry: MenuEntry, value: JsonValue | undefined) => void;
 }
 
 /** The input of an entry as a submenu follows it. */
@@ -147,6 +149,8 @@ export class PageMenu implements MenuSource {
     readonly #listed: Accessor<ReadonlyMap<string, Action>>;
     /** The values given, the rest from where it runs. */
     readonly #given: Partial<ValuesOf<ActionInputs>>;
+    /** Stop the preview showing, absent while none shows. */
+    #stop: (() => void) | undefined;
 
     /** List actions at an element, each with the values given. */
     constructor(
@@ -207,11 +211,31 @@ export class PageMenu implements MenuSource {
 
     /** Run an entry where the menu is, with its input's value where it asks for one. */
     run(entry: MenuEntry, value: JsonValue | undefined): void {
-        // give the value under the input it answers
+        this.preview(entry, undefined);
+        this.#actions.start(this.#action(entry), this.#element(), this.#values(entry, value));
+    }
+
+    /** Show what an entry would do with a value where the menu is, or stop at undefined. */
+    preview(entry: MenuEntry, value: JsonValue | undefined): void {
+        // stop the last preview
+        this.#stop?.();
+        this.#stop = undefined;
+
+        // show the new one
+        if (value !== undefined) {
+            const action = this.#action(entry);
+            this.#stop = this.#actions.preview(action, this.#element(), this.#values(entry, value));
+        }
+    }
+
+    /** Give a value under the input it answers, beside the values given. */
+    #values(entry: MenuEntry, value: JsonValue | undefined): Partial<ValuesOf<ActionInputs>> {
+        // put the value under the input a pick or an enter asks for
         const { state } = entry;
         const isAsked = state.kind === "pick" || state.kind === "enter";
         const picked = isAsked && value !== undefined ? { [state.input.name]: value } : {};
-        this.#actions.start(this.#action(entry), this.#element(), { ...this.#given, ...picked });
+
+        return { ...this.#given, ...picked };
     }
 
     /** Read the action an entry lists. */

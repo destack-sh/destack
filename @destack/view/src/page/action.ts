@@ -134,6 +134,8 @@ export interface ActionHandler<Inputs extends ActionInputs = ActionInputs> {
     readonly accepts?: (values: Partial<ValuesOf<Inputs>>, element: Element | null) => boolean;
     /** Report whether what it turns on is on, absent for what turns nothing on. */
     readonly isOn?: (element: Element | null) => boolean;
+    /** Show what it would do with some values, without doing it, until the returned stop. */
+    readonly preview?: (values: Partial<ValuesOf<Inputs>>, element: Element | null) => () => void;
 }
 
 /** A handler with the element it handles actions in, absent for the whole page. */
@@ -610,6 +612,11 @@ export class ActionRegistry {
                         mapValues<JsonObject, ValuesOf<Inputs>>(values, (value) => value),
                         origin,
                     ) ?? true,
+                preview: (values, origin) =>
+                    handler.preview?.(
+                        mapValues<JsonObject, ValuesOf<Inputs>>(values, (value) => value),
+                        origin,
+                    ) ?? (() => undefined),
             },
         };
         const given = this.#upsert(element);
@@ -2104,6 +2111,17 @@ export class ActionRegistry {
             },
             { signal },
         );
+    }
+
+    /** Show what an action would do with some values, until the stop, absent where none shows. */
+    preview<Inputs extends ActionInputs>(
+        action: Action<Inputs>,
+        element: Element | null,
+        given: Partial<ValuesOf<Inputs>>,
+    ): (() => void) | undefined {
+        const key = DeclarationReference.key(action.reference);
+
+        return this.#handling(key, element)?.handler.preview?.(given, element);
     }
 
     /** Run an action as a person does from a control, showing them where it fails. */
