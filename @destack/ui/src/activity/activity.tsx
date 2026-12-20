@@ -46,8 +46,11 @@ const styles = style.create({
         color: color.foreground,
         fontWeight: weight.medium,
     },
+    // pin the time to the line's end, on one line
     time: {
+        marginInlineStart: "auto",
         color: color.mutedForeground,
+        whiteSpace: "nowrap",
     },
     // the words of a change, its values standing out from them
     change: {
@@ -97,15 +100,15 @@ const styles = style.create({
     },
     // set an item's words apart on a card, such as a comment's
     card: {
+        // anchor a button over its corner
+        position: "relative",
         display: "flex",
         flexDirection: "column",
         gap: space[1],
         paddingBlock: space[2],
         paddingInline: space[3],
-        borderWidth: stroke.border,
-        borderStyle: "solid",
-        borderColor: color.border,
         borderRadius: radius[3],
+        backgroundColor: color.muted,
     },
     // end the feed with room before what follows it, such as a composer
     activity: {
@@ -157,6 +160,8 @@ const styles = style.create({
         width: size[2],
         height: size[2],
         borderRadius: radius.full,
+        // clip an avatar in it to the circle
+        overflow: "hidden",
         backgroundColor: color.muted,
         color: color.mutedForeground,
         // keep the line off the badge's edge
