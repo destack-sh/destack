@@ -34,10 +34,10 @@ const styles = style.create({
         backgroundColor: color.mutedForeground,
     },
     hue: (background: string) => ({ backgroundColor: background }),
-    // cover the pill's end with the cross under the pointer or the focus
+    // cover the dot with the cross under the pointer or the focus
     remove: {
         position: "absolute",
-        insetInlineEnd: space[1],
+        insetInlineStart: `calc(${space[2]} * 1.5 - ${space[3]} / 2)`,
         width: space[3],
         height: space[3],
         minWidth: 0,
@@ -84,17 +84,17 @@ export function ObjectTag(properties: {
     );
 }
 
-/** Render the button taking a tag off the object of a type where it stands. */
+/** Render the button taking a tagging off the object of a type where it stands. */
 export function ObjectTagRemove(properties: {
     /** The type of the tagged object. */
     readonly object: ObjectType;
-    /** The tag. */
-    readonly tag: ObjectTagRow;
+    /** The tagging putting the tag on the object. */
+    readonly tagging: Pick<FindResult<typeof tagging, typeof tagging>, "id" | "scope">;
 }): JSX.Element {
     return (
         <ActionButton
             action={tagging.action("untag", properties.object)}
-            given={{ tag: properties.tag.id }}
+            given={{ tagging: tagging.reference(properties.tagging.scope, properties.tagging.id) }}
             icon="x"
             variant="ghost"
             size="sm"

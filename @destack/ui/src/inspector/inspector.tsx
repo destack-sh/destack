@@ -501,7 +501,7 @@ function InspectorTags(properties: { readonly object: LookupObject }): JSX.Eleme
                                 <ObjectTag tag={found()}>
                                     <ObjectTagRemove
                                         object={properties.object.type}
-                                        tag={found()}
+                                        tagging={one}
                                     />
                                 </ObjectTag>
                             )}
