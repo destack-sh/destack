@@ -452,9 +452,19 @@ export function InspectorActivity(properties: {
         return found().length === 1 && hasActivity ? first : undefined;
     };
 
+    // title the section
+    const locale = useLocale();
+
     return (
         <Show when={one()}>
-            {(object) => <ObjectActivity object={object().type} row={object().row} />}
+            {(object) => (
+                <ObjectProperties>
+                    <ObjectPropertiesTitle>
+                        {locale().render(t.context("title")`Activity`)}
+                    </ObjectPropertiesTitle>
+                    <ObjectActivity object={object().type} row={object().row} />
+                </ObjectProperties>
+            )}
         </Show>
     );
 }

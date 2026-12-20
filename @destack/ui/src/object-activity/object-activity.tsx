@@ -38,7 +38,6 @@ import {
     ActivityThreadsContext,
     ActivityTimeline,
 } from "../activity/index.ts";
-import { Section, SectionHeader, SectionTitle } from "../section/index.ts";
 
 /** The change a new comment makes, as a refusal reports it. */
 export const COMMENT_CHANGE: ActionChange = {
@@ -109,10 +108,7 @@ export function ObjectActivity(properties: ObjectActivityProperties): JSX.Elemen
     );
 
     return (
-        <Section>
-            <SectionHeader>
-                <SectionTitle>{locale().render(t.context("title")`Activity`)}</SectionTitle>
-            </SectionHeader>
+        <>
             <Activity aria-label={locale().render(t.context("title")`Activity`)}>
                 {/* Comments and changes, quoting the text threads select once one does */}
                 <Show
@@ -135,7 +131,7 @@ export function ObjectActivity(properties: ObjectActivityProperties): JSX.Elemen
             <Show when={isCommentable()}>
                 <ActivityComposer onComment={send} />
             </Show>
-        </Section>
+        </>
     );
 }
 
