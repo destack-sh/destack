@@ -1,6 +1,6 @@
 import { principal } from "@destack/access";
 import { argument, plural, t } from "@destack/locale";
-import { schema } from "@destack/schema";
+import { present, schema } from "@destack/schema";
 import { Scope } from "@destack/sync";
 import { expect, test } from "@destack/test";
 import { defineObject, definePackage, field, shareable, tracked, update } from "../index.ts";
@@ -17,7 +17,9 @@ const project = defineObject(
         scope: [principal.space],
         fields: {
             title: field.string(schema.string().min(1)),
-            health: field.rollup("last", "updates", { column: "health", by: "createdAt" }),
+            health: field
+                .rollup("last", "updates", { column: "health", by: "createdAt" })
+                .labeled(t`health`),
         },
         attachments: [update.attach({ by: "write" })],
         traits: [shareable({}), tracked({ by: "read" })],
@@ -79,4 +81,72 @@ test("post updates, read the latest health and its rollup, edit and delete one",
         deleted: ["onTrack", "onTrack"],
         author: principal.user.reference(Scope.universe.id, users.alice),
     });
+});
+
+test("set the latest health through a setter posting an update", async () => {
+    // build the health setter's call under a project, with a health and a note
+    const setter = project.setter("health");
+    const call = present(setter.call, "the health setter's call");
+    const subject = principal.user.reference(Scope.universe.id, users.alice);
+    const parent = project.reference("space-1", "project-1");
+    const calls = await call.calls(
+        { values: { projects: parent, health: "atRisk" } },
+        {
+            context: {
+                subject,
+                scope: "space-1",
+                installation: undefined,
+                moment: { now: 1_767_268_800_000, timeZone: "UTC" },
+            },
+            typeOf: () => project,
+            read: async () => [{ id: "project-1", scope: "space-1" }],
+        },
+    );
+
+    // post an update under the project with the health alone, as setters set one value
+    expect({
+        name: setter.name,
+        method: `${call.object.name}.${call.method}`,
+        inputs: setter.inputs.map(({ name, presence }) => [name, presence]),
+        calls,
+    }).toEqual({
+        name: "project.setHealth",
+        method: "update.create",
+        inputs: [
+            ["projects", "required"],
+            ["health", "required"],
+        ],
+        calls: [
+            {
+                scope: "space-1",
+                input: {
+                    parent: { packageId: parent.packageId, type: "project", id: "project-1" },
+                    health: "atRisk",
+                },
+            },
+        ],
+    });
+});
+
+test("refuse a kept rollup without an attachment creation taking its column", () => {
+    // keep a health from updates the type does not attach
+    const unattached = defineObject(
+        {
+            name: "plan",
+            plural: "plans",
+            title: t`${plural(argument("count"), { one: "plan", other: "plans" })}`,
+            scope: [principal.space],
+            fields: {
+                health: field
+                    .rollup("last", "updates", { column: "health", by: "createdAt" })
+                    .labeled(t`health`),
+            },
+            traits: [shareable({})],
+        },
+        (method) => ({ create: method.create() }),
+    );
+
+    expect(() => unattached.requireValid()).toThrow(
+        new TypeError("object 'plan' keeps 'health' from 'updates', which it does not attach"),
+    );
 });

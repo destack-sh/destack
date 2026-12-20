@@ -3031,12 +3031,14 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         // derive an action setting each input people set, left out by the declared ones
         const named = new Set(declared.map((action) => action.name));
         const setters = this.derived.setters();
-        const set = [...this.#setters()].flatMap(([input, method]) => {
-            // take a setter no declared action replaces, running on every selected object
-            const action = setters.get(input) ?? this.#setter(input, method);
+        const methods = this.#setters();
+        const set = [...setters].flatMap(([input, action]) => {
+            // take a setter no declared action replaces, its update running on every selected object
+            const method = methods.get(input);
             const isOffered =
                 !named.has(action.name) &&
-                rows.every((row) => this.#runsOn(method, row, context.moment.now));
+                (method === undefined ||
+                    rows.every((row) => this.#runsOn(method, row, context.moment.now)));
 
             return isOffered ? [action] : [];
         });
@@ -3092,20 +3094,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         }
 
         // take the selected objects as the parents, and every other input the method takes
-        const parents = new ActionInput({
-            name: this.plural,
-            label: this.title,
-            presence: "required",
-            type: {
-                kind: "object",
-                types: [this.typeReference],
-                source: "selected",
-                where: undefined,
-                within: undefined,
-                under: undefined,
-                initial: undefined,
-            },
-        });
+        const parents = this.#parents();
         const { inputs, template } =
             method.kind === "delete"
                 ? this.#removing(attachment, name)
@@ -3129,6 +3118,24 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
             },
             call,
         );
+    }
+
+    /** Build the input taking the selected objects as the parents of attachments. */
+    #parents(this: ObjectType): ActionInput {
+        return new ActionInput({
+            name: this.plural,
+            label: this.title,
+            presence: "required",
+            type: {
+                kind: "object",
+                types: [this.typeReference],
+                source: "selected",
+                where: undefined,
+                within: undefined,
+                under: undefined,
+                initial: undefined,
+            },
+        });
     }
 
     /** Read what adding an attachment under each selected object asks, the parent aside. */
@@ -3457,6 +3464,77 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
                 icon: field.icon ?? KIND_ICONS.update,
             },
             ActionCall.field(this, method, input),
+        );
+    }
+
+    /** List each labeled kept rollup with the action posting the attachment it keeps. */
+    #keptSetters(this: ObjectType): [string, Action][] {
+        return Object.entries(this.fields).flatMap(([name, field]) => {
+            const isSet = field.kept?.measure === "last" && field.label !== undefined;
+
+            return isSet ? [[name, this.#keptSetter(name, field)]] : [];
+        });
+    }
+
+    /** Build the action setting a kept rollup by creating its attachment with the kept value. */
+    #keptSetter(this: ObjectType, name: string, field: Field): Action {
+        // read the relation and the column the rollup keeps
+        const { via, column } = present(field.kept, `the kept rollup '${name}'`);
+
+        // refuse a rollup over no attachment, or one whose creation does not take the column
+        const attachment = this.attachments.find(({ object }) => object.plural === via)?.object;
+        if (attachment === undefined) {
+            throw new TypeError(
+                `object '${this.name}' keeps '${name}' from '${via}', which it does not attach`,
+            );
+        }
+        const create = Object.keys(attachment.methods).find((method) => {
+            const isCreate = attachment.method(method).kind === "create";
+
+            return isCreate && attachment.inputs(method).some((input) => input.name === column);
+        });
+        if (create === undefined) {
+            throw new TypeError(
+                `object '${this.name}' keeps '${name}' from '${via}', whose creation does not take '${column}'`,
+            );
+        }
+
+        // ask the kept column under the rollup's name and label, and the inputs the creation requires
+        const label = present(field.label, `the label of rollup '${name}'`);
+        const inputs = this.#adding(attachment, create).inputs.filter(
+            (input) => input.name === column || input.presence === "required",
+        );
+        const asked = inputs.map((input) =>
+            input.name === column ? input.named(name).labeled(label) : input,
+        );
+        const template = Template.of(
+            Object.fromEntries(
+                inputs.map((input) => [
+                    input.name,
+                    new Variable(input.name === column ? name : input.name),
+                ]),
+            ),
+        );
+        const call = new ActionCall(create, {
+            object: attachment,
+            method: create,
+            inputs: [this.#parents(), ...asked],
+            template,
+            target: undefined,
+            parent: this.plural,
+        });
+
+        // name and title it as every other setter
+        const title = t.context("action")`Change ${argument("field")}`;
+
+        return new Action(
+            this.package,
+            {
+                name: Action.nameOf(this, `set${Casing.pascal(name)}`),
+                title: { ...title, values: { field: label } },
+                icon: field.icon ?? KIND_ICONS.update,
+            },
+            call,
         );
     }
 
@@ -5204,12 +5282,12 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
             scopes: once(() => ObjectType.#scopeTypes(type.declared.scope)),
             setters: once(
                 () =>
-                    new Map(
-                        [...type.#setters()].map(([input, method]) => [
-                            input,
-                            type.#setter(input, method),
-                        ]),
-                    ),
+                    new Map([
+                        ...[...type.#setters()].map(
+                            ([input, method]) => [input, type.#setter(input, method)] as const,
+                        ),
+                        ...type.#keptSetters(),
+                    ]),
             ),
             propertyUpdate: once(() =>
                 Object.keys(type.methods).find(
