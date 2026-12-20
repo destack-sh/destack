@@ -209,7 +209,7 @@ export const CollapsibleContent = defineComponent({
         const layout = (): style.Styles => (properties.variant === "line" ? styles.line : null);
 
         return (
-            <DisclosurePanel isOpen={() => state.isOpen()}>
+            <DisclosurePanel>
                 {renderElement("div", "collapsible-content", rest, layout, {
                     get "data-open"() {
                         return state.isOpen() ? "" : undefined;

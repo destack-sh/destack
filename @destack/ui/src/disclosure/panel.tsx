@@ -1,13 +1,7 @@
 import * as style from "@destack/style";
-import { motion } from "@destack/theme/tokens.stylex";
+import { motion, stroke } from "@destack/theme/tokens.stylex";
 import { transitionProperty } from "@destack/theme/motion.stylex";
-import type { Accessor, JSX } from "@destack/view";
-
-/** The clip of a panel while its disclosure opens, which keeps focus rings whole after. */
-const clip = style.keyframes({
-    from: { overflow: "clip" },
-    to: { overflow: "clip" },
-});
+import type { JSX } from "@destack/view";
 
 /** The styles of a native disclosure whose panel grows and shrinks. */
 export const disclosure = style.create({
@@ -24,26 +18,16 @@ export const disclosure = style.create({
     panel: {
         minWidth: 0,
         minHeight: 0,
+        // clip the rows, keeping focus rings whole
         overflow: "clip",
-    },
-    open: {
-        overflow: "visible",
-        animationName: clip,
-        animationDuration: motion.durationMedium,
-        animationTimingFunction: motion.easingStandard,
+        overflowClipMargin: `calc(${stroke.ring} + ${stroke.border})`,
     },
 });
 
 /** Render what a native disclosure shows, in a row that grows and shrinks. */
 export function DisclosurePanel(properties: {
-    /** Whether the disclosure is open. */
-    readonly isOpen: Accessor<boolean>;
     /** The content, whose spacing the row includes. */
     readonly children: JSX.Element;
 }): JSX.Element {
-    return (
-        <div {...style.attrs(disclosure.panel, properties.isOpen() && disclosure.open)}>
-            {properties.children}
-        </div>
-    );
+    return <div {...style.attrs(disclosure.panel)}>{properties.children}</div>;
 }

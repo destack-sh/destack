@@ -345,7 +345,7 @@ export function AccordionContent(
     const item = useAccordionItem();
 
     return (
-        <DisclosurePanel isOpen={() => item.isOpen()}>
+        <DisclosurePanel>
             {renderElement("div", "accordion-content", properties, [text.sm, styles.content], {
                 get "data-open"() {
                     return item.isOpen() ? "" : undefined;
