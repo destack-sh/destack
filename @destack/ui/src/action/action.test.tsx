@@ -239,6 +239,57 @@ test("create from a title and chips", async () => {
     });
 });
 
+test("copy a creation as its command", async () => {
+    // keep what the page copies
+    stubPopovers();
+    const copied: string[] = [];
+    const clipboard = Object.getOwnPropertyDescriptor(navigator, "clipboard");
+    Object.defineProperty(navigator, "clipboard", {
+        configurable: true,
+        value: { writeText: async (text: string) => void copied.push(text) },
+    });
+    onTestFinished(() => {
+        Object.defineProperty(
+            navigator,
+            "clipboard",
+            clipboard ?? { configurable: true, value: undefined },
+        );
+    });
+
+    // start a note, type a title with a quote, and copy the command
+    const create = note.action("create");
+    render(
+        () => {
+            const actions = useActions();
+            onCleanup(actions.handle(create, { run: () => undefined }));
+
+            return (
+                <>
+                    <ActionButton action={create} />
+                    <ActionDialog />
+                </>
+            );
+        },
+        { actions: new ActionRegistry() },
+    );
+    flush();
+    document.querySelector<HTMLButtonElement>("[data-action='note.create']")?.click();
+    await wait(0);
+    flush();
+    const heading = present(
+        document.querySelector<HTMLInputElement>("form input[type=text]"),
+        "the title",
+    );
+    heading.value = "Plan Ada's trip";
+    heading.dispatchEvent(new Event("input", { bubbles: true }));
+    flush();
+    document.querySelector<HTMLButtonElement>("form [data-slot=copy-button]")?.click();
+    await wait(0);
+
+    // quote the title as a shell reads it
+    expect(copied).toEqual(["destack note create --title 'Plan Ada'\\''s trip'"]);
+});
+
 test("label a form's object by its field", async () => {
     // ask for a note's title and its project in one form
     stubPopovers();

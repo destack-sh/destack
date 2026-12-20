@@ -7644,6 +7644,12 @@
             "locations": ["src/text-editor/block.tsx"],
             "translation": "Citation"
         },
+        "hkc9srkd9r45": {
+            "source": "Copy as command",
+            "context": "action",
+            "locations": ["src/action/action-dialog.tsx"],
+            "translation": "Copier comme commande"
+        },
         "hsf4quw60fst": {
             "source": "AM/PM",
             "context": "label",
