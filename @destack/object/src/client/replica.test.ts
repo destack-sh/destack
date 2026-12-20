@@ -2565,10 +2565,10 @@ test("compute rollups in method reads as clients do", async () => {
     const measured = {
         orderBy: { name: "asc" },
         extras: {
-            total: Expression.rollup("sum", "notes", "words"),
-            average: Expression.rollup("avg", "notes", "words"),
-            first: Expression.rollup("min", "notes", "title"),
-            last: Expression.rollup("max", "notes", "title"),
+            total: Expression.rollup("sum", "notes", { column: "words" }),
+            average: Expression.rollup("avg", "notes", { column: "words" }),
+            first: Expression.rollup("min", "notes", { column: "title" }),
+            last: Expression.rollup("max", "notes", { column: "title" }),
             share: Expression.divide(Expression.column("noteCount"), Expression.literal(4)),
         },
     } as const;

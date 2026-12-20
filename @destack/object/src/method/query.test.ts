@@ -416,7 +416,7 @@ test("sort by aggregates", async () => {
     // order them by their starred notes and by name, on the server and in a device's replica
     const query = {
         extras: {
-            starred: Expression.rollup("count", "notes", undefined, { starred: true }),
+            starred: Expression.rollup("count", "notes", { where: { starred: true } }),
         },
         orderBy: { starred: "desc", name: "asc" } as const,
     };

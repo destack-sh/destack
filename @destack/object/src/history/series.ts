@@ -1,4 +1,4 @@
-import { Condition, type OpenCondition, type Rollup, TABLE } from "@destack/db";
+import { Condition, type OpenCondition, type Rollup, type RollupEnd, TABLE } from "@destack/db";
 import { JsonValue, present, schema } from "@destack/schema";
 import type { MethodCall } from "../method/call.ts";
 import { ObjectError } from "../error/error.ts";
@@ -77,7 +77,13 @@ export const RecordSeries = {
                 "READ_INVALID",
                 `measure '${measure}' is invalid: not a rollup of ${context.object.name}`,
             );
+        } else if (expression.function === "first" || expression.function === "last") {
+            throw ObjectError.of(
+                "READ_INVALID",
+                `measure '${measure}' is invalid: rollup '${expression.function}' has no series`,
+            );
         }
+        const folded = expression.function;
         const end = Math.min(before, context.now);
         const starts = Array.from(
             { length: Math.max(0, Math.ceil((end - from) / step)) },
@@ -192,7 +198,7 @@ export const RecordSeries = {
         // fold each step's values as the rollup does, skipping an absent measure
         const steps = starts.flatMap((start, index) => {
             const measured = values[index] ?? [];
-            const value = fold(expression.function, measured);
+            const value = fold(folded, measured);
 
             return value === undefined ? [] : [{ start, value, events: measured.length }];
         });
@@ -202,7 +208,7 @@ export const RecordSeries = {
 };
 
 /** Fold measured values as a rollup does: a count is zero without values, the others absent. */
-function fold(measure: Rollup, values: readonly number[]): number | undefined {
+function fold(measure: Exclude<Rollup, RollupEnd>, values: readonly number[]): number | undefined {
     // count every value, even none
     if (measure === "count") {
         return values.length;

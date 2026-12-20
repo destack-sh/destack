@@ -34,6 +34,7 @@ import {
     Expression,
     type JsonCondition,
     type Rollup,
+    type RollupOptionsOf,
     type SQL,
     type Encryption,
     type Select,
@@ -85,6 +86,7 @@ const ROLLUP_REQUIRED = {
     avg: false,
     min: false,
     max: false,
+    last: false,
 } as const satisfies Readonly<Record<Rollup, boolean>>;
 
 /** The fields of a structured value. */
@@ -1077,8 +1079,20 @@ export class Field<Configuration extends FieldConfiguration = FieldConfiguration
             return undefined;
         }
         const [measure, via, options] = this.source.arguments;
+        const where = options?.where === undefined ? {} : { where: options.where };
 
-        return Expression.rollup(measure, via, options?.column, options?.where);
+        // build the measure's expression
+        if (measure === "last") {
+            const column = present(options?.column, "a last rollup's column");
+            const by = present(options?.by, "a last rollup's order");
+
+            return Expression.rollup(measure, via, { column, by, ...where });
+        } else if (measure === "count") {
+            return Expression.rollup(measure, via, where);
+        }
+        const column = present(options?.column, `a ${measure} rollup's column`);
+
+        return Expression.rollup(measure, via, { column, ...where });
     }
 
     /** The referenced object type, for references to objects. */
@@ -2711,18 +2725,15 @@ type RollupConfiguration<Required extends boolean> = FieldConfigurationOf<{
 /** A field computed on each read from related objects, stored nowhere. */
 export type RollupField<Required extends boolean = boolean> = Field<RollupConfiguration<Required>>;
 
-/** What a rollup measures of its related objects: a field, and which objects. */
+/** What a rollup measures of its related objects. */
 export type RollupOptions = {
     /** The measured field, absent for a count. */
     readonly column?: string;
+    /** The field that orders the objects of a last rollup. */
+    readonly by?: string;
     /** The values the measured objects' fields have. */
     readonly where?: JsonCondition;
 };
-
-/** The options of a measure: a count reads no field, the other measures read one. */
-type RollupOptionsOf<Measure extends Rollup> = Measure extends "count"
-    ? [options?: { readonly where?: JsonCondition }]
-    : [options: RollupOptions & { readonly column: string }];
 
 /** Declare a rollup field: a count is a number, another measure absent without related objects. */
 function rollup<const Measure extends Rollup>(
