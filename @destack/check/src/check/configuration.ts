@@ -37,6 +37,12 @@ const TYPE_AWARE_RULES = [
     "typescript/no-unnecessary-type-assertion",
 ] as const;
 
+/** The signals package, whose computeds join no server render's owners unless solid-js wraps it. */
+const SIGNALS_IMPORT = {
+    name: "@solidjs/signals",
+    message: "import from solid-js, which resolves the build for the server and the browser",
+};
+
 /** The dependency specifier protocol linking a package from a path, as Bun and Yarn read it. */
 const LINK_PROTOCOL = "link:";
 
@@ -183,6 +189,11 @@ export function lintConfiguration(
                 rules: { "typescript/no-floating-promises": ["error", { ignoreVoid: true }] },
             },
             {
+                // read signals through solid-js, whose build each target resolves
+                files: ["**/*.ts", "**/*.tsx"],
+                rules: { "eslint/no-restricted-imports": ["error", { paths: [SIGNALS_IMPORT] }] },
+            },
+            {
                 // stop server code from importing declarations and client-safe layers
                 files: [
                     "**/src/service/**",
@@ -194,7 +205,10 @@ export function lintConfiguration(
                 rules: {
                     "eslint/no-restricted-imports": [
                         "error",
-                        { patterns: ["**/server", "**/server/**", "*/server"] },
+                        {
+                            paths: [SIGNALS_IMPORT],
+                            patterns: ["**/server", "**/server/**", "*/server"],
+                        },
                     ],
                 },
             },
