@@ -1,30 +1,37 @@
-import type { Choice } from "@destack/object";
-import type { ObjectReference, ObjectTypeReference } from "@destack/sync";
+import { relationship } from "@destack/object";
+import { ObjectReference } from "@destack/sync";
+import { present } from "@destack/schema";
 import { useContext } from "solid-js";
-import { ActionHost } from "../page/action.ts";
+import { ActionHost, PRINCIPALS } from "../page/action.ts";
 import { ViewMountContext } from "../page/context.ts";
-import { useLocale } from "../page/locale.ts";
 import { type Accessor, createMemo } from "../solid/reactive.ts";
+import { useClient, useQuery } from "./query.ts";
 
-/** List the people and installations with a permission on an object, each titled. */
+/** List the principals with a permission on an object. */
 export function useSubjects(
     object: Accessor<ObjectReference>,
     permission: Accessor<string>,
-    kinds: readonly ObjectTypeReference[],
-): Accessor<readonly Choice[]> {
-    // ask the object's space, again as the object, permission or clients change
+): Accessor<readonly ObjectReference[]> {
+    // follow the object's relationships
+    //  NOTE #Incomplete: changes to the enclosing scopes' relationships show after a reload
     const mount = useContext(ViewMountContext);
-    const locale = useLocale();
+    const client = useClient({ relationship });
+    const relationships = useQuery(() =>
+        client.relationship.findMany({ where: { objectKey: ObjectReference.key(object()) } }),
+    );
 
+    // ask again as the relationships change
     return createMemo(async () => {
-        const { clients, open } = mount();
+        // depend on the relationships
+        void relationships();
 
-        return await ActionHost.subjects(
-            { clients: clients(), open },
-            object(),
-            permission(),
-            kinds,
-            locale(),
+        // ask the object's scope
+        const target = object();
+        const own = present(
+            mount().clients().get(target.scope),
+            `the client of scope '${target.scope}'`,
         );
+
+        return await ActionHost.lookup(own, target, permission(), PRINCIPALS);
     });
 }
