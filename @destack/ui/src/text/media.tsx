@@ -74,11 +74,10 @@ const styles = style.create({
         borderRadius: radius[3],
         userSelect: "none",
     },
-    // an object's picture with its caption under it
+    // a picture and its caption
     figure: {
         display: "flex",
         flexDirection: "column",
-        gap: space[2],
         margin: 0,
         userSelect: "none",
     },
@@ -138,9 +137,6 @@ const styles = style.create({
         maxWidth: "100%",
         height: "auto",
         borderRadius: radius[2],
-    },
-    caption: {
-        color: color.mutedForeground,
     },
     // a caption input, read as the caption until focused
     captionInput: {
@@ -298,16 +294,12 @@ export function TextEmbedBlock(properties: TextBlockProperties): JSX.Element {
                             }
                             fallback={
                                 <Show when={shown().caption}>
-                                    {(caption) => (
-                                        <figcaption {...style.attrs(styles.caption)}>
-                                            {caption()}
-                                        </figcaption>
-                                    )}
+                                    {(caption) => <figcaption>{caption()}</figcaption>}
                                 </Show>
                             }
                         >
                             {(field) => (
-                                <figcaption {...style.attrs(styles.caption)}>
+                                <figcaption>
                                     <TextEmbedCaption
                                         type={shown().object.type}
                                         row={shown().object.row}
