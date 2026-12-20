@@ -119,12 +119,12 @@ export interface NotificationRuleDefinition<Object extends ObjectType = ObjectTy
 
 A field rule holds when the field changes to a value, or to the value `is` names.
 
-| Audience      | Who it notifies                                                         |
-| ------------- | ----------------------------------------------------------------------- |
-| `subscribers` | the subscribers of the source, its `via` objects and their parents      |
-| `field`       | the person a subject field names, subscribed for `reason`               |
-| `readers`     | every user who reads the source                                         |
-| `mentioned`   | the people the source's texts start to mention, subscribed as `mention` |
+| Audience      | Who it notifies                                                                    |
+| ------------- | ---------------------------------------------------------------------------------- |
+| `subscribers` | the subscribers of the source, its `via` objects and their parents                 |
+| `field`       | the person a subject field names, subscribed for `reason`                          |
+| `readers`     | every user who reads the source                                                    |
+| `mentioned`   | the people and agents the source's texts start to mention, subscribed as `mention` |
 
 #### Actions
 
@@ -216,12 +216,12 @@ export const draft = defineObject({
 A person gets one notice per revision, from the first rule that reaches them, and only for a source they read.
 Every package also takes the engine's rules, after the rules that name people.
 
-| Rule        | Who it notifies                                               |
-| ----------- | ------------------------------------------------------------- |
-| `changed`   | the subscribers at the `all` level, of each update            |
-| `mentioned` | the people a change of a text starts to mention, with a quote |
-| `thread`    | the participants of a `comment`'s object, of a new thread     |
-| `reply`     | the participants of a thread, of each reply in it             |
+| Rule        | Who it notifies                                                          |
+| ----------- | ------------------------------------------------------------------------ |
+| `changed`   | the subscribers at the `all` level, of each update                       |
+| `mentioned` | the people and agents a change of a text starts to mention, with a quote |
+| `thread`    | the participants of a `comment`'s object, of a new thread                |
+| `reply`     | the participants of a thread, of each reply in it                        |
 
 The author of a revision subscribes to its object, as `author` on a creation and else as `participating`.
 A later revision of the same thread within `collapse` counts up the person's notice.
