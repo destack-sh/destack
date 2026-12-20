@@ -5,6 +5,7 @@ import {
     notes,
     textEditorDocument,
     textEditorEmpty,
+    textEditorPlan,
     textEditorSuggestions,
 } from "./text-editor.scenario.tsx";
 
@@ -276,6 +277,29 @@ export const textEditorWriteByKeys = defineScenario({
                 { texts: { css: "[data-type=heading]" }, is: ["Budget"] },
                 { texts: { css: "[data-type=paragraph]" }, is: ["Budget"] },
             ],
+        },
+    ],
+});
+
+/** Drag a todo by its handle above the todo before it, and drop it there. */
+export const textEditorDragLine = defineScenario({
+    of: TextEditor,
+    interaction: viewInteraction,
+    name: "dragLine",
+    from: textEditorPlan,
+    parameters: {},
+    when: [
+        { pointerMove: { text: "Book the venue" } },
+        { pointerMove: { role: "button", name: "Open block menu" } },
+        { pointerDown: {} },
+        { pointerMove: { text: "Pick a date" }, position: { x: 10, y: 2 } },
+        {
+            pointerMove: { text: "Pick a date" },
+            position: { x: 12, y: 3 },
+        },
+        {
+            pointerUp: {},
+            then: [{ names: { role: "checkbox" }, is: ["Book the venue", "Pick a date"] }],
         },
     ],
 });

@@ -650,29 +650,6 @@ export const textEditorSelectFromMargin = defineScenario({
     ],
 });
 
-/** Drag a todo by its handle above the todo before it, and drop it there. */
-export const textEditorDragLine = defineScenario({
-    of: TextEditor,
-    interaction: viewInteraction,
-    name: "dragLine",
-    from: textEditorPlan,
-    parameters: {},
-    when: [
-        { pointerMove: { text: "Book the venue" } },
-        { pointerMove: { role: "button", name: "Open block menu" } },
-        { pointerDown: {} },
-        { pointerMove: { text: "Pick a date" }, position: { x: 10, y: 2 } },
-        {
-            pointerMove: { text: "Pick a date" },
-            position: { x: 12, y: 3 },
-        },
-        {
-            pointerUp: {},
-            then: [{ names: { role: "checkbox" }, is: ["Book the venue", "Pick a date"] }],
-        },
-    ],
-});
-
 /** Mention a person by typing an at sign and the start of their name. */
 export const textEditorMention = defineScenario({
     of: TextEditor,
