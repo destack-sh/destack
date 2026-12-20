@@ -45,14 +45,14 @@ import {
 } from "@destack/db";
 import { Message, NumberFormat, type Localization } from "@destack/locale";
 import {
-    schema,
-    toJsonSchema,
-    type Identifier,
+    Identifier,
+    type JsonObject,
     JsonValue,
     MergePatch,
     PlainDate,
     present,
-    type JsonObject,
+    schema,
+    toJsonSchema,
 } from "@destack/schema";
 import type { BuilderCall } from "../object/description.ts";
 import type { ObjectConstraint } from "../object/constraint.ts";
@@ -1238,7 +1238,7 @@ export class Field<Configuration extends FieldConfiguration = FieldConfiguration
         else if (named !== undefined) {
             return { kind: named };
         }
-        // take a message, a text's spans, or plain text
+        // take a message and a text's spans
         else if (this.type === "message") {
             return { kind: "message" };
         } else if (this.type === "text") {
@@ -1247,8 +1247,18 @@ export class Field<Configuration extends FieldConfiguration = FieldConfiguration
                 form: "spans",
                 schema: present(this.textSchema, "a text's schema"),
             };
-        } else if (PLAIN_TEXT.has(this.type)) {
-            return { kind: "text", form: "plain" };
+        }
+        // take an identifier by its prefix, else plain text
+        else if (PLAIN_TEXT.has(this.type)) {
+            const pattern =
+                source.builder === "string"
+                    ? toJsonSchema(source.arguments[0])["pattern"]
+                    : undefined;
+            const identity = typeof pattern === "string" ? Identifier.identity(pattern) : undefined;
+
+            return identity === undefined
+                ? { kind: "text", form: "plain" }
+                : { kind: "text", form: "identifier", identity };
         }
 
         // take any JSON

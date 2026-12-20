@@ -89,6 +89,7 @@ const MONDAY = "2024-01-01";
 /** What a value is: its kind, and what reading, drawing and taking one need. */
 export type ValueType =
     | { readonly kind: "text"; readonly form: "plain" }
+    | { readonly kind: "text"; readonly form: "identifier"; readonly identity: string }
     | { readonly kind: "text"; readonly form: "spans"; readonly schema: TextSchema }
     | { readonly kind: "message" }
     | { readonly kind: "language" }

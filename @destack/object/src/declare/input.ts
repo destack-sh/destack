@@ -5,6 +5,7 @@ import { LocaleTag, type Localization, Message } from "@destack/locale";
 import {
     Email,
     fromJsonSchema,
+    Identifier,
     type JsonObject,
     JsonSchema,
     JsonValue,
@@ -13,8 +14,8 @@ import {
     present,
     schema,
     SchemaReference,
-    toJsonSchema,
     TimeZone,
+    toJsonSchema,
     Url,
 } from "@destack/schema";
 import { ObjectReference, ObjectTypeReference } from "@destack/sync";
@@ -564,7 +565,9 @@ export class ActionInput {
         }
         // describe a text's form, and a time's or a duration's unit
         else if (type.kind === "text") {
-            return { ...shared, form: type.form };
+            return type.form === "identifier"
+                ? { ...shared, form: type.form, identity: type.identity }
+                : { ...shared, form: type.form };
         } else if (type.kind === "time") {
             return { ...shared, unit: type.unit, precision: type.precision };
         } else if (type.kind === "duration") {
@@ -634,7 +637,16 @@ export class ActionInput {
         else if (kind === "text") {
             const form = present(description.form, `the form of input '${name}'`);
 
-            return form === "spans" ? { kind, form, schema: TextSchema.of() } : { kind, form };
+            // read the spans by the core text schema, and an identifier by its prefix
+            if (form === "spans") {
+                return { kind, form, schema: TextSchema.of() };
+            } else if (form === "identifier") {
+                const identity = present(description.identity, `the identity of input '${name}'`);
+
+                return { kind, form, identity };
+            }
+
+            return { kind, form };
         } else if (kind === "time") {
             return {
                 kind,
@@ -803,8 +815,10 @@ export const ActionInputDescription = schema.object({
     isHidden: schema.literal(true).exactOptional(),
     /** Whether it takes null to clear a value. */
     isNullable: schema.literal(true).exactOptional(),
-    /** How a text is stored: plain, or as a text's spans. */
-    form: schema.enum(["plain", "spans"]).exactOptional(),
+    /** How a text is stored: plain, as a text's spans, or as an identifier. */
+    form: schema.enum(["plain", "spans", "identifier"]).exactOptional(),
+    /** The prefix of the identifiers an identifier text takes. */
+    identity: schema.string().exactOptional(),
     /** The unit a time or a duration counts in. */
     unit: TimeUnit.exactOptional(),
     /** How precise a time is. */
@@ -891,6 +905,13 @@ function membersOf(object: JsonObject, around: JsonObject): ActionInput[] {
 
 /** Read what a schema takes: its plain kind, or JSON of it where it is named or of no kind. */
 function plainOr(description: JsonObject, plain: "text" | "boolean" | undefined): ActionType {
+    // take an identifier by its prefix
+    const pattern = description["pattern"];
+    const identity = typeof pattern === "string" ? Identifier.identity(pattern) : undefined;
+    if (plain === "text" && identity !== undefined) {
+        return { kind: plain, form: "identifier", identity };
+    }
+
     // keep a named schema, such as a color's, whatever JSON it is, so its own input shows
     const isReference = typeof description["$ref"] === "string";
 
