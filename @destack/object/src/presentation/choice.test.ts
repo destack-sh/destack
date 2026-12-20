@@ -75,5 +75,6 @@ test("read a search's hit with the title of its type", () => {
         isUntitled: false,
         excerpt: [{ text: "Oat milk" }],
         typeTitle: "Note",
+        typePlural: "Notes",
     });
 });

@@ -29,6 +29,8 @@ export interface Choice {
     readonly excerpt?: readonly TextSpan[] | undefined;
     /** The title of the type a search found, such as Note. */
     readonly typeTitle?: string | undefined;
+    /** The plural title of the choice's type, such as Notes. */
+    readonly typePlural?: string | undefined;
     /** The identifier people use for a numbered object a search found, such as TASK-1. */
     readonly identifier?: string | undefined;
     /** The object it is in. */
@@ -58,6 +60,7 @@ export const Choice = {
             one.description === other.description &&
             canonicalize(one.excerpt ?? null) === canonicalize(other.excerpt ?? null) &&
             one.typeTitle === other.typeTitle &&
+            one.typePlural === other.typePlural &&
             one.identifier === other.identifier &&
             canonicalize(one.card ?? null) === canonicalize(other.card ?? null) &&
             one.isUntitled === other.isUntitled
@@ -164,6 +167,7 @@ export const Choice = {
             ...(typeof updatedAt === "number" ? { updatedAt } : {}),
             ...(identifier === undefined ? {} : { identifier }),
             typeTitle: localization.capitalize(localization.render(type.title, { count: 1 })),
+            typePlural: localization.capitalize(localization.render(type.title, { count: 2 })),
         };
     },
 };
