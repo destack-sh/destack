@@ -5,6 +5,7 @@ import {
     notes,
     textEditorDocument,
     textEditorEmpty,
+    textEditorPlan,
     textEditorSuggestions,
 } from "./text-editor.scenario.tsx";
 
@@ -276,6 +277,88 @@ export const textEditorWriteByKeys = defineScenario({
                 { texts: { css: "[data-type=heading]" }, is: ["Budget"] },
                 { texts: { css: "[data-type=paragraph]" }, is: ["Budget"] },
             ],
+        },
+    ],
+});
+
+/** Drag a todo by its handle above the todo before it, and drop it there. */
+export const textEditorDragLine = defineScenario({
+    of: TextEditor,
+    interaction: viewInteraction,
+    name: "dragLine",
+    from: textEditorPlan,
+    parameters: {},
+    when: [
+        { pointerMove: { text: "Book the venue" } },
+        { pointerMove: { role: "button", name: "Open block menu" } },
+        { pointerDown: {} },
+        { pointerMove: { text: "Pick a date" }, position: { x: 10, y: 2 } },
+        {
+            pointerMove: { text: "Pick a date" },
+            position: { x: 12, y: 3 },
+        },
+        {
+            pointerUp: {},
+            then: [{ names: { role: "checkbox" }, is: ["Book the venue", "Pick a date"] }],
+        },
+    ],
+});
+
+/** Insert a row from the row menu, mark the header column, add a column, then drag a row up. */
+export const textEditorEditTable = defineScenario({
+    of: TextEditor,
+    interaction: viewInteraction,
+    name: "editTable",
+    from: textEditorDocument,
+    parameters: {},
+    when: [
+        { pointerMove: { role: "heading", name: "Budget" } },
+        { wheel: { deltaY: 700 } },
+        { pointerMove: { text: "4,000" } },
+        { click: { role: "button", name: "Open row menu" } },
+        {
+            click: { role: "menuitem", name: "Insert row below" },
+            then: [{ count: { role: "row" }, is: 4 }],
+        },
+        { pointerMove: { text: "Venue" } },
+        { click: { role: "button", name: "Open column menu" } },
+        {
+            click: { role: "menuitem", name: "Header column" },
+            then: [{ count: { css: "th[scope=row]" }, is: 3 }],
+        },
+        { pointerMove: { text: "Linus" } },
+        {
+            click: { role: "button", name: "Add column" },
+            then: [{ count: { css: "th[scope=col]" }, is: 4 }],
+        },
+        { pointerMove: { text: "Food" } },
+        { pointerMove: { role: "button", name: "Open row menu" } },
+        { pointerDown: {} },
+        { pointerMove: { text: "Venue" }, position: { x: 10, y: 2 } },
+        { pointerMove: { text: "Venue" }, position: { x: 12, y: 3 } },
+        {
+            pointerUp: {},
+            then: [{ texts: { css: "th[scope=row]" }, is: ["Food", "Venue", ""] }],
+        },
+    ],
+});
+
+/** A small square image, as a person drags one from the desktop. */
+const SQUARE =
+    "iVBORw0KGgoAAAANSUhEUgAAADAAAAAwCAIAAADYYG7QAAAAOklEQVR42u3OQQ0AAAgEoAtmMBObwxbOBxsByHS9EiEhISEhISEhISEhISEhISEhISEhISEhISGhOwuBTmrTsUFXjQAAAABJRU5ErkJggg==";
+
+/** Drag a photo over the text, which shows its drop line. */
+export const textEditorDragPhoto = defineScenario({
+    of: TextEditor,
+    interaction: viewInteraction,
+    name: "dragPhoto",
+    from: textEditorDocument,
+    parameters: {},
+    when: [
+        {
+            dragOver: { role: "heading", name: "Steps" },
+            files: [{ name: "beach.png", type: "image/png", base64: SQUARE }],
+            then: [{ visible: { css: "[data-slot=text-editor-drop]" }, is: true }],
         },
     ],
 });
