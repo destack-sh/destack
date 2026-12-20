@@ -281,9 +281,9 @@ export type HomeLocation = schema.Infer<typeof HomeLocation>;
 
 /** The person a browser's session signs in, null for a signed-out browser. */
 export const SignedInPerson = schema
-    .object({
+    .looseObject({
         /** The person. */
-        user: schema.object({
+        user: schema.looseObject({
             /** The person's identifier, the scope of their own objects. */
             id: schema.identifier("user"),
         }),

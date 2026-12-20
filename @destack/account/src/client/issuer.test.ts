@@ -28,6 +28,11 @@ function answer(error: string | undefined): Fetch {
             : Response.json({ error }, { status: 400 });
 }
 
+/** Answer every request with one JSON body, as the issuer's session endpoint does. */
+function session(body: unknown): Fetch {
+    return async () => Response.json(body);
+}
+
 test("poll a device code", async () => {
     // poll once per answer the device flow defines and once with an error it does not
     await using simulation = testSimulation();
@@ -106,4 +111,26 @@ test("continue to a path on the page's own origin, refusing another origin, a sc
         relative: "callbackURL '//evil.example/' is invalid: it must be a path on this origin",
         none: "https://accounts.destack.test/oauth/home",
     });
+});
+
+test("read the signed-in person from a session answer, and none from a signed-out one", async () => {
+    // answer as the issuer's session endpoint does, with the session and the person's other fields
+    await using simulation = testSimulation();
+    const issuer = (fetch: Fetch) =>
+        new Issuer(
+            "https://accounts.destack.test/oauth",
+            fetch,
+            simulation.environment("issuer"),
+            new Bookmark(),
+        );
+    const signedIn = session({
+        session: { userId: USER, expiresAt: new Date(TEST_START).toISOString() },
+        user: { id: USER, name: "Florian", email: "florian@destack.test", locale: "en-CH" },
+    });
+
+    // read the person's identifier, and none for a signed-out browser
+    expect({
+        signedIn: await issuer(signedIn).person(),
+        signedOut: await issuer(session(null)).person(),
+    }).toEqual({ signedIn: USER, signedOut: undefined });
 });
