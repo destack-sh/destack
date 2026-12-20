@@ -40,3 +40,4 @@ export { settlement, SettlementContext } from "./settlement.ts";
 export * from "./reader.ts";
 export { type LimitKey, Limits, type LimitSubject, type MethodLimits } from "./limits.ts";
 export { type TableReader, ViewSource } from "./query.ts";
+export { InputSchema, type InputObject } from "./input.ts";

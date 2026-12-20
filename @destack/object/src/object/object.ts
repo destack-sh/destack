@@ -2908,14 +2908,8 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
             return [...existing];
         }
 
-        // read the method's input shape
-        const input = this.input(method);
-        if (!(input instanceof schema.Object)) {
-            this.#inputs.set(method, []);
-
-            return [];
-        }
-        const { shape } = input;
+        // read the method's input shape, each variant's fields for a union
+        const { shape } = InputSchema.fields(this.input(method));
 
         // leave out the target, the scope, what calls fill, and a reference's further columns
         const route = this.route.field;

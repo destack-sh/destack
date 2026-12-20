@@ -50,13 +50,33 @@ export const InputSchema = {
 
     /** Read every field an input takes, each variant's included. */
     fields(input: InputSchema): InputObject {
-        return input instanceof schema.Object
-            ? input
-            : schema.object(
-                  Object.fromEntries(
-                      input.options.flatMap((option) => Object.entries(option.shape)),
-                  ),
-              );
+        // take an object as it is
+        if (input instanceof schema.Object) {
+            return input;
+        }
+
+        // take each variant's fields, optional where another variant lacks them
+        const { discriminator } = input.def;
+        const fields = new Map<string, schema.Schema<JsonValue>>();
+        for (const option of input.options) {
+            for (const [name, field] of Object.entries(option.shape)) {
+                const isShared = input.options.every((each) => name in each.shape);
+                fields.set(
+                    name,
+                    isShared || schema.isOptional(field) ? field : field.exactOptional(),
+                );
+            }
+        }
+
+        // take the tag as any variant's
+        const tags = input.options.flatMap((option) => {
+            const tag = option.shape[discriminator];
+
+            return tag === undefined ? [] : [tag];
+        });
+        const tag = schema.union(tags);
+
+        return schema.object({ ...Object.fromEntries(fields), [discriminator]: tag });
     },
 
     /** Change the object of an input, or each variant's. */
