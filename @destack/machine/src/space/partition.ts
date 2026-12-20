@@ -1430,6 +1430,7 @@ export class SpacePartition {
         return {
             type: GRANT_DETAIL,
             delegate: principal.space.reference(Scope.universe.id, this.id),
+            delegation: "self",
             package: installationPackage.name,
             packageId: installationPackage.id,
             space: SpaceAddress.of({ space: placed.name, handle: owner.handle }),
