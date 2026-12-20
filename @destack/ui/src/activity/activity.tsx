@@ -148,7 +148,7 @@ const styles = style.create({
         "::before": { insetBlockStart: { default: 0, ":first-child": space[4] } },
     },
     clipEnd: {
-        "::before": { height: { default: null, ":last-child": space[4] } },
+        "::before": { insetBlockEnd: { default: 0, ":last-child": `calc(100% - ${space[4]})` } },
     },
     condensed: {
         paddingBlock: space[1],
