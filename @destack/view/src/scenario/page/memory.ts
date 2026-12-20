@@ -28,6 +28,7 @@ import { LocalKeyring } from "@destack/identity";
 import objectPackage from "@destack/object/package";
 import {
     EphemeralStorage,
+    type ImplementationInput,
     implementPackage,
     ObjectPackage,
     ObjectStore,
@@ -72,13 +73,7 @@ import {
     schema,
     type TimeZone,
 } from "@destack/schema";
-import {
-    type ObjectReference,
-    type ObjectTypeReference,
-    ReplicaSet,
-    Scope,
-    Subject,
-} from "@destack/sync";
+import { type ObjectReference, type ObjectTypeReference, Scope, Subject } from "@destack/sync";
 import { DeviceRole } from "../../browser/request.ts";
 import { CONTEXT_SCOPES, SCENARIO_ADDRESS, ViewContext } from "../../declare/context.ts";
 import { type View, type ViewProperties, ViewQuery } from "../../declare/view.ts";
@@ -413,6 +408,7 @@ export class MemorySpace {
             const memory = await MemorySpace.#memory(
                 Scope.universe.id,
                 [settingPackage, ...MemorySpace.#packages([...always, ...served])],
+                {},
                 dependencies,
                 environment,
                 lifetime,
@@ -988,7 +984,7 @@ export class MemorySpace {
         // migrate to every served package's tables
         const servers = [...home.servers, server];
         const packages = servers.map((each) => each.implementation.package);
-        const declared = MemorySpace.#declare(packages);
+        const declared = MemorySpace.#declare(packages, []);
         await home.database.migrate(declared.tables, { scope: MemorySpace.space });
 
         // serve the package
@@ -1119,15 +1115,36 @@ export class MemorySpace {
             const served = objects.filter(
                 (object) => object.package.id !== settingPackage.id && object.storage !== "local",
             );
+            // act as the principal the scope's type represents, as a machine's store does
+            const represented = lives.represents ?? lives;
+            const principalOf = Subject.parse(represented.reference(Scope.universe.id, scope));
+
+            // follow a space's own row, as a machine's space store does
+            const follow: Pick<ImplementationInput, "follows" | "shapes"> = lives.same(space)
+                ? {
+                      follows: [space],
+                      shapes: [
+                          {
+                              scope: Scope.universe.id,
+                              subject: principalOf,
+                              queries: [
+                                  space.query({
+                                      scope: EVERY_SCOPE,
+                                      where: { id: schema.identifier("space").parse(scope) },
+                                  }),
+                              ],
+                          },
+                      ],
+                  }
+                : { follows: [], shapes: [] };
             const memory = await MemorySpace.#memory(
                 scope,
                 [settingPackage, ...MemorySpace.#packages(served)],
+                follow,
                 this.#dependencies,
                 environment,
                 lifetime,
             );
-            // act as the scope's subject, which lives at the universe
-            const principalOf = Subject.parse(lives.reference(Scope.universe.id, scope));
             const home = await ObjectStore.memory(reference, {
                 ...memory,
                 policies: [account, space],
@@ -1145,9 +1162,8 @@ export class MemorySpace {
             const signal = lifetime.run((running) => home.run(running));
             this.machine.serve(home, [scope]);
 
-            // wait for the universe's rows
-            const head = await universe.database.log.position();
-            await new ReplicaSet(home.database).wait(Scope.universe.id, head, signal);
+            // wait until its replicas synced and its scope's chain exists, as a machine does
+            await home.ready(signal);
 
             return home;
         });
@@ -1225,15 +1241,16 @@ export class MemorySpace {
         );
     }
 
-    /** Declare the packages' tables with the account and space tables. */
-    static #declare(packages: readonly ObjectPackage[]) {
-        return ObjectStore.declare(packages, [account.table, space.table]);
+    /** Declare the packages' tables, the account and space tables, and the followed ones. */
+    static #declare(packages: readonly ObjectPackage[], follows: readonly ObjectType[]) {
+        return ObjectStore.declare(packages, [account.table, space.table], follows);
     }
 
     /** Open a scope's home servers, database and event log in memory. */
     static async #memory(
         scope: string,
         packages: readonly ObjectPackage[],
+        follow: Pick<ImplementationInput, "follows" | "shapes">,
         dependencies: () => Promise<readonly BuildReader[]>,
         environment: Environment,
         lifetime: MemoryLifetime,
@@ -1243,20 +1260,21 @@ export class MemorySpace {
         readonly callKey: CallKey;
         readonly ephemeral?: EphemeralStorage;
     }> {
-        // serve each package with its build
+        // serve each package with its build, the first following the scope's rows
         const servers = await Promise.all(
-            packages.map(async (each): Promise<PackageServer> => ({
+            packages.map(async (each, index): Promise<PackageServer> => ({
                 kind: "builtin",
                 implementation: implementPackage(each, {
                     objects: MemorySpace.#accounts().filter((implemented) =>
                         Object.values(each.objects).some((type) => type.same(implemented)),
                     ),
+                    ...(index === 0 ? follow : {}),
                 }),
                 build: await ObjectPackage.build(each, environment.crypto),
                 dependencies,
             })),
         );
-        const declared = MemorySpace.#declare(packages);
+        const declared = MemorySpace.#declare(packages, follow.follows ?? []);
         const stored = await WasmClient.memory(environment);
         const database = new SqliteDatabase(stored, declared, "embedded", "writer", {
             environment,

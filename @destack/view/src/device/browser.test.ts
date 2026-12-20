@@ -70,7 +70,7 @@ test("host a mounted app's device in the user worker so ready and rows answer", 
 
     // open an in-memory remote store for the space, grant ownership to the user and seed one task
     const declaredPackage = Package.of(tasksPackage, { objects: [task] });
-    const declared = ObjectStore.declare([declaredPackage], [space.table]);
+    const declared = ObjectStore.declare([declaredPackage], [space.table], []);
     const homeClient = await WasmClient.memory(worker);
     const homeDatabase = new SqliteDatabase(homeClient, declared, "embedded", "writer", {
         environment: worker,
