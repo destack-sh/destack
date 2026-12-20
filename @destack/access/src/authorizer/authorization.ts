@@ -60,6 +60,7 @@ export type AccessVerb =
     | "grant.create"
     | "grant.merge"
     | "grant.revoke"
+    | "grant.bind"
     | "scope.suspend"
     | "scope.resume"
     | "scope.fence"

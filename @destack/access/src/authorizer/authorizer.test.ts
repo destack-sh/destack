@@ -7,7 +7,7 @@ import type { FamilyError } from "@destack/error";
 import { defineTable, eq, Table, text, integer, defineDatabase, asc, type Row } from "@destack/db";
 import { type DatabaseConnection, type Snapshot, Transaction } from "@destack/db/database";
 import { nth, Identifier, present, schema } from "@destack/schema";
-import { type ObjectReference, Scope, type Subject } from "@destack/sync";
+import { type ObjectReference, Scope, Subject } from "@destack/sync";
 import {
     AccessError,
     type AccessExpression,
@@ -797,18 +797,24 @@ databaseTest(
         const { database, authorizer, alice, environment } = fixture;
         const researcher = principal.agent.reference("personal", "researcher");
 
-        // store alice's personal scope, where her grant lives
+        // store alice's scope, where her grant lives, and the space where the agent is bound
+        const scopes = [
+            ["alice", principal.user.name],
+            ["lab", principal.space.name],
+        ] as const;
         await database.transaction(
             async (transaction) =>
                 await transaction.insert(Scope.table).values(
-                    Table.complete(Scope.table, {
-                        scope: "alice",
-                        parent: Scope.universe.id,
-                        partition: Scope.universe.id,
-                        packageId: ACCESS_PACKAGE_ID,
-                        type: principal.user.name,
-                        ancestors: [],
-                    }),
+                    scopes.map(([scope, type]) =>
+                        Table.complete(Scope.table, {
+                            scope,
+                            parent: Scope.universe.id,
+                            partition: Scope.universe.id,
+                            packageId: ACCESS_PACKAGE_ID,
+                            type,
+                            ancestors: [],
+                        }),
+                    ),
                 ),
         );
 
@@ -837,6 +843,26 @@ databaseTest(
             Identifier.create("grant", environment),
             "agent",
         );
+
+        // bind an agent of the lab to its installation, over the whole lab and nothing else
+        const lab = principal.installation.reference("lab", "assistant");
+        const binding = (agent: Subject) =>
+            run((authorization) =>
+                Grant.bind(
+                    scopeOf("lab"),
+                    Identifier.create("grant", environment),
+                    { installation: lab, agent },
+                    authorization,
+                ),
+            );
+        const writer = principal.agent.reference("lab", "writer");
+        const bound = await binding(writer);
+        expect([bound.delegator, bound.delegate, bound.permissions, bound.delegation]).toEqual([
+            Subject.object(lab),
+            Subject.object(writer),
+            [{ permission: "*", scope: "lab" }],
+            "agent",
+        ]);
         await run((authorization) =>
             Relationship.grant(
                 {
@@ -915,7 +941,13 @@ databaseTest(
         expect({
             plain: await granting({ delegate: researcher, delegation: "self" }),
             misplaced: await granting({ delegate: userSubject("bob"), delegation: "agent" }),
+            elsewhere: await refusal(binding(principal.agent.reference("team", "writer"))),
         }).toEqual({
+            elsewhere: [
+                "FORBIDDEN",
+                "DELEGATE_DENIED",
+                "agent binding is forbidden: needs an installation and an agent of the scope",
+            ],
             plain: [
                 "FORBIDDEN",
                 "AUTHORITY_DENIED",

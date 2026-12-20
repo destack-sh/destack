@@ -114,7 +114,11 @@ export const Grant = {
         return Grant.chain(reader, { subject: parties.delegator, actors: [parties.delegate] }, now);
     },
 
-    /** Read the delegation a chain's link needs: "agent" for an agent's last two, else "self". */
+    /**
+     * Read the delegation a chain's link needs: "agent" for an agent's last two, else "self".
+     *
+     * It assumes an agent chain is valid, which `Caller.requireChain` refuses otherwise.
+     */
     delegation(actors: readonly Subject[], index: number): Delegation {
         const isAgent = actors.length > 1 && principal.agent.is(nth(actors, actors.length - 1));
 
@@ -203,6 +207,64 @@ export const Grant = {
         return authorization.trace("grant.merge", () =>
             write(scope, id, input, authorization, "merge"),
         );
+    },
+
+    /** Bind an agent to the installation that runs it, as its creator acting as itself. */
+    bind(
+        scope: ObjectReference,
+        id: Identifier<"grant">,
+        parties: { readonly installation: Subject; readonly agent: Subject },
+        authorization: Authorization,
+    ): Promise<Grant> {
+        return authorization.trace("grant.bind", async () => {
+            // write only the grants of a homed scope
+            await authorization.authorizer.chain.requireHome(
+                authorization.transaction,
+                scope,
+                scope.id,
+            );
+
+            // require a person creating it in person, and both parties in the scope
+            const context = authorization.context();
+            const { installation, agent } = parties;
+            if (!principal.user.is(context.subject) || Caller.isDelegated(context)) {
+                throw AccessError.of(
+                    "DELEGATOR_DENIED",
+                    "agent binding is forbidden: only a person creating it in person binds it",
+                );
+            } else if (
+                !principal.installation.is(installation) ||
+                !principal.agent.is(agent) ||
+                installation.scope !== scope.id ||
+                agent.scope !== scope.id
+            ) {
+                throw AccessError.of(
+                    "DELEGATE_DENIED",
+                    "agent binding is forbidden: needs an installation and an agent of the scope",
+                );
+            }
+
+            // let the installation act as the agent anywhere in the scope, bounded by its owner's grant
+            const grant = Table.complete(accessGrant, {
+                id,
+                createdAt: context.now,
+                scope: scope.id,
+                delegator: Subject.object(installation),
+                delegate: Subject.object(agent),
+                delegateSpaceId: Grant.spaceId(agent),
+                permissions: [{ permission: WILDCARD, scope: scope.id }],
+                expiresAt: null,
+                sessionId: null,
+                delegation: "agent",
+            });
+            await authorization.transaction.write({
+                table: accessGrant,
+                before: null,
+                after: grant,
+            });
+
+            return grant;
+        });
     },
 
     /** Revoke a grant, as its delegator. */
