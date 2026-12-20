@@ -32,8 +32,8 @@ export function LinkInput(properties: LinkInputProperties): JSX.Element {
             aria-describedby={properties["aria-describedby"]}
             disabled={properties.disabled}
             value={typeof properties.value === "string" ? properties.value : ""}
-            onChange={(event) => {
-                // give the text once it parses, and none for an empty field
+            onInput={(event) => {
+                // send a valid link, or none for an empty field
                 const text = event.currentTarget.value.trim();
                 const parsed = link().schema.safeParse(text).data;
                 if (text.length === 0 || parsed !== undefined) {
