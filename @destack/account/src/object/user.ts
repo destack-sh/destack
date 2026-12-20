@@ -3,6 +3,7 @@ import {
     Contact,
     none,
     principal,
+    permission,
     relation,
     union,
     Invitation,
@@ -75,7 +76,8 @@ export const user = defineObject(
                 public: { subjects: [anyone.all()] },
             },
             permissions: {
-                read: union(relation("self"), relation("public")),
+                list: union(permission("read"), relation("public")),
+                read: relation("self"),
                 act: relation("self"),
                 write: relation("self"),
                 follow: relation("self"),
@@ -97,6 +99,7 @@ export const user = defineObject(
         ],
     },
     (method) => ({
+        get: method.get({ permission: "list" }),
         update: method.update({
             fields: ["name", "icon", "timeZone", "locale"],
         }),
