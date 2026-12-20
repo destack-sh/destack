@@ -1422,11 +1422,11 @@ test("include committed pending mutations on a snapshot's final page", async () 
 
     // commit one of alice's pending mutations and one of bob's before the snapshot opens
     await database.transaction(async (transaction) => {
-        transaction.log.record({ caller: "alice", request: "m-1", results: ["ok"] });
+        transaction.log.record({ caller: "alice", request: "m-1", results: ["ok"], steps: [] });
         await transaction.insert(note).values({ ...first, id: "a", title: "Alice" });
     });
     await database.transaction(async (transaction) => {
-        transaction.log.record({ caller: "bob", request: "m-bob", results: ["ok"] });
+        transaction.log.record({ caller: "bob", request: "m-bob", results: ["ok"], steps: [] });
         await transaction.insert(note).values({ ...first, id: "b", title: "Bob" });
     });
 
