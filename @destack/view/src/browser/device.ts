@@ -2,29 +2,18 @@ import { principal } from "@destack/access";
 import { BrowserClient } from "@destack/account/browser";
 import type { Environment } from "@destack/environment";
 import type { BrowserCapability } from "@destack/environment/browser";
-import { ObjectDescription, type ObjectType } from "@destack/object";
+import type { ObjectType } from "@destack/object";
 import type { ObjectStoreDescription } from "@destack/object/client";
 import { ChannelReplica } from "@destack/object/client/browser";
-import { type BrowserTabWorker, DeviceElection } from "@destack/object/client/election";
+import { DeviceElection } from "@destack/object/client/election";
 import { OriginPath } from "@destack/package";
 import { type JsonObject, schema } from "@destack/schema";
-import { ObjectTypeReference, RequestId, type Subject } from "@destack/sync";
+import { ObjectTypeReference, type Subject } from "@destack/sync";
 import { CONTEXT_ELEMENT, LOG_PARAMETER, ViewContext } from "../declare/context.ts";
 import { ViewError } from "../error/error.ts";
 import { DeviceRequest } from "./request.ts";
 
 export { BrowserEnvironment } from "@destack/environment/browser";
-
-/** A host worker's reply to a mounted app's request to host its device. */
-const HostAnswer = schema.discriminatedUnion("kind", [
-    schema.object({ kind: schema.literal("host-ready") }),
-    schema.object({ kind: schema.literal("host-serving"), id: schema.string() }),
-    schema.object({
-        kind: schema.literal("host-failed"),
-        id: schema.string(),
-        message: schema.string(),
-    }),
-]);
 
 /** A page's device: the person's device of an installation. */
 export class PageDevice {
@@ -41,10 +30,10 @@ export class PageDevice {
 
     /** The window's one channel to the device, joined on first use and shared by attached views. */
     #base: ChannelReplica | undefined;
+    /** The object type keys already known to the device's worker. */
+    readonly #declared = new Set<string>();
     /** The store descriptions cached for the window, by scope. */
     readonly #descriptions = new Map<string, Promise<ObjectStoreDescription>>();
-    /** The hosted child installation devices shared by mounted views in this window, by name. */
-    readonly #hosted = new Map<string, { readonly device: PageDevice; count: number }>();
     /** Terminate a pre-started worker if another tab already led the device election. */
     readonly #discardPreloaded: () => void;
 
@@ -66,12 +55,9 @@ export class PageDevice {
         this.#discardPreloaded = discardPreloaded;
     }
 
-    /** Whether an attached view in this window shares this device and its grant. */
-    sharesGrant(context: ViewContext, session: string | null): boolean {
-        return (
-            `${context.installation.id}.${context.user.id}` === this.name &&
-            (this.session === null || session === this.session)
-        );
+    /** Whether an attached trusted view in this window shares this user's device. */
+    sharesUser(context: ViewContext): boolean {
+        return context.user.id === this.context.user.id;
     }
 
     /** Open a scope's replica over this window's single device channel. */
@@ -84,6 +70,11 @@ export class PageDevice {
         // reuse the window's channel once joined
         if (this.#base !== undefined) {
             return { replica: this.#base.$at(scope, objects), isBase: false };
+        }
+
+        // record the initial types served by this device's worker
+        for (const object of Object.values(objects)) {
+            this.#declared.add(ObjectTypeReference.key(object.typeReference));
         }
 
         // join the device's channel once for this window
@@ -105,42 +96,30 @@ export class PageDevice {
         return { replica: base, isBase: true };
     }
 
-    /** Reuse or host a child installation's device inside this window's running user worker. */
-    acquireHosted(
-        context: ViewContext,
-        authorization: { readonly root: string; readonly session: string | null },
-        types: readonly ObjectTypeReference[],
-        descriptions: readonly ObjectDescription[],
-        environment: Environment<"workers" | BrowserCapability>,
-    ): { readonly device: PageDevice; readonly release: () => Promise<void> } {
-        // share one hosted device per installation across every mounted view in this window
-        const name = `${context.installation.id}.${context.user.id}`;
-        let entry = this.#hosted.get(name);
-        if (entry === undefined) {
-            const device = PageDevice.host(
-                context,
-                authorization,
-                this.subject,
-                types,
-                descriptions,
-                environment,
-            );
-            entry = { device, count: 0 };
-            this.#hosted.set(name, entry);
+    /** Declare any object types this device's worker lacks yet, fetched from the given scope. */
+    async declare(scope: string, objects: Readonly<Record<string, ObjectType>>): Promise<void> {
+        // skip types already declared on this device's worker
+        const base = this.#base;
+        if (base === undefined) {
+            return;
         }
-        entry.count += 1;
-        const current = entry;
+        const lacking = Object.values(objects)
+            .map((object) => object.typeReference)
+            .filter((reference) => !this.#declared.has(ObjectTypeReference.key(reference)));
+        if (lacking.length === 0) {
+            return;
+        }
 
-        return {
-            device: current.device,
-            release: async () => {
-                current.count -= 1;
-                if (current.count === 0 && this.#hosted.get(name) === current) {
-                    this.#hosted.delete(name);
-                    await current.device.close();
-                }
-            },
-        };
+        // ask the worker to declare the lacking types from this scope
+        const declarer = base.$at(scope, {});
+        try {
+            await declarer.$declare(lacking);
+            for (const reference of lacking) {
+                this.#declared.add(ObjectTypeReference.key(reference));
+            }
+        } finally {
+            await declarer.$close();
+        }
     }
 
     /** Describe a scope's store once for every view in this window. */
@@ -160,89 +139,14 @@ export class PageDevice {
         return description;
     }
 
-    /** Close the window's channel, hosted child devices, and end its election. */
+    /** Close the window's channel and end its election. */
     async close(): Promise<void> {
-        // stop any hosted child devices before ending the worker's election
-        const children = [...this.#hosted.values()];
-        this.#hosted.clear();
-        await Promise.all(children.map((each) => each.device.close()));
-
         // close the base channel before ending the election and terminating any unused worker
         if (this.#base !== undefined) {
             await this.#base.$close();
         }
         await this.election.close();
         this.#discardPreloaded();
-    }
-
-    /** Host a mounted app's device inside the window's already-running user worker. */
-    static host(
-        context: ViewContext,
-        authorization: { readonly root: string; readonly session: string | null },
-        subject: Promise<Subject | undefined>,
-        types: readonly ObjectTypeReference[],
-        descriptions: readonly ObjectDescription[],
-        environment: Environment<"workers" | BrowserCapability>,
-    ): PageDevice {
-        // ask for the installation's device with its own grant session
-        const name = `${context.installation.id}.${context.user.id}`;
-        const request = PageDevice.#request(context, authorization, subject, environment);
-
-        // ask the user's already-running worker to host this installation's device
-        const worker: BrowserTabWorker = async () => {
-            // open the user's worker host control channel
-            const asked = await request;
-            const id = RequestId.create(environment);
-            const port = environment.broadcast.open(`destack:${context.user.id}:host`);
-            const command = {
-                kind: "host",
-                id,
-                request: asked,
-                types: [...types],
-                descriptions: [...descriptions],
-            };
-
-            // wait for the worker to confirm serving, keeping the listener alive to re-host on worker restarts
-            const answered = Promise.withResolvers<
-                | { readonly kind: "host-serving" }
-                | { readonly kind: "host-failed"; readonly message: string }
-            >();
-            const subscription = port.on((message) => {
-                const parsed = HostAnswer.safeParse(message);
-                if (!parsed.success) {
-                    return;
-                }
-                if (parsed.data.kind === "host-ready") {
-                    port.send(command);
-                } else if (
-                    (parsed.data.kind === "host-serving" || parsed.data.kind === "host-failed") &&
-                    parsed.data.id === id
-                ) {
-                    answered.resolve(parsed.data);
-                }
-            });
-            port.send(command);
-            const answer = await answered.promise;
-            if (answer.kind === "host-failed") {
-                subscription[Symbol.dispose]();
-                port.close();
-                throw ViewError.of(
-                    "PAGE_CONTEXT_BROKEN",
-                    `cannot host device '${name}': ${answer.message}`,
-                );
-            }
-
-            return async () => {
-                subscription[Symbol.dispose]();
-                port.send({ kind: "stop", name, id });
-                port.close();
-            };
-        };
-
-        // lead the installation's device election using the hosted worker
-        const election = DeviceElection.start(name, context.build, worker, environment);
-
-        return new PageDevice(context, name, authorization.session, election, subject);
     }
 
     /** Ask for the person's device of an installation, at the page's log level. */

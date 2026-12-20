@@ -18,7 +18,7 @@ import { OtlpExporter, type OtlpSend } from "@destack/telemetry/otlp";
 import { TelemetryMeterProvider } from "@destack/telemetry/sdk";
 import { CONTEXT_SCOPES, LOG_PARAMETER, type ViewContext } from "../declare/context.ts";
 import { PageDevice } from "./device.ts";
-import { ObjectDescription, ObjectType, ScopePath } from "@destack/object";
+import { ScopePath } from "@destack/object";
 import { user } from "@destack/account/object";
 import type { View } from "../declare/view.ts";
 import { type ViewAttach, ViewHost, ViewModule, type ViewMount } from "../page/context.ts";
@@ -213,20 +213,21 @@ class BrowserMount {
 
         // open the first scope through the window's single device channel, and each other scope over it
         const [[first, played] = [context.space, []], ...rest] = [...roles];
-        const firstOpened = device.open(
-            first,
-            DeviceRole.objects(view.objects, [...played, ...everywhere]),
-            subject,
-            environment,
-        );
+        const firstObjects = DeviceRole.objects(view.objects, [...played, ...everywhere]);
+        const firstOpened = device.open(first, firstObjects, subject, environment);
         const base = firstOpened.replica;
         const owned: ChannelReplica[] = firstOpened.isBase ? [] : [base];
+        const declarations: Promise<void>[] = firstOpened.isBase
+            ? []
+            : [device.declare(first, firstObjects)];
         const openScope = (scope: string, plays: readonly DeviceRole[]) => {
-            const replica = base.$at(
-                scope,
-                DeviceRole.objects(view.objects, [...plays, ...everywhere]),
-            );
+            // open the scope's tab and declare any types the shared worker lacks
+            const objects = DeviceRole.objects(view.objects, [...plays, ...everywhere]);
+            const replica = base.$at(scope, objects);
             owned.push(replica);
+            if (!firstOpened.isBase) {
+                declarations.push(device.declare(scope, objects));
+            }
 
             return traced(replica);
         };
@@ -251,10 +252,9 @@ class BrowserMount {
             let entry = dynamic.get(scope);
             if (entry === undefined) {
                 const plays: DeviceRole[] = scope === Scope.universe.id ? ["universe"] : ["space"];
-                const replica = base.$at(
-                    scope,
-                    DeviceRole.objects(view.objects, [...plays, ...everywhere]),
-                );
+                const objects = DeviceRole.objects(view.objects, [...plays, ...everywhere]);
+                const replica = base.$at(scope, objects);
+                void device.declare(scope, objects).catch(() => undefined);
                 void traced(replica).ready.catch(() => undefined);
                 entry = { replica, count: 0 };
                 dynamic.set(scope, entry);
@@ -283,7 +283,11 @@ class BrowserMount {
         const userReplica = opened.find(({ scope }) => scope === context.user.id)?.replica;
         const person =
             userReplica === undefined ? [] : [new ViewPerson(context.user.id).follow(userReplica)];
-        const ready = Promise.all([...opened.map((each) => each.ready), ...person]).then(() => {});
+        const ready = Promise.all([
+            ...declarations,
+            ...opened.map((each) => each.ready),
+            ...person,
+        ]).then(() => {});
 
         return {
             scopes,
@@ -358,26 +362,13 @@ async function attach(
         throw new TypeError(`page module '${url}' is invalid: must export a view of this runtime`);
     }
 
-    // reuse the window's device when sharing the same grant, else host inside the user's running worker
+    // share the window's single user device across all mounted trusted apps
     const { view, declared } = module;
     const { context, root, host } = page;
-    const isShared = parentDevice.sharesGrant(context, page.session);
     let device: PageDevice;
     let releaseDevice: (() => Promise<void>) | undefined;
-    if (isShared) {
+    if (parentDevice.sharesUser(context)) {
         device = parentDevice;
-    } else if (context.user.id === parentDevice.context.user.id) {
-        const types = view.objects.map((object) => object.typeReference);
-        const descriptions = describeTypes(view.objects);
-        const hosted = parentDevice.acquireHosted(
-            context,
-            { root, session: page.session },
-            types,
-            descriptions,
-            environment,
-        );
-        device = hosted.device;
-        releaseDevice = hosted.release;
     } else {
         device = PageDevice.start(
             module.worker,
@@ -719,12 +710,4 @@ async function relocalize(
         const catalogs = await fetchCatalogs({ ...context, ...language }, root, owner, environment);
         set(Localization.of(language.locale, catalogs, { timeZone: language.timeZone }));
     }
-}
-
-/** Describe a view's object types and every type they reference, for local device registration. */
-function describeTypes(objects: readonly ObjectType[]): ObjectDescription[] {
-    // describe each object type and the types it refers to
-    return [...objects, ...ObjectType.dependencies(objects)].map((type) =>
-        ObjectDescription.of(type),
-    );
 }
