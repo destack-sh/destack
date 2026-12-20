@@ -1,5 +1,5 @@
-import { CronExpressionParser } from "cron-parser";
 import * as schema from "../validate/index.ts";
+import { Cron } from "./cron.ts";
 import { Instant } from "./instant.ts";
 import { PlainDate, PlainTime } from "./plain.ts";
 import { Recurrence, RecurrenceRule, type RecurrenceFrequency } from "./recurrence.ts";
@@ -96,7 +96,7 @@ export const Timing = Object.assign(timingSchema, {
                 TimeZone.require(timing.timezone);
             }
             if (timing.timing === "cron") {
-                CronExpressionParser.parse(timing.cron, { tz: timing.timezone });
+                Cron.parse(timing.cron);
             }
         } catch (error) {
             throw new RangeError("timing is invalid: its calendar and time zone must be known", {
@@ -161,17 +161,16 @@ export const Timing = Object.assign(timingSchema, {
         // walk the cron calendar back from the end within its bounds
         const end = timing.endsAt === undefined ? until : Math.min(until, timing.endsAt - 1);
         const start = timing.startsAt === undefined ? after : Math.max(after, timing.startsAt - 1);
-        const calendar = CronExpressionParser.parse(timing.cron, {
-            currentDate: end + 1,
-            tz: timing.timezone,
-        });
+        const calendar = Cron.parse(timing.cron);
         const walked: number[] = [];
+        let cursor = end + 1;
         while (walked.length <= limit) {
-            const previous = calendar.prev().getTime();
+            const previous = calendar.previous(cursor, timing.timezone);
             if (previous <= start) {
                 break;
             }
             walked.push(previous);
+            cursor = previous;
         }
         const isMore = walked.length > limit;
 
@@ -219,12 +218,7 @@ export const Timing = Object.assign(timingSchema, {
 
         // follow the cron calendar within its bounds
         const start = timing.startsAt === undefined ? after : Math.max(after, timing.startsAt - 1);
-        const next = CronExpressionParser.parse(timing.cron, {
-            currentDate: start,
-            tz: timing.timezone,
-        })
-            .next()
-            .getTime();
+        const next = Cron.parse(timing.cron).next(start, timing.timezone);
 
         return timing.endsAt !== undefined && next >= timing.endsAt ? undefined : next;
     },
