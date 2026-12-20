@@ -322,9 +322,16 @@ export const ObjectRemote = {
         }
 
         // push a change to the home of the scope it acts in, failing with its refusal
-        const { mutation } = built;
+        const { mutation, writerId } = built;
         const home = object.readScope(name, nth(mutation.calls, 0).input);
-        const { results } = await ObjectRemote.mutate(remote, home, mutation);
+        const { results } = await ObjectRemote.mutate(
+            remote,
+            home,
+            mutation,
+            undefined,
+            undefined,
+            writerId,
+        );
         const [result = null] = results;
 
         return result;
@@ -337,14 +344,16 @@ export const ObjectRemote = {
         mutation: sync.Mutation,
         signer?: Signer,
         signal?: AbortSignal,
+        writerId?: string,
     ): Promise<{ readonly results: readonly JsonValue[]; readonly watermark: sync.Watermark }> {
-        // push the mutation alone, signed as given, until stopped
+        // push the mutation alone, signed as given and by its writer, until stopped
         const pushed = await remote.push(
             home,
             {
                 mutations: [mutation],
                 chain: [],
                 ...(signer === undefined ? {} : { signer }),
+                ...(writerId === undefined ? {} : { writerId }),
             },
             signal,
         );
