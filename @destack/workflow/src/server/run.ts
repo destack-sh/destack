@@ -269,11 +269,31 @@ export class Run<Input = unknown, Output = unknown, Waits extends ObjectType = O
             return AccessContext.of(await this.#invoked(store, cause, self.subject, now), now);
         }
 
+        // call as an agent of the code serving the run, for its owner
+        if (principal.agent.is(this.actor)) {
+            return AccessContext.of(await this.#agent(store, self.subject, now), now);
+        }
+
         // call for its space or a user as the code serving the run, within their live grant to it
         const parties = { delegator: this.actor, delegate: self.subject };
         const caller = await Grant.act(store.database.snapshot(), parties, now);
 
         return AccessContext.of(caller, now);
+    }
+
+    /** Act as the run's agent for its owner, through the owner's consent and the binding. */
+    async #agent(store: ObjectStore, installation: Subject, now: number): Promise<Caller> {
+        // read the agent's owner from its row
+        const snapshot = store.database.snapshot();
+        const agent = this.actor;
+        const type = store.requireType(principal.agent.typeReference);
+        const row = present(
+            await snapshot.read(type.table).findFirst({ where: { id: agent.id } }),
+            `agent '${agent.id}'`,
+        );
+        const owner = Subject.parse(row["owner"]);
+
+        return Grant.chain(snapshot, { subject: owner, actors: [installation, agent] }, now);
     }
 
     /** Act for the actor of the run's cause, under the space's grant to act for actors. */

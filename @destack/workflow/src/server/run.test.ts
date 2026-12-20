@@ -1,9 +1,20 @@
-import { principal, relation } from "@destack/access";
+import {
+    accessGrant,
+    Grant,
+    type GrantPermission,
+    principal,
+    relation,
+    self,
+    through,
+    union,
+    WILDCARD,
+} from "@destack/access";
+import objectPackage from "@destack/object/package";
 import { space } from "@destack/account/object";
 import { eq, Table, TABLE } from "@destack/db";
 import { defineObject, field, CallError } from "@destack/object";
-import { present, schema } from "@destack/schema";
-import { Scope } from "@destack/sync";
+import { Identifier, present, schema } from "@destack/schema";
+import { Scope, Subject } from "@destack/sync";
 import { Failure } from "@destack/error";
 import { expect, refusal, test } from "@destack/test";
 import { defineWorkflow, NO_OUTPUT } from "../index.ts";
@@ -314,6 +325,114 @@ test("fail without consent", async () => {
     expect([failure.code, failure.message]).toEqual([
         "FORBIDDEN",
         `user '${carol.id}' is forbidden: missing grant for installation '${fixture.served.store.as(write.run).subject.id}'`,
+    ]);
+});
+
+test("act as an agent for its owner", async () => {
+    // serve agents beside notes, and a run writing a note as one
+    const agent = defineObject(
+        {
+            name: "agent",
+            plural: "agents",
+            title: t`${plural(argument("count"), { one: "agent", other: "agents" })}`,
+            scope: [principal.space],
+            fields: { owner: field.reference(principal.user).caller() },
+            access: {
+                represents: principal.agent,
+                permissions: {
+                    read: through("scope", "read"),
+                    list: through("scope", "read"),
+                    create: through("scope", "read"),
+                    write: union(self(), relation("owner")),
+                },
+            },
+        },
+        (method) => ({ create: method.create() }),
+        NOTES,
+    );
+    const write = defineWorkflow(
+        { name: "write", title: t`Write`, input: schema.object({}), output: NO_OUTPUT },
+        NOTES,
+    );
+    const fixture = await openWorkflow(
+        write,
+        async (step) => {
+            await step.call(
+                "write",
+                note.call("create", { spaceId: fixture.served.scope, title: "by the agent" }),
+            );
+        },
+        undefined,
+        [agent],
+    );
+    const runner = fixture.served.store.as(write.run).subject;
+
+    // create alice's agent
+    const created = await fixture
+        .objects(alice)
+        .run(agent, "create", { scope: fixture.served.scope });
+    const id = schema.looseObject({ id: schema.string() }).parse(created).id;
+    const running = principal.agent.reference(fixture.served.scope, id);
+
+    // give the agent its own role in the space
+    const access = fixture.served.as(alice).client(objectPackage);
+    const writer = await access.role.create({
+        scope: fixture.served.scope,
+        name: "writer",
+        description: "Writes notes",
+        permissions: [space.permission("read"), note.permission("write")],
+    });
+    await access.relationship.create({
+        scope: fixture.served.scope,
+        object: principal.space.reference(Scope.universe.id, fixture.served.scope),
+        role: writer.id,
+        subject: running,
+    });
+
+    // bind the agent to the installation at the space's home and replica
+    const permissions: GrantPermission[] = [{ permission: WILDCARD, scope: fixture.served.scope }];
+    const bound = Table.complete(accessGrant, {
+        id: Identifier.create("grant", fixture.environment),
+        createdAt: fixture.environment.clock.now(),
+        scope: fixture.served.scope,
+        delegator: Subject.object(runner),
+        delegate: Subject.object(running),
+        delegateSpaceId: Grant.spaceId(running),
+        permissions,
+        expiresAt: null,
+        sessionId: null,
+        delegation: "agent",
+    });
+    for (const database of [fixture.universal.database, fixture.served.database]) {
+        await database.commit(
+            async (transaction) =>
+                await transaction.write({ table: accessGrant, before: null, after: bound }),
+        );
+    }
+
+    // let the installation run agents for alice
+    const consent = await fixture.universal.as(alice).client(objectPackage).grant.create({
+        scope: alice.id,
+        delegate: runner,
+        permissions,
+        delegation: "agent",
+    });
+
+    // wait until the space follows both grants
+    await fixture.simulation.idle();
+    const snapshot = fixture.served.database.snapshot();
+    const replicated = await Promise.all(
+        [bound.id, consent.id].map(async (grant) => (await Grant.read(snapshot, grant))?.id),
+    );
+    expect(replicated).toEqual([bound.id, consent.id]);
+
+    // run as the agent
+    await fixture.start(() => write.start({}, actor(running)));
+    const [run] = await fixture.waitUntil((rows) => rows[0]?.["state"] !== "running");
+    const written = await fixture.served.database.select().from(note.table);
+    expect([run?.["state"], written.map((row) => row.title)]).toEqual([
+        "completed",
+        ["by the agent"],
     ]);
 });
 
