@@ -297,7 +297,7 @@ export class Machine {
                 await this.authorize(audience, binding)(request),
         };
         this.verifier = Identity.verifier(
-            options.database,
+            options.database.snapshot(),
             async () => (await this.universe()).issuer,
             options.environment,
         );

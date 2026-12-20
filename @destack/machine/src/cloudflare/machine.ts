@@ -194,7 +194,7 @@ export class CloudflareMachine {
         this.issuer = fields.issuer;
         this.directory = new Directory(fields.replica.snapshot());
         this.verifier = accountObject.Identity.verifier(
-            fields.replica,
+            fields.replica.snapshot(),
             () => fields.issuer,
             fields.environment,
         );
