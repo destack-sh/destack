@@ -161,6 +161,7 @@
         "./stack.css": "./src/stack/stack.css",
         "./cluster": "./src/cluster/index.ts",
         "./object-activity": "./src/object-activity/index.ts",
+        "./object-update": "./src/object-update/index.ts",
         "./object-filter": "./src/object-filter/index.ts",
         "./form": "./src/form/index.ts",
         "./gallery": "./src/gallery/index.ts",

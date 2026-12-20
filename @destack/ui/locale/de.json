@@ -3432,6 +3432,7 @@
                 "src/object-list/object-list.scenario.tsx",
                 "src/object-properties/object-properties.scenario.tsx",
                 "src/object-table/object-table.scenario.tsx",
+                "src/object-update/object-update.browser.scenario.tsx",
                 "src/object-verification/object-verification.scenario.tsx"
             ],
             "translation": "Titel"
@@ -4102,6 +4103,12 @@
             "locations": ["src/object-layout-options/object-layout-options.tsx"],
             "translation": "Gruppierung"
         },
+        "2s65hxdh46jp5": {
+            "source": "Latest update",
+            "context": "title",
+            "locations": ["src/object-update/object-update.tsx"],
+            "translation": "Letztes Update"
+        },
         "2s8ienzyd23i7": {
             "source": "Change the start of {$p0}",
             "locations": ["src/event-calendar/time.tsx", "src/timeline/handle.tsx"],
@@ -4520,6 +4527,12 @@
             "context": "option",
             "locations": ["src/color-picker/name.ts"],
             "translation": "Grün"
+        },
+        "30113li36si8l": {
+            "source": "Plans",
+            "context": "title",
+            "locations": ["src/object-update/object-update.browser.scenario.tsx"],
+            "translation": "Pläne"
         },
         "306ullyqnbpld": {
             "source": "Clear availability",
@@ -7081,6 +7094,11 @@
             "source": "An action that deletes or cannot be undone.",
             "locations": ["src/button/button.tsx"],
             "translation": "Eine Aktion, die löscht oder sich nicht rückgängig machen lässt."
+        },
+        "chh462g3nh8w": {
+            "source": [".input {$count :number}", ".match $count", "one {{plan}}", "* {{plans}}"],
+            "locations": ["src/object-update/object-update.browser.scenario.tsx"],
+            "translation": ".input {$count :number} .match $count one {{Plan}} * {{Pläne}}"
         },
         "cljghi6oq0rj": {
             "source": "Align left",
