@@ -30,29 +30,31 @@ export const installationRevision = defineObject(
                 .reference((): ObjectOf<{ identity: "installation" }> => installation, {
                     delete: "cascade",
                 })
-                .local(),
+                .local()
+                .labeled(t.context("label")`installation`),
             /** The space's build evaluated: compiled here or pulled as a release. */
             build: field
                 .reference((): ObjectOf<{ identity: "build" }> => build, {
                     delete: "restrict",
                 })
-                .local(),
+                .local()
+                .labeled(t.context("label")`build`),
             /** The installable packages its build depends on, at the builds its image has. */
             dependencies: field.json(schema.array(PackageBuild)),
             /** The state each declaration requires, such as main's tables, by name. */
-            states: field.blobMap(),
+            states: field.blobMap().hidden(),
             /** The release of the build's package, which the next upgrade plans from. */
-            release: field.string(Version),
+            release: field.string(Version).labeled(t.context("label")`release`),
             /** The build's declarations as a blob, which the next upgrade compares against. */
-            declarations: field.blob(),
+            declarations: field.blob().hidden(),
             /** The targets its package's declarations run with, by package and declaration name. */
             bindings: field.json(schema.array(schema.lazy(() => Binding))),
             /** The resources its build declares, which a later revision keeps while it runs. */
             requirements: field.json(schema.array(ResourceRequirement)),
             /** The installation's generation the revision was made at. */
-            generation: field.integer(),
+            generation: field.integer().hidden(),
             /** The SHA-256 digest of the build and the bindings. */
-            digest: field.string(Digest),
+            digest: field.string(Digest).hidden(),
         },
         constraints: {
             installationId: { kind: "unique", on: ["installation", "id"] },

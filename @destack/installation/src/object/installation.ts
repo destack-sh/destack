@@ -281,25 +281,28 @@ export const installation = defineObject(
         key: "name",
         fields: {
             /** The installed package. */
-            packageId: field.string(PackageId),
+            packageId: field.string(PackageId).labeled(t.context("label")`package`),
             /** Where its code comes from: a release, channel, distribution, build or checkout. */
             source: field
                 .json(InstallationSource)
                 .default({ kind: "channel", channel: LATEST_CHANNEL }),
             /** The row its source resolves to, observed by its controller. */
-            version: field.reference().optional(),
+            version: field.reference().optional().hidden(),
             /** The machine whose checkout it selects, absent for another source. */
-            machine: field.reference(principal.machine).optional(),
+            machine: field.reference(principal.machine).optional().hidden(),
             /** The digest of the declarations its checkout serves, observed by its machine. */
-            declarations: field.string(Digest).optional(),
+            declarations: field.string(Digest).optional().hidden(),
             /** The failure its checkout's server met instead of serving. */
             failure: field.json(Failure).optional(),
             /** When its checkout last saved a change. */
-            savedAt: field.time().optional(),
+            savedAt: field
+                .time()
+                .optional()
+                .labeled(t.context("label")`saved`),
             /** The targets it selects for its package's declarations. */
             bindings: field.json(InstallationBindings).default({}).guard({ read: "write" }),
             /** The space-local address. */
-            name: field.string(InstallationName),
+            name: field.string(InstallationName).labeled(t.context("label")`name`),
             /** Whether the installation should serve requests. */
             status: field
                 .enum(["enabled", "suspended"])
@@ -308,7 +311,7 @@ export const installation = defineObject(
             /** Workload compute settings checked against package and machine policy. */
             compute: field.json(schema.record(DeclarationName, ComputeDefinition)).default({}),
             /** The digest of the joined plan the installation asks to roll out. */
-            rollout: field.string(Digest).optional(),
+            rollout: field.string(Digest).optional().hidden(),
             /** The directories granted to the package's `files` ability, each with its access. */
             directories: field
                 .json(schema.array(DirectoryGrant))
@@ -335,9 +338,9 @@ export const installation = defineObject(
                 .labeled(t.context("label")`parent`),
 
             /** The principal submitting the targeted revision, absent before the first one. */
-            submittedBy: field.subject().optional(),
+            submittedBy: field.subject().optional().hidden(),
             /** The image of the host's release it targets. */
-            hostImage: field.string(Digest).optional(),
+            hostImage: field.string(Digest).optional().hidden(),
             /** The revision the plan chose for it to run, absent before the first plan. */
             desired: field
                 .reference(() => installationRevision)
@@ -355,9 +358,12 @@ export const installation = defineObject(
                 .optional()
                 .labeled(t.context("label")`current`),
             /** The installed package's title for launchers and sidebars. */
-            title: field.message().optional(),
+            title: field
+                .message()
+                .optional()
+                .labeled(t.context("label")`title`),
             /** The installed package's main view, absent for a service without one. */
-            view: field.string(DeclarationName).optional(),
+            view: field.string(DeclarationName).optional().hidden(),
             /** The panels of the main view, drawn by a shell beside the package's tabs. */
             panels: field.json(schema.array(ViewPanel)).default([]),
             /** The main view's actions that run without a selection, offered in its app's menu. */
