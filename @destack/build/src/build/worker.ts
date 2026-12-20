@@ -955,13 +955,10 @@ export class CompilerWorker implements AsyncDisposable {
             file: join(primary.directory, each.source.file),
             export: each.symbol,
         });
-        let read: Promise<readonly DefinitionModule[]> | undefined;
         const definitions = async () => {
-            read ??= this.#definitions(primary, transformer, options.scenarios).then(
-                ({ scenarios }) => scenarios.map(located),
-            );
+            const { scenarios } = await this.#definitions(primary, transformer, options.scenarios);
 
-            return await read;
+            return scenarios.map(located);
         };
 
         return {
