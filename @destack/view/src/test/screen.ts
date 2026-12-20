@@ -39,7 +39,29 @@ const report = (thrown) => {
         void globalThis.${CAUSES_BINDING}("caused by: " + causes.join("\\ncaused by: "));
     }
 };
-addEventListener("error", (event) => report(event.error));
+const Observer = globalThis.ResizeObserver;
+let resized = [];
+const clear = () => {
+    resized = [];
+    requestAnimationFrame(clear);
+};
+requestAnimationFrame(clear);
+globalThis.ResizeObserver = class extends Observer {
+    constructor(callback) {
+        const created = (new Error().stack ?? "").split("\\n").slice(2, 5).join(" < ");
+        super((entries, observer) => {
+            const targets = entries.map((entry) => entry.target.dataset?.slot ?? entry.target.tagName);
+            resized.push(targets.join(", ") + " from " + created);
+            callback(entries, observer);
+        });
+    }
+};
+addEventListener("error", (event) => {
+    if (event.error === null && event.message.startsWith("ResizeObserver loop")) {
+        void globalThis.${CAUSES_BINDING}("resized in the frame: " + resized.join("\\n  "));
+    }
+    report(event.error);
+});
 addEventListener("unhandledrejection", (event) => report(event.reason));
 const warn = console.warn;
 console.warn = (...values) => {
