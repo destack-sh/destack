@@ -24,10 +24,11 @@ import {
     selectAll,
     toggleSelection,
 } from "./action.ts";
+import { useCommandCopy } from "../copy-button/index.ts";
 import { ChoiceIcon } from "../choice-icon/index.ts";
 import { Icon } from "../icon/index.ts";
 import { ObjectNavigationContext } from "../object-chip/index.ts";
-import type { PaletteGroup, PaletteItem, PalettePage } from "../palette/index.ts";
+import type { PaletteAction, PaletteGroup, PaletteItem, PalettePage } from "../palette/index.ts";
 import { CommandPalette } from "../palette/index.ts";
 
 /** The list of no entries, the same each time. */
@@ -124,9 +125,21 @@ export function ActionPalette(properties: ActionPaletteProperties): JSX.Element 
             icon: () => <Icon icon={action.icon} />,
             ...(subtitle === undefined ? {} : { subtitle }),
             ...(shortcut === undefined ? {} : { shortcut }),
-            actions: [{ id: "run", title, run: () => actions.start(action, place()) }],
+            actions: [
+                { id: "run", title, run: () => actions.start(action, place()) },
+                ...(action.call === undefined ? [] : [commandOf(action)]),
+            ],
         };
     };
+
+    // copy the command that runs an action where the person was
+    const copy = useCommandCopy();
+    const commandOf = (action: Action): PaletteAction => ({
+        id: "command",
+        title: locale().render(t.context("action")`Copy command`),
+        icon: "terminal",
+        run: () => copy(actions.command(action, place(), {}, locale())),
+    });
 
     // put the steps of a list last
     const items = (): readonly PaletteItem[] =>
