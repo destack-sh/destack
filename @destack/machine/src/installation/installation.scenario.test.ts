@@ -3,7 +3,7 @@ import { Scope, Subject } from "@destack/sync";
 import { expect, refusal, test } from "@destack/test";
 import { eq } from "@destack/db";
 import { Identifier, present, Digest, schema } from "@destack/schema";
-import { InstallationId, principal } from "@destack/access";
+import { accessGrant, InstallationId, principal } from "@destack/access";
 import { type InstanceOf } from "@destack/object";
 import { BuildManifest } from "@destack/package/manifest";
 import * as object from "@destack/installation/object";
@@ -475,4 +475,37 @@ test("identify declared installations", async () => {
         home.environment.crypto,
     );
     expect(installed).toEqual(declared);
+});
+
+test("bind an agent its owner creates to its installation over the space", async () => {
+    const fixture = await TestSpace.open();
+    await fixture.serve();
+    await fixture.releaseRow(ids.package, "2026.9.0");
+    const client = fixture.as(fixture.owner.id).client(installationPackage);
+    const installed = await client.installation.create({
+        scope: ids.space,
+        packageId: ids.package,
+        source: { kind: "release", version: "2026.9.0" },
+        name: "notes",
+        trust: "untrusted",
+    });
+
+    // create the agent in person, which writes the installation's one agent grant to it
+    const created = await client.agent.create({
+        scope: ids.space,
+        name: "Researcher",
+        installation: { scope: ids.space, id: installed.id },
+    });
+    const grants = await fixture.database
+        .select()
+        .from(accessGrant)
+        .where(eq(accessGrant.delegation, "agent"));
+    expect(
+        grants.map((grant) => [
+            grant.delegatorId,
+            grant.delegateId,
+            grant.permissions,
+            grant.scope,
+        ]),
+    ).toEqual([[installed.id, created.id, [{ permission: "*", scope: ids.space }], ids.space]]);
 });

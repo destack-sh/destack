@@ -38,6 +38,7 @@ import { type InstallationOptions, implementInstallations } from "../installatio
 import { InstallationController } from "../installation/controller.ts";
 import { channel, packageObject, release } from "@destack/registry/object";
 import { implementInstallationRevision } from "../installation/revision.ts";
+import { implementAgents } from "../installation/agent.ts";
 import { installationProvider, ProviderIndex } from "../resource/resource.ts";
 import { implementSpace, SpacePlacement } from "./placement.ts";
 import { implementTransfer, type TransferOptions, SpaceTransfer } from "../transfer/transfer.ts";
@@ -334,6 +335,7 @@ export class SpaceStore {
             }),
             implementInstallations(this.#installationOptions(providers, binder)),
             implementInstallationRevision(),
+            implementAgents(),
             binder.databases(),
             implementDeployment(deploying),
             implementInstance(deploying),
