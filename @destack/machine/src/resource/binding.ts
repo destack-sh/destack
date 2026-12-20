@@ -93,7 +93,7 @@ export class Binder {
     #replicatedDigest: Promise<Digest> | undefined;
     /** The table cache versions of the last completed specify pass, by scope. */
     readonly #specifiedVersions = new Map<string, readonly number[]>();
-    /** The cached managed-row index and retained flag per scope and declarable table. */
+    /** The cached managed-row index and retained/planned flags per scope and declarable table. */
     readonly #tableState = new Map<
         string,
         {
@@ -101,6 +101,7 @@ export class Binder {
             readonly version: number;
             readonly managed: ReadonlyMap<string, ReadonlySet<PackageId>>;
             readonly hasRetained: boolean;
+            readonly hasPlanned: boolean;
         }
     >();
     /** The tables every space's main database replicates. */
@@ -649,7 +650,23 @@ export class Binder {
         return planned.waiting;
     }
 
-    /** Read the managed-row index and retained flag for a declarable table. */
+    /** List the resource types in a space that may have a pending approval plan. */
+    async plannedResources(
+        context: MethodCall,
+        scope: string,
+    ): Promise<ResourceType<typeof space>[]> {
+        const planned: ResourceType<typeof space>[] = [];
+        for (const resource of this.resources()) {
+            const cached = await this.#readTableState(context, scope, resource);
+            if (cached === undefined || cached.hasPlanned) {
+                planned.push(resource);
+            }
+        }
+
+        return planned;
+    }
+
+    /** Read the managed-row index, retained flag and planned flag for a declarable table. */
     async #readTableState(
         context: MethodCall,
         scope: string,
@@ -658,6 +675,7 @@ export class Binder {
         | {
               readonly managed: ReadonlyMap<string, ReadonlySet<PackageId>>;
               readonly hasRetained: boolean;
+              readonly hasPlanned: boolean;
           }
         | undefined
     > {
@@ -680,10 +698,11 @@ export class Binder {
             return existing;
         }
 
-        // scan the scope's rows once per table commit to index managers and retained records
+        // scan the scope's rows once per table commit to index managers, retained and planned records
         const rows = await connection.snapshot().read(table).findMany({ where: { scope } });
         const managed = new Map<string, Set<PackageId>>();
         let hasRetained = false;
+        let hasPlanned = false;
         for (const row of rows) {
             if (row.managerInstallationId !== null && row.managerPackageId !== null) {
                 const packageId = PackageId.parse(row.managerPackageId);
@@ -698,8 +717,11 @@ export class Binder {
             ) {
                 hasRetained = true;
             }
+            if ("plan" in row && row.plan !== null) {
+                hasPlanned = true;
+            }
         }
-        const entry = { database: connection, version, managed, hasRetained };
+        const entry = { database: connection, version, managed, hasRetained, hasPlanned };
         this.#tableState.set(key, entry);
 
         return entry;
@@ -981,11 +1003,15 @@ export class Binder {
     }
 
     /** Relate an installation as consumer of the objects its live deployments' revisions bind. */
-    async relate(context: MethodCall, target: Installation): Promise<void> {
+    async relate(
+        context: MethodCall,
+        target: Installation,
+        knownRevision?: InstallationRevision,
+    ): Promise<void> {
         // read the bindings of its revisions and the objects they allow
         const scope = TelemetryScope.of(import.meta.destack.package, context.environment.telemetry);
         const bound = await scope.span("destack.binder.relate.read", {}, async () =>
-            this.#bound(context, target),
+            this.#bound(context, target, knownRevision),
         );
         const wanted = await scope.span("destack.binder.relate.uses", {}, async () =>
             this.#uses(context, target, bound),
@@ -1019,7 +1045,11 @@ export class Binder {
     }
 
     /** Read the bindings of an installation's revisions to its own space. */
-    async #bound(context: MethodCall, target: Installation): Promise<Binding[]> {
+    async #bound(
+        context: MethodCall,
+        target: Installation,
+        knownRevision?: InstallationRevision,
+    ): Promise<Binding[]> {
         // read the revisions it runs: its live deployments', and the applied one of a live installation
         const live = await context.read(deployment.table).findMany({
             where: {
@@ -1035,15 +1065,20 @@ export class Binder {
             current?.deletedAt === null && current.status === "enabled"
                 ? [Installation.revision(current)?.id].filter((id) => id !== undefined)
                 : [];
-        const running = [...live.map((entry) => entry.installationRevision.id), ...applied];
+        const running = [
+            ...new Set([...live.map((entry) => entry.installationRevision.id), ...applied]),
+        ];
 
         // read the bindings of those revisions to targets in its own space
         if (running.length === 0) {
             return [];
         }
-        const revisions = await context.read(installationRevision.table).findMany({
-            where: { id: { in: [...new Set(running)] } },
-        });
+        const revisions =
+            knownRevision !== undefined && running.every((id) => id === knownRevision.id)
+                ? [knownRevision]
+                : await context.read(installationRevision.table).findMany({
+                      where: { id: { in: running } },
+                  });
 
         return revisions
             .flatMap((revision) => revision.bindings)

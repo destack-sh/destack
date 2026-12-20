@@ -103,14 +103,20 @@ export class Rollout {
             }
 
             // take the waiting plans of its managed, owned or bound resources
-            for (const { object, row } of await Installation.resources(view, resources, entry)) {
-                const plan = row.plan;
-                const isWaiting = Provisioned.condition(row)?.reason === AWAITING_APPROVAL;
-                const isApproved = await Rollout.#isApproved(row, crypto);
-                if (isWaiting && plan !== null && !isApproved && !seen.has(row.id)) {
-                    seen.add(row.id);
-                    const address = Address.join(object.name, row.name);
-                    waiting.push({ kind: "resource", object, id: row.id, address, plan });
+            if (resources.length > 0) {
+                for (const { object, row } of await Installation.resources(
+                    view,
+                    resources,
+                    entry,
+                )) {
+                    const plan = row.plan;
+                    const isWaiting = Provisioned.condition(row)?.reason === AWAITING_APPROVAL;
+                    const isApproved = await Rollout.#isApproved(row, crypto);
+                    if (isWaiting && plan !== null && !isApproved && !seen.has(row.id)) {
+                        seen.add(row.id);
+                        const address = Address.join(object.name, row.name);
+                        waiting.push({ kind: "resource", object, id: row.id, address, plan });
+                    }
                 }
             }
 
@@ -143,6 +149,9 @@ export class Rollout {
         const plan = this.plan();
         const { crypto } = call.environment;
         const digest = plan.steps.length === 0 ? undefined : await Plan.digest(plan, crypto);
+        if (digest === undefined && this.target.rollout === null) {
+            return undefined;
+        }
 
         // read the installation's rollout requests, and the plan each asks for
         const requests = await this.requests(call);

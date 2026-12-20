@@ -1562,7 +1562,7 @@ export class InstallationController {
         }
 
         // relate the application as consumer of exactly what its live deployments' revisions bind
-        await this.#span("bind", () => this.#relate(call));
+        await this.#span("bind", () => this.#relate(call, revision));
     }
 
     /** Release a drained application's resources, delete its deployments and drop its grants. */
@@ -1590,8 +1590,8 @@ export class InstallationController {
     }
 
     /** Relate the application as consumer of exactly what its live deployments' revisions bind. */
-    async #relate(call: InstallationCall): Promise<void> {
-        await this.#options.binder.relate(call, this.#target);
+    async #relate(call: InstallationCall, revision?: InstallationRevision): Promise<void> {
+        await this.#options.binder.relate(call, this.#target, revision);
     }
 
     /** Deploy each new workload output of a revision's build and drain the replaced deployments. */
@@ -1842,7 +1842,7 @@ export class InstallationController {
         }
 
         // wait on approval of a resource's plan
-        const resources = this.#options.binder.resources();
+        const resources = await this.#options.binder.plannedResources(call, this.#target.scope);
         const rollout = await Rollout.read(call, resources, this.#target, call.environment.crypto);
         const addresses = rollout.plans.flatMap((each) =>
             each.kind === "resource" ? [each.address] : [],

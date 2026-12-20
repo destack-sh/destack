@@ -220,9 +220,10 @@ export function implementInstallations(options: InstallationOptions) {
                 // ask the space to roll out the waiting plan, and record it
                 if (call.target.deletedAt === null) {
                     const current = await stored(call);
+                    const resources = await options.binder.plannedResources(call, current.scope);
                     const rollout = await Rollout.read(
                         call,
-                        options.resources,
+                        resources,
                         current,
                         call.environment.crypto,
                     );
