@@ -1022,17 +1022,23 @@ export class Replica {
             const run: Stage = { pages, spilled, isSnapshot };
             const kind = { "destack.replica.snapshot": isSnapshot };
             const recorded = record;
-            ({ position: reached, record } = await this.#scope(database).span(
-                "destack.replica.apply",
-                { ...attributed, ...kind, "destack.replica.pages": pages.length + spilled + 1 },
-                () => this.#complete(database, page, run, recorded, reflected),
-                { duration: { attributes: kind } },
-            ));
+            const active =
+                options.reshape !== undefined && reflected.subscription !== undefined
+                    ? options.reshape(reflected.subscription)
+                    : this;
+            ({ position: reached, record } = await active
+                .#scope(database)
+                .span(
+                    "destack.replica.apply",
+                    { ...attributed, ...kind, "destack.replica.pages": pages.length + spilled + 1 },
+                    () => active.#complete(database, page, run, recorded, reflected),
+                    { duration: { attributes: kind } },
+                ));
 
             // announce the run's home position at once
-            const home = this.#home(reached);
+            const home = active.#home(reached);
             if (home !== undefined) {
-                new ReplicaSet(database).mark(this, home);
+                new ReplicaSet(database).mark(active, home);
             }
             marks = Replica.#marks(page);
             pages = [];
@@ -1209,12 +1215,19 @@ export class Replica {
 
                 // take the subscription once, so the stream opens and records the same parameters
                 const { subscription } = options;
+                const active =
+                    options.reshape !== undefined && subscription !== undefined
+                        ? options.reshape(subscription)
+                        : this;
                 const { telemetry } = database.state.environment;
                 const from = await Telemetry.detach(telemetry, (links) =>
-                    this.#scope(database).span(
+                    active.#scope(database).span(
                         "destack.replica.resume",
-                        { "destack.replica.name": this.name, "destack.replica.scope": this.scope },
-                        () => this.resume(database, subscription),
+                        {
+                            "destack.replica.name": this.name,
+                            "destack.replica.scope": this.scope,
+                        },
+                        () => active.resume(database, subscription),
                         { links },
                     ),
                 );
@@ -1238,11 +1251,19 @@ export class Replica {
                         break;
                     }
                 }
-                const pages = source(resumed, streaming, subscription);
-                const opened = subscription === undefined ? options : { ...options, subscription };
+                const latest = options.subscription;
+                const openedActive =
+                    latest === subscription
+                        ? active
+                        : options.reshape !== undefined && latest !== undefined
+                          ? options.reshape(latest)
+                          : this;
+                const pages = source(resumed, streaming, latest);
+                const opened =
+                    latest === undefined ? options : { ...options, subscription: latest };
                 silence();
                 try {
-                    for await (const page of this.apply(database, pages, opened)) {
+                    for await (const page of openedActive.apply(database, pages, opened)) {
                         // count the rows the stream brings until the replica synced
                         isReceived = true;
                         silence();
@@ -2755,6 +2776,8 @@ export type ApplyOptions<Followed extends SubscriptionRecord = SubscriptionRecor
         readonly confirmed?: (origins: ReadonlyMap<string, readonly string[]>) => void;
         /** Open the machine-bound values a fenced source sealed to this replica. */
         readonly open?: (table: Table, row: Row) => Promise<Row>;
+        /** Rebuild the replica when a reshaped page moves its subscription's parameters. */
+        readonly reshape?: (subscription: SubscriptionRecord) => Replica;
     };
 
 /** The inspection of a replica. */
