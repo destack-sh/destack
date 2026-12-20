@@ -34,6 +34,7 @@ import {
     Expression,
     type JsonCondition,
     type Rollup,
+    type RollupEnd,
     type RollupOptionsOf,
     type SQL,
     type Encryption,
@@ -72,7 +73,7 @@ import {
 import { OBJECT_SCHEMAS } from "../trait/presentable.ts";
 
 /** The rollups that take one related value. */
-export const VALUE_ROLLUPS: ReadonlySet<Rollup> = new Set(["min", "max", "last"]);
+export const VALUE_ROLLUPS: ReadonlySet<Rollup> = new Set(["min", "max", "first", "last"]);
 
 /** A value rollup's scalar. */
 export const ROLLUP_SCALAR = schema.union([schema.number(), schema.string(), schema.boolean()]);
@@ -92,6 +93,7 @@ const ROLLUP_REQUIRED = {
     avg: false,
     min: false,
     max: false,
+    first: false,
     last: false,
 } as const satisfies Readonly<Record<Rollup, boolean>>;
 
@@ -1078,11 +1080,19 @@ export class Field<Configuration extends FieldConfiguration = FieldConfiguration
         return BUILDER_TYPES[this.source.builder];
     }
 
-    /** Whether the field is a rollup keeping a related value, such as the newest health. */
-    get isKept(): boolean {
+    /** The relation and column of a value rollup. */
+    get valueRollup():
+        | { readonly measure: Rollup; readonly via: string; readonly column: string }
+        | undefined {
+        // read a value rollup's column
         const { source } = this;
+        if (source.builder !== "rollup" || !VALUE_ROLLUPS.has(source.arguments[0])) {
+            return undefined;
+        }
+        const [measure, via, options] = source.arguments;
+        const column = present(options?.column, `the column of a ${measure} rollup`);
 
-        return source.builder === "rollup" && KEPT_ROLLUPS.has(source.arguments[0]);
+        return { measure, via, column };
     }
 
     /** The expression a rollup computes on each read, none for another field. */
@@ -1095,9 +1105,9 @@ export class Field<Configuration extends FieldConfiguration = FieldConfiguration
         const where = options?.where === undefined ? {} : { where: options.where };
 
         // build the measure's expression
-        if (measure === "last") {
-            const column = present(options?.column, "a last rollup's column");
-            const by = present(options?.by, "a last rollup's order");
+        if (measure === "first" || measure === "last") {
+            const column = present(options?.column, `a ${measure} rollup's column`);
+            const by = present(options?.by, `a ${measure} rollup's order`);
 
             return Expression.rollup(measure, via, { column, by, ...where });
         } else if (measure === "count") {
@@ -2752,7 +2762,7 @@ export type RollupField<
 > = Field<RollupConfiguration<Required, Value>>;
 
 /** The value of a rollup measure. */
-type RollupValue<Measure extends Rollup> = Measure extends "min" | "max" | "last"
+type RollupValue<Measure extends Rollup> = Measure extends "min" | "max" | RollupEnd
     ? number | string | boolean
     : number;
 
@@ -2760,7 +2770,7 @@ type RollupValue<Measure extends Rollup> = Measure extends "min" | "max" | "last
 export type RollupOptions = {
     /** The measured field, absent for a count. */
     readonly column?: string;
-    /** The field that orders the objects of a last rollup. */
+    /** The field that orders the objects of a first or last rollup. */
     readonly by?: string;
     /** The values the measured objects' fields have. */
     readonly where?: JsonCondition;
