@@ -81,13 +81,13 @@ export async function restartLocal(
     environment: Environment<HostCapability>,
     arguments_: readonly string[],
 ): Promise<void> {
-    // signal a restart, noting the start it replaces
+    // signal a restart
     const local = await LocalUniverse.of(arguments_, environment);
-    const before = await local.served();
+    const signaledAt = environment.clock.now();
     await local.restart();
 
-    // wait until the universe serves a new start, as later commands need it
-    await local.awaitServed((served) => served.startedAt !== before?.startedAt);
+    // wait until the universe serves a start begun after the signal, as later commands need it
+    await local.awaitServed((served) => served.startedAt > signaledAt);
 }
 
 /** Serve a local universe and run the desktop app on its device: `local desktop [<flags>]`. */

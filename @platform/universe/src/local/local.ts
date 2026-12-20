@@ -917,11 +917,11 @@ export class LocalUniverse {
 
     /** Read the start the universe serves, none while it starts or stops. */
     async served(): Promise<Served | undefined> {
+        // read the file once, as a restart may remove it at any moment
         const path = join(this.directory, SERVED_FILE);
+        const text = await this.environment.files.readTextFile(path).catch(FileSystemError.absent);
 
-        return (await this.environment.files.exists(path))
-            ? Served.parse(JSON.parse(await this.environment.files.readTextFile(path)))
-            : undefined;
+        return text === undefined ? undefined : Served.parse(JSON.parse(text));
     }
 
     /** Wait until a running universe serves a matching start, refusing past the deadline. */
@@ -929,6 +929,8 @@ export class LocalUniverse {
         // skip a universe nobody serves
         const { environment } = this;
         if (!(await environment.files.exists(join(this.directory, SUPERVISOR_PID_FILE)))) {
+            this.print("served", "no local universe runs");
+
             return;
         }
 
