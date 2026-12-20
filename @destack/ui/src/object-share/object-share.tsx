@@ -147,9 +147,9 @@ export function ObjectShare(properties: ObjectShareProperties): JSX.Element {
     };
     const [anchor, setAnchor] = createSignal<HTMLElement | null>(null, { ownedWrite: true });
 
-    // grant or revoke as an action, showing the person where it fails
+    // grant or revoke as an action on this object, showing the person where it fails
     const values = (given: Readonly<Record<string, unknown>>) =>
-        JsonValue.object({ ...properties.object.target(properties.row), ...given });
+        JsonValue.object({ target: reference(), ...given });
     const start = (method: string, given: Readonly<Record<string, unknown>>) => {
         actions.start(properties.object.action(method), anchor(), values(given));
     };
