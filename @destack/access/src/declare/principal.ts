@@ -54,7 +54,7 @@ export const principal = {
     /** A set of people, software and other groups that objects are shared with at once. */
     group: new Policy(OWNER, {
         name: "group",
-        relations: { member: { subjects: ["user", "installation", "group#member"] } },
+        relations: { member: { subjects: ["user", "installation", "agent", "group#member"] } },
         permissions: {},
     }),
 };
