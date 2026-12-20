@@ -139,6 +139,30 @@ test("name an empty layout and the others a person can show", () => {
     );
 });
 
+test("tell how to create an object of an empty layout", () => {
+    const frame = new Frame(TestCli.terminal(TerminalSize.VT100), CONTEXT, new Map(), RELATIONS);
+    const idea = defineObject(
+        {
+            name: "idea",
+            plural: "ideas",
+            title: t`${plural(argument("count"), { one: "idea", other: "ideas" })}`,
+            scope: space,
+            fields: {
+                /** The idea's headline. */
+                headline: field.string(),
+            },
+        },
+        (method) => ({ create: method.create({ fields: ["headline"] }) }),
+    );
+
+    expect(frame.draw([], layoutOf({ kind: "list" }), idea)).toBe(
+        [
+            "  no ideas in layout 'list', --layout also takes 'table'",
+            "  create one with 'destack ideas new'",
+        ].join("\n"),
+    );
+});
+
 test("report an object by the identifier people use", () => {
     const frame = new Frame(TestCli.terminal(TerminalSize.VT100), CONTEXT, new Map(), RELATIONS);
     const ticket = defineObject({

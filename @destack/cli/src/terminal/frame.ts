@@ -4,6 +4,7 @@ import {
     Choice,
     Address,
     Location,
+    Method,
     ObjectAppearance,
     type ObjectGroup,
     ObjectNesting,
@@ -493,7 +494,14 @@ export class Frame {
             const also = others.length === 0 ? "" : `, --layout also takes ${names}`;
             const text = `no ${type.plural} in layout '${layout.name}'${also}`;
 
-            return `${MARGIN}${terminal.style("dim", text)}`;
+            // tell how to create one where the type has a create method
+            const isCreated = Object.values(type.methods).some(
+                (method) => method.kind === "create" && Method.isRouted(method),
+            );
+            const create = `create one with 'destack ${type.plural} new'`;
+            const lines = isCreated ? [text, create] : [text];
+
+            return lines.map((line) => `${MARGIN}${terminal.style("dim", line)}`).join("\n");
         }
 
         // draw a board's columns, a calendar's month and a gallery's cards beside each other when they fit
