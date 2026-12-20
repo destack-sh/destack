@@ -249,6 +249,35 @@ export const treeSelectWithEnterAndClick = defineScenario({
     ],
 });
 
+/** Toggle a parent from its caret alone, and select it from the rest of its row. */
+export const treeToggleFromCaret = defineScenario({
+    of: Tree,
+    interaction: viewInteraction,
+    name: "toggleFromCaret",
+    from: treeExpanded,
+    parameters: {},
+    when: [
+        {
+            click: {
+                css: "[data-value=trips] > [data-slot=tree-item-row] [data-slot=tree-item-toggle]",
+            },
+            then: [
+                { state: "expanded", of: { role: "treeitem", name: "Trips" }, is: true },
+                { text: { role: "status" }, is: "" },
+            ],
+        },
+        {
+            click: {
+                css: "[data-value=trips] > [data-slot=tree-item-row] [data-slot=tree-item-title]",
+            },
+            then: [
+                { state: "expanded", of: { role: "treeitem", name: "Trips" }, is: true },
+                { text: { role: "status" }, is: "trips" },
+            ],
+        },
+    ],
+});
+
 /** Keep the focus on a letter typed with a shortcut modifier. */
 export const treeIgnoreShortcutLetters = defineScenario({
     of: Tree,

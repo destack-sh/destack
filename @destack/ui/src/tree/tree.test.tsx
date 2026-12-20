@@ -89,8 +89,8 @@ test("control expansion", () => {
     const trips = container.querySelector("[data-value=trips]");
     const expansion = () => trips?.getAttribute("aria-expanded");
 
-    // toggle by the person, then by the owner
-    trips?.querySelector<HTMLElement>("[data-slot=tree-item-row]")?.click();
+    // toggle by the person from the caret, then by the owner
+    trips?.querySelector<HTMLElement>("[data-slot=tree-item-toggle]")?.click();
     flush();
     const before = expansion();
     setExpanded(true);

@@ -29,6 +29,9 @@ import { Selection, type SingleSelection } from "../selection/index.ts";
 import { icons } from "../icon/icons.stylex.ts";
 import { itemMarker, rowMarker } from "./marker.stylex.ts";
 
+/** The parts of a row that toggle its item on a click: the caret, and the icon that shows it. */
+const TOGGLES = "[data-slot=tree-item-toggle], [data-slot=tree-item-icon]";
+
 /** The tree of the nearest tree, null outside one. */
 const TreeContext = createContext<TreeState | null>(null);
 
@@ -234,8 +237,6 @@ interface TreeNode {
     readonly expand: (isExpanded: boolean) => void;
     /** The item's element, undefined until it renders. */
     readonly element: Accessor<HTMLElement | undefined>;
-    /** Select the item and toggle a parent, as a click does. */
-    readonly activate: () => void;
 }
 
 /** Read the default of a single selection, none when absent. */
@@ -335,13 +336,6 @@ export function TreeItem(properties: TreeItemProperties): JSX.Element {
     const groups = new CollectionBuilder<() => HTMLElement | undefined>((group) => group());
     const isParent = (): boolean => groups.items().length > 0;
     const isSelected = (): boolean => tree.selection.isSelected(value);
-    const activate = (): void => {
-        // select the item and toggle a parent
-        tree.select(value);
-        if (isParent()) {
-            setExpanded(!isExpanded());
-        }
-    };
     let element: HTMLLIElement | undefined;
     tree.nodes.add({
         value,
@@ -350,7 +344,6 @@ export function TreeItem(properties: TreeItemProperties): JSX.Element {
         isParent,
         expand: setExpanded,
         element: () => element,
-        activate,
     });
     tree.focus.bind(
         () => value,
@@ -394,12 +387,19 @@ export function TreeItem(properties: TreeItemProperties): JSX.Element {
         },
         ref: (created) => (element = created),
         onClick: (event) => {
-            // select the clicked row's own item and toggle a parent, leaving its actions' clicks
+            // read where in the item's own row the click lands, leaving its actions' clicks
             const target = event.target instanceof Element ? event.target : null;
             const isOwn = target?.closest("[data-slot=tree-item]") === element;
             const isAction = target?.closest("[data-slot=tree-item-actions]") !== null;
-            if (isOwn && !isAction) {
-                activate();
+            const isToggle = target?.closest(TOGGLES) !== null;
+
+            // toggle a parent from its caret
+            if (isOwn && !isAction && isToggle && isParent()) {
+                setExpanded(!isExpanded());
+            }
+            // select the item from the rest of its row
+            else if (isOwn && !isAction) {
+                tree.select(value);
             }
         },
         onFocus: (event) => {
@@ -655,7 +655,7 @@ function navigate(
         return;
     } else if ((event.key === "Enter" || event.key === " ") && node !== undefined) {
         event.preventDefault();
-        node.activate();
+        tree.select(node.value);
     } else if (event.key === closes && node?.parent !== undefined && node.parent !== null) {
         event.preventDefault();
         tree.focus.focus(node.parent);
