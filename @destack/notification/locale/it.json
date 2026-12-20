@@ -109,6 +109,18 @@
             "locations": ["src/object/notice.ts"],
             "translation": "Agisci"
         },
+        "1v24vxdbr6vz0": {
+            "source": "interruption",
+            "context": "label",
+            "locations": ["src/object/notice.ts"],
+            "translation": "interruzione"
+        },
+        "1xtu0pasq4lsa": {
+            "source": "person",
+            "context": "label",
+            "locations": ["src/object/notice.ts"],
+            "translation": "persona"
+        },
         "1yu2d2eox3zfs": {
             "source": "Push",
             "context": "option",
@@ -159,6 +171,12 @@
             "locations": ["src/setting/setting.ts"],
             "translation": "Dove inviare i riepiloghi oltre a questo dispositivo."
         },
+        "2i0tviouidp9r": {
+            "source": "title",
+            "context": "label",
+            "locations": ["src/object/notice.ts"],
+            "translation": "titolo"
+        },
         "2i8xss5u9cf0c": {
             "source": [
                 ".input {$count :number}",
@@ -178,6 +196,12 @@
             "source": "Email notifications you have not read elsewhere.",
             "locations": ["src/setting/setting.ts"],
             "translation": "Invia via email le notifiche che non hai letto altrove."
+        },
+        "2lnavznz0shkm": {
+            "source": "time",
+            "context": "label",
+            "locations": ["src/object/notice.ts"],
+            "translation": "ora"
         },
         "2sfu2ta6j6z6t": {
             "source": "Notifications",
@@ -200,6 +224,12 @@
             "context": "title",
             "locations": ["src/server/summary.ts"],
             "translation": "Riepilogo programmato"
+        },
+        "32tzkibm3lcgy": {
+            "source": "app",
+            "context": "label",
+            "locations": ["src/object/notice.ts"],
+            "translation": "app"
         },
         "33dh0g5o1j18c": {
             "source": "{$type} on {$host}",
@@ -238,6 +268,12 @@
             "source": "Someone mentions you.",
             "locations": ["src/object/mention.ts"],
             "translation": "Qualcuno ti menziona."
+        },
+        "3i2cqstda37w3": {
+            "source": "reason",
+            "context": "label",
+            "locations": ["src/object/notice.ts"],
+            "translation": "motivo"
         },
         "3issgvxg15f3o": {
             "source": "Changes",
@@ -312,6 +348,12 @@
             "source": "When to send your notification summary.",
             "locations": ["src/setting/setting.ts"],
             "translation": "Quando inviare il riepilogo delle notifiche."
+        },
+        "ay56bf8ka9ts": {
+            "source": "text",
+            "context": "label",
+            "locations": ["src/object/notice.ts"],
+            "translation": "testo"
         },
         "b07ui0u3fsbr": {
             "source": "After a day",
