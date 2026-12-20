@@ -761,7 +761,7 @@ export class ObjectSink {
             if (next?.digest === watched.digest) {
                 watched = next;
             }
-            // move a follow of other parameters over the same tables in place, waking its request
+            // move a follow of other parameters in place, waking its request
             else if (
                 next !== undefined &&
                 watched.action === "follow" &&
@@ -780,7 +780,7 @@ export class ObjectSink {
             }
             // revise any other change
             else {
-                revised.abort();
+                revised.abort("request revised");
             }
         }
     }
@@ -827,6 +827,7 @@ export class ObjectSink {
                     lag: this.store.authorizer.schema.lag,
                     network: this.store.environment.network,
                     received: (page) => this.store.receive(page),
+                    reshape: (subscription) => this.store.source.buildReplica(subscription),
                     ...(wait === undefined
                         ? {}
                         : {
@@ -882,18 +883,13 @@ export class ObjectSink {
         }
     }
 
-    /** Decide whether a follow changes only its parameters, over the same tables. */
+    /** Decide whether a follow changes only its parameters. */
     #isReshape(subscription: sync.SubscriptionRecord, next: sync.SubscriptionRecord): boolean {
-        // compare the subscriptions beside their parameters, and the tables
+        // compare the subscriptions beside their parameters
         const { parameters: _parameters, ...identity } = subscription;
         const { parameters: _next, ...nextIdentity } = next;
-        const tables = (record: sync.SubscriptionRecord) =>
-            this.store.source.buildReplica(record).tables.map((table) => table[TABLE].sqlName);
 
-        return (
-            canonicalize(identity) === canonicalize(nextIdentity) &&
-            canonicalize(tables(subscription)) === canonicalize(tables(next))
-        );
+        return canonicalize(identity) === canonicalize(nextIdentity);
     }
 
     /** Read a store's scope and the scopes above it, up to the universe. */
