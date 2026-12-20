@@ -11,7 +11,6 @@ import {
     createContext,
     createMemo,
     type JSX,
-    Loading,
     omit,
     Show,
     useContext,
@@ -154,6 +153,8 @@ const styles = style.create({
 export interface IconPickerState {
     /** The grid of the icons the search finds. */
     readonly grid: GridListState<CoreIconName>;
+    /** Report whether the icons still load, the grid empty meanwhile. */
+    readonly isLoading: () => boolean;
     /** Render a cell of the grid. */
     readonly cell: (properties: GridListCellProperties<CoreIconName>) => JSX.Element;
 }
@@ -192,11 +193,20 @@ export const IconPicker = defineComponent({
         const rest = omit(properties, "onIconSelect", "columns", "cell");
         const autocomplete = new AutocompleteState({});
         const { scheduler } = useEnvironment();
-        const icons = createMemo(async () => await scheduler.task(loadIcons));
+        const icons = createMemo<readonly IconEntry[] | null>(
+            async () => await scheduler.task(loadIcons),
+            { loadingValue: null },
+        );
         const fit = new ColumnFit(() => properties.columns);
         const grid = new GridListState<CoreIconName>({
-            sections: () =>
-                layOutIcons(icons(), autocomplete.value().trim().toLowerCase(), locale()),
+            sections: () => {
+                // lay out none until the icons load
+                const loaded = icons();
+
+                return loaded === null
+                    ? []
+                    : layOutIcons(loaded, autocomplete.value().trim().toLowerCase(), locale());
+            },
             key: (icon) => icon,
             text: (icon) => icon,
             columns: fit.columns,
@@ -205,6 +215,7 @@ export const IconPicker = defineComponent({
         });
         const state: IconPickerState = {
             grid,
+            isLoading: () => icons() === null,
             cell: (cell) => (properties.cell ?? IconPickerIcon)(cell),
         };
 
@@ -215,26 +226,10 @@ export const IconPicker = defineComponent({
                         {renderElement(
                             "div",
                             "icon-picker",
-                            omit(rest, "children"),
+                            rest,
                             () => [styles.picker, fit.style()],
                             {
                                 ref: fit.measure,
-                                // hold the parts behind one note until the icons load
-                                get children() {
-                                    return (
-                                        <Loading
-                                            fallback={
-                                                <GridListLoading data-slot="icon-picker-loading">
-                                                    {locale().render(
-                                                        t.context("option")`Loading icons…`,
-                                                    )}
-                                                </GridListLoading>
-                                            }
-                                        >
-                                            {properties.children}
-                                        </Loading>
-                                    );
-                                },
                             },
                         )}
                         {fit.render()}
@@ -277,17 +272,23 @@ export function IconPickerContent(
 
     return (
         <GridListViewport data-slot="icon-picker-content" {...properties}>
-            <GridListEmpty data-slot="icon-picker-empty">
-                {locale().render(t`No icon found`)}
-            </GridListEmpty>
-            <GridList
-                state={picker.grid}
-                aria-label={locale().render(t.context("title")`Icons`)}
-                data-slot="icon-picker-list"
-                label={(icon) => icon}
+            {/* Spinner while the icons load, once they take a while */}
+            <Show
+                when={!picker.isLoading()}
+                fallback={<GridListLoading data-slot="icon-picker-loading" />}
             >
-                {picker.cell}
-            </GridList>
+                <GridListEmpty data-slot="icon-picker-empty">
+                    {locale().render(t`No icon found`)}
+                </GridListEmpty>
+                <GridList
+                    state={picker.grid}
+                    aria-label={locale().render(t.context("title")`Icons`)}
+                    data-slot="icon-picker-list"
+                    label={(icon) => icon}
+                >
+                    {picker.cell}
+                </GridList>
+            </Show>
         </GridListViewport>
     );
 }
