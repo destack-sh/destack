@@ -717,12 +717,16 @@ export class ObjectStore {
     };
 
     /** Declare the database a store of some packages migrates, with some more tables. */
-    static declare(packages: readonly ObjectPackage[], tables: readonly Table[]) {
+    static declare(
+        packages: readonly ObjectPackage[],
+        tables: readonly Table[],
+        follows: readonly ObjectType[],
+    ) {
         return defineDatabase({
             name: "main",
             ...tablesOf({
                 packages: [objectPackage, ...packages],
-                follows: [],
+                follows,
                 tables,
             }),
         });

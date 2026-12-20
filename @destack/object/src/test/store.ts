@@ -283,6 +283,7 @@ export class TestObjectStore implements TestScope, AsyncDisposable {
         const declared = ObjectStore.declare(
             implementations.map((each) => each.package),
             options.tables ?? [],
+            [],
         );
         const storage =
             options.mount === undefined

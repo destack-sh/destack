@@ -1957,7 +1957,7 @@ async function openChained() {
     );
 
     // home the universe, and create a space there owned by ada
-    const homing = await TestDatabase.create(ObjectStore.declare([], []), {
+    const homing = await TestDatabase.create(ObjectStore.declare([], [], []), {
         isMigrated: true,
         environment: world,
     });
@@ -1990,6 +1990,7 @@ async function openChained() {
     const storage = await TestDatabase.create(
         ObjectStore.declare(
             servers.map((each) => each.implementation.package),
+            [],
             [],
         ),
         {
