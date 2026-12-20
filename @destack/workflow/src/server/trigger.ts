@@ -521,6 +521,8 @@ export class TriggerServer<Input> {
         const database = store.database;
         const scope = this.scope(store);
         const row = await this.row(database, scope, trigger.name);
+        const span = store.instruments.span.current();
+        span?.setAttribute("destack.trigger.state", row?.state ?? "absent");
         if (row?.state !== "active") {
             return;
         }
@@ -541,16 +543,21 @@ export class TriggerServer<Input> {
         const placed = await log.checkpoint(reader.name);
 
         // start each matching change's run page by page, advancing the checkpoint past each page of changes
+        let read = 0;
+        let started = 0;
         try {
             let after = placed ?? (await this.#begin(store, trigger, position));
+            span?.setAttribute("destack.trigger.after", after);
             for (;;) {
                 const page = await log.read({ tables: [table], after });
                 for (const logged of page.changes) {
                     const matching = TriggerServer.#see(change.operations, logged, timeline, match);
                     if (matching !== undefined) {
                         await this.#startChange(store, trigger, matching, logged);
+                        started += 1;
                     }
                 }
+                read += page.changes.length;
                 after = Math.max(after, page.sequence);
 
                 // advance past a page of changes, ending at the head
@@ -565,6 +572,11 @@ export class TriggerServer<Input> {
                 throw error;
             }
             await this.#stop(store, trigger, row, error);
+        } finally {
+            span?.setAttributes({
+                "destack.trigger.read": read,
+                "destack.trigger.started": started,
+            });
         }
     }
 
