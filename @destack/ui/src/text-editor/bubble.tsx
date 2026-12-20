@@ -22,8 +22,8 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from "../dropd
 import { Popover, PopoverContent } from "../popover/index.ts";
 import type { AnchorBox } from "../position/index.ts";
 import { Toolbar, ToolbarButton, ToolbarSeparator } from "../toolbar/index.ts";
-import { ActionButton, ActionSelect } from "../action/index.ts";
-import { MenuActionInput, MenuLabel, MenuSeparator } from "../menu/index.ts";
+import { ActionButton, ActionSelect, MenuActionInput } from "../action/index.ts";
+import { MenuLabel, MenuSeparator } from "../menu/index.ts";
 import { colorBackground, colorText, linkText, turnBlock } from "./actions.ts";
 import { TextEditorSwatch } from "./color.tsx";
 import { type TextEditorState, useTextEditor } from "./state.ts";

@@ -3,7 +3,7 @@ import { defineAction } from "@destack/object";
 import { expect, test } from "@destack/test";
 import { ActionRegistry, flush, onCleanup, useActions } from "@destack/view";
 import { render, stubPopovers } from "@destack/view/test";
-import { MenuAction } from "../menu/index.ts";
+import { MenuAction } from "../action/index.ts";
 import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from "./index.ts";
 
 /** Open what the person is on. */
