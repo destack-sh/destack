@@ -1,4 +1,4 @@
-import { argument, t } from "@destack/locale";
+import { argument, type Shortcut, t } from "@destack/locale";
 import { DeclarationReference } from "@destack/package/declare";
 import {
     type Action,
@@ -37,6 +37,7 @@ import {
 import { type Shell, useShell } from "@destack/view/frame";
 import { openItem, openMenu } from "./action.ts";
 import { Autocomplete, AutocompleteContext, AutocompleteState } from "../autocomplete/index.ts";
+import { type CommandCopy, useCommandCopy } from "../copy-button/index.ts";
 import { Button, type ButtonProperties } from "../button/index.ts";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from "../dropdown-menu/index.ts";
 import { focusableAround } from "../focus/index.ts";
@@ -46,6 +47,7 @@ import type { Point } from "../position/index.ts";
 import {
     Menu,
     MenuCheckboxItem,
+    MenuChoice,
     MenuContent,
     MenuEmpty,
     type MenuFocus,
@@ -184,6 +186,45 @@ function show(shell: Shell, actions: ActionRegistry, element: HTMLElement, point
             })
             .catch(reportError);
     });
+}
+
+/** Render an item's keys, or a command's mark while Option is held. */
+function MenuEntryKeys(properties: {
+    /** The keys running the item, null for none. */
+    readonly keys: Shortcut | null;
+}): JSX.Element {
+    const actions = useActions();
+
+    return (
+        <Show
+            when={!actions.isAlternate()}
+            fallback={
+                <MenuChoice>
+                    <Icon icon="terminal" />
+                </MenuChoice>
+            }
+        >
+            <Show when={properties.keys}>{(pressed) => <MenuShortcut keys={pressed()} />}</Show>
+        </Show>
+    );
+}
+
+/** Run an entry with a value, or copy its command while Option is held. */
+function select(
+    actions: ActionRegistry,
+    copy: CommandCopy,
+    source: MenuSource,
+    entry: MenuEntry,
+    value: JsonValue | undefined,
+): void {
+    // copy the command while Option is held
+    if (actions.isAlternate()) {
+        copy(source.command(entry, value));
+    }
+    // else run it
+    else {
+        source.run(entry, value);
+    }
 }
 
 /** Read the place of an entry's group in a menu: open, set, the rest, and remove. */
@@ -385,12 +426,9 @@ export interface MenuEntryProperties {
 /** Render an entry as the menu's item: a submenu for its input, else a checkbox or an item. */
 export function MenuEntryItem(properties: MenuEntryProperties): JSX.Element {
     // show the title and keys, and run it without a value
-    const shortcut = () => (
-        <Show when={properties.entry.shortcut}>
-            {(pressed) => <MenuShortcut keys={pressed()} />}
-        </Show>
-    );
-    const run = () => properties.source.run(properties.entry, undefined);
+    const actions = useActions();
+    const copy = useCommandCopy();
+    const run = () => select(actions, copy, properties.source, properties.entry, undefined);
 
     // read the state of a checkbox, and whether a submenu asks for the input
     const check = () => {
@@ -416,14 +454,14 @@ export function MenuEntryItem(properties: MenuEntryProperties): JSX.Element {
                             onSelect={run}
                         >
                             {properties.entry.title}
-                            {shortcut()}
+                            <MenuEntryKeys keys={properties.entry.shortcut} />
                         </MenuItem>
                     }
                 >
                     {(checked) => (
                         <MenuCheckboxItem checked={checked().isOn} onCheckedChange={run}>
                             {properties.entry.title}
-                            {shortcut()}
+                            <MenuEntryKeys keys={properties.entry.shortcut} />
                         </MenuCheckboxItem>
                     )}
                 </Show>
@@ -434,7 +472,9 @@ export function MenuEntryItem(properties: MenuEntryProperties): JSX.Element {
                 <Menu>
                     <MenuSubTrigger>
                         {properties.entry.title}
-                        {shortcut()}
+                        <Show when={properties.entry.shortcut}>
+                            {(pressed) => <MenuShortcut keys={pressed()} />}
+                        </Show>
                     </MenuSubTrigger>
                     <MenuContent side="right" align="start">
                         <MenuEntryInput entry={properties.entry} source={properties.source} />
@@ -455,7 +495,10 @@ export function MenuEntryInput(properties: MenuEntryProperties): JSX.Element {
         untrack(() => properties.entry),
         () => (menu.root().isOpen() ? (search?.value() ?? "") : null),
     );
-    const run = (value: JsonValue | undefined) => properties.source.run(properties.entry, value);
+    const actions = useActions();
+    const copy = useCommandCopy();
+    const run = (value: JsonValue | undefined) =>
+        select(actions, copy, properties.source, properties.entry, value);
     const preview = (value: JsonValue | undefined) =>
         properties.source.preview(properties.entry, value);
 
@@ -621,13 +664,6 @@ function MenuChoices(properties: {
     const preview = (key: string | undefined) =>
         properties.preview(key === undefined ? undefined : valueOf(key));
 
-    // show the keys a person has for each choice
-    const shortcut = (choice: Choice) => (
-        <Show when={input.shortcut(choice.value)}>
-            {(pressed) => <MenuShortcut keys={pressed()} />}
-        </Show>
-    );
-
     return (
         <Show
             when={!properties.isRepeated}
@@ -641,7 +677,7 @@ function MenuChoices(properties: {
                             onSelect={(event) => event.preventDefault()}
                         >
                             <MenuChoiceLabel choice={choice} />
-                            {shortcut(choice)}
+                            <MenuEntryKeys keys={input.shortcut(choice.value)} />
                         </MenuCheckboxItem>
                     )}
                 </For>
@@ -653,7 +689,7 @@ function MenuChoices(properties: {
                     {(choice) => (
                         <MenuRadioItem value={canonicalize(choice.value)}>
                             <MenuChoiceLabel choice={choice} />
-                            {shortcut(choice)}
+                            <MenuEntryKeys keys={input.shortcut(choice.value)} />
                         </MenuRadioItem>
                     )}
                 </For>
