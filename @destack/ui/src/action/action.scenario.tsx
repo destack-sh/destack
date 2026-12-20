@@ -8,7 +8,7 @@ import * as style from "@destack/style";
 import { FieldGroup, FieldSizeContext } from "../field/index.ts";
 import { Button } from "../button/index.ts";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from "../dropdown-menu/index.ts";
-import { MenuAction } from "../menu/index.ts";
+import { MenuAction } from "./action-menu.tsx";
 import { Cluster } from "../cluster/index.ts";
 import { Stack } from "../stack/index.ts";
 import { Toaster } from "../toast/index.ts";

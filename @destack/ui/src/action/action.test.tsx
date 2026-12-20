@@ -659,3 +659,54 @@ test("show and change the set value", async () => {
         after: "Done",
     });
 });
+
+/** Estimate a task. */
+const estimate = defineAction({
+    name: "estimate",
+    title: t`Change estimate`,
+    icon: "hourglass",
+    input: { estimate: field.duration("millisecond").labeled(t`estimate`) },
+});
+
+test("take a typed duration from a select menu", async () => {
+    // show a task's estimate of three hours in a select
+    stubPopovers();
+    const [length, setLength] = createSignal(10_800_000);
+    const { container } = render(
+        () => {
+            const actions = useActions();
+            onCleanup(
+                actions.handle(estimate, {
+                    current: () => [length()],
+                    target: () => "Pack",
+                    run: ({ values }) => void setLength(values.estimate),
+                }),
+            );
+
+            return <ActionSelect action={estimate} />;
+        },
+        { actions: new ActionRegistry() },
+    );
+    await wait(0);
+    flush();
+
+    // open the menu, read the field, then type 90m and press Enter
+    container.querySelector<HTMLElement>("[data-slot=action-select]")?.click();
+    await wait(0);
+    flush();
+    const typed = present(
+        document.querySelector<HTMLInputElement>("input[aria-label=Estimate]"),
+        "the estimate's field",
+    );
+    const shown = typed.value;
+    typed.value = "90m";
+    typed.dispatchEvent(new InputEvent("input", { bubbles: true }));
+    flush();
+    typed.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }),
+    );
+    await wait(0);
+    flush();
+
+    expect({ shown, length: length() }).toEqual({ shown: "3h", length: 5_400_000 });
+});

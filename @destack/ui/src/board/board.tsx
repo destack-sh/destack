@@ -55,7 +55,7 @@ import { Icon } from "../icon/index.ts";
 import { Collection, CollectionBuilder } from "../collection/index.ts";
 import { Focus, type KeyboardDelegate } from "../focus/index.ts";
 import { Press, type InteractionEvent } from "../interaction/index.ts";
-import { MenuAction } from "../menu/index.ts";
+import { MenuAction } from "../action/index.ts";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from "../dropdown-menu/index.ts";
 import { contentOr, mergeProperties, renderElement } from "../render/index.ts";
 import { type MultipleSelection, Selection } from "../selection/index.ts";

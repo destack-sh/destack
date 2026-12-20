@@ -20,7 +20,7 @@ import {
 import { Autocomplete } from "../autocomplete/index.ts";
 import { Button, type ButtonProperties } from "../button/index.ts";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from "../dropdown-menu/index.ts";
-import { MenuActionInput } from "../menu/index.ts";
+import { MenuActionInput } from "./action-menu.tsx";
 import { Icon } from "../icon/index.ts";
 import { mergeProperties } from "../render/index.ts";
 import { ChoiceIcon } from "../choice-icon/index.ts";

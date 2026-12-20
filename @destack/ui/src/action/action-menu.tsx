@@ -1,25 +1,37 @@
-import { t } from "@destack/locale";
+import { argument, t } from "@destack/locale";
 import { DeclarationReference } from "@destack/package/declare";
-import type { Action } from "@destack/object";
+import {
+    type Action,
+    ActionInput,
+    type ActionInputs,
+    type Choice,
+    type ValuesOf,
+} from "@destack/object";
 import {
     type ActionRegistry,
-    type MenuEntry,
-    type MenuSource,
-    PageMenu,
+    createContext,
     createEffect,
     createMemo,
     createRoot,
     createSignal,
-    getOwner,
-    runWithOwner,
     For,
+    getOwner,
     isTextField,
     type JSX,
+    Loading,
+    Match,
+    type MenuEntry,
+    type MenuInput,
+    type MenuSource,
     onCleanup,
     onSettled,
+    PageMenu,
+    runWithOwner,
     Show,
+    Switch,
     untrack,
     useActions,
+    useContext,
     useLocale,
 } from "@destack/view";
 import { type Shell, useShell } from "@destack/view/frame";
@@ -33,15 +45,29 @@ import { OpenChange } from "../layer/index.ts";
 import type { Point } from "../position/index.ts";
 import {
     Menu,
-    MenuEntryItem,
+    MenuCheckboxItem,
     MenuContent,
-    MenuState,
     MenuEmpty,
     type MenuFocus,
+    MenuItem,
+    MenuMedia,
+    MenuRadioGroup,
+    MenuRadioItem,
     MenuSearch,
     MenuSeparator,
+    MenuShortcut,
+    MenuState,
+    MenuSubTrigger,
     useMenu,
 } from "../menu/index.ts";
+import { canonicalize, type JsonValue, PlainDate, present } from "@destack/schema";
+import { Calendar } from "../calendar/index.ts";
+import { ValueField, ValueInput } from "../value-field/index.ts";
+import { ChoiceIcon } from "../choice-icon/index.ts";
+import { Loader } from "../loader/index.ts";
+
+/** Create a choice from a menu's search text. */
+const MenuChoiceCreateContext = createContext<((title: string) => Promise<void>) | null>(null);
 
 /** Render a search and the actions on what the menu opened on: open, set, the rest, and remove. */
 export function MenuActionList(): JSX.Element {
@@ -310,4 +336,436 @@ function isInSelection(element: Element): boolean {
     const selection = element.ownerDocument.getSelection();
 
     return selection !== null && !selection.isCollapsed && selection.containsNode(element, true);
+}
+
+/** The properties of a menu's action. */
+export interface MenuActionProperties<Inputs extends ActionInputs = ActionInputs> {
+    /** The action. */
+    readonly action: Action<Inputs>;
+    /** The values the item gives, the rest from where it runs. */
+    readonly given?: Partial<ValuesOf<Inputs>>;
+}
+
+/** Render an action as the menu's item with its keys, left out where it cannot run. */
+export function MenuAction<Inputs extends ActionInputs>(
+    properties: MenuActionProperties<Inputs>,
+): JSX.Element {
+    // list the one action where the menu opened
+    const source = usePageSource(properties);
+
+    return (
+        <Show when={source.entries()[0]}>
+            {(entry) => <MenuEntryItem entry={entry()} source={source} />}
+        </Show>
+    );
+}
+
+/** Render the input of an action as a submenu's items, left out where it cannot run. */
+export function MenuActionInput<Inputs extends ActionInputs>(
+    properties: MenuActionProperties<Inputs>,
+): JSX.Element {
+    // list the one action where the menu opened
+    const source = usePageSource(properties);
+
+    return (
+        <Show when={source.entries()[0]}>
+            {(entry) => <MenuEntryInput entry={entry()} source={source} />}
+        </Show>
+    );
+}
+
+/** The properties of a menu's entry. */
+export interface MenuEntryProperties {
+    /** The entry. */
+    readonly entry: MenuEntry;
+    /** Where the entry lists and runs. */
+    readonly source: MenuSource;
+}
+
+/** Render an entry as the menu's item: a submenu for its input, else a checkbox or an item. */
+export function MenuEntryItem(properties: MenuEntryProperties): JSX.Element {
+    // show the title and keys, and run it without a value
+    const shortcut = () => (
+        <Show when={properties.entry.shortcut}>
+            {(pressed) => <MenuShortcut keys={pressed()} />}
+        </Show>
+    );
+    const run = () => properties.source.run(properties.entry, undefined);
+
+    // read the state of a checkbox, and whether a submenu asks for the input
+    const check = () => {
+        const current = properties.entry.state;
+
+        return current.kind === "check" ? current : undefined;
+    };
+    const isAsked = () => {
+        const { kind } = properties.entry.state;
+
+        return kind === "pick" || kind === "enter";
+    };
+
+    return (
+        <Show
+            when={isAsked()}
+            fallback={
+                <Show
+                    when={check()}
+                    fallback={
+                        <MenuItem
+                            variant={properties.entry.isDestructive ? "destructive" : "default"}
+                            onSelect={run}
+                        >
+                            {properties.entry.title}
+                            {shortcut()}
+                        </MenuItem>
+                    }
+                >
+                    {(checked) => (
+                        <MenuCheckboxItem checked={checked().isOn} onCheckedChange={run}>
+                            {properties.entry.title}
+                            {shortcut()}
+                        </MenuCheckboxItem>
+                    )}
+                </Show>
+            }
+        >
+            {/* Submenu that asks for the input, searched by its own field */}
+            <Autocomplete filter={null}>
+                <Menu>
+                    <MenuSubTrigger>
+                        {properties.entry.title}
+                        {shortcut()}
+                    </MenuSubTrigger>
+                    <MenuContent side="right" align="start">
+                        <MenuEntryInput entry={properties.entry} source={properties.source} />
+                    </MenuContent>
+                </Menu>
+            </Autocomplete>
+        </Show>
+    );
+}
+
+/** Render the input of an entry: a search and its choices, a value in place, else the entry. */
+export function MenuEntryInput(properties: MenuEntryProperties): JSX.Element {
+    // follow the input while the menu is open, its choices by the menu's search
+    const menu = useMenu();
+    const locale = useLocale();
+    const search = useContext(AutocompleteContext);
+    const followed = properties.source.follow(
+        untrack(() => properties.entry),
+        () => (menu.root().isOpen() ? (search?.value() ?? "") : null),
+    );
+    const run = (value: JsonValue | undefined) => properties.source.run(properties.entry, value);
+
+    // read the input a pick or an enter asks for
+    const picked = () => {
+        const current = properties.entry.state;
+
+        return current.kind === "pick" ? current : undefined;
+    };
+    const entered = createMemo(() => {
+        const current = properties.entry.state;
+
+        return current.kind === "enter" ? ActionInput.from(current.input) : undefined;
+    });
+
+    return (
+        <Switch
+            fallback={
+                // run without a value, so the action asks for the input itself
+                <MenuItem onSelect={() => run(undefined)}>{properties.entry.title}</MenuItem>
+            }
+        >
+            <Match when={picked()}>
+                {(pick) => (
+                    <>
+                        {/* Search where the menu has one, then the choices it finds */}
+                        <Show when={search}>
+                            <MenuSearch
+                                aria-label={ActionInput.from(pick().input).title(locale())}
+                                placeholder={ActionInput.from(pick().input).title(locale())}
+                            />
+                            <MenuSeparator />
+                        </Show>
+                        {/* Load the choices at each opening, showing the loader meanwhile */}
+                        <Show when={menu.root().isOpen()}>
+                            <Loading fallback={<Loader />}>
+                                <MenuChoices
+                                    input={followed}
+                                    isRepeated={pick().isRepeated}
+                                    run={run}
+                                />
+                                <MenuChoiceOffer input={followed} run={run} />
+                                <MenuEmpty />
+                            </Loading>
+                        </Show>
+                    </>
+                )}
+            </Match>
+            <Match when={entered()}>
+                {(input) => <MenuValue input={input()} followed={followed} run={run} />}
+            </Match>
+        </Switch>
+    );
+}
+
+/** Render the value of an entry's input in a submenu: a day on a calendar, else a field. */
+export function MenuValue(properties: {
+    /** The input. */
+    readonly input: ActionInput;
+    /** The input as the submenu follows it. */
+    readonly followed: MenuInput;
+    /** Run the entry with a value. */
+    readonly run: (value: JsonValue) => void;
+}): JSX.Element {
+    // start from the value every target shares
+    const menu = useMenu();
+    const locale = useLocale();
+    const input = untrack(() => properties.input);
+    const shared = () => {
+        const [first, ...others] = properties.followed.values();
+
+        return others.length === 0 ? first : undefined;
+    };
+
+    // edit a draft of the value in the input of its kind
+    const [draft, setDraft] = createSignal<JsonValue | undefined>(undefined, {
+        ownedWrite: true,
+    });
+    const value = () => draft() ?? shared();
+
+    // run the action with the value, then close every menu
+    const take = (next: JsonValue) => {
+        properties.run(next);
+        menu.root().close(true, new OpenChange("item-press"));
+    };
+
+    // run the value on Enter
+    const enter = (event: KeyboardEvent) => {
+        const next = value();
+        if (event.key === "Enter" && next !== undefined) {
+            event.preventDefault();
+            take(next);
+        }
+    };
+
+    return (
+        <Show
+            when={input.type.kind === "date"}
+            fallback={
+                <div onKeyDown={enter}>
+                    <ValueField<JsonValue | undefined>
+                        value={value()}
+                        mixed={false}
+                        onValueChange={(next) => setDraft(next)}
+                        aria-label={input.title(locale())}
+                    >
+                        {(typed) => <ValueInput {...typed} type={input.type} />}
+                    </ValueField>
+                </div>
+            }
+        >
+            <Calendar
+                mode="single"
+                selected={PlainDate.safeParse(shared()).data}
+                onSelect={take}
+                autoFocus
+            />
+        </Show>
+    );
+}
+
+/** Render a choice's icon and title in a menu item. */
+function MenuChoiceLabel(properties: {
+    /** The choice. */
+    readonly choice: Choice;
+}): JSX.Element {
+    return (
+        <>
+            <MenuMedia>
+                <ChoiceIcon choice={properties.choice} />
+            </MenuMedia>
+            {properties.choice.title}
+        </>
+    );
+}
+
+/** Render the choices of an entry's input as a submenu's items, marking those it has. */
+function MenuChoices(properties: {
+    /** The input as the submenu follows it. */
+    readonly input: MenuInput;
+    /** Whether a person picks several in a row, the menu staying open. */
+    readonly isRepeated: boolean;
+    /** Run the entry with a value. */
+    readonly run: (value: JsonValue) => void;
+}): JSX.Element {
+    // read the values the targets have, one shared value keyed for the radio group
+    const input = untrack(() => properties.input);
+    const keys = createMemo(() => new Set(input.values().map((value) => canonicalize(value))));
+    const isMarked = () => input.values().length > 0;
+    const shared = () => {
+        const [first, ...others] = input.values();
+
+        return first === undefined || others.length > 0 ? undefined : canonicalize(first);
+    };
+    const pick = (key: string) => {
+        const choice = input.choices().find((each) => canonicalize(each.value) === key);
+        properties.run(present(choice, `the choice '${key}'`).value);
+    };
+
+    // show the keys a person has for each choice
+    const shortcut = (choice: Choice) => (
+        <Show when={input.shortcut(choice.value)}>
+            {(pressed) => <MenuShortcut keys={pressed()} />}
+        </Show>
+    );
+
+    return (
+        <Show
+            when={!properties.isRepeated}
+            fallback={
+                // check the targets' values, and stay open
+                <For each={input.choices()}>
+                    {(choice) => (
+                        <MenuCheckboxItem
+                            checked={keys().has(canonicalize(choice.value))}
+                            onCheckedChange={() => properties.run(choice.value)}
+                            onSelect={(event) => event.preventDefault()}
+                        >
+                            <MenuChoiceLabel choice={choice} />
+                            {shortcut(choice)}
+                        </MenuCheckboxItem>
+                    )}
+                </For>
+            }
+        >
+            <Show
+                when={isMarked()}
+                fallback={
+                    // list the values as items when the targets have none
+                    <For each={input.choices()}>
+                        {(choice) => (
+                            <MenuItem onSelect={() => properties.run(choice.value)}>
+                                <MenuChoiceLabel choice={choice} />
+                                {shortcut(choice)}
+                            </MenuItem>
+                        )}
+                    </For>
+                }
+            >
+                {/* Mark the one value the targets share, as a radio item */}
+                <MenuRadioGroup value={shared()} onValueChange={pick}>
+                    <For each={input.choices()}>
+                        {(choice) => (
+                            <MenuRadioItem value={canonicalize(choice.value)}>
+                                <MenuChoiceLabel choice={choice} />
+                                {shortcut(choice)}
+                            </MenuRadioItem>
+                        )}
+                    </For>
+                </MenuRadioGroup>
+            </Show>
+        </Show>
+    );
+}
+
+/** The properties of a menu's creation of choices. */
+export interface MenuChoiceCreateProperties {
+    /** Create a choice from the text, which the menu picks once listed. */
+    readonly onCreate: (title: string) => Promise<void>;
+    /** The menus inside, whose searches offer it. */
+    readonly children: JSX.Element;
+}
+
+/** Offer to create a choice from the search text in the menus inside. */
+export function MenuChoiceCreate(properties: MenuChoiceCreateProperties): JSX.Element {
+    return (
+        <MenuChoiceCreateContext value={properties.onCreate}>
+            {properties.children}
+        </MenuChoiceCreateContext>
+    );
+}
+
+/** Render the item that creates a choice from the search text. */
+function MenuChoiceOffer(properties: {
+    /** The input as the submenu follows it. */
+    readonly input: MenuInput;
+    /** Run the entry with a value. */
+    readonly run: (value: JsonValue) => void;
+}): JSX.Element {
+    // offer new text only, never a title the choices have
+    const menu = useMenu();
+    const create = useContext(MenuChoiceCreateContext);
+    const search = useContext(AutocompleteContext);
+    const locale = useLocale();
+    const typed = () => search?.value().trim() ?? "";
+    const isOffered = () => {
+        const lowered = typed().toLocaleLowerCase();
+        const choices = properties.input.choices();
+
+        return (
+            lowered !== "" && !choices.some((each) => each.title.toLocaleLowerCase() === lowered)
+        );
+    };
+
+    // create the choice, and stay open until the input lists it
+    const [pending, setPending] = createSignal<string | undefined>(undefined, {
+        ownedWrite: true,
+    });
+    const pick = async (event: Event, title: string) => {
+        event.preventDefault();
+        await present(create, "a menu's creation of choices")(title);
+        setPending(title.toLocaleLowerCase());
+    };
+
+    // find the new choice's value once the input lists it
+    const choice = createMemo(() => {
+        // match the input's choices by title
+        const title = pending();
+        const choices = properties.input.choices();
+
+        return choices.find((each) => each.title.toLocaleLowerCase() === title)?.value;
+    });
+
+    // pick it once listed, then close every menu
+    createEffect(
+        () => choice(),
+        (value) => {
+            if (value !== undefined) {
+                untrack(() => {
+                    properties.run(value);
+                    menu.root().close(true, new OpenChange("item-press"));
+                });
+            }
+        },
+    );
+
+    return (
+        <Show when={create !== null && isOffered()}>
+            <MenuItem onSelect={(event) => void pick(event, typed())}>
+                <MenuMedia>
+                    <Icon icon="plus" />
+                </MenuMedia>
+                {locale().render(t.context("action")`Create '${argument("title")}'`, {
+                    title: typed(),
+                })}
+            </MenuItem>
+        </Show>
+    );
+}
+
+/** Make the source of one action where the menu opened. */
+function usePageSource<Inputs extends ActionInputs>(
+    properties: MenuActionProperties<Inputs>,
+): PageMenu {
+    // follow the action with the values the menu opened with
+    const menu = useMenu();
+    const given = untrack(() => properties.given);
+
+    return new PageMenu(
+        useActions(),
+        () => menu.origin(),
+        () => [properties.action],
+        given,
+    );
 }

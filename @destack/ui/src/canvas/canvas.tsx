@@ -26,7 +26,7 @@ import { present } from "@destack/schema";
 import { resetZoom, zoomIn, zoomOut, zoomToFit, zoomToSelection } from "../action/action.ts";
 import { Button } from "../button/index.ts";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from "../dropdown-menu/index.ts";
-import { MenuAction } from "../menu/index.ts";
+import { MenuAction } from "../action/index.ts";
 import { Icon } from "../icon/index.ts";
 import { type ElementProperties, renderElement } from "../render/index.ts";
 import { ToggleGroup, ToggleGroupItem } from "../toggle-group/index.ts";

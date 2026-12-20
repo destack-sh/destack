@@ -59,7 +59,7 @@ import {
 import { Input } from "../input/index.ts";
 import { Editable, EditableInput } from "../editable/index.ts";
 import { Icon } from "../icon/index.ts";
-import { MenuActionInput, MenuChoiceCreate } from "../menu/index.ts";
+import { MenuActionInput, MenuChoiceCreate } from "../action/index.ts";
 import {
     Collapsible,
     CollapsibleContent,
