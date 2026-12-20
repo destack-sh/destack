@@ -5,7 +5,7 @@ import { TaskGroup } from "@destack/environment";
 import type { BrowserEnvironment } from "@destack/environment/browser";
 import { TelemetryScope } from "@destack/telemetry";
 import { type ActionRun, PageUndo } from "./undo.ts";
-import { undo, redo } from "../declare/action.ts";
+import { undo, redo, reload } from "../declare/action.ts";
 import { isServer } from "@solidjs/web";
 import { type DeclarationKey, DeclarationReference } from "@destack/package/declare";
 import {
@@ -1472,6 +1472,11 @@ export class ActionRegistry {
                 this.handle(redo, {
                     run: async () => void (await pageUndo.redo()),
                     isEnabled: pageUndo.canRedo,
+                }),
+                this.handle(reload, {
+                    run: async () => {
+                        present(this.#environment, "the page's environment").navigation.reload();
+                    },
                 }),
             ];
             lifetime.addEventListener("abort", () => stops.forEach((stop) => stop()), {

@@ -19,6 +19,14 @@ export const redo = defineAction({
     keybinding: "mod+shift+z",
 });
 
+/** Reload the page, taking the build its origin serves now. */
+export const reload = defineAction({
+    name: "reload",
+    title: t.context("action")`Reload`,
+    icon: "refresh-cw",
+    focus: "any",
+});
+
 /** Open the command palette over the page, from anywhere in it. */
 export const palette = defineAction({
     name: "palette",

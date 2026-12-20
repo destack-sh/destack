@@ -472,6 +472,12 @@
             "locations": ["src/setting/window.ts"],
             "translation": "Lo que abre una ventana nueva."
         },
+        "h7bkqtw0nf4k": {
+            "source": "Reload",
+            "context": "action",
+            "locations": ["src/declare/action.ts"],
+            "translation": "Recargar"
+        },
         "i1z95uz37vvm": {
             "source": "No access",
             "context": "title",

@@ -1,10 +1,12 @@
 export {
     ActionRegistryContext,
     ObjectLookupContext,
+    OutdatedContext,
     EnvironmentContext,
     TelemetryContext,
     useEnvironment,
     useMount,
+    useOutdated,
     useRelations,
     useTelemetry,
     useView,
@@ -47,7 +49,7 @@ export {
     placeAt,
     useActions,
 } from "./action.ts";
-export { palette, redo, undo } from "../declare/action.ts";
+export { palette, redo, reload, undo } from "../declare/action.ts";
 export { type ActionRun, PageUndo } from "./undo.ts";
 export { ShortcutSequence, STROKE_TIME } from "./sequence.ts";
 export * from "./sprite.ts";
