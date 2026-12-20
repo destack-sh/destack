@@ -8693,6 +8693,12 @@
             "locations": ["src/pane/drag.ts"],
             "translation": "Vor den Bereich"
         },
+        "xtex7csykaar": {
+            "source": "Groups",
+            "context": "title",
+            "locations": ["src/object-header/text.tsx"],
+            "translation": "Gruppen"
+        },
         "y0og7ppbw9ji": {
             "source": "Medium-light skin tone",
             "locations": ["src/emoji-picker/emoji-picker.tsx"],

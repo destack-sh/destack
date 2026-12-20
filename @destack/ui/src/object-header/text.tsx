@@ -447,9 +447,11 @@ function ObjectTextMentions(properties: {
         () => "read",
     );
     const isReader = (choice: Choice) => {
+        // count a group as a reader, as its notices check each member
+        const subject = Subject.parse(choice.value);
         const keys = new Set(readers().map((each) => ObjectReference.key(each)));
 
-        return keys.has(ObjectReference.key(Subject.parse(choice.value)));
+        return subject.relation !== undefined || keys.has(ObjectReference.key(subject));
     };
 
     // offer to share with a mentioned person without access
@@ -499,7 +501,7 @@ function ObjectTextMentions(properties: {
                   .slice(0, MENTIONS);
     };
 
-    // list people, then agents
+    // list people, then agents, then groups
     const sections = () => [
         {
             title: locale().render(t.context("title")`People`),
@@ -508,6 +510,10 @@ function ObjectTextMentions(properties: {
         {
             title: locale().render(t.context("title")`Agents`),
             choices: matching(principal.agent.name),
+        },
+        {
+            title: locale().render(t.context("title")`Groups`),
+            choices: matching(principal.group.name),
         },
     ];
 
@@ -527,7 +533,7 @@ function ObjectTextMentions(properties: {
             aria-label={locale().render(t.context("title")`Mentions`)}
             onSearch={setSearch}
         >
-            {/* People and agents */}
+            {/* People, agents and groups */}
             <For each={sections().filter((section) => section.choices.length > 0)}>
                 {(section) => (
                     <ListBoxGroup>
