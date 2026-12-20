@@ -469,10 +469,10 @@ export class Origin {
         // sign the person in at Home first
         const { visitor } = page;
         const here = `${url.pathname}${url.search}`;
-        if (visitor.kind !== "person" && prompt === "none") {
-            return answer({
-                error: visitor.isOutdated ? "interaction_required" : "login_required",
-            });
+        if (visitor.kind === "outdated" && prompt === "none") {
+            return answer({ error: "interaction_required" });
+        } else if (visitor.kind === "anonymous" && prompt === "none") {
+            return answer({ error: "login_required" });
         } else if (visitor.kind !== "person") {
             return this.#signIn(url.origin, here, page, { requested: [] });
         }
@@ -2013,7 +2013,7 @@ export class Origin {
         }
 
         // sign a framed app's visitor in at its space's origin
-        const isSignedOut = view.audience === "person" && page.visitor.kind === "anonymous";
+        const isSignedOut = view.audience === "person" && page.visitor.kind !== "person";
         const asked = `${url.pathname}${url.search}`;
         if (isSignedOut && navigation === "frame" && isApp) {
             return await this.#signIn(url.origin, asked, page, { requested: [], prompt: "none" });
@@ -2420,20 +2420,14 @@ type PagePerson = ExchangeSubject & {
     readonly credential: PersonCredential;
 };
 
-/** Who a page serves: a person, or an anonymous visitor reading what anyone may. */
-type PageVisitor =
-    | PagePerson
-    | {
-          readonly kind: "anonymous";
-          /** Whether the visitor holds a session of an earlier revision. */
-          readonly isOutdated: boolean;
-      };
+/** Who a page serves: a person, a visitor of an earlier revision, or an anonymous visitor. */
+type PageVisitor = PagePerson | { readonly kind: "outdated" } | { readonly kind: "anonymous" };
 
 /** The anonymous visitor, whom a route and an origin without a session serve. */
-const ANONYMOUS_VISITOR: PageVisitor = { kind: "anonymous", isOutdated: false };
+const ANONYMOUS_VISITOR: PageVisitor = { kind: "anonymous" };
 
-/** The visitor whose session names an earlier revision of the installation. */
-const OUTDATED_VISITOR: PageVisitor = { kind: "anonymous", isOutdated: true };
+/** The visitor whose session names an earlier revision of the installation, read as anyone. */
+const OUTDATED_VISITOR: PageVisitor = { kind: "outdated" };
 
 /** The mount of an installation's own origin, its pages at the root. */
 export const ORIGIN_MOUNT: ViewMount = { kind: "origin", base: "" };
