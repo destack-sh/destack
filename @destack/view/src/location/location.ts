@@ -1,3 +1,4 @@
+import { TelemetryScope } from "@destack/telemetry";
 import { isServer } from "@solidjs/web";
 import { ObjectType } from "@destack/object";
 import type { NavigationEntry } from "@destack/environment/browser";
@@ -14,7 +15,7 @@ import {
     type View,
 } from "../declare/view.ts";
 import { ViewError } from "../error/error.ts";
-import { useEnvironment, useMount, useTelemetry, ViewHost } from "../page/context.ts";
+import { useEnvironment, useMount, ViewHost } from "../page/context.ts";
 
 /** The most objects one entry selects: a large canvas whole, about 1 MB of references. */
 const SELECTION_LENGTH = 10_000;
@@ -111,7 +112,7 @@ export function useLocation<State extends schema.Object>(
 ): [Accessor<ViewLocation<State>>, Navigate<State>] {
     // find the view's root and its log
     const { navigation } = useEnvironment();
-    const { log } = useTelemetry();
+    const { log } = TelemetryScope.of(import.meta.destack.package, useEnvironment().telemetry);
     const mount = view.render.mode === "static" ? null : useMount();
     const root = () => (mount === null ? "" : mount().context.root);
     const read = (entry: NavigationEntry): ViewLocation<State> => {

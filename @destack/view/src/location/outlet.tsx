@@ -1,3 +1,4 @@
+import { TelemetryScope } from "@destack/telemetry";
 import { ViewState } from "../declare/state.ts";
 import type { JSX } from "@solidjs/web";
 import { creating, layout, ObjectType, Place } from "@destack/object";
@@ -21,7 +22,7 @@ import { ViewBoundary } from "../page/mount.ts";
 import { onBrowser } from "../solid/browser.ts";
 import { useActions } from "../page/action.ts";
 import { ViewError } from "../error/error.ts";
-import { ObjectLookupContext, useEnvironment, useTelemetry } from "../page/context.ts";
+import { ObjectLookupContext, useEnvironment } from "../page/context.ts";
 import type { ObjectLookup } from "../scope/lookup.ts";
 import { type Shell, useShell } from "../frame/shell.tsx";
 import { useLocale } from "../page/locale.ts";
@@ -94,7 +95,7 @@ export function Outlet<State extends schema.Object>(
 
     // keep the path's looked up objects in its entry for the panels
     const { navigation } = useEnvironment();
-    const { log } = useTelemetry();
+    const { log } = TelemetryScope.of(import.meta.destack.package, useEnvironment().telemetry);
     onBrowser(() => {
         createEffect(parameters, (values) => {
             const kept = untrack(location);
@@ -222,7 +223,7 @@ function useParameters<State extends schema.Object>(
     location: Accessor<ViewLocation<State>>,
 ): Accessor<Readonly<Record<string, unknown>>> {
     const lookup = useContext(ObjectLookupContext);
-    const { log } = useTelemetry();
+    const { log } = TelemetryScope.of(import.meta.destack.package, useEnvironment().telemetry);
 
     // read them anew only when they change
     return createMemo(
