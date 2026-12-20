@@ -272,9 +272,18 @@ export class Screen {
             y: box.top + (position?.y ?? box.height / 2),
         };
 
-        // refuse a point another element covers, which takes the free pointer instead
+        // allow a point on a container around the element
         const hit = document.elementFromPoint(point.x, point.y);
-        if (!isPressed && hit !== null && hit !== element && !element.contains(hit)) {
+        const isBeside =
+            point.x < box.left || point.x > box.right || point.y < box.top || point.y > box.bottom;
+        const isReached =
+            hit === null ||
+            hit === element ||
+            element.contains(hit) ||
+            (isBeside && hit.contains(element));
+
+        // refuse a point under another element
+        if (!isPressed && !isReached) {
             const layers = document
                 .elementsFromPoint(point.x, point.y)
                 .map((each) => Screen.#label(each))
@@ -320,16 +329,30 @@ export class Screen {
         );
     }
 
+    /** Drag files from the desktop over the center of the element a locator matches. */
+    async dragOver(locator: Locator, files: readonly ClipboardFile[]): Promise<void> {
+        await this.#drag(locator, files, ["dragenter", "dragover"]);
+    }
+
     /** Drop files onto the center of the element a locator matches, as a drag from the desktop. */
     async drop(locator: Locator, files: readonly ClipboardFile[]): Promise<void> {
+        await this.#drag(locator, files, ["dragenter", "dragover", "drop"]);
+    }
+
+    /** Send a drag of files from the desktop to the center of an element, as a run of events. */
+    async #drag(
+        locator: Locator,
+        files: readonly ClipboardFile[],
+        types: readonly string[],
+    ): Promise<void> {
         // build the files on a transfer of the element's window
         const element = await this.find(locator);
         const transfer = Screen.#transfer(element, files);
 
-        // drag them over the element's center, then let go
+        // send each event at the element's center
         const box = element.getBoundingClientRect();
         const point = { clientX: box.left + box.width / 2, clientY: box.top + box.height / 2 };
-        for (const type of ["dragenter", "dragover", "drop"]) {
+        for (const type of types) {
             element.dispatchEvent(
                 new DragEvent(type, {
                     ...point,
@@ -362,6 +385,11 @@ export class Screen {
             const value = this.locate(observation.of).getAttribute(observation.attribute);
 
             return value === null ? null : value.replaceAll(BIDI_CONTROLS, "");
+        } else if ("style" in observation) {
+            const element = this.locate(observation.of);
+            const view = present(element.ownerDocument.defaultView, "the element's window");
+
+            return view.getComputedStyle(element).getPropertyValue(observation.style);
         } else if ("state" in observation) {
             return isInState(this.locate(observation.of), observation.state);
         } else if ("visible" in observation) {
