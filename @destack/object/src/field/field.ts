@@ -1993,10 +1993,9 @@ export class Field<Configuration extends FieldConfiguration = FieldConfiguration
                       parts: { scope: `${property}Scope`, id: `${property}Id` },
                       completed: ["scope"],
                   }),
-            constants: () => {
-                const policy = target.kind === "object" ? target.target().policy : target.target;
-
-                return { packageId: policy.definition.packageId, type: policy.name };
+            constants: {
+                packageId: () => ReferenceTarget.policy(target).definition.packageId,
+                type: () => ReferenceTarget.policy(target).name,
             },
             key: "id",
         });
@@ -2653,6 +2652,11 @@ const ReferenceTarget = {
         return target instanceof Policy
             ? { kind: "principal", target }
             : { kind: "object", target: ReferenceTarget.object(target) };
+    },
+
+    /** Read the policy a reference points at, resolving a later target. */
+    policy(target: ReferenceTarget): Policy {
+        return target.kind === "object" ? target.target().policy : target.target;
     },
 
     /** Resolve an object type now or later, refusing a principal kind resolved later. */
