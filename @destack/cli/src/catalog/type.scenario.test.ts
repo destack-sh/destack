@@ -258,8 +258,8 @@ test("call cards from the command line", async () => {
                 "error  option '--sort' is invalid: takes a value, so write '--sort=<value>' when the value starts with a dash",
             ],
             [
-                2,
-                "error  title 'list' is invalid: pass an identifier or a title, as 'cards' lists them",
+                1,
+                "error  card 'list' not found: pass an identifier or a title, as 'cards' lists them\nreason  @destack/object OBJECT_NOT_FOUND",
             ],
             [
                 1,
@@ -386,11 +386,11 @@ test("find a card by its title", async () => {
         shown: [0, plans],
         ambiguous: [
             2,
-            `error  title 'ideas' is invalid: '${ideas[0]}', '${ideas[1]}' have it, so pass an identifier`,
+            `error  card 'ideas' is invalid: '${ideas[0]}', '${ideas[1]}' have this title, so pass an identifier`,
         ],
         missing: [
-            2,
-            "error  title 'drafts' is invalid: pass an identifier or a title, as 'cards' lists them",
+            1,
+            "error  card 'drafts' not found: pass an identifier or a title, as 'cards' lists them\nreason  @destack/object OBJECT_NOT_FOUND",
         ],
     });
 });
