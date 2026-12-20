@@ -427,7 +427,7 @@ export class Origin {
             return this.#signIn(url.origin, back.data, page, { grant, requested: [] });
         }
         // sign a visitor in, who requests the grant after
-        else if (launched.success) {
+        else if (launched.success || running.success) {
             return this.#signIn(url.origin, back.data, page, { requested: [] });
         }
         // refuse any other request
