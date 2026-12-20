@@ -5600,12 +5600,6 @@
             "locations": ["src/checkbox/group.tsx"],
             "translation": "Toont elke status, die niemand kan veranderen."
         },
-        "3eompri9hu1b2": {
-            "source": "Loading icons…",
-            "context": "option",
-            "locations": ["src/icon-picker/icon-picker.tsx"],
-            "translation": "Pictogrammen laden…"
-        },
         "3epnnwso058ik": {
             "source": "This {$type} is a template.",
             "locations": ["src/object-header/phase.tsx"],
@@ -6854,12 +6848,6 @@
             "source": "Shows a dash, as for a group of which some are checked.",
             "locations": ["src/checkbox/checkbox.tsx"],
             "translation": "Toont een streepje, zoals bij een groep waarvan sommige zijn aangevinkt."
-        },
-        "5nkhdpizneu": {
-            "source": "Loading emoji…",
-            "context": "option",
-            "locations": ["src/emoji-picker/emoji-picker.tsx"],
-            "translation": "Emoji laden…"
         },
         "5vj0uwmj1zyy": {
             "source": "Form",

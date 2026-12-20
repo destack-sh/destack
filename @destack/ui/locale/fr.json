@@ -5600,12 +5600,6 @@
             "locations": ["src/checkbox/group.tsx"],
             "translation": "Affiche chaque état, qu'on ne peut pas modifier."
         },
-        "3eompri9hu1b2": {
-            "source": "Loading icons…",
-            "context": "option",
-            "locations": ["src/icon-picker/icon-picker.tsx"],
-            "translation": "Chargement des icônes…"
-        },
         "3epnnwso058ik": {
             "source": "This {$type} is a template.",
             "locations": ["src/object-header/phase.tsx"],
@@ -6854,12 +6848,6 @@
             "source": "Shows a dash, as for a group of which some are checked.",
             "locations": ["src/checkbox/checkbox.tsx"],
             "translation": "Affiche un tiret, comme pour un groupe dont certaines sont cochées."
-        },
-        "5nkhdpizneu": {
-            "source": "Loading emoji…",
-            "context": "option",
-            "locations": ["src/emoji-picker/emoji-picker.tsx"],
-            "translation": "Chargement des emojis…"
         },
         "5vj0uwmj1zyy": {
             "source": "Form",
