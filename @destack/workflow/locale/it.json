@@ -1,0 +1,77 @@
+{
+    "package": "package-01a1441c-7a6d-7444-b168-a063d720a275",
+    "locale": "it",
+    "messages": {
+        "1asdazz6pv4xe": {
+            "source": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{trigger}}",
+                "* {{triggers}}"
+            ],
+            "locations": ["src/workflow/workflow.ts"],
+            "translation": ".input {$count :number} .match $count one {{trigger}} * {{trigger}}"
+        },
+        "1l4qqhxj64bvc": {
+            "source": "Reset",
+            "context": "action",
+            "locations": ["src/workflow/workflow.ts"],
+            "translation": "Reimposta"
+        },
+        "1mddxsffv82dm": {
+            "source": "Let a workflow step make its call",
+            "locations": ["src/server/step.ts"],
+            "translation": "Lasciare che un passo del workflow esegua la sua chiamata"
+        },
+        "1vy9id49zzyd6": {
+            "source": [".input {$count :number}", ".match $count", "one {{run}}", "* {{runs}}"],
+            "locations": ["src/workflow/workflow.ts"],
+            "translation": ".input {$count :number} .match $count one {{esecuzione}} * {{esecuzioni}}"
+        },
+        "2rpxvv71cfqsa": {
+            "source": "Complete",
+            "context": "action",
+            "locations": ["src/job/object.ts"],
+            "translation": "Completa"
+        },
+        "2t59yxdldtkaq": {
+            "source": "Forward",
+            "context": "action",
+            "locations": ["src/job/object.ts"],
+            "translation": "Inoltra"
+        },
+        "2xqvo17buh3jm": {
+            "source": "Workflow",
+            "context": "title",
+            "locations": ["src/package.ts"],
+            "translation": "Workflow"
+        },
+        "2ydbqkmbvt7ju": {
+            "source": [".input {$count :number}", ".match $count", "one {{job}}", "* {{jobs}}"],
+            "locations": ["src/job/object.ts"],
+            "translation": ".input {$count :number} .match $count one {{job}} * {{job}}"
+        },
+        "35zkcc6w1rmnp": {
+            "source": "Fail",
+            "context": "action",
+            "locations": ["src/job/object.ts"],
+            "translation": "Fallisci"
+        },
+        "399gcgxkoit97": {
+            "source": "Run durable functions step by step as objects of the space they run in.",
+            "locations": ["src/package.ts"],
+            "translation": "Esegui funzioni durevoli passo dopo passo come oggetti dello spazio in cui girano."
+        },
+        "3kkk1iuwyumgy": {
+            "source": [".input {$count :number}", ".match $count", "one {{step}}", "* {{steps}}"],
+            "locations": ["src/workflow/workflow.ts"],
+            "translation": ".input {$count :number} .match $count one {{passo}} * {{passi}}"
+        },
+        "rta0d4ew5vyb": {
+            "source": "Cancel",
+            "context": "action",
+            "locations": ["src/job/object.ts"],
+            "translation": "Annulla"
+        }
+    }
+}
