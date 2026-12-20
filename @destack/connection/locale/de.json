@@ -1,0 +1,128 @@
+{
+    "package": "package-01a1134b-9917-7715-9de1-f110ac97cc97",
+    "locale": "de",
+    "messages": {
+        "1b7euwd7njd04": {
+            "source": "Use the services you connect for your apps",
+            "locations": ["src/package.ts"],
+            "translation": "Die verbundenen Dienste für deine Apps nutzen"
+        },
+        "1bs9xifnr5x8t": {
+            "source": "Connect external accounts once, and call their APIs with credentials kept in a vault.",
+            "locations": ["src/package.ts"],
+            "translation": "Verbinde externe Konten einmal und rufe ihre APIs mit Zugangsdaten aus einem Tresor auf."
+        },
+        "1fy11cjiau1hu": {
+            "source": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{integration}}",
+                "* {{integrations}}"
+            ],
+            "locations": ["src/object/integration.ts"],
+            "translation": ".input {$count :number} .match $count one {{Integration}} * {{Integrationen}}"
+        },
+        "1ycbmj8nii6zj": {
+            "source": "Read installation",
+            "context": "action",
+            "locations": ["src/object/issuer.ts"],
+            "translation": "Installation lesen"
+        },
+        "279r74o66f6sh": {
+            "source": "Lease",
+            "context": "action",
+            "locations": ["src/object/connection.ts"],
+            "translation": "Leasen"
+        },
+        "2deiqcpe4hxpd": {
+            "source": "Uninstall",
+            "context": "action",
+            "locations": ["src/object/issuer.ts"],
+            "translation": "Deinstallieren"
+        },
+        "2nk9q02dlykd2": {
+            "source": "Revoke token",
+            "context": "action",
+            "locations": ["src/object/integration.ts"],
+            "translation": "Token widerrufen"
+        },
+        "2q2nhjdi5mt7s": {
+            "source": "Authorize",
+            "context": "action",
+            "locations": ["src/object/connection.ts"],
+            "translation": "Autorisieren"
+        },
+        "2rpxvv71cfqsa": {
+            "source": "Complete",
+            "context": "action",
+            "locations": ["src/object/connection.ts"],
+            "translation": "Abschließen"
+        },
+        "2y15qtpwem37s": {
+            "source": "Issue",
+            "context": "action",
+            "locations": ["src/object/issuer.ts"],
+            "translation": "Ausstellen"
+        },
+        "3lo1lb2yzjjqq": {
+            "source": "Authorize device",
+            "context": "action",
+            "locations": ["src/object/integration.ts"],
+            "translation": "Gerät autorisieren"
+        },
+        "3p6upzxgr6f83": {
+            "source": "Disconnect",
+            "context": "action",
+            "locations": ["src/object/connection.ts"],
+            "translation": "Trennen"
+        },
+        "5wfs9crkyvnv": {
+            "source": "Request token",
+            "context": "action",
+            "locations": ["src/object/integration.ts"],
+            "translation": "Token anfordern"
+        },
+        "7586pwyv6j5w": {
+            "source": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{issuer}}",
+                "* {{issuers}}"
+            ],
+            "locations": ["src/object/issuer.ts"],
+            "translation": ".input {$count :number} .match $count one {{Aussteller}} * {{Aussteller}}"
+        },
+        "9met2fg55b92": {
+            "source": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{connection}}",
+                "* {{connections}}"
+            ],
+            "locations": ["src/object/connection.ts"],
+            "translation": ".input {$count :number} .match $count one {{Verbindung}} * {{Verbindungen}}"
+        },
+        "kzfdtdzqe26a": {
+            "source": "Rotate",
+            "context": "action",
+            "locations": ["src/object/connection.ts"],
+            "translation": "Rotieren"
+        },
+        "lyiwi59n3dx4": {
+            "source": "Connections",
+            "context": "title",
+            "locations": ["src/package.ts"],
+            "translation": "Verbindungen"
+        },
+        "mglldt4r3t4a": {
+            "source": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{authorization request}}",
+                "* {{authorization requests}}"
+            ],
+            "locations": ["src/object/authorization-request.ts"],
+            "translation": ".input {$count :number} .match $count one {{Autorisierungsanfrage}} * {{Autorisierungsanfragen}}"
+        }
+    }
+}
