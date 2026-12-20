@@ -7,7 +7,7 @@ import { type ActionRegistry, useActions } from "../page/action.ts";
 import { palette } from "../declare/action.ts";
 import type { BrowserEnvironment } from "@destack/environment/browser";
 import type { ViewContext } from "../declare/context.ts";
-import type { Failure } from "@destack/error";
+import { Failure } from "@destack/error";
 import { ViewState } from "../declare/state.ts";
 import { Errored } from "../solid/flow.ts";
 import { EnvironmentContext, useEnvironment, useMount, type ViewHost } from "../page/context.ts";
@@ -95,13 +95,13 @@ export class Shell {
     readonly #channel: FrameChannel<"frame">;
     /** How many readers follow each object's appearance through the shell, by key. */
     readonly #readers = new Map<string, number>();
-    /** How the followed objects appear as the shell last set them, by key. */
-    readonly #appearances: Accessor<ReadonlyMap<string, ObjectAppearance | null>>;
+    /** How the followed objects appear as the shell last set them, or why it failed, by key. */
+    readonly #appearances: Accessor<ReadonlyMap<string, ObjectAppearance | Error | null>>;
     /** Change how the followed objects appear. */
     readonly #setAppearances: (
         change: (
-            appearances: ReadonlyMap<string, ObjectAppearance | null>,
-        ) => ReadonlyMap<string, ObjectAppearance | null>,
+            appearances: ReadonlyMap<string, ObjectAppearance | Error | null>,
+        ) => ReadonlyMap<string, ObjectAppearance | Error | null>,
     ) => void;
     /** Move the app to its route showing an object, which the outlet showing its routes gives. */
     #navigate = Promise.withResolvers<(object: ObjectReference) => void | Promise<void>>();
@@ -137,7 +137,7 @@ export class Shell {
             name: "shell app",
         });
         const [appearances, setAppearances] = createSignal<
-            ReadonlyMap<string, ObjectAppearance | null>
+            ReadonlyMap<string, ObjectAppearance | Error | null>
         >(new Map(), { ownedWrite: true, name: "shell appearances" });
         this.#appearances = appearances;
         this.#setAppearances = (change) => void setAppearances(change);
@@ -153,6 +153,14 @@ export class Shell {
                 const key = ObjectReference.key(object);
                 if (this.#readers.has(key)) {
                     this.#setAppearances((known) => new Map(known).set(key, appearance));
+                }
+            },
+            "appearance.fail": ({ object, failure }) => {
+                // keep the error while the app still follows it
+                const key = ObjectReference.key(object);
+                if (this.#readers.has(key)) {
+                    const error = Failure.error(failure);
+                    this.#setAppearances((known) => new Map(known).set(key, error));
                 }
             },
             "keybindings.forward": ({ keybindings: forwarded }) => void setKeybindings(forwarded),
@@ -370,6 +378,11 @@ export class Shell {
             // read the shell's last answer
             const known = this.#appearances();
             const appearance = known.get(key);
+
+            // throw the shell's failure to the reader
+            if (appearance instanceof Error) {
+                throw appearance;
+            }
 
             return known.has(key) ? (appearance ?? null) : undefined;
         });

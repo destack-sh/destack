@@ -194,6 +194,19 @@ test("follow an appearance once", async () => {
     expect(followed).toEqual([TASK]);
 });
 
+test("throw an appearance the shell fails to read", async () => {
+    const { shell, channel } = await connect(new ActionRegistry());
+
+    // follow the task, then fail it from the shell
+    const read = createRoot(() => shell.appearance(TASK));
+    await vi.waitFor(() => expect(read()).toBe(null));
+    const failure = Failure.of(new Error("include 'blocking' is invalid"));
+    channel.notify("appearance.fail", { object: TASK, failure });
+
+    // expect the reader to throw the shell's failure
+    await vi.waitFor(() => expect(read).toThrow("include 'blocking' is invalid"));
+});
+
 test("show the setting values the shell previews", async () => {
     const { channel, preview } = await connect(new ActionRegistry());
 

@@ -68,6 +68,7 @@ function openPair(run: (action: DeclarationReference) => void) {
         {
             "app.set": ignore,
             "appearance.set": ignore,
+            "appearance.fail": ignore,
             "keybindings.forward": ignore,
             "setting.preview": ignore,
             "navigation.entry": ignore,

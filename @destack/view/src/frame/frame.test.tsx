@@ -194,6 +194,7 @@ function connect(
             "lifecycle.set": ({ state }) => void called.lifecycles.push(state),
             "app.set": (shown) => void called.apps.push(shown),
             "appearance.set": () => undefined,
+            "appearance.fail": () => undefined,
             "sync.dismiss": ({ id }) => {
                 called.dismissed.push(id);
 

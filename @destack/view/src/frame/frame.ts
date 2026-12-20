@@ -411,15 +411,28 @@ export class Frame {
         const dispose = runWithOwner(owner, () =>
             createRoot((stop) => {
                 const appearance = useObjectAppearance(() => object);
-                createEffect(appearance, (shown) => {
-                    this.#channel.promise
-                        .then((channel) =>
-                            channel.notify("appearance.set", {
-                                object,
-                                appearance: shown ?? null,
-                            }),
-                        )
-                        .catch(reportError);
+                createEffect(appearance, {
+                    effect: (shown) => {
+                        this.#channel.promise
+                            .then((channel) =>
+                                channel.notify("appearance.set", {
+                                    object,
+                                    appearance: shown ?? null,
+                                }),
+                            )
+                            .catch(reportError);
+                    },
+                    error: (error) => {
+                        // send the failure, so the app's reader throws it
+                        this.#channel.promise
+                            .then((channel) =>
+                                channel.notify("appearance.fail", {
+                                    object,
+                                    failure: Failure.of(error),
+                                }),
+                            )
+                            .catch(reportError);
+                    },
                 });
 
                 return stop;
