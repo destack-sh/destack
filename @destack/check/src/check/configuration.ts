@@ -612,7 +612,7 @@ export async function checkConfiguration(
             if (!isDeepStrictEqual(JSON.parse(source), configuration)) {
                 throw CheckError.of(
                     "CONFIGURATION_INVALID",
-                    `'${name}' is invalid: differs from the shared configuration; run fix`,
+                    `'${path}' is invalid: differs from the shared configuration; run fix`,
                 );
             }
         }
