@@ -868,8 +868,10 @@ test("move a space's tables", async () => {
         left: [
             "destack__access__grant",
             "destack__account__account",
+            "destack__account__agent",
             "destack__account__assignment",
             "destack__account__client",
+            "destack__account__group",
             "destack__account__hostname",
             "destack__account__key",
             "destack__account__machine",
