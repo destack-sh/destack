@@ -2776,7 +2776,8 @@ test.for([
 
 test("take a transition input a later release adds", async () => {
     // serve lanes that close without carrying
-    const world = testSimulation().environment("test");
+    const simulation = testSimulation();
+    const world = simulation.environment("test");
     const storage = await TestDatabase.create(
         defineDatabase({
             name: "main",
@@ -2835,12 +2836,18 @@ test("take a transition input a later release adds", async () => {
     // apply the release that carries, then close the first lane into the second
     served.apply([testLocal(implementPackage(carryingPackage, {}))]);
     const target = carryingLane.reference(spaceId, to.id);
-    const closed = await client.$collection(carryingLane).close({ id: from.id, carryTo: target })
-        .predicted;
+    const closing = client.$collection(carryingLane).close({ id: from.id, carryTo: target });
+    const closed = await closing.predicted;
+    await simulation.wait(closing);
+    const cards = await served
+        .as(users.alice)
+        .client(carryingPackage)
+        .card.findMany({ scope: spaceId });
 
-    // predict the close under the release the call names
+    // predict the close under the later release, and move the open card at the home
     expect({
         status: closed.status,
         release: client.$type(carryingLane.typeReference).package.version,
-    }).toEqual({ status: "closed", release: LANES_NEXT.version });
+        lanes: cards.map((each) => each.lane?.id),
+    }).toEqual({ status: "closed", release: LANES_NEXT.version, lanes: [to.id] });
 });
