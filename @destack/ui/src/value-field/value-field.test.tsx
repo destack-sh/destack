@@ -567,7 +567,7 @@ test("edit a web address, an email address and a phone number", () => {
         const input = present(drawn.container.querySelector("input"), `the ${kind}`);
         for (const text of typed[kind]) {
             input.value = text;
-            input.dispatchEvent(new Event("change", { bubbles: true }));
+            input.dispatchEvent(new InputEvent("input", { bubbles: true }));
             flush();
         }
 
