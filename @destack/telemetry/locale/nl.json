@@ -1,0 +1,56 @@
+{
+    "package": "package-01a0c80b-614f-73ef-ba8b-b65e3579f3d0",
+    "locale": "nl",
+    "messages": {
+        "24x5e6y5npjzp": {
+            "source": "Bytes kept in databases, averaged over the month.",
+            "locations": ["src/meter/resource.ts"],
+            "translation": "Bytes in databases, gemiddeld over de maand."
+        },
+        "25enm5llw6b4r": {
+            "source": "CPU time spent, in milliseconds.",
+            "locations": ["src/meter/resource.ts"],
+            "translation": "Gebruikte CPU-tijd, in milliseconden."
+        },
+        "2phh9lb151vlu": {
+            "source": "Requests the space's installations serve.",
+            "locations": ["src/meter/resource.ts"],
+            "translation": "Verzoeken die de installaties van de space bedienen."
+        },
+        "2ztw5xu0817k0": {
+            "source": "Seconds a dedicated machine stays awake.",
+            "locations": ["src/meter/resource.ts"],
+            "translation": "Seconden dat een dedicated machine actief blijft."
+        },
+        "30hrywghe3ijw": {
+            "source": "Bytes kept in buckets, averaged over the month.",
+            "locations": ["src/meter/resource.ts"],
+            "translation": "Bytes in buckets, gemiddeld over de maand."
+        },
+        "3byfawmefbp1k": {
+            "source": "Memory held while installations are awake, in GB-seconds.",
+            "locations": ["src/meter/resource.ts"],
+            "translation": "Geheugen in gebruik terwijl installaties actief zijn, in GB-seconden."
+        },
+        "6s54cg1z21mp": {
+            "source": "Bytes received into and sent out of the machine's network.",
+            "locations": ["src/meter/resource.ts"],
+            "translation": "Bytes die het netwerk van de machine ontvangt en verzendt."
+        },
+        "joslu41ge3fe": {
+            "source": "Model calls at their provider's list price, in US dollars.",
+            "locations": ["src/meter/resource.ts"],
+            "translation": "Modelaanroepen tegen de catalogusprijs van hun provider, in Amerikaanse dollars."
+        },
+        "qzvyog5kcqo0": {
+            "source": "Database rows read and written, deletes counting as writes.",
+            "locations": ["src/meter/resource.ts"],
+            "translation": "Gelezen en geschreven databaserijen, verwijderingen tellen als schrijfacties."
+        },
+        "vl3zjhozt2h": {
+            "source": "Bucket reads and writes, lists counting as writes.",
+            "locations": ["src/meter/resource.ts"],
+            "translation": "Lees- en schrijfacties in buckets, lijsten tellen als schrijfacties."
+        }
+    }
+}

@@ -1,0 +1,56 @@
+{
+    "package": "package-01a0c80b-614f-73ef-ba8b-b65e3579f3d0",
+    "locale": "de",
+    "messages": {
+        "24x5e6y5npjzp": {
+            "source": "Bytes kept in databases, averaged over the month.",
+            "locations": ["src/meter/resource.ts"],
+            "translation": "In Datenbanken gespeicherte Bytes, gemittelt über den Monat."
+        },
+        "25enm5llw6b4r": {
+            "source": "CPU time spent, in milliseconds.",
+            "locations": ["src/meter/resource.ts"],
+            "translation": "Verbrauchte CPU-Zeit in Millisekunden."
+        },
+        "2phh9lb151vlu": {
+            "source": "Requests the space's installations serve.",
+            "locations": ["src/meter/resource.ts"],
+            "translation": "Anfragen, die die Installationen des Space bedienen."
+        },
+        "2ztw5xu0817k0": {
+            "source": "Seconds a dedicated machine stays awake.",
+            "locations": ["src/meter/resource.ts"],
+            "translation": "Sekunden, die eine dedizierte Maschine aktiv bleibt."
+        },
+        "30hrywghe3ijw": {
+            "source": "Bytes kept in buckets, averaged over the month.",
+            "locations": ["src/meter/resource.ts"],
+            "translation": "In Buckets gespeicherte Bytes, gemittelt über den Monat."
+        },
+        "3byfawmefbp1k": {
+            "source": "Memory held while installations are awake, in GB-seconds.",
+            "locations": ["src/meter/resource.ts"],
+            "translation": "Belegter Speicher, während Installationen aktiv sind, in GB-Sekunden."
+        },
+        "6s54cg1z21mp": {
+            "source": "Bytes received into and sent out of the machine's network.",
+            "locations": ["src/meter/resource.ts"],
+            "translation": "Bytes, die das Netzwerk der Maschine empfängt und sendet."
+        },
+        "joslu41ge3fe": {
+            "source": "Model calls at their provider's list price, in US dollars.",
+            "locations": ["src/meter/resource.ts"],
+            "translation": "Modellaufrufe zum Listenpreis ihres Anbieters, in US-Dollar."
+        },
+        "qzvyog5kcqo0": {
+            "source": "Database rows read and written, deletes counting as writes.",
+            "locations": ["src/meter/resource.ts"],
+            "translation": "Gelesene und geschriebene Datenbankzeilen, Löschungen zählen als Schreibvorgänge."
+        },
+        "vl3zjhozt2h": {
+            "source": "Bucket reads and writes, lists counting as writes.",
+            "locations": ["src/meter/resource.ts"],
+            "translation": "Lese- und Schreibvorgänge in Buckets, Auflistungen zählen als Schreibvorgänge."
+        }
+    }
+}
