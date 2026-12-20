@@ -1142,7 +1142,7 @@ export class Authorizer {
         );
         const row = await reader.row(this.schema.requireMapping(target), target);
         if (row === undefined) {
-            return [];
+            throw AccessError.of("OBJECT_NOT_FOUND", `object '${target.id}' not found`);
         }
         const tree = await reader.tree(permission, row, this.schema.requireMapping(target));
 
