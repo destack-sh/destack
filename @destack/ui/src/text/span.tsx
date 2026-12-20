@@ -19,7 +19,7 @@ import {
 } from "@destack/view";
 import {
     ObjectChip,
-    ObjectChipIcon,
+    ObjectChipAvatar,
     ObjectChipPreview,
     ObjectChipTitle,
     ObjectChipTrigger,
@@ -142,7 +142,7 @@ function InlineNode(properties: {
         return (
             <ObjectChip reference={Subject.parse(value)}>
                 <ObjectChipTrigger>
-                    <ObjectChipIcon />
+                    <ObjectChipAvatar />
                     <ObjectChipTitle />
                 </ObjectChipTrigger>
                 <ObjectChipPreview />

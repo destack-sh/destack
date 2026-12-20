@@ -34,7 +34,6 @@ import * as style from "@destack/style";
 import type { Hue } from "@destack/style";
 import { stroke } from "@destack/theme/tokens.stylex";
 import { swatches } from "@destack/theme/swatch";
-import { ObjectAvatar } from "../avatar/index.ts";
 import {
     ObjectChip,
     ObjectChipAvatar,
@@ -311,7 +310,7 @@ export function ActivityThreadCard(properties: {
     return (
         <ActivityItem>
             <ActivityBadge>
-                <ObjectAvatar reference={properties.first.author} size="sm" />
+                <Icon icon="message-square" />
             </ActivityBadge>
             <ActivityBody>
                 <ActivityCard
@@ -324,6 +323,7 @@ export function ActivityThreadCard(properties: {
                         <ActivityActor>
                             <ObjectChip reference={properties.first.author}>
                                 <ObjectChipTrigger variant="plain">
+                                    <ObjectChipAvatar />
                                     <ObjectChipTitle />
                                 </ObjectChipTrigger>
                                 <ObjectChipPreview />
@@ -357,10 +357,10 @@ export function ActivityThreadCard(properties: {
                         {(reply) => (
                             <>
                                 <ActivityLine>
-                                    <ObjectAvatar reference={reply().author} size="xs" />
                                     <ActivityActor>
                                         <ObjectChip reference={reply().author}>
                                             <ObjectChipTrigger variant="plain">
+                                                <ObjectChipAvatar />
                                                 <ObjectChipTitle />
                                             </ObjectChipTrigger>
                                             <ObjectChipPreview />
