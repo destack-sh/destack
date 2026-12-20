@@ -2817,6 +2817,11 @@
             "locations": ["src/sort/state.ts"],
             "translation": "Mais antigo primeiro"
         },
+        "28y6ilwj9wgrb": {
+            "source": "Whether the frame is raised from the page, filled, drawn by its edge, or bare.",
+            "locations": ["src/composer/composer.tsx"],
+            "translation": "Se a moldura se destaca da página, é preenchida, é desenhada pela margem ou não tem moldura."
+        },
         "28z6anvym2y4v": {
             "source": "Pagination",
             "context": "title",
@@ -3273,7 +3278,11 @@
         "2f0rsv5q9guco": {
             "source": "Plain",
             "context": "option",
-            "locations": ["src/dropzone/dropzone.tsx", "src/input/input.tsx"],
+            "locations": [
+                "src/composer/composer.tsx",
+                "src/dropzone/dropzone.tsx",
+                "src/input/input.tsx"
+            ],
             "translation": "Simples"
         },
         "2f4223vgugthf": {
@@ -7321,11 +7330,6 @@
                 "one {{{$count} linha inalterada}}",
                 "* {{{$count} linhas inalteradas}}"
             ]
-        },
-        "e3745rf96p6x": {
-            "source": "Whether the frame is raised from the page, filled, or drawn by its edge.",
-            "locations": ["src/composer/composer.tsx"],
-            "translation": "Se a moldura se eleva da página, está preenchida ou é desenhada pela borda."
         },
         "e6s7iggjl3w": {
             "source": "placeholder",

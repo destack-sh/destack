@@ -68,10 +68,14 @@ const styles = style.create({
         boxSizing: "border-box",
         width: "100%",
         minWidth: 0,
-        minHeight: size[2],
+        // stand a small row tall in a bare frame, as a line of text
+        minHeight: { default: size[2], ":is([data-variant=plain] > *)": size[1] },
         maxHeight: TALLEST,
-        paddingBlock: `calc((${size[2]} - 1lh) / 2)`,
-        paddingInline: space[2],
+        paddingBlock: {
+            default: `calc((${size[2]} - 1lh) / 2)`,
+            ":is([data-variant=plain] > *)": `calc((${size[1]} - 1lh) / 2)`,
+        },
+        paddingInline: { default: space[2], ":is([data-variant=plain] > *)": 0 },
         color: "inherit",
         fontFamily: "inherit",
         // write in the frame's size where it is smaller
@@ -102,7 +106,7 @@ const styles = style.create({
     addon: {
         display: "flex",
         alignItems: "center",
-        minHeight: size[2],
+        minHeight: { default: size[2], ":is([data-variant=plain] > *)": size[1] },
         gap: space[1],
         cursor: "default",
     },
@@ -116,6 +120,8 @@ const styles = style.create({
         },
         color: { default: null, ":disabled": color.mutedForeground },
         opacity: { default: null, ":disabled": 1 },
+        // show a bare frame's send only while the person writes in it
+        display: { default: null, ":is([data-variant=plain]:not(:focus-within) *)": "none" },
         marginInlineStart: "auto",
         transitionProperty: "opacity, background-color, transform",
         transitionDuration: motion.durationShort,
@@ -149,6 +155,12 @@ const frames = style.create({
     },
     outline: {
         backgroundColor: "transparent",
+    },
+    // draw no frame, so the text sits on what is under it
+    plain: {
+        borderColor: "transparent",
+        backgroundColor: "transparent",
+        padding: 0,
     },
 });
 
@@ -339,9 +351,12 @@ const COMPOSER_FRAME_PROPERTIES = {
             raised: { title: t.context("option")`Raised` },
             muted: { title: t.context("option")`Muted` },
             outline: { title: t.context("option")`Outline` },
+            plain: { title: t.context("option")`Plain` },
         })
         .labeled(t.context("label")`variant`)
-        .described(t`Whether the frame is raised from the page, filled, or drawn by its edge.`)
+        .described(
+            t`Whether the frame is raised from the page, filled, drawn by its edge, or bare.`,
+        )
         .default("raised"),
     size: field
         .enum({

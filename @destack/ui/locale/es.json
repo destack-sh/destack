@@ -2817,6 +2817,11 @@
             "locations": ["src/sort/state.ts"],
             "translation": "Más antiguo primero"
         },
+        "28y6ilwj9wgrb": {
+            "source": "Whether the frame is raised from the page, filled, drawn by its edge, or bare.",
+            "locations": ["src/composer/composer.tsx"],
+            "translation": "Si el marco se eleva de la página, está relleno, se dibuja por su borde o no tiene marco."
+        },
         "28z6anvym2y4v": {
             "source": "Pagination",
             "context": "title",
@@ -3273,7 +3278,11 @@
         "2f0rsv5q9guco": {
             "source": "Plain",
             "context": "option",
-            "locations": ["src/dropzone/dropzone.tsx", "src/input/input.tsx"],
+            "locations": [
+                "src/composer/composer.tsx",
+                "src/dropzone/dropzone.tsx",
+                "src/input/input.tsx"
+            ],
             "translation": "Simple"
         },
         "2f4223vgugthf": {
@@ -7321,11 +7330,6 @@
                 "one {{{$count} línea sin cambios}}",
                 "* {{{$count} líneas sin cambios}}"
             ]
-        },
-        "e3745rf96p6x": {
-            "source": "Whether the frame is raised from the page, filled, or drawn by its edge.",
-            "locations": ["src/composer/composer.tsx"],
-            "translation": "Si el marco se eleva de la página, está relleno o se dibuja por su borde."
         },
         "e6s7iggjl3w": {
             "source": "placeholder",
