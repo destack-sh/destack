@@ -1,0 +1,181 @@
+{
+    "package": "package-01a19ebe-d99c-7d76-a54f-dddd0560fd92",
+    "locale": "nl",
+    "messages": {
+        "166vj1833ibqt": {
+            "source": "Push",
+            "context": "action",
+            "locations": ["src/object/repository.ts"],
+            "translation": "Pushen"
+        },
+        "16cenzoxu2j9i": {
+            "source": "Pull",
+            "context": "action",
+            "locations": ["src/object/repository.ts"],
+            "translation": "Pullen"
+        },
+        "16unp4re8hdpu": {
+            "source": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{package}}",
+                "* {{packages}}"
+            ],
+            "locations": ["src/object/package.ts"],
+            "translation": ".input {$count :number} .match $count one {{pakket}} * {{pakketten}}"
+        },
+        "1lmvzi2ny9wxp": {
+            "source": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{repository}}",
+                "* {{repositories}}"
+            ],
+            "locations": ["src/object/repository.ts"],
+            "translation": ".input {$count :number} .match $count one {{repository}} * {{repository's}}"
+        },
+        "1oqzwuxh7osra": {
+            "source": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{release}}",
+                "* {{releases}}"
+            ],
+            "locations": ["src/object/release.ts"],
+            "translation": ".input {$count :number} .match $count one {{release}} * {{releases}}"
+        },
+        "1wf9s5etq4bxf": {
+            "source": "visibility",
+            "context": "label",
+            "locations": ["src/object/package.ts", "src/object/repository.ts"],
+            "translation": "zichtbaarheid"
+        },
+        "26nj68vp45l9x": {
+            "source": "remote",
+            "context": "label",
+            "locations": ["src/object/repository.ts"],
+            "translation": "remote"
+        },
+        "2fmc41jtfo5pn": {
+            "source": "description",
+            "context": "label",
+            "locations": ["src/object/package.ts"],
+            "translation": "beschrijving"
+        },
+        "2i0tviouidp9r": {
+            "source": "title",
+            "context": "label",
+            "locations": ["src/object/package.ts"],
+            "translation": "titel"
+        },
+        "2lih5wcoijwio": {
+            "source": "Deprecate",
+            "context": "action",
+            "locations": ["src/object/release.ts"],
+            "translation": "Afschaffen"
+        },
+        "2nb0mftz0613a": {
+            "source": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{reference}}",
+                "* {{references}}"
+            ],
+            "locations": ["src/object/reference.ts"],
+            "translation": ".input {$count :number} .match $count one {{referentie}} * {{referenties}}"
+        },
+        "2oy8fyg3032ec": {
+            "source": "name",
+            "context": "label",
+            "locations": ["src/object/package.ts", "src/object/repository.ts"],
+            "translation": "naam"
+        },
+        "2p56x98i0n86c": {
+            "source": "machine",
+            "context": "label",
+            "locations": ["src/object/repository.ts"],
+            "translation": "machine"
+        },
+        "2snxy3wakztk3": {
+            "source": "Report",
+            "context": "action",
+            "locations": ["src/object/repository.ts"],
+            "translation": "Melden"
+        },
+        "36kqa7e3ry4c0": {
+            "source": "Publish",
+            "context": "action",
+            "locations": ["src/object/package.ts"],
+            "translation": "Publiceren"
+        },
+        "36lzke5r0u6bv": {
+            "source": "authentication",
+            "context": "label",
+            "locations": ["src/object/repository.ts"],
+            "translation": "authenticatie"
+        },
+        "3k3oso56hhik6": {
+            "source": "provider",
+            "context": "label",
+            "locations": ["src/object/repository.ts"],
+            "translation": "provider"
+        },
+        "3na9y85ipr1cw": {
+            "source": "default branch",
+            "context": "label",
+            "locations": ["src/object/repository.ts"],
+            "translation": "standaardbranch"
+        },
+        "8x61b1mihc1o": {
+            "source": "Refresh",
+            "context": "action",
+            "locations": ["src/object/repository.ts"],
+            "translation": "Vernieuwen"
+        },
+        "at5xulfd8vj6": {
+            "source": "account",
+            "context": "label",
+            "locations": ["src/object/package.ts", "src/object/repository.ts"],
+            "translation": "account"
+        },
+        "brin1u8tcj3s": {
+            "source": "Publish and resolve packages, releases and channels, and push builds and Git, through the registry a space installs.",
+            "locations": ["src/package.ts"],
+            "translation": "Publiceer en resolve pakketten, releases en kanalen, en push builds en Git via de registry die een space installeert."
+        },
+        "h72kxunwm8wa": {
+            "source": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{channel}}",
+                "* {{channels}}"
+            ],
+            "locations": ["src/object/channel.ts"],
+            "translation": ".input {$count :number} .match $count one {{kanaal}} * {{kanalen}}"
+        },
+        "ou4k54d3juao": {
+            "source": "Yank",
+            "context": "action",
+            "locations": ["src/object/release.ts"],
+            "translation": "Terugtrekken"
+        },
+        "r53228lenar0": {
+            "source": "Registry",
+            "context": "title",
+            "locations": ["src/package.ts"],
+            "translation": "Registry"
+        },
+        "v2w60ogtlb6b": {
+            "source": "role",
+            "context": "label",
+            "locations": ["src/object/package.ts"],
+            "translation": "rol"
+        },
+        "yomfqpt9muwf": {
+            "source": "hosting",
+            "context": "label",
+            "locations": ["src/object/repository.ts"],
+            "translation": "hosting"
+        }
+    }
+}
