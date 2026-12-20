@@ -654,6 +654,17 @@ export class Computer implements AsyncDisposable {
             (scope === undefined ? undefined : MACHINE_IDENTIFIER.parse(scope)) ??
             Identifier.create("machine", options.environment);
 
+        // refuse a device whose copy of the computer is another machine's
+        const [copy] = await device.database
+            .select({ id: computer.table.machineId })
+            .from(computer.table);
+        if (copy !== undefined && copy.id !== machineId) {
+            throw MachineError.of(
+                "CONFIGURATION_BROKEN",
+                `cannot start the machine: the device records '${copy.id}', but its database belongs to '${machineId}'`,
+            );
+        }
+
         // migrate the machine's database in the machine's scope
         await database.migrate(Computer.database.tables, { scope: machineId });
 
