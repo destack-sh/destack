@@ -51,13 +51,15 @@ const styles = style.create({
         paddingInlineStart: 0,
         listStyleType: "none",
     },
-    // set an empty line's width by its placeholder, without adding height
+    // draw an empty line's placeholder outside its text, where a click finds no node
     placeholder: {
-        float: "left",
-        height: 0,
-        color: color.mutedForeground,
-        pointerEvents: "none",
-        userSelect: "none",
+        "::before": {
+            content: "attr(data-placeholder)",
+            float: "left",
+            height: 0,
+            color: color.mutedForeground,
+            pointerEvents: "none",
+        },
     },
 });
 
@@ -355,6 +357,7 @@ export function TextLine(properties: {
             <Show when={!isBare()} fallback={<LineText block={properties.block} />}>
                 <Element
                     {...editing.attributes(properties.block)}
+                    data-placeholder={editing.placeholder(properties.block)}
                     data-heading={
                         HEADINGS.some((each) => each === element())
                             ? properties.block.key
@@ -362,6 +365,7 @@ export function TextLine(properties: {
                     }
                     {...style.attrs(
                         properties.xstyle,
+                        editing.placeholder(properties.block) !== undefined && styles.placeholder,
                         editing.isSelected(properties.block) &&
                             properties.block.type !== "tableCell" &&
                             textStyles.selected,
@@ -374,7 +378,7 @@ export function TextLine(properties: {
     );
 }
 
-/** Render a line's text: its spans, after a placeholder for an empty one while editing. */
+/** Render a line's text: its spans, or a break for an empty one while editing. */
 function LineText(properties: {
     /** The block. */
     readonly block: TextBlock;
@@ -382,27 +386,11 @@ function LineText(properties: {
     const { editing } = useContext(TextContext);
 
     return (
-        <>
-            <Show when={editing.placeholder(properties.block)}>
-                {(placeholder) => (
-                    <span
-                        data-decoration=""
-                        data-placeholder=""
-                        contenteditable="false"
-                        {...style.attrs(styles.placeholder)}
-                    >
-                        {placeholder()}
-                    </span>
-                )}
-            </Show>
-            <Show when={properties.block.spans.length > 0} fallback={editing.isEditing && <br />}>
-                <For each={properties.block.spans} keyed={false}>
-                    {(span) => (
-                        <For each={[shapeOf(span())]}>{() => <TextInline span={span()} />}</For>
-                    )}
-                </For>
-            </Show>
-        </>
+        <Show when={properties.block.spans.length > 0} fallback={editing.isEditing && <br />}>
+            <For each={properties.block.spans} keyed={false}>
+                {(span) => <For each={[shapeOf(span())]}>{() => <TextInline span={span()} />}</For>}
+            </For>
+        </Show>
     );
 }
 

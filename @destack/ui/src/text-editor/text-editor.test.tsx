@@ -81,6 +81,13 @@ function texts(container: ParentNode, selector: string): (string | null)[] {
     return [...container.querySelectorAll(selector)].map((element) => element.textContent);
 }
 
+/** Read the placeholders an editor's empty lines show. */
+function placeholders(container: ParentNode): (string | null)[] {
+    return [...container.querySelectorAll("[data-placeholder]")].map((element) =>
+        element.getAttribute("data-placeholder"),
+    );
+}
+
 test("write a heading by its shortcut", () => {
     // focus the empty text, then write a heading's shortcut and its title
     stubPopovers();
@@ -369,16 +376,16 @@ test("show placeholders on empty lines", () => {
     const content = contentOf(container);
     content.focus();
     document.getSelection()?.collapse(content, 0);
-    const empty = texts(content, "[data-placeholder]");
+    const empty = placeholders(content);
     input(content, "insertText", "#");
     input(content, "insertText", " ");
-    const heading = texts(content, "[data-placeholder]");
+    const heading = placeholders(content);
     for (const character of "Notes") {
         input(content, "insertText", character);
     }
     input(content, "insertParagraph");
 
-    expect([empty, heading, texts(content, "[data-placeholder]")]).toEqual([
+    expect([empty, heading, placeholders(content)]).toEqual([
         ["Write, or type / for blocks…"],
         ["Heading \u20681\u2069"],
         ["Type / for blocks"],
