@@ -474,8 +474,12 @@ export class ActionRegistry {
     readonly last: Accessor<Element | null>;
     /** Replace where the person last was. */
     readonly #setLast: Setter<Element | null>;
-    /** What the pointer rests on, null off the page. */
+    /** What the pointer rests on now, null off the page, for the keys of this event. */
     #pointer: Element | null = null;
+    /** What the pointer rests on, null off the page, as followers read it after the flush. */
+    readonly pointed: Accessor<Element | null>;
+    /** Replace what the pointer rests on. */
+    readonly #setPointed: Setter<Element | null>;
     /** The parts of the page prompting the person, the latest last. */
     #prompts: readonly { readonly prompt: ActionPrompt; readonly questions: ActionQuestions }[] =
         [];
@@ -541,6 +545,11 @@ export class ActionRegistry {
         const [last, setLast] = createSignal<Element | null>(null, { ownedWrite: true });
         this.last = last;
         this.#setLast = setLast;
+
+        // follow what the pointer rests on
+        const [pointed, setPointed] = createSignal<Element | null>(null, { ownedWrite: true });
+        this.pointed = pointed;
+        this.#setPointed = setPointed;
 
         // label and match keys as Control's keyboard does until the page reads the person's
         const [keyboard, setKeyboard] = createSignal(new Keyboard({ isCommand: false }), {
@@ -2036,9 +2045,14 @@ export class ActionRegistry {
         window.addEventListener(
             "pointerover",
             ({ target }) => {
+                // keep it for the keys of this event
                 const pointed = target instanceof Element ? target : null;
                 this.#pointer = pointed;
                 this.nearest(target).#pointer = pointed;
+
+                // show it to followers after the flush
+                this.#setPointed(pointed);
+                this.nearest(target).#setPointed(pointed);
             },
             { signal, passive: true },
         );
@@ -2046,6 +2060,7 @@ export class ActionRegistry {
             "pointerleave",
             () => {
                 this.#pointer = null;
+                this.#setPointed(null);
             },
             { signal, passive: true },
         );
