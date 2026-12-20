@@ -114,6 +114,7 @@ function frameApp() {
             return ANSWER;
         },
         actions: async () => ({ actions: [], objects: [] }),
+        principals: async () => [],
         start: () => {},
         toast: () => {},
         dismiss: () => {},

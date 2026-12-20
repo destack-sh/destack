@@ -1,30 +1,25 @@
-import type { Choice } from "@destack/object";
-import type { ObjectReference, ObjectTypeReference } from "@destack/sync";
+import type { ObjectReference } from "@destack/sync";
+import { present } from "@destack/schema";
 import { useContext } from "solid-js";
-import { ActionHost } from "../page/action.ts";
+import { ActionHost, PRINCIPALS } from "../page/action.ts";
 import { ViewMountContext } from "../page/context.ts";
-import { useLocale } from "../page/locale.ts";
 import { type Accessor, createMemo } from "../solid/reactive.ts";
 
-/** List the people and installations with a permission on an object, each titled. */
+/** List the principals with a permission on an object. */
 export function useSubjects(
     object: Accessor<ObjectReference>,
     permission: Accessor<string>,
-    kinds: readonly ObjectTypeReference[],
-): Accessor<readonly Choice[]> {
-    // ask the object's space, again as the object, permission or clients change
+): Accessor<readonly ObjectReference[]> {
+    // ask the object's scope, again as the object, permission or clients change
     const mount = useContext(ViewMountContext);
-    const locale = useLocale();
 
     return createMemo(async () => {
-        const { clients, open } = mount();
-
-        return await ActionHost.subjects(
-            { clients: clients(), open },
-            object(),
-            permission(),
-            kinds,
-            locale(),
+        const target = object();
+        const client = present(
+            mount().clients().get(target.scope),
+            `the client of scope '${target.scope}'`,
         );
+
+        return await ActionHost.lookup(client, target, permission(), PRINCIPALS);
     });
 }

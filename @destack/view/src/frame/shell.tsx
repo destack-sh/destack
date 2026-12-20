@@ -1,5 +1,5 @@
 import { Keyboard, t } from "@destack/locale";
-import { defineAction } from "@destack/object";
+import { type Choice, defineAction } from "@destack/object";
 import { type DeclarationKey, DeclarationReference } from "@destack/package/declare";
 import { type JsonObject, type JsonValue, present } from "@destack/schema";
 import type { ObjectReference } from "@destack/sync";
@@ -311,6 +311,13 @@ export class Shell {
     /** Read the shell's actions where the person is, and the objects they selected there. */
     async actions(): Promise<FrameResult<"actions.read">> {
         return await this.#channel.request("actions.read", {});
+    }
+
+    /** Read the principals the person may mention from the shell. */
+    async principals(): Promise<readonly Choice[]> {
+        const { principals } = await this.#channel.request("principals.read", {});
+
+        return principals;
     }
 
     /** Ask the shell to start one of its actions where the person is. */
