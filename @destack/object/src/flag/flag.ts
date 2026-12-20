@@ -71,8 +71,8 @@ export interface FlagContext {
     readonly find: (word: string, type: FlagObjects) => Promise<Subject>;
     /** Read the identifier of the object of an identity a word names: its key or identifier. */
     readonly identify: (word: string, identity: string) => Promise<string>;
-    /** Write an object or a person as the word a flag takes: its key, else its identifier. */
-    readonly word: (subject: Subject) => string;
+    /** Write an object, a person or a mention as the word a flag takes, such as its key. */
+    readonly word: (subject: Subject, type: FlagObjects) => string;
     /** Send the file at a path as the value its flag's field stores. */
     readonly send: (path: string, flag: Flag) => Promise<JsonValue>;
     /** The language labels and choice titles render in. */
@@ -165,18 +165,22 @@ export class Flag {
         else if (type.kind === "person") {
             const subject = Subject.parse(value);
 
-            return subject.id === context.me ? "@me" : context.word(subject);
+            return subject.id === context.me ? "@me" : context.word(subject, type);
         }
         // write an object by its key or identifier
         else if (type.kind === "object") {
-            return context.word(Subject.parse(value));
+            return context.word(Subject.parse(value), type);
         }
         // write spans as Markdown, each mention as the word that finds it
         else if (type.kind === "text" && type.form === "spans") {
             const spans = schema.array(TextSpan).parse(value);
             const blocks = type.schema.nest(spans);
 
-            return Markdown.stringify(blocks, (subject) => context.word(subject), "text");
+            return Markdown.stringify(
+                blocks,
+                (subject) => context.word(subject, "mention"),
+                "text",
+            );
         }
         // write a time as its date at midnight, else as an instant
         else if (type.kind === "time") {
