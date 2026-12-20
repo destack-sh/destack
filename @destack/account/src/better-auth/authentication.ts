@@ -13,7 +13,7 @@ import { and, eq, isNull } from "@destack/db";
 import type { Snapshot, DatabaseConnection } from "@destack/db/database";
 import type { PackageId } from "@destack/package";
 import { Digest } from "@destack/schema";
-import { Bearer, type TokenVerification, TokenVerifier } from "@destack/access/token";
+import { Bearer, type TokenVerification, type TokenVerifier } from "@destack/access/token";
 import { Scope, Subject } from "@destack/sync";
 import { Identity } from "../object/identity.ts";
 import { client } from "../object/client.ts";
@@ -23,22 +23,13 @@ import { AccountError } from "../error/error.ts";
 
 /** The callers of account's packages: access tokens, and the credentials exchanged for them. */
 export const AccountAuthentication = {
-    /** Verify the universe's access tokens by its current keys in a reader of its identities. */
+    /** Verify the universe's access tokens by its current keys in a snapshot of its identities. */
     universe(
-        reader: DatabaseConnection | Pick<Snapshot, "read">,
+        snapshot: Snapshot,
         issuer: string,
         environment: Pick<Environment, "crypto" | "telemetry">,
     ): TokenVerifier {
-        // cache issuer trust by table commit version when given a database connection
-        if ("cacheVersions" in reader) {
-            return Identity.verifier(reader, () => issuer, environment, { isUniverseOnly: true });
-        }
-
-        return new TokenVerifier({
-            issuers: async (name) =>
-                name === issuer ? await Identity.trust(reader, name, issuer) : undefined,
-            environment,
-        });
+        return Identity.verifier(snapshot, () => issuer, environment, { isUniverseOnly: true });
     },
 
     /** Verify a request's bearer access token, leaving a request without one to its protocol. */

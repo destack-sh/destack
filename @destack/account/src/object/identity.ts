@@ -9,7 +9,7 @@ import {
 import type { Crypto, Environment } from "@destack/environment";
 import { Scope } from "@destack/sync";
 import { TABLE, type SelectRecord } from "@destack/db";
-import type { DatabaseConnection, Snapshot } from "@destack/db/database";
+import type { Snapshot } from "@destack/db/database";
 import { EVERY_SCOPE, defineObject, field, nested, type Shape } from "@destack/object";
 import { IdentityOperation, KeySet, PublicKey } from "@destack/identity";
 import { Key } from "./key.ts";
@@ -225,14 +225,13 @@ export const Identity = {
 
     /** Build a token verifier caching issuer trust by the identity tables' commit versions. */
     verifier(
-        database: DatabaseConnection,
+        snapshot: Snapshot,
         universe: () => string | Promise<string>,
         environment: Pick<Environment, "crypto" | "telemetry">,
         options: { readonly isUniverseOnly?: boolean } = {},
     ): TokenVerifier {
         // cache per-issuer trust while the identity and operation tables' commit versions match
         const watched = [identity.table[TABLE].sqlName, operation.table[TABLE].sqlName];
-        const snapshot = database.snapshot();
         let cache:
             | { readonly stamp: string; readonly entries: Map<string, TokenTrust | undefined> }
             | undefined;
@@ -240,7 +239,7 @@ export const Identity = {
         return new TokenVerifier({
             issuers: async (issuer) => {
                 // reuse the cached trust when the identity tables have not committed since
-                const stamp = database.cacheVersions(watched)?.join(",");
+                const stamp = snapshot.cacheVersions(watched)?.join(",");
                 if (stamp !== undefined && cache?.stamp === stamp && cache.entries.has(issuer)) {
                     return cache.entries.get(issuer);
                 }
