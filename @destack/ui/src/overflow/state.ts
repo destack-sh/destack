@@ -233,8 +233,7 @@ export class OverflowState {
 
         // set the overflow's whole and least length
         this.#size(overflow, least, whole);
-        const isInline = untrack(this.#axis) === "horizontal";
-        const room = isInline ? overflow.clientWidth : overflow.clientHeight;
+        const room = this.#room(overflow);
 
         // find the fewest to hide by trying, as the browser alone knows what fits
         let hidden: ReadonlySet<OverflowEntry> = new Set();
@@ -389,8 +388,7 @@ export class OverflowState {
     /** Report whether the entries and what stands beside them fit along the axis. */
     #isFitting(container: HTMLElement, overflow: HTMLElement): boolean {
         // check each shown element against the room
-        const isInline = untrack(this.#axis) === "horizontal";
-        const room = isInline ? overflow.clientWidth : overflow.clientHeight;
+        const room = this.#room(overflow);
         const spans = this.#spans(container, overflow);
 
         return spans.every(({ start, end }) => start >= -ROUNDING && end <= room + ROUNDING);
@@ -412,9 +410,10 @@ export class OverflowState {
         overflow: HTMLElement,
     ): readonly { readonly start: number; readonly end: number }[] {
         const isInline = untrack(this.#axis) === "horizontal";
+        const inset = this.#inset(overflow);
 
         return this.#visible(container).map((each) => {
-            const start = startWithin(each, overflow, isInline);
+            const start = startWithin(each, overflow, isInline) - inset;
 
             return { start, end: start + (isInline ? each.offsetWidth : each.offsetHeight) };
         });
@@ -424,15 +423,34 @@ export class OverflowState {
     #size(overflow: HTMLElement, least: number, whole: number): void {
         const isInline = untrack(this.#axis) === "horizontal";
 
+        // count the padding on both ends into the least, as the border box takes it
+        const padded = least + 2 * this.#inset(overflow);
+
         // size across by the whole length, no shorter than the least
         if (isInline) {
             overflow.style.setProperty("contain-intrinsic-inline-size", `${String(whole)}px`);
-            overflow.style.setProperty("min-inline-size", `${String(least)}px`);
+            overflow.style.setProperty("min-inline-size", `${String(padded)}px`);
         }
         // size down no shorter than the least
         else {
-            overflow.style.setProperty("min-block-size", `${String(least)}px`);
+            overflow.style.setProperty("min-block-size", `${String(padded)}px`);
         }
+    }
+
+    /** Read the room inside the overflow's padding along the axis. */
+    #room(overflow: HTMLElement): number {
+        const isInline = untrack(this.#axis) === "horizontal";
+        const length = isInline ? overflow.clientWidth : overflow.clientHeight;
+
+        return length - 2 * this.#inset(overflow);
+    }
+
+    /** Read the overflow's padding at the start of the axis, the same at its end. */
+    #inset(overflow: HTMLElement): number {
+        const isInline = untrack(this.#axis) === "horizontal";
+        const computed = getComputedStyle(overflow);
+
+        return Number.parseFloat(isInline ? computed.paddingLeft : computed.paddingTop);
     }
 
     /** List the entries and what stands beside them that take room along the axis. */

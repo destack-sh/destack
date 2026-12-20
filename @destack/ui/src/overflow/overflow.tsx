@@ -63,7 +63,10 @@ const styles = style.create({
         contain: "inline-size",
         // paint nothing past the row in the frame before it measures
         overflowX: "clip",
-        overflowClipMargin: space[1],
+
+        // leave rings and outlines room inside the clip, in the same place
+        paddingInline: space[1],
+        marginInline: `calc(-1 * ${space[1]})`,
         gridTemplateColumns: "minmax(0, 1fr)",
     },
     vertical: {

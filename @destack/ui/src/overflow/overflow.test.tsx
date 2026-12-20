@@ -1,4 +1,4 @@
-import { expect, onTestFinished, test } from "@destack/test";
+import { expect, onTestFinished, test, vi } from "@destack/test";
 import { createSignal, flush, For, type JSX } from "@destack/view";
 import { frame, render, stubPopovers } from "@destack/view/test";
 import {
@@ -23,6 +23,9 @@ import {
 /** What takes one step of room in a test. */
 const STEPS =
     "[data-slot=overflow-item], [data-slot=overflow-menu-trigger], [data-slot=breadcrumb-item], [data-slot=breadcrumb-separator], [data-slot=toolbar-button], [data-slot=toolbar-separator], [role=tab]";
+
+/** The page's own computed style, as the fake layout pads over it. */
+const COMPUTED_STYLE = globalThis.getComputedStyle.bind(globalThis);
 
 /** Find the row around an element. */
 function rowOf(element: Element): Element {
@@ -55,7 +58,21 @@ function measureSteps(room: number): void {
             },
         });
     }
+
+    // give every row no padding, as the room counts inside it
+    const padding = vi.spyOn(globalThis, "getComputedStyle").mockImplementation(
+        (element, pseudo) =>
+            new Proxy(COMPUTED_STYLE(element, pseudo), {
+                get: (style, key) => {
+                    // read the page's own value, but no padding
+                    const value: unknown = Reflect.get(style, key, style);
+
+                    return key === "paddingLeft" || key === "paddingTop" ? "0px" : value;
+                },
+            }),
+    );
     onTestFinished(() => {
+        padding.mockRestore();
         names.forEach(([name], index) => {
             const descriptor = before[index];
             if (descriptor !== undefined) {
