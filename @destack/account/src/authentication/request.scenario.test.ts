@@ -546,6 +546,29 @@ test("grant normal permissions without consent", async () => {
     });
 });
 
+test("ask consent for an agent grant of normal permissions", async () => {
+    // ask the owner to let notes run agents with a normal permission
+    await using fixture = await TestAccount.open();
+    const { browser, notes, consent } = await askGrant(fixture, {
+        permission: setting.permission("read"),
+        delegation: "agent",
+    });
+
+    // approve it on the consent page, which the request reaches
+    const requestUri = present(consent.searchParams.get("request_uri"), "the request's reference");
+    await browser.fetch(AUTHORIZATION_REQUESTS, { requestUri, decision: "approve" });
+    const grants = await fixture.database
+        .select({ delegation: accessGrant.delegation })
+        .from(accessGrant)
+        .where(eq(accessGrant.delegateId, notes.id));
+
+    // reach the consent page, then hold one agent grant
+    expect({ page: consent.pathname, grants }).toEqual({
+        page: "/consent",
+        grants: [{ delegation: "agent" }],
+    });
+});
+
 test("list and revoke consents", async () => {
     // ask the owner for notes' grant and approve it lastingly
     await using fixture = await TestAccount.open();
@@ -705,9 +728,11 @@ async function grantAsker(
         readonly named?: string;
         /** The permission it asks for, sessions' read by default. */
         readonly permission?: Permission;
+        /** What the grant lets notes do, acting for the owner by default. */
+        readonly delegation?: "self" | "agent";
     } = {},
 ) {
-    const { asker = "notes", named = "notes" } = options;
+    const { asker = "notes", named = "notes", delegation = "self" } = options;
     const at = options.at ?? asker;
     // sign the owner in, and start an identity for their home, where notes is installed
     const { person: owner, browser } = await fixture.signInBrowser("ada@example.com");
@@ -760,7 +785,7 @@ async function grantAsker(
                 {
                     type: "destack_grant",
                     delegate: notes,
-                    delegation: "self",
+                    delegation,
                     installation: named,
                     package: "@example/notes",
                     packageId: NOTES_PACKAGE,

@@ -96,13 +96,22 @@ export const GrantDetail = Object.assign(grantDetailSchema, {
 
     /** Read what a detail needs consent for. */
     consent(detail: GrantDetail): GrantDetail {
+        // ask for all of an agent grant, a new authority with no implicit part
+        if (detail.delegation === "agent") {
+            return detail;
+        }
         // consent implicitly to Home
-        const permissions =
-            detail.installation === HOME_INSTALLATION
-                ? []
-                : detail.permissions.filter((prompt) => !GrantDetail.isImplicit(detail, prompt));
+        else if (detail.installation === HOME_INSTALLATION) {
+            return { ...detail, permissions: [] };
+        }
+        // consent implicitly to what the space approved and to the app's own rows
+        else {
+            const permissions = detail.permissions.filter(
+                (prompt) => !GrantDetail.isImplicit(detail, prompt),
+            );
 
-        return { ...detail, permissions };
+            return { ...detail, permissions };
+        }
     },
 
     /** Merge a detail's permissions into its person's grant, until a session ends if given. */

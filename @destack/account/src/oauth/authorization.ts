@@ -492,12 +492,13 @@ export class AuthorizationEndpoint {
                 ? null
                 : GrantDetail.remaining(stored.grant, standing?.permissions ?? []);
 
-        // decide whether to ask consent
+        // decide whether to ask consent: for permissions not yet given, or for a first agent grant
+        const isAgentDue = stored.grant?.delegation === "agent" && standing === undefined;
         const isConsentDue =
             party.registration.kind === "installation"
                 ? session !== undefined &&
                   remaining !== null &&
-                  GrantDetail.consent(remaining).permissions.length > 0
+                  (isAgentDue || GrantDetail.consent(remaining).permissions.length > 0)
                 : consent === undefined ||
                   stored.prompts.includes("consent") ||
                   stored.scopes.some((scope) => !consent.scopes.includes(scope));
