@@ -653,6 +653,12 @@
             "locations": ["src/object/endpoint.ts"],
             "translation": ".input {$count :number} .match $count one {{endpoint}} * {{endpoints}}"
         },
+        "qvemiki3ksk": {
+            "source": "approval",
+            "context": "label",
+            "locations": ["src/object/space.ts"],
+            "translation": "aprovação"
+        },
         "toc7xi28zyq8": {
             "source": [
                 ".input {$count :number}",
@@ -672,6 +678,12 @@
             ],
             "locations": ["src/object/hostname.ts"],
             "translation": ".input {$count :number} .match $count one {{nome de anfitrião}} * {{nomes de anfitrião}}"
+        },
+        "v2w60ogtlb6b": {
+            "source": "role",
+            "context": "label",
+            "locations": ["src/object/space.ts"],
+            "translation": "função"
         },
         "vu1e8gkhlya2": {
             "source": [
