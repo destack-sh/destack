@@ -209,7 +209,11 @@ export const Grant = {
         );
     },
 
-    /** Bind an agent to the installation that runs it, as its creator acting as itself. */
+    /**
+     * Bind an agent to the installation that runs it, as its creator acting as itself.
+     *
+     * It trusts its caller to pass the installation of the agent's row, which creation checks.
+     */
     bind(
         scope: ObjectReference,
         id: Identifier<"grant">,

@@ -150,7 +150,10 @@ export const invitation = new Policy(OWNER, {
 export const grant = new Policy(OWNER, {
     name: "grant",
     relations: {
-        delegator: { subjects: [principal.user, principal.machine, principal.installation] },
+        delegator: {
+            subjects: [principal.user, principal.machine, principal.installation],
+            onDelete: "cascade",
+        },
         delegate: {
             subjects: [
                 principal.user,

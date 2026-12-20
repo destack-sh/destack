@@ -857,6 +857,22 @@ databaseTest(
             );
         const writer = principal.agent.reference("lab", "writer");
         const bound = await binding(writer);
+        // give the bound agent what its owner consented to in the lab, and nothing outside it
+        const inLab = { permission: node.permission("write"), scope: "lab", objectId: "c" };
+        const consent = await run((authorization) =>
+            Grant.create(
+                scopeOf("alice"),
+                Identifier.create("grant", environment),
+                { delegate: lab, permissions: [inLab, editing("a")], delegation: "agent" },
+                authorization,
+            ),
+        );
+        const bounded = Grant.caller(
+            { subject: alice.subject, actors: [lab, writer] },
+            [consent, bound],
+            alice.now,
+        );
+        expect(bounded.permissions).toEqual([inLab]);
         expect([bound.delegator, bound.delegate, bound.permissions, bound.delegation]).toEqual([
             Subject.object(lab),
             Subject.object(writer),
@@ -959,6 +975,30 @@ databaseTest(
                 "authority is forbidden: only a person lets an installation run agents for them",
             ],
         });
+
+        // end both agent grants with their installation, as its delegate and its delegator
+        await new TestAccess(database, environment).replicateGrant(
+            assistant,
+            principal.agent.reference("personal", "helper"),
+            [editing("a")],
+            alice.now,
+            Identifier.create("grant", environment),
+            "agent",
+        );
+        const twin = principal.installation.reference("personal", "twin");
+        const consented = await run((authorization) =>
+            Grant.create(
+                scopeOf("alice"),
+                Identifier.create("grant", environment),
+                { delegate: twin, permissions: [editing("a")], delegation: "agent" },
+                authorization,
+            ),
+        );
+        await database.commit((transaction) => authorizer.cascade(transaction, assistant));
+        const left = await database.select({ id: accessGrant.id }).from(accessGrant);
+        expect(left.map((row) => row.id).toSorted()).toEqual(
+            [consented.id, bound.id, consent.id].toSorted(),
+        );
     },
 );
 
