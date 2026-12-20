@@ -1,10 +1,9 @@
-import { principal } from "@destack/access";
-import { user } from "@destack/account/object";
 import { Table, TABLE } from "@destack/db";
 import { argument, type Localization, SOURCE_LOCALIZATION, t } from "@destack/locale";
 import {
     Chunk,
     type MethodCallOf,
+    ObjectError,
     ObjectAppearance,
     type ObjectType,
     Property,
@@ -124,7 +123,7 @@ async function notify(
         outer !== null &&
         ObjectAppearance.titled(type, record, SOURCE_LOCALIZATION) === undefined;
     const host = isHosted
-        ? await readHost(call, ObjectReference.parse(Object.assign({ scope: call.scope }, outer)))
+        ? await readObject(call, ObjectReference.parse(Object.assign({ scope: call.scope }, outer)))
         : undefined;
 
     // render the title and the lines
@@ -162,6 +161,18 @@ async function notify(
         }),
     );
     const passage = labels.join("").slice(0, PASSAGE_LENGTH);
+
+    // read the share lines' subject titles
+    const subjects = lines.flatMap((line) => ("subject" in line ? [line.subject] : []));
+    const titles = new Map(
+        await Promise.all(
+            subjects.map(
+                async (subject) => [Subject.key(subject), await readTitle(call, subject)] as const,
+            ),
+        ),
+    );
+    const titled = (subject: Subject) =>
+        present(titles.get(Subject.key(subject)), `the title of '${subject.id}'`);
 
     // subscribe the author, and read their title
     const author = Subject.object(session.caller);
@@ -222,7 +233,7 @@ async function notify(
         const change = (locale: Localization) => ({ title: title(locale), text });
         const body = (locale: Localization) =>
             text === ""
-                ? lines.map((line) => type.render(line, properties, locale)).join(", ")
+                ? lines.map((line) => type.render(line, properties, locale, titled)).join(", ")
                 : text;
         const groups = Map.groupBy(recipients, (entry) => `${entry.reason}:${entry.thread}`);
         for (const entries of groups.values()) {
@@ -296,35 +307,36 @@ async function notify(
     return {};
 }
 
-/** Read the type and record of an object's host. */
-async function readHost(
+/** Read an object's type and row in the space. */
+async function readObject(
     call: MethodCallOf<typeof notice, "notify">,
-    parent: ObjectReference,
+    reference: ObjectReference,
 ): Promise<{ readonly type: ObjectType; readonly record: JsonObject }> {
-    // read the host's type in the space, then its row
-    const host = call.requireType(parent);
-    const hosted = present(
-        await call.read(host.table).findFirst({ where: { id: parent.id } }),
-        `the host '${parent.id}'`,
+    // read its type in the space, then its row
+    const type = call.requireType(reference);
+    const row = present(
+        await call.read(type.table).findFirst({ where: { id: reference.id } }),
+        `the object '${reference.id}'`,
     );
 
-    return { type: host, record: host.table[TABLE].encode(hosted) };
+    return { type, record: type.table[TABLE].encode(row) };
 }
 
-/** Read a subject's title: a person's profile title, or the identifier of anything else. */
+/** Read a principal's title from its row, which the space follows. */
 async function readTitle(
     call: MethodCallOf<typeof notice, "notify">,
     subject: Subject,
 ): Promise<string> {
-    // read a person's profile
-    if (principal.user.is(subject)) {
-        const profile = present(
-            await call.read(user).findFirst({ where: { id: user.identifier(subject.id) } }),
-            `the profile of '${subject.id}'`,
+    // read its row, retried until it arrives
+    const reference = Subject.object(subject);
+    const type = call.requireType(reference);
+    const row = await call.read(type.table).findFirst({ where: { id: reference.id } });
+    if (row === undefined) {
+        throw ObjectError.of(
+            "REPLICA_UNAVAILABLE",
+            `principal '${reference.id}' is unavailable: its row has not replicated yet`,
         );
-
-        return ObjectAppearance.title(user, profile, SOURCE_LOCALIZATION);
     }
 
-    return subject.id;
+    return ObjectAppearance.title(type, type.table[TABLE].encode(row), SOURCE_LOCALIZATION);
 }

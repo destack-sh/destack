@@ -19,6 +19,9 @@ import accountPackage from "@destack/account/package";
 import { subjectContext } from "@destack/object/test";
 import { decrypt } from "@destack/message/test";
 
+/** The simulated time of two notice retries, after one and two seconds. */
+const RETRY_WAIT = 4_000;
+
 test("follow access changes", async () => {
     await using fixture = await TestNotification.open();
 
@@ -470,9 +473,12 @@ test("notify a mentioned group's members", async () => {
         }),
     );
     await fixture.call("alice", remark(fixture.scope, plan.id, ", a question", [members]));
-    await fixture.simulation.idle();
 
-    // notify each member once, and nobody else
+    // wait for the retried notices
     const unread = async (person: Person) => (await fixture.inbox(person)).unread();
-    expect([await unread("bob"), await unread("carol"), await unread("dave")]).toEqual([1, 1, 0]);
+    const counts = async () => [await unread("bob"), await unread("carol"), await unread("dave")];
+    await fixture.simulation.until(async () => (await counts())[0] === 1, RETRY_WAIT);
+
+    // notify each member once
+    expect(await counts()).toEqual([1, 1, 0]);
 });
