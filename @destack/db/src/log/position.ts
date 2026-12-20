@@ -147,6 +147,8 @@ export interface LogReplay {
     readonly request: string;
     /** The results in call order. */
     readonly results: readonly JsonValue[];
+    /** The steps of the request's calls in the order they ran. */
+    readonly steps: readonly JsonValue[];
 }
 
 /** The log's head as selection fields: log, epoch, latest sequence and log start. */

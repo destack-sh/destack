@@ -24,6 +24,8 @@ export interface LogTransaction {
     readonly request: string | null;
     /** The recorded results for replay, null without a recorded request. */
     readonly results: readonly JsonValue[] | null;
+    /** The steps of the request's calls, null without a recorded request. */
+    readonly steps: readonly JsonValue[] | null;
     /** The change time. */
     readonly changedAt: number;
 }
@@ -90,6 +92,7 @@ export const LogEntry = {
         const actor = row["actor"] ?? null;
         const after = row["after"] ?? null;
         const results = row["results"] ?? null;
+        const steps = row["steps"] ?? null;
         const changedAt = row["changed_at"];
 
         return {
@@ -116,6 +119,10 @@ export const LogEntry = {
                 results === null
                     ? null
                     : schema.array(schema.json()).parse(LogColumn.array(results, dialect)),
+            steps:
+                steps === null
+                    ? null
+                    : schema.array(schema.json()).parse(LogColumn.array(steps, dialect)),
             changedAt: changedAt === undefined ? 0 : LogColumn.integer(changedAt),
         };
     },
