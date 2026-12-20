@@ -1434,7 +1434,7 @@ export class DeviceReplica<
                             page.changes.length === 0 ? last : await decide();
                         if (next !== undefined && next !== last) {
                             last = next;
-                            const at = await database.log.position();
+                            const at = { ...position, sequence: page.sequence };
                             yield { value: next, position: at, isComplete: true };
                         }
                     }
