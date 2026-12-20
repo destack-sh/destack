@@ -1,9 +1,13 @@
 import { abortTrace } from "@destack/environment";
 import { type Channel, type Commit, DELIVERED, type Delivery } from "../channel/channel.ts";
+import type { LogTransaction, SequencedEntry } from "./entry.ts";
 import type { LogPosition } from "./position.ts";
 import { LOG_TABLES } from "./schema.ts";
 import type { DatabaseConnectionRole } from "../database/connection.ts";
 import type { TelemetryScope } from "@destack/telemetry";
+
+/** The most recent log entries and transaction headers kept in memory per connection. */
+const LOG_CACHE_LIMIT = 2048;
 
 /** Who announces a connection's commits: the connection after commit, or the database inside it. */
 export type Announcer = "connection" | "database";
@@ -66,6 +70,17 @@ export class CommitWatch {
     readonly #followed = new Map<string, number>();
     /** The delivery round, which each pause ends, as its outage may lose the echoes. */
     #round = 0;
+    /** Immutable transaction begin headers read so far, bounded to recent transactions. */
+    readonly #transactions = new Map<string, LogTransaction>();
+    /** Contiguous recent log entries for the current epoch, shared by every log reader. */
+    #tail:
+        | {
+              readonly epoch: string;
+              from: number;
+              through: number;
+              entries: SequencedEntry[];
+          }
+        | undefined;
 
     /** Watch the commits announced on a channel, or only this connection's without one. */
     constructor(
@@ -142,6 +157,9 @@ export class CommitWatch {
         // keep the log and epoch, raising the sequence within them and restarting it at new ones
         const head = this.#head;
         const isSame = head?.log === position.log && head.epoch === position.epoch;
+        if (!isSame) {
+            this.clearLog();
+        }
         this.#head = { log: position.log, epoch: position.epoch };
         this.#sequence = isSame ? Math.max(this.#sequence, position.sequence) : position.sequence;
 
@@ -425,6 +443,85 @@ export class CommitWatch {
         this.#advance(woken, isLogged ? [...woken, ...LOG_TABLES] : woken);
     }
 
+    /** Read a cached transaction header by transaction id. */
+    transaction(id: string): LogTransaction | undefined {
+        return this.#transactions.get(id);
+    }
+
+    /** Remember immutable transaction headers, dropping the oldest past the limit. */
+    recordTransactions(entries: Iterable<LogTransaction>): void {
+        for (const entry of entries) {
+            if (entry.transaction !== null) {
+                this.#transactions.set(entry.transaction, entry);
+            }
+        }
+        for (const oldest of this.#transactions.keys()) {
+            if (this.#transactions.size <= LOG_CACHE_LIMIT) {
+                break;
+            }
+            this.#transactions.delete(oldest);
+        }
+    }
+
+    /** Read recent log entries covering `(after, through]` in one epoch, absent when uncovered. */
+    tail(epoch: string, after: number, through: number): readonly SequencedEntry[] | undefined {
+        const tail = this.#tail;
+        if (
+            tail === undefined ||
+            tail.epoch !== epoch ||
+            after < tail.from ||
+            through > tail.through
+        ) {
+            return undefined;
+        }
+
+        return tail.entries.filter((entry) => entry.sequence > after && entry.sequence <= through);
+    }
+
+    /** Append a complete read of `(from, through]` to the in-memory tail for one epoch. */
+    recordTail(
+        epoch: string,
+        from: number,
+        through: number,
+        entries: readonly SequencedEntry[],
+    ): void {
+        // extend the contiguous tail when this read overlaps or continues it
+        const tail = this.#tail;
+        if (
+            tail !== undefined &&
+            tail.epoch === epoch &&
+            from <= tail.through &&
+            through >= tail.through
+        ) {
+            for (const entry of entries) {
+                if (entry.sequence > tail.through) {
+                    tail.entries.push(entry);
+                }
+            }
+            tail.through = through;
+            if (tail.entries.length > LOG_CACHE_LIMIT) {
+                const dropped = tail.entries.splice(0, tail.entries.length - LOG_CACHE_LIMIT);
+                const lastDropped = dropped.at(-1);
+                if (lastDropped !== undefined) {
+                    tail.from = Math.max(tail.from, lastDropped.sequence);
+                }
+            }
+
+            return;
+        }
+
+        // start a fresh tail from this complete read when it fits within the bound
+        if (entries.length <= LOG_CACHE_LIMIT) {
+            this.#tail = { epoch, from, through, entries: [...entries] };
+        }
+    }
+
+    /** Drop cached log entries and transaction headers, such as after compaction. */
+    clearLog(): void {
+        this.#transactions.clear();
+        this.#tail = undefined;
+    }
+
     /** Expire every cached read and the known head, waking no reader, such as after a lost race. */
     expire(): void {
         // count the expiry, then clear cached reads and the known head
@@ -432,6 +529,7 @@ export class CommitWatch {
         this.#expire([...this.#tables, ...LOG_TABLES]);
         this.#head = undefined;
         this.#read = undefined;
+        this.clearLog();
     }
 
     /** Take a commit's last sequence, forgetting the head after a logged commit without one. */

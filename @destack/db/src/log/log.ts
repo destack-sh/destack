@@ -549,6 +549,38 @@ export class Log {
             };
         }
 
+        // serve covered ranges directly from the connection's shared log tail
+        const isTailReadable =
+            watched !== undefined &&
+            commits.isSole &&
+            selection.limit === undefined &&
+            (through === undefined || through <= watched.sequence);
+        const cached = isTailReadable
+            ? commits.tail(watched.epoch, selection.after, watched.sequence)
+            : undefined;
+        if (watched !== undefined && cached !== undefined) {
+            const scopes = selection.scopes === undefined ? undefined : new Set(selection.scopes);
+            const key = this.#key(selection);
+            const matched = cached.filter(
+                (entry) =>
+                    tables.has(entry.table) &&
+                    (scopes === undefined || (entry.scope !== null && scopes.has(entry.scope))) &&
+                    (key === null || JSON.stringify(entry.key) === key),
+            );
+            const dialect = this.database.dialect;
+            const changes = matched.map((entry) => ({
+                sequence: entry.sequence,
+                ...decodeChange(entry, tableOf(tables, entry.table), dialect),
+            }));
+
+            return {
+                changes,
+                sequence: Math.max(selection.after, watched.sequence),
+                isLast: true,
+                transactions: transactionsOf(matched),
+            };
+        }
+
         // read the entries and bounds in one statement
         const limit = selection.limit ?? PAGE_LIMIT;
         const rows = await this.#entries(selection, tables, selection.after, { limit });
@@ -589,18 +621,20 @@ export class Log {
             ...decodeChange(entry, tableOf(tables, entry.table), dialect),
         }));
 
-        // skip other tables' changes unless the page is full
+        // skip other tables' changes unless the page is full and remember transaction headers
         const end = changes.at(-1)?.sequence ?? selection.after;
         const sequence =
             changes.length >= limit
                 ? end
                 : Math.max(end, latestOf(bounds.logged, bounds.compacted));
+        const transactions = transactionsOf(entries);
+        commits.recordTransactions(transactions.values());
 
         return {
             changes,
             sequence,
             isLast: changes.length < limit,
-            transactions: transactionsOf(entries),
+            transactions,
         };
     }
 
@@ -743,28 +777,44 @@ export class Log {
 
     /** Read the begin entries of some transactions by id, absent for transactions without one. */
     async transactions(transactions: readonly string[]): Promise<Map<string, LogTransaction>> {
-        // read nothing for no transactions
+        // serve cached immutable begin headers first, querying SQL only for the missing ones
         const unique = [...new Set(transactions)];
         if (unique.length === 0) {
             return new Map();
         }
+        const { commits } = this.database.state;
+        const entries = new Map<string, LogTransaction>();
+        const missing: string[] = [];
+        for (const id of unique) {
+            const cached = commits.transaction(id);
+            if (cached !== undefined) {
+                entries.set(id, cached);
+            } else {
+                missing.push(id);
+            }
+        }
+        if (missing.length === 0) {
+            return entries;
+        }
 
-        // look each begin entry up on the log's key
+        // look each missing begin entry up on the log's key
         const rows = await this.database.all(sql`
             SELECT sequence, "transaction", actor, after, caller, request, changed_at
             FROM ${sql.relation(LOG)}
             WHERE kind = 'begin' AND sequence IN (${sql.join(
-                unique.map((id) => sql`${Number(id)}`),
+                missing.map((id) => sql`${Number(id)}`),
                 sql.raw(", "),
             )})
         `);
-        const entries = new Map<string, LogTransaction>();
+        const loaded: LogTransaction[] = [];
         for (const row of rows) {
             const entry = LogEntry.readTransaction(row, this.database.dialect);
             if (entry.transaction !== null) {
                 entries.set(entry.transaction, entry);
+                loaded.push(entry);
             }
         }
+        commits.recordTransactions(loaded);
 
         return entries;
     }
@@ -977,6 +1027,8 @@ export class Log {
     /** Read a page of every table's entries past a sequence, completing its last transaction. */
     async #tailRead(after: number): Promise<TailRead<SequencedEntry>> {
         // read a page of every table's entries and the log's bounds in one statement
+        const { commits } = this.database.state;
+        const beforeRevision = commits.revision;
         const rows = await ENTRY_READS.every.all(this.database, {
             after,
             limit: PAGE_LIMIT,
@@ -998,9 +1050,20 @@ export class Log {
             entries = [...entries, ...presentEntries(rest, this.database.dialect)];
         }
 
-        // end a full page at its last entry, else at the head
+        // end a full page at its last entry, else at the head, recording complete uncompacted tails
         const end = entries.at(-1)?.sequence ?? after;
         const sequence = isLast ? Math.max(end, latestOf(logged, logStart)) : end;
+        commits.recordTransactions(transactionsOf(entries).values());
+        const head = commits.position;
+        if (
+            isLast &&
+            commits.isSole &&
+            head !== undefined &&
+            commits.revision === beforeRevision &&
+            after >= logStart
+        ) {
+            commits.recordTail(head.epoch, after, sequence, entries);
+        }
 
         return { entries, sequence, logStart, isLast };
     }
@@ -1249,7 +1312,8 @@ export class Log {
         );
         const byTable = new Map(logged.map((entry) => [entry.name, entry]));
 
-        return await this.database.transaction(async (transaction) => {
+        // compact expired entries and drop cached log state
+        const due = await this.database.transaction(async (transaction) => {
             // inspect each table's oldest uncompacted change via the table index, finding removable sequences only when expired
             const log = sql.relation(LOG);
             const starts = sql.relation(LOG_START);
@@ -1413,6 +1477,9 @@ export class Log {
 
             return remaining.next;
         });
+        this.database.state.commits.clearLog();
+
+        return due;
     }
 
     /** Read each table's oldest uncompacted change and any expired sequence via the index. */
