@@ -19,10 +19,17 @@ const BundleLocation = schema.object({
     column: schema.number(),
 });
 
+/** An error a Rolldown bundle failure aggregates. */
+const BundleEntry = schema.looseObject({
+    message: schema.string(),
+    loc: BundleLocation.exactOptional(),
+    id: schema.string().exactOptional(),
+    plugin: schema.string().exactOptional(),
+    hook: schema.string().exactOptional(),
+});
+
 /** The errors a Rolldown bundle failure aggregates. */
-const BundleErrors = schema
-    .array(schema.looseObject({ message: schema.string(), loc: BundleLocation.exactOptional() }))
-    .min(1);
+const BundleErrors = schema.array(BundleEntry).min(1);
 
 /** The build package's failures, each reason with the call error code it answers. */
 export const BuildError = defineErrorFamily({
@@ -130,8 +137,18 @@ export function bundleFailureOf(error: unknown, directory: string): Error {
         });
     }
 
-    // read the errors a Rolldown bundle failure aggregates
-    const parsed = BundleErrors.safeParse(errors);
+    // copy each entry's defined keys, including an Error's message, which is not enumerable
+    const keys = Object.keys(BundleEntry.shape);
+    const copies = entries.map((entry) =>
+        typeof entry === "object" && entry !== null
+            ? Object.fromEntries(
+                  keys
+                      .map((key): [string, unknown] => [key, Reflect.get(entry, key)])
+                      .filter(([, value]) => value !== undefined),
+              )
+            : entry,
+    );
+    const parsed = BundleErrors.safeParse(copies);
     if (!parsed.success) {
         const message = error instanceof Error ? error.message : String(error);
 
@@ -142,17 +159,14 @@ export function bundleFailureOf(error: unknown, directory: string): Error {
     return BuildError.of("BUNDLE_INVALID", reasons.join("\n"), { cause: error });
 }
 
-/** Read a bundle error, a located one as its place and first telling line, past its code frame. */
-function locate(
-    entry: {
-        readonly message: string;
-        readonly loc?: schema.Infer<typeof BundleLocation>;
-    },
-    directory: string,
-): string {
-    // keep an error of the whole bundle as it is
+/** Read a bundle error as its place, or its module and hook, and its first line. */
+function locate(entry: schema.Infer<typeof BundleEntry>, directory: string): string {
+    // prefix an error without a place with its module and plugin hook
     if (entry.loc === undefined) {
-        return entry.message;
+        const module = entry.id === undefined ? undefined : relative(directory, entry.id);
+        const segments = [module, entry.plugin, entry.hook, entry.message];
+
+        return segments.filter((segment) => segment !== undefined).join(": ");
     }
 
     // skip a heading line that only counts the errors under it, and the code frame after the reason
