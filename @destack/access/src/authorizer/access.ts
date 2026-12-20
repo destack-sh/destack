@@ -425,6 +425,7 @@ export class Access {
                       snapshot,
                       chain.map((link) => link.object.id),
                       "scope",
+                      this.#authorizer.cache(snapshot.database),
                   ),
                   bindings,
                   this.context,
@@ -936,71 +937,88 @@ export class Access {
         else if (column === "scope") {
             const { commits } = snapshot.database.state;
             const roleCache = cache !== undefined && commits.isComplete ? cache : undefined;
-            const rows: Select<typeof accessRole>[] = [];
-            const permissions: Select<typeof accessRolePermission>[] = [];
-            const relationships: SelectRecord<typeof accessRelationship>[] = [];
+            const byScope = new Map<string, RoleRows>();
             const missing: string[] = [];
             for (const scope of keys) {
                 const cached =
                     roleCache === undefined ? undefined : await roleCache.getRoles(scope, snapshot);
                 if (cached !== undefined) {
-                    rows.push(...cached.rows);
-                    permissions.push(...cached.permissions);
-                    relationships.push(...cached.relationships);
+                    byScope.set(scope, cached);
                 } else {
                     missing.push(scope);
                 }
             }
-            if (missing.length === 0) {
-                return { rows, permissions, relationships };
-            }
-
-            // read the missing scopes together, recording their reads when caching
-            const tables = roleCache === undefined ? undefined : new Set<string>();
-            const reads = roleCache === undefined ? undefined : new ReadSet();
-            const generation = commits.generation;
-            const target =
-                tables !== undefined && reads !== undefined
-                    ? snapshot.tracking(tables).recording(reads)
-                    : snapshot;
-            const scopes = missing.map((scope) => [scope]);
-            const [loadedRows, loadedPermissions, loadedRelationships] = await Promise.all([
-                target.select(accessRole, ["scope"], scopes),
-                target.select(accessRolePermission, ["scope"], scopes),
-                Relationship.readByObjectType(
-                    target,
-                    { packageId: ACCESS_PACKAGE_ID, type: principal.role.name },
-                    missing,
-                ),
-            ]);
-            if (reads !== undefined) {
-                snapshot.reads?.add(reads);
-            }
-            if (roleCache !== undefined && tables !== undefined && reads !== undefined) {
-                const read = [
-                    ...new Set([...tables, ...reads.tables.map((table) => table[TABLE].sqlName)]),
-                ];
+            if (missing.length > 0) {
+                // read the missing scopes together, recording their reads when caching
+                const tables = roleCache === undefined ? undefined : new Set<string>();
+                const reads = roleCache === undefined ? undefined : new ReadSet();
+                const generation = commits.generation;
+                const target =
+                    tables !== undefined && reads !== undefined
+                        ? snapshot.tracking(tables).recording(reads)
+                        : snapshot;
+                const scopes = missing.map((scope) => [scope]);
+                const [loadedRows, loadedPermissions, loadedRelationships] = await Promise.all([
+                    target.select(accessRole, ["scope"], scopes),
+                    target.select(accessRolePermission, ["scope"], scopes),
+                    Relationship.readByObjectType(
+                        target,
+                        { packageId: ACCESS_PACKAGE_ID, type: principal.role.name },
+                        missing,
+                    ),
+                ]);
+                if (reads !== undefined) {
+                    snapshot.reads?.add(reads);
+                }
+                const read =
+                    tables !== undefined && reads !== undefined
+                        ? [
+                              ...new Set([
+                                  ...tables,
+                                  ...reads.tables.map((table) => table[TABLE].sqlName),
+                              ]),
+                          ]
+                        : undefined;
                 const isPositioned = snapshot.position !== undefined;
                 const isCacheable =
+                    roleCache !== undefined &&
+                    read !== undefined &&
+                    reads !== undefined &&
                     (isPositioned || generation === commits.generation) &&
                     read.every((table) => commits.isVersioned(table)) &&
                     (isPositioned || (await snapshot.touched(reads)) === undefined);
-                if (isCacheable) {
-                    for (const scope of missing) {
-                        const scoped = {
-                            rows: loadedRows.filter((row) => row.scope === scope),
-                            permissions: loadedPermissions.filter((row) => row.scope === scope),
-                            relationships: loadedRelationships.filter(
-                                (row) => row.object.scope === scope,
-                            ),
-                        };
+                for (const scope of missing) {
+                    const scoped = {
+                        rows: loadedRows.filter((row) => row.scope === scope),
+                        permissions: loadedPermissions.filter((row) => row.scope === scope),
+                        relationships: loadedRelationships.filter(
+                            (row) => row.object.scope === scope,
+                        ),
+                    };
+                    byScope.set(scope, scoped);
+                    if (
+                        isCacheable &&
+                        roleCache !== undefined &&
+                        read !== undefined &&
+                        reads !== undefined
+                    ) {
                         await roleCache.putRoles(scope, scoped, read, reads, snapshot);
                     }
                 }
             }
-            rows.push(...loadedRows);
-            permissions.push(...loadedPermissions);
-            relationships.push(...loadedRelationships);
+
+            // assemble the scopes' rows in the caller's chain order
+            const rows: Select<typeof accessRole>[] = [];
+            const permissions: Select<typeof accessRolePermission>[] = [];
+            const relationships: SelectRecord<typeof accessRelationship>[] = [];
+            for (const scope of keys) {
+                const scoped = byScope.get(scope);
+                if (scoped !== undefined) {
+                    rows.push(...scoped.rows);
+                    permissions.push(...scoped.permissions);
+                    relationships.push(...scoped.relationships);
+                }
+            }
 
             return { rows, permissions, relationships };
         }
