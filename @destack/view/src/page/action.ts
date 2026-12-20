@@ -2226,7 +2226,9 @@ export class ActionRegistry {
                               present(
                                   this.#host?.clients.get(scope),
                                   `the client of scope '${scope}'`,
-                              ).$check(call.object, id, guard),
+                              )
+                                  .$check(call.object, id, guard)
+                                  .read(),
                           );
 
                 return (await Promise.all(checks)).every(Boolean);
@@ -2743,7 +2745,7 @@ async function permitted(
     // check each permission on every object, as their home decides, over the local access rows
     const decided = await Promise.all(
         [...permissions].map(async (permission) => {
-            const checks = held.map(({ client, id }) => client.$check(type, id, permission));
+            const checks = held.map(({ client, id }) => client.$check(type, id, permission).read());
 
             return [permission, (await Promise.all(checks)).every(Boolean)] as const;
         }),

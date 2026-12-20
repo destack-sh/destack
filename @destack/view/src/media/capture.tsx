@@ -93,7 +93,7 @@ export function PreviewCapture(properties: PreviewCaptureProperties): JSX.Elemen
                         mount().clients().get(scope),
                         `the client of scope '${scope}'`,
                     );
-                    const isWritable = await replica.$check(properties.object, id, "write");
+                    const isWritable = await replica.$check(properties.object, id, "write").read();
                     setDue(isStale && isWritable);
                 })
                 .catch((error: unknown) => telemetry.captureException(error));
