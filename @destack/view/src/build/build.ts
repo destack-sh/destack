@@ -150,7 +150,7 @@ export const viewExtension: BuildExtension = {
             ...(isServerOutput(compilation) ? [assetPlugin()] : []),
         ];
     },
-    describe(compilation, bundle) {
+    describeOutput(compilation, bundle) {
         // describe a server output's view workload: serving renders, with no packages, bindings or sandbox abilities
         if (compilation.runtime !== "browser") {
             const workload = WorkloadDescription.parse({

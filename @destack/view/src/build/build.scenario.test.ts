@@ -343,7 +343,7 @@ test("generate a view's mount", async () => {
         definitions: async () => [],
         entry: (entrypoint, module) => entries.set(entrypoint, module),
     };
-    if (viewExtension.compile === undefined || viewExtension.describe === undefined) {
+    if (viewExtension.compile === undefined || viewExtension.describeOutput === undefined) {
         throw new TypeError("expected the view build to compile and describe");
     }
     const plugins = flatten(viewExtension.compile(compilation));
@@ -367,7 +367,7 @@ test("generate a view's mount", async () => {
     }
 
     // expect the view to use only the camera
-    const described = viewExtension.describe(compilation, {
+    const described = viewExtension.describeOutput(compilation, {
         exports: {
             "./view/main": "output/browser/view-main.js",
             "./view/main/module": "output/browser/view-main-module.js",
