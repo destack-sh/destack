@@ -2025,9 +2025,13 @@ export class ActionRegistry {
                     change,
                 );
 
+                // enter an object of its own, and not one titled by another, such as a link
+                const isEntered = called.object.titledBy === undefined;
+
                 // tell the person what it did, and the one object their own unasked creation made
                 const [made, ...others] = called.created(results);
-                const next = isAsked || isNested || others.length > 0 ? null : (made ?? null);
+                const isOne = !isAsked && !isNested && others.length === 0 && isEntered;
+                const next = isOne ? (made ?? null) : null;
                 void this.#succeed(change, run, next).catch((error: unknown) =>
                     globalThis.reportError(error),
                 );
