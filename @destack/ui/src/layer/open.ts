@@ -2,7 +2,7 @@ import { present } from "@destack/schema";
 import {
     type Accessor,
     createContext,
-    createEffect,
+    createMemo,
     createSignal,
     flush,
     type JSX,
@@ -117,8 +117,10 @@ export class OpenState<Payload = unknown> {
     readonly isOpen: Accessor<boolean>;
     /** Whether the overlay's content is on the page: while open, and while it leaves. */
     readonly isPresent: Accessor<boolean>;
-    /** Set whether the content left the page, as its exit motion ended. */
-    readonly #setGone: (isGone: boolean) => void;
+    /** How many times it opened, counting an open start. */
+    readonly #opens: Accessor<number>;
+    /** Set the open whose exit motion ended, which takes its content off the page. */
+    readonly #setExited: (opens: number) => void;
     /** The trigger it last opened from, a root's own one until then. */
     readonly trigger: Accessor<OpenTrigger<Payload> | undefined>;
     /** Whether the keyboard opened or closed it last, which no motion follows. */
@@ -162,15 +164,16 @@ export class OpenState<Payload = unknown> {
         this.#setOwn = setOwn;
         this.#properties = properties;
 
-        // keep the content on the page from opening until its exit motion ends, never in between
-        const [isGone, setGone] = createSignal(true, { ownedWrite: true });
-        this.isPresent = () => this.isOpen() || !isGone();
-        this.#setGone = setGone;
-        createEffect(this.isOpen, (isOpen) => {
-            if (isOpen) {
-                setGone(false);
-            }
-        });
+        // show the content until the exit motion of the last open ends
+        this.#opens = createMemo((opens: number = 0) => (this.isOpen() ? opens + 1 : opens));
+        const [exited, setExited] = createSignal(0, { ownedWrite: true });
+        this.isPresent = () => {
+            // read the opens first, so the memo counts each one
+            const opens = this.#opens();
+
+            return this.isOpen() || exited() !== opens;
+        };
+        this.#setExited = setExited;
     }
 
     /** Take the content off the page once its exit motion ends, unless it opened again. */
@@ -178,7 +181,7 @@ export class OpenState<Payload = unknown> {
         Promise.allSettled(content.getAnimations().map((motion) => motion.finished))
             .then(() => {
                 if (!untrack(this.isOpen)) {
-                    this.#setGone(true);
+                    this.#setExited(untrack(this.#opens));
                 }
             })
             .catch(reportError);
