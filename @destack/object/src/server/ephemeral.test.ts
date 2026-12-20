@@ -358,6 +358,35 @@ test("follow presence across clients", async () => {
     })();
 });
 
+test("find presence by its parent", async () => {
+    // run in a world of its own, moving its time while the work waits
+    const simulation = testSimulation();
+    const world = simulation.environment("test");
+    await (async () => {
+        const { east, west } = await serveBoards(world);
+        const plans = await east.call(users.alice, board, "create", {});
+        await east.call(users.alice, board, "grant", {
+            id: plans.id,
+            relation: "viewer",
+            subject: principal.user.reference("universe", users.bob),
+        });
+
+        // follow the board's presences from the other instance
+        const parent = {
+            packageId: board.policy.definition.packageId,
+            type: "board",
+            id: plans.id,
+        };
+        const alice = await openClient(world, east, users.alice);
+        const bob = await openClient(world, west, users.bob);
+        await alice.client.presence.findMany().subscribe().ready;
+        const seen = bob.client.presence.findMany({ where: { parent } }).subscribe();
+        await alice.client.presence.create({ parent, activity: "editing", cursor: 3 });
+        await until(simulation, seen, (rows) => rows.length === 1);
+        expect((await seen.read()).map((row) => row.member?.id)).toEqual([users.alice]);
+    })();
+});
+
 test("search presence beside stored objects", async () => {
     // run in a world of its own, moving its time while the work waits
     const simulation = testSimulation();
