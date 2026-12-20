@@ -1,7 +1,13 @@
 import { space } from "@destack/account/object";
 import { principal, relation } from "@destack/access";
 import { argument, plural, t } from "@destack/locale";
-import { defineObject, numbered, ObjectTypeEntry, ObjectTypePool } from "@destack/object";
+import {
+    defineObject,
+    numbered,
+    ObjectTypeEntry,
+    ObjectTypePool,
+    RelationGraph,
+} from "@destack/object";
 import { ObjectStoreDescription } from "@destack/object/client";
 import { PackageId } from "@destack/package";
 import { Digest, schema } from "@destack/schema";
@@ -53,6 +59,7 @@ function opened(): DiscoveryType {
         new DiscoveryEntry(implementation, "space", entry, description),
         task,
         [],
+        new RelationGraph([task]),
     );
 }
 
