@@ -1,5 +1,5 @@
 import { IconSprite } from "@destack/icon";
-import { createComponent, createSignal } from "solid-js";
+import { type Accessor, createComponent, createSignal } from "solid-js";
 import { render } from "@solidjs/web";
 import { TelemetryScope } from "@destack/telemetry";
 import type { Environment } from "@destack/environment";
@@ -93,6 +93,7 @@ class BrowserMount {
         host: ViewHost | null,
         isOwner: boolean,
         signal: AbortSignal,
+        isOutdated: Accessor<boolean>,
         environment: Environment<"workers" | BrowserCapability>,
         personStyle?: () => PersonStyle | undefined,
     ): BrowserMount {
@@ -154,9 +155,10 @@ class BrowserMount {
             consent: (refusal) => authorization.request(refusal),
             connect,
             signal,
+            isOutdated,
             host,
             attach: (url, page, attaching) =>
-                attach(url, page, device, attaching, environment, personStyle),
+                attach(url, page, device, attaching, isOutdated, environment, personStyle),
         };
 
         return new BrowserMount(mounted, scopes, connections, device, isOwner);
@@ -343,6 +345,7 @@ async function attach(
     page: Parameters<ViewAttach>[1],
     parentDevice: PageDevice,
     signal: AbortSignal,
+    isOutdated: Accessor<boolean>,
     environment: Environment<"workers" | BrowserCapability>,
     personStyle?: () => PersonStyle | undefined,
 ): Promise<void> {
@@ -394,6 +397,7 @@ async function attach(
         host,
         false,
         signal,
+        isOutdated,
         environment,
         personStyle,
     );
@@ -514,6 +518,7 @@ export async function mount(
             const origin = new URL(navigation.currentEntry.url).origin;
             const root = `${origin}${context.base}`;
             const stopping = new AbortController();
+            const [isOutdated, setOutdated] = createSignal(false, { ownedWrite: true });
             let windowStyle: PersonStyle | undefined;
             const opened = BrowserMount.open(
                 module,
@@ -523,6 +528,7 @@ export async function mount(
                 ViewHost.read(new URL(navigation.currentEntry.url)),
                 true,
                 stopping.signal,
+                isOutdated,
                 environment,
                 () => windowStyle,
             );
@@ -550,12 +556,25 @@ export async function mount(
             // load Destack's typefaces
             appendFaces(document, destackFonts);
 
-            // reload a development build once its origin serves another build, as live reload servers do
-            if (!Version.isRelease(release)) {
-                new ReloadStream(`${root}${OriginPath.reload}`, context.build, environment)
-                    .follow(stopping.signal)
-                    .catch(reportError);
-            }
+            // follow the build the origin serves
+            // NOTE #Robustness: each page and frame holds one stream, a connection apiece on HTTP/1.1
+            new ReloadStream(`${root}${OriginPath.reload}`, context.build, environment)
+                .follow(stopping.signal)
+                .then((ending) => {
+                    // leave a stopped page
+                    if (ending === "stopped") {
+                        return;
+                    }
+                    // reload a development page at once, as live reload servers do
+                    else if (!Version.isRelease(release)) {
+                        navigation.reload();
+                    }
+                    // mark a release page outdated, so its person reloads once their work is safe
+                    else {
+                        setOutdated(true);
+                    }
+                })
+                .catch(reportError);
 
             // read the language beside the view's code, loading only its root component before rendering
             //  report a failed load to the view's boundary

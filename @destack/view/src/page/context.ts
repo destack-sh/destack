@@ -47,6 +47,8 @@ export interface ViewMount {
     readonly connect: (path: string, scope: string) => ObjectConnection;
     /** The mount's lifetime, ending as the view unmounts or its render passes its deadline. */
     readonly signal: AbortSignal;
+    /** Whether the page's origin serves another build than the page's, which a reload opens. */
+    readonly isOutdated: Accessor<boolean>;
     /** The page hosting the view, null for none. */
     readonly host: ViewHost | null;
     /** Mount another installation's view, null off a browser page. */
@@ -79,6 +81,7 @@ export const ViewMount = {
             clients: options.clients,
             relations: new RelationGraph(types),
             signal: options.signal,
+            isOutdated: () => false,
             open: options.open ?? requireBrowser("open"),
             packages: options.packages ?? new Map(),
             host: options.host ?? null,

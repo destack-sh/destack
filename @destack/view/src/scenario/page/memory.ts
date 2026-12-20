@@ -661,6 +661,7 @@ export class MemorySpace {
                 clients: () => this.clients,
                 relations: view.relations,
                 signal,
+                isOutdated: () => false,
                 open: async (scope) => await this.open(scope),
                 packages: mountPackages(view.packages, context.space, origin),
                 origin,
