@@ -424,7 +424,7 @@ test("generate a view's mount", async () => {
             ``,
         ],
         [
-            'import { BrowserEnvironment, serveDevice } from "@destack/view/device/browser";',
+            'import { BrowserEnvironment, preloadDevice, serveDevice } from "@destack/view/device/browser";',
             `import __destackPackage from "#destack/package/${owner.id}";`,
             'import { note as module0 } from "/package/src/note.ts";',
             'import { notebook as module1 } from "/package/src/note.ts";',
@@ -437,6 +437,7 @@ test("generate a view's mount", async () => {
             `}`,
             ``,
             `if (typeof self !== "undefined" && typeof document === "undefined" && "addEventListener" in self) {`,
+            `    preloadDevice(BrowserEnvironment.system);`,
             `    self.addEventListener("message", (event) => void serve(self, event.data, { start: performance.timeOrigin, end: loaded }), { once: true });`,
             `}`,
             ``,

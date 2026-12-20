@@ -41,6 +41,11 @@ const HostCommand = schema.discriminatedUnion("kind", [
     }),
 ]);
 
+/** Preload the worker's SQLite WebAssembly runtime before the first device message arrives. */
+export function preloadDevice(environment: Environment): void {
+    WasmClient.preload(environment);
+}
+
 /** Serve a package's device from its worker, over the person's database file. */
 export function serveDevice(
     objects: readonly ObjectType[],
@@ -104,7 +109,7 @@ export function serveDevice(
                 const stored = DeviceRole.objects(objects, DeviceRole.played(request.device));
                 const database = await instruments.span("destack.device.database", {}, async () =>
                     connectWasmSqlite(
-                        await WasmClient.opfs(name, traced),
+                        await WasmClient.opfs(name, traced, `destack-${request.caller.id}`),
                         DeviceReplica.tables(stored),
                         {
                             name,
@@ -326,7 +331,7 @@ async function openHostedDevice(
     const tables = DeviceReplica.tables(stored);
     const openedDatabase = await instruments.span("destack.device.database", {}, async () => {
         if (stores === undefined) {
-            const client = await WasmClient.opfs(name, environment);
+            const client = await WasmClient.opfs(name, environment, `destack-${request.caller.id}`);
             const database = connectWasmSqlite(client, tables, {
                 name,
                 log: "session",

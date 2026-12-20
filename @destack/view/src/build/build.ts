@@ -724,7 +724,7 @@ function deviceModule(views: readonly LocatedView[], compilation: ViewPackage): 
     const { imports, served } = packageObjects(views, compilation);
 
     return [
-        `import { BrowserEnvironment, serveDevice } from "${VIEW_PACKAGE}/device/browser";`,
+        `import { BrowserEnvironment, preloadDevice, serveDevice } from "${VIEW_PACKAGE}/device/browser";`,
         PackageModule.import(compilation.package.id),
         ...imports,
         ``,
@@ -735,6 +735,7 @@ function deviceModule(views: readonly LocatedView[], compilation: ViewPackage): 
         `}`,
         ``,
         `if (typeof self !== "undefined" && typeof document === "undefined" && "addEventListener" in self) {`,
+        `    preloadDevice(BrowserEnvironment.system);`,
         `    self.addEventListener("message", (event) => void serve(self, event.data, { start: performance.timeOrigin, end: loaded }), { once: true });`,
         `}`,
         ``,
