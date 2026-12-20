@@ -7,6 +7,7 @@ import {
     layout,
     ObjectType,
     Place,
+    presence,
     presentableTrait,
     toggleFavorite,
 } from "@destack/object";
@@ -36,6 +37,7 @@ import { type Shell, useShell } from "../frame/shell.tsx";
 import { useLocale } from "../page/locale.ts";
 import { useObject } from "../scope/lookup.ts";
 import { useActionContext, useClient, useQuery } from "../scope/query.ts";
+import { followRoute } from "../scope/presence.ts";
 import { LocationState, type Navigate, useLocation, type ViewLocation } from "./location.ts";
 
 /** The identifier of a saved layout. */
@@ -101,6 +103,13 @@ export function Outlet<State extends schema.Object>(
 
     // hold the route's element, where a lost focus moves
     let root: HTMLDivElement | undefined;
+
+    // show the person on the route's objects whose types take presences, where the view opens them
+    if (properties.view.objects.some((type) => type.same(presence))) {
+        const hosts = properties.view.objects.filter((type) => type.attaches(presence));
+        const hosted = () => objects().filter((object) => hosts.some((type) => type.is(object)));
+        onBrowser(() => followRoute(hosted, () => root));
+    }
 
     // wait for the next shown route or object to settle
     let waiting: PromiseWithResolvers<void> | undefined;
@@ -193,6 +202,13 @@ export function Outlet<State extends schema.Object>(
             );
         },
     });
+}
+
+/** Read the objects the nearest outlet's route shows, none outside an outlet. */
+export function useRouteObjects(): Accessor<readonly ObjectReference[]> {
+    const outlet = useContext(OutletContext);
+
+    return () => (outlet === null ? [] : Object.values(outlet[0]().objects));
 }
 
 /** Star the one object the person is on, or take its star away, through the page's actions. */

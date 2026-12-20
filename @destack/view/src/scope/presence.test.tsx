@@ -18,7 +18,7 @@ import { openOfflineReplica } from "@destack/object/test";
 import { settingReplica } from "@destack/setting/test";
 import type { ObjectReplica } from "@destack/object/client";
 import { presence } from "@destack/object";
-import { type Presence, usePresence } from "./presence.ts";
+import { followPresence, type Presence } from "./presence.ts";
 
 /** The space the article lives in. */
 const SPACE = "space-01996ab0-0000-7000-8000-000000000005";
@@ -121,11 +121,11 @@ test("show and leave a presence", async () => {
     const settings = await openOfflineReplica(USER, { ...settingReplica, objects: {} }, tab);
 
     // be on the article while viewing it
-    const [state, setState] = createSignal<Presence>({ status: "viewing" });
+    const [state, setState] = createSignal<Presence>({ status: "viewing", place: {} });
     const element = document.createElement("main");
     const stop = renderView(
         () => {
-            usePresence(() => ARTICLE, state);
+            followPresence(ARTICLE, state);
 
             return <p />;
         },
@@ -172,8 +172,8 @@ test("show and leave a presence", async () => {
     await expect.poll(() => calls.length).toBe(1);
 
     // edit, then type, within one interval, sending only the latest after it
-    setState({ status: "editing" });
-    setState({ status: "typing" });
+    setState({ status: "editing", place: {} });
+    setState({ status: "typing", place: {} });
     await simulation.jump(tab.clock.now() + 50);
     const early = calls.length;
     await simulation.jump(tab.clock.now() + 500);
@@ -191,8 +191,8 @@ test("show and leave a presence", async () => {
     expect([early, sent]).toEqual([
         1,
         [
-            ["set", { parent, status: "viewing", scope: SPACE, id: "string" }],
-            ["set", { parent, status: "typing", scope: SPACE, id: "string" }],
+            ["set", { parent, status: "viewing", place: {}, scope: SPACE, id: "string" }],
+            ["set", { parent, status: "typing", place: {}, scope: SPACE, id: "string" }],
             ["delete", { id: "presence-1", scope: SPACE }],
         ],
     ]);
