@@ -397,7 +397,7 @@ test("check a variant patch in its setter", async () => {
 
     expect({ patched, refused }).toEqual({
         patched: [{ scope: "device-1", input: { id: "shape-1", form: { points: [3, 4] } } }],
-        refused: `FamilyError: invalid input: form: it takes an object whose "kind" is one of "box", "path", "embed", "group"`,
+        refused: `FamilyError: invalid input: form: it takes an object whose "kind" is one of "box", "path", "embed", "group", not an object with "radius"`,
     });
 });
 

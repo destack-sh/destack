@@ -494,14 +494,18 @@ export class ActionInput {
         return EXPECTED[taken.kind];
     }
 
-    /** Describe a refused value: an object's type, a list, or its JSON kind. */
+    /** Describe a refused value: a reference's type, a list's length, or an object's keys. */
     static kindOf(value: JsonValue): string {
-        // name a reference by its type, a list by its length
+        // name a reference by its type, a list by its length, another object by its keys
         const reference = ObjectReference.safeParse(value).data;
         if (reference !== undefined) {
             return reference.type;
         } else if (Array.isArray(value)) {
             return `a list of ${value.length}`;
+        } else if (value !== null && typeof value === "object") {
+            const keys = Object.keys(value).map((key) => JSON.stringify(key));
+
+            return keys.length === 0 ? "an empty object" : `an object with ${keys.join(", ")}`;
         }
 
         return value === null ? "null" : typeof value;
