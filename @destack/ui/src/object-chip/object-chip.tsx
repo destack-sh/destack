@@ -5,7 +5,7 @@ import { ObjectReference } from "@destack/sync";
 import { text } from "@destack/theme/text";
 import { media } from "@destack/style/media.stylex";
 import { swatches } from "@destack/theme/swatch";
-import { color, icon, radius, space, weight } from "@destack/theme/tokens.stylex";
+import { color, icon, radius, space, stroke, weight } from "@destack/theme/tokens.stylex";
 import { icons } from "../icon/icons.stylex.ts";
 import {
     type Accessor,
@@ -113,19 +113,18 @@ const styles = style.create({
     },
     preview: {
         display: "grid",
-        gap: space[2],
+        gap: space[1],
     },
-    header: {
+    // set the type above the title, with the object's icon
+    type: {
         display: "flex",
         alignItems: "center",
-        gap: space[2],
+        gap: space[1],
+        color: color.mutedForeground,
     },
     heading: {
         fontWeight: weight.semibold,
         color: color.foreground,
-    },
-    type: {
-        color: color.mutedForeground,
     },
     description: {
         display: "-webkit-box",
@@ -134,14 +133,20 @@ const styles = style.create({
         WebkitBoxOrient: "vertical",
         WebkitLineClamp: DESCRIPTION_LINES,
     },
-    // set the card's labels in one column and its values beside them
+    // set the card's labels in one column and its values beside them, under a line
     card: {
         display: "grid",
         gridTemplateColumns: "auto 1fr",
         alignItems: "baseline",
         columnGap: space[3],
         rowGap: space[1],
-        margin: 0,
+        marginBlockStart: space[1],
+        marginBlockEnd: 0,
+        marginInline: 0,
+        paddingBlockStart: space[2],
+        borderBlockStartWidth: stroke.border,
+        borderBlockStartStyle: "solid",
+        borderBlockStartColor: color.border,
     },
     label: {
         color: color.mutedForeground,
@@ -333,24 +338,20 @@ export function ObjectPreview(properties: ObjectPreviewProperties): JSX.Element 
         <Show when={found()} keyed>
             {(object) => (
                 <div data-slot="object-preview" {...style.attrs(styles.preview)}>
-                    {/* Icon, title and type */}
-                    <div {...style.attrs(styles.header)}>
+                    {/* Icon and type */}
+                    <div {...style.attrs(text.xs, styles.type)}>
                         <Show when={appearance()} keyed>
                             {(shown) => (
                                 <ObjectIcon reference={properties.reference} appearance={shown} />
                             )}
                         </Show>
-                        <div>
-                            <div {...style.attrs(text.lg, styles.heading)}>
-                                {appearance()?.title}
-                            </div>
-                            <div {...style.attrs(text.xs, styles.type)}>
-                                {locale().capitalize(
-                                    locale().render(object.type.declared.title, { count: 1 }),
-                                )}
-                            </div>
-                        </div>
+                        {locale().capitalize(
+                            locale().render(object.type.declared.title, { count: 1 }),
+                        )}
                     </div>
+
+                    {/* Title */}
+                    <div {...style.attrs(text.base, styles.heading)}>{appearance()?.title}</div>
 
                     {/* Description */}
                     <Show when={appearance()?.description}>
