@@ -48,9 +48,13 @@ export function serveDevice(
                     environment.network.fetch(await authorize(fetched)),
                 environment,
             };
-            const replica = Promise.withResolvers<DeviceReplica>();
+            // send the records to the origin until the database opens, then store them in it
+            let opened: DeviceReplica | undefined;
             const exporter = new OtlpExporter(
-                async (signal, body) => (await replica.promise).$export(signal, body),
+                async (signal, body, abort) =>
+                    opened === undefined
+                        ? OtlpExporter.post(target, signal, body, abort)
+                        : opened.$export(signal, body),
                 LineExporter.reportToConsole,
             );
 
@@ -122,13 +126,10 @@ export function serveDevice(
                         environment: traced,
                     }),
                 );
-                replica.resolve(device.client);
+                opened = device.client;
 
                 return device;
             });
-
-            // fail the stored telemetry's wait once the device cannot open
-            opening.catch((error: unknown) => replica.reject(error));
 
             return await opening;
         },
