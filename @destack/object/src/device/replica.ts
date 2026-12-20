@@ -863,10 +863,13 @@ export class DeviceReplica<
 
     /** Declare the runtime types an earlier client declared that stored state still names. */
     async #redeclare(): Promise<void> {
-        // read the stored declarations
+        // read the stored declarations, skipping follow and replica scans when none exist
         const view = this.$database.snapshot();
         const scope = this.$scope;
         const rows = await view.read(typeDeclaration).findMany({ where: { scope } });
+        if (rows.length === 0) {
+            return;
+        }
 
         // read the types the follows, requests and subscriptions query
         const followers = await view.read(shapeFollower).findMany({ where: { scope } });
