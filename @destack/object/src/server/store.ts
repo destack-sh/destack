@@ -6471,7 +6471,7 @@ export class ObjectStore {
         const isShare =
             ObjectReference.key(object) === ObjectReference.key(reference) &&
             Shareable.isRole(relation) &&
-            subject.id !== "*";
+            !Subject.isWildcard(subject);
 
         // grant an added row, revoke a removed one
         const kind =

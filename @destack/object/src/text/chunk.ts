@@ -948,12 +948,7 @@ function linkTarget(
         }
         const subject = parsed.data;
         const isPrincipal = Object.values(principal).some((kind) => kind.is(subject));
-        if (
-            isPrincipal ||
-            subject.relation !== undefined ||
-            subject.scope === "*" ||
-            subject.id === "*"
-        ) {
+        if (isPrincipal || subject.relation !== undefined || Subject.isWildcard(subject)) {
             return undefined;
         }
 
