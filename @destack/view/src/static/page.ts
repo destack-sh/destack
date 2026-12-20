@@ -125,4 +125,5 @@ export type ViewPageRoot = Pick<
     | "sprite"
     | "personStyle"
     | "onPersonStyle"
+    | "isOutdated"
 >;

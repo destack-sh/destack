@@ -47,8 +47,6 @@ export interface ViewMount {
     readonly connect: (path: string, scope: string) => ObjectConnection;
     /** The mount's lifetime, ending as the view unmounts or its render passes its deadline. */
     readonly signal: AbortSignal;
-    /** Whether the page's origin serves another build than the page's, which a reload opens. */
-    readonly isOutdated: Accessor<boolean>;
     /** The page hosting the view, null for none. */
     readonly host: ViewHost | null;
     /** Mount another installation's view, null off a browser page. */
@@ -81,7 +79,6 @@ export const ViewMount = {
             clients: options.clients,
             relations: new RelationGraph(types),
             signal: options.signal,
-            isOutdated: () => false,
             open: options.open ?? requireBrowser("open"),
             packages: options.packages ?? new Map(),
             host: options.host ?? null,
@@ -211,6 +208,9 @@ export const ViewErroredContext = createContext<Component<ViewErroredProperties>
 /** The mounted view. */
 export const ViewMountContext = createContext<Accessor<ViewMount>>(unmounted);
 
+/** Whether the origin replaced a build on the page, never on a page following none. */
+export const OutdatedContext = createContext<Accessor<boolean>>(() => false);
+
 /** The environment views and components run in, which every render provides. */
 export const EnvironmentContext = createContext<BrowserEnvironment>();
 
@@ -231,6 +231,11 @@ export const TelemetryContext = createContext<TelemetryScope>();
 /** Read the telemetry of the package rendering. */
 export function useTelemetry(): TelemetryScope {
     return useContext(TelemetryContext);
+}
+
+/** Follow whether the origin replaced a build on the page, which a reload opens. */
+export function useOutdated(): Accessor<boolean> {
+    return useContext(OutdatedContext);
 }
 
 /** Follow the mounted view. */

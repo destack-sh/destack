@@ -1,10 +1,12 @@
 export {
     ActionRegistryContext,
     ObjectLookupContext,
+    OutdatedContext,
     EnvironmentContext,
     TelemetryContext,
     useEnvironment,
     useMount,
+    useOutdated,
     useRelations,
     useTelemetry,
     useView,

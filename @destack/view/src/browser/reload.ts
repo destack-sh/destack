@@ -1,4 +1,6 @@
 import type { Environment } from "@destack/environment";
+import { Version } from "@destack/schema";
+import { type Accessor, createSignal } from "solid-js";
 import { TelemetryScope } from "@destack/telemetry";
 import type { BrowserCapability } from "@destack/environment/browser";
 import { BUILD_PARAMETER, RELOAD_EVENT } from "../declare/context.ts";
@@ -91,5 +93,54 @@ export class ReloadStream {
         return text
             .split("\n\n")
             .some((frame) => frame.split("\n").includes(`event: ${RELOAD_EVENT}`));
+    }
+}
+
+/** The builds on a page, its own and its attached views', outdated once one is replaced. */
+export class PageBuilds {
+    /** Whether the origin serves another build than one on the page, which a reload opens. */
+    readonly isOutdated: Accessor<boolean>;
+    /** Mark the page outdated. */
+    readonly #outdate: () => void;
+    /** The network, the navigation, the clock and the telemetry of the page. */
+    readonly #environment: Pick<
+        Environment<BrowserCapability>,
+        "network" | "navigation" | "clock" | "telemetry"
+    >;
+
+    /** Start with every build on the page current. */
+    constructor(
+        environment: Pick<
+            Environment<BrowserCapability>,
+            "network" | "navigation" | "clock" | "telemetry"
+        >,
+    ) {
+        // keep the page's state
+        const [isOutdated, setOutdated] = createSignal(false, { ownedWrite: true });
+        this.isOutdated = isOutdated;
+        this.#outdate = () => setOutdated(true);
+        this.#environment = environment;
+    }
+
+    /** Follow a build of the page at its origin's reload path until the signal aborts. */
+    follow(path: string, build: string, release: string, signal: AbortSignal): void {
+        // NOTE #Robustness: each build holds one stream, a connection apiece on HTTP/1.1
+        new ReloadStream(path, build, this.#environment)
+            .follow(signal)
+            .then((ending) => {
+                // leave a stopped page
+                if (ending === "stopped") {
+                    return;
+                }
+                // reload a development page at once, as live reload servers do
+                else if (!Version.isRelease(release)) {
+                    this.#environment.navigation.reload();
+                }
+                // mark a release page outdated, so its person reloads once their work is safe
+                else {
+                    this.#outdate();
+                }
+            })
+            .catch(reportError);
     }
 }

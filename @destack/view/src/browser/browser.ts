@@ -1,12 +1,12 @@
 import { IconSprite } from "@destack/icon";
-import { type Accessor, createComponent, createSignal } from "solid-js";
+import { createComponent, createSignal } from "solid-js";
 import { render } from "@solidjs/web";
 import { TelemetryScope } from "@destack/telemetry";
 import type { Environment } from "@destack/environment";
 import type { BrowserCapability, BrowserEnvironment } from "@destack/environment/browser";
 import "../styles/styles.ts";
 import { Catalog, Locale, Localization, SOURCE_LOCALE } from "@destack/locale";
-import { present, Version } from "@destack/schema";
+import { present } from "@destack/schema";
 import { OriginPath, PackageId } from "@destack/package";
 import type { ChannelReplica } from "@destack/object/client/browser";
 import { Scope } from "@destack/sync";
@@ -34,7 +34,7 @@ import { PageAuthorization } from "./authorization.ts";
 import { PaletteContext, Palette } from "../palette/palette.ts";
 import { ActionRegistry } from "../page/action.ts";
 import { ViewError } from "../error/error.ts";
-import { ReloadStream } from "./reload.ts";
+import { PageBuilds } from "./reload.ts";
 import { IconSpriteDocument } from "../page/sprite.ts";
 import { Language } from "../page/locale.ts";
 import { ViewPerson } from "../scope/person.ts";
@@ -93,7 +93,7 @@ class BrowserMount {
         host: ViewHost | null,
         isOwner: boolean,
         signal: AbortSignal,
-        isOutdated: Accessor<boolean>,
+        builds: PageBuilds,
         environment: Environment<"workers" | BrowserCapability>,
         personStyle?: () => PersonStyle | undefined,
     ): BrowserMount {
@@ -155,10 +155,9 @@ class BrowserMount {
             consent: (refusal) => authorization.request(refusal),
             connect,
             signal,
-            isOutdated,
             host,
             attach: (url, page, attaching) =>
-                attach(url, page, device, attaching, isOutdated, environment, personStyle),
+                attach(url, page, device, attaching, builds, environment, personStyle),
         };
 
         return new BrowserMount(mounted, scopes, connections, device, isOwner);
@@ -345,7 +344,7 @@ async function attach(
     page: Parameters<ViewAttach>[1],
     parentDevice: PageDevice,
     signal: AbortSignal,
-    isOutdated: Accessor<boolean>,
+    builds: PageBuilds,
     environment: Environment<"workers" | BrowserCapability>,
     personStyle?: () => PersonStyle | undefined,
 ): Promise<void> {
@@ -397,10 +396,13 @@ async function attach(
         host,
         false,
         signal,
-        isOutdated,
+        builds,
         environment,
         personStyle,
     );
+
+    // follow the attached view's own build, whose chunks a new release drops
+    builds.follow(`${root}${OriginPath.reload}`, context.build, view.package.version, signal);
     signal.addEventListener(
         "abort",
         () => {
@@ -449,6 +451,7 @@ async function attach(
                 environment,
                 theme: loaded.theme,
                 sprite: new IconSprite(loaded.icons, new IconSpriteDocument(document)),
+                isOutdated: builds.isOutdated,
                 ...(inheritedStyle === undefined ? {} : { personStyle: inheritedStyle }),
             }),
         host.element,
@@ -518,7 +521,7 @@ export async function mount(
             const origin = new URL(navigation.currentEntry.url).origin;
             const root = `${origin}${context.base}`;
             const stopping = new AbortController();
-            const [isOutdated, setOutdated] = createSignal(false, { ownedWrite: true });
+            const builds = new PageBuilds(environment);
             let windowStyle: PersonStyle | undefined;
             const opened = BrowserMount.open(
                 module,
@@ -528,7 +531,7 @@ export async function mount(
                 ViewHost.read(new URL(navigation.currentEntry.url)),
                 true,
                 stopping.signal,
-                isOutdated,
+                builds,
                 environment,
                 () => windowStyle,
             );
@@ -557,24 +560,7 @@ export async function mount(
             appendFaces(document, destackFonts);
 
             // follow the build the origin serves
-            // NOTE #Robustness: each page and frame holds one stream, a connection apiece on HTTP/1.1
-            new ReloadStream(`${root}${OriginPath.reload}`, context.build, environment)
-                .follow(stopping.signal)
-                .then((ending) => {
-                    // leave a stopped page
-                    if (ending === "stopped") {
-                        return;
-                    }
-                    // reload a development page at once, as live reload servers do
-                    else if (!Version.isRelease(release)) {
-                        navigation.reload();
-                    }
-                    // mark a release page outdated, so its person reloads once their work is safe
-                    else {
-                        setOutdated(true);
-                    }
-                })
-                .catch(reportError);
+            builds.follow(`${root}${OriginPath.reload}`, context.build, release, stopping.signal);
 
             // read the language beside the view's code, loading only its root component before rendering
             //  report a failed load to the view's boundary
@@ -628,6 +614,7 @@ export async function mount(
                             value: palette,
                             get children() {
                                 return page.content(opened.mount, {
+                                    isOutdated: builds.isOutdated,
                                     actions,
                                     localization,
                                     environment,
