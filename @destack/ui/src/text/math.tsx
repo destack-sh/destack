@@ -1,8 +1,7 @@
 import * as style from "@destack/style";
 import { type JsonValue, schema } from "@destack/schema";
 import { color, font, radius, space, stroke, swatch } from "@destack/theme/tokens.stylex";
-import { type JSX, Show, useContext } from "@destack/view";
-import temml from "temml";
+import { createEffect, createSignal, type JSX, onCleanup, Show, useContext } from "@destack/view";
 import { TextContext, type TextBlockProperties } from "./context.ts";
 import { TextLine } from "./flow.tsx";
 import { plainOf } from "./span.tsx";
@@ -49,13 +48,14 @@ const styles = style.create({
 
 /** Render a block formula as MathML, with its TeX above while the caret is in it. */
 export function TextMathBlock(properties: TextBlockProperties): JSX.Element {
-    // draw the formula, pressable while editing
+    // load temml on demand and typeset the block formula
     const { editing } = useContext(TextContext);
+    const rendered = useTypeset(() => plainOf(properties.block.spans), true);
     const formula = (onMouseDown?: (event: MouseEvent) => void) => (
         <div
             data-decoration=""
             contenteditable="false"
-            innerHTML={typeset(plainOf(properties.block.spans), true)}
+            innerHTML={rendered()}
             onMouseDown={onMouseDown}
             {...style.attrs(styles.block)}
         />
@@ -86,20 +86,37 @@ export function TextMathNode(properties: {
     /** The TeX. */
     readonly value: JsonValue;
 }): JSX.Element {
-    return (
-        <span
-            {...style.attrs(styles.inline)}
-            innerHTML={typeset(MathValue.parse(properties.value), false)}
-        />
-    );
+    const rendered = useTypeset(() => MathValue.parse(properties.value), false);
+
+    return <span {...style.attrs(styles.inline)} innerHTML={rendered()} />;
 }
 
-/** Typeset TeX as MathML; errors show in the destructive color. */
-function typeset(tex: string, isDisplay: boolean): string {
-    // typeset with trust off, so TeX writes neither links, styles nor attributes
-    return temml.renderToString(tex, {
-        displayMode: isDisplay,
-        throwOnError: false,
-        errorColor: swatch.destructiveText,
+/** Typeset TeX as MathML once temml loads; errors show in the destructive color. */
+function useTypeset(read: () => string, isDisplay: boolean): () => string {
+    const [markup, setMarkup] = createSignal("");
+    createEffect(read, (tex) => {
+        // load temml on demand and typeset while this effect is active
+        let isActive = true;
+        onCleanup(() => {
+            isActive = false;
+        });
+        const load = async () => {
+            const { default: temml } = await import("temml");
+            if (!isActive) {
+                return;
+            }
+
+            // typeset with trust off, so TeX writes neither links, styles nor attributes
+            setMarkup(
+                temml.renderToString(tex, {
+                    displayMode: isDisplay,
+                    throwOnError: false,
+                    errorColor: swatch.destructiveText,
+                }),
+            );
+        };
+        load().catch(() => undefined);
     });
+
+    return markup;
 }
