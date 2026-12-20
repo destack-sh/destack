@@ -1,8 +1,7 @@
-import { defineRoute, defineView } from "@destack/view/declare";
+import { defineRoute, defineView, palette } from "@destack/view/declare";
 import { schema } from "@destack/schema";
 import { origin } from "./content/site.ts";
 import { t } from "@destack/locale";
-import { palette } from "@destack/view";
 
 /** The website: every page prerendered as HTML, its interactive parts hydrating as islands. */
 export const site = defineView({
