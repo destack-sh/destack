@@ -50,7 +50,7 @@ export function useObjectAppearance(
     );
 
     // read how it appears as its type presents it, as the object titling it does, or as the shell does
-    const appearance = createMemo((): ObjectAppearance | null => {
+    const appearance = createMemo((): ObjectAppearance | null | undefined => {
         // read the object, the object titling it, and the shell's answer
         const object = found();
         const titled = titling();

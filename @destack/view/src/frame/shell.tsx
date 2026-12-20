@@ -339,8 +339,8 @@ export class Shell {
         return await this.#channel.request("actions.read", {});
     }
 
-    /** Follow how an object appears through the shell while the caller lives, pending until set. */
-    appearance(object: ObjectReference): Accessor<ObjectAppearance | null> {
+    /** Follow how an object appears through the shell while the caller lives, until it is set. */
+    appearance(object: ObjectReference): Accessor<ObjectAppearance | null | undefined> {
         // count the reader, asking the shell to follow the object for the first
         const key = ObjectReference.key(object);
         const readers = (this.#readers.get(key) ?? 0) + 1;
@@ -365,11 +365,13 @@ export class Shell {
             }
         });
 
-        // read it as the shell last set it, pending until it does
+        // read it as the shell last set it, undefined until it does
         return createMemo(() => {
+            // read the shell's last answer
             const known = this.#appearances();
+            const appearance = known.get(key);
 
-            return known.has(key) ? (known.get(key) ?? null) : new Promise<never>(() => {});
+            return known.has(key) ? (appearance ?? null) : undefined;
         });
     }
 

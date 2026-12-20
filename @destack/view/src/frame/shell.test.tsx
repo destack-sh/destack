@@ -17,6 +17,7 @@ import type { FramePlacement, FrameQuestion, FrameToast } from "./method.ts";
 import { MemoryNavigation } from "@destack/environment/browser";
 import { peek, Shell } from "./shell.tsx";
 import { SettingPreview } from "../setting/preview.ts";
+import { createMemo, createRoot } from "../solid/reactive.ts";
 
 /** Where the test opens an object: in the pane beside, taking focus. */
 const BESIDE: FramePlacement = "beside";
@@ -112,6 +113,7 @@ async function connect(actions: ActionRegistry, panel: string | null = null) {
     const toasted: (FrameToast | string)[] = [];
     const failed: Failure[] = [];
     const forwarded: string[] = [];
+    const followed: ObjectReference[] = [];
     const isOpened = Promise.withResolvers<void>();
     const channel = new FrameChannel<"shell">(
         await connected.promise,
@@ -142,7 +144,11 @@ async function connect(actions: ActionRegistry, panel: string | null = null) {
             "failure.show": (failure) => void failed.push(failure),
             "actions.read": () => ({ actions: [], objects: [] }),
             "principals.read": () => ({ principals: [] }),
-            "appearance.follow": () => undefined,
+            "appearance.follow": ({ object }) => {
+                // answer each follow at once, as an app that cannot read the object does
+                followed.push(object);
+                channel.notify("appearance.set", { object, appearance: null });
+            },
             "appearance.unfollow": () => undefined,
             "action.start": ignore,
             "frame.close": ignore,
@@ -169,10 +175,24 @@ async function connect(actions: ActionRegistry, panel: string | null = null) {
         toasted,
         failed,
         forwarded,
+        followed,
         preview,
         isOpened: isOpened.promise,
     };
 }
+
+test("follow an appearance once", async () => {
+    const { shell, followed } = await connect(new ActionRegistry());
+
+    // follow and read the task's appearance in one memo, as a card made in a list does
+    const read = createRoot(() => createMemo(() => shell.appearance(TASK)()));
+    await vi.waitFor(() => expect(read()).toBe(null));
+
+    // expect one follow after two round trips through the channel
+    await shell.actions();
+    await shell.actions();
+    expect(followed).toEqual([TASK]);
+});
 
 test("show the setting values the shell previews", async () => {
     const { channel, preview } = await connect(new ActionRegistry());
