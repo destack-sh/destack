@@ -534,7 +534,7 @@ async function failing<Value>(
 
         throw DatabaseError.of(
             "QUERY_BROKEN",
-            `query failed with '${Failure.message(error)}': '${statement.text}'`,
+            `query failed on '${state.name}' with '${Failure.message(error)}': '${statement.text}'`,
             { cause: error },
         );
     }
