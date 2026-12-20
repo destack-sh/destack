@@ -167,6 +167,7 @@ export const InstallationView = Object.assign(installationView, {
         const grant: GrantDetail = {
             type: GRANT_DETAIL,
             delegate: principal.installation.reference(scope, found.id),
+            delegation: "self",
             installation: view.installation,
             package: opened.package,
             packageId: found.packageId,
