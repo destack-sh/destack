@@ -2578,7 +2578,7 @@ test("refuse a database in a newer format before reading its replicas", async ()
     // write a newer format and a state table without its replica flag
     await database.executeScript(
         [
-            `UPDATE ${placed(LOG_EPOCH, database.state)} SET format = 'destack.db.database/2'`,
+            `UPDATE ${placed(LOG_EPOCH, database.state)} SET format = 'destack.db.database/3'`,
             `ALTER TABLE ${placed(STATE, database.state)} DROP COLUMN is_replicated`,
         ].join(";\n"),
         new Set(),
@@ -2589,7 +2589,7 @@ test("refuse a database in a newer format before reading its replicas", async ()
         [
             "INTERNAL_SERVER_ERROR",
             "MIGRATION_BROKEN",
-            "database is not supported: format 'destack.db.database/2' is not supported: this reads 'destack.db.database/1' to 'destack.db.database/1': create the database again",
+            "database is not supported: format 'destack.db.database/3' is not supported: this reads 'destack.db.database/2' to 'destack.db.database/2': create the database again",
         ],
     );
 });

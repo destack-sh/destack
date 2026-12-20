@@ -202,7 +202,8 @@ function createSQLiteLog(namespace?: string, isSession = false): readonly string
             after TEXT,
             caller TEXT,
             request TEXT,
-            results TEXT
+            results TEXT,
+            steps TEXT
         )`,
         `CREATE INDEX IF NOT EXISTS ${name(`${LOG}_scope`)} ON ${log}(scope, sequence)`,
         `CREATE INDEX IF NOT EXISTS ${name(`${LOG}_table`)} ON ${log}("table", sequence, changed_at, retention) WHERE kind = 'change'`,

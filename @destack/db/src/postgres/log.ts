@@ -61,7 +61,8 @@ function createLogTables(): string[] {
             after JSONB,
             caller TEXT,
             request TEXT,
-            results JSONB
+            results JSONB,
+            steps JSONB
         )`,
         `CREATE INDEX IF NOT EXISTS ${quote(`${LOG}_scope`)} ON ${quote(LOG)}(scope, sequence)`,
         `CREATE INDEX IF NOT EXISTS ${quote(`${LOG}_table`)} ON ${quote(LOG)}("table", sequence, changed_at, retention) WHERE kind = 'change'`,
@@ -97,13 +98,13 @@ function createStamp(): string {
     // compose the shared log insert fragments
     const log = quote(LOG);
     const stamp = quote(`${LOG}_stamp`);
-    const insert = `INSERT INTO ${log} (sequence, "transaction", kind, "table", key, operation, "row", previous, scope, retention, changed_at, actor, after, caller, request, results)`;
-    const begin = `SELECT first, first::TEXT, 'begin', NULL::TEXT, NULL::JSONB, NULL::TEXT, NULL::JSONB, NULL::JSONB, NULL::TEXT, NULL::TEXT, stamped_at, actor, after, caller, request, results`;
-    const fromStage = `SELECT first + row_number() OVER (ORDER BY ordinal), first::TEXT, 'change', "table", key, operation, "row", previous, scope, retention, stamped_at, NULL, NULL, NULL, NULL, NULL FROM ${STAGE}`;
-    const appendedTail = `first::TEXT, 'change', entry ->> 'table', entry -> 'key', entry ->> 'operation', entry -> 'row', NULLIF(entry -> 'previous', 'null'::JSONB), entry ->> 'scope', entry ->> 'retention', stamped_at, NULL, NULL, NULL, NULL, NULL FROM jsonb_array_elements(appended) WITH ORDINALITY AS item(entry, position)`;
-    const commit = `SELECT last, first::TEXT, 'commit', NULL, NULL, NULL, NULL, NULL, NULL, NULL, stamped_at, NULL, NULL, NULL, NULL, NULL`;
+    const insert = `INSERT INTO ${log} (sequence, "transaction", kind, "table", key, operation, "row", previous, scope, retention, changed_at, actor, after, caller, request, results, steps)`;
+    const begin = `SELECT first, first::TEXT, 'begin', NULL::TEXT, NULL::JSONB, NULL::TEXT, NULL::JSONB, NULL::JSONB, NULL::TEXT, NULL::TEXT, stamped_at, actor, after, caller, request, results, steps`;
+    const fromStage = `SELECT first + row_number() OVER (ORDER BY ordinal), first::TEXT, 'change', "table", key, operation, "row", previous, scope, retention, stamped_at, NULL, NULL, NULL, NULL, NULL, NULL FROM ${STAGE}`;
+    const appendedTail = `first::TEXT, 'change', entry ->> 'table', entry -> 'key', entry ->> 'operation', entry -> 'row', NULLIF(entry -> 'previous', 'null'::JSONB), entry ->> 'scope', entry ->> 'retention', stamped_at, NULL, NULL, NULL, NULL, NULL, NULL FROM jsonb_array_elements(appended) WITH ORDINALITY AS item(entry, position)`;
+    const commit = `SELECT last, first::TEXT, 'commit', NULL, NULL, NULL, NULL, NULL, NULL, NULL, stamped_at, NULL, NULL, NULL, NULL, NULL, NULL`;
 
-    return `CREATE OR REPLACE FUNCTION ${stamp}(actor JSONB, after JSONB, caller TEXT, request TEXT, results JSONB, stamped_at BIGINT, token TEXT, appended JSONB) RETURNS TABLE (first BIGINT, last BIGINT) LANGUAGE plpgsql SET search_path FROM CURRENT AS $$
+    return `CREATE OR REPLACE FUNCTION ${stamp}(actor JSONB, after JSONB, caller TEXT, request TEXT, results JSONB, steps JSONB, stamped_at BIGINT, token TEXT, appended JSONB) RETURNS TABLE (first BIGINT, last BIGINT) LANGUAGE plpgsql SET search_path FROM CURRENT AS $$
         DECLARE
             has_stage BOOLEAN := pg_current_xact_id_if_assigned() IS NOT NULL AND to_regclass('${STAGE}') IS NOT NULL;
             staged BIGINT := 0;

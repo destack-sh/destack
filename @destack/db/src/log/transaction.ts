@@ -153,7 +153,11 @@ export class TransactionIdentity {
         }
 
         // append the results and stamp the transaction
-        this.#replay = { ...replay, results: [...(recorded?.results ?? []), ...replay.results] };
+        this.#replay = {
+            ...replay,
+            results: [...(recorded?.results ?? []), ...replay.results],
+            steps: [...(recorded?.steps ?? []), ...replay.steps],
+        };
         this.stamp()?.catch(reportError);
     }
 
@@ -308,7 +312,7 @@ export class TransactionIdentity {
                 this.#staged.length === 0 ? null : JSON.stringify(this.#staged.splice(0));
             const stamp = this.#session
                 .values(
-                    `SELECT first, last FROM ${placed(`${LOG}_stamp`, this.#connection)}($1::JSONB, $2::JSONB, $3, $4, $5::JSONB, $6::BIGINT, $7, $8::JSONB)`,
+                    `SELECT first, last FROM ${placed(`${LOG}_stamp`, this.#connection)}($1::JSONB, $2::JSONB, $3, $4, $5::JSONB, $6::JSONB, $7::BIGINT, $8, $9::JSONB)`,
                     [
                         attribution?.actor ?? null,
                         attribution?.after ?? null,
@@ -372,7 +376,7 @@ export class TransactionIdentity {
         const attribution = this.#attribution;
         if (attribution !== undefined || this.#replay !== undefined) {
             await this.#session.run(
-                `UPDATE ${log} SET actor = ?, after = ?, caller = ?, request = ?, results = ? WHERE sequence = ?`,
+                `UPDATE ${log} SET actor = ?, after = ?, caller = ?, request = ?, results = ?, steps = ? WHERE sequence = ?`,
                 [
                     attribution?.actor ?? null,
                     attribution?.after ?? null,
@@ -418,12 +422,17 @@ export class TransactionIdentity {
     }
 
     /** Encode the recorded request as the begin entry's columns. */
-    #recorded(): [string | null, string | null, string | null] {
+    #recorded(): [string | null, string | null, string | null, string | null] {
         const replay = this.#replay;
 
         return replay === undefined
-            ? [null, null, null]
-            : [replay.caller, replay.request, JSON.stringify(replay.results)];
+            ? [null, null, null, null]
+            : [
+                  replay.caller,
+                  replay.request,
+                  JSON.stringify(replay.results),
+                  JSON.stringify(replay.steps),
+              ];
     }
 
     /** Read a committed transaction's last sequence once the watch knows every earlier commit. */

@@ -1600,16 +1600,16 @@ test("list a caller's committed requests through a sequence", async () => {
 
     // commit two requests for alice and one for bob, recording the sequence after the first
     await database.transaction(async (transaction) => {
-        transaction.log.record({ caller: "alice", request: "req-1", results: ["ok"] });
+        transaction.log.record({ caller: "alice", request: "req-1", results: ["ok"], steps: [] });
         await transaction.insert(note).values({ ...first, id: "a" });
     });
     const afterFirst = (await database.log.position()).sequence;
     await database.transaction(async (transaction) => {
-        transaction.log.record({ caller: "bob", request: "req-bob", results: ["ok"] });
+        transaction.log.record({ caller: "bob", request: "req-bob", results: ["ok"], steps: [] });
         await transaction.insert(note).values({ ...first, id: "b" });
     });
     await database.transaction(async (transaction) => {
-        transaction.log.record({ caller: "alice", request: "req-2", results: ["ok"] });
+        transaction.log.record({ caller: "alice", request: "req-2", results: ["ok"], steps: [] });
         await transaction.insert(note).values({ ...first, id: "c" });
     });
     const afterAll = (await database.log.position()).sequence;

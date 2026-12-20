@@ -1868,7 +1868,7 @@ test("record each transaction's watermarks", async () => {
     });
 });
 
-test("record and replay a request's results", async () => {
+test("record and read a request's results and steps", async () => {
     // record two requests' results
     const world = testSimulation().environment("test");
     const storage = await TestDatabase.create([member], { environment: world, isMigrated: true });
@@ -1876,20 +1876,30 @@ test("record and replay a request's results", async () => {
     const { database } = storage;
     await database.transaction(async (transaction) => {
         await transaction.insert(member).values({ id: "ada", scope: "s", role: "owner" }).execute();
-        transaction.log.record({ caller: "ada", request: "first", results: [{ id: "ada" }] });
+        transaction.log.record({
+            caller: "ada",
+            request: "first",
+            results: [{ id: "ada" }],
+            steps: [{ name: "join" }],
+        });
     });
     const written = (await database.log.position()).sequence;
     await database.transaction(async (transaction) => {
-        transaction.log.record({ caller: "ada", request: "second", results: [] });
+        transaction.log.record({ caller: "ada", request: "second", results: [], steps: [] });
     });
 
     // read each request's results
     expect({
         isCommitted: (await database.log.position()).sequence > written,
-        first: await database.log.replay("ada", "first"),
-        second: await database.log.replay("ada", "second"),
-        other: await database.log.replay("bob", "first"),
-    }).toEqual({ isCommitted: true, first: [{ id: "ada" }], second: [], other: undefined });
+        first: await database.log.request("ada", "first"),
+        second: await database.log.request("ada", "second"),
+        other: await database.log.request("bob", "first"),
+    }).toEqual({
+        isCommitted: true,
+        first: { results: [{ id: "ada" }], steps: [{ name: "join" }] },
+        second: { results: [], steps: [] },
+        other: undefined,
+    });
 });
 
 test("refuse a request recorded twice", async () => {
@@ -1900,7 +1910,7 @@ test("refuse a request recorded twice", async () => {
     const { database } = storage;
     const record = () =>
         database.transaction(async (transaction) => {
-            transaction.log.record({ caller: "ada", request: "first", results: [] });
+            transaction.log.record({ caller: "ada", request: "first", results: [], steps: [] });
         });
     await record();
 
@@ -1920,18 +1930,28 @@ test("forget recorded results past the window", async () => {
     const { database } = storage;
     await database.transaction(async (transaction) => {
         await transaction.insert(member).values({ id: "ada", scope: "s", role: "owner" }).execute();
-        transaction.log.record({ caller: "ada", request: "first", results: [{ id: "ada" }] });
+        transaction.log.record({
+            caller: "ada",
+            request: "first",
+            results: [{ id: "ada" }],
+            steps: [{ name: "join" }],
+        });
     });
     await database.log.compact(world.clock.now() + 1000, world.clock.now());
 
     // record the request again
-    const forgotten = await database.log.replay("ada", "first");
+    const forgotten = await database.log.request("ada", "first");
     await database.transaction(async (transaction) => {
-        transaction.log.record({ caller: "ada", request: "first", results: [{ id: "bob" }] });
+        transaction.log.record({
+            caller: "ada",
+            request: "first",
+            results: [{ id: "bob" }],
+            steps: [],
+        });
     });
-    expect({ forgotten, again: await database.log.replay("ada", "first") }).toEqual({
+    expect({ forgotten, again: await database.log.request("ada", "first") }).toEqual({
         forgotten: undefined,
-        again: [{ id: "bob" }],
+        again: { results: [{ id: "bob" }], steps: [] },
     });
 });
 

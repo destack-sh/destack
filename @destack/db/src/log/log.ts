@@ -669,19 +669,25 @@ export class Log {
         transaction.written.add(definition.sqlName);
     }
 
-    /** Read the results a request recorded. */
-    async replay(caller: string, request: string): Promise<readonly JsonValue[] | undefined> {
+    /** Read the results and steps a caller's request recorded, absent once forgotten. */
+    async request(
+        caller: string,
+        request: string,
+    ): Promise<Pick<LogReplay, "results" | "steps"> | undefined> {
         // look the request up on its unique key through its begin entry
         const [row] = await this.database.all(sql`
-            SELECT results FROM ${sql.relation(LOG)}
+            SELECT results, steps FROM ${sql.relation(LOG)}
             WHERE caller = ${caller} AND request = ${request}
         `);
         if (row === undefined) {
             return undefined;
         }
-        const { results } = LogEntry.readTransaction(row, this.database.dialect);
+        const { results, steps } = LogEntry.readTransaction(row, this.database.dialect);
 
-        return results ?? undefined;
+        return {
+            results: present(results, `the results of request '${request}'`),
+            steps: present(steps, `the steps of request '${request}'`),
+        };
     }
 
     /** List which of a caller's requests committed at or before a sequence, in commit order. */
@@ -1383,7 +1389,7 @@ export class Log {
 
             // forget the requests past the window
             await transaction.run(sql`
-                UPDATE ${log} SET caller = NULL, request = NULL, results = NULL
+                UPDATE ${log} SET caller = NULL, request = NULL, results = NULL, steps = NULL
                 WHERE kind = 'begin' AND results IS NOT NULL AND changed_at < ${before}
             `);
 
