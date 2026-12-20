@@ -1,5 +1,5 @@
 import { Installation, installation } from "./installation.ts";
-import { none } from "@destack/access";
+import { none, through } from "@destack/access";
 import { type SelectRecord } from "@destack/db";
 import type { DatabaseConnection, Snapshot } from "@destack/db/database";
 import { defineObject, field, type ObjectOf, presentable } from "@destack/object";
@@ -42,13 +42,15 @@ export const installationRevision = defineObject(
             /** The installable packages its build depends on, at the builds its image has. */
             dependencies: field.json(schema.array(PackageBuild)),
             /** The state each declaration requires, such as main's tables, by name. */
-            states: field.blobMap().hidden(),
+            states: field.blobMap().hidden().guard({ read: "control" }),
             /** The release of the build's package, which the next upgrade plans from. */
             release: field.string(Version).labeled(t.context("label")`release`),
             /** The build's declarations as a blob, which the next upgrade compares against. */
-            declarations: field.blob().hidden(),
+            declarations: field.blob().hidden().guard({ read: "control" }),
             /** The targets its package's declarations run with, by package and declaration name. */
-            bindings: field.json(schema.array(schema.lazy(() => Binding))),
+            bindings: field
+                .json(schema.array(schema.lazy(() => Binding)))
+                .guard({ read: "control" }),
             /** The resources its build declares, which a later revision keeps while it runs. */
             requirements: field.json(schema.array(ResourceRequirement)),
             /** The installation's generation the revision was made at. */
@@ -65,11 +67,17 @@ export const installationRevision = defineObject(
             },
         },
         access: {
-            permissions: { read: none(), create: none() },
+            permissions: {
+                read: through("installation", "read"),
+                list: through("installation", "read"),
+                create: none(),
+                control: through("installation", "control"),
+            },
         },
         traits: [presentable({ title: "release" })],
     },
     (method) => ({
+        list: method.list(),
         create: method.create({
             visibility: "package",
             fields: [
