@@ -14,7 +14,7 @@ import {
 } from "@destack/view";
 import type { View } from "@destack/view/declare";
 import { ChoiceIcon } from "../choice-icon/index.ts";
-import { PanelMenuSortableItem } from "./sortable.tsx";
+import { PanelMenuSortableHeader, PanelMenuSortableItem } from "./sortable.tsx";
 import { Icon } from "../icon/index.ts";
 import { LAYOUT_PHASES } from "../object-layout/phase.tsx";
 import {
@@ -77,21 +77,23 @@ export function PanelMenuListing(properties: {
     return (
         <PanelMenuListingContext value={{ view, type }}>
             <PanelMenuSortableItem name={type.name} title={title()}>
-                <PanelMenuButton
-                    active={isActive()}
-                    data-drag-face
-                    {...link({
-                        route,
-                        parameters: {},
-                        query: { layout: undefined, phase: undefined },
-                    })}
-                >
-                    <Icon icon={glyph} />
-                    {title()}
-                </PanelMenuButton>
-                <Show when={creation}>
-                    {(action) => <PanelMenuAction action={action()} icon="plus" />}
-                </Show>
+                <PanelMenuSortableHeader>
+                    <PanelMenuButton
+                        active={isActive()}
+                        data-drag-face
+                        {...link({
+                            route,
+                            parameters: {},
+                            query: { layout: undefined, phase: undefined },
+                        })}
+                    >
+                        <Icon icon={glyph} />
+                        {title()}
+                    </PanelMenuButton>
+                    <Show when={creation}>
+                        {(action) => <PanelMenuAction action={action()} icon="plus" />}
+                    </Show>
+                </PanelMenuSortableHeader>
                 <Show when={properties.children}>
                     {(children) => <PanelMenuNest>{children()}</PanelMenuNest>}
                 </Show>

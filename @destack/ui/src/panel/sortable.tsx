@@ -1,6 +1,7 @@
 import { t } from "@destack/locale";
 import { DeclarationReference } from "@destack/package/declare";
 import { present } from "@destack/schema";
+import * as style from "@destack/style";
 import {
     type Accessor,
     type JSX,
@@ -25,10 +26,19 @@ import {
     ContextMenuTrigger,
 } from "../context-menu/index.ts";
 import { Sortable, SortableContainer, SortableItem, type SortableMove } from "../sortable/index.ts";
+import { useMenu } from "../menu/index.ts";
 import { PanelMenu, PanelMenuItem } from "./panel.tsx";
 
 /** The sidebar of a view nobody changed: every entry as declared. */
-const DECLARED: Sidebar = { order: [], hidden: [] };
+export const DECLARED: Sidebar = { order: [], hidden: [], collapsed: [] };
+
+/** The styles of a sortable menu's parts. */
+const styles = style.create({
+    // leave the header's row in the item's layout
+    header: {
+        display: "contents",
+    },
+});
 
 /** An entry a person orders and hides: its name and its title. */
 interface PanelMenuSortableEntry {
@@ -175,17 +185,15 @@ export function PanelMenuSortable(properties: {
         <PanelMenuOrderContext value={order}>
             <ContextMenu>
                 {/* Entries, in the person's order */}
-                <ContextMenuTrigger>
-                    <Sortable onMove={(move) => order.move(move)}>
-                        <SortableContainer
-                            id={key}
-                            label={locale().render(t.context("title")`Sidebar`)}
-                            render={(attributes) => <PanelMenu {...attributes} />}
-                        >
-                            <PanelMenuEntries>{properties.children}</PanelMenuEntries>
-                        </SortableContainer>
-                    </Sortable>
-                </ContextMenuTrigger>
+                <Sortable onMove={(move) => order.move(move)}>
+                    <SortableContainer
+                        id={key}
+                        label={locale().render(t.context("title")`Sidebar`)}
+                        render={(attributes) => <PanelMenu {...attributes} />}
+                    >
+                        <PanelMenuEntries>{properties.children}</PanelMenuEntries>
+                    </SortableContainer>
+                </Sortable>
 
                 {/* A check for each entry, which shows or hides it */}
                 <ContextMenuContent>
@@ -205,6 +213,24 @@ export function PanelMenuSortable(properties: {
                 </ContextMenuContent>
             </ContextMenu>
         </PanelMenuOrderContext>
+    );
+}
+
+/** Render an entry's header, whose right click opens the sortable menu's list of entries. */
+export function PanelMenuSortableHeader(properties: {
+    /** The header's row. */
+    readonly children?: JSX.Element;
+}): JSX.Element {
+    // open the entries' menu inside a sortable menu, else stand as the row alone
+    const order = useContext(PanelMenuOrderContext);
+    if (order === null) {
+        return <>{properties.children}</>;
+    }
+
+    return (
+        <ContextMenuTrigger state={useMenu()} xstyle={styles.header}>
+            {properties.children}
+        </ContextMenuTrigger>
     );
 }
 

@@ -5,8 +5,15 @@ import { defineRoute, defineView } from "@destack/view/declare";
 import { viewInteraction } from "@destack/view/scenario";
 import { FrameHeader, FrameRoot } from "../frame/index.ts";
 import { Icon } from "../icon/index.ts";
-import { PanelContent, PanelMenuButton } from "./panel.tsx";
-import { PanelMenuSortable, PanelMenuSortableItem } from "./sortable.tsx";
+import {
+    PanelContent,
+    PanelMenuButton,
+    PanelMenuNest,
+    PanelMenuSub,
+    PanelMenuSubButton,
+    PanelMenuSubItem,
+} from "./panel.tsx";
+import { PanelMenuSortable, PanelMenuSortableHeader, PanelMenuSortableItem } from "./sortable.tsx";
 
 /** The places of the notes, each an entry the person orders. */
 const PLACES = [
@@ -22,10 +29,21 @@ function Places() {
             <PanelMenuSortable view={notes}>
                 {PLACES.map((place) => (
                     <PanelMenuSortableItem name={place.name} title={place.title}>
-                        <PanelMenuButton href={`/${place.name}`} data-drag-face>
-                            <Icon icon={place.icon} />
-                            {place.title}
-                        </PanelMenuButton>
+                        <PanelMenuSortableHeader>
+                            <PanelMenuButton href={`/${place.name}`} data-drag-face>
+                                <Icon icon={place.icon} />
+                                {place.title}
+                            </PanelMenuButton>
+                        </PanelMenuSortableHeader>
+                        <PanelMenuNest>
+                            <PanelMenuSub>
+                                <PanelMenuSubItem>
+                                    <PanelMenuSubButton href={`/${place.name}/first`}>
+                                        {`First of ${place.title}`}
+                                    </PanelMenuSubButton>
+                                </PanelMenuSubItem>
+                            </PanelMenuSub>
+                        </PanelMenuNest>
                     </PanelMenuSortableItem>
                 ))}
             </PanelMenuSortable>
@@ -64,7 +82,7 @@ const NAVIGATION = { frame: "Navigation" } as const;
 
 /** The panel's entries, in the order the person sees and reads them. */
 const ENTRIES = {
-    css: "[data-entry] > [data-slot=panel-menu-button]",
+    css: "[data-entry] > [data-slot=context-menu-trigger] > [data-slot=panel-menu-button]",
     within: NAVIGATION,
 } as const;
 
@@ -88,6 +106,23 @@ export const panelMenuSortableHide = defineScenario({
         {
             click: { role: "menuitemcheckbox", name: "Notes", within: NAVIGATION },
             then: [{ texts: ENTRIES, is: ["Inbox", "Notes", "Trash"] }],
+        },
+    ],
+});
+
+/** Leave a right click under an entry to the menu of what is there. */
+export const panelMenuSortableNested = defineScenario({
+    of: notes,
+    interaction: viewInteraction,
+    name: "nested",
+    layout: "fullscreen",
+    render: () => <ViewContent view={notes} />,
+    when: [
+        // right-click a row nested under notes
+        {
+            click: { role: "link", name: "First of Notes", within: NAVIGATION },
+            button: "secondary",
+            then: [{ count: { role: "menuitemcheckbox", within: NAVIGATION }, is: 0 }],
         },
     ],
 });
