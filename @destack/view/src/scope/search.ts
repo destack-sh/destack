@@ -11,7 +11,12 @@ import {
 import { type JsonCondition, Search } from "@destack/db";
 import { type JsonValue, zip } from "@destack/schema";
 import { useContext } from "solid-js";
-import { ActionRegistryContext, useEnvironment, useTelemetry } from "../page/context.ts";
+import {
+    ActionRegistryContext,
+    useEnvironment,
+    useRelations,
+    useTelemetry,
+} from "../page/context.ts";
 import { useLocale } from "../page/locale.ts";
 import { debounce } from "../primitives/scheduled.ts";
 import {
@@ -73,6 +78,7 @@ export function useSearch(
     const actions = useContext(ActionRegistryContext);
     const locale = useLocale();
     const telemetry = useTelemetry();
+    const relations = useRelations();
     const [active, setActive] = createSignal<string | undefined>(undefined, { ownedWrite: true });
     const paused = debounce(setActive, SEARCH_PAUSE, useEnvironment().clock);
     let isLeading = true;
@@ -260,7 +266,7 @@ export function useSearch(
 
             return lone === undefined || others.length > 0
                 ? shared
-                : [...shared, ...lone.filters()];
+                : [...shared, ...lone.filters({}, relations())];
         },
         count: (name, value) => {
             // count a subject by its identifier

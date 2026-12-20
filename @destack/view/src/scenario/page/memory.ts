@@ -675,6 +675,7 @@ export class MemorySpace {
                 consent: requireBrowser("consent"),
                 context,
                 clients: () => this.clients,
+                relations: view.relations,
                 signal,
                 open: async (scope) => await this.open(scope),
                 packages: mountPackages(view.packages, context.space, origin),

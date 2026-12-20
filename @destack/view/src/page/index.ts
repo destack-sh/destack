@@ -5,6 +5,7 @@ export {
     TelemetryContext,
     useEnvironment,
     useMount,
+    useRelations,
     useTelemetry,
     useView,
     ViewErroredContext,

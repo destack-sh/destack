@@ -1,3 +1,4 @@
+import { RelationGraph } from "@destack/object";
 import { principal } from "@destack/access";
 import { Failure } from "@destack/error";
 import { InstallationOrigin, SpaceAddress } from "@destack/account/address";
@@ -73,6 +74,7 @@ function showBoard(options: {
         context: CONTEXT,
         signal: new AbortController().signal,
         clients: () => new Map(),
+        relations: new RelationGraph([]),
         packages: new Map(),
         open: unreached,
         describe: () => unreached("describe"),
