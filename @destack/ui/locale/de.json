@@ -1030,6 +1030,12 @@
             "locations": ["src/avatar/avatar.tsx", "src/item/item.tsx"],
             "translation": "Sehr klein"
         },
+        "1h74gzeqee6xb": {
+            "source": "Drafts",
+            "context": "title",
+            "locations": ["src/object-presence/object-presence.browser.scenario.tsx"],
+            "translation": "Entwürfe"
+        },
         "1h7t3qv1snjdq": {
             "source": "Check to-do",
             "context": "action",
@@ -1174,6 +1180,12 @@
             "locations": ["src/value-field/timing.tsx"],
             "translation": "mal"
         },
+        "1kfpi8aoh91r": {
+            "source": "Mentions",
+            "context": "option",
+            "locations": ["src/link-list/object.tsx"],
+            "translation": "Erwähnt"
+        },
         "1khrxl9l5aqok": {
             "source": "position",
             "context": "label",
@@ -1195,6 +1207,12 @@
             "context": "title",
             "locations": ["src/object-filter/actions.ts", "src/object-filter/object-filter.tsx"],
             "translation": "Filtern"
+        },
+        "1kydabnz5742e": {
+            "source": "Embeds",
+            "context": "option",
+            "locations": ["src/link-list/object.tsx"],
+            "translation": "Bettet ein"
         },
         "1kyjpkgflez24": {
             "source": "Past week",
@@ -1545,6 +1563,12 @@
             "locations": ["src/banner/banner.tsx"],
             "translation": "Ein Zustand, den man verlassen muss, bevor man weiterarbeitet, etwa der Papierkorb."
         },
+        "1p6aw6te340w5": {
+            "source": "Embedded in",
+            "context": "option",
+            "locations": ["src/link-list/object.tsx"],
+            "translation": "Eingebettet in"
+        },
         "1pkje12jknyma": {
             "source": "Bind to token",
             "context": "action",
@@ -1685,12 +1709,6 @@
             ],
             "translation": "Hinzufügen"
         },
-        "1r9zlr21xhaxf": {
-            "source": "Inside",
-            "context": "title",
-            "locations": ["src/inspector/inspector.tsx"],
-            "translation": "Darin"
-        },
         "1rc7wgzfn0pao": {
             "source": "Table",
             "context": "option",
@@ -1728,6 +1746,12 @@
             ],
             "locations": ["src/message-scroller/message-scroller.tsx"],
             "translation": ".input {$p0 :number} .match $p0 one {{{$p0} neue Nachricht}} * {{{$p0} neue Nachrichten}}"
+        },
+        "1s5neco3eh4gk": {
+            "source": "Related to",
+            "context": "option",
+            "locations": ["src/link-list/object.tsx"],
+            "translation": "Verwandt mit"
         },
         "1s9bhb9gok5zi": {
             "source": "Outdent",
@@ -2086,12 +2110,6 @@
             "context": "title",
             "locations": ["src/carousel/carousel.tsx"],
             "translation": "Folie"
-        },
-        "1xtj3g6e0vci6": {
-            "source": "Linked from",
-            "context": "title",
-            "locations": ["src/inspector/inspector.tsx"],
-            "translation": "Verlinkt von"
         },
         "1xtnwf9xa343s": {
             "source": "Clear selection",
@@ -3242,12 +3260,6 @@
             "locations": ["src/field/field.tsx"],
             "translation": "ungültig"
         },
-        "2e2cno0xg3duo": {
-            "source": "Color",
-            "context": "action",
-            "locations": ["src/text-editor/bubble.tsx"],
-            "translation": "Farbe"
-        },
         "2e7kge77tx9c6": {
             "source": "{$p0}, to",
             "locations": ["src/object-filter/object-filter.tsx"],
@@ -3521,6 +3533,7 @@
                 "src/object-layout-options/object-layout-options.scenario.tsx",
                 "src/object-layout/actions.ts",
                 "src/object-list/object-list.scenario.tsx",
+                "src/object-presence/object-presence.browser.scenario.tsx",
                 "src/object-properties/object-properties.scenario.tsx",
                 "src/object-table/object-table.scenario.tsx",
                 "src/object-verification/object-verification.scenario.tsx"
@@ -4065,6 +4078,12 @@
             "source": "Whether the conditions sit beside each other, or below with how they combine before each.",
             "locations": ["src/object-filter/object-filter.tsx"],
             "translation": "Ob die Bedingungen nebeneinander stehen oder untereinander, jeweils mit ihrer Verknüpfung davor."
+        },
+        "2q7x3jcdu5d7g": {
+            "source": "Image",
+            "context": "label",
+            "locations": ["src/text/media.tsx"],
+            "translation": "Bild"
         },
         "2qal6v2sxt1m0": {
             "source": "Toggle inspector",
@@ -6095,6 +6114,12 @@
             "locations": ["src/board/board.tsx"],
             "translation": "Neue Karte in {$p0}"
         },
+        "3lwfb9i73czha": {
+            "source": "Mentioned in",
+            "context": "option",
+            "locations": ["src/link-list/object.tsx"],
+            "translation": "Erwähnt in"
+        },
         "3lxah1fqco9pp": {
             "source": "Media",
             "context": "title",
@@ -6558,6 +6583,12 @@
             "locations": ["src/text/contents.tsx"],
             "translation": "Inhaltsverzeichnis"
         },
+        "3tk9j4yz1necr": {
+            "source": "background",
+            "context": "label",
+            "locations": ["src/text-editor/actions.ts"],
+            "translation": "Hintergrund"
+        },
         "3tkk423ylcmmk": {
             "source": "Whether the file lies in a row or stands as a card, its group's by default.",
             "locations": ["src/file-item/file-item.tsx"],
@@ -6608,6 +6639,12 @@
             "context": "title",
             "locations": ["src/code-block/code-block.tsx"],
             "translation": "Code"
+        },
+        "3tyxtk2az13vb": {
+            "source": "text color",
+            "context": "label",
+            "locations": ["src/text-editor/actions.ts"],
+            "translation": "Textfarbe"
         },
         "3u32o2wwh1z4o": {
             "source": "Raised",
@@ -7158,8 +7195,7 @@
                 "src/avatar/avatar.tsx",
                 "src/badge/badge.tsx",
                 "src/bubble/bubble.tsx",
-                "src/color-picker/color-picker.tsx",
-                "src/text-editor/actions.ts"
+                "src/color-picker/color-picker.tsx"
             ],
             "translation": "Farbe"
         },
@@ -7180,6 +7216,11 @@
             "context": "label",
             "locations": ["src/color-picker/state.ts", "src/value-field/design.scenario.tsx"],
             "translation": "Deckkraft"
+        },
+        "c05k55td13y2": {
+            "source": [".input {$count :number}", ".match $count", "one {{draft}}", "* {{drafts}}"],
+            "locations": ["src/object-presence/object-presence.browser.scenario.tsx"],
+            "translation": ".input {$count :number} .match $count one {{Entwurf}} * {{Entwürfe}}"
         },
         "c0gw1soa7xj": {
             "source": "Saved",
