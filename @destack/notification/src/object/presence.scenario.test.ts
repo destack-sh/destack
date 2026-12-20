@@ -31,12 +31,12 @@ test("show presence", async () => {
             scope: scope.spaceId,
             ...TestActivity.host(article, draft.id),
             status: "editing",
-            selection: cursor(3),
+            place: { caret: cursor(3) },
         }),
     );
     expect([await rows(alice), await rows(bob)]).toEqual([
-        [[actors.alice, "editing", cursor(3)]],
-        [[actors.alice, "editing", cursor(3)]],
+        [[actors.alice, "editing", { caret: cursor(3) }]],
+        [[actors.alice, "editing", { caret: cursor(3) }]],
     ]);
 
     // show the owner typing as the cursor moves
@@ -45,13 +45,13 @@ test("show presence", async () => {
         presence.call("update", {
             scope: scope.spaceId,
             id: editing.id,
-            selection: cursor(9),
+            place: { caret: cursor(9) },
             status: "typing",
         }),
     );
     expect([await rows(alice), await rows(bob)]).toEqual([
-        [[actors.alice, "typing", cursor(9)]],
-        [[actors.alice, "typing", cursor(9)]],
+        [[actors.alice, "typing", { caret: cursor(9) }]],
+        [[actors.alice, "typing", { caret: cursor(9) }]],
     ]);
 
     // refuse presence to a stranger, and show the stranger nobody
@@ -80,8 +80,8 @@ test("show presence", async () => {
         }),
     );
     const joined = [
-        [actors.alice, "typing", cursor(9)],
-        [actors.bob, "viewing", null],
+        [actors.alice, "typing", { caret: cursor(9) }],
+        [actors.bob, "viewing", {}],
     ];
     expect([await rows(alice), await rows(bob)]).toEqual([joined, joined]);
     expect(
@@ -95,7 +95,7 @@ test("show presence", async () => {
 
     // show the viewer alone once the owner leaves
     await fixture.call("alice", presence.call("delete", { scope: scope.spaceId, id: editing.id }));
-    expect(await rows(bob)).toEqual([[actors.bob, "viewing", null]]);
+    expect(await rows(bob)).toEqual([[actors.bob, "viewing", {}]]);
 
     // refuse a principal's second presence from one writer
     expect(
@@ -122,10 +122,10 @@ test("show presence", async () => {
             scope: scope.spaceId,
             ...TestActivity.host(article, draft.id),
             status: "editing",
-            selection: cursor(4),
+            place: { caret: cursor(4) },
         }),
     );
-    expect(await rows(bob)).toEqual([[actors.bob, "editing", cursor(4)]]);
+    expect(await rows(bob)).toEqual([[actors.bob, "editing", { caret: cursor(4) }]]);
 
     // let another principal reuse the writer only for its own row
     const reused = await fixture.call(
@@ -138,8 +138,8 @@ test("show presence", async () => {
         "writer-alice",
     );
     expect(await rows(bob)).toEqual([
-        [actors.bob, "editing", cursor(4)],
-        [actors.bob, "idle", null],
+        [actors.bob, "editing", { caret: cursor(4) }],
+        [actors.bob, "idle", {}],
     ]);
     expect(
         await refusal(
@@ -151,11 +151,11 @@ test("show presence", async () => {
     ).toEqual(fixture.forbidden("alice", "presence.write", reused.id));
 });
 
-/** Read a follower's next rows as principal, status and selection, in a stable order. */
+/** Read a follower's next rows as principal, status and place, in a stable order. */
 async function rows(client: TestFollower) {
     const read = await client.rows();
 
-    return read.map((row) => [row["principal"], row["status"], row["selection"]]);
+    return read.map((row) => [row["principal"], row["status"], row["place"]]);
 }
 
 /** Select a collapsed point of the body after an offset in alice's first run. */
