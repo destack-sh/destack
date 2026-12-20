@@ -19,9 +19,10 @@ import { Scope, type Query } from "@destack/sync";
 
 import { present, schema } from "@destack/schema";
 import type { ObjectQueryInput } from "../replica/replica.ts";
+import type { ValueType } from "../presentation/value.ts";
 import { ObjectType } from "../object/object.ts";
 import { EVERY_SCOPE } from "../method/kind.ts";
-import { Field } from "../field/field.ts";
+import { Field, KEPT_ROLLUPS } from "../field/field.ts";
 import type { KnownDeclaration } from "../object/description.ts";
 import { textChunk, textNode } from "../text/object.ts";
 import { CHUNKS } from "../text/table.ts";
@@ -420,6 +421,27 @@ export class RelationGraph {
         }
 
         return { object: target, relation };
+    }
+
+    /** Read a field's value type, a kept rollup's as its measured field's. */
+    valueType(
+        object: ObjectType,
+        name: string,
+        properties: Readonly<Record<string, Field>> = {},
+    ): ValueType {
+        // read the measured field of a rollup that keeps a related value
+        const rollup = object.rollups[name];
+        if (
+            rollup?.kind === "rollup" &&
+            KEPT_ROLLUPS.has(rollup.function) &&
+            rollup.column !== undefined
+        ) {
+            const related = this.related(object, rollup.via).object;
+
+            return related.valueType(rollup.column);
+        }
+
+        return object.valueType(name, properties);
     }
 
     /** Relate a type to its referenced types, parent, children, attachments and referrers. */

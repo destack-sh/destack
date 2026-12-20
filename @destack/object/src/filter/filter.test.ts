@@ -1,3 +1,4 @@
+import { RelationGraph } from "../query/query.ts";
 import { principal } from "@destack/access";
 import { argument, plural, t } from "@destack/locale";
 import { schema } from "@destack/schema";
@@ -55,7 +56,7 @@ test("label fields and attachments", () => {
 
 test("derive filters from fields", () => {
     const filters = task
-        .filters()
+        .filters({}, new RelationGraph([]))
         .map(({ input, comparisons }) => [
             input.name,
             input.type.kind,
@@ -108,7 +109,8 @@ test("derive filters from fields", () => {
 
 /** Read the first comparison of a task's field, its span relative to the moment. */
 function within(name: string) {
-    return task.filters().find(({ input }) => input.name === name)?.comparisons[0];
+    return task.filters({}, new RelationGraph([])).find(({ input }) => input.name === name)
+        ?.comparisons[0];
 }
 
 test("compare spans of times and dates", () => {
@@ -134,7 +136,9 @@ test("compare spans of times and dates", () => {
 });
 
 test("compare attachments", () => {
-    const [has] = task.filters().find(({ input }) => input.name === "taggings")?.comparisons ?? [];
+    const [has] =
+        task.filters({}, new RelationGraph([])).find(({ input }) => input.name === "taggings")
+            ?.comparisons ?? [];
     const one = has?.write(["q4"]);
     const several = has?.write(["q4", "health"]);
 
@@ -147,8 +151,8 @@ test("compare attachments", () => {
 
 test("write a filter's condition by its default comparison", () => {
     // match a list, several lists, another list or none, a tag through its taggings, and nothing
-    const lists = task.filter("list");
-    const tags = task.filter("taggings");
+    const lists = task.filter("list", {}, new RelationGraph([]));
+    const tags = task.filter("taggings", {}, new RelationGraph([]));
     const [, isNot] = lists?.comparisons ?? [];
 
     expect([
@@ -157,7 +161,7 @@ test("write a filter's condition by its default comparison", () => {
         lists?.where(["work", "home"]),
         tags?.where(["q4"]),
         lists?.where([]),
-        task.filter("code"),
+        task.filter("code", {}, new RelationGraph([])),
     ]).toEqual([
         { list: { id: "work" } },
         { id: { OR: [{ ne: "work" }, { isNull: true }] } },
@@ -169,7 +173,7 @@ test("write a filter's condition by its default comparison", () => {
 });
 
 test("derive sorts from fields", () => {
-    const sorts = task.sorts().map(({ name, type }) => [name, type.kind]);
+    const sorts = task.sorts({}, new RelationGraph([])).map(({ name, type }) => [name, type.kind]);
 
     expect(sorts).toEqual([
         ["title", "text"],
@@ -182,7 +186,9 @@ test("derive sorts from fields", () => {
 });
 
 test("derive groupings from fields", () => {
-    const groupings = task.groupings().map(({ name, type }) => [name, type.kind]);
+    const groupings = task
+        .groupings({}, new RelationGraph([]))
+        .map(({ name, type }) => [name, type.kind]);
 
     expect(groupings).toEqual([["priority", "choice"]]);
 });

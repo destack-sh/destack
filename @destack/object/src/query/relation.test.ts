@@ -11,6 +11,7 @@ import { defineObject } from "../object/index.ts";
 import { device } from "../object/device.ts";
 import { term } from "../dictionary/term.ts";
 import { shareable } from "../trait/index.ts";
+import { update } from "../update/update.ts";
 import { RelationGraph } from "./query.ts";
 import objectPackage from "../package.ts";
 import { note } from "../../tests/fixture/approval.ts";
@@ -543,6 +544,41 @@ test("relate the platform's types and an attaching type", () => {
         },
       }
     `);
+});
+
+test("type a kept rollup as its measured field", () => {
+    // declare a plan taking updates, with the newest health and the number of updates
+    const plan = defineObject(
+        {
+            name: "plan",
+            plural: "plans",
+            title: t`${plural(argument("count"), { one: "plan", other: "plans" })}`,
+            scope: [principal.space],
+            fields: {
+                health: field.rollup("last", "updates", { column: "health", by: "createdAt" }),
+                updateCount: field.rollup("count", "updates"),
+            },
+            attachments: [update.attach({ by: "write" })],
+            access: {
+                permissions: {
+                    read: through("scope", "manage"),
+                    write: through("scope", "manage"),
+                    manage: through("scope", "manage"),
+                },
+            },
+        },
+        (method) => ({ create: method.create() }),
+    );
+    const graph = new RelationGraph([...Object.values(objectPackage.objects), plan]);
+
+    // read the health as the update's choice, the count as a number
+    expect(graph.valueType(plan, "health")).toEqual(update.valueType("health"));
+    expect(graph.valueType(plan, "updateCount")).toEqual({ kind: "number" });
+
+    // refuse the type's own guess at a kept value
+    expect(() => plan.valueType("health")).toThrow(
+        "field 'health' of 'plan' is invalid: keeps a related value, read through RelationGraph.valueType",
+    );
 });
 
 test("follow junction labels live", async () => {
