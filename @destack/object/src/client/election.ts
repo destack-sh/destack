@@ -1,6 +1,7 @@
 import { type JsonObject, schema } from "@destack/schema";
 import { type Environment, waitAborted } from "@destack/environment";
 import type {} from "@destack/environment/browser";
+import { TelemetryScope } from "@destack/telemetry";
 import { ObjectError } from "../error/index.ts";
 
 /** What the device worker tells the tab that started it: it serves, or it failed to open. */
@@ -110,6 +111,10 @@ export class DeviceElection {
     ): BrowserTabWorker {
         return async () => {
             // ask to persist the storage beside the start, as a browser may wait for the person's answer
+            const instruments = TelemetryScope.of(
+                import.meta.destack.package,
+                environment.telemetry,
+            );
             void environment.storage
                 .persist()
                 .catch((error: unknown) => globalThis.reportError(error));
@@ -122,19 +127,30 @@ export class DeviceElection {
                 );
 
             // ask for the device once the page knows its request, stopping the worker if it never does
-            const asked = await request.catch((error: unknown) => {
-                worker.terminate();
-                throw error;
-            });
+            const asked = await instruments
+                .span(
+                    "destack.device.election.request",
+                    { "destack.device.name": name },
+                    () => request,
+                )
+                .catch((error: unknown) => {
+                    worker.terminate();
+                    throw error;
+                });
             worker.postMessage(asked);
 
             // wait until the worker serves the device, refusing one that cannot open its database or fails to load
-            const message = await new Promise<unknown>((resolve, reject) => {
-                worker.addEventListener("message", (event) => resolve(event.data));
-                worker.addEventListener("error", (event) =>
-                    reject(new Error(`the device worker failed: ${event.message}`)),
-                );
-            });
+            const message = await instruments.span(
+                "destack.device.election.serve",
+                { "destack.device.name": name },
+                () =>
+                    new Promise<unknown>((resolve, reject) => {
+                        worker.addEventListener("message", (event) => resolve(event.data));
+                        worker.addEventListener("error", (event) =>
+                            reject(new Error(`the device worker failed: ${event.message}`)),
+                        );
+                    }),
+            );
             const answer = WorkerAnswer.parse(message);
             if (answer.kind === "failed") {
                 worker.terminate();
