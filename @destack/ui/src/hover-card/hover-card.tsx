@@ -152,8 +152,11 @@ export function HoverCardTrigger<Payload = unknown>(
     });
     onCleanup(() => given?.drop(element));
 
+    // link where it goes somewhere, else a plain element, which is no link and no button
+    const tag = () => (properties.href === undefined ? "span" : "a");
+
     return renderElement(
-        "a",
+        tag,
         "hover-card-trigger",
         rest,
         [],
