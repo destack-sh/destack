@@ -405,12 +405,12 @@ export class ViewSource implements ObjectSource {
                         placeholder: Predicate.unbound,
                         search: (words) => table.requireFullText().matches(row, words),
                         exists: (via, where) =>
-                            present(related, "a row's relations").rollup(
-                                "count",
+                            present(related, "a row's relations").rollup({
+                                kind: "rollup",
+                                function: "count",
                                 via,
-                                undefined,
                                 where,
-                            ) !== 0,
+                            }) !== 0,
                     }) === true,
             )
             .map(({ row }) => row);
