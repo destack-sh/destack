@@ -7,7 +7,10 @@ import type { ObjectType } from "../object/object.ts";
 
 import type { TrackedDefinition } from "../trait/tracked.ts";
 import { revision } from "../history/revision.ts";
-import type { RevisionKind } from "../history/line.ts";
+import type { RevisionKind, RevisionShare } from "../history/line.ts";
+
+/** A share a call made or removed on an object: a role granted to a subject, or revoked. */
+export type Share = RevisionShare & { readonly kind: "grant" | "revoke" };
 
 /** The history of tracked objects: its required reads and the revisions changes record. */
 export const TrackedHistory = {
@@ -71,9 +74,15 @@ export const TrackedHistory = {
             readonly after: Row;
             readonly changed: readonly string[];
             readonly contents: readonly string[];
+            readonly shares: readonly Share[];
             readonly from: LogPosition;
         },
     ): Promise<void> {
+        // record each share in its own revision
+        for (const share of change.shares) {
+            await TrackedHistory.share(context, change.parent, change.object, share, change.from);
+        }
+
         // read each changed field's values as JSON, the text fields apart, skipping a field left as it was
         const { object, parent, changed } = change;
         const encode = (row: Row | undefined) =>
@@ -95,6 +104,14 @@ export const TrackedHistory = {
             )
             .filter(([, value]) => canonicalize(value.before) !== canonicalize(value.after));
 
+        // skip a call that changed nothing of the object but its shares
+        const kind = TrackedHistory.kind(context, change.before);
+        const isUnchanged =
+            values.length === 0 && texts.length === 0 && change.contents.length === 0;
+        if (kind === "update" && isUnchanged) {
+            return;
+        }
+
         // find the caller's latest revision
         const table = revision.table;
         const caller = Subject.object(
@@ -112,7 +129,6 @@ export const TrackedHistory = {
             latest !== undefined && canonicalize(latest.from) === canonicalize(change.from);
 
         // continue a recent update by the same actors with another update
-        const kind = TrackedHistory.kind(context, change.before);
         const session = Duration.milliseconds(options.session ?? SESSION);
         const isSession =
             latest !== undefined &&
@@ -170,12 +186,48 @@ export const TrackedHistory = {
                     fields: Object.fromEntries(values),
                     texts,
                     contents: change.contents,
+                    share: null,
                     changes: 1,
                     createdAt: context.now,
                     updatedAt: context.now,
                 }),
             });
         }
+    },
+
+    /** Record a share of an object in a new revision: a grant, else a revoke. */
+    async share(
+        context: MethodCall,
+        parent: ObjectReference,
+        object: ObjectType,
+        share: Share,
+        from: LogPosition,
+    ): Promise<void> {
+        await context.write({
+            table: revision.table,
+            before: null,
+            after: Table.complete(revision.table, {
+                id: Identifier.create("revision", context.execution.store.environment),
+                scope: context.scope,
+                parent,
+                caller: Subject.object(
+                    present(context.caller.subject, "the author of a tracked change"),
+                ),
+                actors: [...context.caller.actors],
+                kind: share.kind,
+                startedAt: context.now,
+                endedAt: context.now,
+                from,
+                edition: object.edition,
+                fields: {},
+                texts: [],
+                contents: [],
+                share: { relation: share.relation, subject: share.subject },
+                changes: 1,
+                createdAt: context.now,
+                updatedAt: context.now,
+            }),
+        });
     },
 
     /** Find the first object a permission reads through whose record decides it without history. */

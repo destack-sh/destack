@@ -547,6 +547,7 @@ test("write each changed property of a revision as its own line", () => {
             },
         },
         texts: [],
+        share: null,
     };
 
     // read one line per changed property, in the type's property order, labeled by it

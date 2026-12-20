@@ -198,6 +198,7 @@ import {
     Roles,
     type RolesDefinition,
     shareable,
+    Shareable,
     type ShareableDefinition,
     type ShareableMethodMap,
     type SharingGateOf,
@@ -2342,12 +2343,23 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
 
     /** Write a revision as lines: its creation, else each labeled field and property it changed. */
     lines(
-        session: Pick<Revision, "kind" | "edition" | "fields" | "texts">,
+        session: Pick<Revision, "kind" | "edition" | "fields" | "texts" | "share">,
         properties: Readonly<Record<string, Field>>,
     ): [RevisionLine, ...RevisionLine[]] {
         // write a creation as the object's event
         if (session.kind === "create" || session.kind === "revert") {
             return [this.event(session.kind)];
+        }
+        // write a share as who it shared with, and as which role
+        else if (session.kind === "grant" || session.kind === "revoke") {
+            const { relation, subject } = present(session.share, `the share of a ${session.kind}`);
+            if (!Shareable.isRole(relation)) {
+                throw new TypeError(`relation '${relation}' is invalid: a share records a role`);
+            }
+            const role = Shareable.names[relation];
+            const message = { ...REVISION_MESSAGES[session.kind], values: { role } };
+
+            return [{ kind: session.kind, message, subject }];
         }
 
         // read the revision in the type's edition
@@ -2422,8 +2434,17 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         properties: Readonly<Record<string, Field>>,
         localization: Localization,
     ): string {
+        // write a share with its subject's identifier
+        if ("subject" in line) {
+            const subject = ValueType.plain({ kind: "person" }, line.subject, localization);
+
+            return localization.render({
+                ...line.message,
+                values: { ...line.message.values, subject },
+            });
+        }
         // write a line without values as is
-        if (!("before" in line)) {
+        else if (!("before" in line)) {
             return localization.render(line.message);
         }
 

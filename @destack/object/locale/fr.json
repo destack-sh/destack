@@ -634,6 +634,12 @@
             "locations": ["src/trait/fencing.ts"],
             "translation": "Isoler la portée"
         },
+        "22941slrx6j9": {
+            "source": "viewer",
+            "context": "label",
+            "locations": ["src/trait/shareable.ts"],
+            "translation": "lecteur"
+        },
         "22c9eb8cf8ixw": {
             "source": "List",
             "context": "option",
@@ -810,6 +816,11 @@
             "locations": ["src/method/message.ts"],
             "translation": "Accès accordé : {$objects}"
         },
+        "2dpuql6lgvr4s": {
+            "source": "shared with {$subject} as {$role}",
+            "locations": ["src/history/line.ts"],
+            "translation": "a partagé avec {$subject} en tant que {$role}"
+        },
         "2eld37waqf0ll": {
             "source": "Edit",
             "context": "action",
@@ -912,7 +923,7 @@
         "2kdjm2xxlha7u": {
             "source": "editor",
             "context": "label",
-            "locations": ["src/trait/record.ts"],
+            "locations": ["src/trait/record.ts", "src/trait/shareable.ts"],
             "translation": "éditeur"
         },
         "2kf3uwlkc4wzm": {
@@ -958,6 +969,11 @@
             "source": "archived {$objects}",
             "locations": ["src/method/message.ts"],
             "translation": "a archivé {$objects}"
+        },
+        "2n2i20tm2ls02": {
+            "source": "stopped sharing with {$subject} as {$role}",
+            "locations": ["src/history/line.ts"],
+            "translation": "a cessé de partager avec {$subject} en tant que {$role}"
         },
         "2n8sorixjhpe6": {
             "source": "Read series",
@@ -1892,6 +1908,12 @@
             "context": "label",
             "locations": ["src/trait/verifiable.ts"],
             "translation": "vérifié jusqu’au"
+        },
+        "rd91b4ebrf87": {
+            "source": "commenter",
+            "context": "label",
+            "locations": ["src/trait/shareable.ts"],
+            "translation": "commentateur"
         },
         "s1ius4ccl8o2": {
             "source": "Replace text",

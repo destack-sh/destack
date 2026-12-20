@@ -32,12 +32,14 @@ import {
     type TableMapping,
     Manager,
     type Explanation,
+    accessRelationship,
+    Relationship,
 } from "@destack/access";
 // NOTE #Cleanup: fold object's Authorization into access's, or name it for what it adds, to drop this import
 import * as accessControl from "@destack/access";
 import { Authorizer, type Reader, Access, type ChainOptions } from "@destack/access/authorizer";
 import {
-    type ObjectReference,
+    ObjectReference,
     ObjectTypeReference,
     Scope,
     Subject,
@@ -53,7 +55,7 @@ import {
     type SQL,
     Row,
     TABLE,
-    type Table,
+    Table,
     Change,
     LogPosition,
     defineDatabase,
@@ -174,7 +176,8 @@ import { ObjectConnectionState, ObjectRemote, type Signer } from "../replica/rem
 import { Observable } from "../client/observable.ts";
 import { Outbox, type OutboxOptions } from "./outbox.ts";
 import { ACTION_KIND } from "../declare/description.ts";
-import { TrackedHistory } from "./tracked.ts";
+import { type Share, TrackedHistory } from "./tracked.ts";
+import { Shareable } from "../trait/shareable.ts";
 import { Settlement } from "./settlement.ts";
 import { TelemetryScope } from "@destack/telemetry";
 import type { Execution } from "../method/execution.ts";
@@ -5837,6 +5840,8 @@ export class ObjectStore {
         const textWrites =
             object.text.length === 0 ? 0 : transaction.changes.writes([textChunkTable]);
         const earlierText = textWrites === 0 ? undefined : new Set(transaction.changes.changes);
+        const shareWrites = transaction.changes.writes([accessRelationship]);
+        const earlierShares = shareWrites === 0 ? undefined : new Set(transaction.changes.changes);
         const { context, method, scope, targetId } = await this.#context(
             transaction,
             authorization,
@@ -5921,7 +5926,18 @@ export class ObjectStore {
                 : earlierText === undefined
                   ? transaction.changes.changes
                   : transaction.changes.changes.filter((change) => !earlierText.has(change));
-            await ObjectStore.#change(object, context.with({ id }), transaction.base, textChanges);
+            const shareChanges =
+                transaction.changes.writes([accessRelationship]) === shareWrites
+                    ? []
+                    : transaction.changes.changes.filter(
+                          (change) =>
+                              change.table === accessRelationship &&
+                              earlierShares?.has(change) !== true,
+                      );
+            await ObjectStore.#change(object, context.with({ id }), transaction.base, {
+                texts: textChanges,
+                shares: shareChanges,
+            });
             await ObjectStore.#changeContents(object, context.with({ id }), transaction.base);
         }
         this.#record(
@@ -6223,12 +6239,12 @@ export class ObjectStore {
         return record;
     }
 
-    /** Update an object for a call's writes beside its row, then record its history if tracked. */
+    /** Update an object for a call's writes beside its row, then record its history and shares. */
     static async #change(
         object: ObjectType,
         context: MethodCall,
         from: LogPosition,
-        textChanges: readonly RowChange[],
+        changes: { readonly texts: readonly RowChange[]; readonly shares: readonly RowChange[] },
     ): Promise<void> {
         // skip objects without history or texts
         const history = object.definition.tracked;
@@ -6265,12 +6281,12 @@ export class ObjectStore {
         // list the fields the call changed: its row's and its texts'
         const reference = object.reference(context.scope, id);
         const fields =
-            textChanges.length === 0
+            changes.texts.length === 0
                 ? object.changed(before, after)
                 : [
                       ...new Set([
                           ...object.changed(before, after),
-                          ...Chunk.fields(reference, textChanges),
+                          ...Chunk.fields(reference, changes.texts),
                       ]),
                   ];
 
@@ -6296,9 +6312,36 @@ export class ObjectStore {
                 after,
                 changed: fields,
                 contents: ObjectStore.#writtenContents(object, context, id),
+                shares: changes.shares.flatMap((change) => ObjectStore.#share(reference, change)),
                 from,
             });
         }
+    }
+
+    /** Read a relationship change as a share of an object: a role granted or revoked directly. */
+    static #share(reference: ObjectReference, change: RowChange): Share[] {
+        // read the relationship the change added, else removed
+        const row = change.after ?? change.before;
+        if (row === null) {
+            return [];
+        }
+        const relationship = Relationship.decode(Table.record(accessRelationship, row));
+
+        // skip a role binding, another object's, a declared relation and a wildcard
+        if (!("relation" in relationship)) {
+            return [];
+        }
+        const { object, relation, subject } = relationship;
+        const isShare =
+            ObjectReference.key(object) === ObjectReference.key(reference) &&
+            Shareable.isRole(relation) &&
+            subject.id !== "*";
+
+        // grant a new relationship, revoke a removed one, skip a changed expiry
+        const kind =
+            change.before === null ? "grant" : change.after === null ? "revoke" : undefined;
+
+        return !isShare || kind === undefined ? [] : [{ kind, relation, subject }];
     }
 
     /** List the content relations of an object whose rows the call's transaction wrote. */
@@ -6348,6 +6391,7 @@ export class ObjectStore {
                     after: found,
                     changed: [],
                     contents: [relation],
+                    shares: [],
                     from,
                 });
             }

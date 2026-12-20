@@ -50,6 +50,14 @@ const ROLE_TITLES: { readonly [Name in (typeof ROLES)[number]]: Message } = {
     owner: t.context("label")`Owner`,
 };
 
+/** The name of each role in a sentence, such as "shared with Ada as editor". */
+const ROLE_NAMES: { readonly [Name in (typeof ROLES)[number]]: Message } = {
+    viewer: t.context("label")`viewer`,
+    commenter: t.context("label")`commenter`,
+    editor: t.context("label")`editor`,
+    owner: t.context("label")`owner`,
+};
+
 /** The permissions the roles grant. */
 const ROLE_PERMISSIONS = ["member", "read", "comment", "write", "manage"] as const;
 
@@ -414,6 +422,13 @@ export const Shareable = {
     roles: ROLES,
     /** The words each role shows people. */
     titles: ROLE_TITLES,
+    /** The name of each role in a sentence. */
+    names: ROLE_NAMES,
+
+    /** Decide whether a relation is one of the roles. */
+    isRole(name: string): name is (typeof ROLES)[number] {
+        return ROLES.some((role) => role === name);
+    },
 
     /** Read a grant through exactly one declared relation or role, refusing both or neither. */
     readGrant(input: unknown): schema.Infer<typeof GrantInput> {
