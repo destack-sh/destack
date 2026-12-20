@@ -1,3 +1,4 @@
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { CLIENT_KEYS, SESSIONS } from "@destack/account/native";
 import { endpoint } from "@destack/account/object";
@@ -57,6 +58,23 @@ test("erase a stopped machine", async () => {
         ],
         isRetained: false,
     });
+});
+
+test("restart as the machine its database belongs to", async () => {
+    // start a machine, then drop the device's record of it, as a first start stopped early leaves it
+    const first = await TestComputer.open();
+    const { directory, environment, world } = first;
+    const claimed = first.machine.id;
+    await first.close();
+    for (const name of ["device.db", "device.db-wal", "device.db-shm"]) {
+        await environment.files.remove(join(directory, name), { force: true });
+    }
+
+    // start it again in the same directory
+    const second = await TestComputer.open({ directory, world });
+
+    // expect the machine the database belongs to
+    expect(second.machine.id).toEqual(claimed);
 });
 
 test("answer at loopback or relay", async () => {

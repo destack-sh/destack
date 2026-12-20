@@ -635,13 +635,8 @@ export class Computer implements AsyncDisposable {
             options.keychain,
         );
         stack.use(device);
-        const [existing] = await device.database
-            .select({ id: computer.table.machineId })
-            .from(computer.table);
-        const machineId =
-            options.machineId ?? existing?.id ?? Identifier.create("machine", options.environment);
 
-        // open and migrate the machine's database in the machine's scope
+        // open the machine's database
         const database: SqliteDatabase = await connectBunSqlite(
             join(options.directory, MACHINE_FILE),
             Computer.database,
@@ -651,6 +646,19 @@ export class Computer implements AsyncDisposable {
             },
         );
         stack.defer(() => database.close());
+
+        // take the machine the database belongs to, else the device's record, else a new one
+        const owner = await database.log.owner();
+        const [existing] = await device.database
+            .select({ id: computer.table.machineId })
+            .from(computer.table);
+        const machineId =
+            options.machineId ??
+            (owner === undefined ? undefined : MACHINE_IDENTIFIER.parse(owner)) ??
+            existing?.id ??
+            Identifier.create("machine", options.environment);
+
+        // migrate the machine's database in the machine's scope
         await database.migrate(Computer.database.tables, { scope: machineId });
 
         return { machineId, database, device };
