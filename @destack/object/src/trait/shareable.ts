@@ -42,6 +42,14 @@ import { type TraitPermission, type Erasure, type TraitBehavior, callableTrait }
 /** The roles, lowest first: viewer, commenter, editor and owner. */
 const ROLES = ["viewer", "commenter", "editor", "owner"] as const;
 
+/** The words each role shows people. */
+const ROLE_TITLES: { readonly [Name in (typeof ROLES)[number]]: Message } = {
+    viewer: t.context("label")`Can view`,
+    commenter: t.context("label")`Can comment`,
+    editor: t.context("label")`Can edit`,
+    owner: t.context("label")`Owner`,
+};
+
 /** The permissions the roles grant. */
 const ROLE_PERMISSIONS = ["member", "read", "comment", "write", "manage"] as const;
 
@@ -403,6 +411,8 @@ type SharingContext = MethodCall<SharingConfiguration>;
 export const Shareable = {
     /** The roles an object is shared through, lowest first. */
     roles: ROLES,
+    /** The words each role shows people. */
+    titles: ROLE_TITLES,
 
     /** Read a grant through exactly one declared relation or role, refusing both or neither. */
     readGrant(input: unknown): schema.Infer<typeof GrantInput> {

@@ -132,6 +132,12 @@
             "locations": ["src/method/message.ts"],
             "translation": "Restaurar {$objects}?"
         },
+        "197ahj9qeasaq": {
+            "source": "Can comment",
+            "context": "label",
+            "locations": ["src/trait/shareable.ts"],
+            "translation": "Pode comentar"
+        },
         "1a04y0ydjjhis": {
             "source": "revoked access to {$objects}",
             "locations": ["src/method/message.ts"],
@@ -932,6 +938,12 @@
             "locations": ["src/display/display.ts"],
             "translation": "Galeria"
         },
+        "2mvmkmijl6b5u": {
+            "source": "Owner",
+            "context": "label",
+            "locations": ["src/trait/shareable.ts"],
+            "translation": "Proprietário"
+        },
         "2mwbgdl41a7mv": {
             "source": "archived {$objects}",
             "locations": ["src/method/message.ts"],
@@ -1410,6 +1422,12 @@
             "locations": ["src/comment/comment.ts", "src/trait/record.ts", "src/update/update.ts"],
             "translation": "autor"
         },
+        "3kim9z872xjq4": {
+            "source": "Can view",
+            "context": "label",
+            "locations": ["src/trait/shareable.ts"],
+            "translation": "Pode ver"
+        },
         "3lb31w0wwap9v": {
             "source": "Remove link",
             "context": "action",
@@ -1498,6 +1516,12 @@
             "context": "label",
             "locations": ["src/review/review.ts"],
             "translation": "classificação"
+        },
+        "3viqqg20455o5": {
+            "source": "Can edit",
+            "context": "label",
+            "locations": ["src/trait/shareable.ts"],
+            "translation": "Pode editar"
         },
         "3w5alc5ei3jwt": {
             "source": "the next 30 days",
