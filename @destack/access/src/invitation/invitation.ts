@@ -268,7 +268,7 @@ export const Invitation = {
                 if (inviter === null || !Subject.same(invited.subject, inviter)) {
                     if (
                         invited.subject.relation !== undefined ||
-                        invited.subject.id === "*" ||
+                        Subject.isWildcard(invited.subject) ||
                         invited.subject.scope === "*"
                     ) {
                         throw AccessError.of(

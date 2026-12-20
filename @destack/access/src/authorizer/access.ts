@@ -545,7 +545,7 @@ export class Access {
         const sets: Subject[] = [];
         for (const subject of subjects) {
             // skip subject sets and wildcards
-            if (subject.relation !== undefined || subject.id === "*") {
+            if (subject.relation !== undefined || Subject.isWildcard(subject)) {
                 continue;
             }
 

@@ -325,7 +325,7 @@ export class Authorizer {
             );
         }
         // refuse a wildcard as a role's subject
-        else if (isRole && subject !== undefined && (subject.id === "*" || subject.scope === "*")) {
+        else if (isRole && subject !== undefined && Subject.isWildcard(subject)) {
             throw AccessError.of(
                 "WILDCARD_ROLE_INVALID",
                 "role binding is invalid: a role cannot bind to a wildcard",
@@ -1213,7 +1213,7 @@ export class Authorizer {
             const sets: Subject[] = [];
             for (const subject of frontier) {
                 const key = Subject.key(subject);
-                if (seen.has(key) || subject.id === "*") {
+                if (seen.has(key) || Subject.isWildcard(subject)) {
                     continue;
                 }
                 seen.add(key);

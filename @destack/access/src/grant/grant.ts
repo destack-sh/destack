@@ -306,7 +306,7 @@ async function write(
     const { delegate, delegation = "self" } = input;
     if (
         !isPrincipal(delegate) ||
-        delegate.id === "*" ||
+        Subject.isWildcard(delegate) ||
         delegate.scope === "*" ||
         Subject.same(delegate, delegator)
     ) {

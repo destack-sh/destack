@@ -27,6 +27,6 @@ export function accepts(relation: RelationDescription, subject: Subject): boolea
             type.packageId === subject.packageId &&
             type.type === subject.type &&
             type.relation === subject.relation &&
-            (type.wildcard === true) === (subject.id === "*" || subject.scope === "*"),
+            (type.wildcard === true) === Subject.isWildcard(subject),
     );
 }
