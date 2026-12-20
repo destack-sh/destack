@@ -17,7 +17,7 @@ test("split views into chunks", async () => {
     const resolver = await Toolchain.workspace().engine(store.environment.files);
     const workspacePackage = await (
         await Workspace.open(NOTEBOOK, compilers, { resolver })
-    ).package(NOTEBOOK, "release");
+    ).package(NOTEBOOK, "development");
     const dependencies = await workspacePackage.storeDependencies({});
     const { build } = await compilers.use(NOTEBOOK, (compiler) =>
         compiler.build({

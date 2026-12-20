@@ -1,8 +1,15 @@
 import { expect, refusal, test, afterAll, beforeAll, onTestFinished } from "@destack/test";
 import { present } from "@destack/schema";
 import { fileURLToPath } from "node:url";
-import { Workspace, CompilerPool, type LocalBuildStore } from "@destack/build";
-import { copySource, testStore, testSimulation, PackageCopy } from "@destack/build/test";
+import {
+    BuildEngine,
+    Workspace,
+    CompilerPool,
+    type LocalBuildStore,
+    type PackageBuildOptions,
+} from "@destack/build";
+import { copySource, testStore, testSimulation } from "@destack/build/test";
+import type { BuildReader } from "@destack/package/manifest";
 import { HEAD_PLACEHOLDER } from "../../declare/render.ts";
 import { Toolchain } from "@destack/check/toolchain";
 import { linkPackages } from "@destack/check";
@@ -23,6 +30,55 @@ const OUTPUTS = {
     bun: { kind: "module", runtime: "bun" },
 } as const;
 
+/** The workspace lockfile the copied fixtures link beside their sources. */
+const LOCKFILE = fileURLToPath(new URL("../../../../../bun.lock", import.meta.url));
+
+/** A copied fixture package and its build helper, removed on dispose. */
+interface Fixture extends AsyncDisposable {
+    /** The copied fixture's source directory. */
+    readonly source: string;
+    /** Build the copied fixture against its workspace dependencies. */
+    readonly build: (
+        request: Omit<PackageBuildOptions, "directory" | "dependencies" | "links" | "engine">,
+    ) => Promise<BuildReader>;
+}
+
+/** Copy a fixture beside the workspace lockfile and build its workspace dependencies once. */
+async function openFixture(fixture: URL): Promise<Fixture> {
+    // copy the fixture without its installed tree, beside a link to the workspace lockfile
+    const { files } = store.environment;
+    const temporary = await files.makeTemporaryDirectory("destack-test-source-");
+    const directory = await files.realPath(temporary);
+    const source = join(directory, "source");
+    await copySource(fileURLToPath(fixture), source, files);
+    await files.symlink(LOCKFILE, join(directory, "bun.lock"));
+
+    // link the engine's workspace packages into the copy and store its dependencies in development
+    const resolver = await Toolchain.workspace().engine(files);
+    for (const [name, target] of resolver.packages) {
+        const link = join(source, "node_modules", name);
+        await files.mkdir(dirname(link), { recursive: true });
+        await files.symlink(target, link);
+    }
+    const workspace = await Workspace.open(source, compilers, { resolver });
+    const workspacePackage = await workspace.package(source, "development");
+    const dependencies = await workspacePackage.storeDependencies({});
+    const engine = BuildEngine.of(resolver);
+
+    return {
+        source,
+        build: async (request) => {
+            const options = { ...request, directory: source, dependencies, links: {}, engine };
+            const built = await compilers.use(source, (compiler) => compiler.build(options));
+
+            return built.build;
+        },
+        [Symbol.asyncDispose]: async () => {
+            await files.remove(directory, { recursive: true });
+        },
+    };
+}
+
 /** The world the test builds in. */
 let simulation: Simulation;
 /** The checkout's test store. */
@@ -30,13 +86,13 @@ let store: LocalBuildStore;
 /** The compilers building into the store. */
 let compilers: CompilerPool;
 /** The site's copy. */
-let source: PackageCopy;
+let source: Fixture;
 
 beforeAll(async () => {
     simulation = testSimulation();
     store = await testStore();
     compilers = await CompilerPool.open(store, async () => Toolchain.workspace());
-    source = await PackageCopy.open(SITE, compilers);
+    source = await openFixture(SITE);
 });
 
 afterAll(async () => {
@@ -237,7 +293,7 @@ test("prerender static pages", async () => {
 
 test("refuse a page and a public file on one path", async () => {
     // copy the site, adding a public file where its about page renders
-    await using copy = await PackageCopy.open(SITE, compilers);
+    await using copy = await openFixture(SITE);
     const { files } = simulation.environment("test");
     await files.mkdir(join(copy.source, "public", "about"), { recursive: true });
     await files.writeTextFile(join(copy.source, "public", "about", "index.html"), "<p/>\n");
@@ -251,7 +307,7 @@ test("refuse a page and a public file on one path", async () => {
 
 test("prerender browser-only pages", async () => {
     // build the islands fixture unminified, as the test reads its modules' imports as text
-    await using islands = await PackageCopy.open(ISLANDS, compilers);
+    await using islands = await openFixture(ISLANDS);
     const build = await islands.build({
         outputs: { browser: { ...OUTPUTS.browser, minify: false } },
         mode: "release",
@@ -298,7 +354,7 @@ test("prerender browser-only pages", async () => {
 
 test("load only the islands below a package's sources", async () => {
     // copy the islands fixture with a nested package's island, importing a module no build resolves
-    await using islands = await PackageCopy.open(ISLANDS, compilers);
+    await using islands = await openFixture(ISLANDS);
     const { files } = simulation.environment("test");
     const nested = join(islands.source, "tests", "fixture", "nested", "src", "islands");
     await files.mkdir(nested, { recursive: true });
@@ -385,7 +441,7 @@ test("build a static view package as a workspace dependency", async () => {
     // build the site as the reader's dependency, with every output its pages read
     const workspacePackage = await (
         await Workspace.open(reader, compilers, { resolver })
-    ).package(reader, "release");
+    ).package(reader, "development");
     const dependencies = await workspacePackage.storeDependencies({});
     const built = present(dependencies["@example/site"], "the site's build");
     const manifest = built.kind === "destack" ? await store.get(built.manifest) : undefined;

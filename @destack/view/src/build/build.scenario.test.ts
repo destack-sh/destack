@@ -91,7 +91,7 @@ test("derive no view workload for an app", async () => {
     const resolver = await Toolchain.workspace().engine(store.environment.files);
     const workspace = await Workspace.open(NOTES, compilers, { version, resolver });
     const images = await (
-        await workspace.package(workspace.directory, "release")
+        await workspace.package(workspace.directory, "development")
     ).images({}, "root");
     const { image } = present(images.get("@example/notes"), "the app's image");
     const root = await store.root(image);
@@ -511,13 +511,9 @@ test("refuse server functions in browsers", async () => {
 // NOTE #Robustness: failed once among 24 parallel files, passing alone and its file whole
 test("serve views live", async () => {
     // serve the notes package and load its component, as a page does, in a world traced on failure
-    await using simulation = testSimulation();
-    await using liveStore = await testStore(simulation.environment("test"));
-    await using liveCompilers = await CompilerPool.open(liveStore, async () =>
-        Toolchain.workspace(),
-    );
-    const resolver = await Toolchain.workspace().engine(liveStore.environment.files);
-    const workspace = await Workspace.open(NOTES, liveCompilers, { resolver });
+    await using _simulation = testSimulation();
+    const resolver = await Toolchain.workspace().engine(store.environment.files);
+    const workspace = await Workspace.open(NOTES, compilers, { resolver });
     await using server = await (
         await workspace.package(workspace.directory, "development")
     ).serve();
