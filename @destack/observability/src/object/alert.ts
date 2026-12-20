@@ -51,15 +51,22 @@ export const alert = defineObject(
                 .reference((): ObjectOf<{ identity: "alert-rule" }> => alertRule, {
                     delete: "cascade",
                 })
-                .local(),
+                .local()
+                .labeled(t.context("label")`rule`),
             /** The digest of the subject's labels, one series of alerts per rule and subject. */
-            fingerprint: field.string(Digest),
+            fingerprint: field.string(Digest).hidden(),
             /** The issue an issue condition raised it for. */
-            issue: field.reference(issue, { delete: "cascade" }).local().optional(),
+            issue: field
+                .reference(issue, { delete: "cascade" })
+                .local()
+                .optional()
+                .labeled(t.context("label")`issue`),
             /** The value crossing the rule's condition: the issue's count or the events' fold. */
-            value: field.number(),
+            value: field.number().labeled(t.context("label")`value`),
             /** What is wrong, such as an issue's title. */
-            title: field.string(schema.string().min(1).max(ALERT_TITLE_LENGTH)),
+            title: field
+                .string(schema.string().min(1).max(ALERT_TITLE_LENGTH))
+                .labeled(t.context("label")`title`),
             /** Whether it waits out the rule's pending period, fires, or resolved. */
             status: field
                 .state({
@@ -76,13 +83,22 @@ export const alert = defineObject(
                 })
                 .labeled(t.context("label")`status`),
             /** When it fired. */
-            firedAt: field.time().optional(),
+            firedAt: field
+                .time()
+                .optional()
+                .labeled(t.context("label")`fired`),
             /** When a silence released it and its response started, absent while silenced. */
-            releasedAt: field.time().optional(),
+            releasedAt: field
+                .time()
+                .optional()
+                .labeled(t.context("label")`released`),
             /** When it resolved. */
-            resolvedAt: field.time().optional(),
+            resolvedAt: field
+                .time()
+                .optional()
+                .labeled(t.context("label")`resolved`),
             /** What it last notified the rule's followers of, absent before it notified. */
-            notified: field.enum(["firing", "resolved"]).optional(),
+            notified: field.enum(["firing", "resolved"]).optional().hidden(),
         },
         constraints: {
             series: { kind: "index", on: ["scope", "rule", "fingerprint", "createdAt"] },

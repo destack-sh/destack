@@ -64,19 +64,22 @@ export const span = defineObject(
         ],
         fields: {
             /** The span, as 16 hexadecimal digits. */
-            span: field.string(),
+            span: field.string().hidden(),
             /** The span, its personal attributes concealed unless the reader may reveal them. */
             data: field.json(SpanData).guard({ read: "reveal" }),
             /** The installation that emitted it, absent for the machine's own spans. */
-            installation: field.reference(installation).optional(),
+            installation: field
+                .reference(installation)
+                .optional()
+                .labeled(t.context("label")`installation`),
             /** The digest of the emitting build's manifest. */
-            build: field.string().optional(),
+            build: field.string().optional().hidden(),
             /** The span's name. */
-            name: field.string(),
+            name: field.string().labeled(t.context("label")`name`),
             /** The trace, as 32 hexadecimal digits. */
-            trace: field.string(),
+            trace: field.string().labeled(t.context("label")`trace`),
             /** The parent span, absent for a trace's root. */
-            parent: field.string().optional().references("span"),
+            parent: field.string().optional().references("span").hidden(),
             /** The outcome: unset, ok or error. */
             status: field
                 .enum(SPAN_STATUSES, {
@@ -88,11 +91,17 @@ export const span = defineObject(
             /** The duration, in microseconds. */
             duration: field.duration("microsecond").labeled(t.context("label")`duration`),
             /** The issue an exception it recorded is grouped into. */
-            issue: field.string().optional(),
+            issue: field
+                .string()
+                .optional()
+                .labeled(t.context("label")`issue`),
             /** The session it was recorded in. */
-            session: field.string().optional(),
+            session: field
+                .string()
+                .optional()
+                .labeled(t.context("label")`session`),
             /** The person it acted for, whose key seals its personal attributes. */
-            person: field.string().optional(),
+            person: field.string().optional().hidden(),
             /** The attributes, the personal ones left out. */
             attributes: field.json(AttributeKey),
         },

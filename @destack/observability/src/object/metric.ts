@@ -45,17 +45,23 @@ export const metric = defineObject(
             /** The point's interval, unit and distribution. */
             data: field.json(MetricData),
             /** The installation that emitted it, absent for the machine's own metrics. */
-            installation: field.reference(installation).optional(),
+            installation: field
+                .reference(installation)
+                .optional()
+                .labeled(t.context("label")`installation`),
             /** The digest of the emitting build's manifest. */
-            build: field.string().optional(),
+            build: field.string().optional().hidden(),
             /** The metric's name. */
-            name: field.string(),
+            name: field.string().labeled(t.context("label")`name`),
             /** The instrument: sum, gauge or histogram. */
-            instrument: field.enum(INSTRUMENTS),
+            instrument: field.enum(INSTRUMENTS).labeled(t.context("label")`instrument`),
             /** A sum's increment, a gauge's value, or a histogram's sum. */
             value: field.number().labeled(t.context("label")`value`),
             /** A histogram's count of values, absent for a sum or a gauge. */
-            count: field.integer().optional(),
+            count: field
+                .integer()
+                .optional()
+                .labeled(t.context("label")`count`),
             /** The attributes, bounded as the metric declares them. */
             attributes: field.json(AttributeKey),
         },
