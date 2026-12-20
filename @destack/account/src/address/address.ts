@@ -81,6 +81,7 @@ export const UNIVERSE_PAGES = {
     signOut: "sign-out",
     consent: "consent",
     verification: "verification",
+    grants: "grants",
 } as const;
 
 /** The query parameter for the Home address a universe page goes back to. */

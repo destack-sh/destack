@@ -3,7 +3,7 @@ import type { Transaction } from "@destack/db/database";
 import { type MethodCall, defineObject, field } from "@destack/object";
 import type { ObjectStore } from "@destack/object/server";
 import { present, schema } from "@destack/schema";
-import { RequestId, Subject } from "@destack/sync";
+import { RequestId } from "@destack/sync";
 import { user } from "./user.ts";
 import { argument, plural, t } from "@destack/locale";
 
@@ -23,8 +23,6 @@ export const oauthConsent = defineObject(
             scopes: field.json(schema.array(schema.string())),
             /** When the user granted the consent, before which no refresh token of it stands. */
             grantedAt: field.time(),
-            /** The installation granted, absent for other clients. */
-            delegate: field.json(Subject).optional(),
         },
         constraints: {
             clientUser: { kind: "unique", on: ["clientId", "scope"] },
@@ -37,18 +35,18 @@ export const oauthConsent = defineObject(
     (method) => ({
         /** Grant a client the scopes a person approved. */
         create: method.create({
-            fields: ["clientId", "name", "scopes", "grantedAt", "delegate"],
+            fields: ["clientId", "name", "scopes", "grantedAt"],
             visibility: "package",
             isPredicted: false,
         }),
-        /** Widen a consent to more scopes and a delegate. */
+        /** Widen a consent to more scopes. */
         widen: method.update({
-            fields: ["name", "scopes", "delegate"],
+            fields: ["name", "scopes"],
             visibility: "package",
             isPredicted: false,
         }),
         /** Revoke a consent, ending the client's refresh tokens. */
-        revoke: method.delete({ permission: "revoke" }),
+        revoke: method.delete({ permission: "revoke", title: t.context("action")`Revoke` }),
     }),
 );
 /** A stored OAuth consent. */
@@ -68,8 +66,6 @@ export const OAuthConsent = {
             readonly userId: string;
             /** The scopes the person approved. */
             readonly scopes: readonly string[];
-            /** The installation granted, absent for none. */
-            readonly delegate: Subject | undefined;
         },
         now: number,
         transaction: Transaction,
@@ -84,16 +80,12 @@ export const OAuthConsent = {
                 .findFirst({ where: { clientId, scope: userId } });
         const standing = await read();
         const scopes = [...new Set([...(standing?.scopes ?? []), ...terms.scopes])];
-        const delegate = terms.delegate ?? standing?.delegate ?? null;
 
         // return a consent that already covers the request
         if (
             standing !== undefined &&
             scopes.length === standing.scopes.length &&
-            standing.name === terms.name &&
-            (delegate === null
-                ? standing.delegate === null
-                : standing.delegate !== null && Subject.same(delegate, standing.delegate))
+            standing.name === terms.name
         ) {
             return standing;
         }
@@ -107,13 +99,11 @@ export const OAuthConsent = {
                       name: terms.name,
                       scopes,
                       grantedAt: now,
-                      delegate,
                   })
                 : oauthConsent.call("widen", {
                       ...oauthConsent.target(standing),
                       name: terms.name,
                       scopes,
-                      delegate,
                   });
         await objects.mutate(
             objects.as(oauthConsent, now),

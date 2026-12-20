@@ -10,7 +10,6 @@ import { stage } from "../object/stage.ts";
 import accountPackage from "../package.ts";
 import { implementAccount } from "./account.ts";
 import { implementClient } from "./client.ts";
-import { implementOAuthConsent } from "./consent.ts";
 import { implementDomain } from "./domain.ts";
 import { implementHostname } from "./hostname.ts";
 import { implementGroup } from "./group.ts";
@@ -53,7 +52,6 @@ export function accountServer(options: AccountOptions): PackageImplementation {
             implementOrganization(),
             implementGroup(),
             implementClient(),
-            implementOAuthConsent(),
             implementKey(),
             implementApplication(),
             implementSpace(options.installations, options.entitlement),
