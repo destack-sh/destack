@@ -81,6 +81,7 @@ export const UNIVERSE_PAGES = {
     signOut: "sign-out",
     consent: "consent",
     verification: "verification",
+    grants: "grants",
 } as const;
 
 /** What a path at the universe's origin addresses. */
