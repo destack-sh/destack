@@ -4,6 +4,7 @@ import type { DatabaseConnection } from "@destack/db/database";
 import { type EventKind, EventTime } from "@destack/event";
 import type { EventStore } from "@destack/event/store";
 import { canonicalize, Digest, schema } from "@destack/schema";
+import { StoredStep } from "../method/step.ts";
 import type { CallKey } from "./key.ts";
 import { RequestId, Outcome, Subject } from "@destack/sync";
 
@@ -31,6 +32,8 @@ export interface CallRecording {
     readonly caller?: string;
     /** The call's place in its request, the first when absent. */
     readonly position?: number;
+    /** The steps of the call and the calls it ran, in start order. */
+    readonly steps?: readonly StoredStep[];
 }
 
 /** A call the journal writes, with how it records it. */
@@ -212,6 +215,7 @@ export class Journal {
                     {
                         key,
                         result: { digest: execution.digest, outcome: execution.outcome },
+                        steps: recording.steps ?? [],
                         position: recording.position ?? 0,
                     },
                 ];
@@ -227,7 +231,11 @@ export class Journal {
             throw new TypeError("cannot record calls of two requests in one transaction");
         }
 
-        return { ...first.key, results: keyed.map(({ result }) => result) };
+        return {
+            ...first.key,
+            results: keyed.map(({ result }) => result),
+            steps: keyed.flatMap(({ steps }) => steps),
+        };
     }
 
     /** The call events type's kind, which the journal appends to. */
@@ -322,14 +330,26 @@ export class Journal {
         return recorded.at(-1)?.outcome;
     }
 
+    /** Read the steps of a request's calls in start order, absent before it ran. */
+    async steps(
+        request: RequestIdentity,
+        database: DatabaseConnection = this.database,
+    ): Promise<readonly StoredStep[] | undefined> {
+        const recorded = await database.log.request(request.caller, Journal.#request(request));
+
+        return recorded === undefined
+            ? undefined
+            : schema.array(StoredStep.schema).parse(recorded.steps);
+    }
+
     /** Read a request's recorded call results in order. */
     async #recorded(
         database: DatabaseConnection,
         request: RequestIdentity,
     ): Promise<ReplayEntry[]> {
-        const results = await database.log.replay(request.caller, Journal.#request(request));
+        const recorded = await database.log.request(request.caller, Journal.#request(request));
 
-        return schema.array(ReplayEntry).parse(results ?? []);
+        return schema.array(ReplayEntry).parse(recorded?.results ?? []);
     }
 
     /** Parse the request identifier from a recorded request key, absent when malformed. */

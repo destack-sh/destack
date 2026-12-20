@@ -147,6 +147,7 @@ import { Branch, type BranchEntry, type BranchType } from "../branch/index.ts";
 import { MethodCall, RowRevision, type ResultsOf, type Run } from "../method/call.ts";
 import { CallSite } from "../method/site.ts";
 import { Limits } from "../method/limits.ts";
+import { StoredStep } from "../method/step.ts";
 import { Method } from "../method/method.ts";
 import { callableProcedures } from "../method/procedure.ts";
 import { ACCESS_KINDS, LIST_METHOD, type ObjectStorage, ObjectType } from "../object/object.ts";
@@ -224,6 +225,20 @@ const REPLICA_RETRY_MILLISECONDS = 1000;
 
 /** How long a store waits for a key it acquires to replicate: 5 s, above sub-second replica lag. */
 const ACQUIRE_MILLISECONDS = 5000;
+
+/** A call a predicted call ran, with its rows and result. */
+export interface NestedCall {
+    /** The nested call. */
+    readonly call: sync.Call;
+    /** The object type it acted on. */
+    readonly object: ObjectType;
+    /** Its target's row before it ran, absent for a call on its scope. */
+    readonly before: Row | undefined;
+    /** The row an object method returned, absent for another result. */
+    readonly after: Row | undefined;
+    /** What it returned. */
+    readonly result: unknown;
+}
 
 /** A database's replica: its subscription, and the scope whose publisher streams it. */
 export interface SubscriberEntry {
@@ -406,6 +421,8 @@ type CallOptions = {
     readonly manager?: Manager;
     /** The call running this one inside its transaction, absent for a call sent to the store. */
     readonly parentId?: Identifier<"call">;
+    /** The steps of the request's mutating calls, in start order. */
+    readonly steps?: StoredStep[];
 };
 
 /** A store's chain not known yet, such as a placed space's before its placement arrives. */
@@ -3306,24 +3323,48 @@ export class ObjectStore {
             readonly targets?: ReadonlyMap<string, Row>;
             /** The position of the mutation's next derived identifier, past its earlier calls. */
             readonly position: number;
+            /** The steps of the requests the mutation undoes, by request. */
+            readonly requests?: ReadonlyMap<string, readonly StoredStep[]>;
         },
     ): Promise<{
         readonly results: unknown[];
         readonly changes: readonly RowChange[];
         readonly position: number;
+        readonly nested: readonly NestedCall[];
     }> {
         // run each predicted call in one uncommitted transaction over the replica, as the caller
         const transaction = Transaction.reading(database, options.position);
-        const run = this.#predictor(transaction, mutation.id, options.targets);
+        const nested: NestedCall[] = [];
+        const run = this.#predictor(transaction, mutation.id, options, nested);
         const results: unknown[] = [];
-        for (const entry of mutation.calls) {
-            results.push(await run(entry, caller, true, CallSite.store));
+        try {
+            for (const entry of mutation.calls) {
+                results.push(await run(entry, caller, true, CallSite.store));
+            }
+        } catch (error) {
+            // leave the mutation to its home when the replica lacks a target
+            // NOTE #Suspicious: Submission.predicted types the result, which an unpredicted call leaves undefined
+            if (error instanceof AbsentTarget) {
+                return {
+                    results: mutation.calls.map(() => undefined),
+                    changes: [],
+                    position: options.position,
+                    nested: [],
+                };
+            }
+
+            throw error;
         }
 
         // write the predicted changes into the database
         await transaction.changes.apply(database);
 
-        return { results, changes: transaction.changes.changes, position: transaction.position };
+        return {
+            results,
+            changes: transaction.changes.changes,
+            position: transaction.position,
+            nested,
+        };
     }
 
     /** Report whether a call changes a local object this store serves. */
@@ -5263,7 +5304,11 @@ export class ObjectStore {
     #predictor(
         transaction: Transaction,
         requestId: string,
-        targets: ReadonlyMap<string, Row> | undefined,
+        given: {
+            readonly targets?: ReadonlyMap<string, Row>;
+            readonly requests?: ReadonlyMap<string, readonly StoredStep[]>;
+        },
+        nested: NestedCall[],
     ): Run {
         const runner =
             (isNested: boolean): Run =>
@@ -5296,10 +5341,22 @@ export class ObjectStore {
                         input,
                         caller,
                         requestId,
-                        targets,
+                        given,
                     );
 
-                    return method.execute(context.with({ run: runner(true) }));
+                    // run the call, recording a nested one at its start
+                    const at = nested.length;
+                    const before: Row | undefined = context.target;
+                    const result = await method.execute(context.with({ run: runner(true) }));
+                    if (isNested) {
+                        const isRow = method.result === "object" && result !== undefined;
+                        const after = isRow
+                            ? object.table[TABLE].row(Row.parse(result))
+                            : undefined;
+                        nested.splice(at, 0, { call: entry, object, before, after, result });
+                    }
+
+                    return result;
                 }
             };
 
@@ -5314,7 +5371,10 @@ export class ObjectStore {
         input: JsonObject,
         caller: AccessContext,
         requestId: string,
-        targets?: ReadonlyMap<string, Row>,
+        given: {
+            readonly targets?: ReadonlyMap<string, Row>;
+            readonly requests?: ReadonlyMap<string, readonly StoredStep[]>;
+        },
     ): Promise<MethodCall> {
         // parse the input, resolving the target's key, as the home does
         const method = object.method(name);
@@ -5331,6 +5391,7 @@ export class ObjectStore {
             transaction,
             callId: Identifier.create("call", this.environment),
             isPredicted: true,
+            ...(given.requests === undefined ? {} : { requests: given.requests }),
         };
         const context: MethodCall = new MethodCall({
             object,
@@ -5353,7 +5414,7 @@ export class ObjectStore {
         const known =
             Method.loads(method) && targetId !== undefined
                 ? (transaction.changes.written(object.table, { id: targetId }) ??
-                  targets?.get(targetId))
+                  given.targets?.get(targetId))
                 : undefined;
         const target = await ObjectStore.#load(
             context,
@@ -5522,11 +5583,11 @@ export class ObjectStore {
             return undefined;
         }
 
-        // read a prediction's target as its transaction has it, refusing a missing one
+        // read a prediction's target, leaving a missing one to its home
         if (context.isPredicted) {
             const row = await context.load(targetId, context.transaction, dataflow.EVERYONE);
             if (row === undefined) {
-                throw CallError.missing(object.name, targetId);
+                throw new AbsentTarget(object.name, targetId);
             }
 
             return object.table[TABLE].record(row);
@@ -5893,6 +5954,12 @@ export class ObjectStore {
             await authorization.requireSeen(this.objects);
         }
 
+        // open a request's steps at its first call
+        const steps =
+            options.steps ??
+            (options.request !== undefined && options.parentId === undefined ? [] : undefined);
+        const inner = steps === undefined ? options : { ...options, steps };
+
         // run invoked calls in the call's transaction and scope, skipping the clone for built-in reads
         const isDirectRead =
             prepared === undefined &&
@@ -5903,11 +5970,16 @@ export class ObjectStore {
             : context.with({
                   ...ObjectStore.#preparedFields(prepared),
                   ...(writerId === undefined ? {} : { writerId }),
-                  run: this.#invoker(transaction, context, context.execution.callId, options),
+                  run: this.#invoker(transaction, context, context.execution.callId, inner),
               });
 
         // authorize the call here unless prepared, or asked at its rows' home for a caller acting alone, which the home authorizes
         let executed: unknown;
+        const at = steps?.length;
+        const prior =
+            steps !== undefined && method.onConflict !== undefined
+                ? transaction.changes.copy()
+                : undefined;
         const isHomeQuery = this.#isHomeQuery(object, method);
         try {
             if (prepared === undefined && (!isHomeQuery || caller.actors.length > 0)) {
@@ -5922,6 +5994,26 @@ export class ObjectStore {
         // hide a denial the caller cannot see
         catch (error) {
             throw await this.#conceal(authorization, caller, called.target, error);
+        }
+
+        // record a mutating call's step at its start
+        if (steps !== undefined && at !== undefined && method.mutates) {
+            const isRow = method.result === "object" && executed !== undefined;
+            const after = isRow ? object.table[TABLE].row(Row.parse(executed)) : undefined;
+
+            // read an upsert's row before, from earlier writes or the transaction
+            const id = Method.resultId(executed);
+            const key = id === undefined ? undefined : { id };
+            const earlier =
+                prior === undefined || key === undefined
+                    ? undefined
+                    : prior.written(object.table, key);
+            const original =
+                earlier === undefined && prior !== undefined && key !== undefined
+                    ? transaction.changes.change(object.table, key)?.before
+                    : earlier;
+            const before: Row | undefined = context.target ?? original ?? undefined;
+            steps.splice(at, 0, StoredStep.of(object, name, input, { before, after }, executed));
         }
 
         // present the result, track changes and record the call
@@ -5968,6 +6060,7 @@ export class ObjectStore {
             options.request,
             options.component,
             transaction.changes.writes("every") > writes || prepared !== undefined,
+            steps ?? [],
         );
 
         return presented;
@@ -6006,11 +6099,12 @@ export class ObjectStore {
         options: CallOptions,
     ): Run {
         // pass the call's options down as the nested calls' parent
-        const { writerId, requestId, component } = options;
+        const { writerId, requestId, component, steps } = options;
         const recorded: CallOptions = {
             ...(writerId === undefined ? {} : { writerId }),
             ...(requestId === undefined ? {} : { requestId }),
             ...(component === undefined ? {} : { component }),
+            ...(steps === undefined ? {} : { steps }),
             parentId,
         };
 
@@ -6427,6 +6521,7 @@ export class ObjectStore {
         request: CallRequest | undefined,
         component: string | undefined,
         isEffective: boolean,
+        steps: readonly StoredStep[],
     ): void {
         // record only a principal's calls, a nested call taking effect within its parent
         if (context.execution.parentId !== undefined) {
@@ -6465,9 +6560,17 @@ export class ObjectStore {
             package: this.#implementing(object),
             ...(component === undefined ? {} : { component }),
         });
-        transaction.batch(this.#calls, () =>
-            recorder.ended(object.audit(name), recorded, "activity", isAudited, journaled),
-        );
+        transaction.batch(this.#calls, () => {
+            const record = recorder.ended(
+                object.audit(name),
+                recorded,
+                "activity",
+                isAudited,
+                journaled,
+            );
+
+            return { ...record, recording: { ...record.recording, steps } };
+        });
     }
 
     /** Give a prepared creation without an identifier a fresh one, for its prepared work. */
@@ -6925,4 +7028,12 @@ function requireIdentifier(value: unknown): string {
     }
 
     return IDENTIFIER.parse(value);
+}
+
+/** A prediction's target the replica lacks. */
+class AbsentTarget extends Error {
+    /** Describe the target by its type and identifier. */
+    constructor(type: string, id: string) {
+        super(`${type} '${id}' is not in the replica`);
+    }
 }

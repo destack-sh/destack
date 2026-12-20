@@ -52,7 +52,8 @@ import { EventLog } from "../query/event.ts";
 import { ListFields, QueryFields, ViewFields } from "../replica/replica.ts";
 import type { ObjectType, CreateField } from "../object/object.ts";
 
-import { BatchIds, ObjectRecord, LabelFields } from "./record.ts";
+import { ObjectRecord, LabelFields } from "./record.ts";
+import { BatchIds } from "./step.ts";
 
 import type { MethodLimits } from "./limits.ts";
 import { Transitions } from "../trait/transition.ts";

@@ -102,6 +102,7 @@ test("derive and describe routes", () => {
         revoke: "DELETE /spaces/{spaceId}/tasks/{id}/relationships/{relationshipId}",
         detach: "POST /spaces/{spaceId}/tasks/{id}/detach",
         attach: "POST /spaces/{spaceId}/tasks/{id}/attach",
+        undo: "POST /spaces/{spaceId}/tasks/{id}/undo",
     });
 
     // audit each change with its target, and reads only of read-audited types
@@ -1651,7 +1652,13 @@ test("suspend and resume scopes", () => {
         },
         traits: [suspendable({ by: "manage" })],
     });
-    expect(Object.keys(room.methods).toSorted()).toEqual(["get", "list", "resume", "suspend"]);
+    expect(Object.keys(room.methods).toSorted()).toEqual([
+        "get",
+        "list",
+        "resume",
+        "suspend",
+        "undo",
+    ]);
 });
 
 /** Serve tasks, remarks, versions and folders in a space to a scenario's caller. */

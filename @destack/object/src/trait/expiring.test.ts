@@ -133,6 +133,7 @@ test("remove expired objects", async () => {
         "detach",
         "get",
         "list",
+        "undo",
         "update",
     ]);
     const left = async () =>

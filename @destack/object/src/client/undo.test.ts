@@ -9,7 +9,7 @@ import { defineDatabase, eq, TABLE } from "@destack/db";
 import type { DatabaseConnection } from "@destack/db/database";
 import { TestDatabase } from "@destack/db/test";
 import { definePackage } from "@destack/object";
-import { Scope } from "@destack/sync";
+import { ObjectReference, Scope } from "@destack/sync";
 import { testCallKey } from "@destack/object/test";
 import { DeviceReplica } from "../device/index.ts";
 import {
@@ -23,7 +23,7 @@ import {
     shareable,
 } from "../index.ts";
 import { implementPackage } from "../server/index.ts";
-import { found, schema } from "@destack/schema";
+import { found, present, schema } from "@destack/schema";
 import { serveNotes, spaceId } from "../../tests/fixture/device.ts";
 import { note, notebook } from "../test/note.ts";
 import { openSpace, space, spacePrincipal } from "../test/space.ts";
@@ -32,6 +32,7 @@ import objectPackage from "../package.ts";
 import { argument, plural, t } from "@destack/locale";
 import { ObjectStore } from "../server/store.ts";
 import { testLocal } from "../test/server.ts";
+import { Subscription } from "./query.ts";
 
 /** Folders with pages. */
 const folder = defineObject(
@@ -99,6 +100,89 @@ const tally = defineObject(
         title: t`${plural(argument("count"), { one: "tally", other: "tallies" })}`,
         scope: space,
         fields: { count: field.bigint(), label: field.string() },
+        traits: [shareable({})],
+    },
+    (method) => ({ create: method.create(), update: method.update() }),
+);
+
+/** Sprints whose wrap finishes them and moves their open items to another sprint. */
+const sprint = defineObject(
+    {
+        name: "sprint",
+        plural: "sprints",
+        title: t`${plural(argument("count"), { one: "sprint", other: "sprints" })}`,
+        scope: space,
+        fields: {
+            title: field.string(),
+            startsAt: field.time(),
+            endsAt: field.time().optional(),
+            itemCount: field.rollup("count", "items"),
+            status: field
+                .state({
+                    initial: "running",
+                    final: ["finished"],
+                    moves: "any",
+                    states: { running: { title: t`Running` }, finished: { title: t`Finished` } },
+                    transitions: {
+                        finish: {
+                            from: ["running"],
+                            to: "finished",
+                            permission: "write",
+                            fields: ["endsAt"],
+                        },
+                    },
+                })
+                .labeled(t`status`),
+        },
+        traits: [shareable({})],
+    },
+    (method) => ({
+        create: method.create(),
+        update: method.update(),
+        wrap: method.mutation({
+            title: t`Wrap`,
+            permission: "write",
+            input: schema.object({ endsAt: schema.number(), next: ObjectReference }),
+            inverse: () => [],
+            isPredicted: true,
+        }),
+    }),
+).implement({
+    methods: {
+        // finish the sprint, then move its open items to the next
+        wrap: async (call) => {
+            const where = {
+                sprint: { id: schema.identifier("sprint").parse(call.id) },
+                status: "open",
+            } as const;
+            const open = await call.read(item).findMany({ where });
+            const finish = sprint.record(
+                "finish",
+                { id: call.id, endsAt: call.input.endsAt },
+                call.scope,
+            );
+            const moves = open.map((row) =>
+                item.record("update", { id: row.id, sprint: call.input.next }, call.scope),
+            );
+            await call.mutate(call.caller, [finish, ...moves]);
+
+            return call.target;
+        },
+    },
+});
+
+/** Sprint items, open or done. */
+const item = defineObject(
+    {
+        name: "item",
+        plural: "items",
+        title: t`${plural(argument("count"), { one: "item", other: "items" })}`,
+        scope: space,
+        fields: {
+            title: field.string(),
+            status: field.enum(["open", "done"]),
+            sprint: field.reference(() => sprint).optional(),
+        },
         traits: [shareable({})],
     },
     (method) => ({ create: method.create(), update: method.update() }),
@@ -427,7 +511,7 @@ test("undo and redo updates and creations", async () => {
 
     // undo the creation into the trash and redo it
     const trashed = async () =>
-        (await alice.note.findMany({ scope: spaceId, deleted: "only" })).map((item) => item.id);
+        (await alice.note.findMany({ scope: spaceId, deleted: "only" })).map((row) => row.id);
     await device.client.$undoStack.undo();
     expect([await read(device.client), await trashed()]).toEqual([undefined, [id]]);
     await device.client.$undoStack.redo();
@@ -788,6 +872,199 @@ test("undo an exact integer", async () => {
         await read(storage.database),
         worldTelemetry(client.$environment).exceptions(),
     ]).toEqual([[{ count: 2n ** 62n, label: "a" }], [{ count: 2n ** 62n, label: "a" }], []]);
+    await client.$close();
+});
+
+test("undo and redo a call's nested updates in one entry", async () => {
+    // serve sprints and items on a syncing device
+    const world = testSimulation().environment("test");
+    const storage = await TestDatabase.create(
+        defineDatabase({
+            name: "main",
+            ...tablesOf({
+                packages: [objectPackage, { objects: { sprint, item }, tables: [] }],
+                follows: [],
+                tables: [],
+            }),
+        }),
+        { environment: world, isMigrated: true },
+    );
+    onTestFinished(() => storage.close());
+    await openSpace(storage.database, world, spaceId);
+    const sprints = definePackage({ ...testIdentity, objects: [sprint, item] });
+    const served = TestObjectStore.serve(
+        await ObjectStore.memory(space.reference(Scope.universe.id, spaceId), {
+            servers: [testLocal(implementPackage(sprints, {}))],
+            chain: async () => undefined,
+            environment: world,
+            origin: { package: PackageVersion.of(sprints) },
+            principal: spacePrincipal(spaceId),
+            callKey: testCallKey,
+            events: await testEvents(storage.database, world),
+        }),
+    );
+    onTestFinished(() => served[Symbol.asyncDispose]());
+    const local = await TestDatabase.create(DeviceReplica.tables({ sprint, item }), {
+        environment: world,
+        dialect: "sqlite",
+        storage: "file",
+    });
+    onTestFinished(() => local.close());
+    await DeviceReplica.migrate(local.database, spaceId, { sprint, item });
+    const client = await DeviceReplica.open({
+        environment: world,
+        database: local.database,
+        objects: { sprint, item },
+        scope: spaceId,
+        caller: principal.user.reference("universe", users.alice),
+        remote: served.as(users.alice).connect(sprints, { scope: spaceId }),
+    });
+    const loops = new TaskGroup();
+    loops.run((signal) => client.$follow(signal));
+    loops.run((signal) => client.$push(signal));
+
+    // finish a sprint, moving its two open items to the next
+    const first = await client.sprint.create({ title: "One", startsAt: 5 }).predicted;
+    const next = await client.sprint.create({ title: "Two", startsAt: 6 }).predicted;
+    const at = sprint.reference(spaceId, first.id);
+    await client.item.create({ title: "Draft", status: "open", sprint: at }).predicted;
+    await client.item.create({ title: "Plan", status: "open", sprint: at }).predicted;
+
+    // follow the first sprint by its identifier, as an inspector does
+    const watched = client.sprint.findMany({ where: { id: { in: [first.id] } } }).subscribe();
+    onTestFinished(() => watched.close());
+    await watched.ready;
+
+    // read the first sprint alone, so the replica lacks the next
+    await client.sprint.findFirst({ where: { id: first.id } });
+    await client.sprint.wrap({
+        id: first.id,
+        endsAt: 1,
+        next: sprint.reference(spaceId, next.id),
+    });
+    const read = async () => [
+        (await client.sprint.findFirst({ where: { id: first.id } }))?.status,
+        ...(await client.item.findMany({ orderBy: { title: "asc" } })).map((row) => row.sprint?.id),
+    ];
+    const finished = await read();
+
+    // undo the finish in one entry, then redo it
+    await client.$undoStack.undo();
+    const undone = await read();
+    const followed = (await watched.read()).map((row) => [row.title, row.status]);
+    const restored = await client.sprint.findFirst({ where: { id: first.id } });
+    await client.$undoStack.redo();
+    const redone = await read();
+    await loops.close();
+
+    expect({ finished, undone, followed, redone }).toEqual({
+        finished: ["finished", next.id, next.id],
+        undone: ["running", first.id, first.id],
+        followed: [["One", "running"]],
+        redone: ["finished", next.id, next.id],
+    });
+
+    // expect the sprint's whole row back
+    const { revision, updatedAt, statusChangedAt, updatedBy, ...kept } = present(
+        restored,
+        "the sprint",
+    );
+    const { revision: _, updatedAt: __, statusChangedAt: ___, updatedBy: ____, ...was } = first;
+    expect(kept).toEqual({ ...was, itemCount: 2 });
+    await client.$close();
+});
+
+test("undo a wrap of items the device never read", async () => {
+    // serve sprints and items on a syncing device
+    const world = testSimulation().environment("test");
+    const storage = await TestDatabase.create(
+        defineDatabase({
+            name: "main",
+            ...tablesOf({
+                packages: [objectPackage, { objects: { sprint, item }, tables: [] }],
+                follows: [],
+                tables: [],
+            }),
+        }),
+        { environment: world, isMigrated: true },
+    );
+    onTestFinished(() => storage.close());
+    await openSpace(storage.database, world, spaceId);
+    const sprints = definePackage({ ...testIdentity, objects: [sprint, item] });
+    const served = TestObjectStore.serve(
+        await ObjectStore.memory(space.reference(Scope.universe.id, spaceId), {
+            servers: [testLocal(implementPackage(sprints, {}))],
+            chain: async () => undefined,
+            environment: world,
+            origin: { package: PackageVersion.of(sprints) },
+            principal: spacePrincipal(spaceId),
+            callKey: testCallKey,
+            events: await testEvents(storage.database, world),
+        }),
+    );
+    onTestFinished(() => served[Symbol.asyncDispose]());
+    const local = await TestDatabase.create(DeviceReplica.tables({ sprint, item }), {
+        environment: world,
+        dialect: "sqlite",
+        storage: "file",
+    });
+    onTestFinished(() => local.close());
+    await DeviceReplica.migrate(local.database, spaceId, { sprint, item });
+    const client = await DeviceReplica.open({
+        environment: world,
+        database: local.database,
+        objects: { sprint, item },
+        scope: spaceId,
+        caller: principal.user.reference("universe", users.alice),
+        remote: served.as(users.alice).connect(sprints, { scope: spaceId }),
+    });
+    const loops = new TaskGroup();
+    loops.run((signal) => client.$follow(signal));
+    loops.run((signal) => client.$push(signal));
+
+    // give the first sprint an item on the device and one straight at the space
+    const first = await client.sprint.create({ title: "One", startsAt: 5 });
+    const next = await client.sprint.create({ title: "Two", startsAt: 6 });
+    const at = sprint.reference(spaceId, first.id);
+    await client.item.create({ title: "Draft", status: "open", sprint: at });
+    const remote = served.as(users.alice).client(sprints);
+    await remote.item.create({ spaceId, title: "Plan", status: "open", sprint: at });
+
+    // read both sprints and only the device's own item
+    await client.sprint.findMany({});
+    await client.item.findMany({ where: { title: "Draft" } });
+
+    // follow the first sprint while finishing it, then stop
+    const before = client.sprint.findMany({ where: { id: { in: [first.id] } } }).subscribe();
+    await before.ready;
+
+    // finish it into the next, then undo once the space moved both
+    await client.sprint.wrap({
+        id: first.id,
+        endsAt: 1,
+        next: sprint.reference(spaceId, next.id),
+    });
+    await before.close();
+    await client.$undoStack.undo();
+
+    // follow the first sprint again once undone
+    const watched = client.sprint.findMany({ where: { id: { in: [first.id] } } }).subscribe();
+    onTestFinished(() => watched.close());
+    const stopping = new AbortController();
+    let followed: unknown[] = [];
+    for await (const rows of Subscription.values(watched, stopping.signal)) {
+        followed = rows.map((row) => [row.title, row.status, row.startsAt]);
+        break;
+    }
+    await loops.close();
+    expect(followed).toEqual([["One", "running", 5]]);
+
+    // read both items back in the first sprint at the space
+    const items = await remote.item.findMany({ orderBy: { title: "asc" }, scope: spaceId });
+    expect(items.map((row) => [row.title, row.sprint?.id])).toEqual([
+        ["Draft", first.id],
+        ["Plan", first.id],
+    ]);
     await client.$close();
 });
 

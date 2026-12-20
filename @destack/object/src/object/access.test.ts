@@ -618,7 +618,7 @@ test("make principals partitions", () => {
         ],
         shared: [shared.policy.definition.partition, shared.isPartition, "grant" in shared.methods],
     }).toEqual({
-        partitioned: [true, true, ["attach", "create", "detach", "get", "invite", "list"]],
+        partitioned: [true, true, ["attach", "create", "detach", "get", "invite", "list", "undo"]],
         shared: [undefined, false, true],
     });
 });

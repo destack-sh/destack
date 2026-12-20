@@ -2,6 +2,7 @@ import type { Identifier } from "@destack/schema";
 import type { Snapshot, Transaction } from "@destack/db/database";
 import type { Authorization } from "../server/authorization.ts";
 import type { ObjectStore } from "../server/store.ts";
+import type { StoredStep } from "./step.ts";
 
 /** Where a call executes: a store's transaction at the home, or predicting the home. */
 export type Execution = {
@@ -29,5 +30,7 @@ export type Execution = {
     | {
           /** The store predicts its home's execution, whose authorization decides the call. */
           readonly isPredicted: true;
+          /** The steps of the requests the prediction undoes, by request. */
+          readonly requests?: ReadonlyMap<string, readonly StoredStep[]>;
       }
 );

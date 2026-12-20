@@ -178,6 +178,7 @@ import {
 } from "../trait/controlled.ts";
 import { type Progress, type Standing, Status } from "./status.ts";
 import { Declarable } from "../trait/declarable.ts";
+import { Undoable } from "../trait/undoable.ts";
 import { type AttachmentOn, nested, type NestedDefinition } from "../trait/nested.ts";
 import { movable, type MoveMethodMap } from "../trait/move.ts";
 import { transitions, type TransitionMethodMap } from "../trait/transition.ts";
@@ -5954,16 +5955,26 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
                               attach: Method.declared(Declarable.attach),
                           }
                         : {};
-                    const clash = [...Object.keys(traitMethods), ...Object.keys(managing)].find(
-                        (name) => Object.hasOwn(defined ?? {}, name),
+
+                    // derive undo for a stored type with an invertible client method
+                    const storage = ObjectType.storageKind(definition.storage);
+                    const isInvertible =
+                        (storage === "durable" || storage === "local") &&
+                        Object.values({ ...declared, ...traitMethods, ...managing }).some(
+                            (method) => method.inverse !== undefined && Method.isRouted(method),
+                        );
+                    const undoing = isInvertible ? { undo: Method.declared(Undoable.undo) } : {};
+                    const derived = [traitMethods, managing, undoing].flatMap((methods) =>
+                        Object.keys(methods),
                     );
+                    const clash = derived.find((name) => Object.hasOwn(defined ?? {}, name));
                     if (clash !== undefined) {
                         throw new TypeError(
                             `object '${definition.name}' declares or removes method '${clash}', but a trait derives it`,
                         );
                     }
 
-                    return { ...declared, ...traitMethods, ...managing };
+                    return { ...declared, ...traitMethods, ...managing, ...undoing };
                 },
                 definition: (methods) => {
                     // derive the table, which a tree's parent refers to this type for

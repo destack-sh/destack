@@ -47,6 +47,7 @@ import { Environment, TaskGroup } from "@destack/environment";
 import objectPackage from "../package.ts";
 import { argument, plural, t } from "@destack/locale";
 import { pagesPackage, page, pageDatabase } from "../../tests/fixture/page.ts";
+import { closingPackage, renamingPackage } from "../test/lane.ts";
 import { BuildLayer } from "@destack/package/manifest";
 import { ResourceContext } from "@destack/resource/context";
 import { ObjectCollection } from "@destack/object/client";
@@ -1257,6 +1258,34 @@ const labelsPackage = definePackage(
     },
     { package: LABELS },
 );
+
+test("take a transition input a later release adds", async () => {
+    // store a lane of the first release
+    const simulation = testSimulation();
+    const scope = space.reference(Scope.universe.id, "space-01996ab0-0000-7000-8000-000000000403");
+    await using objects = await TestObjectStore.open({
+        packages: [closingPackage],
+        scope,
+        simulation,
+        owners: [principal.user.reference(Scope.universe.id, users.alice)],
+    });
+    const lanes = objects.as(users.alice).client(closingPackage);
+    const lane = await lanes.lane.create({ spaceId: objects.scope, title: "Today" });
+
+    // apply the later release, then close the lane with a new title
+    objects.apply([testLocal(implementPackage(renamingPackage, {}))]);
+    const renaming = objects.as(users.alice).client(renamingPackage);
+    const closed = await renaming.lane.close({
+        spaceId: objects.scope,
+        id: lane.id,
+        title: "Done",
+    });
+
+    expect({ status: closed.status, title: closed.title }).toEqual({
+        status: "closed",
+        title: "Done",
+    });
+});
 
 test("serve a later applied package", async () => {
     // serve notes and pages over a database that stores labels too

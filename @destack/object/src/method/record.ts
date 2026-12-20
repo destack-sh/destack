@@ -13,12 +13,9 @@ import { type InputObject, InputSchema } from "./input.ts";
 import type { CreateOptions, Variants } from "./builder.ts";
 import type { MethodVisibility } from "./method.ts";
 import type { MethodProcedure, ObjectSchema } from "./procedure.ts";
-import { Step } from "./step.ts";
+import { BatchIds, Step } from "./step.ts";
 import { Casing } from "../object/name.ts";
 import type { ObjectType } from "../object/object.ts";
-
-/** The identifiers of the objects a bulk creation created, in item order. */
-export const BatchIds = schema.object({ ids: schema.array(schema.string()) });
 
 /** One item of a bulk call: one creation's or one update's fields. */
 export const BatchItem = schema.jsonObject();

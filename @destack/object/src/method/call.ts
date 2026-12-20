@@ -92,7 +92,7 @@ import { CallError } from "../error/index.ts";
 import { Chunk } from "../text/chunk.ts";
 import { textChunkTable } from "../text/table.ts";
 import { Method, type MethodConflict } from "./method.ts";
-import { Step } from "./step.ts";
+import { Step, StoredStep } from "./step.ts";
 import { EventLog } from "../query/event.ts";
 import { Transitions } from "../trait/transition.ts";
 import { Orderable, orderable } from "../trait/orderable.ts";
@@ -576,6 +576,24 @@ export class MethodCall<
     /** Whether the store predicts the call, recording its writes in its outbox for its home. */
     get isPredicted(): boolean {
         return this.#location.kind === "store" && this.#location.isPredicted;
+    }
+
+    /** Read the steps of a caller's request in the call's scope, absent when not found. */
+    async steps(request: string): Promise<readonly StoredStep[] | undefined> {
+        const execution = this.execution;
+
+        // read the device's record in a prediction, else the home's log
+        if (execution.isPredicted) {
+            return execution.requests?.get(request);
+        } else {
+            const identity = {
+                caller: Caller.key(this.caller),
+                scope: this.scope,
+                requestId: request,
+            };
+
+            return execution.store.journal.steps(identity, execution.transaction.database);
+        }
     }
 
     /** The transaction of the call's writes, at the home or in a prediction. */
