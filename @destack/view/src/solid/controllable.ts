@@ -1,4 +1,4 @@
-import { type Accessor, action, createOptimistic, createSignal, untrack } from "@solidjs/signals";
+import { type Accessor, action, createOptimistic, createSignal, untrack } from "solid-js";
 
 /** A value its keeper keeps unless its owner controls it by passing it. */
 export interface ControllableValue<Value> {
