@@ -470,7 +470,9 @@ export class Origin {
         const { visitor } = page;
         const here = `${url.pathname}${url.search}`;
         if (visitor.kind !== "person" && prompt === "none") {
-            return answer({ error: "login_required" });
+            return answer({
+                error: visitor.isOutdated ? "interaction_required" : "login_required",
+            });
         } else if (visitor.kind !== "person") {
             return this.#signIn(url.origin, here, page, { requested: [] });
         }
@@ -925,6 +927,13 @@ export class Origin {
                 { data: { installation: found.name } },
             );
         }
+        // refuse a frame whose person holds a session of an earlier revision of Home
+        else if (refused === "interaction_required") {
+            throw MachineError.of(
+                "SESSION_CONFLICT",
+                "cannot sign in the frame at Home: its session names an earlier revision of Home",
+            );
+        }
         // refuse a frame whose person is signed out of Home
         else if (refused === "login_required") {
             throw MachineError.of(
@@ -1302,7 +1311,7 @@ export class Origin {
         }
         // load a page or a frame launched under an earlier revision as a visitor, who signs in again
         else if (isOutdated && ViewState.navigation(request) !== undefined) {
-            return ANONYMOUS_VISITOR;
+            return OUTDATED_VISITOR;
         }
         // refuse any other request with it
         else if (session === undefined || session.installation !== found.id) {
@@ -2412,10 +2421,19 @@ type PagePerson = ExchangeSubject & {
 };
 
 /** Who a page serves: a person, or an anonymous visitor reading what anyone may. */
-type PageVisitor = PagePerson | { readonly kind: "anonymous" };
+type PageVisitor =
+    | PagePerson
+    | {
+          readonly kind: "anonymous";
+          /** Whether the visitor holds a session of an earlier revision. */
+          readonly isOutdated: boolean;
+      };
 
 /** The anonymous visitor, whom a route and an origin without a session serve. */
-const ANONYMOUS_VISITOR: PageVisitor = { kind: "anonymous" };
+const ANONYMOUS_VISITOR: PageVisitor = { kind: "anonymous", isOutdated: false };
+
+/** The visitor whose session names an earlier revision of the installation. */
+const OUTDATED_VISITOR: PageVisitor = { kind: "anonymous", isOutdated: true };
 
 /** The mount of an installation's own origin, its pages at the root. */
 export const ORIGIN_MOUNT: ViewMount = { kind: "origin", base: "" };
