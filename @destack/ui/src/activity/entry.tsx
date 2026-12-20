@@ -41,12 +41,11 @@ import {
     ObjectChipTitle,
     ObjectChipTrigger,
 } from "../object-chip/index.ts";
-import { Badge } from "../badge/index.ts";
 import { Button } from "../button/index.ts";
-import { ChoiceIcon } from "../choice-icon/index.ts";
 import { Icon } from "../icon/index.ts";
 import { RelativeTime } from "../relative-time/index.ts";
 import { Text } from "../text/index.ts";
+import { Value } from "../value-field/index.ts";
 import {
     ActivityActor,
     ActivityBadge,
@@ -60,6 +59,7 @@ import {
     ActivityQuote,
     ActivityText,
     ActivityTime,
+    ActivityValue,
     ActivityVerb,
 } from "./activity.tsx";
 
@@ -448,13 +448,11 @@ export function ActivityUpdateCard(properties: {
     /** The update. */
     readonly update: ActivityUpdateRow;
 }): JSX.Element {
-    // read the health as its field titles and colors it
     const locale = useLocale();
-    const health = () => update.fields.health.choice(properties.update.health, locale());
 
     return (
         <ActivityCard>
-            {/* Author and time */}
+            {/* Author, health and time */}
             <ActivityLine>
                 <ActivityActor>
                     <ObjectChip reference={properties.update.author}>
@@ -466,18 +464,15 @@ export function ActivityUpdateCard(properties: {
                     </ObjectChip>
                 </ActivityActor>
                 <ActivityVerb>{locale().render(t`posted an update`)}</ActivityVerb>
+                <ActivityValue>
+                    <Value type={update.valueType("health")} value={properties.update.health} />
+                </ActivityValue>
                 <ActivityTime>
                     <RelativeTime value={properties.update.createdAt} length="narrow" />
                 </ActivityTime>
             </ActivityLine>
 
-            {/* Health, then the note */}
-            <ActivityLine>
-                <Badge variant="soft" color={Hue.parse(health().color)}>
-                    <ChoiceIcon choice={health()} />
-                    {health().title}
-                </Badge>
-            </ActivityLine>
+            {/* Note */}
             <ActivityCommentBody body={properties.update.body} />
         </ActivityCard>
     );
