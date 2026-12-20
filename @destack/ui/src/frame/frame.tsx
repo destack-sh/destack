@@ -295,6 +295,8 @@ function FrameWindow(properties: { readonly view: View }): JSX.Element {
                     navigation.navigate(url.href, { history, state });
                 },
                 traverse: (delta) => navigation.go(delta),
+                leave: (url, history) =>
+                    history === "push" ? navigation.assign(url) : navigation.replace(url),
                 prompt: async (question) => await actions.ask(question),
                 open: (object) => {
                     // log the panel's open, then show the object
