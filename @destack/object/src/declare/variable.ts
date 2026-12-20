@@ -86,6 +86,8 @@ export type ActionSource = "selected" | "current" | "picked";
 export interface PlaceValue<Value = unknown> {
     /** The key, unique among the keys places give values by. */
     readonly key: string;
+    /** Whether the person's presence carries the value to the others on the object. */
+    readonly isShared: boolean;
     /** The value places give, as a type only. */
     readonly [VALUE]?: Value;
 }
@@ -126,6 +128,11 @@ export class ObjectInput<
     /** The key of the objects a place gives for the type and the source. */
     get key(): string {
         return ObjectInput.keyOf(this.source, this.object.typeReference);
+    }
+
+    /** Whether others see the objects: those selected, never the current one or a pick. */
+    get isShared(): boolean {
+        return this.source === "selected";
     }
 
     /** List the nearest objects some places give: those selected, or the current one alone. */
@@ -216,6 +223,11 @@ export class ObjectStart<Object extends ObjectType = ObjectType> implements Plac
         return `creating:${this.object.package.id}/${this.object.name}`;
     }
 
+    /** Whether others see what an object starts with, which they never do. */
+    get isShared(): boolean {
+        return false;
+    }
+
     /** Find how near the nearest place giving it is, absent where none does. */
     nearest(places: readonly Place[]): number | undefined {
         const index = places.findIndex((place) => place.get(this.key) !== undefined);
@@ -253,6 +265,8 @@ export class PlaceKey<
     readonly label: Message | undefined;
     /** The value's schema. */
     readonly schema: Type;
+    /** Whether the person's presence carries the value to the others on the object. */
+    readonly isShared: boolean;
     /** Whether the action runs without it. */
     readonly isOptional: Optional;
 
@@ -264,6 +278,7 @@ export class PlaceKey<
         this.name = definition.name;
         this.label = definition.label;
         this.schema = definition.schema;
+        this.isShared = definition.isShared ?? false;
     }
 
     /** Build the variable a call reads the value by, with the fields of an object's. */
@@ -290,11 +305,11 @@ export class PlaceKey<
 
     /** Let the action run without it, as a schema's property may be absent. */
     exactOptional(): PlaceKey<Type, true> {
-        const { name, label } = this;
+        const { name, label, isShared } = this;
 
         return new PlaceKey(
             this.package,
-            { name, schema: this.schema, ...(label === undefined ? {} : { label }) },
+            { name, schema: this.schema, isShared, ...(label === undefined ? {} : { label }) },
             true,
         );
     }
@@ -313,6 +328,8 @@ export interface PlaceKeyDefinition<Type extends schema.Schema = schema.Schema> 
     readonly label?: Message;
     /** The value's schema. */
     readonly schema: Type;
+    /** Whether the person's presence shows the value to others, by default not. */
+    readonly isShared?: boolean;
 }
 
 /** Declare a key places hold a typed value under, which actions take as an input. */

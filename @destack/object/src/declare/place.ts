@@ -6,10 +6,23 @@ import { ObjectInput, type PlaceValue } from "./variable.ts";
 export class Place {
     /** The values, by key. */
     readonly #values: ReadonlyMap<string, JsonValue>;
+    /** The keys of the values the person's presence carries to the others on the object. */
+    readonly #shared: ReadonlySet<string>;
 
     /** Create a place without values, or with those by key. */
-    constructor(values: ReadonlyMap<string, JsonValue> = new Map()) {
+    constructor(
+        values: ReadonlyMap<string, JsonValue> = new Map(),
+        shared: ReadonlySet<string> = new Set(),
+    ) {
         this.#values = values;
+        this.#shared = shared;
+    }
+
+    /** Create the place others see of a person, from the values their presence carries. */
+    static of(values: Readonly<Record<string, JsonValue>>): Place {
+        const map = new Map(Object.entries(values));
+
+        return new Place(map, new Set(map.keys()));
     }
 
     /** Create a place with current objects, whatever their types. */
@@ -27,13 +40,18 @@ export class Place {
             ObjectInput.keyOf("selected", reference),
         );
 
-        return new Place(byType);
+        return new Place(byType, new Set(byType.keys()));
     }
 
     /** Give a key's value too. */
     with<Value>(key: PlaceValue<Value>, value: Readonly<Value> & JsonValue): Place {
-        return new Place(new Map([...this.#values, [key.key, value]]));
+        // share it too where its key is shared
+        const values = new Map([...this.#values, [key.key, value]]);
+        const shared = key.isShared ? new Set([...this.#shared, key.key]) : this.#shared;
+
+        return new Place(values, shared);
     }
+
 
     /** Read the value a key has here, absent for none. */
     get(key: string): JsonValue | undefined {
