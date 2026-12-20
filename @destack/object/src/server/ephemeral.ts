@@ -164,7 +164,7 @@ export class EphemeralStorage implements AsyncDisposable {
     }
 
     /** Key a writer by its caller and identifier. */
-    static writerKey(caller: AccessContext, writerId: string): string {
+    static writerKey(caller: Pick<AccessContext, "subject" | "actors">, writerId: string): string {
         return JSON.stringify([Caller.key(caller), writerId]);
     }
 
