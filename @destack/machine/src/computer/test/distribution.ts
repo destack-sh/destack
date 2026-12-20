@@ -75,20 +75,27 @@ export const LAYER_VARIABLE = "DESTACK_MACHINE_LAYER";
 /** The run variable with the images of the packages only scenarios install, by name. */
 export const SCENARIOS_VARIABLE = "DESTACK_MACHINE_SCENARIOS";
 
-/** The commit SHA of a pre-built distribution in the cache directory. */
-const DISTRIBUTION_COMMIT_VARIABLE = "DESTACK_WARM_COMMIT";
+/** The commit SHA of a prebuilt distribution in the cache directory. */
+const DISTRIBUTION_COMMIT_VARIABLE = "DESTACK_PREBUILD_COMMIT";
 
-/** The retention root name for the current commit's warmed distribution images. */
-const WARM_ROOT = "destack:test:warm";
+/** The retention root name for the current commit's prebuilt distribution images. */
+const PREBUILD_ROOT = "destack:test:prebuild";
 
 /** A distribution's built images, scenario images and layer directory. */
-const DistributionBuild = schema.object({
+export const DistributionBuild = schema.object({
     built: schema.record(schema.string(), Digest),
     scenario: schema.record(schema.string(), Digest),
     layer: schema.string(),
 });
 /** A distribution's built images, scenario images and layer directory. */
-type DistributionBuild = schema.Infer<typeof DistributionBuild>;
+export type DistributionBuild = schema.Infer<typeof DistributionBuild>;
+
+/** A Vitest setup returned by `TestDistribution.setup`, carrying its fixtures for prebuilds. */
+export interface TestDistributionSetup {
+    (project: TestProject, prebuilt?: DistributionBuild): Promise<() => Promise<void>>;
+    /** The package's own fixtures, by name and directory. */
+    readonly fixtures: Readonly<Record<string, string>>;
+}
 
 /** The platform packages a test distribution ships, built from the workspace as releases are. */
 export const PLATFORM_PACKAGES = [
@@ -120,8 +127,8 @@ const TEST_COMMIT = "0".repeat(40);
 /** How long a region home may take to serve its forge: 30 s for a fresh home's deploy. */
 const FORGE_MILLISECONDS = 30_000;
 
-/** The most bytes `TestDistribution.warm` retains in the shared build store: 1 GiB. */
-const WARM_MAX_BYTES = 1024 * 1024 * 1024;
+/** The most bytes `TestDistribution.prebuild` retains in the shared build store: 1 GiB. */
+const PREBUILD_MAX_BYTES = 1024 * 1024 * 1024;
 
 /** The machine package's own setup module, whose base scenarios downstream packages reuse. */
 const MACHINE_SETUP = new URL("./setup.ts", import.meta.url);
@@ -188,14 +195,15 @@ export class TestDistribution implements ReleaseRegistry, AsyncDisposable {
             /** The machine scenarios whose images the tests start from, built before they run. */
             readonly scenarios?: readonly Scenario[];
         } = {},
-    ): (project: TestProject) => Promise<() => Promise<void>> {
+    ): TestDistributionSetup {
         const { fixtures = {}, images = [], scenarios = [] } = options;
 
-        return async (project) => {
-            // build the images and the layer
+        const run = async (project: TestProject, prebuilt?: DistributionBuild) => {
+            // build the images and the layer, or reuse the one prebuild compiled
             const host = testHost();
             const { log } = TelemetryScope.of(import.meta.destack.package, host.telemetry);
-            const { built, scenario, layer } = await TestDistribution.#build(fixtures);
+            const { built, scenario, layer } =
+                prebuilt ?? (await TestDistribution.#build(fixtures));
 
             // hand them to the tests and to the worlds
             project.provide("built", built);
@@ -261,6 +269,8 @@ export class TestDistribution implements ReleaseRegistry, AsyncDisposable {
                 await files.remove(trash, { recursive: true, force: true });
             };
         };
+
+        return Object.assign(run, { fixtures });
     }
 
     /** Select scenarios referenced by explicitly filtered test files. */
@@ -291,16 +301,39 @@ export class TestDistribution implements ReleaseRegistry, AsyncDisposable {
         return scenarios.filter((each, index) => index === 0 || combined.includes(each.name));
     }
 
-    /** Build packages, layers and scenario images for the given setups, then collect stale ones. */
-    static async warm(
+    /** Build packages, layer and scenario images in one pass, then collect stale ones. */
+    static async prebuild(
         targets: readonly {
-            readonly setup: (project: TestProject) => Promise<() => Promise<void>>;
+            readonly setup: TestDistributionSetup;
             readonly root: string;
         }[],
     ): Promise<void> {
-        // run each setup in order so downstream packages reuse upstream base builds and scenario images
+        // build every target's packages and fixtures in one workspace and compiler pool pass
         const host = testHost();
+        const fixtures: Record<string, string> = {};
         for (const target of targets) {
+            Object.assign(fixtures, target.setup.fixtures);
+        }
+        const combined = await TestDistribution.#build(fixtures);
+        const commit = host.process.variables[DISTRIBUTION_COMMIT_VARIABLE];
+        const isCommit = commit !== undefined && commit !== "";
+
+        // run each setup in order so downstream packages reuse upstream base scenarios
+        for (const target of targets) {
+            const names = new Set([...SCENARIO_FIXTURES, ...Object.keys(target.setup.fixtures)]);
+            const scenario = Object.fromEntries(
+                Object.entries(combined.scenario).filter(([name]) => names.has(name)),
+            );
+            const build: DistributionBuild = {
+                built: combined.built,
+                scenario,
+                layer: combined.layer,
+            };
+            if (isCommit) {
+                const { path } = await TestDistribution.#cachedBuild(commit, target.setup.fixtures);
+                await host.files.mkdir(join(path, ".."), { recursive: true });
+                await host.files.writeTextFile(path, JSON.stringify(build));
+            }
             const provided: Record<string, unknown> = {
                 targets: { database: "sqlite" },
                 tier: "scenario",
@@ -312,23 +345,25 @@ export class TestDistribution implements ReleaseRegistry, AsyncDisposable {
                 },
                 getProvidedContext: () => provided,
             };
-            // oxlint-disable-next-line typescript/consistent-type-assertions, typescript/no-unsafe-type-assertion -- warm project satisfies TestDistribution.setup's context reads
-            const release = await target.setup(project as unknown as TestProject);
+            // oxlint-disable-next-line typescript/consistent-type-assertions, typescript/no-unsafe-type-assertion -- prebuild project satisfies TestDistribution.setup's context reads
+            const release = await target.setup(project as unknown as TestProject, build);
             await release();
         }
 
         // retain the current commit's built images, then evict stale commits' builds
-        if (await TestDistribution.#retainWarm(host)) {
+        if (await TestDistribution.#retainPrebuild(host)) {
             await LocalBuildStore.collect(await LocalBuildStore.userRoot(host), host, {
-                maxBytes: WARM_MAX_BYTES,
+                maxBytes: PREBUILD_MAX_BYTES,
                 isForced: true,
             });
         }
     }
 
-    /** Retain every image in the current commit's warmed distributions and drop stale records. */
-    static async #retainWarm(host: Environment<"files" | "process" | "host">): Promise<boolean> {
-        // skip when no commit is warmed or no distribution records were written
+    /** Retain every image in the current commit's prebuilt distributions and drop stale records. */
+    static async #retainPrebuild(
+        host: Environment<"files" | "process" | "host">,
+    ): Promise<boolean> {
+        // skip when no commit is prebuilt or no distribution records were written
         const commit = host.process.variables[DISTRIBUTION_COMMIT_VARIABLE];
         if (commit === undefined || commit === "") {
             return false;
@@ -358,7 +393,7 @@ export class TestDistribution implements ReleaseRegistry, AsyncDisposable {
 
         // retain those images under one root so collection keeps the current commit
         await using store = await testStore(host);
-        await store.retain(WARM_ROOT, retained);
+        await store.retain(PREBUILD_ROOT, retained);
 
         return true;
     }
@@ -543,7 +578,7 @@ export class TestDistribution implements ReleaseRegistry, AsyncDisposable {
 
     /** Build the shipped packages and the fixtures, then write the layer. */
     static async #build(fixtures: Readonly<Record<string, string>>): Promise<DistributionBuild> {
-        // reuse the cached distribution build when running on the warmed commit
+        // reuse the cached distribution build when running on the prebuilt commit
         const host = testHost();
         const commit = host.process.variables[DISTRIBUTION_COMMIT_VARIABLE];
         const isCommit = commit !== undefined && commit !== "";
@@ -552,13 +587,6 @@ export class TestDistribution implements ReleaseRegistry, AsyncDisposable {
             return cached.build;
         }
         const cachePath = cached?.path;
-
-        // reuse the base distribution build when only extra package fixtures need compiling
-        const extras = Object.entries(fixtures);
-        const base =
-            isCommit && extras.length > 0
-                ? (await TestDistribution.#cachedBuild(commit, {})).build
-                : undefined;
 
         // open the workspace over the run's store
         const { span } = TelemetryScope.of(import.meta.destack.package, host.telemetry);
@@ -585,29 +613,6 @@ export class TestDistribution implements ReleaseRegistry, AsyncDisposable {
                 TestDistribution.compile(workspace, directory, version, bundled),
             );
 
-        // compile only the extra fixtures when the base distribution and layer are already cached
-        if (base !== undefined) {
-            const scenario: Record<string, Digest> = { ...base.scenario };
-            await TestDistribution.#phase("build", () =>
-                Promise.all(
-                    extras.map(async ([name, directory]) => {
-                        scenario[name] = (await compile(name, directory, FIXTURE_RELEASE)).image;
-                    }),
-                ),
-            );
-            const result: DistributionBuild = {
-                built: base.built,
-                scenario,
-                layer: base.layer,
-            };
-            if (cachePath !== undefined) {
-                await host.files.mkdir(join(cachePath, ".."), { recursive: true });
-                await host.files.writeTextFile(cachePath, JSON.stringify(result));
-            }
-
-            return result;
-        }
-
         // list the packages the distribution ships, at this version with their members
         const shipped = [
             [RUNTIME_PACKAGE, fileURLToPath(new URL("../../../", import.meta.url))],
@@ -628,7 +633,7 @@ export class TestDistribution implements ReleaseRegistry, AsyncDisposable {
         );
         const scenarios = [
             ...SCENARIO_FIXTURES.map((name) => [name, new TestFixture(name).directory] as const),
-            ...extras,
+            ...Object.entries(fixtures),
         ];
 
         // build an image of each package at once
