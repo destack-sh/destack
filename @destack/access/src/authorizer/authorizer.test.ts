@@ -740,6 +740,17 @@ databaseTest(
                     ),
             );
         const [forAlice, forBob] = [await grant(alice, "alice"), await grant(bob, "bob")];
+        const personal = principal.space.reference(Scope.universe.id, "personal");
+        const approve = (permissions: GrantPermission[]) =>
+            new TestAccess(database, environment).replicateGrant(
+                personal,
+                assistant,
+                permissions,
+                alice.now,
+                Identifier.create("grant", environment),
+                "actors",
+            );
+        await approve([editing("a"), editing("b")]);
         const refusals = await Promise.all([
             outcome(grant(bob, "alice")),
             outcome(grant(alice, "alice", { ...userSubject("carol"), relation: "member" })),
@@ -773,6 +784,10 @@ databaseTest(
             { ...alice, subject: userSubject("alice"), actors: [userSubject("support")] },
             ["a", "b", "c"],
         );
+
+        // narrow alice's standing grant once the space lets the assistant edit only a
+        await approve([editing("a")]);
+        await expectEditable(database, authorizer, node, delegated(alice, forAlice), ["a"]);
 
         // refuse invalid grants
         expect({
@@ -842,6 +857,14 @@ databaseTest(
             alice.now,
             Identifier.create("grant", environment),
             "agent",
+        );
+        await new TestAccess(database, environment).replicateGrant(
+            principal.space.reference(Scope.universe.id, "personal"),
+            assistant,
+            [editing("a"), editing("b")],
+            alice.now,
+            Identifier.create("grant", environment),
+            "actors",
         );
 
         // bind an agent of the lab to its installation, over the whole lab and nothing else

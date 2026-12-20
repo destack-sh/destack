@@ -199,7 +199,7 @@ export class Access {
 
         // read what the chain's grants give, as the universe signed them into the caller
         Caller.requireChain(context);
-        const permissions = Grant.permissions(context);
+        const permissions = await Grant.usable(snapshot, context, chain);
 
         // read the subject sets of the caller with their containing scopes, beside the chain's roles
         const [replicas, represented, chained] = await Promise.all([

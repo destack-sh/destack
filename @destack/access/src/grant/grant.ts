@@ -5,7 +5,7 @@ import { isPrincipal, principal } from "../declare/principal.ts";
 import type { Authorization } from "../authorizer/authorization.ts";
 import type { Snapshot } from "@destack/db/database";
 import { Identifier, Instant, nth, schema } from "@destack/schema";
-import { ObjectReference, Subject } from "@destack/sync";
+import { ObjectReference, Scope, Subject } from "@destack/sync";
 import { AccessError } from "../error/index.ts";
 import { PRESENT } from "../declare/permission.ts";
 import { GrantPermission } from "./permission.ts";
@@ -82,6 +82,40 @@ export const Grant = {
         return context.grants.length === 0
             ? undefined
             : GrantPermission.live(context.permissions, context.now);
+    },
+
+    /**
+     * Read what a delegated caller may use in a scope chain, each installation within its space.
+     *
+     * A person's consent to an app gives at most what the app's space lets it do for its users now.
+     */
+    async usable(
+        reader: Pick<Snapshot, "read">,
+        context: AccessContext,
+        chain: readonly string[],
+    ): Promise<GrantPermission[] | undefined> {
+        // leave a caller under no grant, or acting for anyone but a person
+        const permissions = Grant.permissions(context);
+        if (permissions === undefined || !principal.user.is(context.subject)) {
+            return permissions;
+        }
+
+        // keep each reached space's entries within its live grant to its installation
+        const installations = context.actors.filter(
+            (actor) => principal.installation.is(actor) && chain.includes(actor.scope),
+        );
+        let usable = permissions;
+        for (const installation of installations) {
+            const space = principal.space.reference(Scope.universe.id, installation.scope);
+            const parties = { delegator: space, delegate: installation };
+            const bound = await Grant.find(reader, parties, context.now, "actors");
+            const inside = usable.filter((entry) => entry.scope === installation.scope);
+            const outside = usable.filter((entry) => entry.scope !== installation.scope);
+            const within = GrantPermission.intersect(inside, bound?.permissions ?? []) ?? [];
+            usable = [...outside, ...within];
+        }
+
+        return usable;
     },
 
     /** Find a delegator's unexpired grant of a delegation to a delegate, absent without one. */
