@@ -1,0 +1,106 @@
+{
+    "package": "package-01a116b8-8e99-75cd-af21-8d13095952ef",
+    "locale": "es",
+    "messages": {
+        "166vj1833ibqt": {
+            "source": "Push",
+            "context": "action",
+            "locations": ["src/computer/checkout/object/checkout.ts"],
+            "translation": "Enviar"
+        },
+        "18q6sev444zxe": {
+            "source": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{checkout}}",
+                "* {{checkouts}}"
+            ],
+            "locations": ["src/computer/checkout/object/checkout.ts"],
+            "translation": ".input {$count :number} .match $count one {{checkout}} * {{checkouts}}"
+        },
+        "1e92azmfli5oo": {
+            "source": "Provision",
+            "context": "action",
+            "locations": ["src/computer/device/object/computer.ts"],
+            "translation": "Aprovisionar"
+        },
+        "1nu8rd5dvpcns": {
+            "source": "Machine",
+            "context": "title",
+            "locations": ["src/package.ts"],
+            "translation": "Máquina"
+        },
+        "1pf4kj0ag9v0n": {
+            "source": "Locate",
+            "context": "action",
+            "locations": ["src/computer/device/object/computer.ts"],
+            "translation": "Localizar"
+        },
+        "1tmmsnialnjm6": {
+            "source": "List members",
+            "context": "action",
+            "locations": ["src/computer/checkout/object/checkout.ts"],
+            "translation": "Listar miembros"
+        },
+        "2a3bmwf4bebie": {
+            "source": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{sign-in}}",
+                "* {{sign-ins}}"
+            ],
+            "locations": ["src/computer/device/object/sign-in.ts"],
+            "translation": ".input {$count :number} .match $count one {{inicio de sesión}} * {{inicios de sesión}}"
+        },
+        "2meg64w6ug5uj": {
+            "source": "Revoke",
+            "context": "action",
+            "locations": ["src/computer/device/object/computer.ts"],
+            "translation": "Revocar"
+        },
+        "2omztdz24g9b8": {
+            "source": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{computer}}",
+                "* {{computers}}"
+            ],
+            "locations": ["src/computer/device/object/computer.ts"],
+            "translation": ".input {$count :number} .match $count one {{ordenador}} * {{ordenadores}}"
+        },
+        "35v5ln2hq91tp": {
+            "source": "Space",
+            "context": "action",
+            "locations": ["src/computer/device/object/computer.ts"],
+            "translation": "Espacio"
+        },
+        "3ldzcau2fsfqe": {
+            "source": "Run a machine: serve the spaces placed on it with their modules (buckets, vaults, connections, messages, observability, audit), route their installations' calls and store their builds.",
+            "locations": ["src/package.ts"],
+            "translation": "Ejecuta una máquina: sirve los espacios asignados con sus módulos (buckets, bóvedas, conexiones, mensajes, observabilidad, auditoría), enruta las llamadas de sus instalaciones y guarda sus compilaciones."
+        },
+        "3u7llg40vupbx": {
+            "source": "Stop",
+            "context": "action",
+            "locations": ["src/computer/device/object/computer.ts"],
+            "translation": "Detener"
+        },
+        "3vx7jdyxsz8wz": {
+            "source": "Roll out the waiting plan",
+            "locations": ["src/installation/rollout.ts"],
+            "translation": "Desplegar el plan en espera"
+        },
+        "4dt8rkrx10on": {
+            "source": "Answer",
+            "context": "action",
+            "locations": ["src/computer/device/object/sign-in.ts"],
+            "translation": "Responder"
+        },
+        "5ieprh46ep9": {
+            "source": "Enroll",
+            "context": "action",
+            "locations": ["src/computer/device/object/computer.ts"],
+            "translation": "Inscribir"
+        }
+    }
+}
