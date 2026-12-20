@@ -368,6 +368,7 @@ export const FIELD_MODIFIERS = [
     "labeledNone",
     "references",
     "described",
+    "hidden",
     "formatted",
     "open",
     "local",
@@ -1711,6 +1712,7 @@ export class Field<Configuration extends FieldConfiguration = FieldConfiguration
             ...(this.description === undefined
                 ? []
                 : [{ builder: "described", arguments: [this.description] }]),
+            ...(this.isHidden && !plain.isHidden ? [{ builder: "hidden", arguments: [] }] : []),
             ...(this.format === undefined
                 ? []
                 : [{ builder: "formatted", arguments: [this.format] }]),

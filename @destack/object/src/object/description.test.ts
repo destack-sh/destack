@@ -1,7 +1,7 @@
 import { none, principal, relation, through } from "@destack/access";
 import { defineIcon } from "@destack/icon/declare";
 import { argument, plural, t } from "@destack/locale";
-import { schema, canonicalize, nth, toJsonSchema } from "@destack/schema";
+import { schema, canonicalize, nth, present, toJsonSchema } from "@destack/schema";
 import { ObjectTypeReference } from "@destack/sync";
 import { expect, refusal, test } from "@destack/test";
 import { field } from "../field/index.ts";
@@ -355,6 +355,32 @@ test("roundtrip write modes", () => {
         update: ["title", "labels"],
         setters: ["card.setTitle"],
     });
+});
+
+test("roundtrip hidden fields", () => {
+    // describe a type with a hidden field, and declare it again
+    const card = defineObject(
+        {
+            name: "card",
+            plural: "cards",
+            title: t`${plural(argument("count"), { one: "card", other: "cards" })}`,
+            scope: space,
+            fields: {
+                title: field.string().labeled(t`title`),
+                rank: field.integer().default(0).hidden(),
+            },
+            access: { permissions: ["read", "create", "write"] },
+        },
+        (method) => ({ create: method.create() }),
+    );
+    const declared = nth(ObjectTypePool.of(TYPES).declare([ObjectDescription.of(card)]), 0);
+
+    // keep the hidden field hidden, and the labeled one shown
+    expect(readShown(declared)).toEqual(readShown(card));
+    expect(readShown(card)).toEqual([
+        ["title", false, true],
+        ["rank", true, false],
+    ]);
 });
 
 test("roundtrip integer choices", () => {
@@ -752,3 +778,12 @@ test("take a named schema's input with its definitions", () => {
     const everyone = { ...principal.user.typeReference, scope: "*", id: "*" };
     expect(subject?.takes(everyone)).toBe(true);
 });
+
+/** Read whether a type's title and rank fields are hidden and shown. */
+function readShown(type: ObjectType): (string | boolean)[][] {
+    return ["title", "rank"].map((name) => {
+        const declared = present(type.fields[name], `the field '${name}'`);
+
+        return [name, declared.isHidden, declared.isShown];
+    });
+}
