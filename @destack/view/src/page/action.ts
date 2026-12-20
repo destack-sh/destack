@@ -1974,7 +1974,7 @@ export class ActionRegistry {
         );
 
         // run what the press completes: an own action, else a forwarded one on its page
-        return this.type(event, [...bindings, ...forwarding], part, (binding) => {
+        const isTaken = this.type(event, [...bindings, ...forwarding], part, (binding) => {
             const action = this.find(binding.action);
             if (forwarding.includes(binding)) {
                 forwarded?.run(binding);
@@ -1982,6 +1982,20 @@ export class ActionRegistry {
                 this.start(action, focus, binding.input);
             }
         });
+
+        // log a modified press nothing took, with what was bound
+        const isModified = event.metaKey || event.ctrlKey || event.altKey;
+        if (isModified && !isTaken && !KeyPress.isModifier(event)) {
+            this.#telemetry?.log.debug("destack.view.press.miss", {
+                "destack.key": KeyPress.name(event),
+                "destack.view.field": isField,
+                "destack.view.part": part !== undefined,
+                "destack.action.count": bindings.length,
+                "destack.action.forwarded": forwarding.length,
+            });
+        }
+
+        return isTaken;
     }
 
     /** Take a press for the shortcuts of some bindings, running what it completes. */
