@@ -32,6 +32,7 @@ import objectPackage from "../package.ts";
 import { argument, plural, t } from "@destack/locale";
 import { ObjectStore } from "../server/store.ts";
 import { testLocal } from "../test/server.ts";
+import { Subscription } from "./query.ts";
 
 /** Folders with pages. */
 const folder = defineObject(
@@ -898,6 +899,11 @@ test("undo and redo a call's nested updates in one entry", async () => {
     await client.item.create({ title: "Draft", status: "open", sprint: at }).predicted;
     await client.item.create({ title: "Plan", status: "open", sprint: at }).predicted;
 
+    // follow the first sprint by its identifier, as an inspector does
+    const watched = client.sprint.findMany({ where: { id: { in: [first.id] } } }).subscribe();
+    onTestFinished(() => watched.close());
+    await watched.ready;
+
     // read the first sprint alone, so the replica lacks the next one it confirmed
     await client.sprint.findFirst({ where: { id: first.id } });
     await client.sprint.finish({
@@ -914,14 +920,16 @@ test("undo and redo a call's nested updates in one entry", async () => {
     // undo the finish in one entry, its nested updates inverted in reverse before it, then redo it
     await client.$undoStack.undo();
     const undone = await read();
+    const followed = (await watched.read()).map((row) => [row.title, row.status]);
     const restored = await client.sprint.findFirst({ where: { id: first.id } });
     await client.$undoStack.redo();
     const redone = await read();
     await loops.close();
 
-    expect({ finished, undone, redone }).toEqual({
+    expect({ finished, undone, followed, redone }).toEqual({
         finished: ["finished", next.id, next.id],
         undone: ["running", first.id, first.id],
+        followed: [["One", "running"]],
         redone: ["finished", next.id, next.id],
     });
 
@@ -995,14 +1003,30 @@ test("undo a carry of objects the device never read", async () => {
     await client.sprint.findMany({});
     await client.item.findMany({ where: { title: "Draft" } });
 
+    // follow the first sprint while finishing it, then stop as leaving its page does
+    const before = client.sprint.findMany({ where: { id: { in: [first.id] } } }).subscribe();
+    await before.ready;
+
     // finish it into the next, then undo once the space moved both
     await client.sprint.finish({
         id: first.id,
         endsAt: 1,
         carryTo: sprint.reference(spaceId, next.id),
     });
+    await before.close();
     await client.$undoStack.undo();
+
+    // follow the first sprint by its identifier once undone, as returning to its page does
+    const watched = client.sprint.findMany({ where: { id: { in: [first.id] } } }).subscribe();
+    onTestFinished(() => watched.close());
+    const stopping = new AbortController();
+    let followed: unknown[] = [];
+    for await (const rows of Subscription.values(watched, stopping.signal)) {
+        followed = rows.map((row) => [row.title, row.status, row.startsAt]);
+        break;
+    }
     await loops.close();
+    expect(followed).toEqual([["One", "running", 5]]);
 
     // read both items back in the first sprint at the space
     const items = await remote.item.findMany({ orderBy: { title: "asc" }, scope: spaceId });
