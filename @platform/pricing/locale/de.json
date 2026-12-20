@@ -1,0 +1,238 @@
+{
+    "package": "package-01a10de8-c378-717f-a708-8f475c95d6b3",
+    "locale": "de",
+    "messages": {
+        "11pt0bdu1heso": {
+            "source": "Enterprise",
+            "context": "title",
+            "locations": ["src/plan/plan.ts"],
+            "translation": "Enterprise"
+        },
+        "12xp5csdss07m": {
+            "source": "GB-seconds run per billing period.",
+            "locations": ["src/plan/feature.ts"],
+            "translation": "Gelaufene GB-Sekunden pro Abrechnungszeitraum."
+        },
+        "16qsv3zgvcvxl": {
+            "source": "File storage, kept on average over the month.",
+            "locations": ["src/price/unit.ts"],
+            "translation": "Dateispeicher, gemittelt über den Monat."
+        },
+        "1h83kf7029ci1": {
+            "source": "For your daily work, with pay as you go and custom domains.",
+            "locations": ["src/plan/plan.ts"],
+            "translation": "Für deine tägliche Arbeit, mit nutzungsbasierter Abrechnung und eigenen Domains."
+        },
+        "1kzbnrjjez8o6": {
+            "source": "For your critical software, with dedicated machines and priority support.",
+            "locations": ["src/plan/plan.ts"],
+            "translation": "Für deine kritische Software, mit dedizierten Maschinen und priorisiertem Support."
+        },
+        "1megsrlzxzpgy": {
+            "source": "Pro",
+            "context": "title",
+            "locations": ["src/plan/plan.ts"],
+            "translation": "Pro"
+        },
+        "1t5sngl3bagof": {
+            "source": "Plus",
+            "context": "title",
+            "locations": ["src/plan/plan.ts"],
+            "translation": "Plus"
+        },
+        "1wvw0vuj4968e": {
+            "source": "File reads.",
+            "context": "label",
+            "locations": ["src/price/unit.ts"],
+            "translation": "Dateilesevorgänge."
+        },
+        "1z1a1nlqg23f5": {
+            "source": "Go",
+            "context": "title",
+            "locations": ["src/plan/plan.ts"],
+            "translation": "Go"
+        },
+        "22d8twak8z7dr": {
+            "source": "Workers Standard requests.",
+            "locations": ["src/vendor/cloudflare.ts"],
+            "translation": "Workers-Standard-Anfragen."
+        },
+        "235vo8s3r8xbl": {
+            "source": "Free",
+            "context": "title",
+            "locations": ["src/plan/plan.ts"],
+            "translation": "Kostenlos"
+        },
+        "24qyb4cgkwktv": {
+            "source": "Seconds a small machine with two vCPUs, 4 GB of memory and 80 GB of local disk stays awake.",
+            "locations": ["src/price/machine.ts"],
+            "translation": "Sekunden, die eine kleine Maschine mit zwei vCPUs, 4 GB Arbeitsspeicher und 80 GB lokalem Speicher aktiv bleibt."
+        },
+        "25r29x94gxmmv": {
+            "source": "Durable Objects SQLite stored data.",
+            "locations": ["src/vendor/cloudflare.ts"],
+            "translation": "In Durable Objects SQLite gespeicherte Daten."
+        },
+        "28e7uxpsnrqsw": {
+            "source": "Durable Objects requests, RPC sessions, WebSocket messages and alarms.",
+            "locations": ["src/vendor/cloudflare.ts"],
+            "translation": "Durable-Objects-Anfragen, RPC-Sitzungen, WebSocket-Nachrichten und Alarme."
+        },
+        "2fcfulullrffz": {
+            "source": "Where the account's spaces may run.",
+            "locations": ["src/plan/feature.ts"],
+            "translation": "Wo die Spaces des Kontos laufen dürfen."
+        },
+        "2ft8mah1efbxs": {
+            "source": "For your organisation, with SLAs, onboarding, invoice billing and a data processing agreement.",
+            "locations": ["src/plan/plan.ts"],
+            "translation": "Für deine Organisation, mit SLAs, Onboarding, Rechnungszahlung und einem Auftragsverarbeitungsvertrag."
+        },
+        "2ka5q99a4carg": {
+            "source": "Workers Standard CPU time.",
+            "locations": ["src/vendor/cloudflare.ts"],
+            "translation": "Workers-Standard-CPU-Zeit."
+        },
+        "2r7vui3rvrt3x": {
+            "source": "Durable Objects SQLite rows read.",
+            "locations": ["src/vendor/cloudflare.ts"],
+            "translation": "Gelesene Zeilen in Durable Objects SQLite."
+        },
+        "2t2ekgm4x2ozt": {
+            "source": "CPU time installations spend.",
+            "locations": ["src/price/unit.ts"],
+            "translation": "CPU-Zeit, die Installationen verbrauchen."
+        },
+        "2xujua4kf27v7": {
+            "source": "Durable Objects duration, by wall-clock time at the object's billed memory.",
+            "locations": ["src/vendor/cloudflare.ts"],
+            "translation": "Durable-Objects-Laufzeit nach Echtzeit beim abgerechneten Speicher des Objekts."
+        },
+        "2y1it4y7zfkqt": {
+            "source": "Serving spaces under the account's own domains.",
+            "locations": ["src/plan/feature.ts"],
+            "translation": "Spaces unter den eigenen Domains des Kontos bereitstellen."
+        },
+        "319sd73up52mb": {
+            "source": "For your everyday stack, with all of Destack and early access.",
+            "locations": ["src/plan/plan.ts"],
+            "translation": "Für deinen Alltags-Stack, mit ganz Destack und frühem Zugang."
+        },
+        "31xm2jtfsl1iu": {
+            "source": "Seconds an extra large machine with sixteen vCPUs, 32 GB of memory and 640 GB of local disk stays awake.",
+            "locations": ["src/price/machine.ts"],
+            "translation": "Sekunden, die eine extra große Maschine mit sechzehn vCPUs, 32 GB Arbeitsspeicher und 640 GB lokalem Speicher aktiv bleibt."
+        },
+        "32xlzn2oq2uak": {
+            "source": "Seconds a medium machine with four vCPUs, 8 GB of memory and 160 GB of local disk stays awake.",
+            "locations": ["src/price/machine.ts"],
+            "translation": "Sekunden, die eine mittlere Maschine mit vier vCPUs, 8 GB Arbeitsspeicher und 160 GB lokalem Speicher aktiv bleibt."
+        },
+        "37pa18u3dsykm": {
+            "source": "Durable Objects SQLite rows written.",
+            "locations": ["src/vendor/cloudflare.ts"],
+            "translation": "Geschriebene Zeilen in Durable Objects SQLite."
+        },
+        "3b3hgtsf78jq8": {
+            "source": "Bytes kept in buckets.",
+            "locations": ["src/plan/feature.ts"],
+            "translation": "In Buckets gespeicherte Bytes."
+        },
+        "3bjrkq8qr3aql": {
+            "source": "R2 Standard storage.",
+            "locations": ["src/vendor/cloudflare.ts"],
+            "translation": "R2-Standard-Speicher."
+        },
+        "3c8ctn1sya9h0": {
+            "source": "Bytes moved in and out per billing period.",
+            "locations": ["src/plan/feature.ts"],
+            "translation": "Pro Abrechnungszeitraum übertragene Bytes."
+        },
+        "3d0z3z56jgzid": {
+            "source": "Database rows read, every row a query scans.",
+            "locations": ["src/price/unit.ts"],
+            "translation": "Gelesene Datenbankzeilen, jede Zeile, die eine Abfrage durchsucht."
+        },
+        "3f98bhu6pdc14": {
+            "source": "For your first apps, with all of Destack within its included usage.",
+            "locations": ["src/plan/plan.ts"],
+            "translation": "Für deine ersten Apps, mit ganz Destack innerhalb der enthaltenen Nutzung."
+        },
+        "3gqkhv105z1go": {
+            "source": "Memory held while installations are awake.",
+            "locations": ["src/price/unit.ts"],
+            "translation": "Belegter Speicher, während Installationen aktiv sind."
+        },
+        "3gvj9lcrpcczw": {
+            "source": "Database storage, kept on average over the month.",
+            "locations": ["src/price/unit.ts"],
+            "translation": "Datenbankspeicher, gemittelt über den Monat."
+        },
+        "3hbp6eq9378he": {
+            "source": "Bytes sent out of Destack.",
+            "locations": ["src/price/unit.ts"],
+            "translation": "Bytes, die Destack verlassen."
+        },
+        "3jd2n9oo7gf6q": {
+            "source": "Seconds a large machine with eight vCPUs, 16 GB of memory and 320 GB of local disk stays awake.",
+            "locations": ["src/price/machine.ts"],
+            "translation": "Sekunden, die eine große Maschine mit acht vCPUs, 16 GB Arbeitsspeicher und 320 GB lokalem Speicher aktiv bleibt."
+        },
+        "3odqhphdsrt23": {
+            "source": "R2 data transfer to the internet.",
+            "locations": ["src/vendor/cloudflare.ts"],
+            "translation": "R2-Datenübertragung ins Internet."
+        },
+        "3pmxmia6p8d38": {
+            "source": "Requests served.",
+            "context": "label",
+            "locations": ["src/price/unit.ts"],
+            "translation": "Bediente Anfragen."
+        },
+        "3uhh6ag8wgvwz": {
+            "source": "File writes and lists.",
+            "locations": ["src/price/unit.ts"],
+            "translation": "Dateischreibvorgänge und Auflistungen."
+        },
+        "6tq78yue0me6": {
+            "source": "New apps and features before everyone else.",
+            "locations": ["src/plan/feature.ts"],
+            "translation": "Neue Apps und Funktionen vor allen anderen."
+        },
+        "at86gbjsri3n": {
+            "source": "R2 Standard Class B operations: reads.",
+            "locations": ["src/vendor/cloudflare.ts"],
+            "translation": "R2-Standard-Klasse-B-Vorgänge: Lesevorgänge."
+        },
+        "bcmrjn7qfnm6": {
+            "source": "Bytes received into Destack.",
+            "locations": ["src/price/unit.ts"],
+            "translation": "Bytes, die Destack empfängt."
+        },
+        "i8jjlu145ltl": {
+            "source": "The help people give the account.",
+            "locations": ["src/plan/feature.ts"],
+            "translation": "Die Hilfe, die Menschen dem Konto geben."
+        },
+        "ljvh6i453poa": {
+            "source": "Database rows written, deletes included.",
+            "locations": ["src/price/unit.ts"],
+            "translation": "Geschriebene Datenbankzeilen, Löschungen eingeschlossen."
+        },
+        "p8af17qt4s0i": {
+            "source": "Model calls through Destack, at their provider's list price.",
+            "locations": ["src/price/unit.ts"],
+            "translation": "Modellaufrufe über Destack, zum Listenpreis ihres Anbieters."
+        },
+        "rf4trpb2r79d": {
+            "source": "R2 Standard Class A operations: writes and lists.",
+            "locations": ["src/vendor/cloudflare.ts"],
+            "translation": "R2-Standard-Klasse-A-Vorgänge: Schreibvorgänge und Auflistungen."
+        },
+        "si9rvg9sruub": {
+            "source": "Bytes kept in databases.",
+            "locations": ["src/plan/feature.ts"],
+            "translation": "In Datenbanken gespeicherte Bytes."
+        }
+    }
+}
