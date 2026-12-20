@@ -4,12 +4,14 @@ import { schema } from "@destack/schema";
 import { defineSetting } from "@destack/setting/declare";
 import { layoutGroup } from "./group.ts";
 
-/** How a person orders a view's sidebar entries and which they hide, each by its name. */
+/** How a person orders a view's sidebar entries, which they hide and which groups they collapse. */
 export const Sidebar = schema.object({
     /** The names of the entries in the person's order, the rest after them as declared. */
     order: schema.array(schema.string()),
     /** The names of the entries the person hides. */
     hidden: schema.array(schema.string()),
+    /** The names of the titled groups the person collapses. */
+    collapsed: schema.array(schema.string()),
 });
 
 /** A person's sidebar of a view. */
