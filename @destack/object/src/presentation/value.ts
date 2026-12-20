@@ -22,7 +22,7 @@ import { StateMachine, type StateStage } from "../field/field.ts";
 import { TimeUnit } from "../field/unit.ts";
 import { ActionInput } from "../declare/input.ts";
 import type { NumberInput } from "../declare/number.ts";
-import { ObjectReference, type ObjectTypeReference } from "@destack/sync";
+import { ObjectReference, type ObjectTypeReference, Subject } from "@destack/sync";
 import { TextSpan } from "../sequence/mark.ts";
 import type { TextSchema } from "../sequence/schema.ts";
 import { Choice } from "./choice.ts";
@@ -256,8 +256,12 @@ export const ValueType = {
         ) {
             return ValueType.text(type, value, localization);
         }
-        // write another object or a principal by its id, a local one's as stored
-        else if (type.kind === "object" || type.kind === "person") {
+        // write a principal or a subject set by its id
+        else if (type.kind === "person") {
+            return typeof value === "string" ? value : Subject.parse(value).id;
+        }
+        // write another object by its id, a local one's as stored
+        else if (type.kind === "object") {
             return typeof value === "string" ? value : ObjectReference.parse(value).id;
         }
         // write a struct's and a variant's members
