@@ -537,7 +537,7 @@ export class ActionRegistry {
     }
 
     /** Report whether an action runs: handled at the focus, else calling a type the page opens. */
-    has(action: Action, focus: Element | null): boolean {
+    has(action: Action, focus: Element | null, given: JsonObject = {}): boolean {
         // take a handled action, else one calling a method on a type a scope of the page opens
         const key = DeclarationReference.key(action.reference);
         const handled = this.#action(key);
@@ -547,10 +547,10 @@ export class ActionRegistry {
         return (
             (handled !== undefined &&
                 this.#chosen(key, focus) !== undefined &&
-                isGiven(handled, places)) ||
+                isGiven(handled, places, given)) ||
             (action.call !== undefined &&
                 this.#client(action.call) !== undefined &&
-                isGiven(action, places))
+                isGiven(action, places, given))
         );
     }
 
@@ -564,7 +564,7 @@ export class ActionRegistry {
         const handled = [...this.#actions].flatMap(([key, action]) => {
             const chosen = this.#chosen(key, focus);
 
-            return chosen === undefined || !isGiven(action, places)
+            return chosen === undefined || !isGiven(action, places, {})
                 ? []
                 : [{ action, depth: depthOf(chosen.element) }];
         });
@@ -575,7 +575,7 @@ export class ActionRegistry {
             (action) =>
                 action.call !== undefined &&
                 this.#client(action.call) !== undefined &&
-                isGiven(action, places),
+                isGiven(action, places, {}),
         );
 
         // put creations last, those a nearer place starts its type's objects in first,
@@ -728,7 +728,7 @@ export class ActionRegistry {
         given: Partial<ValuesOf<Inputs>> = {},
     ): MenuEntry | undefined {
         // list nothing for an action that does not run
-        if (!this.has(action, element)) {
+        if (!this.has(action, element, JsonValue.object(given))) {
             return undefined;
         }
 
@@ -2519,10 +2519,13 @@ export class ActionRegistry {
     }
 }
 
-/** Report whether places give what an action acts on, as they do for one on nothing. */
-function isGiven({ target }: Action, places: readonly Place[]): boolean {
+/** Report whether the given values or the places give what an action acts on. */
+function isGiven({ target }: Action, places: readonly Place[], given: JsonObject): boolean {
     return (
-        target === undefined || target.presence !== "required" || target.shown(places) !== undefined
+        target === undefined ||
+        target.presence !== "required" ||
+        given[target.name] !== undefined ||
+        target.shown(places) !== undefined
     );
 }
 

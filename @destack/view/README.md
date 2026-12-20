@@ -348,7 +348,7 @@ export class ActionRegistry {
         trigger: Element | null = null,
     ): Promise<readonly unknown[] | undefined>;
     /** Report whether an action runs: handled at the focus, else calling a type the page opens. */
-    has(action: Action, focus: Element | null): boolean;
+    has(action: Action, focus: Element | null, given: JsonObject = {}): boolean;
     /** List every action at an element, with the titled methods of the objects around it. */
     async at(element: Element | null): Promise<Action[]>;
     /** List the actions on the nearest target around an element, as its rows allow. */

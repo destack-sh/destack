@@ -60,7 +60,10 @@ export function useAction<Inputs extends ActionInputs>(
         // run nothing without a place
         const own = place();
 
-        return own !== undefined && actions.has(own.action, own.element);
+        return (
+            own !== undefined &&
+            actions.has(own.action, own.element, JsonValue.object(own.given ?? {}))
+        );
     });
     const isOn = createMemo(() => {
         // tell nothing of one that does not run
