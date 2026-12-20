@@ -305,12 +305,13 @@ export class WasmClient extends WasmQuery implements SqliteImageClient {
         return WasmClient.#runtime;
     }
 
-    /** Close the database after its work, which checkpoints it. */
+    /** Close the database after its work, which checkpoints and truncates its WAL. */
     async close(): Promise<void> {
         this.#environment.clock.clearTimeout(this.#checkpoint);
         this.#checkpoint = undefined;
         await this.#queue.run(async () => {
             this.statements.close();
+            this.database.exec("PRAGMA wal_checkpoint(TRUNCATE);");
             this.database.close();
         }, this.#environment);
     }
