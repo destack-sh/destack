@@ -184,6 +184,7 @@
         "./object-share": "./src/object-share/index.ts",
         "./object-layout": "./src/object-layout/index.ts",
         "./object-phase": "./src/object-phase/index.ts",
+        "./object-embed": "./src/object-embed/index.ts",
         "./object-picture": "./src/object-picture/index.ts",
         "./object-upload": "./src/object-upload/index.ts",
         "./object-properties": "./src/object-properties/index.ts",
