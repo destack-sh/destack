@@ -11,8 +11,12 @@ export interface ReplicaState {
     readonly replica: Promise<ObjectReplica>;
 }
 
-/** Follow the replica of an object type's scope, opening a scope outside the view's context. */
-export function useReplica(object: ObjectType, options: ScopeOptions): Accessor<ReplicaState> {
+/** Follow the replica of an object type's scope, declaring it with the other types read there. */
+export function useReplica(
+    object: ObjectType,
+    options: ScopeOptions,
+    types: readonly ObjectType[] = [object],
+): Accessor<ReplicaState> {
     const mounted = useMount();
 
     // read the scope apart, so a reread of the same scope keeps its replica
@@ -25,10 +29,11 @@ export function useReplica(object: ObjectType, options: ScopeOptions): Accessor<
         onCleanup(() => stopping.abort());
         const signal = AbortSignal.any([stopping.signal, mount.signal]);
 
-        // open the scope's replica, refusing a scope the page cannot open
-        const replica = refusing(() => scoped())
-            .then((scope) => openType(mount, { ...object.typeReference, scope }, signal))
-            .then((opened) => opened.replica);
+        // open the scope's replica with the types, refusing a scope the page cannot open
+        const references = types.map((each) => each.typeReference);
+        const replica = refusing(() => scoped()).then(
+            async (scope) => await openTypes(mount, scope, references, signal),
+        );
 
         // observe a refused open for each reader
         replica.catch(() => undefined);
@@ -51,21 +56,22 @@ function refusing<Value>(read: () => Value): Promise<Value> {
     }
 }
 
-/** Take the open replica of a type's scope, else open it, and the type it holds as declared. */
-export async function openType(
+/** Take the open replica of a scope, else open it, declaring some types and their extensions. */
+export async function openTypes(
     mount: ViewMount,
-    reference: ObjectTypeReference & { readonly scope: string },
+    scope: string,
+    references: readonly ObjectTypeReference[],
     signal: AbortSignal,
-): Promise<{ readonly replica: ObjectReplica; readonly type: ObjectType }> {
+): Promise<ObjectReplica> {
     // take the open replica of the scope, else open it
-    const replica =
-        mount.clients().get(reference.scope) ?? (await mount.open(reference.scope, signal));
+    const replica = mount.clients().get(scope) ?? (await mount.open(scope, signal));
 
-    // declare the type, then its extensions
-    const typeReference = { packageId: reference.packageId, type: reference.type };
-    await replica.$declare([typeReference]);
-    const type = replica.$type(typeReference);
-    await replica.$declare(type.extensions.map((extension) => extension.typeReference));
+    // declare the types, then their extensions
+    await replica.$declare(references);
+    const extensions = references.flatMap((reference) =>
+        replica.$type(reference).extensions.map((extension) => extension.typeReference),
+    );
+    await replica.$declare(extensions);
 
-    return { replica, type };
+    return replica;
 }

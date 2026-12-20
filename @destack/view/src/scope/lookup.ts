@@ -16,7 +16,7 @@ import { ActionHost } from "../page/action.ts";
 import { ObjectLookupContext, type ViewMount } from "../page/context.ts";
 import { abortable } from "@destack/environment";
 import { scopeOf } from "./query.ts";
-import { openType } from "./replica.ts";
+import { openTypes } from "./replica.ts";
 import {
     type Accessor,
     createMemo,
@@ -104,7 +104,8 @@ export class ObjectLookup {
     /** Read an object by reference once, failing when it is missing. */
     async read(reference: ObjectReference, signal: AbortSignal): Promise<LookupObject> {
         // read the row by id in the type's scope, in any phase
-        const { replica, type } = await openType(this.mount, reference, signal);
+        const replica = await openTypes(this.mount, reference.scope, [reference], signal);
+        const type = replica.$type(reference);
         const where = { id: reference.id };
         const read = { ...type.lifecycle.everyPhase, where, with: type.extended, limit: 1 };
         const rows = await abortable(replica.$collection(type).findMany(read), signal);
@@ -127,11 +128,8 @@ export class ObjectLookup {
         }
 
         // read the rows a key names in the type's scope of the view
-        const { replica, type: replicaType } = await openType(
-            this.mount,
-            { ...type.typeReference, scope },
-            signal,
-        );
+        const replica = await openTypes(this.mount, scope, [type.typeReference], signal);
+        const replicaType = replica.$type(type.typeReference);
         const rows = await abortable(
             replica
                 .$collection(replicaType)
@@ -381,7 +379,8 @@ async function* follow(
     reuse: (object: LookupObject) => LookupObject,
 ): AsyncGenerator<LookupRead> {
     // take the scope's replica and the type
-    const { replica, type } = await openType(mount, reference, signal);
+    const replica = await openTypes(mount, reference.scope, [reference], signal);
+    const type = replica.$type(reference);
 
     // find nothing without ids
     if (ids.length === 0) {
