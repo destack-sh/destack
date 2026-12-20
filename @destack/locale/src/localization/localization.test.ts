@@ -1,4 +1,5 @@
 import { ModuleMetadata } from "@destack/package";
+import { Duration, present } from "@destack/schema";
 import { expect, test } from "@destack/test";
 import type { Catalog } from "../message/catalog.ts";
 import { argument, Message, plural, select, t } from "../message/message.ts";
@@ -13,8 +14,17 @@ const CLOSE = String.fromCodePoint(0x2069);
 /** A fixed instant to measure relative times from. */
 const NOW = Date.UTC(2026, 9, 4, 12);
 
+/** One second in milliseconds. */
+const SECOND = 1000;
+
+/** One minute in milliseconds. */
+const MINUTE = 60 * SECOND;
+
 /** One hour in milliseconds. */
-const HOUR = 60 * 60 * 1000;
+const HOUR = 60 * MINUTE;
+
+/** One day in milliseconds. */
+const DAY = 24 * HOUR;
 
 /** A module of the notes package. */
 const NOTES = ModuleMetadata.parse({
@@ -293,7 +303,7 @@ test("format relative time", () => {
     ]);
 });
 
-test("format durations in their largest unit", () => {
+test("format durations in two units", () => {
     const [english, german] = [
         Localization.of("en", [], { timeZone: "UTC" }),
         Localization.of("de", [], { timeZone: "UTC" }),
@@ -305,7 +315,20 @@ test("format durations in their largest unit", () => {
         english.duration(1500),
         german.duration(1500),
         english.duration(2 * HOUR),
-    ]).toEqual(["250μs", "8.5ms", "85ms", "1.5s", "1,5s", "2h"]);
+        english.duration(HOUR + 29 * MINUTE + 50 * SECOND),
+        english.duration(59 * MINUTE + 59.6 * SECOND),
+        english.duration(9 * DAY + 3 * HOUR),
+    ]).toEqual(["250μs", "8.5ms", "85ms", "1s 500ms", "1s 500ms", "2h", "1h 30m", "1h", "1w 2d"]);
+});
+
+test("read formatted durations back", () => {
+    // format each length, then read it back in milliseconds
+    const english = Localization.of("en", [], { timeZone: "UTC" });
+    const lengths = [90 * MINUTE, DAY + 2 * HOUR, 45 * SECOND, 0];
+    const written = lengths.map((length) => english.duration(length));
+    const read = written.map((text) => Duration.milliseconds(present(Duration.read(text), text)));
+
+    expect({ written, read }).toEqual({ written: ["1h 30m", "1d 2h", "45s", "0s"], read: lengths });
 });
 
 test("require arguments", () => {

@@ -3,7 +3,7 @@ import { MessageFormat, parseMessage, validate } from "messageformat";
 import { type Direction, Locale, type LocaleTag } from "../locale/locale.ts";
 import type { Catalog } from "../message/catalog.ts";
 import { Message } from "../message/message.ts";
-import { type JsonValue, PlainDate, present, TimeZone, type Week } from "@destack/schema";
+import { type JsonValue, nth, PlainDate, present, TimeZone, type Week } from "@destack/schema";
 
 /**
  * An instant under today's time zone rules, 2026-01-01.
@@ -27,14 +27,21 @@ const UNITS: readonly (readonly [Intl.RelativeTimeFormatUnit, number])[] = [
     SECOND,
 ];
 
-/** The SI symbols a duration is written in, from the largest, with their length in milliseconds. */
+/** The symbols a duration is written in, from the largest, with their length in milliseconds. */
 const DURATION_UNITS: readonly (readonly [string, number])[] = [
+    ["w", 7 * 24 * 60 * 60 * 1000],
+    ["d", 24 * 60 * 60 * 1000],
     ["h", 60 * 60 * 1000],
-    ["min", 60 * 1000],
+    ["m", 60 * 1000],
     ["s", 1000],
     ["ms", 1],
-    ["μs", 1 / 1000],
 ];
+
+/** The symbol of the smallest unit, below a millisecond. */
+const MICROSECOND: readonly [string, number] = ["μs", 1 / 1000];
+
+/** The length of a second, below which a duration is written in one unit with a fraction. */
+const SECOND_LENGTH = 1000;
 
 /** The largest value written with a fraction, such as 8.5ms but 85ms. */
 const FRACTION_BELOW = 10;
@@ -111,7 +118,7 @@ export interface Localization {
     readonly relative: (time: number, now: number, format?: RelativeFormat) => string;
     /** Write a day relative to today in whole days, such as today, tomorrow or in 3 days. */
     readonly relativeDay: (day: PlainDate, today: PlainDate) => string;
-    /** Write a length of time in milliseconds in its largest unit, such as 8.5ms or 2min. */
+    /** Write a length of time in milliseconds in its two largest units, such as 1h 30m or 8.5ms. */
     readonly duration: (milliseconds: number) => string;
     /** Write text as it stands alone, its first character upper case (CLDR contextTransforms). */
     readonly capitalize: (text: string) => string;
@@ -487,24 +494,40 @@ function money(
     return formatter.format(amount / 10 ** digits);
 }
 
-/** Write a length of time in its largest unit, with a fraction while small. */
+/** Write a length of time in its two largest units, or in one with a fraction below a second. */
 function duration(
     milliseconds: number,
     numbers: (options?: Intl.NumberFormatOptions) => Intl.NumberFormat,
 ): string {
-    // take the largest unit the length covers once, microseconds below that
-    const [symbol, length] = DURATION_UNITS.find(([, each]) => milliseconds >= each) ?? [
-        "μs",
-        1 / 1000,
-    ];
-    const value = milliseconds / length;
+    // write zero as 0s
+    const whole = numbers({ maximumFractionDigits: 0, useGrouping: false });
+    if (milliseconds === 0) {
+        return `${whole.format(0)}s`;
+    }
+    // write under a second in one unit with a fraction
+    else if (milliseconds < SECOND_LENGTH) {
+        const [symbol, length] =
+            DURATION_UNITS.find(([, each]) => milliseconds >= each) ?? MICROSECOND;
+        const value = milliseconds / length;
+        const fraction = numbers({ maximumFractionDigits: value < FRACTION_BELOW ? 1 : 0 });
 
-    // write the number in the locale, and the unit as its SI symbol, which every locale shares
-    const written = numbers({ maximumFractionDigits: value < FRACTION_BELOW ? 1 : 0 }).format(
-        value,
-    );
+        return `${fraction.format(value)}${symbol}`;
+    }
 
-    return `${written}${symbol}`;
+    // round to the unit below the largest, which may round up into a larger one
+    const largest = DURATION_UNITS.findIndex(([, each]) => milliseconds >= each);
+    const step = nth(DURATION_UNITS, largest + 1)[1];
+    const rounded = Math.round(milliseconds / step) * step;
+
+    // write the largest unit, then a nonzero rest in the next unit
+    const first = DURATION_UNITS.findIndex(([, each]) => rounded >= each);
+    const [symbol, length] = nth(DURATION_UNITS, first);
+    const [nextSymbol, nextLength] = nth(DURATION_UNITS, first + 1);
+    const amount = Math.floor(rounded / length);
+    const rest = Math.round((rounded - amount * length) / nextLength);
+    const head = `${whole.format(amount)}${symbol}`;
+
+    return rest === 0 ? head : `${head} ${whole.format(rest)}${nextSymbol}`;
 }
 
 /** Write an instant relative to now in its largest whole unit, now below the smallest. */
