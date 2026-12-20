@@ -1289,7 +1289,12 @@ export function MenuRadioGroup(properties: MenuRadioGroupProperties): JSX.Elemen
     let highlight: string | undefined;
     const radio: MenuRadioState = {
         value: () => properties.value,
-        select: (value) => properties.onValueChange?.(value),
+        select: (value) => {
+            // report a change only, as selecting the checked item keeps the value
+            if (value !== properties.value) {
+                properties.onValueChange?.(value);
+            }
+        },
         highlight: (value) => {
             highlight = value;
             properties.onHighlightChange?.(value);

@@ -438,6 +438,32 @@ test("check and select menu items", () => {
     });
 });
 
+test("report no change for the checked radio item", () => {
+    // open a menu whose radio group checks the title
+    const changes: string[] = [];
+    const [container] = drawMenu(() => (
+        <MenuRadioGroup value="title" onValueChange={(value) => changes.push(value)}>
+            <MenuRadioItem value="title" onSelect={(event) => event.preventDefault()}>
+                Title
+            </MenuRadioItem>
+            <MenuRadioItem value="date" onSelect={(event) => event.preventDefault()}>
+                Date
+            </MenuRadioItem>
+        </MenuRadioGroup>
+    ));
+    open(container);
+
+    // select the checked item, then the other
+    for (const name of ["Title", "Date"]) {
+        [...container.querySelectorAll<HTMLElement>("[data-menu-item]")]
+            .find((item) => item.textContent === name)
+            ?.click();
+    }
+    flush();
+
+    expect(changes).toEqual(["date"]);
+});
+
 test("preview the highlighted radio item's value until the highlight leaves the group", () => {
     // open a menu whose first item stands outside its radio group
     const previews: (string | undefined)[] = [];
