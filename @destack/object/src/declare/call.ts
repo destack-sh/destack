@@ -299,12 +299,26 @@ export class ActionCall {
         return where === undefined || ActionContext.matches(where, this.object.table, row, context);
     }
 
-    /** Read a target's value for an input: null while empty, absent where it sets no field. */
-    chosen(input: ActionInput, row: JsonObject): JsonValue | undefined {
-        // read the field the input sets by its path, a reference as its record holds it
-        const path = this.target === undefined ? undefined : this.template.fieldOf(input.name);
-
-        return path === undefined ? undefined : (this.object.value(row, path) ?? null);
+    /** Read an object's value for an input: null while empty, absent where it sets no field. */
+    chosen(input: ActionInput, row: JsonObject, type: ObjectType): JsonValue | undefined {
+        // read the field the input sets, by its path, a reference as its record holds it
+        const path = this.template.fieldOf(input.name);
+        const kept = type.fields[input.name]?.kept;
+        if (path === undefined) {
+            return undefined;
+        }
+        // read a target's own field
+        else if (this.target !== undefined) {
+            return this.object.value(row, path) ?? null;
+        }
+        // read a parent's rollup keeping the column, as the newest health
+        else if (this.parent !== undefined && kept?.column === path && type.attaches(this.object)) {
+            return type.value(row, input.name) ?? null;
+        }
+        // read nothing for others
+        else {
+            return undefined;
+        }
     }
 
     /** Query the targets the call applies to: every one, or those among some objects. */
