@@ -36,7 +36,7 @@ import {
     useEnvironment,
     useActions,
     useLocale,
-    useMount,
+    useOutdated,
 } from "@destack/view";
 import { ViewState } from "@destack/view/declare";
 import { type FrameToast, useShell } from "@destack/view/frame";
@@ -468,13 +468,13 @@ export const Toaster = defineComponent({
         onCleanup(reporting);
 
         // offer a reload once the page's origin serves another build, standing until the person reloads
-        const mount = useMount();
+        const isOutdated = useOutdated();
         const page = useEnvironment().navigation;
         createEffect(
-            () => mount().isOutdated(),
-            (isOutdated) => {
+            () => isOutdated(),
+            (isReplaced) => {
                 // wait for the change
-                if (!isOutdated) {
+                if (!isReplaced) {
                     return;
                 }
 

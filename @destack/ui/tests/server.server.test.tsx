@@ -152,9 +152,7 @@ test("render shell regions and toaster", async () => {
                     <PanelContent>Notebooks</PanelContent>
                 </ShellStart>
                 <ShellContent />
-                <ViewMountContext value={() => testMount(null)}>
-                    <Toaster />
-                </ViewMountContext>
+                <Toaster />
             </Shell>
         </PageRoot>
     ));
@@ -165,7 +163,7 @@ test("render shell regions and toaster", async () => {
             '<aside _hk=000002004140 data-slot="shell-start"><div _hk=00000200414140 data-slot="panel-content">Notebooks</div>' +
             '<div _hk=0000020041460 data-slot="shell-handle" role="separator" tabindex="0" aria-orientation="vertical" aria-label="Resize"></div></aside>' +
             '<main _hk=000002004190 data-slot="shell-content"></main>' +
-            '<section _hk=0000020041ab1 aria-label="Notifications" aria-live="polite" aria-relevant="additions text" aria-atomic="false" tabindex="-1" data-slot="toaster" data-position="bottom-right">' +
+            '<section _hk=0000020041l1 aria-label="Notifications" aria-live="polite" aria-relevant="additions text" aria-atomic="false" tabindex="-1" data-slot="toaster" data-position="bottom-right">' +
             '<ol popover="manual" data-slot="toaster-stack" style="--x-height:0px"></ol></section></div>',
     );
 });

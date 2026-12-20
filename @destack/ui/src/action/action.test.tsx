@@ -14,9 +14,8 @@ import {
     onCleanup,
     Show,
     useActions,
-    ViewMountContext,
 } from "@destack/view";
-import { render, stubPopovers, testMount, wait } from "@destack/view/test";
+import { render, stubPopovers, wait } from "@destack/view/test";
 import { Toaster } from "../toast/index.ts";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from "../dropdown-menu/index.ts";
 import { ActionButton, ActionDialog, ActionSelect, MenuAction } from "./index.ts";
@@ -307,11 +306,9 @@ test("toast a failed action", async () => {
         );
 
         return (
-            <ViewMountContext value={() => testMount(null)}>
-                <Toaster>
-                    <ActionButton action={archive} />
-                </Toaster>
-            </ViewMountContext>
+            <Toaster>
+                <ActionButton action={archive} />
+            </Toaster>
         );
     });
     flush();

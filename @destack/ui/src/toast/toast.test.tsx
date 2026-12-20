@@ -1,8 +1,8 @@
 import { present } from "@destack/schema";
 import { expect, onTestFinished, test } from "@destack/test";
-import { flush, type ViewMount, ViewMountContext } from "@destack/view";
+import { flush, OutdatedContext } from "@destack/view";
 import { Toaster, type ToastManager, useToast } from "./index.ts";
-import { render, stubPopovers, testMount, testWorld, wait } from "@destack/view/test";
+import { render, stubPopovers, testWorld, wait } from "@destack/view/test";
 
 /** The milliseconds past a 30 ms toast's end, which the simulated clock sleeps. */
 const PAST_DURATION = 60;
@@ -13,10 +13,10 @@ const PAST_LEAVING = 250;
 /** The milliseconds a toast with an action shows. */
 const ACTION_TIME = 8000;
 
-/** Render a toaster on a page's mount, answering its element and its toasts. */
+/** Render a toaster on a page, current or outdated, answering its element and its toasts. */
 function drawToaster(
     duration: number,
-    mount: ViewMount = testMount(null),
+    isOutdated = false,
 ): {
     readonly container: HTMLElement;
     readonly toast: ToastManager;
@@ -30,11 +30,11 @@ function drawToaster(
         return null;
     };
     const { container } = render(() => (
-        <ViewMountContext value={() => mount}>
+        <OutdatedContext value={() => isOutdated}>
             <Toaster duration={duration}>
                 <Page />
             </Toaster>
-        </ViewMountContext>
+        </OutdatedContext>
     ));
 
     return { container, toast: present(toast, "the toaster's toasts") };
@@ -297,7 +297,7 @@ test("fade pushed-out toasts", () => {
 
 test("offer a reload once the page is outdated", () => {
     // render on a page whose origin serves another build
-    const { container } = drawToaster(30, { ...testMount(null), isOutdated: () => true });
+    const { container } = drawToaster(30, true);
     flush();
 
     // stand one toast with the new version and its reload

@@ -60,7 +60,6 @@ function showBoard(answers: readonly Response[], panel?: string) {
     const mount: ViewMount = {
         context: CONTEXT,
         signal: new AbortController().signal,
-        isOutdated: () => false,
         clients: () => new Map(),
         relations: new RelationGraph([]),
         packages: new Map(),
