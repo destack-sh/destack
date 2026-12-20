@@ -2,12 +2,12 @@ import accountPackage from "@destack/account/package";
 import { Entitlement } from "@destack/finance/object";
 import { installation, ObjectBindingKind, type SpaceProvider } from "@destack/installation/object";
 import { KNOWN_TYPES } from "@destack/installation/stack";
-import { and, eq, isNull, TABLE } from "@destack/db";
+import { and, eq, isNull, type SelectRecord, TABLE } from "@destack/db";
 import type { ControllerSet, Snapshot } from "@destack/db/database";
 import { principal } from "@destack/access";
 import * as accountObject from "@destack/account/object";
 import { type Identifier, present, schema } from "@destack/schema";
-import { RequestId, type Subject, Scope } from "@destack/sync";
+import { RequestId, Subject, Scope } from "@destack/sync";
 import {
     EVERY_SCOPE,
     grant,
@@ -16,6 +16,8 @@ import {
     relationship,
     type RowShape,
     Shape,
+    TextType,
+    textNode,
 } from "@destack/object";
 import {
     implementPackage,
@@ -50,15 +52,20 @@ import type { SocketRegistry } from "./socket.ts";
 import { implementRoute } from "../access/route.ts";
 import { implementRelationship, implementRole } from "../access/role.ts";
 
-/** The universe's types a space follows: its row, its machine, and its people and their grants. */
+/** The universe's types a space follows: its row, its machine, its principals and their grants. */
 const SPACE_FOLLOWS = [
     accountObject.space,
     accountObject.placement,
     accountObject.assignment,
     accountObject.machine,
     accountObject.user,
+    accountObject.group,
+    accountObject.agent,
     grant,
 ];
+
+/** The principals a space follows when they relate to it: people, groups and agents. */
+const PRINCIPALS = [accountObject.user, accountObject.group, accountObject.agent];
 
 /** Assembles the store, system servers and providers for one partition start. */
 export class SpaceStore {
@@ -501,36 +508,25 @@ function spaceShapes(
 
     return [
         ...shapes,
-        // follow the profiles of the people related to the space once it is placed here
+        // follow the space's related principals
         Shape.per(relationship, {
             reads: [accountObject.placement.table],
-            // read the space's placement once per listing
-            parameters: async (view) =>
-                await view
-                    .read(accountObject.placement.table)
-                    .findFirst({ where: { space: { id: served } } }),
+            parameters: async (view) => await placement(view, served),
             where: () => ({
-                subject: {
-                    packageId: accountObject.user.typeReference.packageId,
-                    type: accountObject.user.name,
-                },
+                subject: { packageId: accountObject.user.typeReference.packageId },
             }),
+            shape: async (row, placed) => principalShape(row.subject, placed, space),
+        }),
+        // follow the principals its texts mention
+        Shape.per(textNode, {
+            reads: [accountObject.placement.table],
+            parameters: async (view) => await placement(view, served),
+            where: () => ({ type: TextType.mention.name }),
             shape: async (row, placed) => {
-                // follow a person related to the space once the space is placed on this machine
-                const isPerson =
-                    row.subject.relation === undefined &&
-                    accountObject.user.identifies(row.subject.id);
-                if (!isPerson || placed?.machine.id !== space.machine.id) {
-                    return undefined;
-                }
+                // read the mentioned subject
+                const subject = Subject.safeParse(row.value).data;
 
-                // follow their profile at the universe
-                const id = accountObject.user.identifier(row.subject.id);
-
-                return {
-                    scope: Scope.universe.id,
-                    queries: [accountObject.user.query({ scope: EVERY_SCOPE, where: { id } })],
-                };
+                return subject === undefined ? undefined : principalShape(subject, placed, space);
             },
         }),
         // follow the grants delegated to the space
@@ -563,6 +559,31 @@ function spaceShapes(
             }),
         }),
     ];
+}
+
+/** Read the space's placement. */
+async function placement(view: Snapshot, served: Identifier<"space">) {
+    return await view
+        .read(accountObject.placement.table)
+        .findFirst({ where: { space: { id: served } } });
+}
+
+/** Follow a principal's row at the universe once the space is placed on this machine. */
+function principalShape(
+    subject: Subject,
+    placed: Pick<SelectRecord<typeof accountObject.placement.table>, "machine"> | undefined,
+    space: SpacePartition,
+): Shape | undefined {
+    // follow principals on the space's machine only
+    const type = PRINCIPALS.find((each) => each.identifies(subject.id));
+    if (type === undefined || placed?.machine.id !== space.machine.id) {
+        return undefined;
+    }
+
+    return {
+        scope: Scope.universe.id,
+        queries: [type.query({ scope: EVERY_SCOPE, where: { id: type.identifier(subject.id) } })],
+    };
 }
 
 /** Open a principal's socket to a space, recording a machine's leave at its last close. */
