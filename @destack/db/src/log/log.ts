@@ -10,6 +10,8 @@ import { DatabaseError } from "../error/error.ts";
 import { SpanPath, abortTrace } from "@destack/environment";
 import { LOG_EPOCH, LOG_CHECKPOINT, LOG_START, LOG_REPLICA, LOG } from "./schema.ts";
 import { describeLog } from "./schema.ts";
+import { readTables } from "../migration/state.ts";
+import { relation } from "../table/namespace.ts";
 import type { StagedChange } from "./transaction.ts";
 import { LogEntry, type LogTransaction, type LogChange, type SequencedEntry } from "./entry.ts";
 import type { TailRead } from "./tail.ts";
@@ -469,6 +471,17 @@ export class Log {
         );
 
         return present(present(row, "the log's epoch").scope, "the log's scope");
+    }
+
+    /** Read the scope of the log's rows, none before the database's first migration. */
+    async scopeMaybe(): Promise<string | undefined> {
+        // answer none for a database without the log's epoch
+        const tables = await readTables(this.database);
+        if (!tables.includes(relation(LOG_EPOCH, this.database.state.namespace))) {
+            return undefined;
+        }
+
+        return await this.scope();
     }
 
     /** Give the log a new identity at its first epoch, as for a copied template. */
