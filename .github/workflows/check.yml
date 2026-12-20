@@ -114,12 +114,32 @@ jobs:
               env:
                   PACKAGES: ${{ toJSON(matrix.packages) }}
               run: |
-                  failed=()
+                  logs="$(mktemp -d)"
+                  names=()
                   while read -r package; do
-                      echo "::group::$package"
-                      just check-package "$package" || failed+=("$package checks")
-                      echo "::endgroup::"
+                      index="${#names[@]}"
+                      names+=("$package")
+                      (
+                          status=0
+                          just check-package "$package" > "$logs/$index.log" 2>&1 || status=$?
+                          printf '%s\n' "$status" > "$logs/$index.status"
+                      ) &
+                      if [ "$(jobs -rp | wc -l)" -ge 2 ]; then
+                          wait -n || true
+                      fi
                   done < <(jq --raw-output '.[]' <<< "$PACKAGES")
+                  wait
+                  failed=()
+                  for index in "${!names[@]}"; do
+                      package="${names[$index]}"
+                      echo "::group::$package"
+                      cat "$logs/$index.log"
+                      echo "::endgroup::"
+                      if [ "$(cat "$logs/$index.status")" -ne 0 ]; then
+                          failed+=("$package checks")
+                      fi
+                  done
+                  rm -rf "$logs"
                   if [ "${#failed[@]}" -gt 0 ]; then
                       for title in "${failed[@]}"; do
                           echo "::error::check failed: $title"
@@ -172,14 +192,34 @@ jobs:
               env:
                   WORK: ${{ toJSON(matrix.work) }}
               run: |
-                  failed=()
+                  logs="$(mktemp -d)"
+                  names=()
                   while read -r item; do
                       package="$(jq --raw-output .package <<< "$item")"
                       mapfile -t files < <(jq --raw-output '.files[]' <<< "$item")
-                      echo "::group::$package"
-                      just test "$package" --fast "${files[@]}" || failed+=("$package unit tests")
-                      echo "::endgroup::"
+                      index="${#names[@]}"
+                      names+=("$package")
+                      (
+                          status=0
+                          just test "$package" --fast "${files[@]}" > "$logs/$index.log" 2>&1 || status=$?
+                          printf '%s\n' "$status" > "$logs/$index.status"
+                      ) &
+                      if [ "$(jobs -rp | wc -l)" -ge 3 ]; then
+                          wait -n || true
+                      fi
                   done < <(jq --compact-output '.[]' <<< "$WORK")
+                  wait
+                  failed=()
+                  for index in "${!names[@]}"; do
+                      package="${names[$index]}"
+                      echo "::group::$package"
+                      cat "$logs/$index.log"
+                      echo "::endgroup::"
+                      if [ "$(cat "$logs/$index.status")" -ne 0 ]; then
+                          failed+=("$package unit tests")
+                      fi
+                  done
+                  rm -rf "$logs"
                   if [ "${#failed[@]}" -gt 0 ]; then
                       for title in "${failed[@]}"; do
                           echo "::error::check failed: $title"
