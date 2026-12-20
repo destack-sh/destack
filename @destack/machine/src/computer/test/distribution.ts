@@ -567,7 +567,10 @@ export class TestDistribution implements ReleaseRegistry, AsyncDisposable {
 
         // stamp every shipped build alike: a member several packages reach is one build
         const { version: release } = import.meta.destack.package;
-        const start = await workspace.package(new TestFixture(START_FIXTURE).directory, "release");
+        const start = await workspace.package(
+            new TestFixture(START_FIXTURE).directory,
+            "development",
+        );
         const bundled = Object.fromEntries(
             [RUNTIME_PACKAGE, DESKTOP_PACKAGE, ...PLATFORM_PACKAGES, start.root.name].map(
                 (name) => [name, release] as const,
@@ -823,7 +826,7 @@ export class TestDistribution implements ReleaseRegistry, AsyncDisposable {
         const url = `${origin}${PackageMount.path(registryPackage.id)}`;
 
         // link the app's bundles
-        await new BuildLinker(this.#store, "release").app(image, machine.builds);
+        await new BuildLinker(this.#store, "development").app(image, machine.builds);
 
         // push and publish it
         const builds = `${url}${registryPackage.mounts.builds.path}/${parsed.handle}/`;
@@ -894,7 +897,7 @@ export class TestDistribution implements ReleaseRegistry, AsyncDisposable {
 
         // bundle the platform, then each app, for every runtime as a release
         const bundles = await step("link", async () =>
-            (await new BuildLinker(store, "release").layer(releases, BUNDLE_RUNTIMES)).map(
+            (await new BuildLinker(store, "development").layer(releases, BUNDLE_RUNTIMES)).map(
                 (bundle) => bundle.digest,
             ),
         );
@@ -932,7 +935,7 @@ export class TestDistribution implements ReleaseRegistry, AsyncDisposable {
         bundled: Readonly<Record<string, Version>>,
     ): Promise<{ readonly image: Digest; readonly members: ReadonlyMap<string, Digest> }> {
         // build an image of each member at its version
-        const opened = await workspace.package(directory, "release");
+        const opened = await workspace.package(directory, "development");
         const versions = { ...bundled, [opened.root.name]: version };
         const imaged = await opened.images({ versions }, "root");
         const members = new Map([...imaged].map(([name, { image }]) => [name, image] as const));
