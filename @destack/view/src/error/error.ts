@@ -62,10 +62,12 @@ export const ViewError = defineErrorFamily({
         VIEW_UNAVAILABLE: {},
 
         // conflict
+        BUILD_CONFLICT: {},
         FRAME_FORMAT_CONFLICT: {},
 
         // unreachable
         CATALOG_UNREACHABLE: {},
+        MODULE_UNREACHABLE: {},
         FAVICON_UNREACHABLE: {},
         PRERENDER_UNREACHABLE: {},
 

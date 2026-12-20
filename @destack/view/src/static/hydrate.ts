@@ -59,6 +59,8 @@ export async function hydrateIslands(
     // hydrate each root in document order by the id the server rendered it under, its children kept in its slot
     const disposals = loaded.map(({ root, Island, properties }) =>
         hydrateIsland(root, Island, properties, {
+            // TODO #Incomplete: follow the site's build for its islands
+            isOutdated: () => false,
             package: view.package,
             environment: rendered,
             actions,

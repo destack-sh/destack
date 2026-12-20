@@ -4,7 +4,8 @@ import type { ViewErroredProperties } from "../declare/view.ts";
 import type { Component } from "solid-js";
 import { createComponent, type JSX } from "../solid/component.ts";
 import { Errored } from "../solid/flow.ts";
-import { useTelemetry } from "./context.ts";
+import { ViewError } from "../error/error.ts";
+import { useOutdated, useTelemetry } from "./context.ts";
 
 /** The states the whole view resolves, by whether a missing grant goes to the person. */
 const VIEW_STATES: Readonly<Record<BoundaryProperties["ungranted"], ReadonlySet<ViewState>>> = {
@@ -25,6 +26,7 @@ export interface BoundaryProperties {
 /** Render children, with their failure in place. */
 export function Boundary(properties: BoundaryProperties): JSX.Element {
     const telemetry = useTelemetry();
+    const isOutdated = useOutdated();
 
     return createComponent(Errored, {
         fallback: (thrown: () => unknown, reset: () => void) => {
@@ -34,8 +36,18 @@ export function Boundary(properties: BoundaryProperties): JSX.Element {
                 throw thrown();
             }
 
+            // read an unloadable module on an outdated page as a build conflict
+            const error =
+                isOutdated() && ViewError.is(thrown(), "MODULE_UNREACHABLE")
+                    ? ViewError.of(
+                          "BUILD_CONFLICT",
+                          "cannot load page module: its origin serves another build",
+                          { cause: thrown() },
+                      )
+                    : thrown();
+
             // record the failure in place
-            const failure = ViewState.record(thrown(), telemetry);
+            const failure = ViewState.record(error, telemetry);
 
             return createComponent(properties.fallback, { failure, retry: reset });
         },

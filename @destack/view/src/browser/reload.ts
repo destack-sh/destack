@@ -1,4 +1,6 @@
 import type { Environment } from "@destack/environment";
+import { Version } from "@destack/schema";
+import { type Accessor, createSignal } from "solid-js";
 import { TelemetryScope } from "@destack/telemetry";
 import type { BrowserCapability } from "@destack/environment/browser";
 import { BUILD_PARAMETER, RELOAD_EVENT } from "../declare/context.ts";
@@ -11,13 +13,16 @@ import { ViewError } from "../error/error.ts";
  */
 const RECONNECT_MILLISECONDS = 3_000;
 
-/** A development page's reload stream, sending a change once its origin serves another build. */
+/** How a reload stream ends: a change of build, or the page's stop. */
+export type ReloadEnd = "change" | "stop";
+
+/** A page's reload stream, ending once its origin serves another build. */
 export class ReloadStream {
     /** The stream's address, with the page's build. */
     readonly url: string;
     /** The page's build, which the origin compares with the one it serves. */
     readonly #build: string;
-    /** The network, the navigation, the clock and the telemetry of the page. */
+    /** The page's environment. */
     readonly #environment: Pick<
         Environment<BrowserCapability>,
         "network" | "navigation" | "clock" | "telemetry"
@@ -38,8 +43,8 @@ export class ReloadStream {
         this.#environment = environment;
     }
 
-    /** Reload the page once the stream sends a change, reopening it each time it is lost. */
-    async follow(signal: AbortSignal): Promise<void> {
+    /** Follow the stream until a change or a stop, reopening it when lost. */
+    async follow(signal: AbortSignal): Promise<ReloadEnd> {
         const { network, navigation, clock, telemetry } = this.#environment;
         while (!signal.aborted) {
             // open the stream, or read a lost origin as an ended stream
@@ -62,15 +67,14 @@ export class ReloadStream {
                 () => "",
             );
 
-            // reload on a change
+            // end on a change
             if (ReloadStream.isChanged(text)) {
                 TelemetryScope.of(import.meta.destack.package, telemetry).log.info(
-                    "destack.view.reload",
+                    "destack.view.outdated",
                     { "url.full": navigation.currentEntry.url, "destack.build": this.#build },
                 );
-                navigation.reload();
 
-                return;
+                return "change";
             }
 
             // wait before reopening, and stop once the page stops the stream
@@ -80,6 +84,8 @@ export class ReloadStream {
                 }
             });
         }
+
+        return "stop";
     }
 
     /** Check whether the text of a stream has a frame of the reload event. */
@@ -87,5 +93,63 @@ export class ReloadStream {
         return text
             .split("\n\n")
             .some((frame) => frame.split("\n").includes(`event: ${RELOAD_EVENT}`));
+    }
+}
+
+/** The builds on a page: its own and its attached views'. */
+export class PageBuilds {
+    /** Whether the origin serves another build than one on the page. */
+    readonly isOutdated: Accessor<boolean>;
+    /** Mark the page outdated. */
+    readonly #outdate: () => void;
+    /** The builds the page follows, by their reload path and build. */
+    readonly #builds = new Set<string>();
+    /** The page's environment. */
+    readonly #environment: Pick<
+        Environment<BrowserCapability>,
+        "network" | "navigation" | "clock" | "telemetry"
+    >;
+
+    /** Start with every build on the page current. */
+    constructor(
+        environment: Pick<
+            Environment<BrowserCapability>,
+            "network" | "navigation" | "clock" | "telemetry"
+        >,
+    ) {
+        // start every build current
+        const [isOutdated, setOutdated] = createSignal(false, { ownedWrite: true });
+        this.isOutdated = isOutdated;
+        this.#outdate = () => setOutdated(true);
+        this.#environment = environment;
+    }
+
+    /** Follow a build of the page at its origin's reload path until the signal aborts. */
+    follow(path: string, build: string, release: string, signal: AbortSignal): void {
+        // follow each build once
+        const key = `${path} ${build}`;
+        if (this.#builds.has(key)) {
+            return;
+        }
+        this.#builds.add(key);
+
+        // NOTE #Robustness: each build holds one stream, a connection apiece on HTTP/1.1
+        new ReloadStream(path, build, this.#environment)
+            .follow(signal)
+            .then((ending) => {
+                // leave a stopped page
+                if (ending === "stop") {
+                    return;
+                }
+                // reload a development page at once
+                else if (!Version.isRelease(release)) {
+                    this.#environment.navigation.reload();
+                }
+                // mark a release page outdated
+                else {
+                    this.#outdate();
+                }
+            })
+            .catch(reportError);
     }
 }

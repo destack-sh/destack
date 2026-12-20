@@ -1,7 +1,7 @@
 import { principal } from "@destack/access";
 import { Digest } from "@destack/schema";
 import { Scope } from "@destack/sync";
-import { ViewMount } from "../page/context.ts";
+import { ViewMount, type ViewHost } from "../page/context.ts";
 import { ViewContext } from "../declare/context.ts";
 
 /** Refuse what the test mount does not reach. */
@@ -11,6 +11,16 @@ function unreached(): never {
 
 /** Take the mount of a page a shell at Home opens, on one of its panels or on its routes. */
 export function framedMount(panel: string | null): ViewMount {
+    return testMount({
+        kind: "frame",
+        origin: "https://home.example.test",
+        category: "main",
+        panel,
+    });
+}
+
+/** Take the mount of a test page, hosted by a page or by none. */
+export function testMount(host: ViewHost | null): ViewMount {
     return ViewMount.of({
         context: ViewContext.parse({
             installation: { id: "installation-01996ab0-0000-7000-8000-00000000f009", name: "home" },
@@ -33,6 +43,6 @@ export function framedMount(panel: string | null): ViewMount {
         clients: () => new Map(),
         signal: new AbortController().signal,
         open: unreached,
-        host: { kind: "frame", origin: "https://home.example.test", category: "main", panel },
+        host,
     });
 }

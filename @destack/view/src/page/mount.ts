@@ -41,6 +41,7 @@ import { ObjectLookup } from "../scope/lookup.ts";
 import { StatusContext, StatusRegistry } from "../status/status.ts";
 import {
     ObjectLookupContext,
+    OutdatedContext,
     useTelemetry,
     useView,
     ViewErroredContext,
@@ -77,6 +78,8 @@ export interface ViewRootProperties {
     readonly sprite: IconSprite;
     /** The mounted view, absent on a static page. */
     readonly mount?: ViewMount;
+    /** Whether the origin serves a newer build than the page. */
+    readonly isOutdated: Accessor<boolean>;
     /** The parent window's person style, reused by mounted child views. */
     readonly personStyle?: PersonStyle;
     /** Receive the top-level window's resolved person style for child views to reuse. */
@@ -147,20 +150,31 @@ export function ViewRoot(properties: ViewRootProperties): JSX.Element {
             },
         });
 
+    // mount the components under the outdated state
+    const mounted = () =>
+        mount === undefined
+            ? localized()
+            : createComponent(MountRoot, {
+                  mount,
+                  get children() {
+                      return localized();
+                  },
+              });
+    const outdated = () =>
+        createComponent(OutdatedContext, {
+            value: properties.isOutdated,
+            get children() {
+                return mounted();
+            },
+        });
+
     return createComponent(PageRoot, {
         environment: properties.environment,
         telemetry,
         actions: properties.actions,
         sprite: properties.sprite,
         get children() {
-            return mount === undefined
-                ? localized()
-                : createComponent(MountRoot, {
-                      mount,
-                      get children() {
-                          return localized();
-                      },
-                  });
+            return outdated();
         },
     });
 }
@@ -365,13 +379,15 @@ export function MountRoot(properties: {
 export function renderView(
     component: Component,
     element: HTMLElement,
-    root: Omit<ViewRootProperties, "children">,
+    root: Omit<ViewRootProperties, "children" | "isOutdated">,
 ): () => void {
     return render(
         () =>
             createComponent(Loading, {
                 get children() {
+                    // follow no build
                     return createComponent(ViewRoot, {
+                        isOutdated: () => false,
                         ...root,
                         get children() {
                             return createComponent(component, {});

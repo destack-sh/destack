@@ -56,7 +56,7 @@ export interface ViewMount {
 /** The verbs of mounted views. */
 export const ViewMount = {
     /** Mount a view with no browser behind it, which reaches only the given scopes. */
-    detached(options: {
+    of(options: {
         /** What the host gives the view. */
         readonly context: ViewContext;
         /** The clients of the scopes the view opens, by scope. */
@@ -208,6 +208,9 @@ export const ViewErroredContext = createContext<Component<ViewErroredProperties>
 /** The mounted view. */
 export const ViewMountContext = createContext<Accessor<ViewMount>>(unmounted);
 
+/** Whether the origin serves a newer build than the page. */
+export const OutdatedContext = createContext<Accessor<boolean>>(() => false);
+
 /** The environment views and components run in, which every render provides. */
 export const EnvironmentContext = createContext<BrowserEnvironment>();
 
@@ -230,6 +233,11 @@ export function useTelemetry(): TelemetryScope {
     return useContext(TelemetryContext);
 }
 
+/** Follow whether the origin serves a newer build than the page. */
+export function useOutdated(): Accessor<boolean> {
+    return useContext(OutdatedContext);
+}
+
 /** Follow the mounted view. */
 export function useMount(): Accessor<ViewMount> {
     return useContext(ViewMountContext);
@@ -249,7 +257,7 @@ export function useView(): Accessor<ViewContext> {
     return () => mount().context;
 }
 
-/** Refuse a call of a detached mount's part that only a browser has. */
+/** Refuse a browser-only call on a mount without a browser. */
 export function requireBrowser(part: string): () => never {
     return () => {
         throw ViewError.of(

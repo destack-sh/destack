@@ -101,7 +101,9 @@ export class ViewPage {
         target: IconSpriteTarget,
         localization: Localization,
     ): ViewPageRoot {
+        // follow no build on a server render
         return {
+            isOutdated: () => false,
             actions: new ActionRegistry({
                 keys: this.view.keys,
                 errors: this.view.errors,
@@ -125,4 +127,5 @@ export type ViewPageRoot = Pick<
     | "sprite"
     | "personStyle"
     | "onPersonStyle"
+    | "isOutdated"
 >;

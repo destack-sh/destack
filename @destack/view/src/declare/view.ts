@@ -191,7 +191,7 @@ export class Panel {
         this.name = definition.name;
         this.title = definition.title;
         this.region = definition.region;
-        this.component = lazy(definition.component);
+        this.component = lazyModule(definition.component);
     }
 }
 
@@ -315,7 +315,7 @@ export class Route<Declared extends RouteParameters = RouteParameters> {
         this.priority = priority;
         this.collection = collection;
         this.#title = title;
-        this.component = lazy(component);
+        this.component = lazyModule<never>(component);
     }
 
     /** Read the title of the route without an object: its listed type's plural, else its own. */
@@ -679,7 +679,8 @@ export class View<State extends schema.Object = schema.Object> {
         this.objects = definition.objects ?? [];
         this.routes = definition.routes ?? [];
         this.panels = (definition.panels ?? []).map((panel) => new Panel(panel));
-        this.inspector = definition.inspector === undefined ? null : lazy(definition.inspector);
+        this.inspector =
+            definition.inspector === undefined ? null : lazyModule(definition.inspector);
         this.state = state;
         this.categories = definition.categories ?? [];
         this.actions = definition.actions ?? [];
@@ -687,7 +688,7 @@ export class View<State extends schema.Object = schema.Object> {
         this.#keyed = (definition.keybindings ?? []).map(({ action }) => action);
         this.audience = definition.audience ?? "person";
         this.packages = definition.packages ?? [];
-        this.component = lazy(definition.component);
+        this.component = lazyModule(definition.component);
         this.render = definition.render ?? { mode: "client" };
 
         // refuse two panels of one name
@@ -965,5 +966,19 @@ function keysOf(
 
             return [reference, Keybinding.of(action.reference, action.focus, bindings)];
         }),
+    );
+}
+
+/** Load a view's module lazily, failing as MODULE_UNREACHABLE. */
+function lazyModule<Properties extends Record<string, unknown>>(
+    load: () => Promise<{ readonly default: Component<Properties> }>,
+): LazyComponent<Properties> {
+    return lazy(
+        async () =>
+            await load().catch((cause: unknown) => {
+                throw ViewError.of("MODULE_UNREACHABLE", "could not load view module", {
+                    cause,
+                });
+            }),
     );
 }
