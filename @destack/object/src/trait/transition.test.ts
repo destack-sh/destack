@@ -296,6 +296,7 @@ const sprint = defineObject(
         storage: "local",
         fields: {
             title: field.string(),
+            endsAt: field.integer().optional(),
             status: field
                 .state({
                     initial: "running",
@@ -307,6 +308,7 @@ const sprint = defineObject(
                             from: ["running"],
                             to: "finished",
                             permission: "write",
+                            fields: ["endsAt"],
                             carry: {
                                 relation: "items",
                                 where: { status: "open" },
@@ -368,7 +370,7 @@ test("carry open items to the next sprint", async () => {
     await client.item.create({ title: "Ship", status: "done", sprint: at(first) }).predicted;
 
     // finish the first, carrying its open item to the next
-    await client.sprint.finish({ id: first.id, carryTo: at(next) });
+    await client.sprint.finish({ id: first.id, endsAt: 1, carryTo: at(next) });
     const items = await client.item.findMany({ orderBy: { title: "asc" } });
 
     expect(items.map((row) => [row.title, row.sprint?.id])).toEqual([
@@ -381,7 +383,7 @@ test("refuse carrying to a finished sprint or the sprint itself", async () => {
     // finish one sprint, then finish another into it and into itself
     const { client, scope } = await openSprints();
     const finished = await client.sprint.create({ title: "Old" }).predicted;
-    await client.sprint.finish({ id: finished.id, carryTo: null });
+    await client.sprint.finish({ id: finished.id, endsAt: 1, carryTo: null });
     const current = await client.sprint.create({ title: "Now" }).predicted;
     await client.item.create({
         title: "Draft",
@@ -391,10 +393,18 @@ test("refuse carrying to a finished sprint or the sprint itself", async () => {
 
     expect({
         finished: await refusal(
-            client.sprint.finish({ id: current.id, carryTo: sprint.reference(scope, finished.id) }),
+            client.sprint.finish({
+                id: current.id,
+                endsAt: 1,
+                carryTo: sprint.reference(scope, finished.id),
+            }),
         ),
         itself: await refusal(
-            client.sprint.finish({ id: current.id, carryTo: sprint.reference(scope, current.id) }),
+            client.sprint.finish({
+                id: current.id,
+                endsAt: 1,
+                carryTo: sprint.reference(scope, current.id),
+            }),
         ),
     }).toEqual({
         finished: [
@@ -419,7 +429,7 @@ test("carry to no sprint", async () => {
         status: "open",
         sprint: sprint.reference(scope, only.id),
     }).predicted;
-    await client.sprint.finish({ id: only.id, carryTo: null });
+    await client.sprint.finish({ id: only.id, endsAt: 1, carryTo: null });
     const moved = await client.item.findFirst({ where: { id: open.id } });
 
     expect(moved?.sprint).toBeNull();

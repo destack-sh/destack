@@ -353,7 +353,7 @@ export const Transitions = {
                 // write the state, then carry the objects the transition moves
                 const row = await Method.handle(this, context);
                 if (transition.carry !== undefined) {
-                    const { carryTo } = CARRY_INPUT.parse(context.input);
+                    const { carryTo } = CARRY_INPUT.loose().parse(context.input);
                     await Transitions.carry(context, transition.carry, carryTo);
                 }
 
