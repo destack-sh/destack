@@ -50,7 +50,7 @@ export const TimelinePage = {
             ...present(guides.get(entry.row), "the guide of an entry"),
             ...entry,
             label: frame.cells(type, entry.row, [Frame.title(type)])[0] ?? Cell.plain(""),
-            duration: Cell.duration(entry.end - entry.start),
+            duration: terminal.localization.duration(entry.end - entry.start),
             isFailed: type.outcome(entry.row) === "failure",
         }));
 
@@ -74,7 +74,7 @@ export const TimelinePage = {
                 ? new Set<JsonObject>()
                 : timed.critical(nesting, rows, frame.context.moment);
         const length = axis.window.end - axis.window.start;
-        const ruler = Axis.ruler(length, barWidth);
+        const ruler = Axis.ruler(length, barWidth, terminal.localization);
         const header = [ruler.labels, ruler.rule].map(
             (line) => `${indent}${terminal.style("dim", line)}`,
         );
@@ -115,7 +115,7 @@ export const TimelinePage = {
         // sum up the count and length, the critical path and the failures
         const failures = drawn.filter((each) => each.isFailed).length;
         const summary = [
-            `${drawn.length} ${type.plural} over ${Cell.duration(length)}`,
+            `${drawn.length} ${type.plural} over ${terminal.localization.duration(length)}`,
             ...(critical.size === 0 ? [] : [`${critical.size} on the critical path`]),
             ...(failures === 0 ? [] : [`${failures} failed`]),
         ].join(" · ");

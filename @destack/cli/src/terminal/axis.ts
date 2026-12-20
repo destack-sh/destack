@@ -1,5 +1,5 @@
+import type { Localization } from "@destack/locale";
 import { present } from "@destack/schema";
-import { Cell } from "./cell.ts";
 
 /** The cells between two ticks of an axis, room for a label such as 120ms. */
 const TICK_SPACING = 10;
@@ -16,7 +16,11 @@ const CELL_EIGHTHS = 8;
 /** A timeline's time axis drawn in cells: its ruler and its bars. */
 export const Axis = {
     /** Draw an axis's tick labels over a rule, at round steps of its length in milliseconds. */
-    ruler(length: number, width: number): { readonly labels: string; readonly rule: string } {
+    ruler(
+        length: number,
+        width: number,
+        localization: Localization,
+    ): { readonly labels: string; readonly rule: string } {
         // take the round step giving about one tick per spacing
         const wanted = Math.max(1, Math.floor(width / TICK_SPACING));
         const raw = Math.max(length, 1) / wanted;
@@ -37,7 +41,7 @@ export const Axis = {
             rule[position] = "┬";
 
             // start each label at its tick, the last one ending at the rule's end
-            const label = tick === 0 ? "0" : Cell.duration(tick);
+            const label = tick === 0 ? "0" : localization.duration(tick);
             const start = Math.min(position, width - label.length);
             if (labels.length === 0 || start > labels.length) {
                 labels = `${labels.padEnd(start)}${label}`;

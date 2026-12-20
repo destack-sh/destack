@@ -22,12 +22,6 @@ const STAGE_MARKS: Readonly<Record<StateStage, string>> = {
     final: "●",
 };
 
-/** The microseconds in a millisecond. */
-const MICROSECONDS_PER_MILLISECOND = 1000;
-
-/** The milliseconds in a second. */
-const MILLISECONDS_PER_SECOND = 1000;
-
 /** What a person reads for an absent value. */
 const ABSENT = "–";
 
@@ -99,9 +93,9 @@ export const Cell = {
         else if (type.kind === "date") {
             return Cell.plain(day(PlainDate.parse(value), surface, now));
         }
-        // write a duration in its largest fitting unit, at the end
+        // write a duration through the localization, at the end
         else if (type.kind === "duration") {
-            const text = Cell.duration(ValueType.milliseconds(type, value));
+            const text = surface.localization.duration(ValueType.milliseconds(type, value));
 
             return { ...Cell.plain(text), align: "end" };
         }
@@ -128,18 +122,6 @@ export const Cell = {
 
         // write a list, a structure, a glyph, a file or any other JSON as its plain text
         return Cell.plain(ValueType.plain(type, value, surface.localization));
-    },
-
-    /** Write a duration in milliseconds as people read it, such as 120ms or 1.20s. */
-    duration(milliseconds: number): string {
-        // write under a millisecond in microseconds, under a second in milliseconds
-        if (milliseconds < 1) {
-            return `${Math.round(milliseconds * MICROSECONDS_PER_MILLISECOND)}µs`;
-        } else if (milliseconds < MILLISECONDS_PER_SECOND) {
-            return `${milliseconds.toFixed(milliseconds < 10 ? 1 : 0)}ms`;
-        }
-
-        return `${(milliseconds / MILLISECONDS_PER_SECOND).toFixed(2)}s`;
     },
 
     /** Measure text's visible width in terminal cells. */
