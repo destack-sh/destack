@@ -149,14 +149,13 @@ export const Release = {
         return found;
     },
 
-    /** Read the version a package's next release takes, this month's first before its first. */
-    async next(
+    /** Find a package's newest release, yanked or not, none before its first. */
+    async newest(
         client: ObjectClient<{ readonly release: typeof release }>,
         home: string,
         packageId: PackageId | undefined,
-        now: number,
-    ): Promise<string> {
-        // read the package's releases, yanked or not
+    ): Promise<Release | undefined> {
+        // read the package's releases
         const published =
             packageId === undefined
                 ? []
@@ -165,11 +164,18 @@ export const Release = {
                       where: { parent: { id: packageId } },
                   });
 
-        // take the version after the newest
-        const [newest] = published
-            .map((each) => each.version)
-            .toSorted((left, right) => Version.compare(right, left));
+        return published.toSorted((left, right) => Version.compare(right.version, left.version))[0];
+    },
 
-        return Version.after(newest, now);
+    /** Read the version a package's next release takes, this month's first before its first. */
+    async next(
+        client: ObjectClient<{ readonly release: typeof release }>,
+        home: string,
+        packageId: PackageId | undefined,
+        now: number,
+    ): Promise<string> {
+        const newest = await Release.newest(client, home, packageId);
+
+        return Version.after(newest?.version, now);
     },
 };
