@@ -131,8 +131,8 @@ export class SpaceStore {
                     | undefined;
 
                 return async (view: Snapshot) => {
-                    // reuse the cached chain when the placement table has not changed
-                    const [version] = space.database.cacheVersions([placementTable]) ?? [];
+                    // reuse the cached chain when this view reads unchanged live placements
+                    const [version] = view.cacheVersions([placementTable]) ?? [];
                     if (version !== undefined && cached?.version === version) {
                         return cached.value;
                     }
