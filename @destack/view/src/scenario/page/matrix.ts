@@ -3,7 +3,6 @@ import type { JsonObject } from "@destack/schema";
 import { type MatrixAxes, ScenarioAddress } from "./address.ts";
 import {
     type ScenarioFrame,
-    frameClass,
     frameLayout,
     frameStyle,
     frameTheme,
@@ -92,7 +91,6 @@ export class Matrix<Of = unknown> {
         // paint the grid as a point's frame, its first column the rows' names
         const document = this.element.ownerDocument;
         const grid = document.createElement("div");
-        grid.className = frameClass();
         const { columns, rows } = this.#axes;
         const frame = this.#frame;
         const properties = this.#values;

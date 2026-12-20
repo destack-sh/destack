@@ -29,6 +29,7 @@ import {
     Density,
     Display,
     Motion,
+    SURFACE_GROUND,
     TextSize,
     Theme,
     type ThemeDescription,
@@ -41,11 +42,12 @@ import { ViewError } from "../../error/error.ts";
 import type { PageDeclarations } from "../../page/view.ts";
 import { IconSpriteDocument } from "../../page/sprite.ts";
 import { IconLibrary, IconSprite } from "@destack/icon";
-import { attrs, Reference } from "@destack/style";
-import { surface } from "@destack/theme/surface";
+import { Reference } from "@destack/style";
 
-/** The paint of a point's frame beside its surface, as `theme.css` paints a page's root. */
+/** The paint of a point's frame, as `theme.css` and the page surface paint a page's root. */
 const FRAME_PAINT: Readonly<Record<string, string>> = {
+    "background-color": Reference.css("{color.background}"),
+    [SURFACE_GROUND]: Reference.css("{color.background}"),
     color: Reference.css("{color.foreground}"),
     "font-family": Reference.css("{font.text}"),
     "font-size": Reference.css("{text.base.fontSize}"),
@@ -134,11 +136,6 @@ export function frameStyle(globals: Globals, shown: Theme): Readonly<Record<stri
     return { ...shown.variables({ ...DEFAULT_DISPLAY, ...display }), ...FRAME_PAINT };
 }
 
-/** Read a frame's class: a page surface, which sets the ground under its theme. */
-export function frameClass(): string {
-    return present(attrs(surface.page).class, "the page surface's class");
-}
-
 /** Read the style of a person's frame: their theme and display, in the globals' appearance. */
 function personStyle(globals: Globals, shown: Theme, display: Display): Record<string, string> {
     // follow the globals' appearance where the person follows the system's
@@ -222,7 +219,6 @@ export function renderScenario<Of, Step, Observation, Scope, Instance>(
     // make the frame's element, styled in the locale, direction and theme
     const container = document.createElement("div");
     container.dataset["slot"] = "scenario";
-    container.className = frameClass();
     container.lang = locale;
     container.dir = localization().direction;
     const shown = frameTheme(given, frame.declared.theme);
