@@ -72,6 +72,7 @@ import { type ElementProperties, mergeProperties, renderElement } from "../rende
 import {
     ObjectFieldValue,
     Shared,
+    useSchemaInputs,
     ValueField,
     ValueInput,
     ValueLine,
@@ -86,9 +87,6 @@ const INLINE_KINDS: ReadonlySet<string> = new Set([
     "struct",
     "variant",
 ]);
-
-/** The kinds of values that take a row of their own under their label, as their members need it. */
-const BLOCK_KINDS: ReadonlySet<string> = new Set(["json", "struct", "variant"]);
 
 /** The formats people pick for a number property, each with a number it writes as a sample. */
 const NUMBER_FORMATS = [
@@ -340,7 +338,12 @@ export function ObjectProperty(properties: ObjectPropertyProperties): JSX.Elemen
     // set a structure under its label across the row, anything else beside its label
     const label = () => <ObjectFieldLabel object={properties.object} name={properties.name} />;
     const input = () => ObjectProperty.input(properties.object, properties.name);
-    const isBlock = () => BLOCK_KINDS.has(input()?.type.kind ?? "");
+    const inputs = useSchemaInputs();
+    const isBlock = () => {
+        const given = input();
+
+        return given !== undefined && inputs.placement(given.type) === "block";
+    };
 
     return (
         <Show

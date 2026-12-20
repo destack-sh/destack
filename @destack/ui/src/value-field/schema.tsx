@@ -66,7 +66,11 @@ export class SchemaInputs {
         const item = ActionInput.item(type);
         const isRows = item !== undefined && item.kind !== "text" && item.kind !== "choice";
 
-        return this.find(type)?.placement ?? (isRows ? "block" : "inline");
+        // set members below the label too
+        const structure = type.kind === "json" ? ActionInput.structure(type) : type;
+        const isMembers = structure?.kind === "struct" || structure?.kind === "variant";
+
+        return this.find(type)?.placement ?? (isRows || isMembers ? "block" : "inline");
     }
 
     /** Add inputs on top, such as an app's. */
