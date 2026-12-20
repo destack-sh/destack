@@ -641,7 +641,11 @@ test("disable and enable a machine", async () => {
     });
     expect([refused, await change(owner, "enable")]).toEqual([
         ["NOT_FOUND", "OBJECT_NOT_FOUND", `machine '${identity.machineId}' not found`],
-        ["PRECONDITION_FAILED", "OBJECT_BLOCKED", "cannot change machine: in the trash"],
+        [
+            "PRECONDITION_FAILED",
+            "OBJECT_BLOCKED",
+            `cannot change machine '${identity.machineId}': in the trash, so call 'restore' first`,
+        ],
     ]);
 });
 
