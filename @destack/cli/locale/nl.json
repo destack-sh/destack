@@ -1,0 +1,12 @@
+{
+    "package": "package-01a0c80b-614b-700d-a9f3-53016b869b9a",
+    "locale": "nl",
+    "messages": {
+        "oh9einko2o8a": {
+            "source": "ID",
+            "context": "label",
+            "locations": ["src/terminal/frame.ts"],
+            "translation": "ID"
+        }
+    }
+}
