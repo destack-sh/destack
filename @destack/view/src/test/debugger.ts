@@ -21,6 +21,12 @@ const SAMPLE_GAP = 100;
 /** The frames a report writes from each end of a stack: the caller and the hot loop fit in 15. */
 const STACK_ENDS = 15;
 
+/** The characters of a script line a stack shows, about two lines of a terminal. */
+const CODE_WIDTH = 160;
+
+/** A script position in a stack, such as `http://host/chunk.js:12:5`. */
+const SCRIPT_POSITION = /(https?:\/\/[^\s()'"]+?):(\d+):(\d+)/gu;
+
 /** A frame of a paused page's stack, as the DevTools protocol gives it. */
 interface CallFrame {
     /** The function running, empty for an anonymous one. */
@@ -63,6 +69,8 @@ export class PageDebugger {
     readonly #scripts = new Map<string, Script>();
     /** The source maps by URL, undefined where loading failed. */
     readonly #maps = new Map<string, Promise<SourceMap | undefined>>();
+    /** The scripts' texts by URL, empty where loading failed. */
+    readonly #texts = new Map<string, Promise<string>>();
 
     /** Follow a page's scripts through its session. */
     private constructor(session: CDPSession) {
@@ -161,6 +169,53 @@ export class PageDebugger {
         return isMapped
             ? `${name} (${entry.originalSource}:${String(entry.originalLine + 1)}:${String(entry.originalColumn + 1)})`
             : `${name} (${at}:${String(location.lineNumber + 1)}:${String(column + 1)})`;
+    }
+
+    /** Write a stack's script positions at their source positions, where a map answers. */
+    async source(stack: string): Promise<string> {
+        // map each position in a script the page loaded
+        const positions = [...stack.matchAll(SCRIPT_POSITION)];
+        const sources = await Promise.all(
+            positions.map(async ([position, url = "", line = "", column = ""]) => {
+                // find the position in the script's source map
+                const script = [...this.#scripts.values()].find((each) => each.url === url);
+                const mapUrl = script?.sourceMapURL ?? "";
+                const map = mapUrl === "" ? undefined : await this.#map(new URL(mapUrl, url).href);
+                const entry = map?.findEntry(Number(line) - 1, Number(column) - 1);
+
+                // write the source position where the map answers
+                if (entry !== undefined && "originalSource" in entry) {
+                    return `${entry.originalSource}:${String(entry.originalLine + 1)}:${String(entry.originalColumn + 1)}`;
+                }
+
+                // else write the script's line
+                const code = (await this.#text(url)).split("\n")[Number(line) - 1]?.trim() ?? "";
+
+                return code === "" ? position : `${position} \`${code.slice(0, CODE_WIDTH)}\``;
+            }),
+        );
+
+        // replace them in order
+        let index = 0;
+
+        return stack.replace(SCRIPT_POSITION, () => sources[index++] ?? "");
+    }
+
+    /** Read a script's text once. */
+    async #text(url: string): Promise<string> {
+        // read it once per script
+        const known = this.#texts.get(url);
+        if (known !== undefined) {
+            return await known;
+        }
+
+        // read the script
+        const read = testHost()
+            .network.fetch(new Request(url))
+            .then(async (response) => (response.ok ? await response.text() : ""));
+        this.#texts.set(url, read);
+
+        return await read;
     }
 
     /** Read a source map once. */

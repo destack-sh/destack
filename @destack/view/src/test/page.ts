@@ -809,10 +809,22 @@ class ScenarioTab {
         // fail on an error the page throws, or a script it fails to load
         const { promise: failed, reject: refuse } = Promise.withResolvers<never>();
         const onError = (error: Error) => {
-            // report the stack, which shows where an error without a message threw
+            // report the stack at its source positions, which shows where an error threw
             const thrown = error.stack ?? `${error.name}: ${error.message}`;
-            refuse(
-                new TypeError(`scenario page threw while loading: '${thrown}'`, { cause: error }),
+            void this.debugger.source(thrown).then(
+                (stack) =>
+                    refuse(
+                        new TypeError(`scenario page threw while loading: '${stack}'`, {
+                            cause: error,
+                        }),
+                    ),
+                (failure: unknown) =>
+                    refuse(
+                        new AggregateError(
+                            [error, failure],
+                            `scenario page threw while loading, and its stack did not map: '${thrown}'`,
+                        ),
+                    ),
             );
         };
         const onResponse = (response: Response) => {
