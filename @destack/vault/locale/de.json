@@ -1,0 +1,125 @@
+{
+    "package": "package-01a0c80b-614d-75a9-a76d-357d71d330a6",
+    "locale": "de",
+    "messages": {
+        "11cxgg7iknqzm": {
+            "source": "List versions",
+            "context": "action",
+            "locations": ["src/object/secret.ts"],
+            "translation": "Versionen auflisten"
+        },
+        "1ct5ulpag5omz": {
+            "source": "Disable",
+            "context": "action",
+            "locations": ["src/object/secret.ts"],
+            "translation": "Deaktivieren"
+        },
+        "1hqesvot3880q": {
+            "source": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{version}}",
+                "* {{versions}}"
+            ],
+            "locations": ["src/object/secret.ts"],
+            "translation": ".input {$count :number} .match $count one {{Version}} * {{Versionen}}"
+        },
+        "1n9nzb7rumh8t": {
+            "source": "Vault",
+            "context": "title",
+            "locations": ["src/package.ts"],
+            "translation": "Tresor"
+        },
+        "27znyait7bkc3": {
+            "source": "Access",
+            "context": "action",
+            "locations": ["src/object/secret.ts"],
+            "translation": "Zugreifen"
+        },
+        "2e1t7lab12wk6": {
+            "source": "Enable",
+            "context": "action",
+            "locations": ["src/object/secret.ts"],
+            "translation": "Aktivieren"
+        },
+        "2oy8fyg3032ec": {
+            "source": "name",
+            "context": "label",
+            "locations": ["src/object/secret.ts"],
+            "translation": "Name"
+        },
+        "2pg0hhgr3upi2": {
+            "source": [".input {$count :number}", ".match $count", "one {{vault}}", "* {{vaults}}"],
+            "locations": ["src/object/vault.ts"],
+            "translation": ".input {$count :number} .match $count one {{Tresor}} * {{Tresore}}"
+        },
+        "31am9ga9u31xm": {
+            "source": "Expire",
+            "context": "action",
+            "locations": ["src/object/secret.ts"],
+            "translation": "Ablaufen lassen"
+        },
+        "35ghgh97hy7e5": {
+            "source": "Erase",
+            "context": "action",
+            "locations": ["src/object/secret.ts"],
+            "translation": "Löschen"
+        },
+        "37n15f8zatrta": {
+            "source": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{secret}}",
+                "* {{secrets}}"
+            ],
+            "locations": ["src/object/secret.ts"],
+            "translation": ".input {$count :number} .match $count one {{Geheimnis}} * {{Geheimnisse}}"
+        },
+        "3iov19iqz1871": {
+            "source": "Destroy",
+            "context": "action",
+            "locations": ["src/object/secret.ts"],
+            "translation": "Vernichten"
+        },
+        "48wsqp75hbye": {
+            "source": "Put",
+            "context": "action",
+            "locations": ["src/object/vault.ts"],
+            "translation": "Ablegen"
+        },
+        "5h7hsb5yxi46": {
+            "source": "Set up vaults for this space",
+            "locations": ["src/package.ts"],
+            "translation": "Tresore für diesen Space einrichten"
+        },
+        "89hfjr92vi18": {
+            "source": "Keep secrets as encrypted versions and rotate them without redeploying.",
+            "locations": ["src/package.ts"],
+            "translation": "Bewahre Geheimnisse als verschlüsselte Versionen auf und rotiere sie ohne neues Deployment."
+        },
+        "kzfdtdzqe26a": {
+            "source": "Rotate",
+            "context": "action",
+            "locations": ["src/object/secret.ts"],
+            "translation": "Rotieren"
+        },
+        "p4h3s0bcztkd": {
+            "source": "Read",
+            "context": "action",
+            "locations": ["src/object/vault.ts"],
+            "translation": "Lesen"
+        },
+        "u3wuxywryzd1": {
+            "source": "Remove",
+            "context": "action",
+            "locations": ["src/object/vault.ts"],
+            "translation": "Entfernen"
+        },
+        "urt1p6i7uo4q": {
+            "source": "Generate",
+            "context": "action",
+            "locations": ["src/object/secret.ts"],
+            "translation": "Erzeugen"
+        }
+    }
+}
