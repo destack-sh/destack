@@ -1,0 +1,843 @@
+import { principal } from "@destack/access";
+import { Comparable, type FilterOptions, type JsonCondition, TABLE } from "@destack/db";
+import type { Localization, Message } from "@destack/locale";
+import {
+    Duration,
+    type JsonObject,
+    JsonValue,
+    nth,
+    PlainDate,
+    present,
+    schema,
+    SchemaReference,
+    TimeZone,
+    toJsonSchema,
+    WEEK_DAYS,
+} from "@destack/schema";
+import { ObjectReference, Scope, Subject } from "@destack/sync";
+import { ActionInput } from "../declare/input.ts";
+import { ObjectError } from "../error/error.ts";
+import { TimeUnit } from "../field/unit.ts";
+import { Markdown } from "../markdown/markdown.ts";
+import { Casing } from "../object/name.ts";
+import { ObjectType } from "../object/object.ts";
+import { ValueType } from "../presentation/value.ts";
+import { TextSpan } from "../sequence/mark.ts";
+import { OBJECT_SCHEMAS, Presentation } from "../trait/presentable.ts";
+
+/** The characters a POSIX shell reads as one word without quotes. */
+const PLAIN_WORD = /^[\w@%+=:,./-]+$/u;
+
+/** A typed mention: an at sign and a key, handle or identifier, such as @TASK-1. */
+const MENTION_WORD = /(?<![\p{L}\p{N}_@])@([\p{L}\p{N}_-]+)/gu;
+
+/** The blocks whose text reads as written, with no mentions in it. */
+const LITERAL_BLOCKS: ReadonlySet<string> = new Set(["codeBlock", "mathBlock"]);
+
+/** The shape of a named value, such as `@me` or `@friday`. */
+const NAMED_VALUE = /^@[a-z]+$/u;
+
+/** The shape of a calendar date, which a date the calendar lacks also has. */
+const DATE_SHAPE = /^\d{4}-\d{2}-\d{2}$/u;
+
+/** The days of `@name`, by their offset from today. */
+const RELATIVE_DAYS: Readonly<Record<string, number>> = { yesterday: -1, today: 0, tomorrow: 1 };
+
+/** The weekdays of `@name`, Monday first as ISO 8601 numbers them from 1. */
+const WEEKDAYS = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"];
+
+/** The named schema of a stored file, from the `object.file` id of `ObjectFile`. */
+const FILE_SCHEMA = "object.file";
+
+/** The units a duration flag writes, largest first, as `Duration.read` reads them. */
+const DURATION_UNITS = [
+    ["w", 604_800_000],
+    ["d", 86_400_000],
+    ["h", 3_600_000],
+    ["m", 60_000],
+    ["s", 1000],
+    ["ms", 1],
+] as const;
+
+/** What reading and writing flags needs from where they run. */
+export interface FlagContext {
+    /** The person's identifier, which `@me` reads as, absent when no one is signed in. */
+    readonly me: string | undefined;
+    /** The time now in milliseconds, which `@today` and the weekdays count from. */
+    readonly now: number;
+    /** The person's time zone, where days start. */
+    readonly timeZone: string;
+    /** Find the object or person a word names: a key, a @handle, an email or an identifier. */
+    readonly find: (word: string, type: FlagObjects) => Promise<Subject>;
+    /** Read the identifier of the object of an identity a word names: its key or identifier. */
+    readonly identify: (word: string, identity: string) => Promise<string>;
+    /** Write an object or a person as the word a flag takes: its key, else its identifier. */
+    readonly word: (subject: Subject) => string;
+    /** Send the file at a path as the value its flag's field stores. */
+    readonly send: (path: string, flag: Flag) => Promise<JsonValue>;
+    /** The language labels and choice titles render in. */
+    readonly localization: Localization;
+}
+
+/** The objects or people a word names: an input's type, or anything for a mention. */
+export type FlagObjects = Extract<ValueType, { readonly kind: "object" | "person" }> | "mention";
+
+/** How a flag reads in help: its line, and the value it takes. */
+export interface FlagUsage {
+    /** The flag's line, such as `Status: todo (To do), done`. */
+    readonly description: string;
+    /** The value's name, such as `date|@day` or `low|normal|high`, absent for a yes or no. */
+    readonly argument: string | undefined;
+}
+
+/** One field or input as a command-line option. */
+export class Flag {
+    /** The flag's name in kebab case: its path joined by dashes. */
+    readonly name: string;
+    /** The path of the input property it sets, nested for a struct's member. */
+    readonly path: readonly string[];
+    /** What it takes. */
+    readonly type: ValueType;
+    /** Its field's or input's label, absent for none. */
+    readonly label: Message | string | undefined;
+    /** Whether it takes null, which clears the value. */
+    readonly isNullable: boolean;
+    /** Whether a call must give it. */
+    readonly isRequired: boolean;
+
+    /** Create a flag. */
+    constructor(definition: Pick<Flag, "path" | "type" | "label" | "isNullable" | "isRequired">) {
+        // name the flag by its path in kebab case
+        this.name = definition.path.map((segment) => Casing.kebab(segment)).join("-");
+        this.path = definition.path;
+        this.type = definition.type;
+        this.label = definition.label;
+        this.isNullable = definition.isNullable;
+        this.isRequired = definition.isRequired;
+    }
+
+    /** Read a flag's text as its value. */
+    async parse(text: string, context: FlagContext): Promise<JsonValue> {
+        const { type } = this;
+
+        // read null, which clears the value
+        if (text === "null") {
+            return this.#null();
+        }
+        // read a person, the signed-in one for @me
+        else if (type.kind === "person") {
+            return text === "@me"
+                ? principal.user.reference(Scope.universe.id, this.#me(context))
+                : await context.find(text, type);
+        }
+        // read an object by its key or identifier, and an identifier from a key
+        else if (type.kind === "object") {
+            return await context.find(text, type);
+        } else if (type.kind === "text" && type.form === "identifier") {
+            return await context.identify(text, type.identity);
+        }
+        // read Markdown, finding each typed mention
+        else if (type.kind === "text" && type.form === "spans") {
+            return JsonValue.of(await this.#spans(text, type.schema, context));
+        }
+        // send a file from its path
+        else if (this.isFile) {
+            return await context.send(text, this);
+        }
+
+        return this.#scalar(text, context);
+    }
+
+    /** Write a value as the flag's text, the inverse of parse. */
+    format(value: JsonValue, context: Pick<FlagContext, "me" | "timeZone" | "word">): string {
+        const { type } = this;
+
+        // write null, and a file, whose path a stored file lacks
+        if (value === null) {
+            return "null";
+        } else if (this.isFile) {
+            throw ObjectError.of(
+                "FLAG_INVALID",
+                `option '--${this.name}' is invalid: takes the path of a file to send`,
+            );
+        }
+        // write a person, the signed-in one as @me
+        else if (type.kind === "person") {
+            const subject = Subject.parse(value);
+
+            return subject.id === context.me ? "@me" : context.word(subject);
+        }
+        // write an object by its key or identifier
+        else if (type.kind === "object") {
+            return context.word(Subject.parse(value));
+        }
+        // write spans as Markdown, each mention as the word that finds it
+        else if (type.kind === "text" && type.form === "spans") {
+            const spans = schema.array(TextSpan).parse(value);
+            const blocks = type.schema.nest(spans);
+
+            return Markdown.stringify(blocks, (subject) => context.word(subject), "text");
+        }
+        // write a time as its date at midnight, else as an instant
+        else if (type.kind === "time") {
+            const milliseconds = ValueType.milliseconds(type, value);
+            const date = TimeZone.date(context.timeZone, milliseconds);
+            const midnight = TimeZone.instant(context.timeZone, date, "00:00");
+
+            return midnight === milliseconds ? date : new Date(milliseconds).toISOString();
+        }
+        // write a duration in its short form, such as 1h 30m
+        else if (type.kind === "duration") {
+            return shortDuration(ValueType.milliseconds(type, value));
+        }
+
+        return String(
+            schema.union([schema.string(), schema.number(), schema.boolean()]).parse(value),
+        );
+    }
+
+    /** Read how the flag reads in help: its line, and the value it takes. */
+    usage(localization: Localization): FlagUsage {
+        // read the title, and whether null clears the value
+        const { type } = this;
+        const title = this.#title(localization);
+        const nullable = this.isNullable ? "|null" : "";
+
+        // take a yes or no, a choice by its values and titles, and an object
+        if (type.kind === "boolean") {
+            return { description: `Set ${this.name.replaceAll("-", " ")}`, argument: undefined };
+        } else if (type.kind === "choice") {
+            const titled = type.choices.map(({ value, title: each }) => {
+                const read = each === undefined ? undefined : localization.render(each);
+                const isSame =
+                    read === undefined || read.toLowerCase() === String(value).toLowerCase();
+
+                return isSame ? String(value) : `${String(value)} (${read})`;
+            });
+            const values = type.choices.map(({ value }) => String(value)).join("|");
+
+            return {
+                description: `${title}: ${titled.join(", ")}`,
+                argument: `${values}${nullable}`,
+            };
+        } else if (type.kind === "object" || (type.kind === "text" && type.form === "identifier")) {
+            return { description: title, argument: `key|id${nullable}` };
+        }
+        // take a day, a duration, a person, Markdown and a file, each with how to write it
+        else if (type.kind === "time" || type.kind === "date") {
+            return {
+                description: `${title}: a date such as 2026-10-09, or a day such as @tomorrow`,
+                argument: `date|@day${nullable}`,
+            };
+        } else if (type.kind === "duration") {
+            return {
+                description: `${title}: a duration such as 1h 30m, 2d or PT1H30M`,
+                argument: `duration${nullable}`,
+            };
+        } else if (type.kind === "person") {
+            return {
+                description: `${title}: a person's @handle or email, or a user or agent identifier`,
+                argument: `@handle|email|id${nullable}`,
+            };
+        } else if (type.kind === "text" && type.form === "spans") {
+            return {
+                description: `${title}: Markdown, mentions as @TASK-1, @handle or an identifier`,
+                argument: "markdown",
+            };
+        } else if (this.isFile) {
+            return { description: `${title}, from a file, null for none`, argument: "path" };
+        }
+
+        // take a whole or any number, or text
+        const argument =
+            type.kind === "number" ? (type.step === 1 ? "integer" : "number") : "string";
+
+        return { description: title, argument: `${argument}${nullable}` };
+    }
+
+    /** Quote a word for a POSIX shell, as is where no character needs quoting. */
+    static quote(word: string): string {
+        return PLAIN_WORD.test(word) ? word : `'${word.replaceAll("'", "'\\''")}'`;
+    }
+
+    /** Whether the flag takes a stored file. */
+    get isFile(): boolean {
+        return isFile(this.type);
+    }
+
+    /** Read the flag's label in a language, else its words. */
+    #title(localization: Localization): string {
+        return this.label === undefined
+            ? `The ${this.name.replaceAll("-", " ")}`
+            : localization.capitalize(
+                  typeof this.label === "string" ? this.label : localization.render(this.label),
+              );
+    }
+
+    /** Read null, refusing it for a flag that takes none. */
+    #null(): null {
+        if (!this.isNullable) {
+            throw ObjectError.of(
+                "FLAG_INVALID",
+                `option '--${this.name}' is invalid: takes no null`,
+            );
+        }
+
+        return null;
+    }
+
+    /** Read the signed-in person's identifier, refusing @me without one. */
+    #me(context: FlagContext): string {
+        if (context.me === undefined) {
+            throw ObjectError.of(
+                "FLAG_INVALID",
+                `option '--${this.name}' is invalid: @me needs a signed-in person`,
+            );
+        }
+
+        return context.me;
+    }
+
+    /** Read a scalar's text: a choice, a number, a yes or no, a day, a duration or text. */
+    #scalar(text: string, context: FlagContext): JsonValue {
+        // read a choice by its value or its title
+        const { type } = this;
+        if (type.kind === "choice") {
+            const found = type.choices.find(
+                ({ value, title }) =>
+                    String(value) === text ||
+                    (title !== undefined &&
+                        wordsOf(context.localization.render(title)) === wordsOf(text)),
+            );
+            if (found === undefined) {
+                const values = type.choices.map(({ value }) => String(value));
+                throw ObjectError.of(
+                    "FLAG_INVALID",
+                    `option '--${this.name}' is invalid: takes '${values.join("', '")}'`,
+                );
+            }
+
+            return found.value;
+        }
+        // read a number and a yes or no
+        else if (type.kind === "number") {
+            const number = text.trim() === "" ? Number.NaN : Number(text);
+            if (Number.isNaN(number)) {
+                throw ObjectError.of(
+                    "FLAG_INVALID",
+                    `option '--${this.name}' is invalid: takes a number`,
+                );
+            }
+
+            return number;
+        } else if (type.kind === "boolean") {
+            if (text !== "true" && text !== "false") {
+                throw ObjectError.of(
+                    "FLAG_INVALID",
+                    `option '--${this.name}' is invalid: takes true or false`,
+                );
+            }
+
+            return text === "true";
+        }
+
+        // read a time, a date and a duration, a named day included
+        const named = NAMED_VALUE.test(text) ? namedValues(context)[text.slice(1)] : undefined;
+        if (NAMED_VALUE.test(text) && named === undefined) {
+            throw ObjectError.of(
+                "FLAG_INVALID",
+                `option '--${this.name}' value '${text}' is invalid: unknown`,
+            );
+        }
+
+        return literalOf(type, this.path, named ?? text, context);
+    }
+
+    /** Read Markdown as a text field's spans, each typed mention as the subject its word finds. */
+    async #spans(
+        text: string,
+        textSchema: Extract<ValueType, { readonly form: "spans" }>["schema"],
+        context: FlagContext,
+    ): Promise<TextSpan[]> {
+        // read the Markdown as the field allows it, and keep it whole without mentions
+        const spans = textSchema.flatten(Markdown.parse(text));
+        if (!textSchema.nodes.has("mention")) {
+            return spans;
+        }
+
+        // find each word typed outside code once
+        let block = "paragraph";
+        const typed = spans.map((span) => {
+            // keep a node, and split text at its words unless code or a link
+            if ("node" in span) {
+                block = textSchema.block(span.node.type) === undefined ? block : span.node.type;
+
+                return { span, parts: undefined };
+            }
+            const { marks } = span;
+            const isLiteral =
+                LITERAL_BLOCKS.has(block) ||
+                marks?.["code"] !== undefined ||
+                marks?.["link"] !== undefined;
+
+            return { span, parts: isLiteral ? undefined : span.text.split(MENTION_WORD) };
+        });
+        const words = new Set(
+            typed.flatMap(({ parts }) => parts?.filter((_, index) => index % 2 === 1) ?? []),
+        );
+        const found = new Map(
+            await Promise.all(
+                [...words].map(
+                    async (word) => [word, await context.find(word, "mention")] as const,
+                ),
+            ),
+        );
+
+        // split each typed text at its mentions, keeping its marks on the text between
+        return typed.flatMap(({ span, parts }) =>
+            parts === undefined
+                ? [span]
+                : parts.flatMap((part, index): TextSpan[] => {
+                      // write a word as its mention, and other text with the span's marks
+                      const subject = index % 2 === 1 ? present(found.get(part), part) : undefined;
+                      if (subject !== undefined) {
+                          return [{ node: { type: "mention", value: subject } }];
+                      }
+
+                      return part === "" ? [] : [{ ...span, text: part }];
+                  }),
+        );
+    }
+}
+
+/** The flags of one call, or of a list's filters. */
+export class FlagSet {
+    /** The object type whose fields and inputs the flags set. */
+    readonly type: ObjectType;
+    /** The flags. */
+    readonly flags: readonly Flag[];
+
+    /** Keep a type's flags. */
+    constructor(type: ObjectType, flags: readonly Flag[]) {
+        this.type = type;
+        this.flags = flags;
+    }
+
+    /** Read the flags of a call's inputs: one per scalar, a struct's and a variant's per member. */
+    static of(type: ObjectType, inputs: readonly ActionInput[]): FlagSet {
+        return new FlagSet(
+            type,
+            inputs.flatMap((input) => flagsOf(input, [input.name], input.presence === "required")),
+        );
+    }
+
+    /** Read a method's flags, leaving out its route and the fields people do not set. */
+    static method(type: ObjectType, method: string): FlagSet {
+        // take a replacement's text fields as one flag of Markdown each
+        const declared = type.method(method);
+        if (declared.kind === "replace") {
+            return FlagSet.of(type, textInputs(type));
+        }
+
+        // take the inputs of fields people see, the required ones, and the others
+        const shown = new Set([...type.properties, ...Presentation.fields(type.presentation)]);
+        const inputs = type
+            .inputs(method)
+            .filter(
+                ({ name, presence }) =>
+                    type.fields[name] === undefined ||
+                    type.fields[name].textSchema !== undefined ||
+                    shown.has(name) ||
+                    presence === "required",
+            );
+
+        // take an input naming another type's object, such as a space's machine, as that object
+        const { inputTargets } = type;
+        const targeted = inputs.map((input) => {
+            const target = inputTargets[input.name];
+
+            return target instanceof ObjectType ? targetInput(input, target) : input;
+        });
+
+        // take all text fields for an update beside a replace
+        const isReplaceable =
+            declared.kind === "update" &&
+            Object.values(type.methods).some((each) => each.kind === "replace");
+        const given = new Set(inputs.map(({ name }) => name));
+        const texts = isReplaceable ? textInputs(type).filter(({ name }) => !given.has(name)) : [];
+
+        return FlagSet.of(type, [...targeted, ...texts]);
+    }
+
+    /** Read a list's flags, one per scalar field people see. */
+    static filter(type: ObjectType): FlagSet {
+        const shown = new Set([...type.properties, ...Presentation.fields(type.presentation)]);
+        const inputs = Object.entries(type.fields)
+            .filter(([name, field]) => shown.has(name) && field.textSchema === undefined)
+            .map(([name, field]) => field.actionInput(field.relationAt(name), "optional").as(name));
+
+        return FlagSet.of(type, inputs);
+    }
+
+    /** Read the given flags' texts as the call's input, refusing a missing required one. */
+    async parse(
+        options: Readonly<Record<string, string | boolean>>,
+        context: FlagContext,
+    ): Promise<JsonObject> {
+        // read each given flag at its path, a yes or no as given
+        let input: JsonObject = {};
+        for (const flag of this.flags) {
+            const given = options[flag.name];
+            if (given !== undefined) {
+                const value = typeof given === "boolean" ? given : await flag.parse(given, context);
+                input = assign(input, flag.path, value);
+            }
+        }
+
+        return input;
+    }
+
+    /** Write a call's input as the flags' words, each flag of a given value once. */
+    format(values: JsonObject, context: Pick<FlagContext, "me" | "timeZone" | "word">): string[] {
+        return this.flags.flatMap((flag) => {
+            // write a yes or no as the flag alone or negated, and others with their text
+            const value = valueAt(values, flag.path);
+            if (value === undefined) {
+                return [];
+            } else if (flag.type.kind === "boolean" && typeof value === "boolean") {
+                return [value ? `--${flag.name}` : `--no-${flag.name}`];
+            }
+
+            return [`--${flag.name}`, flag.format(value, context)];
+        });
+    }
+
+    /** Refuse an input that lacks a required one, naming the flag that gives it. */
+    require(input: JsonObject): void {
+        // require one flag of a replacement's
+        const isReplace = this.flags.every((flag) => flag.type.kind === "text");
+        if (
+            isReplace &&
+            this.flags.length > 0 &&
+            !this.flags.some(({ path }) => input[nth(path, 0)] !== undefined)
+        ) {
+            const named = this.flags.map((flag) => `--${flag.name}`);
+            throw ObjectError.of("FLAG_REQUIRED", `one of '${named.join("', '")}' is required`);
+        }
+
+        // require each required flag's value
+        const missing = isReplace
+            ? []
+            : this.flags.filter(
+                  (flag) => flag.isRequired && valueAt(input, flag.path) === undefined,
+              );
+        if (missing.length > 0) {
+            const named = missing.map((flag) => `--${flag.name}`);
+            throw ObjectError.of("FLAG_REQUIRED", `'${named.join("', '")}' is required`);
+        }
+    }
+
+    /** Read the given flags as a list's condition, each comma-separated value as one choice. */
+    async condition(
+        options: Readonly<Record<string, string | boolean>>,
+        context: FlagContext,
+    ): Promise<JsonCondition[]> {
+        const conditions: JsonCondition[] = [];
+        for (const flag of this.flags) {
+            // read each value, joining several as any of them
+            const given = options[flag.name];
+            if (given === undefined) {
+                continue;
+            }
+            const texts = typeof given === "boolean" ? [String(given)] : given.split(",");
+            const read = await Promise.all(
+                texts.map(async (text) =>
+                    conditionOf(flag, await this.#value(flag, text, context)),
+                ),
+            );
+            const [only] = read;
+            conditions.push(read.length === 1 && only !== undefined ? only : { OR: read });
+        }
+
+        return conditions;
+    }
+
+    /**
+     * Read how filters read the type's fields.
+     *
+     * `@me` is the person, days are their local midnight, and dates apply to time and date fields.
+     */
+    filter(context: FlagContext): FilterOptions {
+        return {
+            fields: new Set(this.type.table[TABLE].fields),
+            maps: new Set(
+                Object.entries(this.type.fields).flatMap(([name, field]) =>
+                    field.type === "json" ? [name] : [],
+                ),
+            ),
+            references: new Set(
+                Object.entries(this.type.fields).flatMap(([name, field]) =>
+                    field.reference === "object" ? [name] : [],
+                ),
+            ),
+            values: namedValues(context),
+            convert: (path, literal) =>
+                path.length === 1 && this.type.fields[nth(path, 0)] !== undefined
+                    ? literalOf(this.type.valueType(nth(path, 0)), path, literal, context)
+                    : literal,
+        };
+    }
+
+    /** Leave out the flags of some inputs, such as those a command sets. */
+    without(names: readonly string[]): FlagSet {
+        const left = new Set(names);
+
+        return new FlagSet(
+            this.type,
+            this.flags.filter(({ path }) => !left.has(nth(path, 0))),
+        );
+    }
+
+    /** Read a flag's text as a filter value, null as none for any flag. */
+    async #value(flag: Flag, text: string, context: FlagContext): Promise<JsonValue> {
+        return text === "null" ? null : await flag.parse(text, context);
+    }
+}
+
+/** Read the flags of an input's value at a path: a scalar's, or each member's. */
+function flagsOf(input: ActionInput, path: readonly string[], isRequired: boolean): Flag[] {
+    // take each member of a struct, and a variant's kind beside its kinds' members
+    const { type, label, isNullable } = input;
+    if (type.kind === "struct") {
+        return type.members.flatMap((member) =>
+            flagsOf(member, [...path, member.name], isRequired && member.presence === "required"),
+        );
+    } else if (type.kind === "variant") {
+        const kind = new Flag({
+            path: [...path, type.tag],
+            type: { kind: "choice", choices: type.kinds, machine: undefined },
+            label: undefined,
+            isNullable: false,
+            isRequired,
+        });
+        const members = new Map(
+            type.kinds.flatMap(({ members: each }) =>
+                each.map((member) => [member.name, member] as const),
+            ),
+        );
+
+        return [
+            kind,
+            ...[...members.values()].flatMap((member) =>
+                flagsOf(member, [...path, member.name], false),
+            ),
+        ];
+    }
+
+    // take the members of a JSON object, such as a cover's file and focus, a file as one flag
+    const members = type.kind === "json" ? membersOf(type.schema) : undefined;
+    if (members !== undefined && !isFile(type)) {
+        return members.flatMap((member) => flagsOf(member, [...path, member.name], false));
+    }
+    // take a scalar, a person, an object, text and a file, leaving other JSON and messages to --input
+    else if (type.kind === "json" && !isFile(type)) {
+        return [];
+    } else if (type.kind === "message") {
+        return [];
+    }
+
+    return [new Flag({ path, type, label, isNullable, isRequired })];
+}
+
+/** Report whether a value type takes a stored file, by its schema's name. */
+function isFile(type: ValueType): boolean {
+    return type.kind === "json" && SchemaReference.root(type.schema) === FILE_SCHEMA;
+}
+
+/** Read an input naming an object of a type by its address as an identifier of that type. */
+function targetInput(input: ActionInput, target: ObjectType): ActionInput {
+    return new ActionInput({
+        name: input.name,
+        label: input.label,
+        presence: input.presence,
+        isNullable: input.isNullable,
+        type: { kind: "text", form: "identifier", identity: target.identity },
+    });
+}
+
+/** Read the inputs of a type's text fields, as a replacement writes them. */
+function textInputs(type: ObjectType): ActionInput[] {
+    return Object.entries(type.fields).flatMap(([name, field]) =>
+        field.textSchema === undefined
+            ? []
+            : [field.actionInput(field.relationAt(name), "optional").as(name)],
+    );
+}
+
+/** Read the members of a JSON object's schema, absent for other JSON. */
+function membersOf(value: JsonObject): ActionInput[] | undefined {
+    // describe a named schema, such as a cover, its own members inline and others by name
+    const root = SchemaReference.root(value);
+    const named = root === null ? undefined : OBJECT_SCHEMAS[root];
+    const others = Object.fromEntries(Object.entries(OBJECT_SCHEMAS).filter(([id]) => id !== root));
+    const described = named === undefined ? value : JsonValue.object(toJsonSchema(named, others));
+
+    // follow the description into its root's definition
+    const definitions = objectOf(described["$defs"]) ?? {};
+    const resolved = (root === null ? undefined : objectOf(definitions[root])) ?? described;
+    const properties = objectOf(resolved["properties"]);
+    if (properties === undefined) {
+        return undefined;
+    }
+
+    // read each property as an input, its references read through the description
+    return Object.entries(properties).map(([name, property]) =>
+        ActionInput.ofProperty(name, JsonValue.object(property), described, "optional"),
+    );
+}
+
+/** Read a JSON value as an object, absent for anything else. */
+function objectOf(value: JsonValue | undefined): JsonObject | undefined {
+    return value !== undefined && JsonValue.isObject(value) ? value : undefined;
+}
+
+/** Read the condition of one flag value: a person's or an object's by its identifier. */
+function conditionOf(flag: Flag, value: JsonValue): JsonCondition {
+    // compare a person and an object by its identifier, null as none
+    const field = flag.path.join(".");
+    if (flag.type.kind === "person" || flag.type.kind === "object") {
+        return {
+            [field]: { id: value === null ? { isNull: true } : ObjectReference.parse(value).id },
+        };
+    }
+
+    return { [field]: value === null ? { isNull: true } : Comparable.parse(value) };
+}
+
+/** Read the values `@name` stands for: the person, now and nearby days. */
+function namedValues(context: FlagContext): Record<string, Comparable> {
+    // read today in the person's time zone, each day by its local midnight
+    const today = TimeZone.date(context.timeZone, context.now);
+    const day = (offset: number) =>
+        TimeZone.instant(context.timeZone, PlainDate.add(today, { days: offset }), "00:00");
+    const weekday = PlainDate.dayOfWeek(today);
+
+    // name the person, now, the days around today and the coming weekdays
+    const values: Record<string, Comparable> = {
+        ...(context.me === undefined ? {} : { me: context.me }),
+        now: context.now,
+    };
+    for (const [name, offset] of Object.entries(RELATIVE_DAYS)) {
+        values[name] = day(offset);
+    }
+    for (const [index, name] of WEEKDAYS.entries()) {
+        values[name] = day((index + 1 - weekday + WEEK_DAYS) % WEEK_DAYS);
+    }
+
+    return values;
+}
+
+/** Convert a literal for a value's type: an instant, a date, a duration, or a person's key. */
+function literalOf(
+    type: ValueType,
+    path: readonly string[],
+    literal: Comparable,
+    context: FlagContext,
+): Comparable {
+    const name = path.join(".");
+
+    // read a date as its midnight in the time zone, else an instant, refusing a day the calendar lacks
+    if (type.kind === "time" && typeof literal === "string") {
+        const date = PlainDate.safeParse(literal);
+        const instant = date.success
+            ? TimeZone.instant(context.timeZone, date.data, "00:00")
+            : DATE_SHAPE.test(literal)
+              ? Number.NaN
+              : Date.parse(literal);
+        if (Number.isNaN(instant)) {
+            throw ObjectError.of(
+                "FLAG_INVALID",
+                `'${name}' is invalid: takes a date, such as 2026-10-09 or @friday`,
+            );
+        }
+
+        return TimeUnit.count(instant, type.unit);
+    }
+    // read a day as its date in the time zone, and refuse an invalid date
+    else if (type.kind === "date" && typeof literal !== "boolean") {
+        const date =
+            typeof literal === "number"
+                ? TimeZone.date(context.timeZone, literal)
+                : PlainDate.safeParse(literal).data;
+        if (date === undefined) {
+            throw ObjectError.of(
+                "FLAG_INVALID",
+                `'${name}' is invalid: takes a date, such as 2026-10-09 or @friday`,
+            );
+        }
+
+        return date;
+    }
+    // read a duration as a count of its unit, refusing other text
+    else if (type.kind === "duration" && typeof literal === "string") {
+        const duration = Duration.read(literal);
+        if (duration === undefined) {
+            throw ObjectError.of(
+                "FLAG_INVALID",
+                `'${name}' is invalid: takes a duration, such as 1h 30m or PT1H30M`,
+            );
+        }
+
+        return TimeUnit.count(Duration.milliseconds(duration), type.unit);
+    }
+    // key a person in a filter by the user identifier given
+    else if (type.kind === "person" && typeof literal === "string" && !literal.startsWith("[")) {
+        return Subject.key(principal.user.reference(Scope.universe.id, literal));
+    }
+
+    return literal;
+}
+
+/** Write milliseconds as a short duration, such as 1h 30m, which `Duration.read` reads back. */
+function shortDuration(milliseconds: number): string {
+    // take each unit's whole count, largest first
+    let left = milliseconds;
+    const parts: string[] = [];
+    for (const [unit, size] of DURATION_UNITS) {
+        const count = Math.floor(left / size);
+        if (count > 0) {
+            parts.push(`${String(count)}${unit}`);
+            left -= count * size;
+        }
+    }
+
+    return parts.length === 0 ? "0s" : parts.join(" ");
+}
+
+/** Read the value at a path of an input, absent where none is given. */
+function valueAt(input: JsonObject, path: readonly string[]): JsonValue | undefined {
+    let value: JsonValue | undefined = input;
+    for (const segment of path) {
+        value = objectOf(value)?.[segment];
+    }
+
+    return value;
+}
+
+/** Set a value at a path of an input, leaving the fields beside it. */
+function assign(input: JsonObject, path: readonly string[], value: JsonValue): JsonObject {
+    // set a top-level field, else a field of the object at the head
+    const head = nth(path, 0);
+    const rest = path.slice(1);
+    if (rest.length === 0) {
+        return { ...input, [head]: value };
+    }
+    const inner = objectOf(input[head]) ?? {};
+
+    return { ...input, [head]: assign(inner, rest, value) };
+}
+
+/** Read a text as lowercase words with single spaces between them. */
+function wordsOf(text: string): string {
+    return text.toLowerCase().replaceAll(/[-_\s]+/gu, " ");
+}

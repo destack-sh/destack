@@ -1,0 +1,622 @@
+import { principal, relation, union } from "@destack/access";
+import { Filter } from "@destack/db";
+import { argument, Localization, plural, SOURCE_LOCALE, t } from "@destack/locale";
+import { type JsonObject, schema } from "@destack/schema";
+import { Subject } from "@destack/sync";
+import { expect, refusal, test } from "@destack/test";
+import { Mention } from "../markdown/mention.ts";
+import { defineObject } from "../object/object.ts";
+import { field } from "../field/field.ts";
+import { nested } from "../trait/nested.ts";
+import { orderable } from "../trait/orderable.ts";
+import { presentable } from "../trait/presentable.ts";
+import { RICH_TEXT } from "../sequence/rich.ts";
+import { templated } from "../trait/templated.ts";
+import { space } from "../test/space.ts";
+import { type FlagContext, FlagSet } from "./flag.ts";
+
+/** A task with a person assigned, a due time, a start date, a priority and a state. */
+const task = defineObject(
+    {
+        name: "task",
+        plural: "tasks",
+        title: t`${plural(argument("count"), { one: "task", other: "tasks" })}`,
+        scope: space,
+        fields: {
+            title: field.string(schema.string().min(1)),
+            assignee: field.reference(principal.user).optional(),
+            due: field.time().optional(),
+            start: field.date().optional(),
+            priority: field.enum(["low", "normal", "high"]).default("normal"),
+            status: field.state({
+                initial: "open",
+                final: ["done"],
+                transitions: { complete: { from: ["open"], to: "done", permission: "write" } },
+            }),
+        },
+        access: {
+            permissions: { read: union(relation("assignee")), write: relation("assignee") },
+        },
+    },
+    (method) => ({ create: method.create() }),
+);
+
+/** A card with an owner, any principal, which a flag takes as a person. */
+const card = defineObject(
+    {
+        name: "card",
+        plural: "cards",
+        title: t`${plural(argument("count"), { one: "card", other: "cards" })}`,
+        scope: space,
+        fields: { title: field.string(), owner: field.subject().optional() },
+        access: {
+            permissions: { read: relation("owner"), write: relation("owner") },
+            reserved: ["read", "write"],
+        },
+    },
+    (method) => ({ create: method.create() }),
+);
+
+/** A note with rich text, which a flag takes as Markdown. */
+const note = defineObject(
+    {
+        name: "note",
+        plural: "notes",
+        title: t`${plural(argument("count"), { one: "note", other: "notes" })}`,
+        scope: space,
+        fields: { title: field.string(), body: field.text(RICH_TEXT) },
+        access: {
+            permissions: { read: relation("owner"), write: relation("owner") },
+            reserved: ["read", "write"],
+        },
+    },
+    (method) => ({ create: method.create() }),
+);
+
+/** A labeled step under a parent step. */
+const step = defineObject(
+    {
+        name: "step",
+        plural: "steps",
+        title: t`${plural(argument("count"), { one: "step", other: "steps" })}`,
+        scope: space,
+        fields: { title: field.string().labeled(t.context("label")`name`) },
+        traits: [nested({ in: "self", optional: true, add: "write" })],
+        access: {
+            permissions: { read: relation("owner"), write: relation("owner") },
+            reserved: ["read", "write"],
+        },
+    },
+    (method) => ({ create: method.create() }),
+);
+
+/** A shape at a point, as a box of a geometry or a group. */
+const shape = defineObject(
+    {
+        name: "shape",
+        plural: "shapes",
+        title: t`${plural(argument("count"), { one: "shape", other: "shapes" })}`,
+        scope: space,
+        fields: {
+            position: field.struct({ x: field.number(), y: field.number() }),
+            form: field.variant({
+                box: { title: t`Box`, members: { geo: field.enum(["rectangle", "ellipse"]) } },
+                group: { title: t`Group`, members: {} },
+            }),
+        },
+        access: {
+            permissions: { read: relation("owner"), write: relation("owner") },
+            reserved: ["read", "write"],
+        },
+    },
+    (method) => ({ create: method.create() }),
+);
+
+/** A chore with the time it takes, in a room another package keeps. */
+const chore = defineObject(
+    {
+        name: "chore",
+        plural: "chores",
+        title: t`${plural(argument("count"), { one: "chore", other: "chores" })}`,
+        scope: space,
+        fields: {
+            estimate: field.duration("millisecond").optional(),
+            room: field.string(schema.identifier("room")).optional(),
+        },
+        access: {
+            permissions: { read: relation("owner"), write: relation("owner") },
+            reserved: ["read", "write"],
+        },
+    },
+    (method) => ({ create: method.create() }),
+);
+
+/** Tuesday 6 October 2026, 15:00 UTC, when the flags are read. */
+const NOW = Date.UTC(2026, 9, 6, 15, 0);
+
+/** Ben, whom `@ben` finds. */
+const BEN = principal.user.reference("universe", "user-2");
+
+/** Read a calendar day in UTC as its midnight. */
+function day(month: number, date: number): number {
+    return Date.UTC(2026, month - 1, date);
+}
+
+/** Read flags as user-1 in a time zone, finding Ben, sending a path as its name. */
+function contextOf(options: Partial<FlagContext> = {}): FlagContext {
+    return {
+        me: "user-1",
+        now: NOW,
+        timeZone: "UTC",
+        find: async () => BEN,
+        identify: async (word, identity) => `${identity}-${word}`,
+        word: (subject) => (Subject.same(subject, BEN) ? "@ben" : subject.id),
+        send: async (path) => ({ name: path }),
+        localization: Localization.of(SOURCE_LOCALE, [], {
+            timeZone: "UTC",
+            bidiIsolation: "none",
+        }),
+        ...options,
+    };
+}
+
+/** Read each flag's help line and argument by its name. */
+function usages(flags: FlagSet): [string, string, string | undefined][] {
+    const { localization } = contextOf();
+
+    return flags.flags.map((flag) => {
+        const { description, argument: taken } = flag.usage(localization);
+
+        return [flag.name, description, taken];
+    });
+}
+
+/** Write an input as flags and read them back. */
+async function roundTrip(
+    flags: FlagSet,
+    input: JsonObject,
+    context: FlagContext,
+): Promise<JsonObject> {
+    // read the written words back as options
+    const words = flags.format(input, context);
+    const options: Record<string, string | boolean> = {};
+    for (let index = 0; index < words.length; index += 1) {
+        const word = words[index] ?? "";
+        const next = words[index + 1];
+        if (next === undefined || next.startsWith("--")) {
+            options[word.replace(/^--(no-)?/u, "")] = !word.startsWith("--no-");
+        } else {
+            options[word.slice(2)] = next;
+            index += 1;
+        }
+    }
+
+    return await flags.parse(options, context);
+}
+
+test("describe a choice flag by its titles", async () => {
+    // rank tickets by number and move them through titled states
+    const ticket = defineObject(
+        {
+            name: "ticket",
+            plural: "tickets",
+            title: t`${plural(argument("count"), { one: "ticket", other: "tickets" })}`,
+            scope: space,
+            fields: {
+                rank: field
+                    .integer({
+                        0: { title: t`No rank` },
+                        1: { title: t`Urgent` },
+                        2: { title: t`2 points` },
+                        3: { title: t`P3` },
+                    })
+                    .labeled(t`Rank`),
+                status: field
+                    .state({
+                        initial: "todo",
+                        final: ["done"],
+                        states: { todo: { title: t`To do` }, done: { title: t`Done` } },
+                        transitions: {
+                            finish: { from: ["todo"], to: "done", permission: "write" },
+                        },
+                    })
+                    .labeled(t`Status`),
+            },
+            access: {
+                permissions: { read: relation("owner"), write: relation("owner") },
+                reserved: ["read", "write"],
+            },
+        },
+        (method) => ({ create: method.create() }),
+    );
+    const flags = FlagSet.method(ticket, "create");
+    const context = contextOf();
+
+    expect(usages(flags)).toEqual([
+        ["rank", "Rank: 0 (No rank), 1 (Urgent), 2 (2 points), 3 (P3)", "0|1|2|3"],
+        ["status", "Status: todo (To do), done", "todo|done"],
+    ]);
+
+    // take a choice by its value or its title, case and word separators aside
+    expect([
+        await flags.parse({ rank: "1" }, context),
+        await flags.parse({ rank: "urgent" }, context),
+        await flags.parse({ rank: "no-rank" }, context),
+        await flags.parse({ status: "To Do" }, context),
+        await roundTrip(flags, { rank: 2, status: "done" }, context),
+    ]).toEqual([
+        { rank: 1 },
+        { rank: 1 },
+        { rank: 0 },
+        { status: "todo" },
+        { rank: 2, status: "done" },
+    ]);
+});
+
+test("take a replacement's texts as Markdown flags", async () => {
+    // write a journal's body and summary whole, one call each
+    const journal = defineObject(
+        {
+            name: "journal",
+            plural: "journals",
+            title: t`${plural(argument("count"), { one: "journal", other: "journals" })}`,
+            scope: space,
+            fields: {
+                title: field.string(),
+                body: field.text(RICH_TEXT).labeled(t`Body`),
+                summary: field.text().labeled(t`Summary`),
+            },
+            access: {
+                permissions: { read: relation("owner"), write: relation("owner") },
+                reserved: ["read", "write"],
+            },
+        },
+        (method) => ({ create: method.create(), update: method.update() }),
+    );
+    const replace = FlagSet.method(journal, "replace");
+
+    expect({
+        replace: usages(replace),
+        update: FlagSet.method(journal, "update").flags.map(({ name }) => name),
+    }).toEqual({
+        replace: [
+            ["body", "Body: Markdown, mentions as @TASK-1, @handle or an identifier", "markdown"],
+            [
+                "summary",
+                "Summary: Markdown, mentions as @TASK-1, @handle or an identifier",
+                "markdown",
+            ],
+        ],
+        update: ["title", "body", "summary"],
+    });
+
+    // require one flag for a replacement
+    expect([await refusal(() => replace.require({})), replace.require({ body: [] })]).toEqual([
+        ["BAD_REQUEST", "FLAG_REQUIRED", "one of '--body', '--summary' is required"],
+        undefined,
+    ]);
+});
+
+test("take a cover image from a file beside its focus", async () => {
+    // present a board with a cover, an image within limits
+    const board = defineObject(
+        {
+            name: "board",
+            plural: "boards",
+            title: t`${plural(argument("count"), { one: "board", other: "boards" })}`,
+            scope: space,
+            fields: { title: field.string() },
+            access: {
+                permissions: { read: relation("owner"), write: relation("owner") },
+                reserved: ["read", "write"],
+            },
+            traits: [presentable({ cover: { limits: { accept: ["image/*"], size: 2048 } } })],
+        },
+        (method) => ({ create: method.create(), update: method.update() }),
+    );
+    const flags = FlagSet.method(board, "update");
+
+    // send the image at its place in the cover, beside the focus
+    expect({
+        names: flags.flags.map(({ name }) => name),
+        input: await flags.parse({ "cover-file": "cover.png", "cover-focus": "0.25" }, contextOf()),
+    }).toEqual({
+        names: ["title", "cover-file", "cover-focus"],
+        input: { cover: { file: { name: "cover.png" }, focus: 0.25 } },
+    });
+});
+
+test("filter lists by flags", async () => {
+    const flags = FlagSet.filter(task);
+    const context = contextOf();
+
+    // offer the fields a person sees, enumerations as choices and people by their handle
+    expect(usages(flags)).toEqual([
+        ["title", "The title", "string"],
+        [
+            "assignee",
+            "The assignee: a person's @handle or email, or a user or agent identifier",
+            "@handle|email|id|null",
+        ],
+        ["due", "The due: a date such as 2026-10-09, or a day such as @tomorrow", "date|@day|null"],
+        [
+            "start",
+            "The start: a date such as 2026-10-09, or a day such as @tomorrow",
+            "date|@day|null",
+        ],
+        ["priority", "The priority: low, normal, high", "low|normal|high"],
+        ["status", "The status: open, done", "open|done"],
+    ]);
+
+    // read each flag's values as any of them, the person for @me and local dates for time fields
+    expect(
+        await flags.condition(
+            { status: "open,done", assignee: "@me", due: "2026-10-09", title: "Ship it" },
+            context,
+        ),
+    ).toEqual([
+        { title: "Ship it" },
+        { assignee: { id: "user-1" } },
+        { due: day(10, 9) },
+        { OR: [{ status: "open" }, { status: "done" }] },
+    ]);
+
+    // read a filter's weekdays as the coming ones, today included
+    expect(
+        Filter.parse("due < @friday OR due = @tuesday OR due > @monday", flags.filter(context)),
+    ).toEqual({
+        OR: [{ due: { lt: day(10, 9) } }, { due: day(10, 6) }, { due: { gt: day(10, 12) } }],
+    });
+});
+
+test("build input from flags", async () => {
+    const flags = FlagSet.method(task, "create");
+    const context = contextOf();
+    const input = {
+        title: "Ship it",
+        assignee: BEN,
+        due: day(10, 7),
+        start: "2026-10-08",
+        priority: "high",
+    };
+
+    // read @me and a named day, and write each value back as the words that read it
+    expect({
+        names: flags.flags.map(({ name }) => name),
+        read: await flags.parse(
+            { title: "Ship it", assignee: "@me", due: "@tomorrow", priority: "high" },
+            context,
+        ),
+        words: flags.format(input, context),
+        again: await roundTrip(flags, input, context),
+    }).toEqual({
+        names: ["title", "assignee", "due", "start", "priority", "status"],
+        read: {
+            title: "Ship it",
+            assignee: principal.user.reference("universe", "user-1"),
+            due: day(10, 7),
+            priority: "high",
+        },
+        words: [
+            "--title",
+            "Ship it",
+            "--assignee",
+            "@ben",
+            "--due",
+            "2026-10-07",
+            "--start",
+            "2026-10-08",
+            "--priority",
+            "high",
+        ],
+        again: input,
+    });
+
+    // refuse a value outside the choices
+    expect(await refusal(() => flags.parse({ priority: "urgent" }, context))).toEqual([
+        "BAD_REQUEST",
+        "FLAG_INVALID",
+        "option '--priority' is invalid: takes 'low', 'normal', 'high'",
+    ]);
+});
+
+test("read relative days in the person's time zone", async () => {
+    // set the clock to 23:30 UTC on 24 October 2026, the 25th in Zurich, whose offset falls from +2 to +1 that night
+    const context = contextOf({ now: Date.UTC(2026, 9, 24, 23, 30), timeZone: "Europe/Zurich" });
+    const { values } = FlagSet.filter(task).filter(context);
+    const flags = FlagSet.method(task, "create");
+
+    // start each day at Zurich's midnight, and read a day as its local date
+    expect({
+        days: [values?.["today"], values?.["tomorrow"], values?.["sunday"]],
+        dates: [
+            await flags.parse({ start: "@today" }, context),
+            await flags.parse({ start: "@tomorrow" }, context),
+            await flags.parse({ start: "2026-11-02" }, context),
+        ],
+        refused: await refusal(() => flags.parse({ start: "2026-13-40" }, context)),
+    }).toEqual({
+        days: [
+            Date.UTC(2026, 9, 24, 22, 0),
+            Date.UTC(2026, 9, 25, 23, 0),
+            Date.UTC(2026, 9, 24, 22, 0),
+        ],
+        dates: [{ start: "2026-10-25" }, { start: "2026-10-26" }, { start: "2026-11-02" }],
+        refused: [
+            "BAD_REQUEST",
+            "FLAG_INVALID",
+            "'start' is invalid: takes a date, such as 2026-10-09 or @friday",
+        ],
+    });
+});
+
+test("read an identifier by the key of its object", async () => {
+    const flags = FlagSet.method(chore, "create");
+
+    // read the key through the context, and write the identifier back as given
+    expect({
+        usage: usages(flags).find(([name]) => name === "room"),
+        input: await flags.parse({ room: "kitchen" }, contextOf()),
+        words: flags.format({ room: "room-kitchen" }, contextOf()),
+    }).toEqual({
+        usage: ["room", "The room", "key|id|null"],
+        input: { room: "room-kitchen" },
+        words: ["--room", "room-kitchen"],
+    });
+});
+
+test("read short and ISO 8601 durations", async () => {
+    const flags = FlagSet.method(chore, "create");
+    const context = contextOf();
+
+    // read each form as milliseconds, write the short form back, then filter by one
+    expect([
+        await flags.parse({ estimate: "90m" }, context),
+        await flags.parse({ estimate: "1h 30m" }, context),
+        await flags.parse({ estimate: "PT45S" }, context),
+        flags.format({ estimate: 5_400_000 }, context),
+        await roundTrip(flags, { estimate: 172_845_000 }, context),
+        Filter.parse("estimate > 1h", FlagSet.filter(chore).filter(context)),
+    ]).toEqual([
+        { estimate: 5_400_000 },
+        { estimate: 5_400_000 },
+        { estimate: 45_000 },
+        ["--estimate", "1h 30m"],
+        { estimate: 172_845_000 },
+        { estimate: { gt: 3_600_000 } },
+    ]);
+
+    // refuse text that is no duration
+    expect(await refusal(() => flags.parse({ estimate: "soon" }, context))).toEqual([
+        "BAD_REQUEST",
+        "FLAG_INVALID",
+        "'estimate' is invalid: takes a duration, such as 1h 30m or PT1H30M",
+    ]);
+});
+
+test("refuse a call without its required inputs", async () => {
+    const flags = FlagSet.method(card, "create");
+
+    expect([await refusal(() => flags.require({})), flags.require({ title: "Plans" })]).toEqual([
+        ["BAD_REQUEST", "FLAG_REQUIRED", "'--title' is required"],
+        undefined,
+    ]);
+});
+
+test("take a person by handle, @me or null", async () => {
+    const flags = FlagSet.method(card, "create");
+    const context = contextOf();
+
+    // find a handle, read @me as the person, null as none, and write a person back
+    expect({
+        found: await flags.parse({ title: "Ship", owner: "@ben" }, context),
+        me: await flags.parse({ owner: "@me" }, context),
+        cleared: await flags.parse({ owner: "null" }, context),
+        words: flags.format({ owner: principal.user.reference("universe", "user-1") }, context),
+        conditions: await FlagSet.filter(card).condition({ owner: "@ben,@me,null" }, context),
+    }).toEqual({
+        found: { title: "Ship", owner: BEN },
+        me: { owner: principal.user.reference("universe", "user-1") },
+        cleared: { owner: null },
+        words: ["--owner", "@me"],
+        conditions: [
+            {
+                OR: [
+                    { owner: { id: "user-2" } },
+                    { owner: { id: "user-1" } },
+                    { owner: { id: { isNull: true } } },
+                ],
+            },
+        ],
+    });
+});
+
+test("take text as Markdown with linked and typed mentions", async () => {
+    const flags = FlagSet.method(note, "create");
+
+    // read a linked mention, a typed key in bold, and typed words in code, a link and an address
+    const mentioned = Subject.parse({ ...BEN, type: "task", scope: "space-1", id: "task-1" });
+    const body = `Ask ${Mention.markdown(BEN, "Ben")} about **@TASK-1, soon**; not \`@TASK-2\`, [ping @TASK-3](https://destack.app) or a@b.c`;
+    const asked: string[] = [];
+    const context = contextOf({
+        find: async (word) => {
+            asked.push(word);
+
+            return mentioned;
+        },
+    });
+
+    // keep the bold around the found mention, code and links as text, and an email as its link
+    expect({ input: await flags.parse({ title: "Seeds", body }, context), asked }).toEqual({
+        input: {
+            title: "Seeds",
+            body: [
+                { node: { type: "paragraph", value: null, depth: 0 } },
+                { text: "Ask " },
+                { node: { type: "mention", value: BEN } },
+                { text: " about " },
+                { node: { type: "mention", value: mentioned } },
+                { text: ", soon", marks: { bold: true } },
+                { text: "; not " },
+                { text: "@TASK-2", marks: { code: true } },
+                { text: ", " },
+                { text: "ping @TASK-3", marks: { link: { href: "https://destack.app" } } },
+                { text: " or " },
+                { text: "a@b.c", marks: { link: { href: "mailto:a@b.c" } } },
+            ],
+        },
+        asked: ["TASK-1"],
+    });
+});
+
+test("take a parent and nested values by their labels", async () => {
+    const context = contextOf();
+
+    // describe a parent and a labeled field, and build a struct and a variant from member flags
+    expect({
+        step: usages(FlagSet.method(step, "create")),
+        shape: FlagSet.method(shape, "create").flags.map(({ name }) => name),
+        input: await FlagSet.method(shape, "create").parse(
+            { "position-x": "1", "position-y": "2.5", "form-kind": "box", "form-geo": "ellipse" },
+            context,
+        ),
+    }).toEqual({
+        step: [
+            ["parent", "Parent", "key|id|null"],
+            ["title", "Name", "string"],
+        ],
+        shape: ["position-x", "position-y", "form-kind", "form-geo"],
+        input: { position: { x: 1, y: 2.5 }, form: { kind: "box", geo: "ellipse" } },
+    });
+});
+
+test("offer flags of the fields a person sets, by their labels", () => {
+    // declare an ordered, templated item with a JSON field and a color
+    const item = defineObject(
+        {
+            name: "item",
+            plural: "items",
+            title: t`${plural(argument("count"), { one: "item", other: "items" })}`,
+            scope: space,
+            fields: { title: field.string(), extra: field.json(schema.jsonObject()) },
+            traits: [
+                orderable(),
+                templated({ by: "write" }),
+                presentable({ title: "title", color: true }),
+            ],
+        },
+        (method) => ({ create: method.create() }),
+    );
+
+    // offer the template, place, title and color, leaving the JSON to --input
+    expect(usages(FlagSet.method(item, "create"))).toEqual([
+        ["template", "Template", "key|id"],
+        ["after", "After", "key|id|null"],
+        ["title", "The title", "string"],
+        [
+            "color",
+            "Color: gray, brown, red, orange, yellow, green, cyan, blue, purple, pink",
+            "gray|brown|red|orange|yellow|green|cyan|blue|purple|pink|null",
+        ],
+    ]);
+});
