@@ -1,5 +1,6 @@
 import { waitAborted } from "../clock/wait.ts";
 import { NetworkError } from "./error.ts";
+import type { WebSocketClosure } from "./websocket.ts";
 import {
     type ConnectOptions,
     HostAddress,
@@ -39,8 +40,8 @@ export interface ClientSocket {
     readonly readyState: number;
     /** Send a message. */
     readonly send: (message: string | Uint8Array<ArrayBuffer>) => void;
-    /** Close the connection. */
-    readonly close: (code?: number, reason?: string) => void;
+    /** Close the connection normally, as a browser lets a client close it. */
+    readonly close: (code?: typeof WebSocketClosure.normal, reason?: string) => void;
     /** Take the open, a failure, a message or the close. */
     readonly addEventListener: {
         (

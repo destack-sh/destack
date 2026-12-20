@@ -329,13 +329,14 @@ export class MemoryWebSocket extends EventTarget implements ClientSocket {
     }
 
     /** Close the connection. */
-    close(code = WebSocketClosure.noStatus, reason = ""): void {
+    close(code?: typeof WebSocketClosure.normal, reason = ""): void {
+        // close the socket while it is open or opening
         if (
             this.readyState === MemoryWebSocket.OPEN ||
             this.readyState === MemoryWebSocket.CONNECTING
         ) {
             this.readyState = MemoryWebSocket.CLOSING;
-            this.#close(code, reason);
+            this.#close(code ?? WebSocketClosure.noStatus, reason);
         }
     }
 
