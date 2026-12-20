@@ -22,7 +22,7 @@ import { CONTEXT_ELEMENT, ViewContext } from "../../declare/context.ts";
 import type { JSX } from "@solidjs/web";
 import { createSignal, flush } from "solid-js";
 import { type ActionStep, Globals, Step } from "../index.ts";
-import { palette } from "../../page/action.ts";
+import { palette } from "../../declare/action.ts";
 import { KeyboardDriver } from "./keyboard.ts";
 import { type Action } from "@destack/object";
 import { Shortcut } from "@destack/locale";
