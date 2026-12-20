@@ -201,8 +201,13 @@ export class ActionInput {
         return this.#with({ default: undefined });
     }
 
+    /** Copy the input under another name. */
+    named(name: string): ActionInput {
+        return this.#with({ name });
+    }
+
     /** Copy the input under a label. */
-    labeled(label: Message): ActionInput {
+    labeled(label: Message | string): ActionInput {
         return this.#with({ label });
     }
 
