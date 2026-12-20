@@ -4,7 +4,7 @@ import { boolean, type ColumnBuilder, index, uniqueIndex } from "@destack/db";
 import { t } from "@destack/locale";
 import type { Attachment, ObjectTraits, ObjectType, PermissionOf } from "../object/object.ts";
 import { field, type FieldOf } from "../field/field.ts";
-import { type TraitBehavior, callableTrait } from "./trait.ts";
+import { type TraitBehavior, type TraitCapability, callableTrait } from "./trait.ts";
 
 /** The label of a nested object's parent. */
 const PARENT = t.context("label")`parent`;
@@ -39,6 +39,8 @@ export type NestedDefinition<
     readonly on?: AttachmentOn;
     /** Trait tags whose deletion cascades to this attachment even without explicit attachment. */
     readonly cascade?: readonly string[];
+    /** The capabilities a host's package needs to show and add these attachments. */
+    readonly capabilities?: readonly TraitCapability[];
 };
 
 /** The hosts an attachment goes on, by trait. */
@@ -91,6 +93,7 @@ type IsRequired<Parent extends { readonly optional?: boolean }> = Parent["option
 const nestedTrait: TraitBehavior<NestedDefinition> = {
     key: "nested",
     options: (definition) => definition.nested,
+    capabilities: (options) => options.capabilities ?? [],
     fields: (options, object) => {
         // refer to a parent of any type
         const isOptional = options.optional === true;

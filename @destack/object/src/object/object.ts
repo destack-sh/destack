@@ -273,6 +273,7 @@ import {
     type TraitPermissionOf,
     TraitPermission,
     type TraitBehavior,
+    type TraitCapability,
     type Trait,
     type TraitOptionsOf,
 } from "../trait/trait.ts";
@@ -1767,6 +1768,11 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         return this.traits.flatMap(
             ({ trait, options }) => trait.controllers?.(options, this) ?? [],
         );
+    }
+
+    /** List the capabilities the type's traits need of the package showing it. */
+    traitCapabilities(): readonly TraitCapability[] {
+        return this.traits.flatMap(({ trait, options }) => trait.capabilities?.(options) ?? []);
     }
 
     /** How the objects are deleted, archived, expired, suspended and templated. */

@@ -579,6 +579,11 @@
             "locations": ["src/trait/fencing.ts"],
             "translation": "Isola ambito"
         },
+        "225a2o7y4zdsa": {
+            "source": "Use and add tags in this space",
+            "locations": ["src/tag/tagging.ts"],
+            "translation": "Usare e aggiungere tag in questo spazio"
+        },
         "22941slrx6j9": {
             "source": "viewer",
             "context": "label",
@@ -1025,6 +1030,11 @@
             "source": "Declare object types with access, methods and sync, and call them from anywhere.",
             "locations": ["src/package.ts"],
             "translation": "Dichiarare tipi di oggetto con accesso, metodi e sincronizzazione, e chiamarli da ovunque."
+        },
+        "2ud97l3wu0yr2": {
+            "source": "Find and show who and what you mention",
+            "locations": ["src/trait/text.ts"],
+            "translation": "Trovare e mostrare chi e cosa menzioni"
         },
         "2usdb0syea1e5": {
             "source": "kind",
@@ -1773,6 +1783,11 @@
             "context": "action",
             "locations": ["src/trait/bindable.ts"],
             "translation": "Rilascia consumatore"
+        },
+        "kzl14yb6rolk": {
+            "source": "See who has access and who is invited",
+            "locations": ["src/trait/shareable.ts"],
+            "translation": "Vedere chi ha accesso e chi è invitato"
         },
         "lft0lfjvnzoo": {
             "source": "Rebuild",

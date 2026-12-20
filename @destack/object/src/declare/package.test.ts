@@ -1,5 +1,5 @@
 import { testIdentity } from "../test/index.ts";
-import { Permission, principal } from "@destack/access";
+import { invitation, Permission, principal, PRESENT, relationship } from "@destack/access";
 import { PackageVersion, PackageId } from "@destack/package";
 import { ObjectTypeReference } from "@destack/sync";
 import { expect, test, refusal } from "@destack/test";
@@ -10,6 +10,26 @@ import { Capability } from "./description.ts";
 import { layout } from "../presentation/stored.ts";
 import { property } from "../property/property.ts";
 import { t } from "@destack/locale";
+import { defineObject } from "../object/object.ts";
+import { field } from "../field/field.ts";
+import { RICH_TEXT } from "../sequence/rich.ts";
+import { tag, tagging } from "../tag/index.ts";
+import { shareable } from "../trait/shareable.ts";
+import { space } from "../test/space.ts";
+
+/** A shared page whose body mentions and which takes tags. */
+const page = defineObject(
+    {
+        name: "page",
+        plural: "pages",
+        title: t`pages`,
+        scope: space,
+        fields: { body: field.text(RICH_TEXT) },
+        attachments: [tagging.attach({ by: "write" })],
+        traits: [shareable({})],
+    },
+    (method) => ({ create: method.create(), update: method.update() }),
+);
 
 /** A procedure of the note type. */
 const create = Procedure.of({
@@ -207,5 +227,44 @@ test("grant view users the types their views read", () => {
         { main: { ...main, grants: {} } },
         { main: { ...main, grants: {} } },
         { main: { ...main, grants: { user: { space: [read, ...presented] } } } },
+    ]);
+});
+
+test("ask the capabilities the types' traits need", async () => {
+    // ask sharing of the page, mentions of its body and tags of its attachment
+    expect(definePackage({ ...testIdentity, objects: [page] }).capabilities).toEqual({
+        main: { reason: testIdentity.description, on: "install", grants: {} },
+        sharing: {
+            reason: t`See who has access and who is invited`,
+            on: "install",
+            grants: {
+                user: { space: [relationship.permission("read"), invitation.permission("read")] },
+            },
+        },
+        mentions: {
+            reason: t`Find and show who and what you mention`,
+            on: "install",
+            grants: { user: { space: [PRESENT, relationship.permission("read")] } },
+        },
+        tags: {
+            reason: t`Use and add tags in this space`,
+            on: "install",
+            grants: { user: { space: [tag.permission("list"), tag.permission("create")] } },
+        },
+    });
+
+    // refuse declaring one by hand
+    expect(
+        await refusal(() =>
+            definePackage({
+                ...testIdentity,
+                objects: [page],
+                capabilities: [{ name: "tags", reason: t`Tag pages`, on: "install" }],
+            }),
+        ),
+    ).toEqual([
+        "BAD_REQUEST",
+        "DEFINITION_INVALID",
+        "capability 'tags' is invalid: a trait asks for it",
     ]);
 });

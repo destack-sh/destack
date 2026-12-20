@@ -18,6 +18,11 @@ export const attachments: TraitBehavior<readonly Attachment[]> = {
             : definition.attachments,
     columns: () => ({}),
     constraints: () => [],
+    // ask what each attachment's parts need of the host's package
+    capabilities: (options) =>
+        options
+            .flatMap((attachment) => [attachment, ...attachment.with])
+            .flatMap((attachment) => attachment.object.traitCapabilities()),
     table: (options, object) => {
         // select durable attachments hosted by this type
         const hosted = { parentPackageId: object.packageId, parentType: object.name };

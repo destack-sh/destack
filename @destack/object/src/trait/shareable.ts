@@ -1,3 +1,4 @@
+import * as access from "@destack/access";
 import {
     type AccessExpression,
     anyone,
@@ -307,6 +308,22 @@ export const Roles = {
 const shareableTrait: TraitBehavior<ShareableOptions> = {
     key: "shareable",
     storages: ["durable"],
+    // ask to read the relationships and invitations
+    capabilities: () => [
+        {
+            name: "sharing",
+            reason: t`See who has access and who is invited`,
+            on: "install",
+            grants: {
+                user: {
+                    space: [
+                        access.relationship.permission("read"),
+                        access.invitation.permission("read"),
+                    ],
+                },
+            },
+        },
+    ],
     options: (definition) => {
         // derive the sharing gate where the roles give one
         const grant = Roles.gate(definition);
@@ -546,7 +563,7 @@ export const Shareable = {
     sharingMethod(
         kind: MethodKind,
         title: Message,
-        access: { readonly permission: string; readonly mutates: boolean },
+        requirement: { readonly permission: string; readonly mutates: boolean },
         route: Route,
         input: (schema: ObjectSchema) => InputObject,
         output: MethodProcedure["output"],
@@ -556,9 +573,9 @@ export const Shareable = {
         return defineMethod<SharingConfiguration>({
             title,
             kind,
-            permission: access.permission,
-            mutates: access.mutates,
-            target: access.mutates ? "id" : "object",
+            permission: requirement.permission,
+            mutates: requirement.mutates,
+            target: requirement.mutates ? "id" : "object",
             result: "value",
             isPredicted: false,
             procedure: (_name, schemas) => ({ route, input: input(schemas), output }),

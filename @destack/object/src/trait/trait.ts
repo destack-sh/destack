@@ -10,6 +10,7 @@ import {
 } from "@destack/access";
 import type { Column, ColumnBuilder, Table, TableConstraint, TableOptions } from "@destack/db";
 import type { PackageId } from "@destack/package";
+import type { Capability } from "../declare/description.ts";
 import type { Field } from "../field/field.ts";
 import type { Method } from "../method/method.ts";
 import type { ObjectController } from "../object/controller.ts";
@@ -131,7 +132,15 @@ export interface TraitBehavior<Options> {
     validate?(options: Options, object: ObjectType, definition: ObjectDefinition): void;
     /** Declare the controllers the trait gives the object beside its own. */
     controllers?(options: Options, object: ObjectType): readonly ObjectController[];
+    /** Declare the capabilities the trait's kit parts need of the package showing the object. */
+    capabilities?(options: Options): readonly TraitCapability[];
 }
+
+/** A capability a trait asks of the package showing its objects. */
+export type TraitCapability = Capability & {
+    /** The capability's name, shared by every type taking the trait. */
+    readonly name: string;
+};
 
 /** The type of a trait's options as an object type's declaration reads them. */
 declare const OPTIONS: unique symbol;

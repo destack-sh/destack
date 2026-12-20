@@ -12,8 +12,16 @@ import {
     TEXT_SPANS,
 } from "../method/procedure.ts";
 import type { ObjectType, TextFieldName } from "../object/object.ts";
-import { TextElement, TextEdit, TextSpan } from "../sequence/index.ts";
-import { intersection, permission, resource, through, union } from "@destack/access";
+import { TextElement, TextEdit, TextSpan, TextType } from "../sequence/index.ts";
+import {
+    intersection,
+    permission,
+    PRESENT,
+    relationship,
+    resource,
+    through,
+    union,
+} from "@destack/access";
 import { Chunk, Containment, Undo } from "../text/chunk.ts";
 import { TEXT_READ, textChunkPolicy, textNodePolicy } from "../text/policy.ts";
 import { textChunkTable, textNodeTable } from "../text/table.ts";
@@ -32,6 +40,8 @@ export interface TextDefinition {
     readonly reading: string | undefined;
     /** The permission reading each text field, by name. */
     readonly reads: Readonly<Record<string, string>>;
+    /** Whether a text field takes mentions. */
+    readonly isMentioning: boolean;
 }
 
 /** The method editing an object's text fields. */
@@ -98,9 +108,10 @@ export type TextProcedures<Object extends ObjectType> = {
 export const text: TraitBehavior<TextDefinition> = {
     options: (definition) => {
         // collect the text fields and the update and reading permissions
-        const [first, ...others] = Object.entries(definition.fields ?? {})
-            .filter(([, declared]) => declared.type === "text")
-            .map(([name]) => name);
+        const texts = Object.entries(definition.fields ?? {}).filter(
+            ([, declared]) => declared.type === "text",
+        );
+        const [first, ...others] = texts.map(([name]) => name);
         const methods = Object.values(definition.methods ?? {});
         const update = methods.find((declared) => declared.kind === "update")?.permission;
 
@@ -121,8 +132,26 @@ export const text: TraitBehavior<TextDefinition> = {
                   permission: update,
                   reading: ObjectGuard.reading(definition),
                   reads,
+                  isMentioning: texts.some(
+                      ([, declared]) =>
+                          declared.textSchema?.nodes.has(TextType.mention.name) === true,
+                  ),
               };
     },
+    // ask for mentions where a text field takes them
+    capabilities: (options) =>
+        options.isMentioning
+            ? [
+                  {
+                      name: "mentions",
+                      reason: t`Find and show who and what you mention`,
+                      on: "install",
+                      grants: {
+                          user: { space: [PRESENT, relationship.permission("read")] },
+                      },
+                  },
+              ]
+            : [],
     columns: () => ({}),
     constraints: () => [],
     // delete chunks and nodes with their owner

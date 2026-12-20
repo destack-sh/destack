@@ -25,7 +25,23 @@ export const tagging = defineObject(
         access: {
             permissions: { read: through("parent", "read"), write: through("parent", "tag") },
         },
-        traits: [nested({ in: "any", add: "tag" }), presentable({ title: "tag" })],
+        traits: [
+            nested({
+                in: "any",
+                add: "tag",
+                capabilities: [
+                    {
+                        name: "tags",
+                        reason: t`Use and add tags in this space`,
+                        on: "install",
+                        grants: {
+                            user: { space: [tag.permission("list"), tag.permission("create")] },
+                        },
+                    },
+                ],
+            }),
+            presentable({ title: "tag" }),
+        ],
     },
     (method) => ({
         // put a tag on an object, once, and take it off again by the object and the tag
