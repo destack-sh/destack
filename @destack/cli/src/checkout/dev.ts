@@ -210,8 +210,38 @@ async function publish(
     const account = await context.claimant(PackageName.split(read.package.name).handle);
     const home = Account.home(account.id);
 
-    // build the package in the home
-    const built = await build(context, directory, json, values, home, "release");
+    // build the package at its newest release's version, and stop when the image is that release's
+    const { client, home: forge, package: found } = await context.published(read.package.name);
+    const newest = await Release.newest(client, forge, found?.id);
+    if (newest !== undefined) {
+        const rebuilt = await build(
+            context,
+            directory,
+            json,
+            values,
+            home,
+            Version.parse(newest.version),
+        );
+        if (rebuilt.image === newest.image) {
+            const unchanged = { releases: [] };
+            await context.terminal.print(
+                json
+                    ? JSON.stringify(unchanged)
+                    : context.terminal.event(
+                          "Unchanged",
+                          "done",
+                          `release '${read.package.name}@${newest.version}'`,
+                      ),
+            );
+
+            return;
+        }
+    }
+
+    // else build it at the next version
+    const now = context.environment.clock.now();
+    const next = Version.parse(Version.after(newest?.version, now));
+    const built = await build(context, directory, json, values, home, next);
 
     // publish the build and the pinned builds the forge lacks
     const consent = values["yes"] === true ? "approve" : "ask";
@@ -235,14 +265,6 @@ async function publish(
     await context.terminal.print(json ? JSON.stringify(published) : lines.join("\n"));
 }
 
-/** Ask the forge of a package name's account for the version its next release takes. */
-async function nextRelease(context: CommandContext, name: string): Promise<Version> {
-    const { client, home, package: found } = await context.published(name);
-    const next = await Release.next(client, home, found?.id, context.environment.clock.now());
-
-    return Version.parse(next);
-}
-
 /** Build the checkout containing a directory in a space. */
 async function build(
     context: CommandContext,
@@ -250,7 +272,7 @@ async function build(
     json: boolean,
     values: CommandCall["options"],
     space: Identifier<"space">,
-    version: "development" | "release" = "development",
+    version?: Version,
 ): Promise<{
     readonly space: string;
     readonly id: Identifier<"build">;
@@ -259,7 +281,7 @@ async function build(
 }> {
     // push the checkout's working tree, or its HEAD for a release unless --dirty is passed
     const checkout = await LocalCheckout.open(directory, false, context);
-    const source = version === "release" && values["dirty"] !== true ? "head" : "tree";
+    const source = version !== undefined && values["dirty"] !== true ? "head" : "tree";
     const commit = await checkout.push(context, source);
 
     // read the space and the outputs
@@ -285,9 +307,7 @@ async function build(
         },
         outputs,
         runner: principal.machine.reference(Scope.universe.id, checkout.machine),
-        ...(version === "release"
-            ? { version: await nextRelease(context, read.package.name) }
-            : {}),
+        ...(version === undefined ? {} : { version }),
     });
 
     // follow it until it finishes

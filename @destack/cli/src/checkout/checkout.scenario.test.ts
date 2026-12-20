@@ -201,3 +201,29 @@ test("publish checkouts with --yes", async () => {
         ],
     });
 });
+
+test("publish a checkout again only once it changes", async () => {
+    // publish a committed checkout twice
+    const world = await TestWorld.open(starterHome, { localObjects: DESKTOP_OBJECTS });
+    const terminal = await TestCli.open(await world.computer(HOME), world.owner, { NO_COLOR: "1" });
+    const { directory } = await notebooks(terminal, "committed");
+    const first = Published.parse(await json(terminal, ["publish", directory, "--yes"]));
+    const again = Published.parse(await json(terminal, ["publish", directory, "--yes"]));
+
+    // commit a change the build reads, then publish it
+    const { files } = terminal.device.environment;
+    const definition = join(directory, "src/package.ts");
+    const read = await files.readTextFile(definition);
+    await files.writeTextFile(definition, read.replace("Start a package", "Begin a package"));
+    await git(directory, "commit", "--quiet", "--all", "--message", "change description");
+    const changed = Published.parse(await json(terminal, ["publish", directory, "--yes"]));
+
+    // keep the release while the image matches it, and release the next version once it does not
+    const versions = (published: typeof first) =>
+        published.releases.map((release) => release.package.version);
+    expect([versions(first), versions(again), versions(changed)]).toEqual([
+        [NEXT_RELEASE],
+        [],
+        ["2026.10.1"],
+    ]);
+});
