@@ -154,6 +154,7 @@ async function frameShell(path: string) {
             "content.show": ignore,
             "failure.show": ignore,
             "actions.read": () => ({ actions: [], objects: [] }),
+            "principals.read": () => ({ principals: [] }),
             "action.start": ignore,
             "frame.close": ignore,
             "action.prompt": () => null,

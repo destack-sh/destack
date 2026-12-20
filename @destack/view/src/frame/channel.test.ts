@@ -51,6 +51,7 @@ function openPair(run: (action: DeclarationReference) => void) {
             "failure.show": ignore,
             "action.prompt": () => null,
             "actions.read": () => ({ actions: [], objects: [] }),
+            "principals.read": () => ({ principals: [] }),
             "action.start": ignore,
             "frame.close": ignore,
             "overlay.show": () => null,

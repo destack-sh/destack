@@ -9,7 +9,8 @@ import { type Accessor, createEffect, createSignal, untrack } from "../solid/rea
 import type { ActionAnswer, ActionRegistry } from "../page/action.ts";
 import { StatusRegistry, type StatusEntry } from "../status/status.ts";
 import type { SettingPreview } from "../setting/preview.ts";
-import { type Keybinding, ObjectSync } from "@destack/object";
+import { type Choice, type Keybinding, ObjectSync } from "@destack/object";
+import { MenuChoice } from "../page/menu.ts";
 import type { LocationState } from "../location/location.ts";
 import type { Log } from "@destack/telemetry";
 import { FrameChannel, type FrameHandlers } from "./channel.ts";
@@ -59,6 +60,8 @@ export interface FrameShell {
     readonly prompt: (question: FrameQuestion) => Promise<ActionAnswer | null>;
     /** Read the shell's actions where the person is, and the objects they selected there. */
     readonly actions: () => Promise<FrameResult<"actions.read">>;
+    /** Read the principals the person may mention. */
+    readonly principals: () => Promise<readonly Choice[]>;
     /** Show a toast of the app where the person is, its button running an action in the app. */
     readonly toast: (toast: FrameToast, run: (action: DeclarationReference) => void) => void;
     /** Dismiss a toast of the app. */
@@ -240,6 +243,11 @@ export class Frame {
                     anchor: question.anchor === null ? null : this.#toWindow(question.anchor),
                 }),
             "actions.read": async () => await this.#shell.actions(),
+            "principals.read": async () => ({
+                principals: (await this.#shell.principals()).map((each) =>
+                    MenuChoice.of(each, null),
+                ),
+            }),
             "action.start": ({ action }: { readonly action: DeclarationReference }) =>
                 this.#shell.start(action),
             "frame.close": () => this.#shell.close(),

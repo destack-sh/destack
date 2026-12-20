@@ -101,6 +101,7 @@ function showBoard(options: {
         blur: () => {},
         prompt: async () => null,
         actions: async () => ({ actions: [], objects: [] }),
+        principals: async () => [],
         start: () => {},
         toast: () => {},
         dismiss: () => {},

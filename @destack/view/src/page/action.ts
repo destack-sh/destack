@@ -19,7 +19,8 @@ import {
     type Signal,
     useContext,
 } from "solid-js";
-import { ObjectReference, ObjectTypeReference, SyncError } from "@destack/sync";
+import { ObjectReference, ObjectTypeReference, Scope, SyncError } from "@destack/sync";
+import { space } from "@destack/account/object";
 import {
     argument,
     Keyboard,
@@ -42,6 +43,7 @@ import {
     type ActionWithin,
     Choice,
     creating,
+    EVERY_SCOPE,
     type MethodMessage,
     ObjectConnectionState,
     ObjectError,
@@ -76,6 +78,10 @@ const PRESSED = "button, a[href], summary";
 
 /** The most objects an input's choices list. */
 const CHOICES = 200;
+
+// NOTE #Incomplete: agents and groups join once AGENTS lands
+/** The principal types a person may mention. */
+export const PRINCIPALS = [principal.user.typeReference];
 
 /** The kinds of input a menu takes in place, as a day or in a field. */
 const ENTER_KINDS: ReadonlySet<ActionType["kind"]> = new Set([
@@ -206,6 +212,60 @@ export const ActionHost = {
             host.clients.get(object.scope),
             `the client of scope '${object.scope}'`,
         );
+        const found = await ActionHost.lookup(client, object, permission, kinds);
+
+        return await ActionHost.choices(host, found, localization);
+    },
+
+    /** List the principals of every space the person reads, each once. */
+    async principals(host: Pick<ActionHost, "clients" | "open">): Promise<ObjectReference[]> {
+        // list the spaces the person reads
+        const opening = new AbortController();
+        try {
+            const universe =
+                host.clients.get(Scope.universe.id) ??
+                (await host.open(Scope.universe.id, opening.signal));
+            await ActionHost.type(universe, space.typeReference);
+            const spaces = await universe.$collection(space).findMany({
+                scope: EVERY_SCOPE,
+                permission: "read",
+                where: { role: "regular" },
+            });
+
+            // ask each space in its own scope who reads it
+            //  NOTE #Performance: opens one scope per space; a universe query would answer at once
+            const found = await Promise.all(
+                spaces.map(async (row) => {
+                    const own =
+                        host.clients.get(row.id) ?? (await host.open(row.id, opening.signal));
+
+                    return await ActionHost.lookup(
+                        own,
+                        space.reference(row.scope, row.id),
+                        "read",
+                        PRINCIPALS,
+                    );
+                }),
+            );
+
+            // list each principal once
+            const principals = found
+                .flat()
+                .map((each) => [ObjectReference.key(each), each] as const);
+
+            return [...new Map(principals).values()];
+        } finally {
+            opening.abort();
+        }
+    },
+
+    /** Ask a scope who of each kind has a permission on an object. */
+    async lookup(
+        client: ObjectReplica,
+        object: ObjectReference,
+        permission: string,
+        kinds: readonly ObjectTypeReference[],
+    ): Promise<ObjectReference[]> {
         const relationships = client.$collection(relationship);
         const pages = await Promise.all(
             kinds.map(
@@ -213,11 +273,16 @@ export const ActionHost = {
                     await relationships.lookup({ object, permission, type, limit: CHOICES }),
             ),
         );
-        const subjects = pages.flatMap(({ items }) =>
-            items.map((subject) => ObjectReference.parse(subject)),
-        );
 
-        // title each by its row in its own scope, opening the scope if needed
+        return pages.flatMap(({ items }) => items.map((subject) => ObjectReference.parse(subject)));
+    },
+
+    /** Title each subject by its row in its own scope. */
+    async choices(
+        host: Pick<ActionHost, "clients" | "open">,
+        subjects: readonly ObjectReference[],
+        localization: Localization,
+    ): Promise<Choice[]> {
         const opening = new AbortController();
         try {
             return await Promise.all(

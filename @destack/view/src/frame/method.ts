@@ -15,7 +15,7 @@ import { FramePlacement } from "./placement.ts";
 export { FramePlacement };
 
 /** The format of the protocol both sides of a frame speak. */
-export const FRAME_FORMAT = new Format("@destack/view", "frame", { current: 19, oldest: 19 });
+export const FRAME_FORMAT = new Format("@destack/view", "frame", { current: 20, oldest: 20 });
 
 /** A side of a frame: the framed app, or the shell around it. */
 export type FrameSide = "frame" | "shell";
@@ -364,6 +364,12 @@ export const FRAME_METHODS = {
             actions: schema.array(ActionEntry),
             objects: schema.array(ObjectReference),
         }),
+    }),
+    /** Read the principals the person may mention: the people of their spaces. */
+    "principals.read": FrameMethod.define({
+        from: "frame",
+        parameters: schema.object({}),
+        result: schema.object({ principals: schema.array(MenuChoice) }),
     }),
     /** Start an action of the shell where the person is, once the app closes. */
     "action.start": FrameMethod.define({

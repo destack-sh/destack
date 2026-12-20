@@ -1,4 +1,5 @@
 import {
+    type Choice,
     ObjectConnectionState,
     ObjectFile,
     type ObjectRow,
@@ -9,7 +10,9 @@ import { Subscription } from "@destack/object/client";
 import { canonicalize, type JsonObject, schema } from "@destack/schema";
 import { ObjectReference, ObjectTypeReference } from "@destack/sync";
 import { useContext } from "solid-js";
+import type { Localization } from "@destack/locale";
 import { ViewError } from "../error/error.ts";
+import { ActionHost } from "../page/action.ts";
 import { ObjectLookupContext, type ViewMount } from "../page/context.ts";
 import { abortable } from "@destack/environment";
 import { scopeOf } from "./query.ts";
@@ -45,11 +48,28 @@ export class ObjectLookup {
     readonly #groups = new Map<string, LookupGroup>();
     /** The owner the queries live under, as long as the view. */
     readonly #owner: Owner | null;
+    /** The principals of the person's spaces, once asked. */
+    #principals: Promise<readonly ObjectReference[]> | undefined;
 
     /** Read objects through a mount's replicas, under the current owner. */
     constructor(mount: ViewMount) {
         this.mount = mount;
         this.#owner = getOwner();
+    }
+
+    /** Read the principals of the person's spaces, asking once per page. */
+    async principals(localization: Localization): Promise<readonly Choice[]> {
+        // ask once, again after a failure
+        //  NOTE #Incomplete: a member who joins later shows after a reload
+        const { clients, open } = this.mount;
+        const host = { clients: clients(), open };
+        this.#principals ??= ActionHost.principals(host).catch((error: unknown) => {
+            this.#principals = undefined;
+            throw error;
+        });
+
+        // title them in the person's language
+        return await ActionHost.choices(host, await this.#principals, localization);
     }
 
     /** Write the address of an object's file version, which the page loads with its own cookie. */
