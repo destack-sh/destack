@@ -49,6 +49,7 @@ export {
     place,
     placeAt,
     redo,
+    reload,
     undo,
     useActions,
 } from "./action.ts";

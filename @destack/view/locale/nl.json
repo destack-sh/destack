@@ -472,6 +472,12 @@
             "locations": ["src/setting/window.ts"],
             "translation": "Wat een nieuw venster opent."
         },
+        "h7bkqtw0nf4k": {
+            "source": "Reload",
+            "context": "action",
+            "locations": ["src/page/action.ts"],
+            "translation": "Opnieuw laden"
+        },
         "i1z95uz37vvm": {
             "source": "No access",
             "context": "title",

@@ -121,6 +121,14 @@ export const redo = defineAction({
     keybinding: "mod+shift+z",
 });
 
+/** Reload the page, taking the build its origin serves now. */
+export const reload = defineAction({
+    name: "reload",
+    title: t.context("action")`Reload`,
+    icon: "refresh-cw",
+    focus: "any",
+});
+
 /** Open the command palette over the page, from anywhere in it. */
 export const palette = defineAction({
     name: "palette",
@@ -1569,6 +1577,11 @@ export class ActionRegistry {
                 this.handle(redo, {
                     run: async () => void (await pageUndo.redo()),
                     isEnabled: pageUndo.canRedo,
+                }),
+                this.handle(reload, {
+                    run: async () => {
+                        present(this.#environment, "the page's environment").navigation.reload();
+                    },
                 }),
             ];
             lifetime.addEventListener("abort", () => stops.forEach((stop) => stop()), {

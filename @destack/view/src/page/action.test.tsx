@@ -1142,10 +1142,11 @@ test("call across spaces", async () => {
         bread: bread?.scope,
     }).toEqual({
         // the page undoes the cards' creation everywhere
-        names: ["undo", "card.finish", "card.follow", "card.add"],
+        names: ["undo", "reload", "card.finish", "card.follow", "card.add"],
         // the finished cards offer no finish, and their setters cover the edit, beside the declared action
         listed: [
             "undo",
+            "reload",
             "card.add",
             "card.follow",
             "card.delete",
@@ -1153,7 +1154,7 @@ test("call across spaces", async () => {
             "card.setStatus",
         ],
         again: `FamilyError: cannot call 'card.update': does not apply to card '${apples?.id}'`,
-        nowhere: ["undo", "card.add"],
+        nowhere: ["undo", "reload", "card.add"],
         bread: first.$scope,
     });
 });
@@ -1388,7 +1389,7 @@ test("offer the actions the caller may run", async () => {
     const listed = (await actions.at(part)).map(({ name }) => name);
 
     // offer the delete alone: editing needs a permission the caller lacks
-    expect(listed).toEqual(["memo.delete"]);
+    expect(listed).toEqual(["reload", "memo.delete"]);
 });
 
 test("ask for the fields the caller may write", async () => {
@@ -1468,7 +1469,7 @@ test("ask for the fields the caller may write", async () => {
 
     // offer the edit, which writes a body no setter does, and ask it for the stage alone
     expect({ listed: listed.map(({ name }) => name), asked }).toEqual({
-        listed: ["memo.update", "memo.setStage"],
+        listed: ["reload", "memo.update", "memo.setStage"],
         asked: ["stage"],
     });
 });
