@@ -1,6 +1,6 @@
 import { present } from "@destack/schema";
 import * as style from "@destack/style";
-import { color, shadow, stroke } from "@destack/theme/tokens.stylex";
+import { color, radius, shadow, stroke } from "@destack/theme/tokens.stylex";
 import { createMemo, type JSX, onSettled, Show } from "@destack/view";
 import type { DragManager } from "./drag.ts";
 import { surfaces } from "@destack/theme/surface.stylex";
@@ -23,6 +23,7 @@ const styles = style.create({
     },
     raised: {
         backgroundColor: surfaces.ground,
+        borderRadius: radius[2],
         boxShadow: `0 0 0 ${stroke.border} ${color.border}, ${shadow.overlay}`,
     },
     place: (x: number, y: number, width: number, height: number) => ({
@@ -89,6 +90,7 @@ export function DragPreview(properties: DragPreviewProperties): JSX.Element {
                         }}
                         {...style.attrs(
                             styles.preview,
+                            styles.raised,
                             styles.place(
                                 bounds.left + (operation()?.offsetX ?? 0),
                                 bounds.top + (operation()?.offsetY ?? 0),
@@ -103,7 +105,7 @@ export function DragPreview(properties: DragPreviewProperties): JSX.Element {
     );
 }
 
-/** Raise a row's copy above the page in a table like the row's, each cell as wide as before. */
+/** Set a row's copy in a table like the row's, each cell as wide as before. */
 function previewOf(row: HTMLTableRowElement, copy: HTMLElement): HTMLElement {
     // size each copied cell as its source cell stands, the copy's cells matching the row's
     const cells = [...row.cells];
@@ -128,10 +130,5 @@ function previewOf(row: HTMLTableRowElement, copy: HTMLElement): HTMLElement {
     body.append(copy);
     table.append(body);
 
-    // raise the table above the page on the preview's background and shadow
-    const preview = row.ownerDocument.createElement("div");
-    preview.className = present(style.attrs(styles.raised).class, "the raised row's class");
-    preview.append(table);
-
-    return preview;
+    return table;
 }
