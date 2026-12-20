@@ -46,3 +46,22 @@ test("keep open over the card", async () => {
         false,
     ]);
 });
+
+test("render a link only with an href", () => {
+    const { container } = render(() => (
+        <>
+            <HoverCard>
+                <HoverCardTrigger href="/people/ada">@ada</HoverCardTrigger>
+                <HoverCardContent>Ada Lovelace</HoverCardContent>
+            </HoverCard>
+            <HoverCard>
+                <HoverCardTrigger>Ada</HoverCardTrigger>
+                <HoverCardContent>Ada Lovelace</HoverCardContent>
+            </HoverCard>
+        </>
+    ));
+    const triggers = [...container.querySelectorAll("[data-slot=hover-card-trigger]")];
+
+    // expect a link with an href and a span without
+    expect(triggers.map((each) => each.tagName)).toEqual(["A", "SPAN"]);
+});

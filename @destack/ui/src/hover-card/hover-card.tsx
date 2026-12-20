@@ -152,8 +152,11 @@ export function HoverCardTrigger<Payload = unknown>(
     });
     onCleanup(() => given?.drop(element));
 
+    // render a link only with an href
+    const tag = () => (properties.href === undefined ? "span" : "a");
+
     return renderElement(
-        "a",
+        tag,
         "hover-card-trigger",
         rest,
         [],
