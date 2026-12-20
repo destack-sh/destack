@@ -222,6 +222,7 @@ export function MemoryView(properties: MemoryViewProperties): JSX.Element {
                 theme: theme(),
                 sprite,
                 mount,
+                isOutdated: () => false,
                 get children() {
                     return [
                         createComponent(Presentation, { restyle: properties.restyle }),

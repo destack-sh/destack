@@ -208,7 +208,7 @@ export const ViewErroredContext = createContext<Component<ViewErroredProperties>
 /** The mounted view. */
 export const ViewMountContext = createContext<Accessor<ViewMount>>(unmounted);
 
-/** Whether the origin replaced a build on the page, never on a page following none. */
+/** Whether the origin replaced a build on the page, false on a page following none. */
 export const OutdatedContext = createContext<Accessor<boolean>>(() => false);
 
 /** The environment views and components run in, which every render provides. */

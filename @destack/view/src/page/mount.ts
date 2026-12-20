@@ -78,8 +78,8 @@ export interface ViewRootProperties {
     readonly sprite: IconSprite;
     /** The mounted view, absent on a static page. */
     readonly mount?: ViewMount;
-    /** Whether the origin replaced a build on the page, absent on a page following none. */
-    readonly isOutdated?: Accessor<boolean>;
+    /** Whether the origin replaced a build on the page, false on a page following none. */
+    readonly isOutdated: Accessor<boolean>;
     /** The parent window's person style, reused by mounted child views. */
     readonly personStyle?: PersonStyle;
     /** Receive the top-level window's resolved person style for child views to reuse. */
@@ -160,16 +160,13 @@ export function ViewRoot(properties: ViewRootProperties): JSX.Element {
                       return localized();
                   },
               });
-    const { isOutdated } = properties;
     const followed = () =>
-        isOutdated === undefined
-            ? mounted()
-            : createComponent(OutdatedContext, {
-                  value: isOutdated,
-                  get children() {
-                      return mounted();
-                  },
-              });
+        createComponent(OutdatedContext, {
+            value: properties.isOutdated,
+            get children() {
+                return mounted();
+            },
+        });
 
     return createComponent(PageRoot, {
         environment: properties.environment,
@@ -382,13 +379,15 @@ export function MountRoot(properties: {
 export function renderView(
     component: Component,
     element: HTMLElement,
-    root: Omit<ViewRootProperties, "children">,
+    root: Omit<ViewRootProperties, "children" | "isOutdated">,
 ): () => void {
     return render(
         () =>
             createComponent(Loading, {
                 get children() {
+                    // follow no build, as a rendered component has no origin
                     return createComponent(ViewRoot, {
+                        isOutdated: () => false,
                         ...root,
                         get children() {
                             return createComponent(component, {});

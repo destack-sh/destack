@@ -7,7 +7,7 @@ import { useLocale } from "../page/locale.ts";
 import { useActions } from "../page/action.ts";
 import { ViewRoot } from "../page/mount.ts";
 import { IconSpriteContext } from "../declare/icon.ts";
-import { useEnvironment } from "../page/context.ts";
+import { useEnvironment, useOutdated } from "../page/context.ts";
 import { useTheme } from "../page/theme.ts";
 
 /** A page whose islands alone hydrate: its package and the ids it gave its islands so far. */
@@ -78,6 +78,7 @@ export function island<Properties extends IslandProperties<Properties>>(
                 <Hydration id={id}>
                     <ViewRoot
                         package={page.package}
+                        isOutdated={useOutdated()}
                         environment={useEnvironment()}
                         actions={useActions()}
                         localization={useLocale()}

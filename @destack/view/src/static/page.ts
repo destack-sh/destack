@@ -101,7 +101,9 @@ export class ViewPage {
         target: IconSpriteTarget,
         localization: Localization,
     ): ViewPageRoot {
+        // follow no build, as a server render ends before its origin replaces one
         return {
+            isOutdated: () => false,
             actions: new ActionRegistry({
                 keys: this.view.keys,
                 errors: this.view.errors,

@@ -102,6 +102,8 @@ export class PageBuilds {
     readonly isOutdated: Accessor<boolean>;
     /** Mark the page outdated. */
     readonly #outdate: () => void;
+    /** The builds followed so far, by their reload path and build. */
+    readonly #followed = new Set<string>();
     /** The network, the navigation, the clock and the telemetry of the page. */
     readonly #environment: Pick<
         Environment<BrowserCapability>,
@@ -115,7 +117,7 @@ export class PageBuilds {
             "network" | "navigation" | "clock" | "telemetry"
         >,
     ) {
-        // keep the page's state
+        // start every build current
         const [isOutdated, setOutdated] = createSignal(false, { ownedWrite: true });
         this.isOutdated = isOutdated;
         this.#outdate = () => setOutdated(true);
@@ -124,6 +126,13 @@ export class PageBuilds {
 
     /** Follow a build of the page at its origin's reload path until the signal aborts. */
     follow(path: string, build: string, release: string, signal: AbortSignal): void {
+        // follow each build once, as two frames of one view share an answer
+        const key = `${path} ${build}`;
+        if (this.#followed.has(key)) {
+            return;
+        }
+        this.#followed.add(key);
+
         // NOTE #Robustness: each build holds one stream, a connection apiece on HTTP/1.1
         new ReloadStream(path, build, this.#environment)
             .follow(signal)
