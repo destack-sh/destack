@@ -181,12 +181,12 @@ export class Workspace {
     readonly #selection: WorkspaceSelection;
     /** The members visited so far, by account and directory. */
     readonly #members = new Map<string, Map<string, WorkspaceMember>>();
-    /** Each member's stored build, by options. */
-    readonly #builds = new Map<WorkspaceMember, Map<string, Promise<DependencyBuild>>>();
-    /** Each member's image, by options. */
-    readonly #images = new Map<WorkspaceMember, Map<string, Promise<Digest>>>();
-    /** Each member's attached graph, by options. */
-    readonly #graphs = new Map<WorkspaceMember, Map<string, Promise<void>>>();
+    /** Each member's stored build, by directory and build shape. */
+    readonly #builds = new Map<string, Map<string, Promise<DependencyBuild>>>();
+    /** Each member's image, by directory and options. */
+    readonly #images = new Map<string, Map<string, Promise<Digest>>>();
+    /** Each member's attached graph, by directory and options. */
+    readonly #graphs = new Map<string, Map<string, Promise<void>>>();
     /** Each member's released build, by source build and versions. */
     readonly #releases = new Map<string, Promise<Digest>>();
     /** Each manifest read, by digest. */
@@ -704,15 +704,19 @@ export class Workspace {
         return read;
     }
 
-    /** Take a member's stored build once per options. */
+    /** Take a member's stored build once per directory, mode and mapping. */
     build(
         member: WorkspaceMember,
-        shared: WorkspaceMemberOptions,
         mode: BundleMode,
-        closure: readonly string[],
+        isMapped: boolean,
         start: () => Promise<DependencyBuild>,
     ): Promise<DependencyBuild> {
-        return Workspace.#once(this.#builds, member, shared, mode, closure, start);
+        return Workspace.#onceByShape(
+            this.#builds,
+            member.directory,
+            JSON.stringify({ mode, isMapped }),
+            start,
+        );
     }
 
     /** Attach a member's graph once per options. */
@@ -752,9 +756,9 @@ export class Workspace {
         return value;
     }
 
-    /** Take a member's value once per options. */
+    /** Take a member's value once per directory and options. */
     static #once<Value>(
-        started: Map<WorkspaceMember, Map<string, Promise<Value>>>,
+        started: Map<string, Map<string, Promise<Value>>>,
         member: WorkspaceMember,
         shared: WorkspaceMemberOptions,
         mode: BundleMode,
@@ -766,13 +770,27 @@ export class Workspace {
         const versions = Object.entries(shared.versions ?? {})
             .filter(([name]) => names.has(name))
             .toSorted(([left], [right]) => Ordinal.compare(left, right));
-        const shaping = JSON.stringify({ versions, mode });
 
+        return Workspace.#onceByShape(
+            started,
+            member.directory,
+            JSON.stringify({ versions, mode }),
+            start,
+        );
+    }
+
+    /** Take a member's value once per directory and shape key. */
+    static #onceByShape<Value>(
+        started: Map<string, Map<string, Promise<Value>>>,
+        directory: string,
+        shaping: string,
+        start: () => Promise<Value>,
+    ): Promise<Value> {
         // start it once
-        let byOptions = started.get(member);
+        let byOptions = started.get(directory);
         if (byOptions === undefined) {
             byOptions = new Map();
-            started.set(member, byOptions);
+            started.set(directory, byOptions);
         }
         let value = byOptions.get(shaping);
         if (value === undefined) {
@@ -1578,9 +1596,9 @@ export class WorkspacePackage {
         // build every member once with all its outputs as the pool leases compilers
         const started = new Map<string, Promise<DependencyBuild>>();
         for (const member of members) {
-            const closure = this.#closureOf(member).map((each) => each.name);
             const isIndexed = graph === "all" || (graph === "root" && member === this.root);
-            const build = this.workspace.build(member, shared, this.mode, closure, async () => {
+            const isMapped = isIndexed && this.mode === "release";
+            const build = this.workspace.build(member, this.mode, isMapped, async () => {
                 const stored = await this.#storeMember(member, started, shared, isIndexed);
                 await this.#store.rootDirectory(member.directory, new Set([stored.manifest]));
 
@@ -1998,9 +2016,6 @@ export class WorkspacePackage {
                 kind: "member",
                 ...(await this.#sources(member, options, checkout)),
                 ...(options.isMapped === true ? { isMapped: true } : {}),
-                ...(declarations.length > 0
-                    ? { describe: await this.workspace.compilers.fingerprint.describe() }
-                    : {}),
                 interfaces: Object.fromEntries(interfaces),
                 declarations: await Digest.json(declarations, this.#store.environment.crypto),
             },
