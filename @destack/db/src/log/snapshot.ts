@@ -140,6 +140,11 @@ export class Snapshot {
         );
     }
 
+    /** Read stable commit versions for tables when this view reads live committed state. */
+    cacheVersions(tables: readonly string[]): readonly number[] | undefined {
+        return this.isLive ? this.database.cacheVersions(tables) : undefined;
+    }
+
     /** The position its committing transaction started at, absent outside one. */
     get base(): LogPosition | undefined {
         return this.#committed?.base ?? undefined;
