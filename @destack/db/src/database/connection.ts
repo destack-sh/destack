@@ -719,12 +719,12 @@ export class DatabaseConnection<
         this.state.declare(
             tables.filter((table) => existing.has(relation(table[TABLE].sqlName, namespace))),
         );
-        await this.#readApplied();
+        await this.#readApplied(names);
     }
 
     /** Read from the applied states which tables the database replicates. */
-    async #readApplied(): Promise<void> {
-        this.state.readApplied(await readApplied(this, await readTables(this)));
+    async #readApplied(names?: readonly string[]): Promise<void> {
+        this.state.readApplied(await readApplied(this, names ?? (await readTables(this))));
     }
 
     /** Plan a manager's migration from its applied tables to the declared ones. */
