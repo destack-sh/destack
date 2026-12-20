@@ -33,6 +33,7 @@ import { Hint } from "../tooltip/index.ts";
 import { useJoin } from "../join/index.ts";
 import { Spinner } from "../spinner/index.ts";
 import { icons } from "../icon/icons.stylex.ts";
+import { loading } from "../loader/loader.stylex.ts";
 
 /** The variants that are clear at rest and fill under the pointer. */
 const HOVER_VARIANTS: ReadonlySet<ButtonVariant> = new Set(["outline", "ghost", "quiet"]);
@@ -125,9 +126,6 @@ const BUTTON_PROPERTIES = {
         .default(false),
 };
 
-/** How long an action runs before its button shows a spinner, in milliseconds. */
-const WAIT = 150;
-
 /** How long a spinner stays once it shows, in milliseconds, so it never flickers. */
 const STAY = 400;
 
@@ -135,6 +133,12 @@ const STAY = 400;
 const appear = style.keyframes({
     from: { opacity: 0 },
     to: { opacity: 1 },
+});
+
+/** A label as it gives way to the spinner. */
+const disappear = style.keyframes({
+    from: { opacity: 1 },
+    to: { opacity: 0 },
 });
 
 /** The styles every button shares. */
@@ -158,12 +162,14 @@ const styles = style.create({
         alignItems: "inherit",
         justifyContent: "inherit",
         gap: "inherit",
-        transitionProperty: "opacity",
-        transitionDuration: motion.durationShort,
-        transitionTimingFunction: motion.easingStandard,
     },
+    // hide the label as the spinner shows, once the action takes a while
     hidden: {
-        opacity: 0,
+        animationName: disappear,
+        animationDuration: motion.durationShort,
+        animationTimingFunction: motion.easingStandard,
+        animationDelay: loading.delay,
+        animationFillMode: "both",
     },
     spinner: {
         position: "absolute",
@@ -173,6 +179,7 @@ const styles = style.create({
         animationName: appear,
         animationDuration: motion.durationShort,
         animationTimingFunction: motion.easingStandard,
+        animationDelay: loading.delay,
         animationFillMode: "both",
     },
 });
@@ -247,22 +254,31 @@ export const Button = Object.assign(
             const isBusy = (): boolean => properties.loading === true;
             const isWaiting = untrack(() => "loading" in properties);
 
-            // show a spinner once its action takes a while, and for a while
+            // spin while its action runs, the loading delay hiding quick work
             const { clock } = useEnvironment();
             const [isSpinning, setSpinning] = createSignal(false, { ownedWrite: true });
             let timer: number | undefined;
             let shownAt: number | undefined;
+            const stop = (): void => {
+                shownAt = undefined;
+                setSpinning(false);
+            };
             if (isWaiting) {
                 createEffect(isBusy, (isRunning) => {
-                    // wait until it takes a while, and until it stayed a while
                     clock.clearTimeout(timer);
-                    const since = shownAt === undefined ? STAY : clock.now() - shownAt;
-                    const wait = isRunning ? WAIT : Math.max(STAY - since, 0);
-                    if (isRunning !== untrack(isSpinning)) {
-                        timer = clock.setTimeout(() => {
-                            shownAt = isRunning ? clock.now() : undefined;
-                            setSpinning(isRunning);
-                        }, wait);
+
+                    // start the spinner with its action
+                    if (isRunning) {
+                        setSpinning(true);
+                    }
+                    // stop a spinner that never showed at once
+                    else if (shownAt === undefined) {
+                        stop();
+                    }
+                    // stop a shown spinner once it stayed a while
+                    else {
+                        const since = clock.now() - shownAt;
+                        timer = clock.setTimeout(stop, Math.max(STAY - since, 0));
                     }
                 });
                 onCleanup(() => clock.clearTimeout(timer));
@@ -326,7 +342,10 @@ export const Button = Object.assign(
                                         {properties.children}
                                     </span>
                                     <Show when={isSpinning()}>
-                                        <span {...style.attrs(styles.spinner)}>
+                                        <span
+                                            {...style.attrs(styles.spinner)}
+                                            onAnimationStart={() => (shownAt = clock.now())}
+                                        >
                                             <Spinner aria-hidden="true" />
                                         </span>
                                     </Show>

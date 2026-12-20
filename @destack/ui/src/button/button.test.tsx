@@ -104,10 +104,11 @@ test("mark a loading button busy", async () => {
     button?.click();
     const gone = await pass(400);
 
+    // spin at once, behind the loading delay, and stop at once when the spinner never showed
     expect({ atOnce, later, done, gone, clicks }).toEqual({
-        atOnce: ["true", "true", false, false],
+        atOnce: ["true", "true", false, true],
         later: ["true", "true", false, true],
-        done: [null, null, false, true],
+        done: [null, null, false, false],
         gone: [null, null, false, false],
         clicks: ["save"],
     });
