@@ -266,11 +266,12 @@ export class CommandContext implements AsyncDisposable {
         return schema.identifier("account").parse(location.placement.scope);
     }
 
-    /** Read the principal a person writes: a handle's user, an email's contact, or a user. */
+    /** Read the principal a person writes: a handle's user, an email's contact, a user or agent. */
     async subject(named: string): Promise<ObjectReference> {
-        // take a handle's person, an email's contact, else a user's identifier
+        // take a handle's person, an email's contact, a user's identifier, else an agent of the space
         const email = schema.email().safeParse(named);
         const user = schema.identifier("user").safeParse(named);
+        const agent = schema.identifier("agent").safeParse(named);
         if (named.startsWith(HANDLE_PREFIX)) {
             const { object } = await this.resolve(Address.parse(named));
             const person = schema.identifier("user").safeParse(object.scope);
@@ -283,12 +284,14 @@ export class CommandContext implements AsyncDisposable {
             return Contact.subject(Contact.email(email.data));
         } else if (user.success) {
             return principal.user.reference(Scope.universe.id, user.data);
+        } else if (agent.success) {
+            return principal.agent.reference(await this.requireSpace(), agent.data);
         }
 
         // refuse other text
         throw CliError.of(
             "USAGE_INVALID",
-            `person '${named}' is invalid: give a @handle, an email or a user identifier`,
+            `subject '${named}' is invalid: give a @handle, an email, or a user or agent identifier`,
         );
     }
 
