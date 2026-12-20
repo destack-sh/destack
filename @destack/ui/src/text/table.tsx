@@ -1,10 +1,11 @@
+import { present } from "@destack/schema";
 import type { Hue } from "@destack/style";
 import { TextValue } from "@destack/object";
 import * as style from "@destack/style";
 import { swatches } from "@destack/theme/swatch";
 import { text } from "@destack/theme/text";
 import { color, space, stroke, swatch, weight } from "@destack/theme/tokens.stylex";
-import { createSignal, For, type JSX, Show, useContext } from "@destack/view";
+import { createSignal, For, type JSX, Show, useContext, useLocale } from "@destack/view";
 import { media } from "@destack/style/media.stylex";
 import { Table, TableBody, TableCell, TableHead, TableRow } from "../table/index.ts";
 import { type TextBlockProperties, TextContext } from "./context.ts";
@@ -55,11 +56,14 @@ const styles = style.create({
     width: (pixels: number) => ({
         inlineSize: `${String(pixels)}px`,
     }),
-    // a selected cell, with the accent over its background and a ring
+    // a selected cell, square under the accent
     selectedCell: {
         borderRadius: 0,
-        boxShadow: `inset 0 0 0 ${stroke.ring} ${swatch.accentSolid}`,
     },
+    // a ring on the selected range's outer sides
+    edges: (shadow: string) => ({
+        boxShadow: shadow,
+    }),
     align: (align: string) => ({
         textAlign: align,
     }),
@@ -70,6 +74,7 @@ export function TextTableBlock(properties: TextBlockProperties): JSX.Element {
     // read the columns, the headers and the reveal
     const { reveal, editing, onValueChange } = useContext(TextContext);
     const table = () => TextValue.table.parse(properties.block.value);
+    const locale = useLocale();
     const [drag, setDrag] = createSignal<
         { readonly id: string; readonly width: number } | undefined
     >(undefined, { ownedWrite: true });
@@ -133,6 +138,35 @@ export function TextTableBlock(properties: TextBlockProperties): JSX.Element {
         );
     };
 
+    // check whether a cell is selected, none outside the table
+    const isCellSelected = (row: number, column: number) => {
+        // find the cell at the row and column
+        const line = properties.block.blocks[row];
+        const id = columns()[column]?.id;
+        const cell = line?.blocks.find(
+            (each) => TextValue.tableCell.parse(each.value).column === id,
+        );
+
+        return cell !== undefined && editing.isSelected(cell);
+    };
+
+    // ring the outer sides of the selected range
+    const edgesOf = (row: number, column: number) => {
+        // read the sides in reading order
+        const isRtl = locale().direction === "rtl";
+        const [left, right] = isRtl ? [column + 1, column - 1] : [column - 1, column + 1];
+
+        // ring each side whose neighbour is not selected
+        const sides = [
+            !isCellSelected(row - 1, column) && `inset 0 ${stroke.ring} 0 0`,
+            !isCellSelected(row + 1, column) && `inset 0 calc(-1 * ${stroke.ring}) 0 0`,
+            !isCellSelected(row, left) && `inset ${stroke.ring} 0 0 0`,
+            !isCellSelected(row, right) && `inset calc(-1 * ${stroke.ring}) 0 0 0`,
+        ].filter((side) => side !== false);
+
+        return sides.map((side) => `${side} ${swatch.accentSolid}`).join(", ") || "none";
+    };
+
     // fade the rows in as the text reveals
     const revealed = () => (reveal.isWaiting() || reveal.isFading()) && textStyles.fading;
 
@@ -163,6 +197,8 @@ export function TextTableBlock(properties: TextBlockProperties): JSX.Element {
                                                     TextValue.tableCell.parse(each.value).column ===
                                                     column().id,
                                             );
+                                        // read the current cell, which each edit renews
+                                        const filled = () => present(cell(), "the cell");
                                         const isSelected = () => {
                                             const shown = cell();
 
@@ -191,20 +227,14 @@ export function TextTableBlock(properties: TextBlockProperties): JSX.Element {
                                             isSelected() && [
                                                 textStyles.selected,
                                                 styles.selectedCell,
+                                                styles.edges(edgesOf(rowIndex(), columnIndex())),
                                             ],
                                         ];
                                         const content = () => (
                                             <>
-                                                <Show when={cell()}>
-                                                    {(shown) => (
-                                                        <>
-                                                            <TextLine
-                                                                block={shown()}
-                                                                element="div"
-                                                            />
-                                                            <TextFlow blocks={shown().blocks} />
-                                                        </>
-                                                    )}
+                                                <Show when={cell() !== undefined}>
+                                                    <TextLine block={filled()} element="div" />
+                                                    <TextFlow blocks={filled().blocks} />
                                                 </Show>
 
                                                 {/* Column edge, resizing while editing */}
@@ -237,7 +267,16 @@ export function TextTableBlock(properties: TextBlockProperties): JSX.Element {
                                                     </TableCell>
                                                 }
                                             >
-                                                <TableHead xstyle={look()}>{content()}</TableHead>
+                                                <TableHead
+                                                    scope={
+                                                        table().hasHeaderRow && rowIndex() === 0
+                                                            ? "col"
+                                                            : "row"
+                                                    }
+                                                    xstyle={look()}
+                                                >
+                                                    {content()}
+                                                </TableHead>
                                             </Show>
                                         );
                                     }}
