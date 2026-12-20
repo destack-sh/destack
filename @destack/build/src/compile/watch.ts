@@ -1,4 +1,4 @@
-import type { Environment, FileSystem } from "@destack/environment";
+import { type Environment, type FileSystem, FileSystemError } from "@destack/environment";
 import { TelemetryScope } from "@destack/telemetry";
 import type {
     InputOptions,
@@ -104,8 +104,14 @@ export class BuildWatch implements AsyncDisposable {
                     id: new RegExp(`^${RegExp.escape(root)}/(?!.*/node_modules/)[^?]*$`, "u"),
                 },
                 async handler(id) {
+                    // record the loaded bytes when present, leaving absent files to Rolldown's loader
                     this.addWatchFile(id);
-                    read.set(id, await files.readFile(id));
+                    const bytes = await files.readFile(id).catch(FileSystemError.absent);
+                    if (bytes === undefined) {
+                        read.delete(id);
+                    } else {
+                        read.set(id, bytes);
+                    }
 
                     return null;
                 },
