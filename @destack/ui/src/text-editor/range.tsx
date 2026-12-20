@@ -2,10 +2,11 @@ import { t } from "@destack/locale";
 import { type TextAnchor, type TextMark, TextType } from "@destack/object";
 import type { Hue } from "@destack/style";
 import * as style from "@destack/style";
+import { transitionProperty } from "@destack/theme/motion.stylex";
 import { surface } from "@destack/theme/surface";
 import { swatches } from "@destack/theme/swatch";
 import { text } from "@destack/theme/text";
-import { radius, space, stroke, weight } from "@destack/theme/tokens.stylex";
+import { motion, radius, space, stroke, weight } from "@destack/theme/tokens.stylex";
 import {
     type Accessor,
     createEffect,
@@ -79,6 +80,12 @@ const styles = style.create({
     underline: (fill: string) => ({
         boxShadow: `inset 0 calc(-1 * ${stroke.ring}) 0 ${fill}`,
     }),
+    // glide a person's caret between places, as their presence moves it
+    glide: {
+        transitionProperty: transitionProperty.indicator,
+        transitionDuration: motion.durationShort,
+        transitionTimingFunction: motion.easingStandard,
+    },
     // another person's caret in their hue
     caret: (fill: string) => ({
         inlineSize: stroke.ring,
@@ -144,6 +151,7 @@ export function TextEditorCursors(properties: {
                                         data-slot="text-editor-cursor"
                                         {...style.attrs(
                                             styles.box(caret()),
+                                            styles.glide,
                                             styles.caret(swatch().solid),
                                         )}
                                     >
