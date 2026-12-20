@@ -1,29 +1,28 @@
 import * as style from "@destack/style";
 import { media } from "@destack/style/media.stylex";
 import { color, radius, shadow, stroke } from "../token/tokens.stylex.ts";
-import { surfaces } from "./surface.stylex.ts";
 
 /** The surfaces every component draws the same way, each setting the ground of its content. */
 export const surface = style.create({
     /** The page: its fill, and the ground of what lies on it. */
     page: {
         backgroundColor: color.background,
-        [surfaces.ground]: color.background,
+        "--destack-surface-ground": color.background,
     },
     /** The navigation chrome beside the page, a shade below it. */
     sidebar: {
         backgroundColor: color.sidebar,
-        [surfaces.ground]: color.sidebar,
+        "--destack-surface-ground": color.sidebar,
     },
     /** A card over the page. */
     card: {
         backgroundColor: color.card,
-        [surfaces.ground]: color.card,
+        "--destack-surface-ground": color.card,
     },
     /** A popover's fill over the page and the cards, without the overlay's edge. */
     popover: {
         backgroundColor: color.popover,
-        [surfaces.ground]: color.popover,
+        "--destack-surface-ground": color.popover,
     },
     /** A track recessed into whatever it lies on, a card, a page or glass, as segments sit in. */
     track: {
@@ -46,7 +45,7 @@ export const surface = style.create({
         borderColor: color.border,
         borderRadius: radius[4],
         backgroundColor: color.popover,
-        [surfaces.ground]: color.popover,
+        "--destack-surface-ground": color.popover,
         color: color.foreground,
         boxShadow: shadow.overlay,
     },

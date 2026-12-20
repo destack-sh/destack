@@ -25,6 +25,7 @@
 @layer base {
     /* paint the page in the theme's background, text color and body text, scaled by the person's text size */
     :root {
+        --destack-surface-ground: var(--destack-color-background);
         background-color: var(--destack-color-background);
         color: var(--destack-color-foreground);
         font-family: var(--destack-font-text);
