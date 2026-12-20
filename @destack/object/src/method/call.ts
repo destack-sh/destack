@@ -411,11 +411,6 @@ export class MethodCall<
         report: Report,
         condition: string,
     ): Promise<unknown> {
-        // skip a report the row has
-        if (Report.isRecorded(row, report, condition)) {
-            return row;
-        }
-
         // write directly onto this call's own target when observe is not overridden
         const location = this.#location;
         const observeMethod = this.object.methods["observe"];
@@ -443,6 +438,11 @@ export class MethodCall<
             const patched = await this.#patch(this.#stamped(changes));
 
             return Table.complete(this.object.table, patched);
+        }
+
+        // skip a report the row has
+        if (Report.isRecorded(row, report, condition)) {
+            return row;
         }
 
         // record the generation, the decision and the fields
