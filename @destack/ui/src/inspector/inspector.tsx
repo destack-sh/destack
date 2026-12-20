@@ -57,7 +57,7 @@ import { ObjectActivity } from "../object-activity/index.ts";
 import { ActionButton } from "../action/index.ts";
 import { Cluster } from "../cluster/index.ts";
 import { ObjectNavigationContext } from "../object-chip/index.ts";
-import { LinkList, LinkListItem } from "../link-list/index.ts";
+import { LinkList, LinkListItem, LinkListItemTitle } from "../link-list/index.ts";
 import { useObjectAppearance } from "../avatar/index.ts";
 import { Dropzone, DropzoneOverlay, DropzoneTrigger } from "../dropzone/index.ts";
 import { FileItem, FileItemGroup } from "../file-item/index.ts";
@@ -428,9 +428,10 @@ function InspectorItem(properties: { readonly reference: ObjectReference }): JSX
                     ref={place(() => Place.current(properties.reference))}
                     xstyle={text.chrome}
                     choice={Choice.object(properties.reference, shown())}
-                    link={navigation?.link(properties.reference)}
                 >
-                    {shown().title}
+                    <LinkListItemTitle link={navigation?.link(properties.reference)}>
+                        {shown().title}
+                    </LinkListItemTitle>
                 </LinkListItem>
             )}
         </Show>
