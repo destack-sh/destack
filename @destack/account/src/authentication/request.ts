@@ -264,11 +264,11 @@ export const HomeLocation = schema.discriminatedUnion("status", [
 /** Where a signed-in person's Home answers. */
 export type HomeLocation = schema.Infer<typeof HomeLocation>;
 
-/** The person a browser's session signs in, null for a signed-out browser. */
-export const SignedInPerson = schema
-    .object({
+/** The user of the issuer's session answer, null when signed out. */
+export const SessionUser = schema
+    .looseObject({
         /** The person. */
-        user: schema.object({
+        user: schema.looseObject({
             /** The person's identifier, the scope of their own objects. */
             id: schema.identifier("user"),
         }),

@@ -37,7 +37,7 @@ import {
     HandleCheck,
     HomeLocation,
     type ProviderId,
-    SignedInPerson,
+    SessionUser,
     SignInProviders,
 } from "../authentication/request.ts";
 import { Failure } from "@destack/error";
@@ -597,7 +597,7 @@ export class Issuer {
 
     /** Read the person the browser's session signs in, undefined for a signed-out browser. */
     async person(): Promise<Identifier<"user"> | undefined> {
-        return (await this.#call(SESSION_PATH, SignedInPerson))?.user.id;
+        return (await this.#call(SESSION_PATH, SessionUser))?.user.id;
     }
 
     /** Open an application's stored authorization request, which a consent page decides. */
