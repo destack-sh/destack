@@ -2137,11 +2137,14 @@ function address(frame: ChannelFrame): string {
     return NODE;
 }
 
+/** The most content-addressed declaration entries kept in the origin's Cache API. */
+const MAX_DECLARATION_ENTRIES = 64;
+
 /** The subset of the Web Cache API used to cache content-addressed build declarations. */
 interface DeclarationCache {
     /** Read a cached response by key. */
     readonly match: (request: string) => Promise<Response | undefined>;
-    /** Store a response by key. */
+    /** Store a response by key, evicting the oldest entries past the limit. */
     readonly put: (request: string, response: Response) => Promise<void>;
 }
 
@@ -2164,6 +2167,8 @@ async function openDeclarationCache(): Promise<DeclarationCache | undefined> {
     }
     const match: unknown = Reflect.get(cache, "match");
     const put: unknown = Reflect.get(cache, "put");
+    const keys: unknown = Reflect.get(cache, "keys");
+    const remove: unknown = Reflect.get(cache, "delete");
     if (typeof match !== "function" || typeof put !== "function") {
         return undefined;
     }
@@ -2176,6 +2181,19 @@ async function openDeclarationCache(): Promise<DeclarationCache | undefined> {
         },
         put: async (request, response) => {
             await Reflect.apply(put, cache, [request, response]);
+
+            // evict the oldest entries once the cache grows past the limit
+            if (typeof keys === "function" && typeof remove === "function") {
+                const stored: unknown = await Reflect.apply(keys, cache, []);
+                if (Array.isArray(stored) && stored.length > MAX_DECLARATION_ENTRIES) {
+                    const excess = stored.slice(0, stored.length - MAX_DECLARATION_ENTRIES);
+                    await Promise.all(
+                        excess.map(async (entry) => {
+                            await Reflect.apply(remove, cache, [entry]);
+                        }),
+                    );
+                }
+            }
         },
     };
 }
