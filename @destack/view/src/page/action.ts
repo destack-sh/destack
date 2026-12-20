@@ -281,16 +281,11 @@ export const ActionHost = {
                         [principal.user.typeReference],
                     );
 
-                    // list the agents that live in it
-                    const agent = await ActionHost.type(own, principal.agent.typeReference);
-                    const agents = await own.$collection(agent).findMany({ scope: row.id });
+                    // list the agents that live in it, none in a space without the agent type
+                    //  NOTE #Architecture: scenario worlds serve no installation types, unlike real spaces
+                    const agents = await ActionHost.agents(own, row.id);
 
-                    return [
-                        ...readers,
-                        ...agents.map((each) =>
-                            agent.reference(row.id, schema.string().parse(each["id"])),
-                        ),
-                    ];
+                    return [...readers, ...agents];
                 }),
             );
 
@@ -368,6 +363,29 @@ export const ActionHost = {
         await client.$declare([{ packageId: reference.packageId, type: reference.type }]);
 
         return client.$type(reference);
+    },
+
+    /** List the agents of a space, none when the space does not serve the agent type. */
+    async agents(client: ObjectReplica, scope: string): Promise<ObjectReference[]> {
+        // read the agent type, which a space without installations lacks
+        let agent: ObjectType;
+        try {
+            agent = await ActionHost.type(client, principal.agent.typeReference);
+        } catch (error) {
+            // answer none for a space without the type
+            if (ObjectError.is(error, "TYPE_NOT_FOUND")) {
+                return [];
+            }
+            // fail on anything else
+            else {
+                throw error;
+            }
+        }
+
+        // list its rows
+        const rows = await client.$collection(agent).findMany({ scope });
+
+        return rows.map((row) => agent.reference(scope, schema.string().parse(row["id"])));
     },
 
     /** Refuse to open a scope, for a page that only has the clients it starts with. */
