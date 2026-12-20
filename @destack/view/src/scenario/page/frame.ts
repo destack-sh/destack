@@ -136,7 +136,7 @@ export function frameStyle(globals: Globals, shown: Theme): Readonly<Record<stri
 
 /** Read a frame's class: a page surface, which sets the ground under its theme. */
 export function frameClass(): string {
-    return attrs(surface.page).class ?? "";
+    return present(attrs(surface.page).class, "the page surface's class");
 }
 
 /** Read the style of a person's frame: their theme and display, in the globals' appearance. */
