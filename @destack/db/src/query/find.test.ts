@@ -5,6 +5,7 @@ import { defineTable } from "../table/table.ts";
 import { defineDatabase } from "../declare/database.ts";
 import { defineRelations } from "./relation.ts";
 import { FindOptions } from "./model.ts";
+import { Expression } from "../expression/expression.ts";
 import { testSimulation } from "@destack/test/world";
 
 /** Projects with tasks. */
@@ -181,6 +182,43 @@ test("select through relations", async () => {
         { title: "Dig", projectName: "Garden" },
         { title: "Plant", projectName: "Garden" },
     ]);
+});
+
+test("take the last related row's value", async () => {
+    const connection = await open();
+
+    // take each project's last task by rank, by key on a tied order, none without tasks
+    const last = (by: string) =>
+        connection.query.project.findMany({
+            columns: { name: true },
+            orderBy: { name: "asc" },
+            extras: { last: Expression.rollup("last", "tasks", { column: "title", by }) },
+        });
+    expect(await last("rank")).toEqual([
+        { name: "Garden", last: "Water" },
+        { name: "House", last: "Paint" },
+    ]);
+    expect(await last("isDone")).toEqual([
+        { name: "Garden", last: "Dig" },
+        { name: "House", last: "Paint" },
+    ]);
+    expect(await last("projectId")).toEqual([
+        { name: "Garden", last: "Water" },
+        { name: "House", last: "Paint" },
+    ]);
+
+    // refuse a last without its order column
+    await expect(
+        (async () =>
+            await connection.query.project.findMany({
+                columns: { name: true },
+                extras: {
+                    last: Expression.rollup("last", "tasks", { column: "title", by: "size" }),
+                },
+            }))(),
+    ).rejects.toThrow(
+        "rollup last of 'tasks' is invalid: orders by unknown column 'size' of 'task'",
+    );
 });
 
 test("include tree descendants", async () => {

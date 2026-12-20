@@ -65,13 +65,7 @@ export type Expression =
       }
     | { readonly kind: "coalesce"; readonly values: readonly Expression[] }
     | { readonly kind: "lookup"; readonly via: string; readonly column: string }
-    | {
-          readonly kind: "rollup";
-          readonly function: Rollup;
-          readonly via: string;
-          readonly column?: string;
-          readonly where: JsonCondition;
-      }
+    | RollupExpression
     | { readonly kind: "json"; readonly value: JsonValue }
     | { readonly kind: "path"; readonly of: Expression; readonly keys: readonly string[] }
     | { readonly kind: "object"; readonly fields: Readonly<Record<string, Expression>> }
@@ -88,23 +82,68 @@ export type Expression =
     | { readonly kind: "before"; readonly of: Expression; readonly separator: string }
     | { readonly kind: "relevance"; readonly columns: readonly string[]; readonly search: string };
 
-/** How a rollup measures related rows. */
-export const Rollup = schema.enum(["count", "sum", "avg", "min", "max"]);
-/** How a rollup measures related rows. */
+/** How a rollup measures related rows: the last takes the value of the row greatest by an order. */
+export const Rollup = schema.enum(["count", "sum", "avg", "min", "max", "last"]);
+/** How a rollup measures related rows: the last takes the value of the row greatest by an order. */
 export type Rollup = schema.Infer<typeof Rollup>;
+
+/** A measure of a relation's rows meeting a condition: an aggregate, or the last row's value. */
+export type RollupExpression =
+    | {
+          /** Measure a relation's rows. */
+          readonly kind: "rollup";
+          /** The aggregate. */
+          readonly function: Exclude<Rollup, "last">;
+          /** The relation, by the name its host declares. */
+          readonly via: string;
+          /** The measured column of the related rows, absent for a count. */
+          readonly column?: string;
+          /** The condition the measured rows meet. */
+          readonly where: JsonCondition;
+      }
+    | {
+          /** Measure a relation's rows. */
+          readonly kind: "rollup";
+          /** Take the value of the row greatest by the order. */
+          readonly function: "last";
+          /** The relation, by the name its host declares. */
+          readonly via: string;
+          /** The measured column of the related rows. */
+          readonly column: string;
+          /** The column that orders the related rows, their key breaking ties. */
+          readonly by: string;
+          /** The condition the measured rows meet. */
+          readonly where: JsonCondition;
+      };
+
+/** The options of a rollup: a count reads no column, the last also needs an order. */
+export type RollupOptionsOf<Measure extends Rollup> = Measure extends "count"
+    ? [options?: { readonly where?: JsonCondition }]
+    : Measure extends "last"
+      ? [
+            options: {
+                readonly column: string;
+                readonly by: string;
+                readonly where?: JsonCondition;
+            },
+        ]
+      : [options: { readonly column: string; readonly where?: JsonCondition }];
 
 /** The related rows an expression reads. */
 export interface RelationReader {
     /** Read a column of the related row, as rows store it. */
     readonly lookup: (via: string, column: string) => ColumnValue;
     /** Measure the related rows meeting a condition. */
-    readonly rollup: (
-        measure: Rollup,
-        via: string,
-        column: string | undefined,
-        where: Condition,
-    ) => ColumnValue;
+    readonly rollup: (rollup: RelationRollup) => ColumnValue;
 }
+
+/** A rollup over related rows, its condition resolved. */
+export type RelationRollup = Resolved<RollupExpression>;
+
+/** A rollup of each measure, its condition resolved. */
+type Resolved<Each> = Each extends RollupExpression
+    ? Omit<Each, "where"> & { readonly where: Condition }
+    : never;
 
 /** The schema of an expression. */
 const expressionSchema: schema.Schema<Expression> = schema.lazy(() =>
@@ -143,18 +182,34 @@ const expressionSchema: schema.Schema<Expression> = schema.lazy(() =>
             /** The related row's column, by property. */
             column: schema.string().min(1),
         }),
-        schema.object({
-            /** Measure a relation's rows. */
-            kind: schema.literal("rollup"),
-            /** The measure. */
-            function: Rollup,
-            /** The relation, by the name its host declares. */
-            via: schema.string().min(1),
-            /** The measured column of the related rows, absent for a count. */
-            column: schema.string().min(1).exactOptional(),
-            /** The condition the measured rows meet. */
-            where: schema.lazy(() => Condition.schema),
-        }),
+        schema.discriminatedUnion("function", [
+            schema.object({
+                /** Measure a relation's rows. */
+                kind: schema.literal("rollup"),
+                /** The aggregate. */
+                function: Rollup.exclude(["last"]),
+                /** The relation, by the name its host declares. */
+                via: schema.string().min(1),
+                /** The measured column of the related rows, absent for a count. */
+                column: schema.string().min(1).exactOptional(),
+                /** The condition the measured rows meet. */
+                where: schema.lazy(() => Condition.schema),
+            }),
+            schema.object({
+                /** Measure a relation's rows. */
+                kind: schema.literal("rollup"),
+                /** Take the value of the row greatest by the order. */
+                function: schema.literal("last"),
+                /** The relation, by the name its host declares. */
+                via: schema.string().min(1),
+                /** The measured column of the related rows. */
+                column: schema.string().min(1),
+                /** The column that orders the related rows, their key breaking ties. */
+                by: schema.string().min(1),
+                /** The condition the measured rows meet. */
+                where: schema.lazy(() => Condition.schema),
+            }),
+        ]),
         schema.object({
             /** Embed a JSON value. */
             kind: schema.literal("json"),
@@ -262,18 +317,37 @@ export const Expression = {
     /** Read a column of the related row. */
     lookup: (via: string, column: string): Expression => ({ kind: "lookup", via, column }),
     /** Measure a relation's rows meeting a condition. */
-    rollup: (
-        measure: Rollup,
+    rollup: <const Measure extends Rollup>(
+        measure: Measure,
         via: string,
-        column?: string,
-        where: JsonCondition = {},
-    ): Expression => ({
-        kind: "rollup",
-        function: measure,
-        via,
-        ...(column === undefined ? {} : { column }),
-        where,
-    }),
+        ...[options]: RollupOptionsOf<Measure>
+    ): RollupExpression => {
+        // read the options the measure takes
+        const kind: Rollup = measure;
+        const where = options?.where ?? {};
+        const column = options !== undefined && "column" in options ? options.column : undefined;
+        const by = options !== undefined && "by" in options ? options.by : undefined;
+
+        // take the last row's value by its order, else an aggregate
+        if (kind === "last") {
+            return {
+                kind: "rollup",
+                function: kind,
+                via,
+                column: present(column, "a last rollup's column"),
+                by: present(by, "a last rollup's order"),
+                where,
+            };
+        }
+
+        return {
+            kind: "rollup",
+            function: kind,
+            via,
+            ...(column === undefined ? {} : { column }),
+            where,
+        };
+    },
     /** Embed a JSON value. */
     json: (value: JsonValue): Expression => ({ kind: "json", value }),
     /** Read the JSON inside a JSON value by object keys, missing when absent. */
@@ -609,7 +683,7 @@ function renderAs(expression: Expression, kind: Kind, table: Table, namespace: N
         case "rollup": {
             // measure the related rows
             const rollup = requireRelation(namespace.rollup, "measures", expression.via, table);
-            const value = sql`${rollup(expression.function, expression.via, expression.column, expression.where).value}`;
+            const value = sql`${rollup(expression).value}`;
 
             return kind === "text" ? value : float(value);
         }
@@ -768,15 +842,7 @@ function evaluateRelated(
 
     return expression.kind === "lookup"
         ? jsonOf(related.lookup(expression.via, expression.column), expression.column)
-        : jsonOf(
-              related.rollup(
-                  expression.function,
-                  expression.via,
-                  expression.column,
-                  expression.where,
-              ),
-              expression.column ?? expression.via,
-          );
+        : jsonOf(related.rollup(expression), expression.column ?? expression.via);
 }
 
 /** Render a path's keys into JSON. */
@@ -1029,12 +1095,7 @@ function kindOfRollup(
     }
 
     // read the measured column
-    const { definition } = rollup(
-        expression.function,
-        expression.via,
-        expression.column,
-        expression.where,
-    );
+    const { definition } = rollup(expression);
     if (definition === undefined) {
         throw DatabaseError.of(
             "QUERY_INVALID",
