@@ -85,6 +85,13 @@ destack space desk can read --as ada@example.com
 destack task T-12 can read --app pages
 ```
 
+`--subject` and `--as` take a `@handle`, an email, or the identifier of a user, agent, installation or group; a group stands for its members.
+
+```sh
+destack page P-3 grant --relation viewer --subject agent-01a0f4c2-…
+destack space desk can read --as group-01a0f4c2-…
+```
+
 ### Apps
 
 #### Installations

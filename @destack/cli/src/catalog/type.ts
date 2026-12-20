@@ -995,7 +995,8 @@ function canCommand(noun: DiscoveryType, id: string): Command {
 
             // draw the answer and its tree
             const tree = new ExplanationTree(context.terminal, explanation, new Map(labels));
-            await context.terminal.print(tree.draw(as ?? "you", `${noun.name} ${id}`));
+            const label = ObjectAppearance.label(noun.type, row, context.terminal.localization);
+            await context.terminal.print(tree.draw(as ?? "you", `${noun.name} ${label}`));
         },
     };
 }

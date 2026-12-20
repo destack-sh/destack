@@ -460,11 +460,11 @@ export class SubjectFlag extends Flag {
         return { [this.property]: reference };
     }
 
-    /** Describe the flag's command-line option: the person it takes. */
+    /** Describe the flag's command-line option: the person or agent it takes. */
     override option(): CommandOption {
         return {
             type: "string",
-            description: `${this.title()}: a person's @handle, email or identifier`,
+            description: `${this.title()}: a person's @handle or email, or a user or agent identifier`,
             argument: "@handle|email|id",
         };
     }

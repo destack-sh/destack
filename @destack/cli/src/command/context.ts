@@ -1,7 +1,14 @@
 import type { Resolver } from "@destack/package/resolver";
 import { SpaceAddress, UniverseOrigin } from "@destack/account/address";
 import type { WorkspaceRegistry } from "@destack/build";
-import { Address, CallError, Claim, type ClaimLookup, Location } from "@destack/object";
+import {
+    Address,
+    CallError,
+    Claim,
+    type ClaimLookup,
+    EVERY_SCOPE,
+    Location,
+} from "@destack/object";
 import { resolve } from "node:path";
 import type { Project } from "@destack/check/project";
 import type { Login } from "@destack/account/native";
@@ -22,7 +29,7 @@ import { type Identifier, schema, Version } from "@destack/schema";
 import type { Discovery } from "../catalog/discovery.ts";
 import { Terminal, TERMINAL_SOURCE } from "../terminal/index.ts";
 import type { ConsentDecision, GrantDetail } from "@destack/account/authentication";
-import { type ObjectReference, Scope } from "@destack/sync";
+import { type ObjectReference, Scope, type Subject } from "@destack/sync";
 import { CliError } from "../error/index.ts";
 import accountPackage from "@destack/account/package";
 
@@ -266,11 +273,15 @@ export class CommandContext implements AsyncDisposable {
         return schema.identifier("account").parse(location.placement.scope);
     }
 
-    /** Read the principal a person writes: a handle's user, an email's contact, or a user. */
-    async subject(named: string): Promise<ObjectReference> {
-        // take a handle's person, an email's contact, else a user's identifier
+    /** Read a subject from a handle, an email or an identifier. */
+    async subject(named: string): Promise<Subject> {
+        // parse each kind of identifier
         const email = schema.email().safeParse(named);
         const user = schema.identifier("user").safeParse(named);
+        const agent = schema.identifier("agent").safeParse(named);
+        const installation = schema.identifier("installation").safeParse(named);
+        const group = schema.identifier("group").safeParse(named);
+        // take a handle's person
         if (named.startsWith(HANDLE_PREFIX)) {
             const { object } = await this.resolve(Address.parse(named));
             const person = schema.identifier("user").safeParse(object.scope);
@@ -279,17 +290,63 @@ export class CommandContext implements AsyncDisposable {
             }
 
             return principal.user.reference(Scope.universe.id, person.data);
-        } else if (email.success) {
+        }
+        // take an email's contact
+        else if (email.success) {
             return Contact.subject(Contact.email(email.data));
-        } else if (user.success) {
+        }
+        // take a person by identifier, in the universe
+        else if (user.success) {
             return principal.user.reference(Scope.universe.id, user.data);
         }
+        // take an agent of an account or an organization
+        else if (agent.success) {
+            const [row] = await (
+                await this.#objects()
+            ).agent.findMany({
+                scope: EVERY_SCOPE,
+                where: { id: agent.data },
+            });
 
+            return principal.agent.reference(this.#found(row, named).scope, agent.data);
+        }
+        // take an installation of the space
+        else if (installation.success) {
+            return principal.installation.reference(await this.requireSpace(), installation.data);
+        }
+        // take a group's members, in an account or an organization
+        else if (group.success) {
+            const [row] = await (
+                await this.#objects()
+            ).group.findMany({
+                scope: EVERY_SCOPE,
+                where: { id: group.data },
+            });
+            const reference = principal.group.reference(this.#found(row, named).scope, group.data);
+
+            return { ...reference, relation: "member" };
+        }
         // refuse other text
-        throw CliError.of(
-            "USAGE_INVALID",
-            `person '${named}' is invalid: give a @handle, an email or a user identifier`,
-        );
+        else {
+            throw CliError.of(
+                "USAGE_INVALID",
+                `subject '${named}' is invalid: give a @handle, an email, or a user, agent, installation or group identifier`,
+            );
+        }
+    }
+
+    /** Read the person's account objects at the universe. */
+    async #objects() {
+        return (await this.session()).client(accountPackage);
+    }
+
+    /** Require a subject's row, failing for one the person cannot read. */
+    #found<Row>(row: Row | undefined, named: string): Row {
+        if (row === undefined) {
+            throw CliError.of("USAGE_INVALID", `subject '${named}' is invalid: not found`);
+        }
+
+        return row;
     }
 
     /** Reference an installation of the command line's space by its name. */

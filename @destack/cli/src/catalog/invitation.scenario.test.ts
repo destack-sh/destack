@@ -22,6 +22,9 @@ const SIGN_UP = [
     "Other",
 ];
 
+/** An agent identifier no account or organization holds. */
+const UNKNOWN_AGENT = "agent-01a0f4c2-c400-712c-b0da-000000000000";
+
 /** The words listing the invitations to the person signed in. */
 const INVITATIONS = ["user", "@me", "invitations", "--json"];
 
@@ -98,7 +101,7 @@ test("share a space", async () => {
         desk: [
             0,
             [
-                `yes  you can write space ${terminal.address("desk")}`,
+                "yes  you can write space desk",
                 "     ├─ ✓ editor",
                 "     └─ ✗ signed-in role on universe  the role does not grant it",
                 "",
@@ -106,5 +109,88 @@ test("share a space", async () => {
             "",
         ],
         switch: [1, `Switched  to space '${terminal.address("desk")}'\n`],
+    });
+});
+
+test("create and share an agent", async () => {
+    // create an agent in the owner's account, and list it
+    const world = await TestWorld.open(scenarios.home, { localObjects: DESKTOP_OBJECTS });
+    const terminal = await TestCli.open(await world.computer(HOME), world.owner, { NO_COLOR: "1" });
+    const created = await terminal.run(["agent", "new", "--name", "Writer", "--json"]);
+    const { id } = schema.looseObject({ id: schema.string() }).parse(JSON.parse(created.output));
+    const listed = await terminal.run(["agents"]);
+
+    // sign another person up at the universe
+    const other = await world.universe.signIn(OTHER_EMAIL);
+    const handle = `@${other.handle}`;
+
+    // check who may act as it, then make the other person an editor
+    const own = await terminal.run(["agent", id, "can", "impersonate"]);
+    const before = await terminal.run(["agent", id, "can", "impersonate", "--as", handle]);
+    const share = ["agent", id, "grant", "--relation", "editor", "--subject", handle];
+    const shared = await terminal.run(share);
+    const after = await terminal.run(["agent", id, "can", "impersonate", "--as", handle]);
+
+    // check the desk as the agent by its identifier, and as an unknown agent
+    await terminal.space("desk");
+    const reads = await terminal.run(["space", "desk", "can", "read", "--as", id]);
+    const unknown = await terminal.run(["space", "desk", "can", "read", "--as", UNKNOWN_AGENT]);
+
+    expect({
+        created: [created.code, created.error],
+        listed: [listed.code, listed.output],
+        own: [own.code, own.output],
+        before: [before.code, before.output],
+        shared: [shared.code, shared.error],
+        after: [after.code, after.output],
+        reads: [reads.code, reads.output],
+        unknown: [unknown.code, unknown.error],
+    }).toEqual({
+        created: [0, ""],
+        listed: [0, `Writer\t${id}\n`],
+        own: [
+            0,
+            [
+                "yes  you can impersonate agent Writer",
+                `     ├─ ✓ owner on account ${world.owner.handle}`,
+                "     ├─ ✓ owner",
+                "     ├─ ✓ owner role",
+                `     ├─ ✓ owner role on account ${world.owner.handle}`,
+                "     ├─ ✗ signed-in role on universe  the role does not grant it",
+                `     ├─ ✓ owner on user ${world.owner.email}`,
+                "     ├─ ✗ owner role  the role does not grant it",
+                `     └─ ✗ owner role on account ${world.owner.handle}  the role does not grant it`,
+                "",
+            ].join("\n"),
+        ],
+        before: [
+            0,
+            [
+                `no  ${handle} cannot impersonate agent Writer`,
+                "     └─ ✗ signed-in role on universe  the role does not grant it",
+                "",
+            ].join("\n"),
+        ],
+        shared: [0, ""],
+        after: [
+            0,
+            [
+                `yes  ${handle} can impersonate agent Writer`,
+                "     ├─ ✓ editor",
+                "     └─ ✗ signed-in role on universe  the role does not grant it",
+                "",
+            ].join("\n"),
+        ],
+        reads: [
+            0,
+            [
+                `no  ${id} cannot read space desk`,
+                "     └─ ✗ all of",
+                `        ├─ ✓ contained on account ${world.owner.handle}`,
+                "        └─ ✗ any of",
+                "",
+            ].join("\n"),
+        ],
+        unknown: [2, `error  subject '${UNKNOWN_AGENT}' is invalid: not found\n`],
     });
 });
