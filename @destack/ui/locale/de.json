@@ -3563,7 +3563,11 @@
         "2krdtpaoron79": {
             "source": "Blocks",
             "context": "title",
-            "locations": ["src/object-header/text.tsx", "src/text-editor/actions.ts"],
+            "locations": [
+                "src/object-header/text.tsx",
+                "src/text-editor/actions.ts",
+                "src/value-field/rich.tsx"
+            ],
             "translation": "Blöcke"
         },
         "2kw7q5bu5zmh1": {
@@ -3789,6 +3793,12 @@
             "context": "action",
             "locations": ["src/motion-field/motion-field.tsx"],
             "translation": "Animation hinzufügen"
+        },
+        "2o08pwv6fvpsa": {
+            "source": "Write…",
+            "context": "label",
+            "locations": ["src/value-field/rich.tsx"],
+            "translation": "Schreiben…"
         },
         "2ofrohgytrx9c": {
             "source": "Refuses the thumbs where the value cannot change now, as its field does when absent.",
@@ -4457,6 +4467,11 @@
             "context": "title",
             "locations": ["src/object-layout/phase.tsx"],
             "translation": "Papierkorb ist leer"
+        },
+        "2zst2q5o9u9rg": {
+            "source": "posted an update",
+            "locations": ["src/activity/entry.tsx"],
+            "translation": "hat ein Update gepostet"
         },
         "2ztr7qtuf3d3a": {
             "source": "urgent",

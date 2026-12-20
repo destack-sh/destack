@@ -7,7 +7,7 @@ import {
     type TextRope,
     type TextSelection,
 } from "@destack/object";
-import { comment } from "@destack/object";
+import { comment, update } from "@destack/object";
 import { TaskGroup } from "@destack/environment";
 import type { ObjectClient } from "@destack/object/client";
 import type { ObjectReference } from "@destack/sync";
@@ -38,6 +38,7 @@ import {
     ActivityThreadsContext,
     ActivityTimeline,
 } from "../activity/index.ts";
+import { ActionButton } from "../action/index.ts";
 
 /** The change a new comment makes, as a refusal reports it. */
 export const COMMENT_CHANGE: ActionChange = {
@@ -58,7 +59,7 @@ export function ObjectActivity(properties: ObjectActivityProperties): JSX.Elemen
     // follow the object's comments and change sessions, oldest first
     const locale = useLocale();
     const { clock } = useEnvironment();
-    const client = useClient({ comment, revision });
+    const client = useClient({ comment, revision, update });
     const id = createMemo(() => properties.row.id);
     const parent = () => ({
         packageId: properties.object.package.id,
@@ -73,13 +74,18 @@ export function ObjectActivity(properties: ObjectActivityProperties): JSX.Elemen
         client.revision.findMany({ where: ofObject(), orderBy: { startedAt: "asc" } }),
     );
 
+    // follow its updates, posted where the type attaches them
+    const isUpdated = () => properties.object.attaches(update);
+    const updates = useQuery(() =>
+        client.update.findMany({ where: ofObject(), orderBy: { createdAt: "asc" } }),
+    );
+
     // name and draw the changes of the type's properties, as its catalog reads them
     const catalog = createMemo(() => new LayoutCatalog(properties.object));
 
     // take comments where the type does, while the object takes changes
-    const isCommentable = () =>
-        properties.object.attaches(comment) &&
-        !properties.object.lifecycle.isLocked(properties.row, clock.now());
+    const isLocked = () => properties.object.lifecycle.isLocked(properties.row, clock.now());
+    const isCommentable = () => properties.object.attaches(comment) && !isLocked();
     const actions = useActions();
     const selection = useSelection();
     const threads = new ObjectActivityThreads(
@@ -102,6 +108,7 @@ export function ObjectActivity(properties: ObjectActivityProperties): JSX.Elemen
         <ActivityTimeline
             object={properties.object}
             comments={comments()}
+            updates={updates()}
             sessions={sessions()}
             properties={catalog().properties()}
         />
@@ -130,6 +137,16 @@ export function ObjectActivity(properties: ObjectActivityProperties): JSX.Elemen
             </Activity>
             <Show when={isCommentable()}>
                 <ActivityComposer onComment={send} />
+            </Show>
+
+            {/* Post an update, where the type attaches them */}
+            <Show when={isUpdated() && !isLocked()}>
+                <ActionButton
+                    action={update.action("create", properties.object)}
+                    icon="megaphone"
+                    variant="outline"
+                    size="sm"
+                />
             </Show>
         </>
     );

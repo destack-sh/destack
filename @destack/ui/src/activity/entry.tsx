@@ -8,7 +8,8 @@ import {
     type TextSpan,
 } from "@destack/object";
 import { present } from "@destack/schema";
-import { comment } from "@destack/object";
+import { comment, update } from "@destack/object";
+import { Hue } from "@destack/style";
 import type { ObjectReference } from "@destack/sync";
 import {
     createContext,
@@ -31,7 +32,6 @@ import {
     ComposerSubmit,
 } from "../composer/index.ts";
 import * as style from "@destack/style";
-import type { Hue } from "@destack/style";
 import { stroke } from "@destack/theme/tokens.stylex";
 import { swatches } from "@destack/theme/swatch";
 import { ObjectAvatar } from "../avatar/index.ts";
@@ -42,7 +42,9 @@ import {
     ObjectChipTitle,
     ObjectChipTrigger,
 } from "../object-chip/index.ts";
+import { Badge } from "../badge/index.ts";
 import { Button } from "../button/index.ts";
+import { ChoiceIcon } from "../choice-icon/index.ts";
 import { Icon } from "../icon/index.ts";
 import { RelativeTime } from "../relative-time/index.ts";
 import { Text } from "../text/index.ts";
@@ -128,6 +130,12 @@ export const ActivityThreadsContext = createContext<ActivityThreads | null>(null
 /** A session of changes to an object, as its query finds it. */
 export type ActivitySessionRow = FindResult<typeof revision, typeof revision>;
 
+/** An update on an object, as its query finds it. */
+export type ActivityUpdateRow = Pick<
+    FindResult<typeof update, typeof update>,
+    "id" | "author" | "health" | "body" | "createdAt"
+>;
+
 /** A thread of comments: its first comment and the replies after it, oldest first. */
 interface ActivityThreadRow {
     /** The first comment. */
@@ -136,16 +144,18 @@ interface ActivityThreadRow {
     readonly replies: readonly ActivityCommentRow[];
 }
 
-/** A thread or a session of changes, at the time it started. */
+/** A thread, an update or a session of changes, at the time it started. */
 type ActivityEntry =
     | { readonly kind: "thread"; readonly time: number; readonly row: ActivityThreadRow }
+    | { readonly kind: "update"; readonly time: number; readonly row: ActivityUpdateRow }
     | { readonly kind: "session"; readonly time: number; readonly row: ActivitySessionRow };
 
 /** The verbs of activity entries. */
 const ActivityEntry = {
-    /** Merge comments and sessions into one timeline, oldest first. */
+    /** Merge comments, updates and sessions into one timeline, oldest first. */
     merge(
         comments: readonly ActivityCommentRow[],
+        updates: readonly ActivityUpdateRow[],
         sessions: readonly ActivitySessionRow[],
     ): ActivityEntry[] {
         // gather each thread's replies under its first comment
@@ -156,32 +166,40 @@ const ActivityEntry = {
                 replies: comments.filter((row) => row.thread?.id === first.id),
             }));
 
-        // place each thread at its first comment, and each session at its start
+        // place each thread at its first comment, each update when posted, each session at its start
         const entries: ActivityEntry[] = [
             ...threads.map((row) => ({ kind: "thread" as const, time: row.first.createdAt, row })),
+            ...updates.map((row) => ({ kind: "update" as const, time: row.createdAt, row })),
             ...sessions.map((row) => ({ kind: "session" as const, time: row.startedAt, row })),
         ];
 
         return entries.toSorted((left, right) => left.time - right.time);
     },
 
-    /** Read an entry's thread, none for a session. */
+    /** Read an entry's thread, none for another entry. */
     thread(entry: ActivityEntry): ActivityThreadRow | undefined {
         return entry.kind === "thread" ? entry.row : undefined;
     },
 
-    /** Read an entry's session, none for a thread. */
+    /** Read an entry's update, none for another entry. */
+    update(entry: ActivityEntry): ActivityUpdateRow | undefined {
+        return entry.kind === "update" ? entry.row : undefined;
+    },
+
+    /** Read an entry's session, none for another entry. */
     session(entry: ActivityEntry): ActivitySessionRow | undefined {
         return entry.kind === "session" ? entry.row : undefined;
     },
 };
 
-/** Render comments and sessions of changes to an object as one timeline, oldest first. */
+/** Render comments, updates and sessions of changes to an object as one timeline, oldest first. */
 export function ActivityTimeline(properties: {
     /** The object the activity is about. */
     readonly object: ObjectType;
     /** The comments on it. */
     readonly comments: readonly ActivityCommentRow[];
+    /** The updates on it. */
+    readonly updates: readonly ActivityUpdateRow[];
     /** The sessions of changes to it. */
     readonly sessions: readonly ActivitySessionRow[];
     /** The fields of its type's properties, as queries name them. */
@@ -189,7 +207,7 @@ export function ActivityTimeline(properties: {
 }): JSX.Element {
     return (
         <For
-            each={ActivityEntry.merge(properties.comments, properties.sessions)}
+            each={ActivityEntry.merge(properties.comments, properties.updates, properties.sessions)}
             keyed={(entry) =>
                 `${entry.kind} ${entry.kind === "thread" ? entry.row.first.id : entry.row.id}`
             }
@@ -201,6 +219,11 @@ export function ActivityTimeline(properties: {
                         {(thread) => (
                             <ActivityThread first={thread().first} replies={thread().replies} />
                         )}
+                    </Match>
+
+                    {/* Update */}
+                    <Match when={ActivityEntry.update(entry())}>
+                        {(posted) => <ActivityUpdate update={posted()} />}
                     </Match>
 
                     {/* Session of changes */}
@@ -397,6 +420,52 @@ export function ActivityThreadCard(properties: {
                             </Composer>
                         )}
                     </Show>
+                </ActivityCard>
+            </ActivityBody>
+        </ActivityItem>
+    );
+}
+
+/** Render an update: its author, its health and its note, in a card. */
+export function ActivityUpdate(properties: {
+    /** The update. */
+    readonly update: ActivityUpdateRow;
+}): JSX.Element {
+    // read the health as its field titles and colors it
+    const locale = useLocale();
+    const health = () => update.fields.health.choice(properties.update.health, locale());
+
+    return (
+        <ActivityItem>
+            <ActivityBadge>
+                <ObjectAvatar reference={properties.update.author} size="sm" />
+            </ActivityBadge>
+            <ActivityBody>
+                <ActivityCard>
+                    {/* Author and time */}
+                    <ActivityLine>
+                        <ActivityActor>
+                            <ObjectChip reference={properties.update.author}>
+                                <ObjectChipTrigger variant="plain">
+                                    <ObjectChipTitle />
+                                </ObjectChipTrigger>
+                                <ObjectChipPreview />
+                            </ObjectChip>
+                        </ActivityActor>
+                        <ActivityVerb>{locale().render(t`posted an update`)}</ActivityVerb>
+                        <ActivityTime>
+                            <RelativeTime value={properties.update.createdAt} length="narrow" />
+                        </ActivityTime>
+                    </ActivityLine>
+
+                    {/* Health, then the note */}
+                    <ActivityLine>
+                        <Badge variant="soft" color={Hue.parse(health().color)}>
+                            <ChoiceIcon choice={health()} />
+                            {health().title}
+                        </Badge>
+                    </ActivityLine>
+                    <ActivityCommentBody body={properties.update.body} />
                 </ActivityCard>
             </ActivityBody>
         </ActivityItem>
