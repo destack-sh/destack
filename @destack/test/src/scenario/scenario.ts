@@ -707,7 +707,16 @@ async function playthrough(
     // start the driver in a world at the scenario's start, both disposed once played
     const started = testHost().clock.now();
     await using simulation = await worldOf(scenario, type, startOf(scenario));
-    await using driver = await type.start(scenario, simulation, testContext);
+    await using driver = await Promise.resolve(type.start(scenario, simulation, testContext)).catch(
+        async (error: unknown) => {
+            // write the world's trace of a failed start beside the error
+            const trace = new Trace(testHost().process.workingDirectory, testContext.task.name);
+            const path = await trace.write(0, exportWorld(simulation), testHost().files);
+            throw new TypeError(`scenario start is invalid: the world's trace saved '${path}'`, {
+                cause: error,
+            });
+        },
+    );
     Driver.report(scenario, "start", started);
     const played = await Driver.play(driver, scenario, {
         tier,
