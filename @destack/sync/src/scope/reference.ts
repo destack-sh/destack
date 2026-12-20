@@ -80,6 +80,11 @@ export const ObjectTypeReference = Object.assign(
         key(reference: Pick<ObjectReference, "packageId" | "type">): string {
             return `${reference.packageId}:${reference.type}`;
         },
+
+        /** Take the type of an object's reference. */
+        of(reference: Pick<ObjectReference, "packageId" | "type">): ObjectTypeReference {
+            return { packageId: reference.packageId, type: reference.type };
+        },
     },
 );
 /** A package-qualified object type. */
