@@ -505,6 +505,12 @@
             "locations": ["src/motion-field/motion-field.tsx"],
             "translation": "Inizia da"
         },
+        "197ahj9qeasaq": {
+            "source": "Can comment",
+            "context": "label",
+            "locations": ["src/object-share/object-share.tsx"],
+            "translation": "Può commentare"
+        },
         "19ajulznc4pvl": {
             "source": "The corner or edge of the screen the toasts stack at.",
             "locations": ["src/toast/toast.tsx"],
@@ -809,6 +815,12 @@
                 "* {{{$p0} altre modifiche}}"
             ]
         },
+        "1e6waeodkg5e3": {
+            "source": "Members of this space have access.",
+            "context": "label",
+            "locations": ["src/object-share/object-share.tsx"],
+            "translation": "I membri di questo spazio hanno accesso."
+        },
         "1ea6c3jrss8mf": {
             "source": "Copy availability",
             "context": "action",
@@ -897,6 +909,12 @@
             "locations": ["src/canvas/action.ts"],
             "translation": "In primo piano"
         },
+        "1fjtp7y6k8flu": {
+            "source": "Share",
+            "context": "title",
+            "locations": ["src/object-share/object-share.tsx"],
+            "translation": "Condividi"
+        },
         "1fkf4a0q757rg": {
             "source": "At the end",
             "locations": ["src/tree/drop.ts"],
@@ -952,6 +970,12 @@
             "context": "action",
             "locations": ["src/action/action.scenario.tsx"],
             "translation": "Cambia stato"
+        },
+        "1gij2rcxxfycz": {
+            "source": "Role",
+            "context": "label",
+            "locations": ["src/object-share/object-share.tsx"],
+            "translation": "Ruolo"
         },
         "1gphi71ntugct": {
             "source": "Number",
@@ -1659,6 +1683,12 @@
             "context": "option",
             "locations": ["src/motion-field/animation.tsx"],
             "translation": "Inverso"
+        },
+        "1ru9qbmayqgg8": {
+            "source": "Invite",
+            "context": "action",
+            "locations": ["src/object-share/object-share.tsx"],
+            "translation": "Invita"
         },
         "1s0c1qnmpq6s0": {
             "source": "A second action beside the main one.",
@@ -3424,6 +3454,12 @@
             "locations": ["src/action/action.ts"],
             "translation": "Seleziona"
         },
+        "2igy7zzrm6hb4": {
+            "source": "Share",
+            "context": "action",
+            "locations": ["src/object-share/object-share.tsx"],
+            "translation": "Condividi"
+        },
         "2ii5w705ch6pp": {
             "source": "Link from the start of {$p0}",
             "locations": ["src/timeline/handle.tsx"],
@@ -3945,6 +3981,12 @@
             "locations": ["src/object-filter/object-filter.tsx"],
             "translation": "Se le condizioni stanno affiancate, o sotto con il loro modo di combinarsi davanti a ciascuna."
         },
+        "2qa71n1wgp8or": {
+            "source": "Add people…",
+            "context": "label",
+            "locations": ["src/object-share/object-share.tsx"],
+            "translation": "Aggiungi persone…"
+        },
         "2qal6v2sxt1m0": {
             "source": "Toggle inspector",
             "context": "action",
@@ -4447,6 +4489,12 @@
             "locations": ["src/value-field/typography.tsx"],
             "translation": "Altezza della riga"
         },
+        "2z72wgfvup7ai": {
+            "source": "Person",
+            "context": "label",
+            "locations": ["src/object-share/object-share.tsx"],
+            "translation": "Persona"
+        },
         "2zc4py9s8hbf2": {
             "source": "The one main action of a place.",
             "locations": ["src/button/button.tsx"],
@@ -4740,6 +4788,12 @@
             "source": "Whether the item stands bare, outlined or on a muted fill.",
             "locations": ["src/item/item.tsx"],
             "translation": "Se l'elemento sta senza cornice, bordato o su un fondo attenuato."
+        },
+        "349ro90xspy9b": {
+            "source": "No people to add.",
+            "context": "title",
+            "locations": ["src/object-share/object-share.tsx"],
+            "translation": "Nessuna persona da aggiungere."
         },
         "34l19jm9wy458": {
             "source": "Top center",
@@ -5847,6 +5901,12 @@
             "locations": ["src/motion-field/motion-field.tsx"],
             "translation": "Animazioni"
         },
+        "3kim9z872xjq4": {
+            "source": "Can view",
+            "context": "label",
+            "locations": ["src/object-share/object-share.tsx"],
+            "translation": "Può visualizzare"
+        },
         "3kiygb8ygjdj6": {
             "source": "Pick an icon…",
             "locations": ["src/icon-picker/icon-picker.tsx"],
@@ -6527,6 +6587,12 @@
             "context": "title",
             "locations": ["src/object-header/text.tsx"],
             "translation": "Immagine"
+        },
+        "3viqqg20455o5": {
+            "source": "Can edit",
+            "context": "label",
+            "locations": ["src/object-share/object-share.tsx"],
+            "translation": "Può modificare"
         },
         "3vjwxx8ut4yps": {
             "source": "Into the pane",
@@ -8224,6 +8290,7 @@
             "locations": [
                 "src/glyph-picker/glyph-picker.tsx",
                 "src/object-header/object-header.tsx",
+                "src/object-share/object-share.tsx",
                 "src/value-field/cover.tsx",
                 "src/value-field/list.tsx"
             ],
