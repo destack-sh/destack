@@ -1,0 +1,95 @@
+{
+    "package": "package-01a0c80b-614d-75a7-9f81-60925638feaa",
+    "locale": "pt",
+    "messages": {
+        "1nrjxhlwm8hwg": {
+            "source": "Legal",
+            "context": "title",
+            "locations": ["src/view/view.ts"],
+            "translation": "Jurídico"
+        },
+        "1r8o566aesgcg": {
+            "source": "Site",
+            "context": "title",
+            "locations": ["src/view/view.ts"],
+            "translation": "Site"
+        },
+        "1xrc0dlg66nq5": {
+            "source": "copy agent prompt",
+            "context": "action",
+            "locations": ["src/view/layout/action.ts"],
+            "translation": "copiar o prompt do agente"
+        },
+        "2jskhm14zdwic": {
+            "source": "open menu",
+            "context": "action",
+            "locations": ["src/view/layout/action.ts"],
+            "translation": "abrir o menu"
+        },
+        "2x9ys1s58lih4": {
+            "source": "download Destack",
+            "context": "action",
+            "locations": ["src/view/layout/action.ts"],
+            "translation": "baixar o Destack"
+        },
+        "30diom4s04k6g": {
+            "source": "Not found",
+            "context": "title",
+            "locations": ["src/view/view.ts"],
+            "translation": "Não encontrado"
+        },
+        "31t23o2vmg2lj": {
+            "source": "Read about Destack on its website, documentation and blog at destack.sh.",
+            "locations": ["src/package.ts"],
+            "translation": "Leia sobre o Destack no site, na documentação e no blog em destack.sh."
+        },
+        "3k8mhlae7wsqk": {
+            "source": "view page source",
+            "context": "action",
+            "locations": ["src/view/layout/action.ts"],
+            "translation": "ver o código-fonte"
+        },
+        "3t4z5rcayjjd3": {
+            "source": "Pricing",
+            "context": "title",
+            "locations": ["src/view/view.ts"],
+            "translation": "Preços"
+        },
+        "aiesenrs49mw": {
+            "source": "go to",
+            "context": "action",
+            "locations": ["src/view/layout/action.ts"],
+            "translation": "ir para"
+        },
+        "b4io76wfrnje": {
+            "source": "copy install command",
+            "context": "action",
+            "locations": ["src/view/layout/action.ts"],
+            "translation": "copiar o comando de instalação"
+        },
+        "o1wdy8w43u2n": {
+            "source": "copy page",
+            "context": "action",
+            "locations": ["src/view/layout/action.ts"],
+            "translation": "copiar a página"
+        },
+        "o9vcmj5vg7wb": {
+            "source": "Blog",
+            "context": "title",
+            "locations": ["src/view/view.ts"],
+            "translation": "Blog"
+        },
+        "qg4va6s6zdas": {
+            "source": "Docs",
+            "context": "title",
+            "locations": ["src/view/view.ts"],
+            "translation": "Documentação"
+        },
+        "uek6g6ezxfy8": {
+            "source": "Destack",
+            "context": "title",
+            "locations": ["src/package.ts", "src/view/view.ts"],
+            "translation": "Destack"
+        }
+    }
+}
