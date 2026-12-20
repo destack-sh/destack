@@ -107,9 +107,7 @@ export class BuildWatch implements AsyncDisposable {
                     // record the loaded bytes when present, leaving absent files to Rolldown's loader
                     this.addWatchFile(id);
                     const bytes = await files.readFile(id).catch(FileSystemError.absent);
-                    if (bytes === undefined) {
-                        read.delete(id);
-                    } else {
+                    if (bytes !== undefined) {
                         read.set(id, bytes);
                     }
 
