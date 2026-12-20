@@ -3506,7 +3506,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
             (input) => input.name === column || input.presence === "required",
         );
         const asked = inputs.map((input) =>
-            input.name === column ? input.named(name).labeled(label) : input,
+            input.name === column ? input.as(name).labeled(label) : input,
         );
         const template = Template.of(
             Object.fromEntries(
@@ -4033,6 +4033,11 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
     /** Match the objects with some identifiers, as SQL. */
     withIds(ids: readonly string[]): SQL {
         return inArray(this.table[TABLE].column("id"), [...ids]);
+    }
+
+    /** Whether the objects attach to any host, such as comments. */
+    get isAttachment(): boolean {
+        return this.parent?.object === "any";
     }
 
     /** Take these objects as attachments of a host, many to each, a property once labeled. */
