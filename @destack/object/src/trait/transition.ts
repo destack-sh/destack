@@ -288,6 +288,25 @@ export const Transitions = {
                         declared.transition.from.includes(transition.to),
                 );
 
+                // move a free machine back through an update, which it allows between any states
+                const machine = step.object.fields[field]?.machine;
+                if (back === undefined && machine?.moves === "any" && typeof left === "string") {
+                    const before = present(step.before, `the row before '${name}'`);
+                    const restored = Object.fromEntries(
+                        (transition.fields ?? []).map((written) => [
+                            written,
+                            present(before[written], `field '${written}' before '${name}'`),
+                        ]),
+                    );
+                    const update = Step.call(step, "update", {
+                        ...Step.target(step),
+                        ...restored,
+                        [field]: left,
+                    });
+
+                    return update === undefined ? undefined : [update];
+                }
+
                 return back === undefined
                     ? undefined
                     : [Step.record(step, back[0], Step.target(step))];
