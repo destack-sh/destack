@@ -242,7 +242,7 @@ export class ActionInput {
 
     /** Read a non-object value the input takes as a choice, titled in a locale. */
     choice(value: JsonValue, localization: Localization): Choice {
-        // title a listed choice as listed, then a date, a time and a number in the reader's format
+        // title a listed choice as listed, then other values in the reader's format
         const { type: taken } = this;
         if (taken.kind === "choice") {
             return ValueType.choice(taken, value, localization);
@@ -261,6 +261,10 @@ export class ActionInput {
             const number = schema.number().parse(value);
 
             return { value, title: localization.number(number, taken.format) };
+        } else if (taken.kind === "duration") {
+            const duration = ValueType.milliseconds(taken, value);
+
+            return { value, title: localization.duration(duration) };
         }
         // refuse an object, which its row titles
         else if (taken.kind === "object" || taken.kind === "person") {
