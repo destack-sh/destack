@@ -1087,6 +1087,11 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         return this.derived.access().policy;
     }
 
+    /** Read the scope that decides an object's access: its own for a scope, else its row's. */
+    governingScope(reference: ObjectReference): string {
+        return this.policy.definition.scope === true ? reference.id : reference.scope;
+    }
+
     /** The permission names callers may have on the object. */
     get permissions(): readonly string[] {
         return this.derived.access().permissions;

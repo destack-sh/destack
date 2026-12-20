@@ -947,3 +947,19 @@ test("allow owners into private homes", async () => {
         ["NOT_FOUND", "SCOPE_NOT_FOUND", `scope '${homeId}' not found`],
     ]);
 });
+
+test("read the governing scope of a scope and of an object in it", () => {
+    const room = space.reference(
+        "account-01996ab0-0000-7000-8000-000000000001",
+        "space-01996ab0-0000-7000-8000-000000000002",
+    );
+    const app = installation.reference(
+        "space-01996ab0-0000-7000-8000-000000000002",
+        "installation-01996ab0-0000-7000-8000-000000000003",
+    );
+
+    expect([space.governingScope(room), installation.governingScope(app)]).toEqual([
+        "space-01996ab0-0000-7000-8000-000000000002",
+        "space-01996ab0-0000-7000-8000-000000000002",
+    ]);
+});
