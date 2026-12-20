@@ -355,11 +355,29 @@ export const Reference = {
 
             return terms.length === 1 && terms[0] === REPETITION ? [] : names;
         }
-        // read each item's and field's
+        // read each item and field
         else if (typeof value === "object" && value !== null) {
             return Object.values(value).flatMap((each) => Reference.names(each));
         }
-        // read none of any other value
+        // read nothing else
+        else {
+            return [];
+        }
+    },
+
+    /** List the people a value refers to, such as `ada` for `@ada`. */
+    people(value: unknown): string[] {
+        // read a string's person
+        if (typeof value === "string") {
+            const person = PERSON_REFERENCE.exec(value)?.[1];
+
+            return person === undefined ? [] : [person];
+        }
+        // read each item and field
+        else if (typeof value === "object" && value !== null) {
+            return Object.values(value).flatMap((each) => Reference.people(each));
+        }
+        // read nothing else
         else {
             return [];
         }
