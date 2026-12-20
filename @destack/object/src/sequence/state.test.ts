@@ -601,6 +601,35 @@ test("move a line up and down", () => {
     ]);
 });
 
+test("move a line with its marks", () => {
+    // mark a word in each of two lines, then move the second line up
+    const { state } = edit();
+    state.write("Book train");
+    state.split();
+    state.write("Call hotel");
+    const lines = state.current();
+    const book = state.start(nth(lines, 0));
+    const call = state.start(nth(lines, 1));
+    state.select(book + 5, book + 10);
+    state.toggle(TextType.italic);
+    state.select(call + 5, call + 10);
+    state.toggle(TextType.underline);
+    const marked = state.current().map((line) => line.spans);
+    state.select(call + 1);
+    state.move(-1);
+
+    expect([marked, state.current().map((line) => line.spans)]).toEqual([
+        [
+            [{ text: "Book " }, { text: "train", marks: { italic: true } }],
+            [{ text: "Call " }, { text: "hotel", marks: { underline: true } }],
+        ],
+        [
+            [{ text: "Call " }, { text: "hotel", marks: { underline: true } }],
+            [{ text: "Book " }, { text: "train", marks: { italic: true } }],
+        ],
+    ]);
+});
+
 test("select a line, then all lines", () => {
     // select all twice from inside a line, then move the caret
     const { state } = edit();

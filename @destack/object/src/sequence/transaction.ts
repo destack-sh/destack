@@ -1,9 +1,10 @@
-import { type JsonValue, present } from "@destack/schema";
+import { type JsonValue, nth, present } from "@destack/schema";
 import type { TextAnchor } from "./anchor.ts";
 import { TextChange, type TextEdit } from "./edit.ts";
 import type { TextNode } from "./element.ts";
+import type { TextMark } from "./mark.ts";
 import type { TextRope } from "./rope.ts";
-import type { TextMarkType } from "./schema.ts";
+import type { TextExpand, TextMarkType } from "./schema.ts";
 
 /** Where a writer types: its run, the offset of its next element, and its count of marks. */
 export interface TextWriter {
@@ -70,9 +71,109 @@ export class TextTransaction {
         this.#apply([{ mark: { id, type: type.name, value, ...range, order: null } }]);
     }
 
-    /** Move the visible elements between two offsets to another offset. */
+    /** Move the visible elements between two offsets to another offset, with their marks. */
     move(from: number, to: number, at: number): void {
-        this.#apply([this.#rope.move(from, to, at)]);
+        // read each mark's offsets before the move
+        const before = this.#rope;
+        const marks = before.read().marks.map((mark) => ({
+            mark,
+            start: before.offset(mark.start),
+            end: before.offset(mark.end),
+        }));
+        this.#apply([before.move(from, to, at)]);
+
+        // anchor each mark again over the stretches its elements moved to
+        for (const { mark, start, end } of marks) {
+            const stretches = TextTransaction.#moved(start, end, { from, to, at });
+            this.#follow(mark, stretches);
+        }
+    }
+
+    /** Anchor a mark again over stretches of offsets, where they differ from its own. */
+    #follow(mark: TextMark, stretches: readonly { from: number; to: number }[]): void {
+        // keep a mark that still covers its one stretch
+        const [first, ...rest] = stretches;
+        const from = this.#rope.offset(mark.start);
+        const to = this.#rope.offset(mark.end);
+        if (first === undefined || (rest.length === 0 && first.from === from && first.to === to)) {
+            return;
+        }
+
+        // replace the mark over the first stretch, keeping its order
+        const expand = TextTransaction.#expand(mark);
+        const edits: TextEdit[] = [
+            { mark: { ...mark, ...this.#rope.range(first.from, first.to, expand) } },
+        ];
+
+        // add a mark of the same order over each other stretch
+        for (const stretch of rest) {
+            this.#marks += 1;
+            const id = `${this.#run}.${String(this.#marks)}`;
+            const range = this.#rope.range(stretch.from, stretch.to, expand);
+            edits.push({ mark: { ...mark, id, ...range } });
+        }
+        this.#apply(edits);
+    }
+
+    /** Read how a mark grows from its edges: outside its elements where it grows. */
+    static #expand(mark: TextMark): TextExpand {
+        // grow past an edge anchored to a neighbour or the text's end
+        const isGrowingBefore = "edge" in mark.start || mark.start.side === "after";
+        const isGrowingAfter = "edge" in mark.end || mark.end.side === "before";
+        if (isGrowingBefore && isGrowingAfter) {
+            return "both";
+        } else if (isGrowingBefore) {
+            return "before";
+        }
+
+        return isGrowingAfter ? "after" : "none";
+    }
+
+    /** Map a range of offsets through a move, as the stretches it lands in, in order. */
+    static #moved(
+        start: number,
+        end: number,
+        move: { readonly from: number; readonly to: number; readonly at: number },
+    ): { from: number; to: number }[] {
+        // cut the range where the move cuts the text
+        const cuts = [start, move.from, move.to, move.at, end].filter(
+            (offset, index, all) =>
+                offset >= start && offset <= end && all.indexOf(offset) === index,
+        );
+        const points = cuts.toSorted((left, right) => left - right);
+
+        // map each piece, joining pieces that land next to each other
+        const stretches: { from: number; to: number }[] = [];
+        for (const [index, from] of points.slice(0, -1).entries()) {
+            const to = nth(points, index + 1);
+            const landed = TextTransaction.#position(from, move);
+            const last = stretches.at(-1);
+            if (last !== undefined && last.to === landed) {
+                last.to += to - from;
+            } else {
+                stretches.push({ from: landed, to: landed + to - from });
+            }
+        }
+
+        return stretches;
+    }
+
+    /** Find where the element at an offset lands after a move. */
+    static #position(
+        offset: number,
+        move: { readonly from: number; readonly to: number; readonly at: number },
+    ): number {
+        // place a moved element at the target, shifting the others around it
+        const size = move.to - move.from;
+        if (offset >= move.from && offset < move.to) {
+            return (move.at < move.from ? move.at : move.at - size) + offset - move.from;
+        } else if (move.at < move.from && offset >= move.at && offset < move.from) {
+            return offset + size;
+        } else if (move.at >= move.to && offset >= move.to && offset < move.at) {
+            return offset - size;
+        }
+
+        return offset;
     }
 
     /** Turn the text into another version: its elements, nodes, order and marks. */
