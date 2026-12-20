@@ -39,9 +39,9 @@ const task = defineObject(
 /** Tuesday 6 October 2026, 15:00 UTC, when the flags are read. */
 const NOW = Date.UTC(2026, 9, 6, 15, 0);
 
-/** Read a task's list options as user-1. */
-function listOptions(options: CommandCall["options"]): ListOptions {
-    return new ListOptions(task, options, listFlags());
+/** Read a task's list options and filter words as user-1. */
+function listOptions(options: CommandCall["options"], rest: readonly string[] = []): ListOptions {
+    return new ListOptions(task, { options, rest }, listFlags());
 }
 
 /** Read a task's list flags as user-1, finding no one. */
@@ -101,6 +101,19 @@ test("build a list's query from flags, --where, --search, --sort and --fields", 
         order: { due: "desc", title: "asc" },
         columns: ["title", "status"],
         refused: ["BAD_REQUEST", "USAGE_INVALID", "field 'mood' is invalid: unknown to 'tasks'"],
+    });
+});
+
+test("read a list's filter words", async () => {
+    // read lists, negations and emptiness as --where reads them
+    expect(
+        await listOptions({}, ["status:open,done", "-priority:low", "no:due"]).condition(),
+    ).toEqual({
+        AND: [
+            { status: { in: ["open", "done"] } },
+            { NOT: { priority: "low" } },
+            { due: { isNull: true } },
+        ],
     });
 });
 

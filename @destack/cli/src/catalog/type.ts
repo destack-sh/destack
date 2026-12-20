@@ -406,6 +406,7 @@ function listPhase(given: string | undefined): QueryPhase | undefined {
 function listCommand(noun: DiscoveryType): CommandBody {
     return {
         isJson: true,
+        rest: { name: "filter", usage: "field:value" },
         get options() {
             // offer a search where the type is searchable
             const searched = noun.type.definition.searchable === undefined ? {} : SEARCH_OPTION;
@@ -425,9 +426,9 @@ function listCommand(noun: DiscoveryType): CommandBody {
                 FlagSet.filter(noun.type),
                 await flagContext(noun, remote, context),
             );
-            const list = new ListOptions(noun.type, options, flags);
+            const list = new ListOptions(noun.type, call, flags);
 
-            // build the query from the flags, --where and --search
+            // build the query from the filter words, the flags, --where and --search
             const where = await list.condition();
             const orderBy = list.order();
             const limit = CommandOption.count(options["limit"], "limit");

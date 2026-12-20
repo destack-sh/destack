@@ -20,7 +20,7 @@ destack login
 destack switch work
 destack installations new --package-id @example/notebooks --name notebooks --wait
 destack notebook new --name Plans
-destack notebooks --where 'name = Plans' --watch
+destack notebooks name:Plans --watch
 ```
 
 ## Reference
@@ -51,7 +51,7 @@ destack switch work
 Each type the space installs adds a plural and a singular, such as `notebooks` and `notebook`.
 
 ```sh
-destack notebooks --where 'name = Plans' --limit 10
+destack notebooks name:Plans --limit 10
 destack notebook plans rename --name 'Plans 2027'
 ```
 
@@ -59,7 +59,7 @@ destack notebook plans rename --name 'Plans 2027'
 
 | Form                                     | What it does                                  |
 | ---------------------------------------- | --------------------------------------------- |
-| `destack <nouns> --where <filter>`       | lists objects matching a `@destack/db` filter |
+| `destack <nouns> [filter]`               | lists objects matching a `@destack/db` filter |
 | `destack <nouns> --limit <n> --watch`    | lists a page, and follows changes             |
 | `destack <noun> <id>`                    | gets one object, by its identifier or its key |
 | `destack <noun> new --<field> <value>`   | creates an object, with a flag per field      |
@@ -288,11 +288,11 @@ Ideas	grace	notebook-01a31b7a-1d2e-7f40-8c6b-5a9e0d3f7c12
 
 Plural listings and `--watch` follow kubectl, with the types of the packages a space installs.
 
-| kubectl                          | `destack`          | Difference                        |
-| -------------------------------- | ------------------ | --------------------------------- |
-| `kubectl get <kind>`             | `destack <nouns>`  | types from the packages           |
-| `--selector`, `--field-selector` | `--where <filter>` | one filter over fields, relations |
-| kubeconfig contexts              | `switch`           | the machine keeps the session     |
+| kubectl                          | `destack`                      | Difference                        |
+| -------------------------------- | ------------------------------ | --------------------------------- |
+| `kubectl get <kind>`             | `destack <nouns>`              | types from the packages           |
+| `--selector`, `--field-selector` | `[filter]`, `--where <filter>` | one filter over fields, relations |
+| kubeconfig contexts              | `switch`                       | the machine keeps the session     |
 
 ### cargo
 

@@ -198,29 +198,39 @@ export class CommandFlagSet {
     }
 }
 
-/** The options a list call gives: its flags, filter, search, order and columns. */
+/** The options a list call gives: its filter, flags, search, order and columns. */
 export class ListOptions {
     /** The type whose rows the list shows. */
     readonly type: ObjectType;
     /** The options given, by name. */
     readonly options: CommandCall["options"];
+    /** The words of the filter after the command, such as `status:open,done`. */
+    readonly rest: CommandCall["rest"];
     /** The type's field flags, read where the command runs. */
     readonly flags: CommandFlagSet;
 
-    /** Read a list call's options. */
-    constructor(type: ObjectType, options: CommandCall["options"], flags: CommandFlagSet) {
+    /** Read a list call's filter and options. */
+    constructor(
+        type: ObjectType,
+        call: Pick<CommandCall, "options" | "rest">,
+        flags: CommandFlagSet,
+    ) {
+        // keep the call's options and filter words beside the flags
         this.type = type;
-        this.options = options;
+        this.options = call.options;
+        this.rest = call.rest;
         this.flags = flags;
     }
 
-    /** Build the condition the flags, --where and --search give, absent for none. */
+    /** Build the condition the filter, --where, --search and the flags give, absent for none. */
     async condition(): Promise<JsonCondition | undefined> {
-        // read --where through the filter syntax, --search as a search, and each flag's values
+        // read the filter words and --where as filters, --search as a search, and each flag's values
+        const words = this.rest.join(" ");
         const written = CommandOption.string(this.options["where"], "where");
         const searched = CommandOption.string(this.options["search"], "search");
+        const filters = [words, written ?? ""].filter((filter) => filter !== "");
         const conditions: JsonCondition[] = [
-            ...(written === undefined ? [] : [Filter.parse(written, this.flags.filter())]),
+            ...filters.map((filter) => Filter.parse(filter, this.flags.filter())),
             ...(searched === undefined ? [] : [{ SEARCH: searched }]),
             ...(await this.flags.condition(this.options)),
         ];
