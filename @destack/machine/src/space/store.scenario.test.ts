@@ -377,10 +377,14 @@ test("call the universe for a person under an installation's grant", async () =>
         grants: [granted.id],
         permissions: granted.permissions,
     };
-    const called = await remote.call(Scope.universe.id, user.call("get", { id: owner.id }), signer);
+    const ada = await fixture.universe.signIn("ada@example.test");
+    const read = async (id: string) =>
+        schema
+            .looseObject({ id: schema.string() })
+            .parse(await remote.call(Scope.universe.id, user.call("get", { id }), signer)).id;
 
-    // read the owner's row
-    expect(schema.looseObject({ id: schema.string() }).parse(called).id).toBe(owner.id);
+    // read the owner's row and another person's public profile
+    expect([await read(owner.id), await read(ada.id)]).toEqual([owner.id, ada.id]);
 });
 
 test("act as an agent as its editor", async () => {
