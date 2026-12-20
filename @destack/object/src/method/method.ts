@@ -253,8 +253,8 @@ export interface Method<Configuration extends MethodConfiguration = MethodConfig
     readonly variants?: OptionOf<Configuration, "variants", never>;
     /** The caller-supplied values beyond columns. */
     readonly input?: OptionOf<Configuration, "input", never>;
-    /** The fields of the input, which label what people give, none for an input of a schema. */
-    readonly inputFields?: InputFields;
+    /** The fields of the input that label what people give, per object where they refer to it. */
+    readonly inputFields?: InputFields | ((object: ObjectType) => InputFields);
     /** The input fields each release computes from earlier input, by introducing release. */
     readonly convert?: Readonly<Record<number, Readonly<Record<string, Expression>>>>;
     /** How often the method runs per key, and whose limit a call counts against. */

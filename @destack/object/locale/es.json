@@ -313,6 +313,12 @@
             "locations": ["src/access/relationship.ts", "src/access/role.ts"],
             "translation": "Obtener"
         },
+        "1iz02jvveisv3": {
+            "source": "move to",
+            "context": "label",
+            "locations": ["src/field/field.ts"],
+            "translation": "mover a"
+        },
         "1j5wkioasyh1a": {
             "source": "ends with",
             "context": "option",

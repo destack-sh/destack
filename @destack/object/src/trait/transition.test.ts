@@ -9,10 +9,11 @@ import { ObjectRemote } from "../client/index.ts";
 import { DeviceReplica, type DeviceClient } from "../device/index.ts";
 import { field, StateMachine } from "../field/field.ts";
 import { defineObject } from "../object/index.ts";
+import { definePackage } from "../declare/package.ts";
 import type { Layout } from "../presentation/layout.ts";
 import type { Simulation } from "@destack/environment/simulation";
 import { device } from "../object/device.ts";
-import { testSimulation, testEvents, serversOf } from "../test/index.ts";
+import { testSimulation, testEvents, serversOf, testIdentity } from "../test/index.ts";
 import { defineDatabase } from "@destack/db";
 import { Failure } from "@destack/error";
 import { TestDatabase } from "@destack/db/test";
@@ -284,6 +285,323 @@ test("undo along transitions", () => {
         undefined,
     ]);
 });
+
+/** A device's sprints, whose finish carries their open items to another sprint. */
+const sprint = defineObject(
+    {
+        name: "sprint",
+        plural: "sprints",
+        title: t`${plural(argument("count"), { one: "sprint", other: "sprints" })}`,
+        scope: device,
+        storage: "local",
+        fields: {
+            title: field.string(),
+            status: field
+                .state({
+                    initial: "running",
+                    final: ["finished"],
+                    moves: "any",
+                    states: { running: { title: t`Running` }, finished: { title: t`Finished` } },
+                    transitions: {
+                        finish: {
+                            from: ["running"],
+                            to: "finished",
+                            permission: "write",
+                            carry: {
+                                relation: "items",
+                                where: { status: "open" },
+                                into: { status: "running" },
+                            },
+                        },
+                    },
+                })
+                .labeled(t`status`),
+        },
+        access: {
+            permissions: {
+                read: through("device", "use"),
+                create: through("device", "use"),
+                write: through("device", "use"),
+            },
+        },
+    },
+    (method) => ({
+        create: method.create({ fields: ["title", "status"] }),
+        update: method.update(),
+    }),
+);
+
+/** A device's sprint items, open or done. */
+const item = defineObject(
+    {
+        name: "item",
+        plural: "items",
+        title: t`${plural(argument("count"), { one: "item", other: "items" })}`,
+        scope: device,
+        storage: "local",
+        fields: {
+            title: field.string(),
+            status: field.enum(["open", "done"]).labeled(t`status`),
+            sprint: field.reference(() => sprint).optional(),
+        },
+        access: {
+            permissions: {
+                read: through("device", "use"),
+                create: through("device", "use"),
+                write: through("device", "use"),
+            },
+        },
+    },
+    (method) => ({
+        create: method.create({ fields: ["title", "status", "sprint"] }),
+        update: method.update(),
+    }),
+);
+
+test("carry open items to the next sprint", async () => {
+    // plan two sprints, the first with an open and a done item
+    const { client, scope } = await openSprints();
+    const first = await client.sprint.create({ title: "One" }).predicted;
+    const next = await client.sprint.create({ title: "Two" }).predicted;
+    const at = (row: { readonly id: string }) => sprint.reference(scope, row.id);
+    await client.item.create({ title: "Draft", status: "open", sprint: at(first) }).predicted;
+    await client.item.create({ title: "Ship", status: "done", sprint: at(first) }).predicted;
+
+    // finish the first, carrying its open item to the next
+    await client.sprint.finish({ id: first.id, carryTo: at(next) });
+    const items = await client.item.findMany({ orderBy: { title: "asc" } });
+
+    expect(items.map((row) => [row.title, row.sprint?.id])).toEqual([
+        ["Draft", next.id],
+        ["Ship", first.id],
+    ]);
+});
+
+test("refuse carrying to a finished sprint or the sprint itself", async () => {
+    // finish one sprint, then finish another into it and into itself
+    const { client, scope } = await openSprints();
+    const finished = await client.sprint.create({ title: "Old" }).predicted;
+    await client.sprint.finish({ id: finished.id, carryTo: null });
+    const current = await client.sprint.create({ title: "Now" }).predicted;
+    await client.item.create({
+        title: "Draft",
+        status: "open",
+        sprint: sprint.reference(scope, current.id),
+    }).predicted;
+
+    expect({
+        finished: await refusal(
+            client.sprint.finish({ id: current.id, carryTo: sprint.reference(scope, finished.id) }),
+        ),
+        itself: await refusal(
+            client.sprint.finish({ id: current.id, carryTo: sprint.reference(scope, current.id) }),
+        ),
+    }).toEqual({
+        finished: [
+            "BAD_REQUEST",
+            "MOVE_INVALID",
+            `sprint '${finished.id}' is invalid: outside where 'items' may move`,
+        ],
+        itself: [
+            "BAD_REQUEST",
+            "MOVE_INVALID",
+            `sprint '${current.id}' is invalid: carries to itself`,
+        ],
+    });
+});
+
+test("carry to no sprint", async () => {
+    // finish a sprint into the backlog, which clears its open items' sprint
+    const { client, scope } = await openSprints();
+    const only = await client.sprint.create({ title: "Only" }).predicted;
+    const open = await client.item.create({
+        title: "Draft",
+        status: "open",
+        sprint: sprint.reference(scope, only.id),
+    }).predicted;
+    await client.sprint.finish({ id: only.id, carryTo: null });
+    const moved = await client.item.findFirst({ where: { id: open.id } });
+
+    expect(moved?.sprint).toBeNull();
+});
+
+test("carry items in the server's transaction", async () => {
+    // serve a space's sprints and items, acting as the space
+    const world = testSimulation().environment("test");
+    const objects = { "team-sprint": teamSprint, "team-item": teamItem };
+    const storage = await TestDatabase.create(
+        defineDatabase({
+            name: "main",
+            ...tablesOf({
+                packages: [objectPackage, { objects, tables: [] }],
+                follows: [],
+                tables: [space.table],
+            }),
+        }),
+        { environment: world, isMigrated: true },
+    );
+    onTestFinished(() => storage.close());
+    const { database } = storage;
+    const store = new ObjectStore({
+        chain: async () => undefined,
+        environment: world,
+        principal: spacePrincipal(SPACE_ID),
+        servers: serversOf([teamSprint, teamItem]),
+        policies: [space],
+        callKey: testCallKey,
+        events: await testEvents(database, world),
+        origin: { package: teamSprint.package },
+    });
+    await openSpace(database, world, SPACE_ID);
+    const caller = subjectContext(spacePrincipal(SPACE_ID), SPACE_ID, {
+        environment: world,
+    }).access();
+    const mutate = (call: Call) =>
+        store.mutate(caller, { id: RequestId.create(world), calls: [call] });
+
+    // finish a sprint with an open item into the next
+    const first = idOf(
+        (await mutate(teamSprint.call("create", { spaceId: SPACE_ID, title: "One" })))[0],
+    );
+    const next = idOf(
+        (await mutate(teamSprint.call("create", { spaceId: SPACE_ID, title: "Two" })))[0],
+    );
+    const sprintOf = teamSprint.reference(SPACE_ID, first);
+    await mutate(
+        teamItem.call("create", {
+            spaceId: SPACE_ID,
+            title: "Draft",
+            status: "open",
+            sprint: sprintOf,
+        }),
+    );
+    await mutate(
+        teamSprint.call("finish", {
+            spaceId: SPACE_ID,
+            id: first,
+            carryTo: teamSprint.reference(SPACE_ID, next),
+        }),
+    );
+    const rows = await database.select().from(teamItem.table);
+
+    expect(rows.map((row) => row.sprintId)).toEqual([next]);
+});
+
+test("refuse a carry by no reference back to its type", () => {
+    // declare a sprint carrying a relation nothing derives
+    const stray = defineObject(
+        {
+            name: "stray-sprint",
+            plural: "stray-sprints",
+            title: t`${plural(argument("count"), { one: "sprint", other: "sprints" })}`,
+            scope: space,
+            fields: {
+                status: field
+                    .state({
+                        initial: "running",
+                        final: ["finished"],
+                        moves: "any",
+                        states: {
+                            running: { title: t`Running` },
+                            finished: { title: t`Finished` },
+                        },
+                        transitions: {
+                            finish: {
+                                from: ["running"],
+                                to: "finished",
+                                permission: "write",
+                                carry: { relation: "notes" },
+                            },
+                        },
+                    })
+                    .labeled(t`status`),
+            },
+            access: { permissions: ["create", "write"] },
+        },
+        (method) => ({ create: method.create(), update: method.update() }),
+    );
+
+    expect(() => definePackage({ ...testIdentity, objects: [stray] })).toThrow(
+        new TypeError(
+            "carry 'notes' of object 'stray-sprint' is invalid: names no reference to it",
+        ),
+    );
+});
+
+/** Read the identifier of a created row. */
+function idOf(row: unknown): string {
+    return schema.looseObject({ id: schema.string() }).parse(row).id;
+}
+
+/** A space's sprints, whose finish carries their open items to another sprint. */
+const teamSprint = defineObject(
+    {
+        name: "team-sprint",
+        plural: "team-sprints",
+        title: t`${plural(argument("count"), { one: "sprint", other: "sprints" })}`,
+        scope: space,
+        fields: {
+            title: field.string(),
+            status: field
+                .state({
+                    initial: "running",
+                    final: ["finished"],
+                    moves: "any",
+                    states: { running: { title: t`Running` }, finished: { title: t`Finished` } },
+                    transitions: {
+                        finish: {
+                            from: ["running"],
+                            to: "finished",
+                            permission: "write",
+                            carry: { relation: "team-items", where: { status: "open" } },
+                        },
+                    },
+                })
+                .labeled(t`status`),
+        },
+        access: { permissions: ["create", "write"] },
+    },
+    (method) => ({ create: method.create(), update: method.update() }),
+);
+
+/** A space's sprint items, open or done. */
+const teamItem = defineObject(
+    {
+        name: "team-item",
+        plural: "team-items",
+        title: t`${plural(argument("count"), { one: "item", other: "items" })}`,
+        scope: space,
+        fields: {
+            title: field.string(),
+            status: field.enum(["open", "done"]),
+            sprint: field.reference(() => teamSprint).optional(),
+        },
+        access: { permissions: ["create", "write"] },
+    },
+    (method) => ({ create: method.create(), update: method.update() }),
+);
+
+/** Store a device's sprints and items in memory, as the device. */
+async function openSprints() {
+    const environment = testSimulation().environment("device");
+    const database = await connectBunSqlite(":memory:", [], { environment });
+    onTestFinished(() => database.close());
+    const id = Identifier.create("device", environment);
+    const caller = principal.device.reference(Scope.universe.id, id);
+    await DeviceReplica.migrate(database, caller.id, { sprint, item });
+    const client = await DeviceReplica.open({
+        environment,
+        database,
+        objects: { sprint, item },
+        scope: caller.id,
+        caller,
+        device: caller,
+        remote: ObjectRemote.local(() => new TypeError("a device's sprints call no server")),
+    });
+    onTestFinished(() => client.$close());
+
+    return { client, scope: caller.id };
+}
 
 /** Store a device's tasks in memory, as the device. */
 async function openTasks(

@@ -2908,7 +2908,8 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         ]);
         const { kind, key, inputFields = {} } = this.method(method);
         const written = WRITING_KINDS.has(kind) || key !== undefined ? this.fields : {};
-        const fields = { ...written, ...inputFields };
+        const given = typeof inputFields === "function" ? inputFields(this) : inputFields;
+        const fields = { ...written, ...given };
         const names = Object.keys(shape).filter((name) => !left.has(name));
 
         // map each remaining property to its action input and store the result

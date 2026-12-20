@@ -1,13 +1,14 @@
-import { Table, TABLE } from "@destack/db";
+import { Condition, Namespace, Predicate, Table, TABLE } from "@destack/db";
 import { ObjectError } from "../error/error.ts";
 import type { FamilyError } from "@destack/error";
 import { SOURCE_LOCALIZATION } from "@destack/locale";
 import { ObjectAppearance, UNTITLED } from "../presentation/appearance.ts";
 import { type JsonObject, present, schema } from "@destack/schema";
+import { ObjectReference } from "@destack/sync";
 
 import { Step } from "../method/step.ts";
 import { Casing } from "../object/name.ts";
-import { type Field, StateMachine } from "../field/field.ts";
+import { Carry, type Field, StateMachine } from "../field/field.ts";
 import type { MethodCall } from "../method/call.ts";
 import type { MethodConfiguration } from "../method/method.ts";
 import { defineMethod, Method, type MethodVisibility } from "../method/method.ts";
@@ -19,7 +20,26 @@ import {
     type TargetFields,
 } from "../method/procedure.ts";
 import type { ObjectType } from "../object/object.ts";
+import type { RelationGraph } from "../query/query.ts";
 import type { TraitBehavior } from "./trait.ts";
+
+/**
+ * The most objects one transition carries, refused beyond.
+ *
+ * Each moved object is an update of about five statements: its read, its permission, its row,
+ * its history record and its log entry.
+ * At about 0.3 ms a statement inside one Postgres transaction, 500 objects take under a second.
+ */
+const MAX_CARRY = 500;
+
+/** The input of a carrying transition: the container it moves the objects to, null for none. */
+const CARRY_INPUT = schema.object({ carryTo: ObjectReference.nullable() });
+
+/** The keys of an object a transition carries. */
+const CARRIED_ROW = schema.looseObject({
+    id: schema.string().min(1),
+    scope: schema.string().min(1),
+});
 
 /** The state fields of an object and the machines they follow, by field name. */
 export type StateFields = readonly (readonly [string, StateMachine])[];
@@ -51,6 +71,11 @@ type TransitionFields<Transition> = Transition extends {
     ? Name
     : never;
 
+/** The input a transition takes beside its fields: the container it carries to, when it carries. */
+type TransitionInput<Transition> = Transition extends { readonly carry: Carry }
+    ? typeof CARRY_INPUT
+    : never;
+
 /** Who may call a transition, clients too when it declares none. */
 type TransitionVisibility<Transition> = Transition extends {
     readonly visibility: infer Visibility extends MethodVisibility;
@@ -65,6 +90,7 @@ export type TransitionMethodMap<Fields> = {
         permission: string;
         mutates: true;
         fields: TransitionFields<TransitionOf<Fields, Name>>;
+        input: TransitionInput<TransitionOf<Fields, Name>>;
         visibility: TransitionVisibility<TransitionOf<Fields, Name>>;
     }>;
 };
@@ -99,13 +125,21 @@ export const transitions: TraitBehavior<StateFields> = {
     },
 };
 
+/** The container a carrying transition's call moves the carried objects to, by its input. */
+type CarryFields<Declaration extends Method> = [NonNullable<Declaration["input"]>] extends [never]
+    ? unknown
+    : NonNullable<Declaration["input"]> extends typeof CARRY_INPUT
+      ? typeof CARRY_INPUT.shape
+      : unknown;
+
 /** The procedures transitions derive, taking the fields a transition records. */
 export type TransitionProcedures<Object extends ObjectType, Declaration extends Method = Method> = {
     transition: Procedure<
         schema.Object<
             TargetFields<Object> &
                 ReplayFields<Object> &
-                ValueFields<Object, NonNullable<Declaration["fields"]>[number] & string>
+                ValueFields<Object, NonNullable<Declaration["fields"]>[number] & string> &
+                CarryFields<Declaration>
         >,
         RowSchema<Object>
     >;
@@ -229,7 +263,7 @@ export const Transitions = {
 
     /** Change one state field through one transition. */
     method(field: string, name: string, transition: StateMachine["transitions"][string]): Method {
-        return defineMethod<{ kind: "transition" }>({
+        return defineMethod<{ kind: "transition"; input: schema.Schema }>({
             kind: "transition",
             permission: transition.permission,
             mutates: true,
@@ -237,6 +271,12 @@ export const Transitions = {
             ...(transition.visibility === undefined ? {} : { visibility: transition.visibility }),
             ...(transition.title === undefined ? {} : { title: transition.title }),
             ...(transition.icon === undefined ? {} : { icon: transition.icon }),
+            ...(transition.carry === undefined
+                ? {}
+                : {
+                      input: CARRY_INPUT,
+                      inputFields: (object: ObjectType) => Carry.fields(object),
+                  }),
             transition: { field, from: transition.from, to: transition.to },
             inverse: (step) => {
                 // find the transition leading back
@@ -259,6 +299,7 @@ export const Transitions = {
                 input: schemas.target.extend({
                     ...schemas.replay,
                     ...(transition.fields === undefined ? {} : schemas.recorded(transition.fields)),
+                    ...(transition.carry === undefined ? {} : CARRY_INPUT.shape),
                 }),
                 output: schemas.row,
             }),
@@ -290,8 +331,134 @@ export const Transitions = {
                     );
                 }
 
-                return Method.handle(this, context);
+                // write the state, then carry the objects the transition moves
+                const row = await Method.handle(this, context);
+                if (transition.carry !== undefined) {
+                    const { carryTo } = CARRY_INPUT.parse(context.input);
+                    await Transitions.carry(context, transition.carry, carryTo);
+                }
+
+                return row;
             },
         });
+    },
+
+    /** Resolve a carry's moved type and its field referring back, refusing an invalid carry. */
+    carried(
+        object: ObjectType,
+        relations: RelationGraph,
+        carry: Carry,
+    ): { readonly object: ObjectType; readonly field: string } {
+        // require a relation to many objects by one reference back to the type
+        const relation = relations.relations.of(object.table)[carry.relation];
+        const carried = relations.objects.find((each) => each.table === relation?.table);
+        const on = relation?.on;
+        const found =
+            carried === undefined || on?.kind !== "key" || relation?.cardinality !== "many"
+                ? undefined
+                : Object.entries(carried.fields).find(
+                      ([name, declared]) => declared.key(name) === on.column,
+                  );
+        if (carried === undefined || found === undefined) {
+            throw new TypeError(
+                `carry '${carry.relation}' of object '${object.name}' is invalid: names no reference to it`,
+            );
+        }
+
+        // require the conditions to compare the types' own fields
+        const conditions = [
+            [carry.where, carried],
+            [carry.into, object],
+        ] as const;
+        for (const [condition, type] of conditions) {
+            if (condition !== undefined) {
+                Predicate.compile(
+                    Condition.resolve(condition, Namespace.fields(type.table)),
+                    type.table,
+                );
+            }
+        }
+
+        return { object: carried, field: found[0] };
+    },
+
+    /** Move an object's carried objects to another object of its type, out of any for null. */
+    async carry(
+        context: MethodCall<MethodConfiguration, unknown, string>,
+        carry: Carry,
+        to: ObjectReference | null,
+    ): Promise<void> {
+        // read the carried type and the container it moves them to, none for null
+        const { object } = context;
+        const { object: carried, field } = Transitions.carried(object, context.relations, carry);
+        const container = to === null ? null : await Transitions.container(context, carry, to);
+
+        // read the objects it moves, refusing more than one transaction moves
+        const where = {
+            AND: [
+                { [field]: { id: context.id } },
+                ...(carry.where === undefined ? [] : [carry.where]),
+            ],
+        };
+        const rows = await context.read(carried).findMany({ where, limit: MAX_CARRY + 1 });
+        if (rows.length > MAX_CARRY) {
+            throw ObjectError.of(
+                "MOVE_INVALID",
+                `${object.name} '${context.id}' is invalid: carries more than ${MAX_CARRY} of '${carry.relation}'`,
+            );
+        }
+
+        // move each through its own update as the caller, which checks and records each
+        const calls = rows.map((row) => {
+            const { id, scope } = CARRIED_ROW.parse(row);
+
+            return carried.record("update", { id, [field]: container }, scope);
+        });
+        await context.mutate(context.caller, calls);
+    },
+
+    /** Read the container a carry moves to, refusing the object itself and one outside `into`. */
+    async container(
+        context: MethodCall<MethodConfiguration, unknown, string>,
+        carry: Carry,
+        to: ObjectReference,
+    ): Promise<ObjectReference> {
+        // refuse another type
+        const { object } = context;
+        if (!object.isTypeOf(to)) {
+            throw ObjectError.of(
+                "MOVE_INVALID",
+                `${object.name} '${context.id}' is invalid: carries to a ${to.type}`,
+            );
+        }
+
+        // refuse the object itself
+        const id = object.identifier(to.id);
+        if (id === context.id) {
+            throw ObjectError.of(
+                "MOVE_INVALID",
+                `${object.name} '${id}' is invalid: carries to itself`,
+            );
+        }
+
+        // require the container
+        const objects = context.read(object);
+        const found = await objects.findFirst({ where: { id } });
+        if (found === undefined) {
+            throw ObjectError.of("REFERENCE_NOT_FOUND", `${object.name} '${id}' not found`);
+        }
+
+        // refuse a container outside the condition the carry asks of it
+        const isInto =
+            carry.into === undefined ||
+            (await objects.findFirst({ where: { AND: [{ id }, carry.into] } })) !== undefined;
+        if (!isInto) {
+            throw ObjectError.of(
+                "MOVE_INVALID",
+                `${object.name} '${id}' is invalid: outside where '${carry.relation}' may move`,
+            );
+        }
+
+        return object.reference(CARRIED_ROW.parse(found).scope, id);
     },
 };

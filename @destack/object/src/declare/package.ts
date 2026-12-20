@@ -25,6 +25,7 @@ import { template } from "../template/template.ts";
 import { RelationGraph } from "../query/query.ts";
 import { ObjectType } from "../object/object.ts";
 import { presentableTrait } from "../trait/presentable.ts";
+import { Transitions } from "../trait/transition.ts";
 
 /** A package's error family. */
 export type PackageErrors = Pick<
@@ -241,6 +242,17 @@ function handleOf<const Options extends PackageOptions, Identity extends object>
                 "DEFINITION_INVALID",
                 `history content '${missing}' of object '${object.name}' is invalid: names no inverse of a single reference`,
             );
+        }
+    }
+
+    // refuse a transition carrying objects by no reference back to its type
+    for (const object of graph.objects) {
+        for (const declared of Object.values(object.fields)) {
+            for (const transition of Object.values(declared.machine?.transitions ?? {})) {
+                if (transition.carry !== undefined) {
+                    Transitions.carried(object, graph, transition.carry);
+                }
+            }
         }
     }
 

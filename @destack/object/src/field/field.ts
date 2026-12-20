@@ -42,7 +42,7 @@ import {
     textEnum,
     Variant,
 } from "@destack/db";
-import { Message, NumberFormat, type Localization } from "@destack/locale";
+import { Message, NumberFormat, type Localization, t } from "@destack/locale";
 import {
     schema,
     toJsonSchema,
@@ -70,6 +70,9 @@ import {
     type TextSpan,
 } from "../sequence/index.ts";
 import { OBJECT_SCHEMAS } from "../trait/presentable.ts";
+
+/** The label of the container a carrying transition moves the objects to. */
+const CARRY_LABEL = t.context("label")`move to`;
 
 /** The rollups that keep a related value, typed as the measured field. */
 export const KEPT_ROLLUPS: ReadonlySet<Rollup> = new Set(["min", "max", "last"]);
@@ -224,9 +227,34 @@ export interface StateMachine {
                 readonly title?: Message;
                 /** The icon of the transition's action. */
                 readonly icon?: IconName;
+                /** The objects the transition moves to another container its call names. */
+                readonly carry?: Carry;
             }
         >
     >;
+}
+
+/** The input a carrying transition takes. */
+export const Carry = {
+    /** Declare the input of a carrying transition: the object of the type it moves to. */
+    fields(object: ObjectType): Readonly<Record<string, Field>> {
+        return {
+            carryTo: field
+                .reference(() => object)
+                .optional()
+                .labeled(CARRY_LABEL),
+        };
+    },
+};
+
+/** The objects of a relation a transition moves from its object to another of the type. */
+export interface Carry {
+    /** The relation of the objects it moves, which a single reference back to the type derives. */
+    readonly relation: string;
+    /** The condition the moved objects meet, all of the relation's where absent. */
+    readonly where?: JsonCondition;
+    /** The condition the container they move to meets, any where absent. */
+    readonly into?: JsonCondition;
 }
 
 /** Where a state lies in its machine: initial, final as the machine declares, else active. */
