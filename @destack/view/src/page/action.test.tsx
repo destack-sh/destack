@@ -581,7 +581,7 @@ test("read inputs from the handler", async () => {
         move,
         {
             run: () => undefined,
-            chosen: (input, element) => [input, element === task ? "task" : "page"],
+            current: (input, element) => [input, element === task ? "task" : "page"],
             target: () => "Pack",
         },
         task,
@@ -592,7 +592,7 @@ test("read inputs from the handler", async () => {
         input === undefined
             ? undefined
             : [
-                  actions.chosen(move, input, element),
+                  actions.current(move, input, element),
                   await actions.targetTitle(move, element, localization),
               ];
 
@@ -612,14 +612,14 @@ test("title a set value and leave out an unset one", async () => {
     });
     const [set, setSet] = createSignal<JsonValue>("large");
     const actions = new ActionRegistry();
-    actions.handle(size, { run: () => undefined, chosen: () => [set()] });
+    actions.handle(size, { run: () => undefined, current: () => [set()] });
     const { container } = render(
         () => {
             const own = useAction(() => ({ action: size, element: null }));
 
             return (
                 <Loading fallback="">
-                    <output>{titlesOf(own.chosen())}</output>
+                    <output>{titlesOf(own.current())}</output>
                 </Loading>
             );
         },

@@ -41,8 +41,8 @@ export interface ActionState {
     readonly choices: Accessor<readonly Choice[]>;
     /** List the values the input has: its handler's, else each value its rows have, once. */
     readonly values: Accessor<readonly JsonValue[]>;
-    /** The chosen values as titled choices. */
-    readonly chosen: Accessor<readonly Choice[]>;
+    /** The current values as titled choices. */
+    readonly current: Accessor<readonly Choice[]>;
     /** Report whether a choice is one of those values. */
     readonly isChosen: (choice: Choice) => boolean;
     /** Run it as a person does, with the input's value where it is given one. */
@@ -122,7 +122,7 @@ export function useAction<Inputs extends ActionInputs>(
         () => {
             const own = followed();
 
-            return own === undefined ? [] : actions.chosen(own.action, own.input, own.element);
+            return own === undefined ? [] : actions.current(own.action, own.input, own.element);
         },
         { equals: sameJsonValues },
     );
@@ -165,8 +165,8 @@ export function useAction<Inputs extends ActionInputs>(
     );
     const keys = createMemo(() => new Set(values().map((value) => JSON.stringify(value))));
 
-    // title each chosen value
-    const chosen = createMemo(
+    // title each current value
+    const current = createMemo(
         (): readonly Choice[] | Promise<readonly Choice[]> => {
             // drop an unset value unless the input lists one, such as no priority
             const own = place();
@@ -193,7 +193,7 @@ export function useAction<Inputs extends ActionInputs>(
         isListed,
         choices,
         values,
-        chosen,
+        current,
         isChosen: (choice) => keys().has(JSON.stringify(choice.value)),
         start: (value) => {
             // refuse a start without a place, or a value without the one input it answers

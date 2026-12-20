@@ -260,7 +260,7 @@ export interface ActionHandler<Inputs extends ActionInputs = ActionInputs> {
     /** List the values a person picks an input from where they are, such as a board's columns. */
     readonly choices?: (input: string, element: Element | null) => readonly Choice[];
     /** Read the values an input has where the person is, which its list marks. */
-    readonly chosen?: (input: string, element: Element | null) => readonly JsonValue[];
+    readonly current?: (input: string, element: Element | null) => readonly JsonValue[];
     /** Title what it runs on where the person is, such as a tab, absent for the page's own. */
     readonly target?: (element: Element | null) => string | undefined;
     /** Report whether the handler runs where the person is, read reactively, as menus validate. */
@@ -304,8 +304,8 @@ export interface ActionState {
     readonly choices: Accessor<readonly Choice[]>;
     /** List the values the input has: its handler's, else each value its rows have, once. */
     readonly values: Accessor<readonly JsonValue[]>;
-    /** The chosen values as titled choices. */
-    readonly chosen: Accessor<readonly Choice[]>;
+    /** The current values as titled choices. */
+    readonly current: Accessor<readonly Choice[]>;
     /** Report whether a choice is one of those values. */
     readonly isChosen: (choice: Choice) => boolean;
     /** Run it as a person does, with the input's value where it is given one. */
@@ -753,7 +753,7 @@ export function Editor(properties: {
 
 ### Draw an action's choices
 
-`useAction` lists the choices of an action, and marks the chosen ones.
+`useAction` lists the choices of an action, and marks the current ones.
 
 ```tsx
 import type { Action } from "@destack/object";

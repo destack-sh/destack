@@ -139,7 +139,7 @@ export interface ActionHandler<Inputs extends ActionInputs = ActionInputs> {
     /** List the values a person picks an input from where they are, such as a board's columns. */
     readonly choices?: (input: string, element: Element | null) => readonly Choice[];
     /** Read the values an input has where the person is, which its list marks. */
-    readonly chosen?: (input: string, element: Element | null) => readonly JsonValue[];
+    readonly current?: (input: string, element: Element | null) => readonly JsonValue[];
     /** Title what it runs on where the person is, such as a tab, absent for the page's own. */
     readonly target?: (element: Element | null) => string | undefined;
     /** Report whether the handler runs where the person is, read reactively, as menus validate. */
@@ -546,7 +546,7 @@ export class ActionRegistry {
 
         return (
             (handled !== undefined &&
-                this.#chosen(key, focus) !== undefined &&
+                this.#handling(key, focus) !== undefined &&
                 isGiven(handled, places, given)) ||
             (action.call !== undefined &&
                 this.#client(action.call) !== undefined &&
@@ -562,7 +562,7 @@ export class ActionRegistry {
         const [listing] = this.#listing;
         listing();
         const handled = [...this.#actions].flatMap(([key, action]) => {
-            const handling = this.#chosen(key, focus);
+            const handling = this.#handling(key, focus);
 
             return handling === undefined || !isGiven(action, places, {})
                 ? []
@@ -697,7 +697,7 @@ export class ActionRegistry {
     isOn(action: Action, element: Element | null): boolean | undefined {
         const key = DeclarationReference.key(action.reference);
 
-        return this.#chosen(key, element)?.handler.isOn?.(element);
+        return this.#handling(key, element)?.handler.isOn?.(element);
     }
 
     /** List the inputs an action still asks for at an element, beside those given. */
@@ -805,7 +805,7 @@ export class ActionRegistry {
         }
 
         // count objects, title a choice the input or the handler lists, and write any other value
-        const handler = this.#chosen(
+        const handler = this.#handling(
             DeclarationReference.key(action.reference),
             element,
         )?.handler;
@@ -846,7 +846,7 @@ export class ActionRegistry {
         element: Element | null,
         given: Partial<ValuesOf<Inputs>>,
     ): boolean {
-        const handler = this.#chosen(
+        const handler = this.#handling(
             DeclarationReference.key(action.reference),
             element,
         )?.handler;
@@ -864,7 +864,7 @@ export class ActionRegistry {
             kind === "choice" ||
             kind === "variant" ||
             kind === "person" ||
-            this.#chosen(key, element)?.handler.choices !== undefined
+            this.#handling(key, element)?.handler.choices !== undefined
         );
     }
 
@@ -892,7 +892,7 @@ export class ActionRegistry {
         localization: Localization,
     ): Promise<readonly Choice[]> {
         // take what the handler lists
-        const handling = this.#chosen(DeclarationReference.key(action.reference), element);
+        const handling = this.#handling(DeclarationReference.key(action.reference), element);
         const handled = handling?.handler.choices?.(input.name, element) ?? [];
         const taken = input.type;
 
@@ -1255,7 +1255,7 @@ export class ActionRegistry {
     ): Promise<Choice> {
         // take the handler's listed choice, else the input's title of a value other than an object
         const key = DeclarationReference.key(action.reference);
-        const handled = this.#chosen(key, element)?.handler.choices?.(input.name, element) ?? [];
+        const handled = this.#handling(key, element)?.handler.choices?.(input.name, element) ?? [];
         const listed = handled.find((each) => JSON.stringify(each.value) === JSON.stringify(value));
         const { kind } = input.type;
         if (listed !== undefined) {
@@ -1285,14 +1285,14 @@ export class ActionRegistry {
     }
 
     /** List the values an input has as the action's handler tells, absent where it tells none. */
-    chosen(
+    current(
         action: Action,
         input: ActionInput,
         element: Element | null,
     ): readonly JsonValue[] | undefined {
         const key = DeclarationReference.key(action.reference);
 
-        return this.#chosen(key, element)?.handler.chosen?.(input.name, element);
+        return this.#handling(key, element)?.handler.current?.(input.name, element);
     }
 
     /** List the objects an action runs on at an element, following the places that give them. */
@@ -1374,7 +1374,7 @@ export class ActionRegistry {
             try {
                 for await (const rows of Subscription.values(live, stopping)) {
                     const values = rows.map((row) =>
-                        call.chosen(input, JsonValue.object(row), type),
+                        call.current(input, JsonValue.object(row), type),
                     );
                     read.set(scope, values);
                     if (read.size === spaces.size) {
@@ -1408,7 +1408,7 @@ export class ActionRegistry {
     ): Promise<string | undefined> {
         // take the handler's, for an action of the page's own
         const key = DeclarationReference.key(action.reference);
-        const handled = this.#chosen(key, element)?.handler.target?.(element);
+        const handled = this.#handling(key, element)?.handler.target?.(element);
         const { target } = action;
         if (handled !== undefined || target?.type.kind !== "object") {
             return handled;
@@ -1762,7 +1762,7 @@ export class ActionRegistry {
         const bindings = this.actions(focus).flatMap((action) => {
             // take one handled in the part, where its focus may be
             const key = DeclarationReference.key(action.reference);
-            const handler = this.#chosen(key, focus)?.element;
+            const handler = this.#handling(key, focus)?.element;
             const isOwn = part === undefined || (handler !== undefined && part.contains(handler));
             const isPointed = isLoose && focus !== null;
             const isBound =
@@ -1986,7 +1986,7 @@ export class ActionRegistry {
     ): Promise<readonly unknown[] | undefined> {
         // find the handler the element chooses, else the client calling the method
         const key = DeclarationReference.key(action.reference);
-        const handler = this.#chosen(key, element)?.handler;
+        const handler = this.#handling(key, element)?.handler;
         const { call } = action;
         const client = call === undefined ? undefined : this.#client(call);
         if (handler === undefined && (call === undefined || client === undefined)) {
@@ -2550,7 +2550,7 @@ export class ActionRegistry {
     }
 
     /** Choose who handles an action: the innermost around the focus, else the page's latest. */
-    #chosen(key: string, focus: Element | null): Handling | undefined {
+    #handling(key: string, focus: Element | null): Handling | undefined {
         // take the first enabled handler of the innermost element that has one, the page's latest
         const [version] = this.#version(key);
         version();

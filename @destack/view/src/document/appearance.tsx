@@ -89,7 +89,7 @@ export function createAppearance(options: AppearanceOptions = {}): LocalAppearan
     // change it by the appearance setting's action, marking the one chosen
     const stop = useActions().handle(appearance.action, {
         run: ({ values }) => place(values.value),
-        chosen: () => [chosen()],
+        current: () => [chosen()],
     });
     onCleanup(stop);
 

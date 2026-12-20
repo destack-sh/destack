@@ -58,7 +58,7 @@ test("store and apply an appearance by its setting's action", async () => {
     const read = () => [
         local?.appearance(),
         local?.resolvedAppearance(),
-        actions.chosen(appearance.action, input, null),
+        actions.current(appearance.action, input, null),
         tab.storage.local.getItem("site-appearance"),
         document.documentElement.style.colorScheme,
     ];
