@@ -1069,9 +1069,22 @@ export class Field<Configuration extends FieldConfiguration = FieldConfiguration
 
     /** Whether the field is a rollup keeping a related value, such as the newest health. */
     get isKept(): boolean {
-        const { source } = this;
+        return this.kept !== undefined;
+    }
 
-        return source.builder === "rollup" && KEPT_ROLLUPS.has(source.arguments[0]);
+    /** The relation and column a rollup keeping a related value reads, undefined for others. */
+    get kept():
+        | { readonly measure: Rollup; readonly via: string; readonly column: string }
+        | undefined {
+        // read a rollup keeping a column, which its options always name
+        const { source } = this;
+        if (source.builder !== "rollup" || !KEPT_ROLLUPS.has(source.arguments[0])) {
+            return undefined;
+        }
+        const [measure, via, options] = source.arguments;
+        const column = present(options?.column, `the column of a ${measure} rollup`);
+
+        return { measure, via, column };
     }
 
     /** The expression a rollup computes on each read, none for another field. */
