@@ -16,6 +16,7 @@ import {
     createSignal,
     For,
     type JSX,
+    lazy,
     onCleanup,
     Show,
     untrack,
@@ -95,13 +96,15 @@ import {
     PopoverTrigger,
 } from "../popover/index.ts";
 import { Switch } from "../switch/index.ts";
-import {
-    FilesContext,
-    GlyphInput,
-    type InputProperties,
-    ValueInput,
-} from "../value-field/index.ts";
+import type { InputProperties } from "../value-field/input.tsx";
+import { FilesContext } from "../value-field/state.tsx";
+import { ValueInput } from "../value-field/value-field.tsx";
 import { Form, FormSubmit } from "../form/index.ts";
+
+/** The lazy-loaded glyph picker input for action dialogs. */
+const GlyphInput = lazy(() =>
+    import("../value-field/glyph.tsx").then((module) => ({ default: module.GlyphInput })),
+);
 
 /** The kinds of input a person picks from a list, however short. */
 const PICKED_KINDS: ReadonlySet<string> = new Set(["object", "choice", "person"]);
@@ -913,21 +916,23 @@ function ActionCreation(properties: ActionInputsProperties): JSX.Element {
                 <div {...style.attrs(styles.title)}>
                     <Show when={icon}>
                         {(input) => (
-                            <GlyphInput
-                                mixed={false}
-                                type={input().type}
-                                aria-label={input().title(locale())}
-                                required={false}
-                                disabled={false}
-                                value={values()[input().name]}
-                                onValueChange={(value) => onValueChange(input().name, value)}
-                                color={hue()}
-                                onColorChange={
-                                    tint === undefined
-                                        ? undefined
-                                        : (value) => onValueChange(tint.name, value)
-                                }
-                            />
+                            <Loading>
+                                <GlyphInput
+                                    mixed={false}
+                                    type={input().type}
+                                    aria-label={input().title(locale())}
+                                    required={false}
+                                    disabled={false}
+                                    value={values()[input().name]}
+                                    onValueChange={(value) => onValueChange(input().name, value)}
+                                    color={hue()}
+                                    onColorChange={
+                                        tint === undefined
+                                            ? undefined
+                                            : (value) => onValueChange(tint.name, value)
+                                    }
+                                />
+                            </Loading>
                         )}
                     </Show>
                     <Show when={heading}>

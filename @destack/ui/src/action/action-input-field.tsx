@@ -2,7 +2,8 @@ import type { ActionInput } from "@destack/object";
 import type { JsonValue } from "@destack/schema";
 import { type JSX, useLocale } from "@destack/view";
 import type { FieldOrientation } from "../field/index.ts";
-import { type InputProperties, ValueField } from "../value-field/index.ts";
+import type { InputProperties } from "../value-field/input.tsx";
+import { ValueField } from "../value-field/value-field.tsx";
 
 /** The properties of an input's field. */
 export interface ActionInputFieldProperties {

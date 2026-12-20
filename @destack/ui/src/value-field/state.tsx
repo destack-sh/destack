@@ -1,9 +1,19 @@
 import { Icon } from "../icon/index.ts";
 import type { IconName } from "@destack/icon/name";
+import type { ObjectType } from "@destack/object";
+import type { ObjectCollection } from "@destack/object/client";
 import { t } from "@destack/locale";
 import * as style from "@destack/style";
 import { color, space } from "@destack/theme/tokens.stylex";
-import { type Accessor, createContext, type JSX, Show, useContext, useLocale } from "@destack/view";
+import {
+    type Accessor,
+    createContext,
+    type JSX,
+    type LookupObject,
+    Show,
+    useContext,
+    useLocale,
+} from "@destack/view";
 import { Button } from "../button/index.ts";
 import { FieldLabel } from "../field/field.tsx";
 import { Tooltip, TooltipContent, TooltipTrigger } from "../tooltip/index.ts";
@@ -56,6 +66,17 @@ export const ValueMarkContext = createContext<ValueMark | null>(null);
 
 /** The heading of the nearest value's field, for the set of parts that draws its legend. */
 export const ValueHeadingContext = createContext<ValueHeading | null>(null);
+
+/** Where the files of an object being edited go, and the object, whose stored files show. */
+export interface ObjectFiles {
+    /** The collection of the object, which sends its files. */
+    readonly collection: Pick<ObjectCollection<ObjectType>, "upload">;
+    /** The object, null while a form creates it. */
+    readonly object: LookupObject | null;
+}
+
+/** The files of the nearest object being edited, as in a form or on its page, null outside one. */
+export const FilesContext = createContext<ObjectFiles | null>(null);
 
 /** Read the heading of the nearest value's field, null outside one or once a set took it. */
 export function useValueHeading(): ValueHeading | null {

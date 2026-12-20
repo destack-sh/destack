@@ -13,6 +13,8 @@ import {
 import {
     createMemo,
     createSignal,
+    lazy,
+    Loading,
     Show,
     type JSX,
     untrack,
@@ -23,9 +25,6 @@ import { useSchemaInputs } from "./inputs.tsx";
 import { ListInput } from "./list.tsx";
 import { StructInput, VariantInput } from "./structure.tsx";
 import { LinkInput } from "./link.tsx";
-import { RichTextInput } from "./rich.tsx";
-import { DateField } from "../date-field/index.ts";
-import { DateTimeField } from "../date-time-field/index.ts";
 import {
     Field,
     FieldAction,
@@ -52,6 +51,21 @@ import { FoundInput } from "./found.tsx";
 import { ObjectValueInput } from "./object.tsx";
 import { NumberFieldInput, NumberFieldPrefix } from "../number-field/index.ts";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "../input-group/index.ts";
+
+/** The lazy-loaded rich text value input. */
+const RichTextInput = lazy(() =>
+    import("./rich.tsx").then((module) => ({ default: module.RichTextInput })),
+);
+
+/** The lazy-loaded date field input. */
+const DateField = lazy(() =>
+    import("../date-field/index.ts").then((module) => ({ default: module.DateField })),
+);
+
+/** The lazy-loaded date-time field input. */
+const DateTimeField = lazy(() =>
+    import("../date-time-field/index.ts").then((module) => ({ default: module.DateTimeField })),
+);
 
 /** The kinds of values a person gives. */
 export type ValueKind = ActionType["kind"];
@@ -321,7 +335,9 @@ function KindInput(
     switch (type.kind) {
         case "text":
             return type.form === "spans" ? (
-                <RichTextInput {...properties} />
+                <Loading>
+                    <RichTextInput {...properties} />
+                </Loading>
             ) : (
                 <TextInput {...properties} />
             );
@@ -464,28 +480,32 @@ function BooleanInput(properties: ValueInputProperties): JSX.Element {
 /** Render the input of an instant. */
 function InstantInput(properties: ValueInputProperties): JSX.Element {
     return (
-        <DateTimeField
-            aria-label={properties["aria-label"]}
-            aria-describedby={properties["aria-describedby"]}
-            value={typeof properties.value === "number" ? properties.value : undefined}
-            required={properties.required}
-            disabled={properties.disabled}
-            onValueChange={(value) => properties.onValueChange(value)}
-        />
+        <Loading>
+            <DateTimeField
+                aria-label={properties["aria-label"]}
+                aria-describedby={properties["aria-describedby"]}
+                value={typeof properties.value === "number" ? properties.value : undefined}
+                required={properties.required}
+                disabled={properties.disabled}
+                onValueChange={(value) => properties.onValueChange(value)}
+            />
+        </Loading>
     );
 }
 
 /** Render the input of a calendar date. */
 function DateInput(properties: ValueInputProperties): JSX.Element {
     return (
-        <DateField
-            aria-label={properties["aria-label"]}
-            aria-describedby={properties["aria-describedby"]}
-            value={PlainDate.safeParse(properties.value).data}
-            required={properties.required}
-            disabled={properties.disabled}
-            onValueChange={(value) => properties.onValueChange(value)}
-        />
+        <Loading>
+            <DateField
+                aria-label={properties["aria-label"]}
+                aria-describedby={properties["aria-describedby"]}
+                value={PlainDate.safeParse(properties.value).data}
+                required={properties.required}
+                disabled={properties.disabled}
+                onValueChange={(value) => properties.onValueChange(value)}
+            />
+        </Loading>
     );
 }
 
