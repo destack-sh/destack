@@ -1,7 +1,15 @@
 import { TelemetryScope } from "@destack/telemetry";
 import { ViewState } from "../declare/state.ts";
 import type { JSX } from "@solidjs/web";
-import { creating, layout, ObjectType, Place } from "@destack/object";
+import {
+    creating,
+    favorite,
+    layout,
+    ObjectType,
+    Place,
+    presentableTrait,
+    toggleFavorite,
+} from "@destack/object";
 import { canonicalize, present, schema } from "@destack/schema";
 import * as style from "@destack/style";
 import { ObjectReference, ObjectTypeReference } from "@destack/sync";
@@ -27,7 +35,7 @@ import type { ObjectLookup } from "../scope/lookup.ts";
 import { type Shell, useShell } from "../frame/shell.tsx";
 import { useLocale } from "../page/locale.ts";
 import { useObject } from "../scope/lookup.ts";
-import { useActionContext, useClient } from "../scope/query.ts";
+import { useActionContext, useClient, useQuery } from "../scope/query.ts";
 import { LocationState, type Navigate, useLocation, type ViewLocation } from "./location.ts";
 
 /** The identifier of a saved layout. */
@@ -85,6 +93,11 @@ export function Outlet<State extends schema.Object>(
             return type === undefined ? new Place() : new Place().with(creating(type), {});
         }),
     );
+
+    // star the object the person is on, where the view opens favorites
+    if (properties.view.objects.some((type) => type.same(favorite))) {
+        useFavoriteToggle(properties.view);
+    }
 
     // hold the route's element, where a lost focus moves
     let root: HTMLDivElement | undefined;
@@ -180,6 +193,68 @@ export function Outlet<State extends schema.Object>(
             );
         },
     });
+}
+
+/** Star the one object the person is on, or take its star away, through the page's actions. */
+function useFavoriteToggle(view: View): void {
+    // follow the person's stars, matched by the whole reference of what each stars
+    const actions = useActions();
+    const client = useClient({ favorite });
+    const stars = useQuery(() => client.favorite.findMany({}));
+
+    // star only the objects of the view's types a sidebar titles
+    const starrable = new Set(
+        view.objects
+            .filter((type) => type.has(presentableTrait))
+            .map((type) => ObjectTypeReference.key(type.typeReference)),
+    );
+
+    // take the one selected object, else the nearest current one
+    const objectAt = (element: Element | null): ObjectReference | undefined => {
+        const selection = actions.selection(element);
+        // the one selected object
+        if (selection.length === 1) {
+            return selection[0];
+        }
+        // none among several selected
+        else if (selection.length > 1) {
+            return undefined;
+        }
+        // the nearest current object
+        else {
+            return Place.currents(actions.places(element)).at(0);
+        }
+    };
+    const starOf = (element: Element | null) => {
+        const object = objectAt(element);
+        const key = object === undefined ? undefined : ObjectReference.key(object);
+
+        return stars().find((row) => ObjectReference.key(row.object) === key);
+    };
+
+    // star an object without one, else take its star away
+    onCleanup(
+        actions.handle(toggleFavorite, {
+            isEnabled: (element) => {
+                const object = objectAt(element);
+
+                return object !== undefined && starrable.has(ObjectTypeReference.key(object));
+            },
+            isOn: (element) => starOf(element) !== undefined,
+            run: async ({ element }) => {
+                const starred = starOf(element);
+                // star it
+                if (starred === undefined) {
+                    const object = present(objectAt(element), "the object");
+                    await client.favorite.create({ object });
+                }
+                // take its star away
+                else {
+                    await client.favorite.delete({ id: starred.id });
+                }
+            },
+        }),
+    );
 }
 
 /** Fail the route as missing its object. */
