@@ -3,6 +3,11 @@ import { Condition, Predicate, Table, TABLE } from "@destack/db";
 import { type ObjectConnection } from "@destack/object/client";
 import {
     Claim,
+    type Flag,
+    type FlagContext,
+    type FlagObjects,
+    InputSchema,
+    FlagSet,
     ObjectCalendarDisplay,
     ObjectError,
     ObjectType,
@@ -32,8 +37,15 @@ import { CommandFailure, Interrupt } from "../command/failure.ts";
 import type { CommandContext } from "../command/context.ts";
 import type { Live } from "../terminal/index.ts";
 
-import { type FileFlag, FlagSet, INPUT_OPTION, LIST_OPTIONS, SEARCH_OPTION } from "./flag.ts";
-import type { DiscoveryEntry } from "./discovery.ts";
+import {
+    CommandFlagSet,
+    INPUT_OPTION,
+    LIST_OPTIONS,
+    ListOptions,
+    REVISION_OPTION,
+    SEARCH_OPTION,
+} from "./flag.ts";
+import type { Discovery, DiscoveryEntry } from "./discovery.ts";
 import { ObjectWatch } from "./status.ts";
 import type { DiscoveryStore } from "@destack/object/client";
 import {
@@ -398,29 +410,26 @@ function listCommand(noun: DiscoveryType): CommandBody {
             // offer a search where the type is searchable
             const searched = noun.type.definition.searchable === undefined ? {} : SEARCH_OPTION;
 
-            return { ...FlagSet.rows(noun.type).options(), ...LIST_OPTIONS, ...searched };
+            return {
+                ...CommandFlagSet.options(FlagSet.filter(noun.type)),
+                ...LIST_OPTIONS,
+                ...searched,
+            };
         },
         async run(call, context) {
-            // read the keys the flags give as identifiers
-            const { isJson: json } = call;
-            const flags = FlagSet.rows(noun.type);
-            const given = await identifyFlags(context, flags, call.options);
-
-            // read the filter's values, such as @me, where the command acts
+            // read the flags where the command acts, @me as the person
+            const { isJson: json, options } = call;
             const remote = await noun.client(context);
             const acting = await noun.context(context, remote);
-            const filter = flags.filter(
-                acting.subject?.id,
-                context.environment.clock.now(),
-                context.environment.timeZone,
+            const flags = new CommandFlagSet(
+                FlagSet.filter(noun.type),
+                await flagContext(noun, remote, context),
             );
+            const list = new ListOptions(noun.type, options, flags);
 
-            // find the people the flags give, then build the query
-            const options = await flags.addressFilter(given, filter, (named) =>
-                context.subject(named),
-            );
-            const where = flags.condition(options, filter);
-            const orderBy = flags.order(options);
+            // build the query from the flags, --where and --search
+            const where = await list.condition();
+            const orderBy = list.order();
             const limit = CommandOption.count(options["limit"], "limit");
             const phase = listPhase(CommandOption.string(options["phase"], "phase"));
             const query = {
@@ -431,7 +440,7 @@ function listCommand(noun: DiscoveryType): CommandBody {
             };
 
             // shape a layout: a table's columns from --fields, its query and its window bound to now
-            const named = flags.columns(options);
+            const named = list.columns();
             const shape = (layout: Layout): Shaped => {
                 // draw a table by the named columns, else the layout's display
                 const display =
@@ -1096,8 +1105,11 @@ function methodCommand(noun: DiscoveryType, method: string, id: string | undefin
         isJson: true,
         get options() {
             return {
-                ...FlagSet.input(noun.type, method).options(),
+                ...CommandFlagSet.options(FlagSet.method(noun.type, method)),
                 ...INPUT_OPTION,
+                ...("revision" in InputSchema.fields(noun.type.input(method)).shape
+                    ? REVISION_OPTION
+                    : {}),
                 ...(noun.type.isDestructive(method) ? YES_OPTION : {}),
                 ...(noun.type.conditions.length > 0 ? WAIT_OPTION : {}),
             };
@@ -1109,8 +1121,8 @@ function methodCommand(noun: DiscoveryType, method: string, id: string | undefin
                 await requireConfirmation(method, noun, id, options, context);
             }
 
-            // read the flags, whose references the method resolves by key
-            const flags = FlagSet.input(noun.type, method);
+            // read the method's flags
+            const flags = FlagSet.method(noun.type, method);
 
             // locate the object, else take the type's store
             const { remote, id: target } =
@@ -1130,7 +1142,7 @@ function methodCommand(noun: DiscoveryType, method: string, id: string | undefin
                       };
 
             // refuse an input that lacks a required one before calling
-            flags.require(method, input);
+            flags.require(input);
 
             // take the texts the type's replace writes
             const kind = noun.type.method(method).kind;
@@ -1238,15 +1250,22 @@ async function requireConfirmation(
 /** Build the command running a declared action's call on a matching object, or on its scope. */
 function actionCommand(noun: DiscoveryType, action: Action, id: string | undefined): Command {
     const call = present(action.call, `the call of action '${action.name}'`);
-    const flags = () => FlagSet.action(noun.type, call.inputs, call.target);
+    const flags = () =>
+        FlagSet.of(
+            noun.type,
+            call.inputs.filter(({ name }) => name !== call.target),
+        );
 
     return {
         description: TERMINAL_SOURCE.render(action.title),
         isJson: true,
         get options() {
             return {
-                ...flags().options(),
+                ...CommandFlagSet.options(flags()),
                 ...INPUT_OPTION,
+                ...("revision" in InputSchema.fields(call.object.input(call.method)).shape
+                    ? REVISION_OPTION
+                    : {}),
                 ...(call.isDestructive ? YES_OPTION : {}),
                 ...(noun.type.conditions.length > 0 ? WAIT_OPTION : {}),
             };
@@ -1313,26 +1332,6 @@ function actionCommand(noun: DiscoveryType, action: Action, id: string | undefin
     };
 }
 
-/** Read the keys given to flags of identifiers as the identifiers of their objects. */
-async function identifyFlags(
-    context: CommandContext,
-    flags: FlagSet,
-    options: CommandCall["options"],
-): Promise<CommandCall["options"]> {
-    return flags.identify(options, async (identity, value) => {
-        // find the noun listing objects of the identity
-        const noun = (await context.discovery()).identity(identity);
-        if (noun === undefined) {
-            throw CliError.of(
-                "USAGE_INVALID",
-                `'${value}' is invalid: unknown '${identity}' here, so give its identifier`,
-            );
-        }
-
-        return (await (await noun.open(context)).locate(value, context)).id;
-    });
-}
-
 /** Find the subject a typed mention names: an object by identifier or live key, else a person. */
 async function mentionOf(word: string, context: CommandContext): Promise<Subject> {
     // find the types whose identifier or live number the word is
@@ -1368,71 +1367,108 @@ async function mentionOf(word: string, context: CommandContext): Promise<Subject
 /** Read a method's input: the JSON of --input, with the flags written over it. */
 async function methodInput(
     noun: DiscoveryType,
-    flags: FlagSet,
+    set: FlagSet,
     options: CommandCall["options"],
     remote: ObjectConnection,
     context: CommandContext,
 ): Promise<JsonObject> {
-    // read the JSON, with the flags as the person writes them
-    const filter = flags.filter(
-        await context.me(),
-        context.environment.clock.now(),
-        context.environment.timeZone,
-    );
     const given = await CommandOption.json(
         options["input"],
         "input",
         context.environment,
         context.terminal,
     );
+    const flags = new CommandFlagSet(set, await flagContext(noun, remote, context));
 
-    // send the files the flags give paths of
-    const sent = new Map<FileFlag, JsonValue>();
-    for (const { flag, path } of flags.files(options)) {
-        sent.set(flag, path === undefined ? null : await sendFile(flag, path, remote, context));
+    return await flags.input(options, given);
+}
+
+/** Read flags where a command acts: as the person, finding objects through discovery. */
+async function flagContext(
+    noun: DiscoveryType,
+    remote: ObjectConnection,
+    context: CommandContext,
+): Promise<FlagContext> {
+    const discovery = await context.discovery();
+
+    return {
+        me: await context.me(),
+        now: context.environment.clock.now(),
+        timeZone: context.environment.timeZone,
+        localization: TERMINAL_SOURCE,
+        find: (word, taken) => findOf(word, taken, discovery, remote, context),
+        identify: (word, identity) => identifierOf(word, identity, discovery, context),
+        word: (subject) => subject.id,
+        send: async (path, flag) => await sendFile(noun.type, flag, path, remote, context),
+    };
+}
+
+/** Find the subject a flag's word names: a mention, a person, or an object by key or identifier. */
+async function findOf(
+    word: string,
+    taken: FlagObjects,
+    discovery: Discovery,
+    remote: ObjectConnection,
+    context: CommandContext,
+): Promise<Subject> {
+    // find a mention and a person
+    if (taken === "mention") {
+        return await mentionOf(word, context);
+    } else if (taken.kind === "person") {
+        return await context.subject(word);
     }
 
-    // resolve each identifier flag's value
-    const checked = await flags.identify(options, async (identity, value) => {
-        // open the listed type the flag refers to
-        const listed = (await context.discovery()).identity(identity);
-        const found = await listed?.open(context);
+    // find the noun listing the one type, else the type the identifier's prefix names
+    const [only, ...others] = taken.types === "any" ? [] : taken.types;
+    const parsed = schema.anyIdentifier().safeParse(word);
+    const listed =
+        only !== undefined && others.length === 0
+            ? discovery.noun(only)
+            : parsed.success
+              ? discovery.identity(Identifier.prefix(parsed.data))
+              : undefined;
 
-        // read the value through its type
-        if (found !== undefined) {
-            return (await found.locate(value, context)).id;
-        }
+    // locate the object through its noun, taking an unlisted type's identifier as given
+    if (listed !== undefined) {
+        const found = await listed.open(context);
+        const { remote: located, id } = await found.locate(word, context);
 
-        // take the value of an unlisted type as given
-        return value;
-    });
+        return found.type.reference(scopeOf(located), id);
+    } else if (only !== undefined && others.length === 0) {
+        return { ...only, scope: scopeOf(remote), id: word };
+    }
 
-    // address the people the subject flags give, the subjects mentions in text flags name,
-    //  and the objects reference flags give in the connection's scope
-    const people = await flags.address(checked, (named) => context.subject(named));
-    const texts = await flags.mention(checked, (word) => mentionOf(word, context));
-    const scope = present(remote.scope, `the scope '${noun.name}' acts in`);
-    const discovery = await context.discovery();
-    const objects = flags.refer(checked, scope, (id) => {
-        // type an identifier by the noun listing its prefix
-        const parsed = schema.anyIdentifier().safeParse(id);
-        const owner = parsed.success
-            ? discovery.identity(Identifier.prefix(parsed.data))
-            : undefined;
-        if (owner === undefined) {
-            throw CliError.of(
-                "USAGE_INVALID",
-                `'${id}' is invalid: pass the identifier of an object a noun lists`,
-            );
-        }
+    // refuse a word no noun lists
+    throw CliError.of(
+        "USAGE_INVALID",
+        `'${word}' is invalid: pass the identifier of an object a noun lists`,
+    );
+}
 
-        return { packageId: owner.entry.packageId, type: owner.entry.type };
-    });
+/** Read the identifier of the object of an identity a word names, as given for an unlisted one. */
+async function identifierOf(
+    word: string,
+    identity: string,
+    discovery: Discovery,
+    context: CommandContext,
+): Promise<string> {
+    // locate it through the noun listing the identity
+    const listed = discovery.identity(identity);
+    if (listed !== undefined) {
+        const found = await listed.open(context);
 
-    // write the files over the input at their places
-    const input = { ...flags.input(checked, given, filter), ...people, ...texts, ...objects };
+        return (await found.locate(word, context)).id;
+    }
+    // take an identifier of an unlisted identity as given
+    else if (schema.identifier(identity).safeParse(word).success) {
+        return word;
+    }
 
-    return flags.write(input, sent);
+    // refuse a key no noun lists
+    throw CliError.of(
+        "USAGE_INVALID",
+        `'${word}' is invalid: pass the identifier of a '${identity}', as no noun lists them here`,
+    );
 }
 
 /** Replace texts of an object, each in a run of its own, and report each by the object's title. */
@@ -1466,7 +1502,8 @@ async function replaceTexts(
 
 /** Send a file at a path to a store, refusing a path without one. */
 async function sendFile(
-    flag: FileFlag,
+    object: ObjectType,
+    flag: Flag,
     path: string,
     remote: ObjectConnection,
     context: CommandContext,
@@ -1491,7 +1528,7 @@ async function sendFile(
     // refuse one its field does not take
     const { size } = status;
     const type = MediaType.of(path);
-    flag.require(path, type, size);
+    CommandFlagSet.require(object, flag, path, type, size);
 
     // send each part as it is read, under the file's own name
     const slice = (start: number, end: number) => ({

@@ -302,7 +302,7 @@ test("call cards from the command line", async () => {
         ),
         wrong: failure(
             "BAD_REQUEST",
-            `option '--cover' file '${text}' is invalid: wrong file type text/plain`,
+            `option '--cover' file '${text}' is invalid: wrong file type 'text/plain'`,
         ),
         root: await line(terminal, ["help"]),
         // list the verbs by journey, a line each, then the presentable nouns by app
@@ -354,12 +354,12 @@ Usage: destack card <command>
 
 Usage: destack card create
 
-  -h, --help              Show help
-      --json              Print JSON
-      --title <string>    The title
-      --cover <path>      The cover, from a file, null for none
-      --template <id>     Template
-      --input <json>      The method's input as a JSON object, - for stdin, @path for a file
+  -h, --help               Show help
+      --json               Print JSON
+      --template <key|id>  Template
+      --title <string>     The title
+      --cover <path>       The cover, from a file, null for none
+      --input <json>       The method's input as a JSON object, - for stdin, @path for a file
 `,
     });
 });
