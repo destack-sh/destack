@@ -19,7 +19,7 @@ import {
     type Signal,
     useContext,
 } from "solid-js";
-import { ObjectReference, ObjectTypeReference, Scope, SyncError } from "@destack/sync";
+import { ObjectReference, ObjectTypeReference, Scope, Subject, SyncError } from "@destack/sync";
 import { group, space } from "@destack/account/object";
 import {
     argument,
@@ -45,6 +45,7 @@ import {
     creating,
     Flag,
     FlagSet,
+    ObjectAppearance,
     EVERY_SCOPE,
     type MethodMessage,
     ObjectConnectionState,
@@ -1533,32 +1534,70 @@ export class ActionRegistry {
         return () => closing.abort();
     }
 
-    /** Write the command lines that run an action with values, one for each target. */
-    command(
+    /** Write the command that runs an action with values, a line for each target. */
+    async command(
         action: Action,
         element: Element | null,
         values: JsonObject,
         localization: Localization,
-    ): string[] {
-        // write the values of the call's inputs but its target and files
+    ): Promise<string> {
+        // take the flags of the call's inputs but its target and files
         const call = present(action.call, `the call of action '${action.name}'`);
         const inputs = call.inputs.filter(({ name }) => name !== call.target);
         const flags = FlagSet.of(call.object, inputs).flags.filter((flag) => !flag.isFile);
-        const words = new FlagSet(call.object, flags).format(values, {
-            me: this.#host?.person.id,
+        const set = new FlagSet(call.object, flags);
+        const me = this.#host?.person.id;
+
+        // note the objects the values name, beside the targets
+        const objects: ObjectReference[] =
+            call.target === undefined ? [] : this.targets(action, element);
+        set.format(values, {
+            me,
             timeZone: localization.timeZone,
-            word: (subject) => subject.id,
+            word: (subject, type) => {
+                // note an object, and write people and mentions by their identifier
+                if (type !== "mention" && type.kind === "object") {
+                    objects.push(ObjectReference.parse(subject));
+                }
+
+                return subject.id;
+            },
         });
 
-        // write a line for each target by its identifier, or one on the scope
-        const targets = call.target === undefined ? [] : this.targets(action, element);
-        const lines = call.target === undefined ? [[]] : targets.map(({ id }) => [id]);
-
-        return lines.map((target) =>
-            ["destack", call.object.name, ...target, action.verb, ...words]
-                .map((word) => Flag.quote(word))
-                .join(" "),
+        // read the word each object is found by, such as its key
+        const found = await Promise.all(
+            objects.map(async (object) => [Subject.key(object), await this.#word(object)] as const),
         );
+        const words = new Map(found);
+        const word = (subject: Subject): string =>
+            present(words.get(Subject.key(subject)), `the word of object '${subject.id}'`);
+
+        // write a line for each target, or one on the scope
+        const written = set.format(values, {
+            me,
+            timeZone: localization.timeZone,
+            word: (subject, type) =>
+                type !== "mention" && type.kind === "object" ? word(subject) : subject.id,
+        });
+        const targets =
+            call.target === undefined
+                ? [[]]
+                : this.targets(action, element).map((target) => [word(target)]);
+
+        return targets
+            .map((target) =>
+                ["destack", call.object.name, ...target, action.verb, ...written]
+                    .map((each) => Flag.quote(each))
+                    .join(" "),
+            )
+            .join("\n");
+    }
+
+    /** Read the word a command finds an object by, its identifier where it is out of reach. */
+    async #word(object: ObjectReference): Promise<string> {
+        const found = await this.#object(object);
+
+        return found === undefined ? object.id : ObjectAppearance.word(found.type, found.row);
     }
 
     /** Title what an action runs on at an element, undefined where nothing says so. */
