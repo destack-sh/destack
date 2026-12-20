@@ -243,7 +243,7 @@ export class DiscoveryType {
         const { type } = this;
         const me = value === ME ? await context.me() : undefined;
         if (me !== undefined && type.identifies(me)) {
-            return await this.#get(await this.client(context), me);
+            return await this.get(await this.client(context), me);
         }
         // get an object by its universe-wide name, where its owner keeps it
         else if (value.startsWith("@") && Claim.isUniversal(type)) {
@@ -255,7 +255,7 @@ export class DiscoveryType {
                 );
             }
 
-            return await this.#get(
+            return await this.get(
                 await this.client(context, this.entry.home(holder.scope)),
                 holder.id,
             );
@@ -270,11 +270,11 @@ export class DiscoveryType {
                 );
             }
 
-            return await this.#get(await this.client(context, object.scope), object.id);
+            return await this.get(await this.client(context, object.scope), object.id);
         }
         // get the object by an identifier, a live number or a key, which its get method resolves
         else if (type.identifies(value) || type.identify(value) !== "id") {
-            return await this.#get(await this.client(context), value);
+            return await this.get(await this.client(context), value);
         }
 
         // find the one object titled so
@@ -288,7 +288,7 @@ export class DiscoveryType {
         // read the object at the store of its scope
         const remote = await this.client(context, object.scope);
         try {
-            const { row } = await this.#get(remote, object.id);
+            const { row } = await this.get(remote, object.id);
 
             return `${this.name} ${ObjectAppearance.label(this.type, row, context.terminal.localization)}`;
         } catch (error) {
@@ -301,7 +301,7 @@ export class DiscoveryType {
     }
 
     /** Get an object's row through the type's get method at a store. */
-    async #get(
+    async get(
         remote: ObjectConnection,
         id: string,
     ): Promise<{ readonly remote: ObjectConnection; readonly row: JsonObject }> {
@@ -1145,6 +1145,13 @@ function methodCommand(noun: DiscoveryType, method: string, id: string | undefin
                     ? Object.fromEntries(Object.entries(input).filter(([field]) => !isText(field)))
                     : input;
 
+            // read the target for the receipt
+            const isValue = noun.type.method(method).result === "value";
+            const before =
+                json || !isValue || target === undefined
+                    ? undefined
+                    : (await noun.get(remote, target)).row;
+
             // call the method and show its result, unless only texts change
             const hasTexts = Object.keys(texts).length > 0;
             const hasFields = Object.keys(rest).some((field) => field !== "id");
@@ -1160,6 +1167,7 @@ function methodCommand(noun: DiscoveryType, method: string, id: string | undefin
                               result,
                               id,
                               await noun.context(context, remote),
+                              before,
                           ),
                 );
                 if (options["wait"] === true) {
@@ -1248,17 +1256,15 @@ function actionCommand(noun: DiscoveryType, action: Action, id: string | undefin
                 id === undefined
                     ? { remote: await noun.client(context), id: undefined }
                     : await noun.locate(id, context);
-            if (target !== undefined) {
-                const [applies] = await remote.list(noun.type, {
-                    ...call.query([target]),
-                    limit: 1,
-                });
-                if (applies === undefined) {
-                    throw CliError.of(
-                        "COMMAND_BLOCKED",
-                        `cannot run '${action.verb}' on ${noun.name} '${id}': does not apply`,
-                    );
-                }
+            const [applies] =
+                target === undefined
+                    ? []
+                    : await remote.list(noun.type, { ...call.query([target]), limit: 1 });
+            if (target !== undefined && applies === undefined) {
+                throw CliError.of(
+                    "COMMAND_BLOCKED",
+                    `cannot run '${action.verb}' on ${noun.name} '${id}': does not apply`,
+                );
             }
 
             // ask before an action that removes its target for good
@@ -1287,7 +1293,15 @@ function actionCommand(noun: DiscoveryType, action: Action, id: string | undefin
             await context.terminal.print(
                 given.isJson
                     ? JSON.stringify(result)
-                    : await renderResult(context, noun, call.method, result, target, acting),
+                    : await renderResult(
+                          context,
+                          noun,
+                          call.method,
+                          result,
+                          target,
+                          acting,
+                          applies,
+                      ),
             );
             if (given.options["wait"] === true) {
                 const isDelete = noun.type.method(call.method).kind === "delete";
@@ -1468,8 +1482,8 @@ async function sendFile(
         throw CliError.of(
             "USAGE_INVALID",
             status === undefined
-                ? `--'${flag.name}' file '${path}' is invalid: does not exist`
-                : `--'${flag.name}' file '${path}' is invalid: not a file`,
+                ? `option '--${flag.name}' file '${path}' is invalid: does not exist`
+                : `option '--${flag.name}' file '${path}' is invalid: not a file`,
         );
     }
 
@@ -1517,6 +1531,7 @@ async function renderResult(
     result: JsonValue,
     addressed: string | undefined,
     acting: ActionContext,
+    before: JsonObject = {},
 ): Promise<string> {
     // read the method's word, and the object or the state it answers
     const declared = noun.type.method(method);
@@ -1524,11 +1539,20 @@ async function renderResult(
     const word = RESULT_WORDS[declared.kind];
     const to = noun.type.transition(method)?.to;
 
-    // say what a method answering no object did to the object it addressed
-    if (word !== undefined && declared.result === "value") {
+    // say a delete moved its object to the trash
+    const isTrash =
+        declared.kind === "delete" &&
+        Object.values(noun.type.methods).some((each) => each.kind === "restore");
+    if (isTrash) {
         const frame = new Frame(context.terminal, acting, new Map(), noun.relations);
 
-        return frame.event(word, noun.name, noun.type, {}, addressed);
+        return frame.transition("the trash", noun.name, noun.type, before, addressed);
+    }
+    // say what a method answering no object did to the object it addressed
+    else if (word !== undefined && declared.result === "value") {
+        const frame = new Frame(context.terminal, acting, new Map(), noun.relations);
+
+        return frame.event(word, noun.name, noun.type, before, addressed);
     }
     // show what a method returned as it is, unless it answers its object
     else if (declared.result !== "object" || !row.success) {

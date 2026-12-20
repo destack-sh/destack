@@ -252,14 +252,14 @@ test("call cards from the command line", async () => {
         inputTitles: ["Plans", "Ideas"],
         pluralNew: 0,
         invalid: [
-            [2, "error  --'limit' is invalid: takes a positive whole number"],
+            [2, "error  option '--limit' is invalid: takes a positive whole number"],
             [
                 2,
-                "error  option '--sort' is invalid: takes a value, so write '--sort'=<value> when the value starts with a dash",
+                "error  option '--sort' is invalid: takes a value, so write '--sort=<value>' when the value starts with a dash",
             ],
             [
-                2,
-                "error  title 'list' is invalid: pass an identifier or a title, as 'cards' lists them",
+                1,
+                "error  card 'list' not found: pass an identifier or a title, as 'cards' lists them\nreason  @destack/object OBJECT_NOT_FOUND",
             ],
             [
                 1,
@@ -292,11 +292,17 @@ test("call cards from the command line", async () => {
             "BAD_REQUEST",
             `unknown command destack card ${made.id} updat: did you mean destack card ${made.id} update?`,
         ),
-        missing: failure("BAD_REQUEST", "--'cover' file '/none.png' is invalid: does not exist"),
-        folder: failure("BAD_REQUEST", `--'cover' file '${directory}' is invalid: not a file`),
+        missing: failure(
+            "BAD_REQUEST",
+            "option '--cover' file '/none.png' is invalid: does not exist",
+        ),
+        folder: failure(
+            "BAD_REQUEST",
+            `option '--cover' file '${directory}' is invalid: not a file`,
+        ),
         wrong: failure(
             "BAD_REQUEST",
-            `--'cover' file '${text}' is invalid: wrong file type text/plain`,
+            `option '--cover' file '${text}' is invalid: wrong file type text/plain`,
         ),
         root: await line(terminal, ["help"]),
         // list the verbs by journey, a line each, then the presentable nouns by app
@@ -381,11 +387,11 @@ test("find a card by its title", async () => {
         shown: [0, plans],
         ambiguous: [
             2,
-            `error  title 'ideas' is invalid: '${ideas[0]}', '${ideas[1]}' have it, so pass an identifier`,
+            `error  card 'ideas' is invalid: '${ideas[0]}', '${ideas[1]}' have this title, so pass an identifier`,
         ],
         missing: [
-            2,
-            "error  title 'drafts' is invalid: pass an identifier or a title, as 'cards' lists them",
+            1,
+            "error  card 'drafts' not found: pass an identifier or a title, as 'cards' lists them\nreason  @destack/object OBJECT_NOT_FOUND",
         ],
     });
 });
@@ -477,7 +483,7 @@ test("delete an attached file by its identifier", async () => {
     // see the delete find the file's parent
     expect({ before, deleted, after }).toEqual({
         before: 1,
-        deleted: { code: 0, output: `Deleted  file ${id}\n`, error: "" },
+        deleted: { code: 0, output: `Deleted  file 'notes.txt' ${id}\n`, error: "" },
         after: 0,
     });
 });
@@ -718,6 +724,29 @@ test("create a repository", async () => {
         created: [0, "", "site"],
         listed: [["site", "platform"]],
         refused: [1, "error  account 'owner' not found\nreason  @destack/object OBJECT_NOT_FOUND"],
+    });
+});
+
+test("move a deleted repository to the trash", async () => {
+    // create a repository, then delete it
+    const terminal = await open();
+    const { account } = terminal.computer.world.owner;
+    const repository = ["--account", account, "--name", "site", "--hosting", "platform"];
+    const created = await line(terminal, ["repository", "new", ...repository, "--json"]);
+    const { id } = schema.looseObject({ id: schema.string() }).parse(JSON.parse(created.output));
+    const deleted = await line(terminal, ["repository", id, "delete"]);
+    const updated = await line(terminal, ["repository", id, "update", "--name", "docs"]);
+
+    // expect the trash receipt, then a refusal with the restore hint
+    expect({
+        deleted: [deleted.code, deleted.output, deleted.error],
+        updated: [updated.code, updated.error],
+    }).toEqual({
+        deleted: [0, `Moved  repository 'site' to the trash ${id}\n`, ""],
+        updated: [
+            1,
+            `error  cannot change repository '${id}': in the trash, so call 'restore' first\nreason  @destack/object OBJECT_BLOCKED\n`,
+        ],
     });
 });
 
