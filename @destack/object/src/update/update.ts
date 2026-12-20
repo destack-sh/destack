@@ -45,7 +45,7 @@ export const update = defineObject(
             /** The note, with its marks and mentions. */
             body: field.text(RICH_TEXT).labeled(t.context("label")`update`),
             /** The number of reactions. */
-            reactionCount: field.rollup("count", "reactions"),
+            reactionCount: field.rollup("count", "reactions").hidden(),
         },
         attachments: [reaction.attach({ by: "read" })],
         access: {

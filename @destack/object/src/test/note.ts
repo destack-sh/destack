@@ -35,8 +35,10 @@ export const notebook = defineObject(
         title: t`${plural(argument("count"), { one: "notebook", other: "notebooks" })}`,
         scope: space,
         fields: {
-            name: field.string(schema.string().min(1).max(200)),
-            noteCount: field.rollup("count", "notes", { where: { deletedAt: { isNull: true } } }),
+            name: field.string(schema.string().min(1).max(200)).labeled(t.context("label")`name`),
+            noteCount: field
+                .rollup("count", "notes", { where: { deletedAt: { isNull: true } } })
+                .hidden(),
         },
         traits: [
             shareable({}),

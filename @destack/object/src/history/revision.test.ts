@@ -48,7 +48,7 @@ const page = defineObject(
         title: t`${plural(argument("count"), { one: "page", other: "pages" })}`,
         scope: space,
         fields: {
-            owner: field.reference(principal.user).caller(),
+            owner: field.reference(principal.user).caller().hidden(),
             title: field.string().labeled(t.context("label")`title`),
             body: field.string().labeled(t.context("label")`body`),
         },
@@ -82,8 +82,8 @@ const document = defineObject(
         title: t`${plural(argument("count"), { one: "document", other: "documents" })}`,
         scope: space,
         fields: {
-            owner: field.reference(principal.user).caller(),
-            title: field.string(),
+            owner: field.reference(principal.user).caller().hidden(),
+            title: field.string().labeled(t.context("label")`title`),
             body: field.text(),
         },
         access: {
@@ -111,8 +111,8 @@ const board = defineObject(
         title: t`${plural(argument("count"), { one: "board", other: "boards" })}`,
         scope: space,
         fields: {
-            owner: field.reference(principal.user).caller(),
-            title: field.string(),
+            owner: field.reference(principal.user).caller().hidden(),
+            title: field.string().labeled(t.context("label")`title`),
         },
         access: {
             permissions: { read: relation("owner"), write: relation("owner") },
@@ -157,7 +157,7 @@ const ticket = defineObject(
         title: t`${plural(argument("count"), { one: "ticket", other: "tickets" })}`,
         scope: space,
         fields: {
-            owner: field.reference(principal.user).caller(),
+            owner: field.reference(principal.user).caller().hidden(),
             title: field.string().labeled(t.context("label")`title`),
         },
         access: {
@@ -487,7 +487,7 @@ test("refuse untracked history", async () => {
         plural: "folders",
         title: t`${plural(argument("count"), { one: "folder", other: "folders" })}`,
         scope: space,
-        fields: { owner: field.reference(principal.user).caller() },
+        fields: { owner: field.reference(principal.user).caller().hidden() },
         access: {
             permissions: { read: relation("owner") },
             reserved: ["read"],
@@ -498,7 +498,7 @@ test("refuse untracked history", async () => {
         plural: "sheets",
         title: t`${plural(argument("count"), { one: "sheet", other: "sheets" })}`,
         scope: space,
-        fields: { title: field.string() },
+        fields: { title: field.string().labeled(t.context("label")`title`) },
         access: {
             permissions: { read: through("parent", "read") },
         },
@@ -575,7 +575,7 @@ test("refuse unserved revision types", async () => {
         plural: "memos",
         title: t`${plural(argument("count"), { one: "memo", other: "memos" })}`,
         scope: space,
-        fields: { owner: field.reference(principal.user).caller() },
+        fields: { owner: field.reference(principal.user).caller().hidden() },
         access: {
             permissions: { read: relation("owner") },
             reserved: ["read"],
@@ -631,7 +631,7 @@ test("serve relationship-decided history", async () => {
         plural: "shelves",
         title: t`${plural(argument("count"), { one: "shelf", other: "shelves" })}`,
         scope: space,
-        fields: { title: field.string() },
+        fields: { title: field.string().labeled(t.context("label")`title`) },
         access: {
             relations: { reader: { subjects: [principal.user] } },
             permissions: { read: relation("reader") },
@@ -642,7 +642,7 @@ test("serve relationship-decided history", async () => {
         plural: "sheets",
         title: t`${plural(argument("count"), { one: "sheet", other: "sheets" })}`,
         scope: space,
-        fields: { title: field.string() },
+        fields: { title: field.string().labeled(t.context("label")`title`) },
         access: {
             permissions: { read: through("parent", "read") },
         },

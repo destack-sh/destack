@@ -40,9 +40,12 @@ const page = defineObject(
         title: t`${plural(argument("count"), { one: "page", other: "pages" })}`,
         scope: space,
         fields: {
-            owner: field.reference(principal.user).caller(),
-            title: field.string(),
-            summary: field.string().optional(),
+            owner: field.reference(principal.user).caller().hidden(),
+            title: field.string().labeled(t.context("label")`title`),
+            summary: field
+                .string()
+                .optional()
+                .labeled(t.context("label")`summary`),
             body: field.text(),
         },
         access: {
@@ -69,10 +72,16 @@ const task = defineObject(
         title: t`${plural(argument("count"), { one: "task", other: "tasks" })}`,
         scope: space,
         fields: {
-            owner: field.reference(principal.user).caller(),
-            title: field.string(),
-            summary: field.string().optional(),
-            status: field.string().optional(),
+            owner: field.reference(principal.user).caller().hidden(),
+            title: field.string().labeled(t.context("label")`title`),
+            summary: field
+                .string()
+                .optional()
+                .labeled(t.context("label")`summary`),
+            status: field
+                .string()
+                .optional()
+                .labeled(t.context("label")`status`),
         },
         access: {
             permissions: { read: relation("owner"), write: relation("owner") },
@@ -98,8 +107,8 @@ const audit = defineObject(
         title: t`${plural(argument("count"), { one: "audit", other: "audits" })}`,
         scope: space,
         fields: {
-            owner: field.reference(principal.user).caller(),
-            title: field.string(),
+            owner: field.reference(principal.user).caller().hidden(),
+            title: field.string().labeled(t.context("label")`title`),
         },
         access: {
             permissions: { read: relation("owner"), write: relation("owner") },
@@ -120,9 +129,12 @@ const hiddenTask = defineObject(
         title: t`${plural(argument("count"), { one: "Task", other: "Tasks" })}`,
         scope: space,
         fields: {
-            owner: field.reference(principal.user).caller(),
-            title: field.string(),
-            summary: field.string().optional(),
+            owner: field.reference(principal.user).caller().hidden(),
+            title: field.string().labeled(t.context("label")`title`),
+            summary: field
+                .string()
+                .optional()
+                .labeled(t.context("label")`summary`),
         },
         access: {
             permissions: { read: relation("owner"), write: relation("owner") },
@@ -803,8 +815,11 @@ test("blend recency, context boost, exact key, and weak-hit typo fallback in SQL
             title: t`${plural(argument("count"), { one: "ticket", other: "tickets" })}`,
             scope: space,
             fields: {
-                title: field.string(),
-                summary: field.string().optional(),
+                title: field.string().labeled(t.context("label")`title`),
+                summary: field
+                    .string()
+                    .optional()
+                    .labeled(t.context("label")`summary`),
             },
             traits: [
                 shareable({}),

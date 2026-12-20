@@ -14,11 +14,11 @@ export const layout = defineObject(
         scope: [principal.space],
         fields: {
             /** The type whose objects the layout shows. */
-            of: field.type().immutable(),
+            of: field.type().immutable().hidden(),
             /** The layout's name, which a declared layout of the same name yields to. */
-            name: field.string(LayoutName).immutable(),
+            name: field.string(LayoutName).immutable().hidden(),
             /** The layout's title, as people read it. */
-            title: field.message(),
+            title: field.message().labeled(t.context("label")`title`),
             /** What the layout shows and how, as a declared layout of the same name writes it. */
             layout: field.json(Layout.stored),
         },

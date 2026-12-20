@@ -59,7 +59,10 @@ const document = defineObject(
         scope: space,
         fields: {
             owner: field.reference(principal.user).caller(),
-            title: field.string().default(""),
+            title: field
+                .string()
+                .default("")
+                .labeled(t.context("label")`title`),
             body: field.text(RICH_TEXT),
             summary: field.text(),
         },

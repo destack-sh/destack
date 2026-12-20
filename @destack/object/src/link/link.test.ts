@@ -251,7 +251,7 @@ const page = defineObject(
         title: t`${plural(argument("count"), { one: "page", other: "pages" })}`,
         scope: [principal.space],
         fields: {
-            title: field.string(schema.string().min(1)),
+            title: field.string(schema.string().min(1)).labeled(t.context("label")`title`),
             summary: field.text(RICH_TEXT),
             body: field.text(RICH_TEXT),
         },
@@ -268,7 +268,7 @@ const issue = defineObject(
         plural: "issues",
         title: t`${plural(argument("count"), { one: "issue", other: "issues" })}`,
         scope: [principal.space],
-        fields: { title: field.string(schema.string().min(1)) },
+        fields: { title: field.string(schema.string().min(1)).labeled(t.context("label")`title`) },
         traits: [shareable({}), presentable()],
     },
     (method) => ({ create: method.create(), update: method.update(), delete: method.delete() }),

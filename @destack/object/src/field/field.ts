@@ -74,6 +74,14 @@ import { OBJECT_SCHEMAS } from "../trait/presentable.ts";
 /** The rollups that keep a related value, typed as the measured field. */
 export const KEPT_ROLLUPS: ReadonlySet<Rollup> = new Set(["min", "max", "last"]);
 
+/** The field types objects never show beside their title: long text, structure and ordering. */
+const UNSHOWN_TYPES: ReadonlySet<FieldType> = new Set([
+    "text",
+    "json",
+    "fractionalIndex",
+    "position",
+]);
+
 /** Whether each rollup always has a value: a count is zero without related objects. */
 const ROLLUP_REQUIRED = {
     count: true,
@@ -1106,6 +1114,13 @@ export class Field<Configuration extends FieldConfiguration = FieldConfiguration
     /** Whether the store sets the value, callers never writing it. */
     get isReadOnly(): boolean {
         return this.written === false;
+    }
+
+    /** Whether people see the field beside its object's title. */
+    get isShown(): boolean {
+        const isStored = this.isReadOnly && this.fill === undefined;
+
+        return !this.isHidden && !UNSHOWN_TYPES.has(this.type) && !isStored;
     }
 
     /** Whether a foreign key checks the reference: one type, unless deleting it keeps the row. */

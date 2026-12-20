@@ -128,7 +128,7 @@ export const Numbered = {
 
     /** The field storing an identifier, which its store sets, or an assign holder once. */
     identifierField() {
-        return field.string().optional().immutable().guardWrite(ASSIGN);
+        return field.string().optional().immutable().guardWrite(ASSIGN).hidden();
     },
 
     /** Resolve a definition's numbering, refusing a column it does not have or a bad start. */

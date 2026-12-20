@@ -20,7 +20,7 @@ export const file = defineObject(
         scope: [principal.space],
         fields: {
             /** The bytes, with their name, media type and size. */
-            content: field.file(),
+            content: field.file().labeled(t.context("label")`file`, "file"),
             /** The name, the sent file's name by default. */
             name: field
                 .string(schema.string().min(1).max(NAME_LENGTH))

@@ -480,6 +480,12 @@
             "locations": ["src/link/link.ts"],
             "translation": "Correlato a"
         },
+        "1sx44cg3xo21l": {
+            "source": "file",
+            "context": "label",
+            "locations": ["src/file/object.ts"],
+            "translation": "file"
+        },
         "1taaztfxvw9q2": {
             "source": "Save as template",
             "context": "action",
@@ -852,7 +858,11 @@
         "2i0tviouidp9r": {
             "source": "title",
             "context": "label",
-            "locations": ["src/template/template.ts", "src/trait/templated.ts"],
+            "locations": [
+                "src/presentation/stored.ts",
+                "src/template/template.ts",
+                "src/trait/templated.ts"
+            ],
             "translation": "titolo"
         },
         "2igy7zzrm6hb4": {
@@ -1984,6 +1994,12 @@
             "context": "action",
             "locations": ["src/dictionary/term.ts"],
             "translation": "Rendi un termine"
+        },
+        "xu3oh7js4mst": {
+            "source": "tag",
+            "context": "label",
+            "locations": ["src/tag/tagging.ts"],
+            "translation": "etichetta"
         },
         "ylqm2v57myqz": {
             "source": "is on or after",
