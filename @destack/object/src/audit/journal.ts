@@ -227,7 +227,7 @@ export class Journal {
             throw new TypeError("cannot record calls of two requests in one transaction");
         }
 
-        return { ...first.key, results: keyed.map(({ result }) => result) };
+        return { ...first.key, results: keyed.map(({ result }) => result), steps: [] };
     }
 
     /** The call events type's kind, which the journal appends to. */
@@ -327,9 +327,9 @@ export class Journal {
         database: DatabaseConnection,
         request: RequestIdentity,
     ): Promise<ReplayEntry[]> {
-        const results = await database.log.replay(request.caller, Journal.#request(request));
+        const recorded = await database.log.request(request.caller, Journal.#request(request));
 
-        return schema.array(ReplayEntry).parse(results ?? []);
+        return schema.array(ReplayEntry).parse(recorded?.results ?? []);
     }
 
     /** Parse the request identifier from a recorded request key, absent when malformed. */
