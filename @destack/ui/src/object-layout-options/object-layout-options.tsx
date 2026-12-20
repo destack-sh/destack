@@ -1,6 +1,9 @@
 import type { IconName } from "@destack/icon";
 import { type Message, t } from "@destack/locale";
+import { Filter } from "@destack/db";
 import {
+    Flag,
+    FlagSet,
     ObjectCompleted,
     ObjectChildren,
     ObjectDisplay,
@@ -18,14 +21,17 @@ import {
     type LayoutCatalog,
     Show,
     useContext,
+    useActions,
     useLocale,
     useRelations,
 } from "@destack/view";
 import { Button } from "../button/index.ts";
+import { CommandLine } from "../copy-button/index.ts";
 import { Field, FieldLabel, FieldSet } from "../field/index.ts";
 import { ObjectFieldLabel } from "../object-properties/index.ts";
 import type { ObjectFieldValueProperties } from "../value-field/index.ts";
 import { Icon } from "../icon/index.ts";
+import { ObjectFilterContext } from "../object-filter/state.ts";
 import { PopoverContent, PopoverTrigger } from "../popover/index.ts";
 import { type ElementProperties, renderElement } from "../render/index.ts";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../select/index.ts";
@@ -682,6 +688,36 @@ export function ObjectLayoutOptionsChanges(properties: {
                 >
                     {locale().render(t.context("action")`Use for everyone`)}
                 </Button>
+            </ObjectLayoutOptionsFooter>
+        </Show>
+    );
+}
+
+/** Render, while Option is held, the command that lists the objects as shown, to copy. */
+export function ObjectLayoutOptionsCommand(): JSX.Element {
+    // read the layout, and the filter around it where one is
+    const options = useOptions();
+    const filter = useContext(ObjectFilterContext);
+    const actions = useActions();
+
+    // write the filter's condition as one filter, and the layout by its name
+    const command = (): string => {
+        const where = filter?.where() ?? {};
+        const written =
+            Object.keys(where).length === 0
+                ? []
+                : [Filter.format(where, FlagSet.filter(options.object).filter())];
+
+        return ["destack", options.object.plural, ...written, "--layout", options.layout.name]
+            .map((word) => Flag.quote(word))
+            .join(" ");
+    };
+
+    return (
+        <Show when={actions.isAlternate()}>
+            <Separator />
+            <ObjectLayoutOptionsFooter>
+                <CommandLine value={command} />
             </ObjectLayoutOptionsFooter>
         </Show>
     );
