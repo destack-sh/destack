@@ -464,30 +464,48 @@ function ActionChoices(properties: ActionChoicesProperties): JSX.Element {
     const { question } = properties.prompt;
     const input = untrack(() => properties.input);
     const { type } = input;
-    const client = actions.clientOf(question.action, input, question.element);
-    if (type.kind === "object" && client !== undefined) {
-        const where = createMemo(
-            async () =>
-                await actions.where(question.action, input, question.element, properties.values),
-        );
+    const client = createMemo(() =>
+        type.kind === "object"
+            ? actions.clientOf(question.action, input, question.element)
+            : undefined,
+    );
 
-        return (
-            <ObjectPicker
-                types={
-                    type.types === "any"
-                        ? client.$objects.value.filter((each) => each.isSearchableIn(client.$scope))
-                        : type.types.map((each) => client.$type(each))
-                }
-                where={where}
-                scope={() => client.$scope}
-            >
-                <ActionObjects {...properties} />
-            </ObjectPicker>
-        );
-    }
+    // pick an object where a client serves the input's type, else a value from those listed
+    return (
+        <Show
+            when={type.kind === "object" ? client() : undefined}
+            fallback={<ActionValues {...properties} />}
+        >
+            {(found) => {
+                // narrow the objects by the conditions the other inputs give, live
+                const where = createMemo(
+                    async () =>
+                        await actions.where(
+                            question.action,
+                            input,
+                            question.element,
+                            properties.values,
+                        ),
+                );
 
-    // pick any other value from those listed
-    return <ActionValues {...properties} />;
+                return (
+                    <ObjectPicker
+                        types={
+                            type.kind !== "object" || type.types === "any"
+                                ? found().$objects.value.filter((each) =>
+                                      each.isSearchableIn(found().$scope),
+                                  )
+                                : type.types.map((each) => found().$type(each))
+                        }
+                        where={where}
+                        scope={() => found().$scope}
+                    >
+                        <ActionObjects {...properties} />
+                    </ObjectPicker>
+                );
+            }}
+        </Show>
+    );
 }
 
 /** Render the objects the picker around it found, numbered while short, then creating one. */
