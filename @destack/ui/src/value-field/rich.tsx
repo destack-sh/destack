@@ -1,0 +1,79 @@
+import { TaskGroup } from "@destack/environment";
+import { t } from "@destack/locale";
+import { LocalTextBuffer, TextSchema, TextSpan, TextState } from "@destack/object";
+import { schema } from "@destack/schema";
+import { createEffect, createSignal, type JSX, onCleanup, untrack, useLocale } from "@destack/view";
+import * as style from "@destack/style";
+import { color, radius, space, stroke } from "@destack/theme/tokens.stylex";
+import {
+    TEXT_EDITOR_BLOCKS,
+    TEXT_EDITOR_MARKS,
+    TextEditor,
+    TextEditorBubble,
+    TextEditorBubbleActions,
+    TextEditorContent,
+    TextEditorMenu,
+    TextEditorMenuBlocks,
+} from "../text-editor/index.ts";
+import { mixedOf } from "./input.tsx";
+import type { ValueInputProperties } from "./value-field.tsx";
+
+/** The styles of a rich text input. */
+const styles = style.create({
+    text: {
+        minBlockSize: `calc(${space[6]} * 3)`,
+        paddingBlock: space[2],
+        paddingInline: space[3],
+        borderWidth: stroke.border,
+        borderStyle: "solid",
+        borderColor: color.border,
+        borderRadius: radius[2],
+    },
+});
+
+/** Render the input of rich text: an editor of a text in memory, its blocks and its marks. */
+export function RichTextInput(properties: ValueInputProperties): JSX.Element {
+    // start the text at the given spans
+    const locale = useLocale();
+    const text = new LocalTextBuffer(TextSchema.of());
+    const given = untrack(() => properties.value);
+    if (given !== undefined && given !== null) {
+        new TextState(text).insert(schema.array(TextSpan).parse(given));
+    }
+
+    // give its spans after each edit, none once blank
+    const [rope, setRope] = createSignal(text.read(), { ownedWrite: true, equals: false });
+    const stopping = new AbortController();
+    onCleanup(() => stopping.abort());
+    TaskGroup.detached(stopping.signal).run(async (signal) => {
+        for await (const next of text.watch(signal)) {
+            setRope(next);
+        }
+    });
+    createEffect(rope, (next) => {
+        const read = next.read();
+        const isBlank = read.text().trim() === "";
+        properties.onValueChange(isBlank ? undefined : read.spans(text.schema));
+    });
+
+    return (
+        <TextEditor text={text} kinds={TEXT_EDITOR_BLOCKS} marks={TEXT_EDITOR_MARKS}>
+            {/* Text */}
+            <TextEditorContent
+                aria-label={properties["aria-label"]}
+                placeholder={
+                    mixedOf(properties.mixed, locale) ?? locale().render(t.context("label")`Write…`)
+                }
+                xstyle={styles.text}
+            />
+
+            {/* Blocks and marks */}
+            <TextEditorMenu trigger="/" aria-label={locale().render(t.context("title")`Blocks`)}>
+                <TextEditorMenuBlocks />
+            </TextEditorMenu>
+            <TextEditorBubble>
+                <TextEditorBubbleActions />
+            </TextEditorBubble>
+        </TextEditor>
+    );
+}

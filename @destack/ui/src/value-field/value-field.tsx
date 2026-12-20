@@ -14,6 +14,7 @@ import { useSchemaInputs } from "./inputs.tsx";
 import { ListInput } from "./list.tsx";
 import { StructInput, VariantInput } from "./structure.tsx";
 import { LinkInput } from "./link.tsx";
+import { RichTextInput } from "./rich.tsx";
 import { DateField } from "../date-field/index.ts";
 import { DateTimeField } from "../date-time-field/index.ts";
 import {
@@ -310,7 +311,11 @@ function KindInput(
     const type = untrack(() => properties.type);
     switch (type.kind) {
         case "text":
-            return <TextInput {...properties} />;
+            return type.form === "spans" ? (
+                <RichTextInput {...properties} />
+            ) : (
+                <TextInput {...properties} />
+            );
         case "language":
         case "zone":
             // NOTE #Incomplete: a language and a time zone take typed text until they get pickers
