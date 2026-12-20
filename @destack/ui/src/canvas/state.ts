@@ -85,6 +85,9 @@ const NUDGES = { small: 1, large: 10 } as const;
 /** The canvas pixels a copy lands from its original, a third of the grid's step. */
 const COPY_OFFSET = 8;
 
+/** The canvas pixels between embeds placed together, one step of the grid. */
+const EMBED_GAP = 24;
+
 /** The screen pixels within which a moved edge or middle snaps to another shape's. */
 const SNAP_DISTANCE = 8;
 
@@ -266,6 +269,9 @@ export const CanvasForm = schema.discriminatedUnion("kind", [
 ]);
 /** A shape's kind, and what that kind draws. */
 export type CanvasForm = schema.Infer<typeof CanvasForm>;
+
+/** An object to embed and the size it shows at, as an embed's form gives them. */
+export type CanvasEmbed = Omit<Extract<CanvasForm, { readonly kind: "embed" }>, "kind">;
 
 /** One thing drawn on a canvas, in its parent's coordinates or the canvas's. */
 export const CanvasShape = schema
@@ -1576,6 +1582,37 @@ export class CanvasState {
         this.#setSelection(selected);
 
         return selected;
+    }
+
+    /** Embed objects in a row from a point on the canvas, selecting them. */
+    embed(embeds: readonly CanvasEmbed[], at: CanvasPoint): readonly string[] {
+        // center the row on the point, each embed a gap after the one before
+        const width = embeds.reduce((sum, each) => sum + each.width + EMBED_GAP, -EMBED_GAP);
+        let left = at.x - width / 2;
+        const added = embeds.map((each) => {
+            // put each in the frame its middle lands in
+            const box = {
+                x: left,
+                y: at.y - each.height / 2,
+                width: each.width,
+                height: each.height,
+            };
+            left += each.width + EMBED_GAP;
+            const draft = untrack(() => this.draft("box", box));
+
+            return {
+                ...draft,
+                id: this.options.newId(),
+                form: { kind: "embed" as const, ...each },
+            };
+        });
+        this.#write(CanvasChange.of({ added }));
+
+        // select the embeds
+        const ids = added.map((shape) => shape.id);
+        this.#setSelection(ids);
+
+        return ids;
     }
 
     /** Gather the selected shapes of one parent into a new group in their place, selecting it. */

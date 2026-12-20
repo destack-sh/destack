@@ -8,6 +8,7 @@ import { autofocus } from "@destack/view/primitives/focus";
 import { TOOLS, useTool } from "./action.ts";
 import { Ink } from "./ink.ts";
 import {
+    type Accessor,
     createEffect,
     createMemo,
     For,
@@ -34,6 +35,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "../tooltip/index.ts";
 import { KbdShortcut } from "../kbd/index.ts";
 import {
     type CanvasBox,
+    type CanvasEmbed,
     CANVAS_TOOLS,
     CanvasContext,
     CanvasState,
@@ -49,6 +51,7 @@ import {
     type CanvasTool,
     useCanvas,
 } from "./state.ts";
+import { FILES_TYPE } from "../drag/item.ts";
 import { surface } from "@destack/theme/surface";
 import { surfaces } from "@destack/theme/surface.stylex";
 
@@ -427,8 +430,17 @@ export function Canvas(properties: CanvasProperties): JSX.Element {
     );
 }
 
+/** The properties of a canvas's viewport. */
+export interface CanvasViewportProperties extends CanvasElementProperties {
+    /** Take files dropped or pasted on the canvas, embedding the objects they become. */
+    readonly onFiles?: (
+        files: readonly File[],
+        embed: (embeds: readonly CanvasEmbed[]) => void,
+    ) => void;
+}
+
 /** Render the plane a person pans, zooms and draws on, the shapes and selection inside. */
-export function CanvasViewport(properties: CanvasElementProperties): JSX.Element {
+export function CanvasViewport(properties: CanvasViewportProperties): JSX.Element {
     // follow the size of the view
     const canvas = useCanvas();
     const locale = useLocale();
@@ -539,9 +551,42 @@ export function CanvasViewport(properties: CanvasElementProperties): JSX.Element
         if (isEditable(event.target) || event.clipboardData === null) {
             return;
         }
-        if (canvas.paste(event.clipboardData)) {
+        // embed pasted files in the middle of the view
+        const files = [...event.clipboardData.files];
+        const { onFiles } = properties;
+        if (files.length > 0 && onFiles !== undefined && canvas.isEditable()) {
+            event.preventDefault();
+            const view = canvas.view();
+            const at = canvas.toCanvas({ x: view.width / 2, y: view.height / 2 });
+            onFiles(files, (embeds) => canvas.embed(embeds, at));
+        }
+        // paste copied shapes or text
+        else if (canvas.paste(event.clipboardData)) {
             event.preventDefault();
         }
+    };
+
+    // take files dragged in from outside the page, to embed where they drop
+    const isFileDrag = (event: DragEvent) =>
+        properties.onFiles !== undefined &&
+        canvas.isEditable() &&
+        (event.dataTransfer?.types.includes(FILES_TYPE) ?? false);
+    const dragOver = (event: DragEvent): void => {
+        if (isFileDrag(event) && event.dataTransfer !== null) {
+            event.preventDefault();
+            event.dataTransfer.dropEffect = "copy";
+        }
+    };
+    const drop = (event: DragEvent): void => {
+        // embed the files where they drop
+        const { onFiles } = properties;
+        if (!isFileDrag(event) || onFiles === undefined || event.dataTransfer === null) {
+            return;
+        }
+        event.preventDefault();
+        const view = present(element, "a mounted canvas viewport");
+        const at = canvas.toCanvas(pointOf(event, view));
+        onFiles([...event.dataTransfer.files], (embeds) => canvas.embed(embeds, at));
     };
 
     // show the grid where the camera stands while editable, and the tool's cursor
@@ -556,7 +601,7 @@ export function CanvasViewport(properties: CanvasElementProperties): JSX.Element
         ];
     };
 
-    return renderElement("div", "canvas-viewport", properties, placed, {
+    return renderElement("div", "canvas-viewport", omit(properties, "onFiles"), placed, {
         // take the focus so tool keys work
         ref: [(created: HTMLElement) => (element = created), autofocus()],
         autofocus: true,
@@ -569,6 +614,8 @@ export function CanvasViewport(properties: CanvasElementProperties): JSX.Element
         onCopy: copy,
         onCut: copy,
         onPaste: paste,
+        onDragOver: dragOver,
+        onDrop: drop,
         onKeyDown: keyDown,
         onKeyUp: (event: KeyboardEvent) => {
             if (event.key === " ") {
@@ -581,7 +628,7 @@ export function CanvasViewport(properties: CanvasElementProperties): JSX.Element
 /** The properties of a canvas's shapes. */
 export interface CanvasShapesProperties {
     /** Render what an embed shows, such as an object's card. */
-    readonly children?: (shape: CanvasShape) => JSX.Element;
+    readonly children?: (shape: Accessor<CanvasShape>) => JSX.Element;
 }
 
 /** Render the shapes where the camera stands, each above the shapes before it. */
@@ -623,7 +670,7 @@ export function CanvasShapes(properties: CanvasShapesProperties): JSX.Element {
 /** Render one shape by its kind. */
 function ShapeView(properties: {
     readonly shape: CanvasShape;
-    readonly embed: ((shape: CanvasShape) => JSX.Element) | undefined;
+    readonly embed: ((shape: Accessor<CanvasShape>) => JSX.Element) | undefined;
 }): JSX.Element {
     const canvas = useCanvas();
     const form = () => properties.shape.form;
@@ -647,7 +694,7 @@ function ShapeView(properties: {
 /** Render a shape with a box: a box, note, text, frame or embed. */
 function BoxView(properties: {
     readonly shape: CanvasShape;
-    readonly embed: ((shape: CanvasShape) => JSX.Element) | undefined;
+    readonly embed: ((shape: Accessor<CanvasShape>) => JSX.Element) | undefined;
     readonly canvas: CanvasState;
 }): JSX.Element {
     // read the shape's box, swatch and kind
@@ -717,9 +764,9 @@ function BoxView(properties: {
             </Show>
 
             {/* Embedded content */}
-            <Show when={kind() === "embed" ? properties.embed : undefined}>
-                {(render) => render()(properties.shape)}
-            </Show>
+            {kind() === "embed" && properties.embed !== undefined
+                ? properties.embed(() => properties.shape)
+                : undefined}
 
             {/* Label, or its editor */}
             <Show when={kind() !== "frame" && kind() !== "embed"}>
