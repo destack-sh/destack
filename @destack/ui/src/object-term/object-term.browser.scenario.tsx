@@ -3,6 +3,7 @@ import { For, type JSX, Show, useClient, useQuery } from "@destack/view";
 import { viewInteraction } from "@destack/view/scenario";
 import { term } from "@destack/object";
 import { note, WIKI_CALLS, wiki } from "../../tests/fixture/wiki.ts";
+import { Toaster } from "../toast/index.ts";
 import { ObjectTermDefinition, ObjectTermProperties } from "./object-term.tsx";
 
 /** A note's term: its definition under the title, its status, aliases and matches beside. */
@@ -29,18 +30,21 @@ function Terms(): JSX.Element {
     const notes = useQuery(() => client.note.findMany({ with: { term: true } }));
 
     return (
-        <For each={notes()}>
-            {(each) => (
-                <Show when={each.term} keyed>
-                    {(defined) => (
-                        <article>
-                            <h2>{each.title}</h2>
-                            <ObjectTermDefinition term={defined} />
-                            <ObjectTermProperties term={defined} />
-                        </article>
-                    )}
-                </Show>
-            )}
-        </For>
+        // show toasts as a page's frame does
+        <Toaster>
+            <For each={notes()}>
+                {(each) => (
+                    <Show when={each.term} keyed>
+                        {(defined) => (
+                            <article>
+                                <h2>{each.title}</h2>
+                                <ObjectTermDefinition term={defined} />
+                                <ObjectTermProperties term={defined} />
+                            </article>
+                        )}
+                    </Show>
+                )}
+            </For>
+        </Toaster>
     );
 }
