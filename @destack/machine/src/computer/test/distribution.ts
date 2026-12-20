@@ -60,10 +60,6 @@ declare module "vitest" {
         scenarios?: Readonly<Record<string, string>>;
         /** Where computers' state directories move after their tests, absent without a setup. */
         trash?: string;
-        /** The single scenario a warm child builds, absent outside `TestDistribution.warm`. */
-        warmScenario?: string;
-        /** The script spawning parallel warm waves, absent outside `TestDistribution.warm`. */
-        warmScript?: string;
     }
 }
 
@@ -124,11 +120,11 @@ const TEST_COMMIT = "0".repeat(40);
 /** How long a region home may take to serve its forge: 30 s for a fresh home's deploy. */
 const FORGE_MILLISECONDS = 30_000;
 
-/** The most bytes `TestDistribution.warm` keeps in the shared build store: 1 GiB (~1 commit). */
+/** The most bytes `TestDistribution.warm` retains in the shared build store: 1 GiB. */
 const WARM_MAX_BYTES = 1024 * 1024 * 1024;
 
-/** The most scenario image child processes `TestDistribution.warm` runs at once. */
-const WARM_CONCURRENCY = 4;
+/** The machine package's own setup module, whose base scenarios downstream packages reuse. */
+const MACHINE_SETUP = new URL("./setup.ts", import.meta.url);
 
 /** The publisher of a scope's packages: a person managing or publishing for its account. */
 export type TestPublisher = Pick<Machine, "fetch">;
@@ -218,13 +214,27 @@ export class TestDistribution implements ReleaseRegistry, AsyncDisposable {
                 "destack.test.builds": await Digest.json(built, host.crypto),
             });
 
-            // set the run up with its images, skipping image callbacks in scenario warm children
-            const { warmScenario, warmScript } = project.getProvidedContext();
+            // share @destack/machine's image store with downstream packages so base scenarios build once
+            const baseScenario = Object.fromEntries(
+                Object.entries(scenario).filter(([name]) => !(name in fixtures)),
+            );
+            const shared =
+                module.href === MACHINE_SETUP.href
+                    ? {}
+                    : {
+                          "@destack/machine": {
+                              module: MACHINE_SETUP,
+                              variables: {
+                                  [BUILDS_VARIABLE]: canonicalize(built),
+                                  [LAYER_VARIABLE]: layer,
+                                  [SCENARIOS_VARIABLE]: canonicalize(baseScenario),
+                              },
+                          },
+                      };
+
+            // set the run up with its images
             const release = await TestDistribution.#phase("run", () =>
-                TestRun.setup(module, {
-                    variables,
-                    images: warmScenario === undefined ? images : [],
-                })(project),
+                TestRun.setup(module, { variables, images, shared })(project),
             );
 
             // move the computers' state directories into one trash, removed with the run
@@ -235,24 +245,10 @@ export class TestDistribution implements ReleaseRegistry, AsyncDisposable {
             // build the scenarios' images outside the tests' timeouts, except for an override's files
             const restored = (await TestRun.isOverride(project))
                 ? []
-                : warmScenario !== undefined
-                  ? scenarios.filter((each) => each.name === warmScenario)
-                  : await TestDistribution.#selectScenarios(project, scenarios, host);
+                : await TestDistribution.#selectScenarios(project, scenarios, host);
             await TestDistribution.#phase("scenarios", async () => {
-                // fan out independent scenario waves across child processes during warm runs
-                if (warmScript !== undefined && restored.length > 1) {
-                    await TestDistribution.#warmWaves(
-                        restored,
-                        warmScript,
-                        project.config.root,
-                        host,
-                    );
-                }
-                // otherwise build the scenarios one at a time, root first, since a step limit counts the whole process
-                else {
-                    for (const each of restored) {
-                        await Driver.image(each, TestWorld);
-                    }
+                for (const each of restored) {
+                    await Driver.image(each, TestWorld);
                 }
             });
 
@@ -291,118 +287,34 @@ export class TestDistribution implements ReleaseRegistry, AsyncDisposable {
         return scenarios.filter((each, index) => index === 0 || combined.includes(each.name));
     }
 
-    /** Build scenario images wave by wave across parallel child processes. */
-    static async #warmWaves(
-        scenarios: readonly Scenario[],
-        script: string,
-        workingDirectory: string,
-        host: Environment<"process">,
-    ): Promise<void> {
-        // group scenarios into topological waves by their parent scenario
-        const all = new Set(scenarios);
-        const built = new Set<Scenario>();
-        let remaining = [...scenarios];
-        while (remaining.length > 0) {
-            const ready = remaining.filter(
-                (each) => each.from === undefined || built.has(each.from) || !all.has(each.from),
-            );
-            const wave = ready.length > 0 ? ready : remaining;
-            // build a single-scenario wave in process without spawning a child
-            if (wave.length === 1) {
-                const [only] = wave;
-                if (only !== undefined) {
-                    await Driver.image(only, TestWorld);
-                }
-            }
-            // otherwise spawn bounded child processes so each scenario keeps its own CPU budget
-            else {
-                let next = 0;
-                const worker = async () => {
-                    while (next < wave.length) {
-                        const scenario = wave[next++];
-                        if (scenario === undefined) {
-                            break;
-                        }
-                        const result = await host.process.run(
-                            [
-                                host.process.executable,
-                                "--conditions=development",
-                                "--preload",
-                                "@destack/package/bun/preload",
-                                script,
-                                "--scenario",
-                                scenario.name,
-                                "--no-collect",
-                            ],
-                            { workingDirectory },
-                        );
-                        if (result.code !== 0) {
-                            const detail = new TextDecoder().decode(result.stderr).trim();
-                            throw new Error(
-                                `warming scenario '${scenario.name}' failed with code '${String(result.code)}': ${detail}`,
-                            );
-                        }
-                    }
-                };
-                const count = Math.min(WARM_CONCURRENCY, wave.length);
-                await Promise.all(Array.from({ length: count }, () => worker()));
-            }
-            for (const each of wave) {
-                built.add(each);
-            }
-            remaining = remaining.filter((each) => !built.has(each));
-        }
-    }
-
-    /** Warm the build store, layer, and test images once before CI shards fan out. */
+    /** Build packages, layers and scenario images for the given setups, then collect stale ones. */
     static async warm(
-        setup?: (project: TestProject) => Promise<() => Promise<void>>,
-        packageRoot?: string,
+        targets: readonly {
+            readonly setup: (project: TestProject) => Promise<() => Promise<void>>;
+            readonly root: string;
+        }[],
     ): Promise<void> {
-        // parse optional warm flags for phased parallel warming in CI
+        // run each setup in order so downstream packages reuse upstream base builds and scenario images
         const host = testHost();
-        const flags = host.process.arguments;
-        const isBase = flags.includes("--base");
-        const isCollectOnly = flags.includes("--collect");
-        const isCollecting = !flags.includes("--no-collect");
-        const scenarioIndex = flags.indexOf("--scenario");
-        const warmScenario = scenarioIndex >= 0 ? flags[scenarioIndex + 1] : undefined;
-        const warmScript = warmScenario === undefined ? host.process.script : undefined;
-
-        // warm only the base distribution build when asked
-        if (isBase) {
-            await TestDistribution.#build({});
-
-            return;
-        }
-
-        // warm the full setup or only the distribution's package builds and layer
-        if (!isCollectOnly && setup !== undefined) {
-            const root = packageRoot ?? fileURLToPath(new URL("../../../", import.meta.url));
+        for (const target of targets) {
             const provided: Record<string, unknown> = {
                 targets: { database: "sqlite" },
                 tier: "scenario",
-                ...(warmScenario === undefined ? {} : { warmScenario }),
-                ...(warmScript === undefined ? {} : { warmScript }),
             };
             const project = {
-                config: { root },
+                config: { root: target.root },
                 provide: (key: string, value: unknown) => {
                     provided[key] = value;
                 },
                 getProvidedContext: () => provided,
             };
             // oxlint-disable-next-line typescript/consistent-type-assertions, typescript/no-unsafe-type-assertion -- warm project satisfies TestDistribution.setup's context reads
-            const release = await setup(project as unknown as TestProject);
+            const release = await target.setup(project as unknown as TestProject);
             await release();
         }
-        // otherwise warm only the distribution's package builds and layer
-        else if (!isCollectOnly) {
-            await TestDistribution.#build({});
-        }
 
-        // retain the current commit's warmed images, then evict stale commits' builds
-        if (isCollecting && (await TestDistribution.#retainWarm(host))) {
+        // retain the current commit's built images, then evict stale commits' builds
+        if (await TestDistribution.#retainWarm(host)) {
             await LocalBuildStore.collect(await LocalBuildStore.userRoot(host), host, {
                 maxBytes: WARM_MAX_BYTES,
                 isForced: true,
