@@ -6,6 +6,7 @@ import {
     addProperty,
     type Choice,
     type Field,
+    ObjectAppearance,
     type ObjectRow,
     type ObjectType,
     Place,
@@ -33,6 +34,7 @@ import {
     createSignal,
     place,
     Show,
+    useActionContext,
     useActions,
     useContext,
     useLocale,
@@ -470,10 +472,17 @@ function ObjectPropertyInput(
 export function ObjectPropertyLines(
     properties: Omit<ObjectPropertyProperties, "name">,
 ): JSX.Element {
-    // split the declared properties anew only when the type changes
-    const lines = createMemo(() =>
-        ObjectProperty.lines(properties.object, properties.object.properties),
-    );
+    // show the fields every object meets the condition of
+    const context = useActionContext();
+    const names = (): readonly string[] =>
+        properties.object.properties.filter((name) =>
+            properties.rows.every((row) =>
+                ObjectAppearance.isShown(properties.object, name, row, context()),
+            ),
+        );
+
+    // split the fields into lines, keyed by their fields
+    const lines = createMemo(() => ObjectProperty.lines(properties.object, names()));
 
     // set the fields on the rows it shows
     const current = place(() =>
@@ -484,12 +493,12 @@ export function ObjectPropertyLines(
 
     return (
         <div ref={current} {...style.attrs(styles.lines)}>
-            <For each={lines()}>
-                {(names) => (
+            <For each={lines()} keyed={(line) => line.join(" ")}>
+                {(line) => (
                     <ObjectPropertyLine
                         object={properties.object}
                         rows={properties.rows}
-                        names={names}
+                        names={line()}
                     />
                 )}
             </For>
