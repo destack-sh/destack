@@ -2757,7 +2757,9 @@ function resolveInputs(
 ): ActionResolution {
     const values: Record<string, JsonValue> = {};
     for (const input of inputs) {
-        const value = input.filled(given[input.name] ?? input.shown(places));
+        const value = input.filled(
+            Object.hasOwn(given, input.name) ? given[input.name] : input.shown(places),
+        );
         if (value !== undefined) {
             values[input.name] = value;
         }
