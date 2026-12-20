@@ -58,7 +58,14 @@ import { ObjectActivity } from "../object-activity/index.ts";
 import { ActionButton } from "../action/index.ts";
 import { Cluster } from "../cluster/index.ts";
 import { ObjectNavigationContext } from "../object-chip/index.ts";
-import { LinkList, LinkListItem, LinkListItemTitle } from "../link-list/index.ts";
+import {
+    LinkList,
+    LinkListAction,
+    LinkListItem,
+    LinkListItemTitle,
+    ObjectLinkItems,
+    useObjectLinks,
+} from "../link-list/index.ts";
 import { Dropzone, DropzoneOverlay, DropzoneTrigger } from "../dropzone/index.ts";
 import { FileItem, FileItemGroup } from "../file-item/index.ts";
 import { ObjectUploadItems, ObjectUploads } from "../object-upload/index.ts";
@@ -280,7 +287,7 @@ export function InspectorPanel(properties: { readonly view: View }): JSX.Element
                         <InspectorObject references={references()}>
                             <InspectorProperties references={references()} />
                             <InspectorChildren references={references()} />
-                            <InspectorBacklinks references={references()} />
+                            <InspectorLinks references={references()} />
                             <InspectorActivity references={references()} />
                         </InspectorObject>
                     )}
@@ -371,46 +378,43 @@ function InspectorChildrenOf(properties: { readonly object: LookupObject }): JSX
     );
 }
 
-/** Render the objects linking to one object, none without any. */
-export function InspectorBacklinks(properties: {
+/** Render one object's links both ways, with a row adding more where its type takes links. */
+export function InspectorLinks(properties: {
     readonly references: readonly ObjectReference[];
 }): JSX.Element {
     // find the one object
     const found = useObjects(() => properties.references);
     const one = () => (found().length === 1 ? found()[0] : undefined);
 
-    return <Show when={one()}>{(object) => <InspectorBacklinksOf object={object()} />}</Show>;
+    return <Show when={one()}>{(object) => <InspectorLinksOf object={object()} />}</Show>;
 }
 
-/** Render the parents of the links to an object, each once. */
-function InspectorBacklinksOf(properties: { readonly object: LookupObject }): JSX.Element {
-    // follow the links to the object, then read each linking object once
+/** Render an object's links, shown once it has some or its type takes them. */
+function InspectorLinksOf(properties: { readonly object: LookupObject }): JSX.Element {
+    // follow the object's links, and whether its type takes more
     const locale = useLocale();
-    const client = useClient({ link });
-    const links = useQuery(() =>
-        client.link.findMany({
-            where: {
-                target: properties.object.type.reference(
-                    properties.object.row.scope,
-                    properties.object.row.id,
-                ),
-            },
-        }),
+    const links = useObjectLinks(() =>
+        properties.object.type.reference(properties.object.row.scope, properties.object.row.id),
     );
-    const parents = () => {
-        const all = links().map((each) => ObjectReference.parse(each.parent));
-
-        return [...new Map(all.map((each) => [ObjectReference.key(each), each])).values()];
-    };
+    const isLinking = () =>
+        properties.object.type.attachments.some((each) => each.object.same(link));
 
     return (
-        <Show when={parents().length > 0}>
+        <Show when={links().length > 0 || isLinking()}>
             <ObjectProperties>
                 <ObjectPropertiesTitle>
-                    {locale().render(t.context("title")`Linked from`)}
+                    {locale().capitalize(locale().render(link.title, { count: 2 }))}
                 </ObjectPropertiesTitle>
                 <LinkList>
-                    <For each={parents()}>{(parent) => <InspectorItem reference={parent} />}</For>
+                    <ObjectLinkItems links={links()} />
+
+                    {/* Add a link */}
+                    <Show when={isLinking()}>
+                        <LinkListAction
+                            action={link.action("create", properties.object.type)}
+                            icon="plus"
+                        />
+                    </Show>
                 </LinkList>
             </ObjectProperties>
         </Show>
