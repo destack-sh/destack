@@ -4196,50 +4196,68 @@ export class ObjectStore {
 
     /** Find the remote of a scope's home outside the store's chain, absent for one within it. */
     async #home(scope: string): Promise<ObjectRemote | undefined> {
+        // leave the store's own scope and stores without a publisher to the local remote
+        if (scope === this.scope || this.subscriber?.publisher === undefined) {
+            return undefined;
+        }
+
         // leave the scopes the store holds to its own remote
         const view = this.database.snapshot();
         const [row] = await Scope.read(view, [scope]);
         const isWithin = row !== undefined && Scope.within(row, this.scope);
         const isInside = isWithin || (await this.#isAbove(view, scope));
-        const publisher = isInside ? undefined : this.subscriber?.publisher(scope);
+        const publisher = isInside ? undefined : this.subscriber.publisher(scope);
 
         return publisher !== undefined && ObjectRemote.is(publisher) ? publisher : undefined;
     }
 
     /** Decide whether a scope is above the store's scope. */
     async #isAbove(view: Snapshot, scope: string): Promise<boolean> {
-        // skip a store without a chain
-        if ((await this.chain(view)) === undefined) {
+        // skip the store's own scope and stores without a chain
+        if (scope === this.scope || (await this.chain(view)) === undefined) {
             return false;
         }
 
         // find the scope in the store's chain
         const chain = await Scope.chain(view, this.scope);
 
-        return scope !== this.scope && chain.some((link) => link.object.id === scope);
+        return chain.some((link) => link.object.id === scope);
     }
 
     /** Find a mutation's one home and the remote reaching it, absent for rows stored here. */
     async #homeOf(mutation: {
         readonly calls: readonly sync.Call[];
     }): Promise<{ readonly home: string; readonly remote: ObjectRemote } | undefined> {
-        // read each call's replicated type and scope, leaving a mutation of rows the database stores itself
+        // read each distinct (type, scope) pair once, leaving a mutation of rows the database stores itself
         const view = this.database.snapshot();
+        const checked = new Map<string, Promise<string | undefined>>();
         const routed = await Promise.all(
-            mutation.calls.map(async (call) => {
-                // read the call's scope when its rows replicate here or live outside the chain
+            mutation.calls.map((call) => {
+                // skip calls without a resolved type or scope
                 const object = this.typeOf(call);
                 const scope = this.#readCallScope(call);
-                const isReplica =
-                    object !== undefined &&
-                    scope !== undefined &&
-                    (await this.isReplica(object, view, scope));
-                const isOutside =
-                    object !== undefined &&
-                    scope !== undefined &&
-                    (await this.#home(scope)) !== undefined;
+                if (object === undefined || scope === undefined) {
+                    return Promise.resolve(undefined);
+                }
 
-                return isReplica || isOutside ? scope : undefined;
+                // check each distinct (type, scope) pair once per mutation
+                const key = `${object.table[TABLE].sqlName}\0${scope}`;
+                let result = checked.get(key);
+                if (result === undefined) {
+                    result = (async () => {
+                        // check whether the table replicates here or lives outside the chain
+                        const isReplica = await this.isReplica(object, view, scope);
+                        if (isReplica) {
+                            return scope;
+                        }
+                        const isOutside = (await this.#home(scope)) !== undefined;
+
+                        return isOutside ? scope : undefined;
+                    })();
+                    checked.set(key, result);
+                }
+
+                return result;
             }),
         );
         const homes = new Set(routed);
