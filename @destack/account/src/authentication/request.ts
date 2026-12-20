@@ -124,6 +124,9 @@ export const GrantDetail = Object.assign(grantDetailSchema, {
                     grant.call("merge", {
                         ...grant.in(person),
                         delegate: detail.delegate,
+                        ...(principal.installation.is(detail.delegate)
+                            ? { packageId: detail.packageId }
+                            : {}),
                         permissions: detail.permissions.map((prompt) => prompt.entry),
                         ...(session === undefined
                             ? {}
