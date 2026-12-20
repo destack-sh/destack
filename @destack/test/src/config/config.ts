@@ -108,8 +108,10 @@ export class Watchdog {
     #last: { readonly id: string; readonly at: number } | undefined;
     /** The last setup build phase reported, and when. */
     #phase: { readonly name: string; readonly at: number } | undefined;
-    /** The modules loading but not yet transformed, with their start times. */
+    /** The modules loading or transforming, with their start times. */
     readonly #loading = new Map<string, number>();
+    /** The Vite servers whose plugin pipeline attached this watchdog. */
+    #attached = 0;
 
     /** Watch the files of a run, each by its project's limit. */
     constructor(
@@ -146,6 +148,7 @@ export class Watchdog {
                 if (limit !== undefined) {
                     const now = clock.now();
                     this.#running.set(module.id, {
+                        project: module.project.name,
                         file: module.relativeModuleId,
                         test: undefined,
                         limit,
@@ -171,24 +174,30 @@ export class Watchdog {
     plugin(): Plugin {
         return {
             name: "destack-watchdog",
-            // note each module as loading until its transform
+            configResolved: () => {
+                this.#attached += 1;
+            },
+            // note each module from load through all transforms until the post-transform completes
             load: {
                 order: "pre",
                 handler: (id) => {
                     this.#loading.set(id, this.#environment.clock.now());
                 },
             },
-            transform: (_code, id) => {
-                // note the module, then move each file in its setup on
-                const at = this.#environment.clock.now();
-                this.#transformed += 1;
-                this.#last = { id, at };
-                this.#loading.delete(id);
-                for (const [module, file] of this.#running) {
-                    if (file.test === undefined) {
-                        this.#running.set(module, { ...file, at });
+            transform: {
+                order: "post",
+                handler: (_code, id) => {
+                    // note the module, then move each file in its setup on
+                    const at = this.#environment.clock.now();
+                    this.#transformed += 1;
+                    this.#last = { id, at };
+                    this.#loading.delete(id);
+                    for (const [module, file] of this.#running) {
+                        if (file.test === undefined) {
+                            this.#running.set(module, { ...file, at });
+                        }
                     }
-                }
+                },
             },
         };
     }
@@ -305,7 +314,8 @@ export class Watchdog {
 
     /** Describe a file's setup. */
     #describeSetup(file: TestFile, now: number): string {
-        // read the setup's time, its transforms and the latest
+        // read the setup's project, time, attached servers, transforms and latest module
+        const project = `project '${file.project}' (watchdog on ${this.#attached} servers)`;
         const elapsed = `it ran ${now - file.queuedAt} ms`;
         const count = `the server transformed ${this.#transformed - file.transformed} modules`;
         const last = this.#last;
@@ -322,12 +332,14 @@ export class Watchdog {
                 ? ""
                 : `, last phase '${this.#phase.name}' ${now - this.#phase.at} ms ago`;
 
-        return `${elapsed}, ${count} since it began, ${latest}, ${loading}${phase}`;
+        return `${project}, ${elapsed}, ${count} since it began, ${latest}, ${loading}${phase}`;
     }
 }
 
 /** A test file a worker runs, as the watchdog follows it. */
 interface TestFile {
+    /** The project name running the file. */
+    readonly project: string;
     /** The file, relative to its project. */
     readonly file: string;
     /** The last test it began, absent during its setup. */
@@ -552,7 +564,7 @@ export function defineConfiguration(
                       // run nothing in a tier the run leaves out
                       ...(isExcluded ? { exclude: ["**"], passWithNoTests: true } : {}),
                   }
-                : { ...options, projects }),
+                : { ...options, projects: withWatchdog(projects, watchdog) }),
             server: withCaches(options.server, environment),
         },
         plugins: [
@@ -598,6 +610,34 @@ export function scenarioPlugin(modules: readonly string[]): Plugin {
             },
         },
     };
+}
+
+/** Attach the root watchdog's plugin to every project that does not extend the root config. */
+function withWatchdog(
+    projects: readonly TestProjectInlineConfiguration[],
+    watchdog: Watchdog,
+): TestProjectInlineConfiguration[] {
+    return projects.map((project) => {
+        if (project.extends === true) {
+            return project;
+        }
+        const plugins = [project.plugins ?? []]
+            .flat()
+            .filter((plugin) => !isWatchdogPlugin(plugin));
+
+        return { ...project, plugins: [watchdog.plugin(), ...plugins] };
+    });
+}
+
+/** Report whether a Vite plugin option is a nested watchdog plugin to replace with the root's. */
+function isWatchdogPlugin(option: PluginOption): boolean {
+    return (
+        typeof option === "object" &&
+        option !== null &&
+        !Array.isArray(option) &&
+        "name" in option &&
+        option.name === "destack-watchdog"
+    );
 }
 
 /** Drop a plugin's development server hook. */

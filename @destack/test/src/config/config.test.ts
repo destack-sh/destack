@@ -78,9 +78,11 @@ test("run projects per target", async () => {
     );
 
     // expect one project per combination with its values, and the root's setup in extending ones
+    const watchdog = [expect.objectContaining({ name: "destack-watchdog" })];
     expect(configuration.test?.projects).toEqual([
         {
             extends: false,
+            plugins: watchdog,
             test: {
                 name: { label: "unit:sqlite,bun", color: "green" },
                 include: ["src/**"],
@@ -91,6 +93,7 @@ test("run projects per target", async () => {
         },
         {
             extends: false,
+            plugins: watchdog,
             test: {
                 name: { label: "unit:sqlite,node", color: "green" },
                 include: ["src/**"],
@@ -227,4 +230,65 @@ test("run listed tiers only", async () => {
         targeted: { projects: undefined, exclude: ["**"], passWithNoTests: true },
         outside: { projects: undefined, exclude: ["**"], passWithNoTests: true },
     });
+});
+
+test("attach the root watchdog plugin to non-extending child projects", async () => {
+    await using simulation = cachedSimulation({});
+    const environment = simulation.environment("test");
+    const resolver = new Resolver(environment.files, {
+        source: import.meta.destack.package.version,
+    });
+
+    // define a nested child configuration (as @destack/view does) inside a root configuration
+    const child = defineConfiguration(
+        { tier: "unit", test: { name: "unit:server" } },
+        environment,
+        resolver,
+    );
+    const root = defineConfiguration(
+        {
+            test: {
+                projects: [{ extends: false, tier: "unit", ...child }],
+            },
+        },
+        environment,
+        resolver,
+    );
+
+    // verify the child project replaced its orphaned watchdog plugin with the root's
+    const [project] = root.test?.projects ?? [];
+    const childPlugins =
+        typeof project === "object" && project !== null && "plugins" in project
+            ? [project.plugins ?? []].flat()
+            : [];
+    const watchdogPlugins = childPlugins.filter(
+        (plugin) =>
+            typeof plugin === "object" &&
+            plugin !== null &&
+            "name" in plugin &&
+            plugin.name === "destack-watchdog",
+    );
+    const rootWatchdog = [root.plugins ?? []]
+        .flat()
+        .find(
+            (plugin) =>
+                typeof plugin === "object" &&
+                plugin !== null &&
+                "name" in plugin &&
+                plugin.name === "destack-watchdog",
+        );
+
+    expect(watchdogPlugins).toHaveLength(1);
+    expect(watchdogPlugins[0]).not.toBe(
+        [child.plugins ?? []]
+            .flat()
+            .find(
+                (plugin) =>
+                    typeof plugin === "object" &&
+                    plugin !== null &&
+                    "name" in plugin &&
+                    plugin.name === "destack-watchdog",
+            ),
+    );
+    expect(rootWatchdog).toBeDefined();
 });
