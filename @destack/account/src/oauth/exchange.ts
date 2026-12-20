@@ -740,7 +740,11 @@ async function liveGrants(
     now: number,
 ): Promise<Grant[]> {
     const grants = await snapshot.read(accessGrant).findMany({
-        where: { scope: parties.delegator.id, delegate: Subject.object(parties.delegate) },
+        where: {
+            scope: parties.delegator.id,
+            delegate: Subject.object(parties.delegate),
+            delegation: "self",
+        },
     });
 
     return grants.filter((each) => each.expiresAt === null || each.expiresAt > now);
@@ -840,14 +844,18 @@ async function requireChain(
     delegate: Subject | undefined,
     now: number,
 ): Promise<Grant[]> {
+    // read every grant, so each link knows the chain's actors
+    const found = await Promise.all(ids.map((id) => Grant.read(snapshot, id)));
+    const actors = found.map((grant) => grant?.delegate ?? delegator);
+
+    // link each grant to the prior grant's delegate, of the delegation its place needs
     const chain: Grant[] = [];
     for (const [index, id] of ids.entries()) {
-        // link each grant to the prior grant's delegate
-        const found = await Grant.read(snapshot, id);
         const from = index === 0 ? delegator : nth(chain, index - 1).delegate;
         const last = index === ids.length - 1 ? delegate : undefined;
-        const start = found === undefined ? from : found.delegate;
-        chain.push(Grant.require(found, id, { delegator: from, delegate: last ?? start }, now));
+        const parties = { delegator: from, delegate: last ?? nth(actors, index) };
+        const delegation = Grant.delegation(actors, index);
+        chain.push(Grant.require(found[index], id, parties, now, delegation));
     }
 
     return chain;
