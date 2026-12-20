@@ -147,6 +147,7 @@ import { Branch, type BranchEntry, type BranchType } from "../branch/index.ts";
 import { MethodCall, RowRevision, type ResultsOf, type Run } from "../method/call.ts";
 import { CallSite } from "../method/site.ts";
 import { Limits } from "../method/limits.ts";
+import { StoredStep } from "../method/step.ts";
 import { Method } from "../method/method.ts";
 import { callableProcedures } from "../method/procedure.ts";
 import { ACCESS_KINDS, LIST_METHOD, type ObjectStorage, ObjectType } from "../object/object.ts";
@@ -420,6 +421,8 @@ type CallOptions = {
     readonly manager?: Manager;
     /** The call running this one inside its transaction, absent for a call sent to the store. */
     readonly parentId?: Identifier<"call">;
+    /** The steps of the request's mutating calls, in the order they started. */
+    readonly steps?: StoredStep[];
 };
 
 /** A store's chain not known yet, such as a placed space's before its placement arrives. */
@@ -5924,6 +5927,12 @@ export class ObjectStore {
             await authorization.requireSeen(this.objects);
         }
 
+        // open a request's steps at its first call
+        const steps =
+            options.steps ??
+            (options.request !== undefined && options.parentId === undefined ? [] : undefined);
+        const stepped = steps === undefined ? options : { ...options, steps };
+
         // run invoked calls in the call's transaction and scope, skipping the clone for built-in reads
         const isDirectRead =
             prepared === undefined &&
@@ -5934,11 +5943,12 @@ export class ObjectStore {
             : context.with({
                   ...ObjectStore.#preparedFields(prepared),
                   ...(writerId === undefined ? {} : { writerId }),
-                  run: this.#invoker(transaction, context, context.execution.callId, options),
+                  run: this.#invoker(transaction, context, context.execution.callId, stepped),
               });
 
         // authorize the call here unless prepared, or asked at its rows' home for a caller acting alone, which the home authorizes
         let executed: unknown;
+        const at = steps?.length;
         const isHomeQuery = this.#isHomeQuery(object, method);
         try {
             if (prepared === undefined && (!isHomeQuery || caller.actors.length > 0)) {
@@ -5953,6 +5963,14 @@ export class ObjectStore {
         // hide a denial the caller cannot see
         catch (error) {
             throw await this.#conceal(authorization, caller, called.target, error);
+        }
+
+        // place a mutating call's step where it started, as the device's prediction does
+        if (steps !== undefined && at !== undefined && method.mutates) {
+            const isRow = method.result === "object" && executed !== undefined;
+            const after = isRow ? object.table[TABLE].row(Row.parse(executed)) : undefined;
+            const before: Row | undefined = context.target;
+            steps.splice(at, 0, StoredStep.of(object, name, input, { before, after }, executed));
         }
 
         // present the result, track changes and record the call
@@ -5999,6 +6017,7 @@ export class ObjectStore {
             options.request,
             options.component,
             transaction.changes.writes("every") > writes || prepared !== undefined,
+            steps ?? [],
         );
 
         return presented;
@@ -6037,11 +6056,12 @@ export class ObjectStore {
         options: CallOptions,
     ): Run {
         // pass the call's options down as the nested calls' parent
-        const { writerId, requestId, component } = options;
+        const { writerId, requestId, component, steps } = options;
         const recorded: CallOptions = {
             ...(writerId === undefined ? {} : { writerId }),
             ...(requestId === undefined ? {} : { requestId }),
             ...(component === undefined ? {} : { component }),
+            ...(steps === undefined ? {} : { steps }),
             parentId,
         };
 
@@ -6458,6 +6478,7 @@ export class ObjectStore {
         request: CallRequest | undefined,
         component: string | undefined,
         isEffective: boolean,
+        steps: readonly StoredStep[],
     ): void {
         // record only a principal's calls, a nested call taking effect within its parent
         if (context.execution.parentId !== undefined) {
@@ -6496,9 +6517,17 @@ export class ObjectStore {
             package: this.#implementing(object),
             ...(component === undefined ? {} : { component }),
         });
-        transaction.batch(this.#calls, () =>
-            recorder.ended(object.audit(name), recorded, "activity", isAudited, journaled),
-        );
+        transaction.batch(this.#calls, () => {
+            const record = recorder.ended(
+                object.audit(name),
+                recorded,
+                "activity",
+                isAudited,
+                journaled,
+            );
+
+            return { ...record, recording: { ...record.recording, steps } };
+        });
     }
 
     /** Give a prepared creation without an identifier a fresh one, for its prepared work. */

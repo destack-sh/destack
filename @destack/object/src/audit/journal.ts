@@ -4,6 +4,7 @@ import type { DatabaseConnection } from "@destack/db/database";
 import { type EventKind, EventTime } from "@destack/event";
 import type { EventStore } from "@destack/event/store";
 import { canonicalize, Digest, schema } from "@destack/schema";
+import type { StoredStep } from "../method/step.ts";
 import type { CallKey } from "./key.ts";
 import { RequestId, Outcome, Subject } from "@destack/sync";
 
@@ -31,6 +32,8 @@ export interface CallRecording {
     readonly caller?: string;
     /** The call's place in its request, the first when absent. */
     readonly position?: number;
+    /** The steps of a request's call and the calls it ran, in the order they started. */
+    readonly steps?: readonly StoredStep[];
 }
 
 /** A call the journal writes, with how it records it. */
@@ -212,6 +215,7 @@ export class Journal {
                     {
                         key,
                         result: { digest: execution.digest, outcome: execution.outcome },
+                        steps: recording.steps ?? [],
                         position: recording.position ?? 0,
                     },
                 ];
@@ -227,7 +231,11 @@ export class Journal {
             throw new TypeError("cannot record calls of two requests in one transaction");
         }
 
-        return { ...first.key, results: keyed.map(({ result }) => result), steps: [] };
+        return {
+            ...first.key,
+            results: keyed.map(({ result }) => result),
+            steps: schema.array(schema.json()).parse(keyed.flatMap(({ steps }) => steps)),
+        };
     }
 
     /** The call events type's kind, which the journal appends to. */

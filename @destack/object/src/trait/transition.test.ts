@@ -1,5 +1,6 @@
-import { none, principal, through } from "@destack/access";
+import { Caller, none, principal, through } from "@destack/access";
 import { ObjectStore } from "../server/store.ts";
+import { Journal } from "../audit/journal.ts";
 import { connectBunSqlite } from "@destack/db/bun";
 import { argument, plural, t } from "@destack/locale";
 import { Identifier, present, schema } from "@destack/schema";
@@ -485,16 +486,54 @@ test("carry items in the server's transaction", async () => {
             sprint: sprintOf,
         }),
     );
-    await mutate(
-        teamSprint.call("finish", {
-            spaceId: SPACE_ID,
-            id: first,
-            carryTo: teamSprint.reference(SPACE_ID, next),
-        }),
-    );
+    const finishing = RequestId.create(world);
+    await store.mutate(caller, {
+        id: finishing,
+        calls: [
+            teamSprint.call("finish", {
+                spaceId: SPACE_ID,
+                id: first,
+                carryTo: teamSprint.reference(SPACE_ID, next),
+            }),
+        ],
+    });
     const rows = await database.select().from(teamItem.table);
 
-    expect(rows.map((row) => row.sprintId)).toEqual([next]);
+    // record the finish and the update it nested as the request's steps, in the order they started
+    const recorded = await database.log.request(
+        Caller.key(caller),
+        Journal.request(SPACE_ID, finishing),
+    );
+    const steps = schema
+        .array(
+            schema.looseObject({
+                object: schema.looseObject({ type: schema.string() }),
+                name: schema.string(),
+                before: schema.jsonObject(),
+                after: schema.jsonObject(),
+            }),
+        )
+        .parse(recorded?.steps);
+    expect({
+        sprints: rows.map((row) => row.sprintId),
+        steps: steps.map(({ object, name, before, after }) => {
+            // read the state a sprint step moved, the sprint an item step moved to
+            const moved = object.type === "team-sprint" ? "status" : "sprint";
+
+            return [object.type, name, before[moved], after[moved]];
+        }),
+    }).toEqual({
+        sprints: [next],
+        steps: [
+            ["team-sprint", "finish", "running", "finished"],
+            [
+                "team-item",
+                "update",
+                teamSprint.reference(SPACE_ID, first),
+                teamSprint.reference(SPACE_ID, next),
+            ],
+        ],
+    });
 });
 
 test("refuse a carry by no reference back to its type", () => {
