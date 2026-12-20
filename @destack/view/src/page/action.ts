@@ -562,11 +562,11 @@ export class ActionRegistry {
         const [listing] = this.#listing;
         listing();
         const handled = [...this.#actions].flatMap(([key, action]) => {
-            const chosen = this.#chosen(key, focus);
+            const handling = this.#chosen(key, focus);
 
-            return chosen === undefined || !isGiven(action, places, {})
+            return handling === undefined || !isGiven(action, places, {})
                 ? []
-                : [{ action, depth: depthOf(chosen.element) }];
+                : [{ action, depth: depthOf(handling.element) }];
         });
         const ordered = handled.toSorted((one, other) => other.depth - one.depth);
 
@@ -805,7 +805,10 @@ export class ActionRegistry {
         }
 
         // count objects, title a choice the input or the handler lists, and write any other value
-        const handler = this.#chosen(DeclarationReference.key(action.reference), element)?.handler;
+        const handler = this.#chosen(
+            DeclarationReference.key(action.reference),
+            element,
+        )?.handler;
         const written = action.inputs.map((input): [string, string | number] => {
             // title a value the handler lists, else a declared choice, and count objects
             const value = values[input.name];
@@ -843,7 +846,10 @@ export class ActionRegistry {
         element: Element | null,
         given: Partial<ValuesOf<Inputs>>,
     ): boolean {
-        const handler = this.#chosen(DeclarationReference.key(action.reference), element)?.handler;
+        const handler = this.#chosen(
+            DeclarationReference.key(action.reference),
+            element,
+        )?.handler;
 
         return handler?.accepts?.(given, element) ?? true;
     }
@@ -886,8 +892,8 @@ export class ActionRegistry {
         localization: Localization,
     ): Promise<readonly Choice[]> {
         // take what the handler lists
-        const chosen = this.#chosen(DeclarationReference.key(action.reference), element);
-        const handled = chosen?.handler.choices?.(input.name, element) ?? [];
+        const handling = this.#chosen(DeclarationReference.key(action.reference), element);
+        const handled = handling?.handler.choices?.(input.name, element) ?? [];
         const taken = input.type;
 
         // search the objects in the scope of the one the action is on, such as a task's assignee
@@ -1756,8 +1762,8 @@ export class ActionRegistry {
         const bindings = this.actions(focus).flatMap((action) => {
             // take one handled in the part, where its focus may be
             const key = DeclarationReference.key(action.reference);
-            const chosen = this.#chosen(key, focus)?.element;
-            const isOwn = part === undefined || (chosen !== undefined && part.contains(chosen));
+            const handler = this.#chosen(key, focus)?.element;
+            const isOwn = part === undefined || (handler !== undefined && part.contains(handler));
             const isPointed = isLoose && focus !== null;
             const isBound =
                 isOwn &&
@@ -2058,8 +2064,9 @@ export class ActionRegistry {
                     change,
                 );
 
-                // enter an object of its own, and not one titled by another, such as a link
-                const isEntered = called.object.titledBy === undefined;
+                // enter a plain object, never a link or an attachment
+                const isEntered =
+                    called.object.titledBy === undefined && !called.object.isAttachment;
 
                 // tell the person what it did, and the one object their own unasked creation made
                 const [made, ...others] = called.created(results);
@@ -2551,9 +2558,9 @@ export class ActionRegistry {
             const enabled = (given.handlers.get(key) ?? []).filter(
                 ({ handler }) => handler.isEnabled?.(focus) ?? true,
             );
-            const chosen = given === this.#page ? enabled.at(-1) : enabled[0];
-            if (chosen !== undefined) {
-                return chosen;
+            const handling = given === this.#page ? enabled.at(-1) : enabled[0];
+            if (handling !== undefined) {
+                return handling;
             }
         }
 
