@@ -30,6 +30,11 @@ const OUTPUTS_OPTION = {
 /** The start of a target that is a path or a package, such as `./tasks` or `@ada/tasks`. */
 const TARGET_PATTERN = /^[./@]/u;
 
+/** The version a build takes: a development build's, or a release's. */
+type BuildVersion =
+    | { readonly kind: "development" }
+    | { readonly kind: "release"; readonly version: Version };
+
 /** Select a checkout in this computer's sandbox for the computer to develop live. */
 export const devCommand: CommandBody = {
     arguments: [
@@ -265,11 +270,6 @@ async function publish(
     );
     await context.terminal.print(json ? JSON.stringify(published) : lines.join("\n"));
 }
-
-/** The version a build takes: a development build's, or a release's. */
-type BuildVersion =
-    | { readonly kind: "development" }
-    | { readonly kind: "release"; readonly version: Version };
 
 /** Build the checkout containing a directory in a space. */
 async function build(
