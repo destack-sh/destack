@@ -405,8 +405,18 @@ export class Origin {
         const query = Object.fromEntries(url.searchParams);
         const asked = Origin.#readAsk(query);
         const launched = InstallationName.safeParse(query["installation"]);
+        const running = InstallationName.safeParse(query["agents"]);
         if (asked.requested.length > 0 || asked.stepUp !== undefined) {
             return this.#signIn(url.origin, back.data, page, asked);
+        }
+        // request the grant that lets an installation run agents for its person
+        else if (running.success && page.visitor.kind === "person") {
+            const view = { space: await this.#address(), installation: running.data, path: "/" };
+            const stack = this.#stack(this.#session(page, page.visitor));
+            const { grant } = await InstallationView.open(stack, this.#space.id, view, []);
+            const agents = { ...grant, delegation: "agent" as const };
+
+            return this.#signIn(url.origin, back.data, page, { grant: agents, requested: [] });
         }
         // request the grant an installation's view asks its person for
         else if (launched.success && page.visitor.kind === "person") {
@@ -424,7 +434,7 @@ export class Origin {
         else {
             throw MachineError.of(
                 "REQUEST_INVALID",
-                "request is invalid: must ask for a permission, an assurance or an installation",
+                "request is invalid: must ask for a permission, an assurance, an installation or its agents",
             );
         }
     }
