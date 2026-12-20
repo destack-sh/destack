@@ -39,6 +39,9 @@ const TYPOGRAPHY_MEMBERS = [
 /** The custom property a chosen face sizes its lowercase by, read by text in the text face. */
 export const FONT_SIZE_ADJUST = "--destack-font-text-adjust";
 
+/** The custom property each surface sets to the color under its content. */
+export const SURFACE_GROUND = "--destack-surface-ground";
+
 /** The decimal places of every computed CSS number, below a thousandth of a pixel. */
 const PRECISION = 3;
 
