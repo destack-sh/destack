@@ -85,8 +85,11 @@ export interface PresentableOptions {
     readonly cover?: { readonly field: string } | { readonly limits: ObjectFileLimits };
     /** The fields a card shows beside the chip. */
     readonly card?: readonly string[];
-    /** The fields people inspect and set on one object, in order. */
-    readonly properties?: readonly string[];
+    /** The fields people inspect and set on one object, in order, some under a condition. */
+    readonly properties?: readonly (
+        | string
+        | { readonly field: string; readonly where: OpenCondition }
+    )[];
     /** The layouts lists show the objects in, the first one by default. */
     readonly layouts?: readonly Layout[];
 }
@@ -157,8 +160,15 @@ const PresentationSchema = schema.object({
         .exactOptional(),
     /** The fields a card shows beside the chip. */
     card: schema.array(schema.string().min(1)).exactOptional(),
-    /** The fields people inspect and set on one object, in order. */
-    properties: schema.array(schema.string().min(1)).exactOptional(),
+    /** The fields people inspect and set on one object, in order, some under a condition. */
+    properties: schema
+        .array(
+            schema.union([
+                schema.string().min(1),
+                schema.object({ field: schema.string().min(1), where: Condition.schema }),
+            ]),
+        )
+        .exactOptional(),
     /** The layouts lists show the objects in, the first one by default. */
     layouts: schema.array(Layout).min(1).exactOptional(),
 });
@@ -338,7 +348,9 @@ export const Presentable = {
                   ? { cover: { field: cover.field } }
                   : { cover: { field: PresentableField.cover, limits: cover.limits } }),
             ...(options.card === undefined ? {} : { card: options.card }),
-            ...(options.properties === undefined ? {} : { properties: options.properties }),
+            ...(options.properties === undefined
+                ? {}
+                : { properties: options.properties.map((each) => Presentable.property(each)) }),
             ...(options.layouts === undefined ? {} : { layouts: options.layouts }),
         });
     },
@@ -382,6 +394,15 @@ export const Presentable = {
         else {
             return { field: PresentableField.icon, limits: icon };
         }
+    },
+
+    /** Resolve an inspected field, with the condition an object meets to show it. */
+    property(
+        property: NonNullable<PresentableOptions["properties"]>[number],
+    ): NonNullable<Presentation["properties"]>[number] {
+        return typeof property === "string"
+            ? property
+            : { field: property.field, where: Condition.json(property.where) };
     },
 
     /** Resolve a declared color to the field it is read from, or to its conditions. */

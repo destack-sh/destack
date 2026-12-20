@@ -1787,7 +1787,9 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         // take the declared properties
         const { presentation, numbering } = this;
         if (presentation.properties !== undefined) {
-            return presentation.properties;
+            return presentation.properties.map((each) =>
+                typeof each === "string" ? each : each.field,
+            );
         }
 
         // leave out the heading: the presentation's own fields and the numbering
@@ -5402,7 +5404,9 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
 
     /** Require a label for each property and card field the presentation declares. */
     static #requireLabels(type: ObjectType): void {
-        const { properties = [], card = [] } = type.presentation;
+        // check the declared properties and card fields
+        const { card = [] } = type.presentation;
+        const properties = type.presentation.properties === undefined ? [] : type.properties;
         const unlabeled = [...properties, ...card].find((name) => type.label(name) === undefined);
         if (unlabeled !== undefined) {
             throw new TypeError(`object '${type.name}' presents '${unlabeled}' without a label`);

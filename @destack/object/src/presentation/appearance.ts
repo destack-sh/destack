@@ -139,6 +139,19 @@ export const ObjectAppearance = {
         }
     },
 
+    /** Decide whether people inspect a field of an object, by its condition if it has one. */
+    isShown(type: ObjectType, name: string, row: JsonObject, context: ActionContext): boolean {
+        const property = type.presentation.properties?.find(
+            (each) => typeof each !== "string" && each.field === name,
+        );
+
+        return (
+            property === undefined ||
+            (typeof property !== "string" &&
+                ActionContext.matches(property.where, type.table, row, context))
+        );
+    },
+
     /** Read the choice a field of an object has, as the field lists it, none without a value. */
     chosen(
         type: ObjectType,

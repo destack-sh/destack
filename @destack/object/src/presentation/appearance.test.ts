@@ -224,6 +224,42 @@ test("color by first condition", () => {
     }).toEqual({ colors: ["red", "yellow", undefined], stored: false });
 });
 
+test("show a property only on objects meeting its condition", () => {
+    // define chores whose reason shows only once they are blocked
+    const chore = defineObject({
+        name: "chore",
+        plural: "chores",
+        title: t`${plural(argument("count"), { one: "chore", other: "chores" })}`,
+        scope: space,
+        fields: {
+            title: field.string(),
+            state: field.enum(["todo", "blocked", "done"]).labeled(t`state`),
+            reason: field
+                .string()
+                .optional()
+                .labeled(t`reason`),
+        },
+        access: {
+            permissions: { read: through("scope", "read"), write: through("scope", "read") },
+        },
+        traits: [
+            presentable({
+                properties: ["state", { field: "reason", where: { state: "blocked" } }],
+            }),
+        ],
+    });
+    const blocked = { id: "c1", scope: "space-1", title: "Pay", state: "blocked", reason: null };
+    const done = { id: "c2", scope: "space-1", title: "Ship", state: "done", reason: null };
+
+    expect({
+        properties: chore.properties,
+        blocked: chore.properties.map((name) =>
+            ObjectAppearance.isShown(chore, name, blocked, CONTEXT),
+        ),
+        done: chore.properties.map((name) => ObjectAppearance.isShown(chore, name, done, CONTEXT)),
+    }).toEqual({ properties: ["state", "reason"], blocked: [true, true], done: [true, false] });
+});
+
 test("title every type", () => {
     // declare types titled by name, by a message, by a key, by a prefixed or plain number, or by none
     const base = {
