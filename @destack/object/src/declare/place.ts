@@ -1,4 +1,4 @@
-import { type JsonValue, schema } from "@destack/schema";
+import { type JsonValue, present, schema } from "@destack/schema";
 import { ObjectReference } from "@destack/sync";
 import { ObjectInput, type PlaceValue } from "./variable.ts";
 
@@ -52,6 +52,10 @@ export class Place {
         return new Place(values, shared);
     }
 
+    /** Write the values by key, as JSON reads a place. */
+    toJSON(): Record<string, JsonValue> {
+        return Object.fromEntries(this.#values);
+    }
 
     /** Read the value a key has here, absent for none. */
     get(key: string): JsonValue | undefined {
@@ -81,6 +85,19 @@ export class Place {
         }
 
         return [...nearest.values()].flatMap((value) => schema.array(ObjectReference).parse(value));
+    }
+
+    /** Read the shared values of some places by key, each from the nearest place giving it. */
+    static shared(places: readonly Place[]): Record<string, JsonValue> {
+        // take each key's nearest value, the farthest place first
+        const nearest = new Map<string, JsonValue>();
+        for (const place of places.toReversed()) {
+            for (const key of place.#shared) {
+                nearest.set(key, present(place.#values.get(key), `the value of '${key}'`));
+            }
+        }
+
+        return Object.fromEntries(nearest);
     }
 
     /** Read the nearest value some keys have, at the first place with one of them. */
