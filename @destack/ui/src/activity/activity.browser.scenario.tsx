@@ -1,3 +1,4 @@
+import { anyone, principal } from "@destack/access";
 import { argument, plural, t } from "@destack/locale";
 import { defineObject, field, type Revision } from "@destack/object";
 import { defineScenario } from "@destack/scenario";
@@ -84,43 +85,57 @@ const task = defineObject(
 );
 
 /** One session on the task: what it changed, and its time. */
-type Session = Pick<Revision, "kind" | "edition" | "fields" | "texts" | "share" | "endedAt">;
+type Session = Pick<
+    Revision,
+    "kind" | "caller" | "edition" | "fields" | "texts" | "share" | "endedAt"
+>;
+
+/** The people writing the task's history, by name. */
+const PEOPLE = {
+    Grace: principal.user.reference("universe", "user-01996ab0-0000-7000-8000-000000000100"),
+    Ada: principal.user.reference("universe", "user-01996ab0-0000-7000-8000-000000000101"),
+};
 
 /** Grace's and Ada's sessions on a task, newest first. */
 function sessions(now: number): { readonly by: string; readonly revision: Session }[] {
-    // write each session's net change at its time
-    const revision = (
+    // write each session's net change at its time, called by its writer
+    const session = (
+        by: keyof typeof PEOPLE,
         hours: number,
         kind: Revision["kind"],
         fields: Revision["fields"],
-    ): Session => ({
-        kind,
-        edition: task.edition,
-        fields,
-        texts: [],
-        share: null,
-        endedAt: now - hours * HOUR,
+        share: Revision["share"] = null,
+    ) => ({
+        by,
+        revision: {
+            kind,
+            caller: PEOPLE[by],
+            edition: task.edition,
+            fields,
+            texts: [],
+            share,
+            endedAt: now - hours * HOUR,
+        },
     });
 
     return [
-        {
-            by: "Grace",
-            revision: revision(1, "update", { status: { before: "doing", after: "done" } }),
-        },
-        {
-            by: "Ada",
-            revision: revision(5, "update", {
-                title: { before: "Price the plans", after: "Price the annual plan" },
-                dueOn: { before: null, after: "2026-12-18" },
-                estimate: { before: null, after: 3 },
-                summary: { before: "Draft prices", after: null },
-            }),
-        },
-        {
-            by: "Grace",
-            revision: revision(26, "update", { status: { before: "todo", after: "doing" } }),
-        },
-        { by: "Ada", revision: revision(50, "create", {}) },
+        session("Grace", 1, "update", { status: { before: "doing", after: "done" } }),
+        session("Ada", 2, "grant", {}, { relation: "editor", subject: PEOPLE.Ada }),
+        session(
+            "Grace",
+            3,
+            "grant",
+            {},
+            { relation: "viewer", subject: anyone.reference("*", "*") },
+        ),
+        session("Ada", 5, "update", {
+            title: { before: "Price the plans", after: "Price the annual plan" },
+            dueOn: { before: null, after: "2026-12-18" },
+            estimate: { before: null, after: 3 },
+            summary: { before: "Draft prices", after: null },
+        }),
+        session("Grace", 26, "update", { status: { before: "todo", after: "doing" } }),
+        session("Ada", 50, "create", {}),
     ];
 }
 
@@ -146,6 +161,8 @@ export const activityRevisions = defineScenario({
             texts: { css: "[data-slot=activity-change]" },
             is: [
                 "Status Doing changed to Done",
+                "joined as editor",
+                "shared with anyone with the link as viewer",
                 "Title Price the plans changed to Price the annual plan",
                 "Estimate 3",
                 "Status Todo changed to Doing",
