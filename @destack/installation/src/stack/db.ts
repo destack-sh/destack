@@ -4,8 +4,10 @@ import settingPackage from "@destack/setting/package";
 import workflowPackage from "@destack/workflow/package";
 import {
     account,
+    agent,
     assignment,
     client,
+    group,
     hostname,
     key,
     machine,
@@ -21,6 +23,8 @@ import installationPackage from "../package.ts";
 /** The account package's rows every space's database replicates. */
 export const spaceReplicated: readonly Table[] = [
     user.table,
+    group.table,
+    agent.table,
     client.table,
     key.table,
     account.table,
