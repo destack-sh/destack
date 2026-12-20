@@ -939,28 +939,16 @@ export class Log {
             readonly isAdvancing?: boolean;
         } = {},
     ): AsyncGenerator<ChangePage<Definition>> {
-        // yield each page, then wait for the next commit, ending cleanly once the connection closes
+        // yield each page, then wait for the next commit, ending once the connection closes
         const site = abortTrace.begin();
         const tables = new Set(selection.tables.map((table) => table[TABLE].sqlName));
         const { closing } = this.database.state;
         const stopping = AbortSignal.any([signal, closing]);
         let after = selection.after;
         while (!stopping.aborted) {
-            // read the next page, stopping cleanly when the connection closes underneath
+            // read the next page
             const { generation } = this.database.state.commits;
-            let page: ChangePage<Definition>;
-            try {
-                page = await this.#next({ ...selection, after }, generation);
-            } catch (error) {
-                if (
-                    closing.aborted &&
-                    DatabaseError.is(error) &&
-                    error.reason === "CONNECTION_UNAVAILABLE"
-                ) {
-                    break;
-                }
-                throw error;
-            }
+            const page = await this.#next({ ...selection, after }, generation);
             if (stopping.aborted) {
                 break;
             }
@@ -975,25 +963,21 @@ export class Log {
 
             // wait for a commit after the last page
             if (page.isLast) {
-                try {
-                    await this.waitUntil(
-                        async (committed) =>
-                            options.isAdvancing === true
-                                ? committed.size > 0 ||
-                                  this.database.state.commits.generation !== generation
-                                : [...committed].some((table) => tables.has(table)),
-                        stopping,
-                        { generation },
-                    );
-                } catch (error) {
-                    if (closing.aborted && !signal.aborted) {
-                        break;
-                    }
-                    throw error;
-                }
+                await this.waitUntil(
+                    async (committed) =>
+                        options.isAdvancing === true
+                            ? committed.size > 0 ||
+                              this.database.state.commits.generation !== generation
+                            : [...committed].some((table) => tables.has(table)),
+                    stopping,
+                    { generation },
+                );
             }
         }
         abortTrace.throwIfAborted(signal, site);
+        if (closing.aborted) {
+            throw closing.reason;
+        }
     }
 
     /** Read the next page a reader woken by commits sees, from the process's tail. */

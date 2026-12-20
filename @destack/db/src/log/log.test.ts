@@ -1634,7 +1634,7 @@ test("list a caller's committed requests through a sequence", async () => {
     });
 });
 
-test("end follow cleanly when its connection closes", async () => {
+test("end follow without a failed tail read when its connection closes", async () => {
     const { database, simulation } = await open();
     await database.transaction((transaction) => transaction.insert(note).values(first).execute());
 
@@ -1651,15 +1651,20 @@ test("end follow cleanly when its connection closes", async () => {
         }
     })();
     await firstSeen.promise;
+    const ended = refusal(following);
     await database.close();
-    await following;
 
-    // finish without failing or recording a failed tail read span
+    // end with the closed connection and without recording a failed tail read span
     const failedReads = simulation.telemetry.spans.filter(
         (span) => span.name === "destack.log.read" && span.attributes["error.type"] !== undefined,
     );
-    expect({ seen: seen.length, failedReads: failedReads.length }).toEqual({
+    expect({ seen: seen.length, ended: await ended, failedReads: failedReads.length }).toEqual({
         seen: 1,
+        ended: [
+            "SERVICE_UNAVAILABLE",
+            "CONNECTION_UNAVAILABLE",
+            "the connection is unavailable: closing or closed",
+        ],
         failedReads: 0,
     });
 });
