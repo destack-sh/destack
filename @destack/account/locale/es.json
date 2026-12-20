@@ -304,7 +304,12 @@
         "2meg64w6ug5uj": {
             "source": "Revoke",
             "context": "action",
-            "locations": ["src/object/client.ts", "src/object/key.ts", "src/object/session.ts"],
+            "locations": [
+                "src/object/client.ts",
+                "src/object/key.ts",
+                "src/object/oauth-consent.ts",
+                "src/object/session.ts"
+            ],
             "translation": "Revocar"
         },
         "2nrmipb8gafgv": {
