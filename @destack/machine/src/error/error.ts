@@ -101,6 +101,9 @@ const machineError = defineErrorFamily({
 
         // moved
 
+        // conflict
+        SESSION_CONFLICT: {},
+
         // unavailable
         DEPLOYMENT_UNAVAILABLE: {},
         ENTITLEMENTS_UNAVAILABLE: {},

@@ -469,7 +469,9 @@ export class Origin {
         // sign the person in at Home first
         const { visitor } = page;
         const here = `${url.pathname}${url.search}`;
-        if (visitor.kind !== "person" && prompt === "none") {
+        if (visitor.kind === "outdated" && prompt === "none") {
+            return answer({ error: "interaction_required" });
+        } else if (visitor.kind === "anonymous" && prompt === "none") {
             return answer({ error: "login_required" });
         } else if (visitor.kind !== "person") {
             return this.#signIn(url.origin, here, page, { requested: [] });
@@ -925,6 +927,13 @@ export class Origin {
                 { data: { installation: found.name } },
             );
         }
+        // refuse a session of an earlier Home revision
+        else if (refused === "interaction_required") {
+            throw MachineError.of(
+                "SESSION_CONFLICT",
+                "cannot sign in the frame at Home: its session names an earlier revision of Home",
+            );
+        }
         // refuse a frame whose person is signed out of Home
         else if (refused === "login_required") {
             throw MachineError.of(
@@ -1302,7 +1311,7 @@ export class Origin {
         }
         // load a page or a frame launched under an earlier revision as a visitor, who signs in again
         else if (isOutdated && ViewState.navigation(request) !== undefined) {
-            return ANONYMOUS_VISITOR;
+            return OUTDATED_VISITOR;
         }
         // refuse any other request with it
         else if (session === undefined || session.installation !== found.id) {
@@ -2004,7 +2013,7 @@ export class Origin {
         }
 
         // sign a framed app's visitor in at its space's origin
-        const isSignedOut = view.audience === "person" && page.visitor.kind === "anonymous";
+        const isSignedOut = view.audience === "person" && page.visitor.kind !== "person";
         const asked = `${url.pathname}${url.search}`;
         if (isSignedOut && navigation === "frame" && isApp) {
             return await this.#signIn(url.origin, asked, page, { requested: [], prompt: "none" });
@@ -2411,11 +2420,14 @@ type PagePerson = ExchangeSubject & {
     readonly credential: PersonCredential;
 };
 
-/** Who a page serves: a person, or an anonymous visitor reading what anyone may. */
-type PageVisitor = PagePerson | { readonly kind: "anonymous" };
+/** Who a page serves: a person, a visitor of an earlier revision, or an anonymous visitor. */
+type PageVisitor = PagePerson | { readonly kind: "outdated" } | { readonly kind: "anonymous" };
 
 /** The anonymous visitor, whom a route and an origin without a session serve. */
 const ANONYMOUS_VISITOR: PageVisitor = { kind: "anonymous" };
+
+/** The visitor holding a session of an earlier revision. */
+const OUTDATED_VISITOR: PageVisitor = { kind: "outdated" };
 
 /** The mount of an installation's own origin, its pages at the root. */
 export const ORIGIN_MOUNT: ViewMount = { kind: "origin", base: "" };
