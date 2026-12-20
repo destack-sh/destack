@@ -91,6 +91,8 @@ export class Binder {
     readonly #replicated: DatabaseState | undefined;
     /** The blob digest of the replicated state, written once per binder. */
     #replicatedDigest: Promise<Digest> | undefined;
+    /** The table cache versions of the last completed specify pass, by scope. */
+    readonly #specifiedVersions = new Map<string, readonly number[]>();
     /** The tables every space's main database replicates. */
     readonly #replicatedTables: readonly Table[];
 
@@ -1042,8 +1044,28 @@ export class Binder {
             readonly revisions?: ReadonlyMap<string, InstallationRevision>;
         },
     ): Promise<void> {
-        // read the primary space's approval threshold, leaving non-primary spaces untouched
+        // skip when no table specify reads has changed since the last pass for this scope
         const connection = store.database;
+        const resources = this.#resourceObjects();
+        const watchedTables = [
+            space.table[TABLE].sqlName,
+            installation.table[TABLE].sqlName,
+            installationRevision.table[TABLE].sqlName,
+            deployment.table[TABLE].sqlName,
+            ...resources.map((object) => object.table[TABLE].sqlName),
+        ];
+        const versions = connection.cacheVersions(watchedTables);
+        const previous = this.#specifiedVersions.get(scope);
+        if (
+            versions !== undefined &&
+            previous !== undefined &&
+            versions.length === previous.length &&
+            versions.every((value, index) => value === previous[index])
+        ) {
+            return;
+        }
+
+        // read the primary space's approval threshold, leaving non-primary spaces untouched
         let approval = known?.approval;
         if (approval === undefined) {
             const [served] = await connection
@@ -1063,7 +1085,7 @@ export class Binder {
             this.#replicated === undefined ? [] : [await this.#writeReplicated(store)];
 
         // specify every changed resource of each bindable kind in one mutation per kind
-        for (const object of this.#resourceObjects()) {
+        for (const object of resources) {
             const rows = await snapshot.read(object.table).findMany({ where: { scope } });
             const calls = rows.flatMap((row) => {
                 const input = Binder.#specification(
@@ -1083,6 +1105,12 @@ export class Binder {
                     { scope, component: "specification" },
                 );
             }
+        }
+
+        // record the post-specify table versions so unchanged passes skip re-scanning
+        const after = connection.cacheVersions(watchedTables);
+        if (after !== undefined) {
+            this.#specifiedVersions.set(scope, after);
         }
     }
 
