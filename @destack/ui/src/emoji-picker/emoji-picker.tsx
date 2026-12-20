@@ -15,7 +15,6 @@ import {
     createMemo,
     For,
     type JSX,
-    Loading,
     omit,
     Show,
     untrack,
@@ -145,6 +144,8 @@ export interface EmojiPickerState {
     readonly setSkinTone: (skinTone: SkinTone) => void;
     /** The grid of the emoji the search finds. */
     readonly grid: GridListState<EmojiEntry>;
+    /** Report whether the emoji still load, the grid empty meanwhile. */
+    readonly isLoading: () => boolean;
     /** Render a cell of the grid. */
     readonly cell: (properties: GridListCellProperties<EmojiEntry>) => JSX.Element;
 }
@@ -272,22 +273,29 @@ export const EmojiPicker = defineComponent({
         // load the emoji once and lay out the ones the search finds in the chosen tone
         const autocomplete = new AutocompleteState({});
         const { network } = useEnvironment();
-        const emoji = createMemo(
+        const emoji = createMemo<readonly PickableEmoji[] | null>(
             async () =>
                 await loadEmoji(
                     untrack(() => locale().tag),
                     network,
                 ),
+            { loadingValue: null },
         );
         const fit = new ColumnFit(() => properties.columns);
         const grid = new GridListState<EmojiEntry>({
-            sections: () =>
-                layOutEmoji(
-                    emoji(),
-                    autocomplete.value().trim().toLowerCase(),
-                    skinTone(),
-                    locale(),
-                ),
+            sections: () => {
+                // lay out none until the emoji load
+                const loaded = emoji();
+
+                return loaded === null
+                    ? []
+                    : layOutEmoji(
+                          loaded,
+                          autocomplete.value().trim().toLowerCase(),
+                          skinTone(),
+                          locale(),
+                      );
+            },
             key: (entry) => entry.emoji,
             text: (entry) => entry.label,
             columns: fit.columns,
@@ -298,6 +306,7 @@ export const EmojiPicker = defineComponent({
             skinTone,
             setSkinTone,
             grid,
+            isLoading: () => emoji() === null,
             cell: (cell) => (properties.cell ?? EmojiPickerEmoji)(cell),
         };
 
@@ -308,26 +317,10 @@ export const EmojiPicker = defineComponent({
                         {renderElement(
                             "div",
                             "emoji-picker",
-                            omit(rest, "children"),
+                            rest,
                             () => [layout.picker, fit.style()],
                             {
                                 ref: fit.measure,
-                                // hold the parts behind one note until the emoji load
-                                get children() {
-                                    return (
-                                        <Loading
-                                            fallback={
-                                                <GridListLoading data-slot="emoji-picker-loading">
-                                                    {locale().render(
-                                                        t.context("option")`Loading emoji…`,
-                                                    )}
-                                                </GridListLoading>
-                                            }
-                                        >
-                                            {properties.children}
-                                        </Loading>
-                                    );
-                                },
                             },
                         )}
                         {fit.render()}
@@ -370,17 +363,23 @@ export function EmojiPickerContent(
 
     return (
         <GridListViewport data-slot="emoji-picker-content" {...properties}>
-            <GridListEmpty data-slot="emoji-picker-empty">
-                {locale().render(t`No emoji found`)}
-            </GridListEmpty>
-            <GridList
-                state={picker.grid}
-                aria-label={locale().render(t.context("title")`Emoji`)}
-                data-slot="emoji-picker-list"
-                label={(entry) => entry.label}
+            {/* Spinner while the emoji load, once they take a while */}
+            <Show
+                when={!picker.isLoading()}
+                fallback={<GridListLoading data-slot="emoji-picker-loading" />}
             >
-                {picker.cell}
-            </GridList>
+                <GridListEmpty data-slot="emoji-picker-empty">
+                    {locale().render(t`No emoji found`)}
+                </GridListEmpty>
+                <GridList
+                    state={picker.grid}
+                    aria-label={locale().render(t.context("title")`Emoji`)}
+                    data-slot="emoji-picker-list"
+                    label={(entry) => entry.label}
+                >
+                    {picker.cell}
+                </GridList>
+            </Show>
         </GridListViewport>
     );
 }
