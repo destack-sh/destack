@@ -239,6 +239,32 @@ test("fill values from places", async () => {
     );
 });
 
+test("read a detached element's places once it joins the page", async () => {
+    // give a calendar in the page its week, and draw a day apart from it
+    const calendar = document.createElement("section");
+    const day = document.createElement("button");
+    document.body.append(calendar);
+    onTestFinished(() => calendar.remove());
+    const actions = new ActionRegistry();
+    actions.handle(plan, { run: () => undefined });
+    actions.place(at(2), calendar);
+
+    // follow the plan's places before and after it joins the calendar
+    const { runs, stop } = createRoot((dispose) => ({
+        runs: createMemo(() => actions.has(plan, day)),
+        stop: dispose,
+    }));
+    onTestFinished(stop);
+    flush();
+    const before = runs();
+    calendar.append(day);
+    await Promise.resolve();
+    flush();
+
+    // expect the calendar's places once the day joins
+    expect([before, runs()]).toEqual([false, true]);
+});
+
 test("run a field's own action over the page's on one key", () => {
     // bind one key to the page's sidebar and to an editor's bold, which runs in fields
     const editor = document.createElement("div");

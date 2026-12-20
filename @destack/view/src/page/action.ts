@@ -446,6 +446,12 @@ export class ActionRegistry {
     readonly #page = new ActionElement(undefined);
     /** What each element of the page that gives actions anything gives them. */
     readonly #elements = new WeakMap<Element, ActionElement>();
+    /** The roots of detached elements whose readers wait for them to join the page. */
+    readonly #waiting = new Set<WeakRef<ActionElement>>();
+    /** The roots waiting now, so each waits once. */
+    readonly #waits = new WeakSet<ActionElement>();
+    /** The observer of the document while any root waits. */
+    #joins: MutationObserver | undefined;
     /** The actions calling methods that the page offers, by setting key. */
     readonly #offers = new Map<string, Action>();
     /** The registries of the views the page mounts, by their element. */
@@ -1703,17 +1709,59 @@ export class ActionRegistry {
     #path(element: Element | null): ActionElement[] {
         // follow each element up to the page, taking those that give anything
         const path: ActionElement[] = [];
+        let root: ActionElement | undefined;
         for (let each = element; each !== null; each = each.parentElement) {
-            const given = this.#upsert(each);
-            given.follow();
-            if (given.places.length > 0 || given.handlers.size > 0) {
-                path.push(given);
+            root = this.#upsert(each);
+            root.follow();
+            if (root.places.length > 0 || root.handlers.size > 0) {
+                path.push(root);
             }
         }
         this.#page.follow();
         path.push(this.#page);
 
+        // read the path anew once a detached element joins the page
+        if (element !== null && !element.isConnected && root !== undefined) {
+            this.#wait(root);
+        }
+
         return path;
+    }
+
+    /** Tell the readers of a detached root once it joins the page. */
+    #wait(root: ActionElement): void {
+        // watch the document's tree while a root waits
+        const element = root.element;
+        if (isServer || element === undefined || this.#waits.has(root)) {
+            return;
+        }
+        this.#waits.add(root);
+        this.#waiting.add(new WeakRef(root));
+        this.#joins ??= new MutationObserver(() => this.#join());
+        this.#joins.observe(element.ownerDocument, { childList: true, subtree: true });
+    }
+
+    /** Tell the readers of each root that joined the page. */
+    #join(): void {
+        for (const waiting of this.#waiting) {
+            const root = waiting.deref();
+
+            // drop a root the page discarded
+            if (root === undefined) {
+                this.#waiting.delete(waiting);
+            }
+            // tell the readers of a root that joined
+            else if (root.element?.isConnected === true) {
+                this.#waiting.delete(waiting);
+                this.#waits.delete(root);
+                root.changed();
+            }
+        }
+
+        // stop watching once none waits
+        if (this.#waiting.size === 0) {
+            this.#joins?.disconnect();
+        }
     }
 
     /** Read what an element gives the actions, empty at first, the page's for none. */
