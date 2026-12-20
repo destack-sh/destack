@@ -567,12 +567,13 @@ export class FlagSet {
     }
 
     /**
-     * Read how filters read the type's fields.
+     * Read how filters read the type's fields, and their values where a context reads them.
      *
      * `@me` is the person, days are their local midnight, and dates apply to time and date fields.
      */
-    filter(context: FlagContext): FilterOptions {
-        return {
+    filter(context?: FlagContext): FilterOptions {
+        // read the fields' kinds, which writing a filter takes alone
+        const fields: FilterOptions = {
             fields: new Set(this.type.table[TABLE].fields),
             maps: new Set(
                 Object.entries(this.type.fields).flatMap(([name, field]) =>
@@ -584,12 +585,27 @@ export class FlagSet {
                     field.reference === "object" ? [name] : [],
                 ),
             ),
-            values: namedValues(context),
-            convert: (path, literal) =>
-                path.length === 1 && this.type.fields[nth(path, 0)] !== undefined
-                    ? literalOf(this.type.valueType(nth(path, 0)), path, literal, context)
-                    : literal,
+            texts: new Set(
+                Object.keys(this.type.fields).filter((name) => {
+                    const type = this.type.valueType(name);
+
+                    return type.kind === "text" && type.form !== "identifier";
+                }),
+            ),
+            isSearched: this.type.definition.searchable !== undefined,
         };
+
+        // read the named values and the literals where the command runs
+        return context === undefined
+            ? fields
+            : {
+                  ...fields,
+                  values: namedValues(context),
+                  convert: (path, literal) =>
+                      path.length === 1 && this.type.fields[nth(path, 0)] !== undefined
+                          ? literalOf(this.type.valueType(nth(path, 0)), path, literal, context)
+                          : literal,
+              };
     }
 
     /** Leave out the flags of some inputs, such as those a command sets. */
