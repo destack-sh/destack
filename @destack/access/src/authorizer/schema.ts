@@ -1136,14 +1136,25 @@ export class AccessSchema {
         else if (branch.kind === "intersection" && branch.expressions.length === 2) {
             const [first, second] = branch.expressions;
             const [condition, other] =
-                first?.kind === "resource" ? [first, second] : [second, first];
+                first?.kind === "resource" || first?.kind === "relation"
+                    ? [first, second]
+                    : [second, first];
 
-            return condition?.kind !== "resource" || other === undefined
-                ? []
-                : AccessSchema.#source(other, relations).map((source) => ({
-                      ...source,
-                      where: condition.condition,
-                  }));
+            // derive from the other side under a row condition
+            if (condition?.kind === "resource" && other !== undefined) {
+                return AccessSchema.#source(other, relations).map((source) => ({
+                    ...source,
+                    where: condition.condition,
+                }));
+            }
+            // derive from the other side under a relation, which the subject's own check requires
+            else if (condition?.kind === "relation" && other !== undefined) {
+                return AccessSchema.#source(other, relations);
+            }
+            // derive from no single side
+            else {
+                return [];
+            }
         }
         // derive from no single permission
         else {

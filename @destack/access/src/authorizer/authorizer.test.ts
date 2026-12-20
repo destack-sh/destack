@@ -1317,6 +1317,36 @@ test("read the sources of nested unions", () => {
     ]);
 });
 
+test("read the source of one actor's permission through a parent", () => {
+    // let the owner write their own leaf where they may read its parent
+    const leaf = new Policy(module1.package, {
+        name: "leaf",
+        relations: {
+            parent: { subjects: [node], grantedBy: null },
+            owner: { subjects: [principal.user] },
+        },
+        permissions: {
+            read: through("parent", "read"),
+            write: intersection(relation("owner"), through("parent", "read")),
+        },
+        reserved: ["write"],
+    });
+    const mapping: TableMapping = {
+        policy: leaf,
+        table: item,
+        id: "id",
+        scope: "scope",
+        attributes: {},
+        relations: { parent: { column: "parent" }, owner: { column: "owner", scope: "universe" } },
+    };
+    const authorizer = new Authorizer([...policies, leaf], [...mappings, mapping]);
+
+    // expect the parent's read, as a grant giving it gives the owner's write
+    expect(authorizer.schema.sources(leaf.permission("write"))).toEqual([
+        { permission: "read", relation: "parent" },
+    ]);
+});
+
 test("refuse unreserved permissions of one actor on the row", () => {
     // refuse the owner alone, inside an intersection, and through a reserved permission, all at once
     const owner = relation("owner");
