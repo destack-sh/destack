@@ -33,8 +33,14 @@ test("read a moniker's symbol name", () => {
     const at = "package-01996ab0-0000-7000-8000-0000000000a1/src/note.ts";
 
     expect(
-        [at, `${at}#Note`, `${at}#Note.rename`, `${at}:test:note`, `${at}#Note:object`].map(
-            (moniker) => Moniker.name(Moniker.parse(moniker)),
-        ),
-    ).toEqual([undefined, "Note", "Note.rename", undefined, "Note"]);
+        [
+            at,
+            `${at}#Note`,
+            `${at}#Note.rename`,
+            `${at}:test:note`,
+            `${at}:test:mark a bare number with #`,
+            `${at}:test:mark #1`,
+            `${at}#Note:object`,
+        ].map((moniker) => Moniker.name(Moniker.parse(moniker))),
+    ).toEqual([undefined, "Note", "Note.rename", undefined, undefined, undefined, "Note"]);
 });

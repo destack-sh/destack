@@ -2,7 +2,7 @@ import { nth, schema } from "@destack/schema";
 
 /** The pattern of a moniker: package and module path, then optional symbol, member and kind. */
 const MONIKER_PATTERN =
-    /^(package-[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}|npm:(?:@[a-z0-9][a-z0-9._-]*\/)?[a-z0-9][a-z0-9._-]*)\/[^#\x00-\x1f\x7f]+(?:#[^\x00-\x1f\x7f]+)?$/u;
+    /^(package-[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}|npm:(?:@[a-z0-9][a-z0-9._-]*\/)?[a-z0-9][a-z0-9._-]*)\/[^#:\x00-\x1f\x7f]+(?:#[^:\x00-\x1f\x7f]+)?(?::[^\x00-\x1f\x7f]+)?$/u;
 
 /** The schema of a moniker. */
 const monikerSchema = schema.string().regex(MONIKER_PATTERN);
@@ -53,7 +53,10 @@ function module(moniker: Moniker): string {
 
 /** Read a moniker's qualified symbol name, past its kind, absent for a module's moniker. */
 function symbolName(moniker: Moniker): string | undefined {
-    const hash = moniker.indexOf("#");
+    // ignore any hash inside a declaration's kind or name past the first colon
+    const rest = moniker.slice(packageId(moniker).length + 1);
+    const before = nth(rest.split(":"), 0);
+    const hash = before.indexOf("#");
 
-    return hash < 0 ? undefined : nth(moniker.slice(hash + 1).split(":"), 0);
+    return hash < 0 ? undefined : before.slice(hash + 1);
 }
