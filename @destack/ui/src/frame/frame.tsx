@@ -18,6 +18,7 @@ import {
     useContext,
     useEnvironment,
     useLink,
+    useRouteObjects,
     useLocale,
     useSetting,
     useTelemetry,
@@ -27,6 +28,7 @@ import {
     usePrincipals,
 } from "@destack/view";
 import { HOST_PARAMETER } from "@destack/view/declare";
+import { presence } from "@destack/object";
 import { Frame, FrameNavigation, INSPECTOR, useHost, type FrameEntry } from "@destack/view/frame";
 import type { NavigationChange } from "@destack/environment/browser";
 import { color } from "@destack/theme/tokens.stylex";
@@ -54,6 +56,8 @@ import {
 import { Toaster, useToast } from "../toast/index.ts";
 import { ViewStateRoot } from "../view-state/index.ts";
 import { surface } from "@destack/theme/surface";
+import { ObjectReference } from "@destack/sync";
+import { ObjectPresence } from "../object-presence/index.ts";
 
 /** The regions a page outside a shell frames its panels in, in the order it lays them out. */
 const REGIONS = ["start", "end"] as const satisfies readonly PanelRegion[];
@@ -220,6 +224,22 @@ export function FrameHeader(properties: HeaderElementProperties): JSX.Element {
             </Show>
             {properties.children}
         </Header>
+    );
+}
+
+/** Render the other people on the objects a route shows, where its view opens presences. */
+export function FramePresence(): JSX.Element {
+    // take the route's objects whose types take presences
+    const view = useFrame();
+    const objects = useRouteObjects();
+    const isPresent = view.objects.some((type) => type.same(presence));
+    const hosts = isPresent ? view.objects.filter((type) => type.attaches(presence)) : [];
+    const hosted = () => objects().filter((object) => hosts.some((type) => type.is(object)));
+
+    return (
+        <For each={hosted()} keyed={(object) => ObjectReference.key(object)}>
+            {(object) => <ObjectPresence reference={object()} />}
+        </For>
     );
 }
 
