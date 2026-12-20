@@ -42,6 +42,14 @@ import { type TraitPermission, type Erasure, type TraitBehavior, callableTrait }
 /** The roles, lowest first: viewer, commenter, editor and owner. */
 const ROLES = ["viewer", "commenter", "editor", "owner"] as const;
 
+/** The title of each role. */
+const ROLE_TITLES: { readonly [Name in (typeof ROLES)[number]]: Message } = {
+    viewer: t.context("label")`Can view`,
+    commenter: t.context("label")`Can comment`,
+    editor: t.context("label")`Can edit`,
+    owner: t.context("label")`Owner`,
+};
+
 /** The name of each role in a sentence, such as "shared with Ada as editor". */
 const ROLE_NAMES: { readonly [Name in (typeof ROLES)[number]]: Message } = {
     viewer: t.context("label")`viewer`,
@@ -411,6 +419,8 @@ type SharingContext = MethodCall<SharingConfiguration>;
 export const Shareable = {
     /** The roles an object is shared through, lowest first. */
     roles: ROLES,
+    /** The title of each role. */
+    titles: ROLE_TITLES,
     /** The name of each role in a sentence. */
     names: ROLE_NAMES,
 

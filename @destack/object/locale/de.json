@@ -126,6 +126,12 @@
             "locations": ["src/method/message.ts"],
             "translation": "{$objects} wiederherstellen?"
         },
+        "197ahj9qeasaq": {
+            "source": "Can comment",
+            "context": "label",
+            "locations": ["src/trait/shareable.ts"],
+            "translation": "Kann kommentieren"
+        },
         "1a04y0ydjjhis": {
             "source": "revoked access to {$objects}",
             "locations": ["src/method/message.ts"],
@@ -935,6 +941,12 @@
             "locations": ["src/access/grant.ts"],
             "translation": "Widerrufen"
         },
+        "2mvmkmijl6b5u": {
+            "source": "Owner",
+            "context": "label",
+            "locations": ["src/trait/shareable.ts"],
+            "translation": "Eigentümer"
+        },
         "2mwbgdl41a7mv": {
             "source": "archived {$objects}",
             "locations": ["src/method/message.ts"],
@@ -1412,6 +1424,12 @@
             "locations": ["src/comment/comment.ts", "src/trait/record.ts"],
             "translation": "Autor"
         },
+        "3kim9z872xjq4": {
+            "source": "Can view",
+            "context": "label",
+            "locations": ["src/trait/shareable.ts"],
+            "translation": "Kann ansehen"
+        },
         "3lb31w0wwap9v": {
             "source": "Remove link",
             "context": "action",
@@ -1500,6 +1518,12 @@
             "context": "label",
             "locations": ["src/review/review.ts"],
             "translation": "Bewertung"
+        },
+        "3viqqg20455o5": {
+            "source": "Can edit",
+            "context": "label",
+            "locations": ["src/trait/shareable.ts"],
+            "translation": "Kann bearbeiten"
         },
         "3w5alc5ei3jwt": {
             "source": "the next 30 days",
