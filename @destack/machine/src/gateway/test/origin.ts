@@ -192,17 +192,22 @@ export const task = defineObject(
         scope: space,
         fields: {
             /** The person who created the task. */
-            owner: field.subject().caller(),
+            owner: field.subject().caller().hidden(),
             /** The title. */
-            title: field.string(schema.string().min(1)),
+            title: field.string(schema.string().min(1)).labeled(t.context("label")`title`),
             /** The photo. */
-            photo: field.file({ accept: ["image/*"] }).optional(),
+            photo: field
+                .file({ accept: ["image/*"] })
+                .optional()
+                .labeled(t.context("label")`photo`),
             /** Whether the task is open or done. */
-            status: field.state({
-                initial: "open",
-                final: ["done"],
-                transitions: { complete: { from: ["open"], to: "done", permission: "manage" } },
-            }),
+            status: field
+                .state({
+                    initial: "open",
+                    final: ["done"],
+                    transitions: { complete: { from: ["open"], to: "done", permission: "manage" } },
+                })
+                .labeled(t.context("label")`status`),
         },
         access: {
             permissions: {
@@ -461,7 +466,7 @@ export const article = defineObject(
         scope: space,
         fields: {
             /** The title. */
-            title: field.string(schema.string().min(1)),
+            title: field.string(schema.string().min(1)).labeled(t.context("label")`title`),
         },
         attachments: [comment.attach({ by: "comment" })],
         traits: [presentable({}), shareable({ isPublic: true }), tracked({ by: "read" })],
