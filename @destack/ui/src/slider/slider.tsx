@@ -377,8 +377,8 @@ export class SliderState {
 
     /** Show a controlled slider's moved values until the gesture's committed write settles. */
     #hold(moved: readonly number[]): void {
-        // leave a slider keeping its own values
-        if (this.properties.value === undefined) {
+        // skip unless a controlled owner takes commits alone
+        if (this.properties.value === undefined || this.properties.onValueChange !== undefined) {
             return;
         }
 
