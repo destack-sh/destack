@@ -797,7 +797,7 @@ function Outline(properties: {
 
 /** Draw an arrow, its heads and its label. */
 function ArrowView(properties: { readonly shape: CanvasShape }): JSX.Element {
-    // read the arrow's curve through its middle
+    // read the arrow's curve through its middle, or an elbow's corners
     const canvas = useCanvas();
     const line = () => canvas.arrow(properties.shape);
     const curve = () => {
@@ -810,19 +810,29 @@ function ArrowView(properties: { readonly shape: CanvasShape }): JSX.Element {
         return { start, pull, end, middle };
     };
     const path = () => {
+        // run an elbow through its corners, else one curve through the pull
+        const { corners } = line();
         const { start, pull, end } = curve();
+        if (corners.length > 0) {
+            return `M ${pathPoint(start.x, start.y)} ${corners.map((corner) => `L ${pathPoint(corner.x, corner.y)}`).join(" ")} L ${pathPoint(end.x, end.y)}`;
+        }
 
-        return `M ${String(start.x)} ${String(start.y)} Q ${String(pull.x)} ${String(pull.y)} ${String(end.x)} ${String(end.y)}`;
+        return `M ${pathPoint(start.x, start.y)} Q ${pathPoint(pull.x, pull.y)} ${pathPoint(end.x, end.y)}`;
     };
     const heads = () => {
-        // draw a head at each end that has one
+        // draw a head at each end that has one, aimed along the run it ends
         const { form } = properties.shape;
         if (form.kind !== "arrow") {
             return "";
         }
         const { start, pull, end } = curve();
+        const { corners } = line();
+        const first = corners[0] ?? pull;
+        const last = corners.at(-1) ?? pull;
 
-        return [headPath(form.startHead, start, pull), headPath(form.endHead, end, pull)].join(" ");
+        return [headPath(form.startHead, start, first), headPath(form.endHead, end, last)].join(
+            " ",
+        );
     };
     const isFilled = () => {
         const { form } = properties.shape;
@@ -1528,6 +1538,7 @@ function pressWith(
                 start: first,
                 end: canvas.endAt(origin, point),
                 bend: 0,
+                route: "arc" as const,
                 startHead: "none" as const,
                 endHead: tool === "arrow" ? ("arrow" as const) : ("none" as const),
             },

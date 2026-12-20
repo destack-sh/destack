@@ -37,6 +37,19 @@ function pointOf({ x, y }: { readonly x: number; readonly y: number }): number[]
 /** The box form the tests draw. */
 const BOX: CanvasForm = { kind: "box", width: 40, height: 40, outline: "rectangle" };
 
+/** An elbow from the shape "left" to another shape, both bound at their middles. */
+function elbowTo(end: string): CanvasForm {
+    return {
+        kind: "arrow",
+        start: { kind: "bound", shape: "left", anchor: { x: 0.5, y: 0.5 } },
+        end: { kind: "bound", shape: end, anchor: { x: 0.5, y: 0.5 } },
+        bend: 0,
+        route: "elbow",
+        startHead: "none",
+        endHead: "arrow",
+    };
+}
+
 /** Flush after each call to a canvas, as the event loop does between a person's events. */
 function flushed(canvas: CanvasState): CanvasState {
     return new Proxy(canvas, {
@@ -170,6 +183,7 @@ test("duplicate a frame with its shapes, binding a copied arrow to the copies", 
         start: { kind: "bound", shape: "box", anchor: { x: 0.5, y: 0.5 } },
         end: { kind: "bound", shape: "outside", anchor: { x: 0.5, y: 0.5 } },
         bend: 0,
+        route: "arc",
         startHead: "none",
         endHead: "arrow",
     };
@@ -439,6 +453,7 @@ test("flip a selection across its middle, mirroring strokes, arrow ends and bend
         start: { kind: "bound", shape: "a", anchor: { x: 1, y: 0.5 } },
         end: { kind: "bound", shape: "b", anchor: { x: 0, y: 0.5 } },
         bend: 10,
+        route: "arc",
         startHead: "none",
         endHead: "arrow",
     };
@@ -469,6 +484,7 @@ test("flip a selection across its middle, mirroring strokes, arrow ends and bend
                 start: { kind: "bound", shape: "a", anchor: { x: 0, y: 0.5 } },
                 end: { kind: "bound", shape: "b", anchor: { x: 1, y: 0.5 } },
                 bend: -10,
+                route: "arc",
             },
         },
         { id: "s", x: 80, form: { ...stroke, points: [0, 0, 0.5, -20, 0, 0.5] } },
@@ -536,6 +552,7 @@ test("copy shapes to a clipboard and paste them a step on, or text in the middle
         start: { kind: "bound", shape: "a", anchor: { x: 0.5, y: 0.5 } },
         end: { kind: "bound", shape: "o", anchor: { x: 0.5, y: 0.5 } },
         bend: 0,
+        route: "arc",
         startHead: "none",
         endHead: "arrow",
     };
@@ -609,6 +626,7 @@ test("cut a bent arrow where its curve leaves each outline, its middle out by th
         start: { kind: "bound", shape: "left", anchor: { x: 0.5, y: 0.5 } },
         end: { kind: "bound", shape: "right", anchor: { x: 0.5, y: 0.5 } },
         bend: 40,
+        route: "arc",
         startHead: "none",
         endHead: "arrow",
     };
@@ -627,6 +645,55 @@ test("cut a bent arrow where its curve leaves each outline, its middle out by th
     ]);
 });
 
+test("turn an elbow once between diagonal shapes, else zigzag or run straight between neighbors", () => {
+    const { canvas } = canvasOf([
+        shapeOf("left", null, BOX),
+        { ...shapeOf("lower", null, BOX, 200), y: 100 },
+        { ...shapeOf("offset", null, BOX, 200), y: 30 },
+        shapeOf("level", null, BOX, 200),
+        shapeOf("diagonal", null, elbowTo("lower")),
+        shapeOf("beside", null, elbowTo("offset")),
+        shapeOf("straight", null, elbowTo("level")),
+    ]);
+    const lineOf = (id: string) => {
+        const { start, middle, end, corners } = canvas.arrow(present(canvas.byId().get(id), id));
+
+        return { points: [start, end, ...corners].map(pointOf), middle: pointOf(middle) };
+    };
+
+    // leave across and enter from above, zigzag halfway between neighbors, or run straight
+    expect({
+        diagonal: lineOf("diagonal"),
+        beside: lineOf("beside"),
+        straight: lineOf("straight"),
+    }).toEqual({
+        diagonal: {
+            points: [
+                [48, 20],
+                [220, 92],
+                [220, 20],
+            ],
+            middle: [134, 20],
+        },
+        beside: {
+            points: [
+                [48, 20],
+                [192, 50],
+                [120, 20],
+                [120, 50],
+            ],
+            middle: [120, 35],
+        },
+        straight: {
+            points: [
+                [48, 20],
+                [192, 20],
+            ],
+            middle: [120, 20],
+        },
+    });
+});
+
 test("free the ends of arrows bound to a removed shape where they met it", () => {
     // bind an arrow from a box to a diamond, then remove the diamond
     const arrow: CanvasForm = {
@@ -634,6 +701,7 @@ test("free the ends of arrows bound to a removed shape where they met it", () =>
         start: { kind: "bound", shape: "draft", anchor: { x: 0.5, y: 0.5 } },
         end: { kind: "bound", shape: "review", anchor: { x: 0.5, y: 0.5 } },
         bend: 0,
+        route: "arc",
         startHead: "none",
         endHead: "arrow",
     };

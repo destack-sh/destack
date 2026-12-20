@@ -171,6 +171,11 @@ export const CanvasOutline = schema.enum(["rectangle", "ellipse", "diamond", "tr
 /** The outline a box draws. */
 export type CanvasOutline = schema.Infer<typeof CanvasOutline>;
 
+/** How an arrow runs between its ends: one curve, or straight lines turning at right angles. */
+export const CanvasRoute = schema.enum(["arc", "elbow"]);
+/** How an arrow runs between its ends. */
+export type CanvasRoute = schema.Infer<typeof CanvasRoute>;
+
 /** What an arrow draws at one of its ends. */
 export const CanvasHead = schema.enum(["none", "arrow", "triangle", "dot", "bar"]);
 /** What an arrow draws at one of its ends. */
@@ -201,6 +206,18 @@ export interface CanvasSnap {
     readonly guides: readonly CanvasGuide[];
 }
 
+/** An arrow's path on the canvas: its ends, the middle its label sits on, an elbow's corners. */
+export interface CanvasLine {
+    /** Where it leaves its start. */
+    readonly start: CanvasPoint;
+    /** Where its label sits, halfway along. */
+    readonly middle: CanvasPoint;
+    /** Where it meets its end. */
+    readonly end: CanvasPoint;
+    /** Where an elbow turns, in order from the start, empty for a curve. */
+    readonly corners: readonly CanvasPoint[];
+}
+
 /** A shape's kind, and what that kind draws. */
 export const CanvasForm = schema.discriminatedUnion("kind", [
     schema
@@ -221,6 +238,7 @@ export const CanvasForm = schema.discriminatedUnion("kind", [
             start: CanvasEnd,
             end: CanvasEnd,
             bend: schema.number(),
+            route: CanvasRoute,
             startHead: CanvasHead,
             endHead: CanvasHead,
         })
@@ -560,9 +578,9 @@ export class CanvasState {
         }
         // take the box around an arrow's ends and its bend
         else if (form.kind === "arrow") {
-            const { start, middle, end } = this.arrow(shape);
+            const { start, middle, end, corners } = this.arrow(shape);
 
-            return CanvasState.around([start, middle, end]);
+            return CanvasState.around([start, middle, end, ...corners]);
         }
         // take the box around a stroke's points
         else if (form.kind === "stroke") {
@@ -601,8 +619,8 @@ export class CanvasState {
         );
     }
 
-    /** Read an arrow's ends and the middle its bend passes through, on the canvas. */
-    arrow(shape: CanvasShape): { start: CanvasPoint; middle: CanvasPoint; end: CanvasPoint } {
+    /** Read an arrow's ends, the middle its label sits on, and the corners an elbow turns at. */
+    arrow(shape: CanvasShape): CanvasLine {
         // read each end where it stands: a point from the arrow, or a share of a shape's box
         const { form } = shape;
         if (form.kind !== "arrow") {
@@ -638,13 +656,17 @@ export class CanvasState {
         const fromCenter = centerOf(from);
         const toCenter = centerOf(to);
 
+        // turn an elbow at right angles between the sides that face each other
+        if (form.route === "elbow") {
+            return this.#elbow(from, to, fromCenter, toCenter);
+        }
         // meet a straight arrow's outlines exactly, where the line between the centers leaves them
-        if (form.bend === 0) {
+        else if (form.bend === 0) {
             const start = this.#edge(from, toCenter);
             const end = this.#edge(to, fromCenter);
             const middle = { x: (start.x + end.x) / 2, y: (start.y + end.y) / 2 };
 
-            return { start, middle, end };
+            return { start, middle, end, corners: [] };
         }
 
         // bend one curve from center to center, out to the side by the bend at its middle
@@ -679,7 +701,83 @@ export class CanvasState {
         const end = at(last);
         const middle = at((first + last) / 2);
 
-        return { start, middle, end };
+        return { start, middle, end, corners: [] };
+    }
+
+    /** Route an elbow between two ends: a zigzag between shapes side by side, else one turn. */
+    #elbow(
+        from: CanvasPoint | CanvasShape,
+        to: CanvasPoint | CanvasShape,
+        fromCenter: CanvasPoint,
+        toCenter: CanvasPoint,
+    ): CanvasLine {
+        // read each end's box, a point as one of no size
+        const fromBox = "form" in from ? this.box(from) : CanvasState.#dot(fromCenter);
+        const toBox = "form" in to ? this.box(to) : CanvasState.#dot(toCenter);
+        const dx = toCenter.x - fromCenter.x;
+        const dy = toCenter.y - fromCenter.y;
+
+        // zigzag across between boxes that overlap down, or down between ones overlapping across
+        const isBeside = fromBox.y < toBox.y + toBox.height && toBox.y < fromBox.y + fromBox.height;
+        const isAbove = fromBox.x < toBox.x + toBox.width && toBox.x < fromBox.x + fromBox.width;
+        if (isBeside || isAbove) {
+            const axis = isBeside && (!isAbove || Math.abs(dx) >= Math.abs(dy)) ? "x" : "y";
+            const sign = Math.sign(axis === "x" ? dx : dy) || 1;
+            const start = CanvasState.#side(fromBox, fromCenter, axis, sign);
+            const end = CanvasState.#side(toBox, toCenter, axis, -sign);
+            const half = axis === "x" ? (start.x + end.x) / 2 : (start.y + end.y) / 2;
+            const isStraight = axis === "x" ? start.y === end.y : start.x === end.x;
+            const turns =
+                axis === "x"
+                    ? [
+                          { x: half, y: start.y },
+                          { x: half, y: end.y },
+                      ]
+                    : [
+                          { x: start.x, y: half },
+                          { x: end.x, y: half },
+                      ];
+            const middle =
+                axis === "x"
+                    ? { x: half, y: (start.y + end.y) / 2 }
+                    : { x: (start.x + end.x) / 2, y: half };
+
+            return { start, middle, end, corners: isStraight ? [] : turns };
+        }
+
+        // turn once between diagonal boxes, leaving along the longer distance
+        const isAcross = Math.abs(dx) >= Math.abs(dy);
+        const start = isAcross
+            ? CanvasState.#side(fromBox, fromCenter, "x", Math.sign(dx))
+            : CanvasState.#side(fromBox, fromCenter, "y", Math.sign(dy));
+        const end = isAcross
+            ? CanvasState.#side(toBox, toCenter, "y", -Math.sign(dy))
+            : CanvasState.#side(toBox, toCenter, "x", -Math.sign(dx));
+        const corner = isAcross ? { x: end.x, y: start.y } : { x: start.x, y: end.y };
+
+        // sit the label halfway along the longer run
+        const first = Math.hypot(corner.x - start.x, corner.y - start.y);
+        const second = Math.hypot(end.x - corner.x, end.y - corner.y);
+        const [runStart, runEnd] = first >= second ? [start, corner] : [corner, end];
+        const middle = { x: (runStart.x + runEnd.x) / 2, y: (runStart.y + runEnd.y) / 2 };
+
+        return { start, middle, end, corners: [corner] };
+    }
+
+    /** Read a point as a box of no size. */
+    static #dot(point: CanvasPoint): CanvasBox {
+        return { ...point, width: 0, height: 0 };
+    }
+
+    /** Leave or enter a box from the middle of a side along an axis, a gap away. */
+    static #side(box: CanvasBox, center: CanvasPoint, axis: "x" | "y", sign: number): CanvasPoint {
+        // reach the side, adding the gap only for a shape
+        const reach = (axis === "x" ? box.width : box.height) / 2;
+        const gap = reach === 0 ? 0 : ARROW_GAP;
+
+        return axis === "x"
+            ? { x: center.x + sign * (reach + gap), y: center.y }
+            : { x: center.x, y: center.y + sign * (reach + gap) };
     }
 
     /** Find where a line from a shape's middle toward a point leaves its outline, plus a gap. */
