@@ -18,7 +18,7 @@ const MAX_FAST_RUNNERS = 10;
 const MAX_SCENARIO_RUNNERS = 20;
 
 /** The most distribution scenario runners a schedule uses. */
-const MAX_DISTRIBUTION_RUNNERS = 24;
+const MAX_DISTRIBUTION_RUNNERS = 14;
 
 /** The packages whose scenarios restore the shared test distribution built by `just warm`. */
 const DISTRIBUTION_PACKAGES: ReadonlySet<string> = new Set([
@@ -264,7 +264,7 @@ export class Schedule {
             ),
         );
         const distributionTarget = Math.max(
-            TARGET_SCENARIO_MILLISECONDS,
+            TARGET_SCENARIO_MILLISECONDS * 2,
             Math.ceil(distributionTotal / MAX_DISTRIBUTION_RUNNERS),
         );
         const distributionItems: TierItem[] = distributionEntries.flatMap((entry) =>
@@ -311,7 +311,7 @@ export class Schedule {
             distribution: packTests(
                 "test.scenario",
                 distributionItems,
-                TARGET_SCENARIO_MILLISECONDS,
+                TARGET_SCENARIO_MILLISECONDS * 2,
                 MAX_DISTRIBUTION_RUNNERS,
             ),
             browser: packTests(
