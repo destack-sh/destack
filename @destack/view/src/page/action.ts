@@ -79,9 +79,13 @@ const PRESSED = "button, a[href], summary";
 /** The most objects an input's choices list. */
 const CHOICES = 200;
 
-// NOTE #Incomplete: agents and groups join once AGENTS lands
-/** The principal types a person may mention. */
-export const PRINCIPALS = [principal.user.typeReference];
+// NOTE #Incomplete: groups join once a group fans a mention out to its members
+/** The principal types a person may mention or share with: people, agents and apps. */
+export const PRINCIPALS = [
+    principal.user.typeReference,
+    principal.agent.typeReference,
+    principal.installation.typeReference,
+];
 
 /** The kinds of input a menu takes in place, as a day or in a field. */
 const ENTER_KINDS: ReadonlySet<ActionType["kind"]> = new Set([
