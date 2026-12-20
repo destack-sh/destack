@@ -293,11 +293,11 @@ export class TextState {
     selected(): TextRange<number> {
         const { anchor, head, kind } = this.#edges;
 
-        return { anchor: this.#offset(anchor), head: this.#offset(head), kind };
+        return { anchor: this.offset(anchor), head: this.offset(head), kind };
     }
 
     /** Find an edge's offset; the text's start is its first line's start, after its marker. */
-    #offset(anchor: TextAnchor): number {
+    offset(anchor: TextAnchor): number {
         const first = this.current()[0];
         const isStart = "edge" in anchor && anchor.edge === "start";
 
@@ -452,7 +452,7 @@ export class TextState {
         // insert at the anchor's offset, then put the person's selection back
         const edges = this.#edges;
         this.edit(() => {
-            this.select(this.#offset(anchor));
+            this.select(this.offset(anchor));
             this.insert(spans);
         });
         this.restore(edges);
