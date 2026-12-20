@@ -523,6 +523,10 @@ export class ActionRegistry {
     readonly pointed: Accessor<Element | null>;
     /** Replace what the pointer rests on. */
     readonly #setPointed: Setter<Element | null>;
+    /** Whether the person holds Option, which turns actions into their commands. */
+    #isAlternate: Accessor<boolean>;
+    /** Replace whether the person holds Option. */
+    readonly #setAlternate: Setter<boolean>;
     /** The parts of the page prompting the person, the latest last. */
     #prompts: readonly { readonly prompt: ActionPrompt; readonly questions: ActionQuestions }[] =
         [];
@@ -593,6 +597,11 @@ export class ActionRegistry {
         const [pointed, setPointed] = createSignal<Element | null>(null, { ownedWrite: true });
         this.pointed = pointed;
         this.#setPointed = setPointed;
+
+        // follow whether the person holds Option
+        const [isAlternate, setAlternate] = createSignal(false, { ownedWrite: true });
+        this.#isAlternate = isAlternate;
+        this.#setAlternate = setAlternate;
 
         // label and match keys as Control's keyboard does until the page reads the person's
         const [keyboard, setKeyboard] = createSignal(new Keyboard({ isCommand: false }), {
@@ -2127,6 +2136,7 @@ export class ActionRegistry {
         // give the view's registry the person's keys
         const adopted = new ActionRegistry({ ...options, shortcuts: () => this.#shortcuts() });
         adopted.setKeyboard(this.keyboard());
+        adopted.#isAlternate = () => this.isAlternate();
         this.#adopted.set(element, adopted);
         signal.addEventListener("abort", () => this.#adopted.delete(element), { once: true });
 
@@ -2167,6 +2177,11 @@ export class ActionRegistry {
         return this.#isOffered();
     }
 
+    /** Report whether the person holds Option, which turns actions into their commands. */
+    isAlternate(): boolean {
+        return this.#isAlternate();
+    }
+
     /** Run the actions key presses bind anywhere on the page until aborted. */
     listen(signal: AbortSignal): void {
         // run each key press in the view it acts in
@@ -2204,6 +2219,15 @@ export class ActionRegistry {
             },
             { signal, passive: true },
         );
+
+        // follow Option from each key and pointer event, which tell it held from before
+        const follow = (event: KeyboardEvent | PointerEvent): void => {
+            this.#setAlternate(event.altKey);
+        };
+        for (const type of ["keydown", "keyup", "pointerdown", "pointerover"] as const) {
+            window.addEventListener(type, follow, { signal, passive: true });
+        }
+        window.addEventListener("blur", () => this.#setAlternate(false), { signal });
 
         // remember where the person last was, apart from the buttons and menus running actions there
         window.addEventListener(
