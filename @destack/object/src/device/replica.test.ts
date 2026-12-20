@@ -2605,6 +2605,76 @@ test("predict a nested create under its home's identifier", async () => {
     });
 });
 
+test("leave a call on a row the replica lacks to its home", async () => {
+    // serve the chores of a space
+    const world = testSimulation().environment("test");
+    const storage = await TestDatabase.create(
+        defineDatabase({
+            name: "main",
+            ...tablesOf({
+                packages: [objectPackage, { objects: { chore }, tables: [] }],
+                follows: [],
+                tables: [],
+            }),
+        }),
+        { environment: world, isMigrated: true },
+    );
+    onTestFinished(() => storage.close());
+    await openSpace(storage.database, world, spaceId);
+    const chores = definePackage({ ...testIdentity, objects: [chore] });
+    const served = TestObjectStore.serve(
+        await ObjectStore.memory(space.reference(Scope.universe.id, spaceId), {
+            servers: [testLocal(implementPackage(chores, { objects: [] }))],
+            chain: async () => undefined,
+            environment: world,
+            origin: { package: PackageVersion.of(chores) },
+            principal: spacePrincipal(spaceId),
+            callKey: testCallKey,
+            events: await testEvents(storage.database, world),
+        }),
+    );
+    onTestFinished(() => served[Symbol.asyncDispose]());
+
+    // follow them on a device of Alice's
+    const local = await TestDatabase.create(DeviceReplica.tables({ chore }), {
+        environment: world,
+        dialect: "sqlite",
+        storage: "file",
+    });
+    onTestFinished(() => local.close());
+    await DeviceReplica.migrate(local.database, spaceId, { chore });
+    const client = await DeviceReplica.open({
+        environment: world,
+        database: local.database,
+        objects: { chore },
+        scope: spaceId,
+        caller: principal.user.reference("universe", users.alice),
+        remote: served.as(users.alice).connect(chores, { scope: spaceId }),
+    });
+    onTestFinished(() => client.$close());
+    const tasks = new TaskGroup();
+    tasks.run((signal) => client.$follow(signal));
+    tasks.run((signal) => client.$push(signal));
+
+    // create a chore straight at the space, which the device never reads
+    const remote = served.as(users.alice).client(chores);
+    const original = await remote.chore.create({ spaceId, name: "Sweep" });
+
+    // copy it on the device, predicting nothing, and answer it at the home
+    const copying = client.chore.copy({ ...chore.in(spaceId), id: original.id });
+    const predicted = await copying.predicted;
+    const stored = await copying;
+    await tasks.close();
+
+    // see the home's copy, beside the original
+    const listed = await remote.chore.findMany({ scope: spaceId, orderBy: { name: "asc" } });
+    expect({ predicted, names: listed.map((row) => row.name), copied: stored.name }).toEqual({
+        predicted: undefined,
+        names: ["Sweep", "Sweep"],
+        copied: "Sweep",
+    });
+});
+
 test.for([
     { reached: "connection", written: "before" },
     { reached: "connection", written: "while" },

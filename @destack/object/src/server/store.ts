@@ -3332,8 +3332,23 @@ export class ObjectStore {
         const nested: NestedCall[] = [];
         const run = this.#predictor(transaction, mutation.id, options.targets, nested);
         const results: unknown[] = [];
-        for (const entry of mutation.calls) {
-            results.push(await run(entry, caller, true, CallSite.store));
+        try {
+            for (const entry of mutation.calls) {
+                results.push(await run(entry, caller, true, CallSite.store));
+            }
+        } catch (error) {
+            // leave a mutation whose target the replica lacks to its home
+            // NOTE #Suspicious: Submission.predicted types the result, which an unpredicted call leaves undefined
+            if (error instanceof UnseenTarget) {
+                return {
+                    results: mutation.calls.map(() => undefined),
+                    changes: [],
+                    position: options.position,
+                    nested: [],
+                };
+            }
+
+            throw error;
         }
 
         // write the predicted changes into the database
@@ -5538,11 +5553,11 @@ export class ObjectStore {
             return undefined;
         }
 
-        // read a prediction's target as its transaction has it, refusing a missing one
+        // read a prediction's target as its transaction has it, leaving a target it lacks to its home
         if (context.isPredicted) {
             const row = await context.load(targetId, context.transaction, dataflow.EVERYONE);
             if (row === undefined) {
-                throw CallError.missing(object.name, targetId);
+                throw new UnseenTarget(object.name, targetId);
             }
 
             return object.table[TABLE].record(row);
@@ -6941,4 +6956,12 @@ function requireIdentifier(value: unknown): string {
     }
 
     return IDENTIFIER.parse(value);
+}
+
+/** A prediction's target the replica lacks, which leaves the whole mutation to its home. */
+class UnseenTarget extends Error {
+    /** Describe the target the replica lacks by its type and identifier. */
+    constructor(type: string, id: string) {
+        super(`${type} '${id}' is not in the replica`);
+    }
 }
