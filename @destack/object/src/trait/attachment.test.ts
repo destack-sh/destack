@@ -9,7 +9,17 @@ import {
 } from "../test/index.ts";
 import { present, schema, type Identifier, Uuid } from "@destack/schema";
 import { expect, refusal, onTestFinished, test } from "@destack/test";
-import { InstallationId, intersection, principal, relation, through, union } from "@destack/access";
+import {
+    InstallationId,
+    installedPackage,
+    intersection,
+    permission,
+    principal,
+    relation,
+    subjectSet,
+    through,
+    union,
+} from "@destack/access";
 import { asc, eq, defineDatabase, Table } from "@destack/db";
 import { TestDatabase } from "@destack/db/test";
 import { TestAccess } from "@destack/access/test";
@@ -20,8 +30,10 @@ import {
     field,
     ParentInput,
     type CallableName,
-    type ObjectType,
+    ObjectType,
     tablesOf,
+    authored,
+    update,
     nested,
     shareable,
     definePackage,
@@ -470,8 +482,8 @@ test("write an attached object under a grant on its parent", async () => {
     const granted = await new TestAccess(storage.database, environment).replicateGrant(
         principal.user.reference("universe", users.alice),
         app,
-        [folder.permission("read"), folder.permission("write")].map((permission) => ({
-            permission,
+        [folder.permission("read"), folder.permission("write")].map((each) => ({
+            permission: each,
             scope: spaceId,
         })),
     );
@@ -834,6 +846,55 @@ test("refuse invalid extensions", () => {
         "TypeError: object 'task' is once per parent: extend with it",
         "TypeError: object 'tagging' is not once per parent: attach it",
     ]);
+});
+
+test("keep a host's create beside the updates it takes", () => {
+    const memo = defineObject({
+        name: "memo",
+        plural: "memos",
+        title: t`${plural(argument("count"), { one: "memo", other: "memos" })}`,
+        scope: [principal.space],
+        fields: { title: field.string().labeled(t.context("label")`title`) },
+        access: { permissions: { read: relation("owner"), write: relation("owner") } },
+        traits: [authored({ by: "write" })],
+    });
+    const [composed] = ObjectType.compose([memo, update]);
+    const { permissions } = present(composed, "the composed memo").policy.definition;
+
+    // keep create at write, and let readers announce updates
+    expect([permissions["create"], permissions["announce"]]).toEqual([
+        { kind: "permission", name: "write" },
+        union(
+            permission("read"),
+            subjectSet(installedPackage, update.policy.definition.packageId, "installation", "row"),
+        ),
+    ]);
+});
+
+test("refuse an attachment deriving a standard permission", () => {
+    const memo = defineObject({
+        name: "memo",
+        plural: "memos",
+        title: t`${plural(argument("count"), { one: "memo", other: "memos" })}`,
+        scope: [principal.space],
+        fields: { title: field.string().labeled(t.context("label")`title`) },
+        access: { permissions: { read: relation("owner"), write: relation("owner") } },
+        traits: [authored({ by: "write" })],
+    });
+    const bulletin = defineObject({
+        name: "bulletin",
+        plural: "bulletins",
+        title: t`${plural(argument("count"), { one: "bulletin", other: "bulletins" })}`,
+        scope: [principal.space],
+        fields: { body: field.string().labeled(t.context("label")`body`) },
+        access: { permissions: { read: through("parent", "read") } },
+        traits: [nested({ in: "any", add: "create", on: { trait: "authored", by: "read" } })],
+    });
+
+    // refuse deriving create, which would replace its default of write
+    expect(() => ObjectType.compose([memo, bulletin]).map((each) => each.policy)).toThrow(
+        "object memo cannot derive standard permission 'create' for 'bulletins'",
+    );
 });
 
 /** Point at an object of a type as a parent. */
