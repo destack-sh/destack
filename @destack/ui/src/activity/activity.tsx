@@ -29,6 +29,8 @@ const CHANGE_ICONS: Readonly<Record<RevisionLine["kind"], IconName>> = {
     changed: "pencil",
     cleared: "eraser",
     edited: "pencil",
+    grant: "user-plus",
+    revoke: "user-minus",
 };
 
 /** The most lines of quoted words an item shows. */
@@ -409,6 +411,14 @@ function placed(
     // write the words as they read
     if (part.kind === "text") {
         return part.text;
+    }
+    // draw the subject of a share as its chip
+    else if (part.name === "subject" && "subject" in line) {
+        return (
+            <span {...style.attrs(styles.value)}>
+                <Value type={{ kind: "person" }} value={line.subject} />
+            </span>
+        );
     }
 
     // draw the value the part names, absent where the field had none
