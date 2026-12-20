@@ -263,10 +263,6 @@ export class Origin {
             else if (url.pathname === OriginPath.reload) {
                 return await this.#reload(request, url, page);
             }
-            // append the page's telemetry
-            else if (OtlpSignal.at(url.pathname) !== undefined) {
-                return await this.#pageTelemetry(request, url, page);
-            }
 
             // serve a file of the build, else the document of the path's view
             return await this.#view(request, url, page);
@@ -1564,31 +1560,46 @@ export class Origin {
         );
     }
 
-    /** Take a page's telemetry export as its installation's, under the build it serves. */
-    async #pageTelemetry(request: Request, url: URL, page: Page): Promise<Response> {
-        // require a POST from the page's own origin, of a person or an anonymous visitor alike
-        if (request.method !== "POST") {
-            return new Response(null, { status: 405, headers: { allow: "POST" } });
-        }
-        OriginSigner.requireSameOrigin(request, url);
+    /** Take a page's telemetry export as its installation's, under its served build if any. */
+    async telemetry(
+        given: Request,
+        mount: ViewMount,
+        installationId: Identifier<"installation">,
+        served: Installation | undefined,
+    ): Promise<Response> {
+        try {
+            // require a POST from the page's own origin, of a person or an anonymous visitor alike
+            const request = OriginView.below(given, mount);
+            const url = new URL(request.url);
+            if (request.method !== "POST") {
+                return new Response(null, { status: 405, headers: { allow: "POST" } });
+            }
+            OriginSigner.requireSameOrigin(request, url);
 
-        // record it as the installation, under the build the page serves
-        const signal = OtlpSignal.at(url.pathname);
-        if (signal === undefined) {
-            throw MachineError.of("SIGNAL_NOT_FOUND", "OTLP signal at this path not found");
-        }
-        const body = await RequestBody.json(
-            request,
-            `an OTLP/JSON ${signal} export`,
-            OTLP_EXPORT_BYTES,
-        );
-        await this.#gateway.record(
-            { installation: page.installation.id, build: page.image },
-            signal,
-            body,
-        );
+            // record it as the installation, attaching its served build when it has one
+            const signal = OtlpSignal.at(url.pathname);
+            if (signal === undefined) {
+                throw MachineError.of("SIGNAL_NOT_FOUND", "OTLP signal at this path not found");
+            }
+            const body = await RequestBody.json(
+                request,
+                `an OTLP/JSON ${signal} export`,
+                OTLP_EXPORT_BYTES,
+            );
+            const build =
+                served === undefined || served.current === null
+                    ? undefined
+                    : (await this.#image(served)).image;
+            await this.#gateway.record(
+                { installation: installationId, ...(build === undefined ? {} : { build }) },
+                signal,
+                body,
+            );
 
-        return Response.json({});
+            return Response.json({});
+        } catch (error) {
+            return this.#gateway.refuse(given, error);
+        }
     }
 
     /** Serve a module URL's file. */

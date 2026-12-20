@@ -53,7 +53,7 @@ import {
     TOKEN_LIFETIME_MILLISECONDS,
     TokenCache,
 } from "@destack/access/token";
-import { Bucket } from "@destack/db";
+import { and, Bucket, eq } from "@destack/db";
 import { Stack } from "@destack/package/stack";
 import { Authentication, Caller, CALLER_HEADER, principal } from "@destack/access";
 import {
@@ -382,19 +382,10 @@ export class Gateway {
         }
         // serve the installation's origin below the route's path, without the machine's headers
         else if (routed.kind === "origin") {
-            const found = await this.#space.waitServing(
-                () =>
-                    Installation.requireServed(this.#space.database, {
-                        spaceId: this.#space.id,
-                        installation: routed.installation,
-                    }),
-                routed.request.signal,
-            );
-
             return routed.respond(
-                await this.#originServer.serve(
+                await this.#serveOrigin(
                     RouteRequest.strip(routed.request),
-                    found,
+                    routed.installation,
                     routed.mount,
                 ),
             );
@@ -426,26 +417,75 @@ export class Gateway {
             );
         }
 
-        // read the installation of the origin's name the space serves
-        const found = await this.#space.waitServing(
-            () =>
-                Installation.requireServed(this.#space.database, {
-                    spaceId: this.#space.id,
-                    installation: origin.name,
-                }),
-            request.signal,
-        );
-        const mount = InstallationMount.url(request.url, this.#space.id, found.id);
+        // address its packages below their paths, else serve the origin
         const url = new URL(request.url);
-
-        // address its packages below their paths, such as a mount a service calls
         if (PackageMount.parse(url.pathname) !== undefined) {
+            const found = await this.#space.waitServing(
+                () =>
+                    Installation.requireServed(this.#space.database, {
+                        spaceId: this.#space.id,
+                        installation: origin.name,
+                    }),
+                request.signal,
+            );
+            const mount = InstallationMount.url(request.url, this.#space.id, found.id);
+
             return copyRequest(request, {}, `${mount}${url.pathname}${url.search}`);
         }
         // serve any other path at the origin: its platform paths, build files and views
         else {
-            return this.#originServer.serve(request, found, host.mount);
+            return await this.#serveOrigin(request, origin.name, host.mount);
         }
+    }
+
+    /** Serve an installation's origin, accepting telemetry without a release. */
+    async #serveOrigin(request: Request, reference: string, mount: ViewMount): Promise<Response> {
+        // accept page telemetry without requiring a served release
+        const below = OriginView.below(request, mount);
+        if (OtlpSignal.at(new URL(below.url).pathname) !== undefined) {
+            const served = await Installation.find(
+                this.#space.database,
+                this.#space.id,
+                reference,
+                "served",
+            );
+            const installationId = served?.id ?? (await this.#installationId(reference));
+
+            return await this.#originServer.telemetry(request, mount, installationId, served);
+        }
+
+        // require the served installation for every other origin request
+        const found = await this.#space.waitServing(
+            () =>
+                Installation.requireServed(this.#space.database, {
+                    spaceId: this.#space.id,
+                    installation: reference,
+                }),
+            request.signal,
+        );
+
+        return await this.#originServer.serve(request, found, mount);
+    }
+
+    /** Read an installation's identifier by identifier or name in this space, served or not. */
+    async #installationId(reference: string): Promise<Identifier<"installation">> {
+        // match the installation by identifier or name in this space
+        const parsed = schema.identifier("installation").safeParse(reference);
+        const keyed = parsed.success
+            ? eq(installation.table.id, parsed.data)
+            : eq(installation.table.name, reference);
+        const [row] = await this.#space.database
+            .select({ id: installation.table.id })
+            .from(installation.table)
+            .where(and(installation.inScope(this.#space.id), keyed));
+        if (row === undefined) {
+            throw InstallationError.of(
+                "INSTALLATION_NOT_FOUND",
+                `installation '${reference}' served by this machine in this space not found`,
+            );
+        }
+
+        return schema.identifier("installation").parse(row.id);
     }
 
     /** Read the installation a request's host asks for, and the mount it serves at. */

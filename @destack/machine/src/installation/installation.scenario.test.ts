@@ -116,6 +116,17 @@ test("refuse to open an installation waiting for a release", async () => {
         message: "installation 'notes' is unavailable: waiting for a release on channel 'beta'",
         retryAfter: undefined,
     });
+
+    // accept page telemetry for the installation even while it waits for a release
+    const origin = "http://notes--space--example.localhost";
+    const exported = await fixture.machine.serve(
+        new Request(`${origin}/.destack/telemetry/v1/traces`, {
+            method: "POST",
+            headers: { "content-type": "application/json", origin },
+            body: JSON.stringify({ resourceSpans: [] }),
+        }),
+    );
+    expect(exported.status).toBe(200);
 });
 
 test("wait out an install before opening an installation", async () => {
