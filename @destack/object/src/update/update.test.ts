@@ -15,7 +15,10 @@ const project = defineObject(
         plural: "projects",
         title: t`${plural(argument("count"), { one: "project", other: "projects" })}`,
         scope: [principal.space],
-        fields: { title: field.string(schema.string().min(1)) },
+        fields: {
+            title: field.string(schema.string().min(1)),
+            health: field.rollup("last", "updates", { column: "health", by: "createdAt" }),
+        },
         attachments: [update.attach({ by: "write" })],
         traits: [shareable({}), tracked({ by: "read" })],
     },
@@ -28,7 +31,7 @@ const workPackage = definePackage({
     objects: [...Object.values(objectPackage.objects), project],
 });
 
-test("post updates, read the latest health, edit and delete one", async () => {
+test("post updates, read the latest health and its rollup, edit and delete one", async () => {
     // serve alice's space with a project
     await using objects = await TestObjectStore.open({
         packages: [workPackage],
@@ -53,14 +56,14 @@ test("post updates, read the latest health, edit and delete one", async () => {
         body: [{ text: "Speaker dropped out" }],
     });
 
-    // read the project's newest update, then mark it off track
+    // read the project's newest update and its health rollup, then mark it off track
     const latest = async () => {
         const read = await work.project.get(
             { scope, id: launch.id },
             { with: { updates: { orderBy: { createdAt: "desc", id: "desc" }, limit: 1 } } },
         );
 
-        return read.updates.map((each) => each.health);
+        return [...read.updates.map((each) => each.health), read.health];
     };
     const posted = await latest();
     await work.update.update({ scope, id: second.id, health: "offTrack" });
@@ -71,9 +74,9 @@ test("post updates, read the latest health, edit and delete one", async () => {
     const deleted = await latest();
 
     expect({ posted, edited, deleted, author: first.author }).toEqual({
-        posted: ["atRisk"],
-        edited: ["offTrack"],
-        deleted: ["onTrack"],
+        posted: ["atRisk", "atRisk"],
+        edited: ["offTrack", "offTrack"],
+        deleted: ["onTrack", "onTrack"],
         author: principal.user.reference(Scope.universe.id, users.alice),
     });
 });

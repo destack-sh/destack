@@ -74,6 +74,9 @@ import { OBJECT_SCHEMAS } from "../trait/presentable.ts";
 /** The rollups that keep a related value, typed as the measured field. */
 export const KEPT_ROLLUPS: ReadonlySet<Rollup> = new Set(["min", "max", "last"]);
 
+/** A kept rollup's value as reads carry it: the measured column's scalar. */
+export const KEPT_VALUE = schema.union([schema.number(), schema.string(), schema.boolean()]);
+
 /** The field types objects never show beside their title: long text, structure and ordering. */
 const UNSHOWN_TYPES: ReadonlySet<FieldType> = new Set([
     "text",
@@ -1062,6 +1065,13 @@ export class Field<Configuration extends FieldConfiguration = FieldConfiguration
     /** The field's meaning, as its builder declares it. */
     get type(): FieldType {
         return BUILDER_TYPES[this.source.builder];
+    }
+
+    /** Whether the field is a rollup keeping a related value, such as the newest health. */
+    get isKept(): boolean {
+        const { source } = this;
+
+        return source.builder === "rollup" && KEPT_ROLLUPS.has(source.arguments[0]);
     }
 
     /** The expression a rollup computes on each read, none for another field. */
