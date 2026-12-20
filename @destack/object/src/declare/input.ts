@@ -490,6 +490,19 @@ export class ActionInput {
         return EXPECTED[taken.kind];
     }
 
+    /** Describe a refused value: an object's type, a list, or its JSON kind. */
+    static kindOf(value: JsonValue): string {
+        // name a reference by its type, a list by its length
+        const reference = ObjectReference.safeParse(value).data;
+        if (reference !== undefined) {
+            return reference.type;
+        } else if (Array.isArray(value)) {
+            return `a list of ${value.length}`;
+        }
+
+        return value === null ? "null" : typeof value;
+    }
+
     /** Describe the input by its name, its label, its presence and what it takes. */
     describe(): ActionInputDescription {
         // describe what each kind needs: choices, numbers, a schema, objects, a form or a unit

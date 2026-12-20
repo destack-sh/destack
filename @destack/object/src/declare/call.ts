@@ -425,7 +425,7 @@ export class ActionCall {
                 throw refuseInput(values, [
                     {
                         path: [input.name],
-                        message: `it takes ${input.expected()}`,
+                        message: `it takes ${input.expected()}, not ${ActionInput.kindOf(value)}`,
                     },
                 ]);
             }

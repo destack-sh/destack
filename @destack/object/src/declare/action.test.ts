@@ -1903,8 +1903,8 @@ test("read declared variables", async () => {
         ],
         // a project, and a bare identifier, where an issue belongs
         wrong: [
-            ["BAD_REQUEST", "INPUT_INVALID", "invalid input: target: it takes issue"],
-            ["BAD_REQUEST", "INPUT_INVALID", "invalid input: target: it takes issue"],
+            ["BAD_REQUEST", "INPUT_INVALID", "invalid input: target: it takes issue, not project"],
+            ["BAD_REQUEST", "INPUT_INVALID", "invalid input: target: it takes issue, not string"],
         ],
     });
 });
