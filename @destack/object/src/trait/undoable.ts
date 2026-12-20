@@ -1,7 +1,7 @@
 import { TABLE } from "@destack/db";
 import { t } from "@destack/locale";
 import { schema } from "@destack/schema";
-import { ObjectTypeReference, RequestId } from "@destack/sync";
+import { type Call, ObjectTypeReference, RequestId } from "@destack/sync";
 import { ObjectError } from "../error/error.ts";
 import { defineMethod } from "../method/method.ts";
 import type { ObjectType } from "../object/object.ts";
@@ -24,6 +24,9 @@ export type UndoableProcedures<Object extends ObjectType> = {
 
 /** The verbs that undo a caller's earlier requests on an object. */
 export const Undoable = {
+    /** Invert a call through the calls it nests alone, such as one that only records others. */
+    nested: (): readonly Call[] => [],
+
     /**
      * Undo a request of the caller's on this object, inverting each call it ran, newest first.
      *
