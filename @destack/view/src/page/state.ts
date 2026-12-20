@@ -127,14 +127,14 @@ export function useAction<Inputs extends ActionInputs>(
         { equals: sameJsonValues },
     );
 
-    // follow the rows of the targets, again once the places around give others
+    // follow the rows of the objects it shows
     const subject = createMemo(
         () => {
             const own = followed();
 
             return own === undefined
                 ? undefined
-                : { ...own, targets: actions.targets(own.action, own.element) };
+                : { ...own, targets: actions.objects(own.action, own.element) };
         },
         { equals: (before, after) => isSameSubject(before, after) },
     );

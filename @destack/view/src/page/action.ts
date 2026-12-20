@@ -1291,35 +1291,61 @@ export class ActionRegistry {
 
     /** List the objects an action runs on at an element, following the places that give them. */
     targets(action: Action, element: Element | null): ObjectReference[] {
-        // read the call's target from the places around the element
-        const { call } = action;
-        if (call?.target === undefined) {
-            return [];
-        }
-        const given = this.#resolve(action, element, {}).values[call.target];
+        return this.#references(action, element, action.call?.target);
+    }
 
-        // read none where no place gives the target, and refuse a target that is no reference
+    /** Read the objects an action shows: its targets, else its parents. */
+    objects(action: Action, element: Element | null): ObjectReference[] {
+        const { call } = action;
+
+        return this.#references(action, element, call?.target ?? call?.parent);
+    }
+
+    /** Read the one type a call's parents input takes. */
+    static #parentType(call: ActionCall): ObjectTypeReference {
+        // refuse a call without a parents input of one type
+        const types = call.inputs.find((each) => each.name === call.parent)?.objects?.types;
+        if (types === undefined || types === "any" || types.length !== 1) {
+            throw new TypeError(
+                `action call '${call.object.name}.${call.method}' takes no parents of one type`,
+            );
+        }
+
+        return present(types[0], "the parents input's type");
+    }
+
+    /** Read an input's objects from the places around the element. */
+    #references(
+        action: Action,
+        element: Element | null,
+        input: string | undefined,
+    ): ObjectReference[] {
+        // read none without a given input
+        const given =
+            input === undefined ? undefined : this.#resolve(action, element, {}).values[input];
+
+        // refuse a value that is no reference
         return given === undefined
             ? []
             : schema.array(ObjectReference).parse(Array.isArray(given) ? given : [given]);
     }
 
-    /** Follow the rows of an action's targets, telling each value they have once. */
+    /** Follow the rows of the objects an action shows. */
     follow(
         action: Action,
         input: ActionInput,
-        targets: readonly ObjectReference[],
+        objects: readonly ObjectReference[],
         tell: (values: readonly JsonValue[]) => void,
     ): () => void {
-        // follow nothing without a call or targets
+        // follow nothing without a call or objects
         const { call } = action;
         const closing = new AbortController();
-        if (call === undefined || targets.length === 0) {
+        if (call === undefined || objects.length === 0) {
             return () => closing.abort();
         }
 
         // follow those of each space, telling once every space's are read
-        const spaces = Map.groupBy(targets, ({ scope }) => scope);
+        const spaces = Map.groupBy(objects, ({ scope }) => scope);
         const read = new Map<string, readonly (JsonValue | undefined)[]>();
         const watch = async (
             scope: string,
@@ -1331,12 +1357,19 @@ export class ActionRegistry {
                 this.#host?.clients.get(scope),
                 `the page's client of scope '${scope}'`,
             );
+            // pick the targets' type, else the parents' type
+            const type =
+                call.target === undefined
+                    ? client.$type(ActionRegistry.#parentType(call))
+                    : call.object;
             const where = { id: { in: references.map(({ id }) => id) } };
-            const followed = client.$collection(call.object).findMany({ where }).subscribe();
+            const followed = client.$collection(type).findMany({ where }).subscribe();
             const live = Subscription.counted(followed, client.$environment.scheduler);
             try {
                 for await (const rows of Subscription.values(live, stopping)) {
-                    const values = rows.map((row) => call.chosen(input, JsonValue.object(row)));
+                    const values = rows.map((row) =>
+                        call.chosen(input, JsonValue.object(row), type),
+                    );
                     read.set(scope, values);
                     if (read.size === spaces.size) {
                         // tell each value once, in the order the rows have them
