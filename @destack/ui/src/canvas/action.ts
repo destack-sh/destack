@@ -1,7 +1,7 @@
 import { argument, t } from "@destack/locale";
-import { defineAction, field } from "@destack/object";
+import { defineAction, definePlaceKey, field } from "@destack/object";
 import { DIRECTIONS } from "../action/action.ts";
-import type { CanvasTool } from "./state.ts";
+import { CanvasPoint, type CanvasTool } from "./state.ts";
 
 /** The titles and icons of the tools a press on a canvas works with. */
 export const TOOLS = {
@@ -17,6 +17,9 @@ export const TOOLS = {
     eraser: { title: t.context("option")`Eraser`, icon: "eraser" },
     frame: { title: t.context("option")`Frame`, icon: "frame" },
 } as const satisfies Record<CanvasTool, { readonly title: unknown; readonly icon: string }>;
+
+/** Where a person's pointer rests on a canvas, which the others on its object see. */
+export const pointer = definePlaceKey({ name: "pointer", schema: CanvasPoint, isShared: true });
 
 /** The steps a nudge moves shapes by: one pixel, or ten. */
 export const STEPS = field

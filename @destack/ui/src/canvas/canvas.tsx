@@ -3,15 +3,26 @@ import * as style from "@destack/style";
 import { swatches } from "@destack/theme/swatch";
 import { state } from "@destack/theme/state";
 import { text } from "@destack/theme/text";
-import { color, font, radius, shadow, space, stroke, swatch } from "@destack/theme/tokens.stylex";
+import {
+    color,
+    font,
+    motion,
+    radius,
+    shadow,
+    space,
+    stroke,
+    swatch,
+} from "@destack/theme/tokens.stylex";
 import { autofocus } from "@destack/view/primitives/focus";
-import { TOOLS, useTool } from "./action.ts";
+import { pointer, TOOLS, useTool } from "./action.ts";
 import { Ink } from "./ink.ts";
 import {
     type Accessor,
     createEffect,
     createMemo,
+    createSignal,
     For,
+    Loading,
     type JSX,
     Match,
     omit,
@@ -21,7 +32,12 @@ import {
     untrack,
     useActions,
     useLocale,
+    usePresences,
 } from "@destack/view";
+import { Place } from "@destack/object";
+import type { ObjectReference } from "@destack/sync";
+import { Hue } from "@destack/style";
+import { ObjectTitle } from "../avatar/index.ts";
 import { SwatchName, SWATCHES } from "@destack/style";
 import { present } from "@destack/schema";
 import { resetZoom, zoomIn, zoomOut, zoomToFit, zoomToSelection } from "../action/action.ts";
@@ -285,6 +301,36 @@ const styles = style.create({
         inset: 0,
         pointerEvents: "none",
     },
+    // glide another person's pointer to where it rests
+    pointerAt: (left: string, top: string) => ({
+        position: "absolute",
+        insetBlockStart: 0,
+        insetInlineStart: 0,
+        display: "flex",
+        alignItems: "flex-start",
+        transform: `translate(${left}, ${top})`,
+        transitionProperty: "transform",
+        transitionDuration: motion.durationShort,
+        transitionTimingFunction: "linear",
+    }),
+    // size the pointer's arrow
+    pointerArrow: {
+        inlineSize: 20,
+        blockSize: 20,
+        flexShrink: 0,
+    },
+    // name the pointer below its tip, in the person's hue
+    pointerName: (fill: string, label: string) => ({
+        marginBlockStart: 14,
+        marginInlineStart: -6,
+        paddingInline: space[2],
+        paddingBlock: 2,
+        borderRadius: radius.full,
+        backgroundColor: fill,
+        color: label,
+        whiteSpace: "nowrap",
+        boxShadow: shadow.raised,
+    }),
     selection: (left: string, top: string, width: string, height: string, turn: string) => ({
         position: "absolute",
         left,
@@ -296,6 +342,20 @@ const styles = style.create({
         borderStyle: "solid",
         borderColor: swatch.accentMark,
         borderRadius: 2,
+    }),
+    // ring a shape another person selects, outside its own border
+    presenceSelection: (left: string, top: string, width: string, height: string, hue: string) => ({
+        position: "absolute",
+        left,
+        top,
+        width,
+        height,
+        outlineWidth: stroke.ring,
+        outlineStyle: "solid",
+        outlineColor: hue,
+        outlineOffset: 3,
+        borderRadius: 2,
+        pointerEvents: "none",
     }),
     marquee: (left: string, top: string, width: string, height: string) => ({
         position: "absolute",
@@ -447,6 +507,10 @@ export function CanvasViewport(properties: CanvasViewportProperties): JSX.Elemen
     let element: HTMLElement | undefined;
     let isSpaceHeld = false;
 
+    // follow where the pointer rests on the canvas, which its places give
+    const actions = useActions();
+    const [hovered, setHovered] = createSignal<CanvasPoint | null>(null, { ownedWrite: true });
+
     // fit the shapes once the view has a size and the shapes have arrived
     createEffect(
         () => [canvas.view().width, canvas.children().get(null)?.length ?? 0],
@@ -464,8 +528,24 @@ export function CanvasViewport(properties: CanvasViewportProperties): JSX.Elemen
         const resizes = new ResizeObserver(measure);
         resizes.observe(view);
 
-        // pan by the wheel, and zoom by it with Control or a pinch
+        // give where the pointer rests to the places in the view, in whole canvas pixels
         const listening = new AbortController();
+        const hover = (event: PointerEvent): void => {
+            const at = canvas.toCanvas(pointOf(event, view));
+            setHovered({ x: Math.round(at.x), y: Math.round(at.y) });
+        };
+        view.addEventListener("pointermove", hover, { passive: true, signal: listening.signal });
+        view.addEventListener("pointerleave", () => setHovered(null), {
+            passive: true,
+            signal: listening.signal,
+        });
+        const unplace = actions.place(() => {
+            const at = hovered();
+
+            return at === null ? new Place() : new Place().with(pointer, at);
+        }, view);
+
+        // pan by the wheel, and zoom by it with Control or a pinch
         view.addEventListener(
             "wheel",
             (event) => {
@@ -482,6 +562,7 @@ export function CanvasViewport(properties: CanvasViewportProperties): JSX.Elemen
         return () => {
             resizes.disconnect();
             listening.abort();
+            unplace();
         };
     });
 
@@ -623,6 +704,114 @@ export function CanvasViewport(properties: CanvasViewportProperties): JSX.Elemen
             }
         },
     });
+}
+
+/** The properties of the people on a canvas. */
+export interface CanvasPresenceProperties {
+    /** The object the canvas shows, such as a board. */
+    readonly reference: ObjectReference;
+}
+
+/** Render the pointers of the other people on a canvas's object, each named in their hue. */
+export function CanvasPresence(properties: CanvasPresenceProperties): JSX.Element {
+    return (
+        <div {...style.attrs(styles.overlay)}>
+            <Loading>
+                <CanvasPointers reference={properties.reference} />
+            </Loading>
+        </div>
+    );
+}
+
+/** Render the pointers once the presences on the object load. */
+function CanvasPointers(properties: CanvasPresenceProperties): JSX.Element {
+    // read the people whose pointers rest on the canvas
+    const canvas = useCanvas();
+    const people = usePresences(() => properties.reference);
+
+    return (
+        <For each={people()} keyed={(person) => person.principal.id}>
+            {(person) => {
+                // place the pointer on the screen, in the person's hue
+                const at = () => pointer.read([person().place]);
+                const tint = () => swatches[Hue.of(person().principal.id)];
+
+                // frame the shapes the person selects, in the same hue
+                const boxes = () =>
+                    Place.selection([person().place]).flatMap((reference) => {
+                        const shape = canvas.byId().get(reference.id);
+
+                        return shape === undefined ? [] : [canvas.toScreen(canvas.box(shape))];
+                    });
+
+                return (
+                    <>
+                        {/* Selected shapes */}
+                        <For each={boxes()}>
+                            {(box) => (
+                                <div
+                                    data-slot="canvas-presence-selection"
+                                    {...style.attrs(
+                                        styles.presenceSelection(
+                                            `${String(box.x)}px`,
+                                            `${String(box.y)}px`,
+                                            `${String(box.width)}px`,
+                                            `${String(box.height)}px`,
+                                            tint().mark,
+                                        ),
+                                    )}
+                                />
+                            )}
+                        </For>
+
+                        {/* Pointer */}
+                        <Show when={at()}>
+                            {(point) => {
+                                const screen = () =>
+                                    canvas.toScreen({ ...point(), width: 0, height: 0 });
+
+                                return (
+                                    <div
+                                        data-slot="canvas-pointer"
+                                        {...style.attrs(
+                                            styles.pointerAt(
+                                                `${String(screen().x)}px`,
+                                                `${String(screen().y)}px`,
+                                            ),
+                                        )}
+                                    >
+                                        {/* Arrow */}
+                                        <svg
+                                            viewBox="0 0 20 20"
+                                            {...style.attrs(styles.pointerArrow)}
+                                        >
+                                            <path
+                                                d="M4 2.5v14.5l4-4 2.8 6 2.6-1.2-2.8-5.8H16z"
+                                                fill={tint().solid}
+                                                stroke={color.background}
+                                                stroke-width="1.5"
+                                                stroke-linejoin="round"
+                                            />
+                                        </svg>
+
+                                        {/* Name */}
+                                        <span
+                                            {...style.attrs(
+                                                text.xs,
+                                                styles.pointerName(tint().solid, tint().label),
+                                            )}
+                                        >
+                                            <ObjectTitle reference={person().principal} />
+                                        </span>
+                                    </div>
+                                );
+                            }}
+                        </Show>
+                    </>
+                );
+            }}
+        </For>
+    );
 }
 
 /** The properties of a canvas's shapes. */
