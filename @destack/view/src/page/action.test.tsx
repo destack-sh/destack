@@ -15,7 +15,7 @@ import {
     type Action,
     Keybinding,
     defineAction,
-    defineVariable,
+    definePlaceKey,
     ObjectError,
     Place,
     type Choice,
@@ -165,7 +165,7 @@ test("follow handlers as they change", async () => {
 });
 
 /** The week a calendar shows. */
-const visibleWeek = defineVariable({ name: "visible-week", value: schema.number() });
+const visibleWeek = definePlaceKey({ name: "visible-week", schema: schema.number() });
 
 /** Plan the week around, under a given title. */
 const plan = defineAction({
@@ -694,8 +694,8 @@ test("run stroke sequences", async () => {
 
 test("list nearest actions", async () => {
     // handle actions on tabs and on notes in the page, with a tab in a note
-    const tabs = defineVariable({ name: "tabs", value: schema.array(schema.string()) });
-    const notes = defineVariable({ name: "notes", value: schema.array(schema.string()) });
+    const tabs = definePlaceKey({ name: "tabs", schema: schema.array(schema.string()) });
+    const notes = definePlaceKey({ name: "notes", schema: schema.array(schema.string()) });
     const search = defineAction({ name: "search", title: t`Search`, icon: "circle" });
     const close = defineAction({ name: "close", title: t`Close`, icon: "circle", input: { tabs } });
     const next = defineAction({
