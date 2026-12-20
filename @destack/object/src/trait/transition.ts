@@ -293,10 +293,16 @@ export const Transitions = {
                 if (back === undefined && machine?.moves === "any" && typeof left === "string") {
                     const before = present(step.before, `the row before '${name}'`);
                     const restored = Object.fromEntries(
-                        (transition.fields ?? []).map((written) => [
-                            written,
-                            present(before[written], `field '${written}' before '${name}'`),
-                        ]),
+                        (transition.fields ?? []).map((recorded) => {
+                            // restore each recorded field, null where it had none
+                            if (!Object.hasOwn(before, recorded)) {
+                                throw new TypeError(
+                                    `row before '${name}' is invalid: field '${recorded}' is missing`,
+                                );
+                            }
+
+                            return [recorded, before[recorded]];
+                        }),
                     );
                     const update = Step.call(step, "update", {
                         ...Step.target(step),

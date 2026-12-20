@@ -23,7 +23,7 @@ import {
     shareable,
 } from "../index.ts";
 import { implementPackage } from "../server/index.ts";
-import { found, schema } from "@destack/schema";
+import { found, present, schema } from "@destack/schema";
 import { serveNotes, spaceId } from "../../tests/fixture/device.ts";
 import { note, notebook } from "../test/note.ts";
 import { openSpace, space, spacePrincipal } from "../test/space.ts";
@@ -113,6 +113,9 @@ const sprint = defineObject(
         scope: space,
         fields: {
             title: field.string(),
+            startsAt: field.time(),
+            endsAt: field.time().optional(),
+            itemCount: field.rollup("count", "items"),
             status: field
                 .state({
                     initial: "running",
@@ -124,6 +127,7 @@ const sprint = defineObject(
                             from: ["running"],
                             to: "finished",
                             permission: "write",
+                            fields: ["endsAt"],
                             carry: { relation: "items", where: { status: "open" } },
                         },
                     },
@@ -888,12 +892,16 @@ test("undo and redo a call's nested updates in one entry", async () => {
     loops.run((signal) => client.$push(signal));
 
     // finish a sprint, which moves its two open items to the next in two nested updates
-    const first = await client.sprint.create({ title: "One" }).predicted;
-    const next = await client.sprint.create({ title: "Two" }).predicted;
+    const first = await client.sprint.create({ title: "One", startsAt: 5 }).predicted;
+    const next = await client.sprint.create({ title: "Two", startsAt: 6 }).predicted;
     const at = sprint.reference(spaceId, first.id);
     await client.item.create({ title: "Draft", status: "open", sprint: at }).predicted;
     await client.item.create({ title: "Plan", status: "open", sprint: at }).predicted;
-    await client.sprint.finish({ id: first.id, carryTo: sprint.reference(spaceId, next.id) });
+    await client.sprint.finish({
+        id: first.id,
+        endsAt: 1,
+        carryTo: sprint.reference(spaceId, next.id),
+    });
     const read = async () => [
         (await client.sprint.findFirst({ where: { id: first.id } }))?.status,
         ...(await client.item.findMany({ orderBy: { title: "asc" } })).map((row) => row.sprint?.id),
@@ -903,6 +911,7 @@ test("undo and redo a call's nested updates in one entry", async () => {
     // undo the finish in one entry, its nested updates inverted in reverse before it, then redo it
     await client.$undoStack.undo();
     const undone = await read();
+    const restored = await client.sprint.findFirst({ where: { id: first.id } });
     await client.$undoStack.redo();
     const redone = await read();
     await loops.close();
@@ -912,6 +921,14 @@ test("undo and redo a call's nested updates in one entry", async () => {
         undone: ["running", first.id, first.id],
         redone: ["finished", next.id, next.id],
     });
+
+    // restore the sprint's whole row, beside its revision, times and counted items
+    const { revision, updatedAt, statusChangedAt, updatedBy, ...kept } = present(
+        restored,
+        "the sprint",
+    );
+    const { revision: _, updatedAt: __, statusChangedAt: ___, updatedBy: ____, ...was } = first;
+    expect(kept).toEqual({ ...was, itemCount: 2 });
     await client.$close();
 });
 
