@@ -25,9 +25,9 @@ const BundleErrors = schema
         schema.looseObject({
             message: schema.string(),
             loc: BundleLocation.exactOptional(),
-            id: schema.string().optional(),
-            plugin: schema.string().optional(),
-            hook: schema.string().optional(),
+            id: schema.string().exactOptional(),
+            plugin: schema.string().exactOptional(),
+            hook: schema.string().exactOptional(),
         }),
     )
     .min(1);
@@ -138,8 +138,13 @@ export function bundleFailureOf(error: unknown, directory: string): Error {
         });
     }
 
-    // read the errors a Rolldown bundle failure aggregates
-    const parsed = BundleErrors.safeParse(errors);
+    // read the errors a Rolldown bundle failure aggregates, without the keys it sets to undefined
+    const defined = entries.map((entry) =>
+        typeof entry === "object" && entry !== null
+            ? Object.fromEntries(Object.entries(entry).filter(([, value]) => value !== undefined))
+            : entry,
+    );
+    const parsed = BundleErrors.safeParse(Array.isArray(errors) ? defined : errors);
     if (!parsed.success) {
         const message = error instanceof Error ? error.message : String(error);
 
