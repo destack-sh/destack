@@ -1,13 +1,15 @@
-import { PresentableField } from "@destack/object";
+import { ObjectAppearance, PresentableField } from "@destack/object";
 import * as style from "@destack/style";
 import { ObjectReference } from "@destack/sync";
 import { color } from "@destack/theme/tokens.stylex";
 import {
     type JSX,
+    Boundary,
     Loading,
     ObjectLookupContext,
     Show,
     useContext,
+    useLocale,
     useObject,
     useObjectAppearance,
 } from "@destack/view";
@@ -46,28 +48,48 @@ export interface ObjectAvatarProperties {
 
 /** Render an object as its icon, else the initials of its title, a dashed outline for none. */
 export function ObjectAvatar(properties: ObjectAvatarProperties): JSX.Element {
+    const locale = useLocale();
+
     return (
         <Show
             when={properties.reference}
             fallback={<Icon icon="circle-user-dashed" size="1.5em" xstyle={styles.none} />}
         >
             {(reference) => (
-                <Loading
-                    fallback={
+                <Boundary
+                    ungranted="ask"
+                    fallback={() => (
                         <Avatar
                             size={properties.size}
                             shape={properties.shape}
                             xstyle={properties.xstyle}
-                        />
-                    }
+                        >
+                            <AvatarFallback>
+                                <ObjectIcon
+                                    reference={reference()}
+                                    appearance={ObjectAppearance.absent("failed", locale())}
+                                />
+                            </AvatarFallback>
+                        </Avatar>
+                    )}
                 >
-                    <Found
-                        reference={reference()}
-                        size={properties.size}
-                        shape={properties.shape}
-                        xstyle={properties.xstyle}
-                    />
-                </Loading>
+                    <Loading
+                        fallback={
+                            <Avatar
+                                size={properties.size}
+                                shape={properties.shape}
+                                xstyle={properties.xstyle}
+                            />
+                        }
+                    >
+                        <Found
+                            reference={reference()}
+                            size={properties.size}
+                            shape={properties.shape}
+                            xstyle={properties.xstyle}
+                        />
+                    </Loading>
+                </Boundary>
             )}
         </Show>
     );
@@ -81,10 +103,21 @@ export interface ObjectTitleProperties {
 
 /** Render an object's title as its type presents it, such as a comment's author. */
 export function ObjectTitle(properties: ObjectTitleProperties): JSX.Element {
+    const locale = useLocale();
+
     return (
-        <Loading>
-            <Titled reference={properties.reference} />
-        </Loading>
+        <Boundary
+            ungranted="ask"
+            fallback={() => (
+                <span data-slot="object-title">
+                    {ObjectAppearance.absent("failed", locale()).title}
+                </span>
+            )}
+        >
+            <Loading>
+                <Titled reference={properties.reference} />
+            </Loading>
+        </Boundary>
     );
 }
 
