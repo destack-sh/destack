@@ -2135,8 +2135,9 @@ export class ActionRegistry {
                     change,
                 );
 
-                // enter an object of its own, and not one titled by another, such as a link
-                const isEntered = called.object.titledBy === undefined;
+                // enter an object of its own: not one titled by another, as a link, nor an attachment
+                const isEntered =
+                    called.object.titledBy === undefined && !called.object.isAttachment;
 
                 // tell the person what it did, and the one object their own unasked creation made
                 const [made, ...others] = called.created(results);
