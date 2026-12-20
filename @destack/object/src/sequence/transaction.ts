@@ -64,7 +64,7 @@ export class TextTransaction {
     /** Mark a range with a value, or null to unmark. */
     mark(from: number, to: number, type: TextMarkType, value: JsonValue): void {
         // anchor the range by the type's growth, with an identifier on the run
-        const range = this.#rope.range(from, to, type);
+        const range = this.#rope.range(from, to, type.expand);
         this.#marks += 1;
         const id = `${this.#run}.${String(this.#marks)}`;
         this.#apply([{ mark: { id, type: type.name, value, ...range, order: null } }]);

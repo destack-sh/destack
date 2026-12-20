@@ -180,7 +180,7 @@ export class TextDriver implements Driver<TextStep, TextObservation> {
                 id: `mark.${this.#counter}`,
                 type: name,
                 value: values[name],
-                ...this.#rope.range(from, to, type),
+                ...this.#rope.range(from, to, type.expand),
                 order: this.#order,
             },
         });

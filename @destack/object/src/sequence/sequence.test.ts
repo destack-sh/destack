@@ -87,7 +87,7 @@ function edit(
                 id: run,
                 type: type.name,
                 value,
-                ...sequence.range(from, to, type),
+                ...sequence.range(from, to, type.expand),
                 order: null,
             },
         };
@@ -354,14 +354,14 @@ test("grow marks like Peritext", () => {
         id: "m.1",
         type: "bold",
         value: true,
-        ...text.range(0, 5, TextType.bold),
+        ...text.range(0, 5, TextType.bold.expand),
         order: 1,
     };
     const link: TextMark = {
         id: "m.2",
         type: "link",
         value: { href: "https://destack.sh" },
-        ...text.range(6, 11, TextType.link),
+        ...text.range(6, 11, TextType.link.expand),
         order: 2,
     };
 
@@ -386,11 +386,41 @@ test("resolve overlapping marks", () => {
     const text = new TextSequence().apply({ insert: "the quick brown fox", run: "a.1", start: 0 });
     const highlight = SCHEMA.markType("highlight");
     const marks: TextMark[] = [
-        { id: "m.1", type: "bold", value: true, ...text.range(0, 19, TextType.bold), order: 1 },
-        { id: "m.2", type: "bold", value: null, ...text.range(4, 9, TextType.bold), order: 2 },
-        { id: "m.3", type: "highlight", value: "ada", ...text.range(4, 15, highlight), order: 3 },
-        { id: "m.4", type: "highlight", value: "bo", ...text.range(10, 19, highlight), order: 4 },
-        { id: "m.5", type: "code", value: true, ...text.range(16, 19, TextType.code), order: 5 },
+        {
+            id: "m.1",
+            type: "bold",
+            value: true,
+            ...text.range(0, 19, TextType.bold.expand),
+            order: 1,
+        },
+        {
+            id: "m.2",
+            type: "bold",
+            value: null,
+            ...text.range(4, 9, TextType.bold.expand),
+            order: 2,
+        },
+        {
+            id: "m.3",
+            type: "highlight",
+            value: "ada",
+            ...text.range(4, 15, highlight.expand),
+            order: 3,
+        },
+        {
+            id: "m.4",
+            type: "highlight",
+            value: "bo",
+            ...text.range(10, 19, highlight.expand),
+            order: 4,
+        },
+        {
+            id: "m.5",
+            type: "code",
+            value: true,
+            ...text.range(16, 19, TextType.code.expand),
+            order: 5,
+        },
     ];
     const marked = marks.reduce((sequence, mark) => sequence.apply({ mark }), text);
     expect(marked.spans(SCHEMA)).toEqual([

@@ -903,7 +903,7 @@ test("format with marks and nodes", async () => {
         id: "mark.1",
         type: "bold",
         value: true,
-        ...line.range(0, 5, TextType.bold),
+        ...line.range(0, 5, TextType.bold.expand),
         order: null,
     };
     const href = { href: "https://destack.sh" };
@@ -911,7 +911,7 @@ test("format with marks and nodes", async () => {
         id: "mark.2",
         type: "link",
         value: href,
-        ...line.range(6, 11, TextType.link),
+        ...line.range(6, 11, TextType.link.expand),
         order: null,
     };
     const heading = { type: "heading", value: { level: 1, isToggle: false }, depth: 0 };
@@ -1066,7 +1066,7 @@ test("keep marks through splits", async () => {
                 id: "mark.1",
                 type: "bold",
                 value: true,
-                ...line.range(2996, 3000, TextType.bold),
+                ...line.range(2996, 3000, TextType.bold.expand),
                 order: null,
             },
         },

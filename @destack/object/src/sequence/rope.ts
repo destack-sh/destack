@@ -4,7 +4,7 @@ import { TextChange, type TextEdit } from "./edit.ts";
 import type { TextElement, TextRun } from "./element.ts";
 import type { TextLine } from "./block.ts";
 import type { TextMark } from "./mark.ts";
-import type { TextMarkType, TextSchema } from "./schema.ts";
+import type { TextExpand, TextSchema } from "./schema.ts";
 import { TextSequence } from "./sequence.ts";
 
 /** The most characters per chunk: a keystroke syncs one ~1 KiB row, 1 MB is ~2,000 rows. */
@@ -137,8 +137,8 @@ export class TextRope {
         );
     }
 
-    /** Anchor a mark of a type over a visible range, joining only the chunks around it. */
-    range(from: number, to: number, type: TextMarkType): Pick<TextMark, "start" | "end"> {
+    /** Anchor a mark over a visible range, joining only the chunks around it. */
+    range(from: number, to: number, expand: TextExpand): Pick<TextMark, "start" | "end"> {
         // refuse an empty range or one past the end
         if (from >= to || to > this.length) {
             throw new RangeError(
@@ -154,7 +154,7 @@ export class TextRope {
         const before = this.lengths.slice(0, first).reduce((sum, length) => sum + length, 0);
         const joined = new TextSequence(span.flatMap((chunk) => chunk.runs));
 
-        return joined.range(from - before, to - before, type);
+        return joined.range(from - before, to - before, expand);
     }
 
     /** Build the edit that moves the visible elements between two offsets to another offset. */

@@ -154,8 +154,8 @@ test.for([3, 29, 113])(
             else if (draw < 0.7) {
                 const from = below(seed, length - 1);
                 const to = from + 1 + below(seed, Math.min(6, length - from - 1));
-                const range = sequence.range(from, to, TextType.bold);
-                ranges.push({ whole: range, split: rope.range(from, to, TextType.bold) });
+                const range = sequence.range(from, to, TextType.bold.expand);
+                ranges.push({ whole: range, split: rope.range(from, to, TextType.bold.expand) });
                 order += 1;
                 edits = [
                     { mark: { id: `mark.${step}`, type: "bold", value: true, ...range, order } },

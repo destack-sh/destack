@@ -8,7 +8,7 @@ import { isPairHalf, type TextEdit, TextChange } from "./edit.ts";
 import { ObjectError } from "../error/error.ts";
 import { TextBlock, type TextLine } from "./block.ts";
 import type { TextMark, TextSpan } from "./mark.ts";
-import type { TextMarkType, TextSchema } from "./schema.ts";
+import type { TextExpand, TextSchema } from "./schema.ts";
 
 /** Where a piece of a run starts among all elements, tombstones included. */
 interface PieceOrdinal {
@@ -735,7 +735,7 @@ export class TextSequence {
                     opened !== undefined &&
                     (!isDifferent || !JsonValue.equals(wanted, opened.value))
                 ) {
-                    const range = next.range(opened.from, index, declared);
+                    const range = next.range(opened.from, index, declared.expand);
                     const id = `${run}.${marks.length + 1}`;
                     marks.push({ mark: { id, type, value: opened.value, ...range, order: null } });
                     opened = undefined;
@@ -965,8 +965,8 @@ export class TextSequence {
         return { spans, open };
     }
 
-    /** Choose a mark's edges over visible offsets. */
-    range(from: number, to: number, type: TextMarkType): Pick<TextMark, "start" | "end"> {
+    /** Choose a mark's edges over visible offsets, outside them where the mark grows. */
+    range(from: number, to: number, expand: TextExpand): Pick<TextMark, "start" | "end"> {
         // refuse an empty or out-of-range selection
         const first = this.element(from);
         const last = to > from ? this.element(to - 1) : undefined;
@@ -977,8 +977,8 @@ export class TextSequence {
         // anchor the edges outside the range where the type grows
         const previous = from > 0 ? this.element(from - 1) : undefined;
         const following = this.element(to);
-        const isGrowingBefore = type.expand === "before" || type.expand === "both";
-        const isGrowingAfter = type.expand === "after" || type.expand === "both";
+        const isGrowingBefore = expand === "before" || expand === "both";
+        const isGrowingAfter = expand === "after" || expand === "both";
         const start: TextAnchor = !isGrowingBefore
             ? { element: first, side: "before" }
             : previous === undefined
