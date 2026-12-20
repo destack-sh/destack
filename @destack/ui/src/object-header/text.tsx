@@ -1,4 +1,4 @@
-import { t } from "@destack/locale";
+import { argument, t } from "@destack/locale";
 import { type LogPosition, Search } from "@destack/db";
 import {
     type Choice,
@@ -6,9 +6,10 @@ import {
     file,
     type MethodMessage,
     type ObjectType,
+    relationship,
     type TextLine,
 } from "@destack/object";
-import { present, schema } from "@destack/schema";
+import { JsonValue, present, schema } from "@destack/schema";
 import { Mention } from "@destack/object/markdown";
 import { ObjectReference, ObjectTypeReference, Subject } from "@destack/sync";
 import {
@@ -19,15 +20,18 @@ import {
     type JSX,
     Show,
     untrack,
+    useActions,
     useLocale,
     usePrincipals,
     useSubjects,
     useSearch,
     useClient,
+    useQuery,
     useContext,
     useTextField,
 } from "@destack/view";
 import { ChoiceIcon } from "../choice-icon/index.ts";
+import { useToast } from "../toast/index.ts";
 import {
     TextEditor,
     TEXT_EDITOR_BLOCKS,
@@ -445,6 +449,40 @@ function ObjectTextMentions(properties: {
         return keys.has(ObjectReference.key(Subject.parse(choice.value)));
     };
 
+    // offer to share with a mentioned person without access
+    const actions = useActions();
+    const toaster = useToast();
+    const client = useClient({ relationship });
+    const isManaged = useQuery(() =>
+        client.relationship.check({
+            object: properties.object.reference(properties.scope, properties.id),
+            permission: "manage",
+        }),
+    );
+    const offer = (choice: Choice) => {
+        // name the person who cannot see the object
+        const subject = Subject.parse(choice.value);
+        const title = locale().render(t.context("title")`${argument("name")} can't see this`, {
+            name: choice.title,
+        });
+
+        // grant the viewer role, where the person manages the object
+        const target = properties.object.reference(properties.scope, properties.id);
+        const share = () =>
+            actions.start(
+                properties.object.action("grant"),
+                null,
+                JsonValue.object({ target, relation: "viewer", subject }),
+            );
+        const isShared = properties.object.roles !== undefined && isManaged();
+        toaster.info(
+            title,
+            isShared
+                ? { action: { label: locale().render(t.context("action")`Share`), onClick: share } }
+                : {},
+        );
+    };
+
     // match people by title
     const people = () => {
         const typed = search();
@@ -481,7 +519,16 @@ function ObjectTextMentions(properties: {
                     </ListBoxGroupLabel>
                     <For each={people()}>
                         {(choice) => (
-                            <ObjectTextMention choice={choice} isReader={isReader(choice)} />
+                            <ObjectTextMention
+                                choice={choice}
+                                isReader={isReader(choice)}
+                                onChoose={() => {
+                                    // offer to share with a person without access
+                                    if (!isReader(choice)) {
+                                        offer(choice);
+                                    }
+                                }}
+                            />
                         )}
                     </For>
                 </ListBoxGroup>
@@ -508,13 +555,18 @@ function ObjectTextMention(properties: {
     readonly choice: Choice;
     /** Whether the principal reads the text's object. */
     readonly isReader: boolean;
+    /** Run after the mention is in the text. */
+    readonly onChoose?: () => void;
 }): JSX.Element {
     const choice = () => properties.choice;
     const locale = useLocale();
 
     return (
         <TextEditorMenuItem
-            onSelect={(menu) => menu.choose(Mention.node(Subject.parse(choice().value)))}
+            onSelect={(menu) => {
+                menu.choose(Mention.node(Subject.parse(choice().value)));
+                properties.onChoose?.();
+            }}
             textValue={choice().title}
         >
             <ChoiceIcon choice={choice()} />
