@@ -14,9 +14,11 @@ import {
     type JsonValue,
     mapValues,
     type MergePatch,
+    present,
     schema,
 } from "@destack/schema";
 import { PackageVersion } from "@destack/package";
+import { ROLLUP_SCALAR } from "../field/field.ts";
 import { FractionalIndex } from "../field/fractional-index.ts";
 import { eventIterator, Procedure } from "../procedure/index.ts";
 import { MAX_PAGE_LIMIT } from "./page.ts";
@@ -738,16 +740,22 @@ const ObjectProcedure = {
         });
     },
 
-    /** Build the schema of an object as reads see it: its row with each rollup's number. */
+    /** Build the schema of an object's read rows. */
     readSchema(object: ObjectType): ObjectSchema["read"] {
         return ObjectProcedure.rowSchema(object).extend(
             Object.fromEntries(
-                Object.keys(object.rollups).map((name) => [
-                    name,
-                    object.fields[name]?.required === true
-                        ? schema.number().int()
-                        : schema.number().nullable(),
-                ]),
+                Object.keys(object.rollups).map((name) => {
+                    // type each rollup's value
+                    // TODO #Incomplete: type a value rollup as its measured field through RelationGraph
+                    const field = present(object.fields[name], `the field of rollup '${name}'`);
+                    if (field.valueRollup !== undefined) {
+                        return [name, ROLLUP_SCALAR.nullable()];
+                    } else if (field.required) {
+                        return [name, schema.number().int()];
+                    } else {
+                        return [name, schema.number().nullable()];
+                    }
+                }),
             ),
         );
     },

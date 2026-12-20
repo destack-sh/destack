@@ -19,15 +19,18 @@ import type { Authorization } from "../server/authorization.ts";
 import { Searchable } from "../trait/searchable.ts";
 import type { ObjectStore } from "../server/store.ts";
 
-/** A rollup's value: a measure of related objects, absent without any. */
-export const ROLLUP_VALUE = schema.number().nullable();
-
-/** Read a rollup value as a number or null without schema re-parsing. */
-export function rollupValue(value: unknown): number | null {
-    if (value === null || typeof value === "number") {
+/** Read a rollup value without schema parsing. */
+export function rollupValue(value: unknown): number | string | boolean | null {
+    // take a scalar or null
+    if (
+        value === null ||
+        typeof value === "number" ||
+        typeof value === "string" ||
+        typeof value === "boolean"
+    ) {
         return value;
     }
-    throw new TypeError("rollup value is not a number or null");
+    throw new TypeError(`rollup value of type '${typeof value}' is not a scalar or null`);
 }
 
 /** A list's query, page, view and scope wildcard. */
