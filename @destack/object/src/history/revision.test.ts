@@ -477,6 +477,62 @@ test("read an earlier edition's revision in the type's edition", () => {
     );
 });
 
+test("phrase a field's changes in its own words", () => {
+    // declare a duplicate reference with its own lines, beside a plain title
+    const issue = defineObject({
+        name: "issue",
+        plural: "issues",
+        title: t`${plural(argument("count"), { one: "issue", other: "issues" })}`,
+        scope: space,
+        fields: {
+            title: field.string().labeled(t.context("label")`title`),
+            duplicateOf: field
+                .reference(page)
+                .optional()
+                .labeled(t.context("label")`duplicate of`)
+                .labeledRevisions({
+                    set: t`marked as duplicate of ${argument("after")}`,
+                    cleared: t`unmarked as duplicate`,
+                }),
+        },
+        access: { permissions: { read: through("scope", "read") } },
+    });
+    const linesOf = (fields: Record<string, { before: string | null; after: string | null }>) =>
+        issue.lines({ kind: "update", edition: 1, fields, texts: [] }, {});
+
+    // render each line with its raw values, as a view puts each object in its place
+    const localization = Localization.of("en", [], { timeZone: "UTC" });
+    const texts = [
+        linesOf({ duplicateOf: { before: null, after: "page-launch" } }),
+        linesOf({ duplicateOf: { before: "page-launch", after: "page-press" } }),
+        linesOf({ duplicateOf: { before: "page-launch", after: null } }),
+        linesOf({ title: { before: null, after: "Plan" } }),
+    ].map((lines) =>
+        lines.map((line) =>
+            localization.render(
+                "before" in line
+                    ? {
+                          ...line.message,
+                          values: {
+                              ...line.message.values,
+                              before: line.before,
+                              after: line.after,
+                          },
+                      }
+                    : line.message,
+            ),
+        ),
+    );
+    expect(texts).toEqual([
+        [`marked as duplicate of ${isolate("page-launch")}`],
+        [
+            `changed ${isolate("duplicate of")} from ${isolate("page-launch")} to ${isolate("page-press")}`,
+        ],
+        ["unmarked as duplicate"],
+        [`set ${isolate("title")} to ${isolate("Plan")}`],
+    ]);
+});
+
 test("refuse untracked history", async () => {
     // run in a world of its own
     const world = testSimulation().environment("test");

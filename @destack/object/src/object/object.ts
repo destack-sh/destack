@@ -2371,7 +2371,9 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
                 : isBlank(after)
                   ? ("cleared" as const)
                   : ("changed" as const);
-            const message = labeled(REVISION_MESSAGES[kind], name);
+            // take the field's own line, else the shared one
+            const own = this.fields[name]?.revisions?.[kind];
+            const message = labeled(own ?? REVISION_MESSAGES[kind], name);
 
             return message === undefined ? [] : [{ kind, message, field: name, before, after }];
         });
