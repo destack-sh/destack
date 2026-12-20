@@ -34,6 +34,7 @@ import * as style from "@destack/style";
 import type { Hue } from "@destack/style";
 import { color, space, stroke } from "@destack/theme/tokens.stylex";
 import { swatches } from "@destack/theme/swatch";
+import { media } from "@destack/style/media.stylex";
 import {
     ObjectChip,
     ObjectChipAvatar,
@@ -73,10 +74,6 @@ export const THREAD_HUE: Hue = "yellow";
 
 /** The styles of threads. */
 const styles = style.create({
-    // set a thread's button at the end of its line
-    end: {
-        marginInlineStart: "auto",
-    },
     // split each reply and the reply field from what is above by a hairline
     reply: {
         display: "flex",
@@ -98,6 +95,28 @@ const styles = style.create({
     field: {
         flexGrow: 1,
         minWidth: 0,
+    },
+    // show a thread's button over its card's corner while the person points at or works in it
+    corner: {
+        position: "absolute",
+        insetBlockStart: space[1],
+        insetInlineEnd: space[1],
+        // cover the time under it, with the hover layer over the card's fill
+        backgroundColor: color.muted,
+        backgroundImage: {
+            default: null,
+            ":hover": {
+                default: null,
+                [media.hover]: `linear-gradient(${color.hover}, ${color.hover})`,
+            },
+        },
+        opacity: {
+            default: null,
+            [media.hover]: {
+                default: null,
+                ":is([data-slot=activity-card]:not(:hover):not(:focus-within) *)": 0,
+            },
+        },
     },
     // ring the thread the person points at in the hue of its text
     focused: (mark: string) => ({
@@ -229,10 +248,11 @@ export function ActivityThread(properties: {
                                     <Button
                                         size="sm"
                                         variant="ghost"
-                                        xstyle={styles.end}
+                                        isIconOnly
+                                        aria-label={locale().render(t.context("action")`Reopen`)}
                                         onClick={() => verbs().reopen(properties.first)}
                                     >
-                                        {locale().render(t.context("action")`Reopen`)}
+                                        <Icon icon="rotate-ccw" />
                                     </Button>
                                 )}
                             </Show>
@@ -301,8 +321,8 @@ export function ActivityThreadCard(properties: {
                                     size="sm"
                                     variant="ghost"
                                     isIconOnly
+                                    xstyle={styles.corner}
                                     aria-label={locale().render(t.context("action")`Resolve`)}
-                                    xstyle={styles.end}
                                     onClick={() => verbs().resolve(properties.first)}
                                 >
                                     <Icon icon="check" />
