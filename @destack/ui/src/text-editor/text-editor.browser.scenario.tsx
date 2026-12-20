@@ -279,3 +279,42 @@ export const textEditorWriteByKeys = defineScenario({
         },
     ],
 });
+
+/** Insert a row from the row menu, mark the header column, add a column, then drag a row up. */
+export const textEditorEditTable = defineScenario({
+    of: TextEditor,
+    interaction: viewInteraction,
+    name: "editTable",
+    from: textEditorDocument,
+    parameters: {},
+    when: [
+        { pointerMove: { role: "heading", name: "Budget" } },
+        { wheel: { deltaY: 700 } },
+        { pointerMove: { text: "4,000" } },
+        { click: { role: "button", name: "Open row menu" } },
+        {
+            click: { role: "menuitem", name: "Insert row below" },
+            then: [{ count: { role: "row" }, is: 4 }],
+        },
+        { pointerMove: { text: "Venue" } },
+        { click: { role: "button", name: "Open column menu" } },
+        {
+            click: { role: "menuitem", name: "Header column" },
+            then: [{ count: { css: "th[scope=row]" }, is: 3 }],
+        },
+        { pointerMove: { text: "Linus" } },
+        {
+            click: { role: "button", name: "Add column" },
+            then: [{ count: { css: "th[scope=col]" }, is: 4 }],
+        },
+        { pointerMove: { text: "Food" } },
+        { pointerMove: { role: "button", name: "Open row menu" } },
+        { pointerDown: {} },
+        { pointerMove: { text: "Venue" }, position: { x: 10, y: 2 } },
+        { pointerMove: { text: "Venue" }, position: { x: 12, y: 3 } },
+        {
+            pointerUp: {},
+            then: [{ texts: { css: "th[scope=row]" }, is: ["Food", "Venue", ""] }],
+        },
+    ],
+});
