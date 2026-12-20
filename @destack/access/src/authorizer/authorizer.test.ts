@@ -792,6 +792,90 @@ databaseTest(
 );
 
 databaseTest(
+    "narrow an agent to what its owner may, its grant gives and its own roles allow",
+    async ({ fixture }) => {
+        const { database, authorizer, alice, environment } = fixture;
+        const researcher = principal.agent.reference("personal", "researcher");
+
+        // store alice's personal scope, where her grant lives
+        await database.transaction(
+            async (transaction) =>
+                await transaction.insert(Scope.table).values(
+                    Table.complete(Scope.table, {
+                        scope: "alice",
+                        parent: Scope.universe.id,
+                        partition: Scope.universe.id,
+                        packageId: ACCESS_PACKAGE_ID,
+                        type: principal.user.name,
+                        ancestors: [],
+                    }),
+                ),
+        );
+
+        // grant the agent editing a and b, and give it the editor role on a alone
+        const run = <Value>(work: (authorization: Authorization) => Promise<Value>) =>
+            Authorization.run(authorizer, database, () => alice, environment, work);
+        const granted = await run((authorization) =>
+            Grant.create(
+                scopeOf("alice"),
+                Identifier.create("grant", environment),
+                {
+                    delegate: researcher,
+                    permissions: [editing("a"), editing("b")],
+                    expiresAt: 2000,
+                },
+                authorization,
+            ),
+        );
+        await run((authorization) =>
+            Relationship.grant(
+                {
+                    object: node.reference("personal", "a"),
+                    relation: "editor",
+                    subject: researcher,
+                },
+                authorization,
+            ),
+        );
+
+        // edit only a: alice may edit a and b, the grant gives both, the agent's role only a
+        const acting = {
+            ...alice,
+            ...Grant.caller({ subject: alice.subject, actors: [researcher] }, [granted], alice.now),
+            groups: alice.groups,
+        };
+        await expectEditable(database, authorizer, node, acting, ["a"]);
+
+        // refuse writing b as the agent, whose own roles lack it
+        const access = await authorizer.resolve(database.snapshot(), "personal", acting);
+        expect(
+            await refusal(
+                authorizer.require(
+                    database.snapshot(),
+                    [node.permission("write")],
+                    node.reference("personal", "b"),
+                    access,
+                ),
+            ),
+        ).toEqual([
+            "FORBIDDEN",
+            "PERMISSION_DENIED",
+            "permission 'node.write' is forbidden: agent 'personal/researcher' cannot write node 'personal/b'",
+        ]);
+
+        // refuse an agent anywhere but last, where its own roles would go unchecked
+        const relayed = { ...alice, actors: [researcher, userSubject("support")] };
+        expect(await refusal(authorizer.resolve(database.snapshot(), "personal", relayed))).toEqual(
+            [
+                "UNAUTHORIZED",
+                "DELEGATION_UNAUTHENTICATED",
+                "authentication required: an agent acts only last in a delegation chain",
+            ],
+        );
+    },
+);
+
+databaseTest(
     "act for a delegator under its one grant to a delegate, replaced by a later grant, refused once lapsed and for a chain link without a grant",
     async ({ fixture }) => {
         const { database, authorizer, alice, environment } = fixture;

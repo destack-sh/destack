@@ -204,7 +204,7 @@ export class Authorizer {
         context: AccessContext,
         options: ResolveOptions = {},
     ): Promise<Access>;
-    /** Decide whether a caller has a permission on one object, and until when. */
+    /** Decide whether a caller and the agent it acts through have a permission on one object. */
     async check(
         snapshot: Snapshot,
         permission: PermissionReference,
@@ -501,6 +501,16 @@ export function permissions(packageId: PackageId): GrantPermission[] {
         { permission: WILDCARD, scope: "space" },
         { permission: { packageId, type: "receipt", name: "own" }, scope: "home" },
     ];
+}
+```
+
+An `agent` principal is a delegate that also holds roles of its own, like a person.
+A caller whose last actor is an agent has only what its delegator may, its grant gives, and its own roles or the request's links allow.
+
+```ts excerpt src/authorizer/access.ts
+export class Access {
+    /** The agent acting for the caller, whose roles or the request's links each decision needs. */
+    readonly agent: Access | undefined;
 }
 ```
 

@@ -70,6 +70,8 @@ export class Access {
     readonly #waiting: ReadonlySet<string>;
     /** Whether the decision assumes an approval, as a probe of what one would lift. */
     readonly isApproved: boolean;
+    /** The agent acting for the caller, whose roles or the request's links each decision needs. */
+    readonly agent: Access | undefined;
     /** The authorizer whose reserved, elevated and suspended permissions apply. */
     readonly #authorizer: Authorizer;
     /** The scope and every scope enclosing it, nearest first. */
@@ -89,6 +91,7 @@ export class Access {
             readonly grants: ReadonlyMap<string, RoleGrant>;
             readonly confined: ReadonlyMap<string, ReadonlySet<string>>;
             readonly isApproved: boolean;
+            readonly agent: Access | undefined;
             readonly bindings: readonly RoleBinding[];
             readonly replicas: readonly ReplicaRecord[];
             readonly until: number | undefined;
@@ -145,6 +148,7 @@ export class Access {
         this.#confined = resolved.confined;
         this.#waiting = waiting;
         this.isApproved = resolved.isApproved;
+        this.agent = resolved.agent;
 
         // list each role under its permission keys, a confined role once per binding it grants through
         const entries = (key: string, role: string) => {
@@ -221,6 +225,19 @@ export class Access {
             ),
         ]);
 
+        // resolve the agent acting last for the subject as itself, in the same scope chain
+        const sender = context.actors.at(-1);
+        const agent =
+            sender !== undefined && principal.principal.agent.is(sender)
+                ? await Access.resolve(
+                      snapshot,
+                      scope,
+                      AccessContext.of(Caller.of(sender), context.now),
+                      authorizer,
+                      { links, isApproved },
+                  )
+                : undefined;
+
         return new Access(authorizer, {
             scope,
             context,
@@ -230,6 +247,7 @@ export class Access {
             grants: roles.grants,
             confined: roles.confined,
             isApproved,
+            agent,
             bindings,
             replicas,
             until,
@@ -238,7 +256,10 @@ export class Access {
 
     /** Bind the resolved access to another call of the same caller, at its time. */
     at(context: AccessContext): Access {
-        return new Access(this.#authorizer, { ...this.#resolved, context });
+        // bind the agent's access at the same time
+        const agent = this.agent?.at({ ...this.agent.context, now: context.now });
+
+        return new Access(this.#authorizer, { ...this.#resolved, context, agent });
     }
 
     /** List the caller's represented subjects: itself, its contacts, and their scopes' sets. */
@@ -428,6 +449,10 @@ export class Access {
             grants: roles.grants,
             confined: roles.confined,
             isApproved: this.isApproved,
+            agent:
+                this.agent === undefined
+                    ? undefined
+                    : await this.agent.#below(snapshot, scope, links, defined, replicas),
             bindings,
             replicas: [...this.replicas, ...replicas],
             until: earliest([this.until, roles.until, expanded?.until]),
@@ -816,6 +841,7 @@ export class Access {
             grants: this.grants,
             confined: this.#confined,
             isApproved: this.isApproved,
+            agent: this.agent?.active(),
             bindings: this.bindings,
             replicas: this.replicas,
             until: this.until,

@@ -37,6 +37,8 @@ export const principal = {
     }),
     /** An application installed into a space: the principal of software. */
     installation: new Policy(OWNER, { name: "installation", permissions: {} }),
+    /** A face an installation acts through for its owner, holding roles like a person. */
+    agent: new Policy(OWNER, { name: "agent", permissions: {} }),
     /** A space, which signs with its key and stores replicas for itself. */
     space: new Policy(OWNER, {
         name: "space",
@@ -150,7 +152,13 @@ export const grant = new Policy(OWNER, {
     relations: {
         delegator: { subjects: [principal.user, principal.machine, principal.installation] },
         delegate: {
-            subjects: [principal.user, principal.machine, principal.client, principal.installation],
+            subjects: [
+                principal.user,
+                principal.machine,
+                principal.client,
+                principal.installation,
+                principal.agent,
+            ],
             onDelete: "cascade",
         },
         "delegate-space": { subjects: [principal.space], onDelete: "cascade" },
@@ -171,6 +179,7 @@ export const INTRINSIC_POLICIES: readonly Policy[] = [
     principal.client,
     principal.device,
     principal.installation,
+    principal.agent,
     principal.space,
     principal.contact,
     principal.anonymous,

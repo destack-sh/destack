@@ -321,7 +321,7 @@ export const Caller = {
         return caller.grants.length > 0 && caller.actors.length > 0;
     },
 
-    /** Require a grant per actor or none, permissions only with grants, and a known subject. */
+    /** Require a grant per actor or none, permissions only with grants, and an agent only last. */
     requireChain(caller: Caller): void {
         if (caller.grants.length > 0 && caller.grants.length !== caller.actors.length) {
             throw AccessError.of(
@@ -337,6 +337,11 @@ export const Caller = {
             throw AccessError.of(
                 "DELEGATION_UNAUTHENTICATED",
                 "authentication required: delegation chain is inconsistent",
+            );
+        } else if (caller.actors.slice(0, -1).some((actor) => principal.agent.is(actor))) {
+            throw AccessError.of(
+                "DELEGATION_UNAUTHENTICATED",
+                "authentication required: an agent acts only last in a delegation chain",
             );
         }
     },

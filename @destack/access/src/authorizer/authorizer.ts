@@ -755,8 +755,28 @@ export class Authorizer {
         return new Reader(this, snapshot, scopes);
     }
 
-    /** Decide whether a caller has a permission on one object, and until when. */
+    /** Decide whether a caller and the agent it acts through have a permission on one object. */
     async check(
+        snapshot: Snapshot,
+        permission: PermissionReference,
+        target: ObjectReference,
+        access: Access,
+        reader?: Reader,
+    ): Promise<Decision> {
+        // decide for the caller, then for its agent by the agent's own roles
+        const decision = await this.#checkCaller(snapshot, permission, target, access, reader);
+        const { agent } = access;
+        if (agent === undefined || !decision.isAllowed) {
+            return decision;
+        }
+        const agents = await this.check(snapshot, permission, target, agent);
+        const until = earliest([decision.until, agents.until]);
+
+        return { isAllowed: agents.isAllowed, ...(until === undefined ? {} : { until }) };
+    }
+
+    /** Decide whether a caller has a permission on one object, and until when. */
+    async #checkCaller(
         snapshot: Snapshot,
         permission: PermissionReference,
         target: ObjectReference,
@@ -870,9 +890,14 @@ export class Authorizer {
         const read =
             reader ?? (undecided.length > 1 ? this.reader(snapshot, access.scopes) : undefined);
         for (const permission of undecided) {
+            // refuse as the caller, or as its agent when only the agent's roles lack the permission
             const decision = await this.check(snapshot, permission, target, access, read);
             if (!decision.isAllowed) {
-                await this.#refuse(snapshot, permission, target, access);
+                const own = await this.#checkCaller(snapshot, permission, target, access, read);
+                const refused = own.isAllowed
+                    ? present(access.agent, "the refusing agent")
+                    : access;
+                await this.#refuse(snapshot, permission, target, refused);
             }
         }
     }
@@ -1266,8 +1291,8 @@ export class Authorizer {
         return Tree.permits(tree, access);
     }
 
-    /** Check a permission on each row, returning the caller's permitted positions and expiry. */
-    checkRows(
+    /** Check a permission on each row for a caller and its agent, returning the rows both have. */
+    async checkRows(
         snapshot: Snapshot,
         permission: PermissionReference,
         access: Access,
@@ -1275,7 +1300,39 @@ export class Authorizer {
         reader = this.reader(snapshot, access.scopes),
         below: ReadonlyMap<string, Access> = new Map(),
     ): Promise<RowAccess> {
-        return this.#checkRows(snapshot, permission, access, rows, reader, below);
+        // check the caller's rows
+        const checked = await this.#checkRows(snapshot, permission, access, rows, reader, below);
+        const { agent } = access;
+        if (agent === undefined) {
+            return checked;
+        }
+
+        // keep the rows the agent's own roles also permit, counting the rest as refused by its tree
+        //  TODO #Incomplete: explanations still attribute the agent's refusals to the caller's tree
+        const agents = await this.checkRows(
+            snapshot,
+            permission,
+            agent,
+            rows,
+            this.reader(snapshot, agent.scopes),
+            new Map(
+                [...below].map(([scope, enclosed]) => [
+                    scope,
+                    present(enclosed.agent, "the agent's access below"),
+                ]),
+            ),
+        );
+        const permitted = new Set(
+            [...checked.permitted].filter((index) => agents.permitted.has(index)),
+        );
+        const until = earliest([checked.until, agents.until]);
+        const tree = checked.refused.tree + checked.permitted.size - permitted.size;
+
+        return {
+            permitted,
+            ...(until === undefined ? {} : { until }),
+            refused: { ...checked.refused, tree },
+        };
     }
 
     /** Decide each row's permission by the caller's access in its scope and its grant tree. */
@@ -1447,11 +1504,15 @@ export class Authorizer {
         row: Row,
         access: Access,
     ): Promise<boolean> {
-        // read the related rows, then decide the row
+        // read the related rows, then decide the row for the caller and its agent
         const related = await this.#derived(snapshot, permission, mapping, row);
         const object = Access.object(access.scope, mapping, row);
+        const { agent } = access;
 
-        return access.allows(permission, object, related);
+        return (
+            access.allows(permission, object, related) &&
+            (agent === undefined || (await this.allows(snapshot, permission, mapping, row, agent)))
+        );
     }
 
     /** Read the gate a request fails on a row before any grant. */

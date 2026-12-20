@@ -39,6 +39,7 @@ const ACTOR_PRINCIPALS: readonly Policy[] = [
     principal.client,
     principal.device,
     principal.installation,
+    principal.agent,
     principal.contact,
     principal.anonymous,
 ];
