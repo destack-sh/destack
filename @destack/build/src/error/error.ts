@@ -25,9 +25,9 @@ const BundleErrors = schema
         schema.looseObject({
             message: schema.string(),
             loc: BundleLocation.exactOptional(),
-            id: schema.string().exactOptional(),
-            plugin: schema.string().exactOptional(),
-            hook: schema.string().exactOptional(),
+            id: schema.string().optional(),
+            plugin: schema.string().optional(),
+            hook: schema.string().optional(),
         }),
     )
     .min(1);
