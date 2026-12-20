@@ -1126,6 +1126,44 @@ test("predict marks until ordered", async () => {
     });
 });
 
+test("move a line with its marks in their order", async () => {
+    // run in a world of its own
+    const world = testSimulation().environment("test");
+
+    const { connection } = await serveDocuments(world);
+    const alice = await openClient(world, users.alice, connection(users.alice));
+    const created = alice.client.document.create({ title: "Plan" });
+    const { id } = await created.predicted;
+    await created;
+    const text = alice.client.$text(document, id, "body");
+    onTestFinished(() => text.close());
+    await text.ready;
+
+    // bold a line, unbold its middle word, then move the line under the next one
+    await text.edit((transaction) =>
+        transaction.change({ from: 0, to: 0, insert: "Book the train\nCall" }),
+    );
+    await text.edit((transaction) => transaction.mark(0, 14, TextType.bold, true));
+    await text.edit((transaction) => transaction.mark(5, 8, TextType.bold, null));
+    await expect.poll(() => text.rope.read().marks.map((mark) => mark.order)).toEqual([1, 2]);
+    await text.edit((transaction) => transaction.move(0, 15, 19));
+    await expect.poll(() => text.rope.read().marks.map((mark) => mark.order)).toEqual([1, 2]);
+    const spans = text.rope
+        .read()
+        .spans(present(document.fields.body.textSchema, "the body's text schema"));
+
+    expect({ spans, errors: alice.errors }).toEqual({
+        spans: [
+            { text: "Call" },
+            { text: "Book ", marks: { bold: true } },
+            { text: "the" },
+            { text: " train", marks: { bold: true } },
+            { text: "\n" },
+        ],
+        errors: [],
+    });
+});
+
 /** Read the bodies of the documents a user's client follows. */
 async function body(live: Awaited<ReturnType<typeof openClient>>["live"]): Promise<string[]> {
     return (await live.read()).map((row) => TextSpan.plain(TextSpan.array().parse(row["body"])));

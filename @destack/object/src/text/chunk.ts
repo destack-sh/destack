@@ -294,7 +294,7 @@ export const Chunk = {
             parent: owner.reference(context.scope, id),
             field,
         };
-        const marked = edits.filter((edit) => "mark" in edit).length;
+        const marked = edits.filter((edit) => "mark" in edit && edit.mark.order === null).length;
         const [{ chunks: loaded, touched, nextAfter }, first] = await Promise.all([
             loadTouched(context, parent, edits, field, options?.isEmpty === true),
             !context.isPredicted && marked > 0 ? issueOrders(context, parent, marked) : undefined,
@@ -303,10 +303,11 @@ export const Chunk = {
         // resolve run writers from loaded chunks
         const writers = resolveWriters(context, loaded, edits);
 
-        // order the marks at the home, a prediction leaving them last until it does
+        // order new marks at the home, a prediction leaving them last until it does,
+        //  and keep the order of a mark the edit anchors again
         let issued = 0;
         const ordered = edits.map((edit): TextEdit => {
-            if (!("mark" in edit)) {
+            if (!("mark" in edit) || edit.mark.order !== null) {
                 return edit;
             }
             const order = first === undefined ? null : first + issued;
