@@ -9,6 +9,7 @@ import {
     ComboboxContent,
     ComboboxEmpty,
     ComboboxInput,
+    ComboboxTrigger,
     ComboboxItem,
     ComboboxItems,
 } from "../combobox/index.ts";
@@ -81,7 +82,9 @@ export function MoneyInput(properties: InputProperties<Money>): JSX.Element {
                     aria-label={locale().render(t.context("label")`Currency`)}
                     disabled={properties.disabled}
                     xstyle={styles.currency}
-                />
+                >
+                    <ComboboxTrigger disabled={properties.disabled === true} />
+                </ComboboxInput>
                 <ComboboxContent>
                     <ComboboxEmpty>
                         {locale().render(t.context("title")`No results.`)}

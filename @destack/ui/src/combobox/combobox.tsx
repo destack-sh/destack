@@ -407,16 +407,19 @@ export function Combobox(given: ComboboxProperties): JSX.Element {
     );
 }
 
-/** Render the input that filters the list, framed with the button that shows every option. */
+/** Render the input that filters the list, with its parts such as a trigger at its end. */
 export function ComboboxInput(
     properties: ComboboxElementProperties<
         Omit<InputProperties, "value" | "onInput" | "onKeyDown" | "onClick" | "onBlur" | "ref">
-    >,
+    > & {
+        /** The parts at the input's end, such as its trigger. */
+        readonly children?: JSX.Element;
+    },
 ): JSX.Element {
     // read the combobox and the reader's direction
     const combobox = useCombobox();
     const locale = useLocale();
-    const rest = omit(properties, "xstyle", "style");
+    const rest = omit(properties, "xstyle", "style", "children");
 
     return (
         <InputGroup
@@ -456,15 +459,18 @@ export function ComboboxInput(
                     combobox.leave();
                 }}
             />
-            <InputGroupAddon align="inline-end">
-                <ComboboxTrigger disabled={properties.disabled === true} />
-            </InputGroupAddon>
+            <Show when={properties.children}>
+                <InputGroupAddon align="inline-end">{properties.children}</InputGroupAddon>
+            </Show>
         </InputGroup>
     );
 }
 
 /** Render the button that shows or hides every option, leaving the focus in the input. */
-function ComboboxTrigger(properties: { readonly disabled: boolean }): JSX.Element {
+export function ComboboxTrigger(properties: {
+    /** Whether the trigger is disabled, as its input is. */
+    readonly disabled?: boolean;
+}): JSX.Element {
     const combobox = useCombobox();
     const locale = useLocale();
 
@@ -472,7 +478,7 @@ function ComboboxTrigger(properties: { readonly disabled: boolean }): JSX.Elemen
         <button
             type="button"
             tabindex={-1}
-            disabled={properties.disabled}
+            disabled={properties.disabled === true}
             aria-label={locale().render(t.context("action")`Show options`)}
             aria-expanded={combobox.isOpen() ? "true" : "false"}
             aria-controls={combobox.list.id}

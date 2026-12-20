@@ -8,6 +8,7 @@ import {
     ComboboxChips,
     ComboboxContent,
     ComboboxInput,
+    ComboboxTrigger,
     ComboboxItem,
     ComboboxItems,
     ComboboxItemIndicator,
@@ -17,7 +18,9 @@ test("toggle options from the trigger", () => {
     // press the trigger twice without typing
     const { container } = render(() => (
         <Combobox>
-            <ComboboxInput aria-label="Notebook" />
+            <ComboboxInput aria-label="Notebook">
+                <ComboboxTrigger />
+            </ComboboxInput>
             <ComboboxItem value="trips">Trips</ComboboxItem>
         </Combobox>
     ));
@@ -42,7 +45,9 @@ test("follow controlled input text", () => {
     const [text, setText] = createSignal("wo");
     const { container } = render(() => (
         <Combobox inputValue={text()} onInputValueChange={setText}>
-            <ComboboxInput aria-label="Notebook" />
+            <ComboboxInput aria-label="Notebook">
+                <ComboboxTrigger />
+            </ComboboxInput>
             <ComboboxItem value="Trips">Trips</ComboboxItem>
             <ComboboxItem value="Work">Work</ComboboxItem>
         </Combobox>
@@ -75,7 +80,9 @@ test("remove a value by chip", () => {
                     food <ComboboxChipRemove>×</ComboboxChipRemove>
                 </ComboboxChip>
             </ComboboxChips>
-            <ComboboxInput aria-label="Tags" />
+            <ComboboxInput aria-label="Tags">
+                <ComboboxTrigger />
+            </ComboboxInput>
         </Combobox>
     ));
     container.querySelector<HTMLElement>("[data-slot=combobox-chip-remove]")?.click();
@@ -87,7 +94,9 @@ test("remove a value by chip", () => {
 test("move the chosen indicator", () => {
     const { container } = render(() => (
         <Combobox defaultValue="Work">
-            <ComboboxInput aria-label="Notebook" />
+            <ComboboxInput aria-label="Notebook">
+                <ComboboxTrigger />
+            </ComboboxInput>
             <ComboboxItem value="Trips">
                 Trips
                 <ComboboxItemIndicator />
@@ -113,7 +122,9 @@ test("filter and restore the text", () => {
     const chosen: unknown[] = [];
     const { container } = render(() => (
         <Combobox defaultValue="id-work" onValueChange={(value) => void chosen.push(value)}>
-            <ComboboxInput aria-label="Notebook" />
+            <ComboboxInput aria-label="Notebook">
+                <ComboboxTrigger />
+            </ComboboxInput>
             <ComboboxItem value="id-trips">Trips</ComboboxItem>
             <ComboboxItem value="id-work">Work</ComboboxItem>
         </Combobox>
@@ -156,7 +167,9 @@ test("open on input click", () => {
     stubPopovers();
     const { container } = render(() => (
         <Combobox defaultValue="Work">
-            <ComboboxInput aria-label="Notebook" />
+            <ComboboxInput aria-label="Notebook">
+                <ComboboxTrigger />
+            </ComboboxInput>
             <ComboboxItem value="Work">Work</ComboboxItem>
         </Combobox>
     ));
@@ -182,7 +195,9 @@ test("filter data-driven items without mounting them while closed", () => {
     const chosen: unknown[] = [];
     const { container } = render(() => (
         <Combobox defaultValue="zone-300" onValueChange={(value) => void chosen.push(value)}>
-            <ComboboxInput aria-label="Time zone" />
+            <ComboboxInput aria-label="Time zone">
+                <ComboboxTrigger />
+            </ComboboxInput>
             <ComboboxContent>
                 <ComboboxItems
                     items={zones}

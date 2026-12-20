@@ -6,6 +6,7 @@ import {
     ComboboxCreate,
     ComboboxEmpty,
     ComboboxInput,
+    ComboboxTrigger,
     ComboboxItem,
     ComboboxItems,
     ComboboxLoading,
@@ -18,7 +19,9 @@ export const comboboxMoveNote = defineScenario({
     name: "moveNote",
     render: () => (
         <Combobox>
-            <ComboboxInput aria-label="Notebook" placeholder="Move to notebook" />
+            <ComboboxInput aria-label="Notebook" placeholder="Move to notebook">
+                <ComboboxTrigger />
+            </ComboboxInput>
             <ComboboxContent>
                 <ComboboxEmpty>No notebook found</ComboboxEmpty>
                 <ComboboxItem value="Trips">Trips</ComboboxItem>
@@ -35,7 +38,9 @@ export const comboboxOpen = defineScenario({
     name: "open",
     render: (properties) => (
         <Combobox {...properties}>
-            <ComboboxInput aria-label="Notebook" placeholder="Move to notebook" />
+            <ComboboxInput aria-label="Notebook" placeholder="Move to notebook">
+                <ComboboxTrigger />
+            </ComboboxInput>
             <ComboboxContent>
                 <ComboboxEmpty>No notebook found</ComboboxEmpty>
                 <ComboboxItem value="Trips">Trips</ComboboxItem>
@@ -60,7 +65,9 @@ export const comboboxTagNote = defineScenario({
     render: () => (
         <Combobox multiple defaultValue={["travel"]}>
             <ComboboxChips />
-            <ComboboxInput aria-label="Tags" placeholder="Add a tag" />
+            <ComboboxInput aria-label="Tags" placeholder="Add a tag">
+                <ComboboxTrigger />
+            </ComboboxInput>
             <ComboboxContent>
                 <ComboboxItem value="travel">travel</ComboboxItem>
                 <ComboboxItem value="food">food</ComboboxItem>
@@ -77,7 +84,9 @@ export const comboboxLoading = defineScenario({
     name: "loading",
     render: (properties) => (
         <Combobox {...properties}>
-            <ComboboxInput aria-label="Person" placeholder="Find a person" />
+            <ComboboxInput aria-label="Person" placeholder="Find a person">
+                <ComboboxTrigger />
+            </ComboboxInput>
             <ComboboxContent>
                 <ComboboxLoading>Searching…</ComboboxLoading>
             </ComboboxContent>
@@ -99,11 +108,9 @@ export const comboboxInvalid = defineScenario({
     name: "invalid",
     render: () => (
         <Combobox>
-            <ComboboxInput
-                aria-label="Notebook"
-                placeholder="Move to notebook"
-                aria-invalid="true"
-            />
+            <ComboboxInput aria-label="Notebook" placeholder="Move to notebook" aria-invalid="true">
+                <ComboboxTrigger />
+            </ComboboxInput>
             <ComboboxContent>
                 <ComboboxItem value="Trips">Trips</ComboboxItem>
                 <ComboboxItem value="Work">Work</ComboboxItem>
@@ -118,7 +125,9 @@ export const comboboxDisabled = defineScenario({
     name: "disabled",
     render: () => (
         <Combobox>
-            <ComboboxInput aria-label="Notebook" placeholder="Move to notebook" disabled />
+            <ComboboxInput aria-label="Notebook" placeholder="Move to notebook" disabled>
+                <ComboboxTrigger disabled />
+            </ComboboxInput>
             <ComboboxContent>
                 <ComboboxItem value="Trips">Trips</ComboboxItem>
             </ComboboxContent>
@@ -132,7 +141,9 @@ export const comboboxItemDefault = defineScenario({
     name: "default",
     render: (properties) => (
         <Combobox defaultOpen>
-            <ComboboxInput aria-label="Notebook" placeholder="Move to notebook" />
+            <ComboboxInput aria-label="Notebook" placeholder="Move to notebook">
+                <ComboboxTrigger />
+            </ComboboxInput>
             <ComboboxContent>
                 <ComboboxItem value="Trips">Trips</ComboboxItem>
                 <ComboboxItem value="Archive" {...properties}>
@@ -288,7 +299,9 @@ export const comboboxFindTimeZone = defineScenario({
     parameters: {},
     render: () => (
         <Combobox defaultValue="Europe/Zurich">
-            <ComboboxInput aria-label="Time zone" />
+            <ComboboxInput aria-label="Time zone">
+                <ComboboxTrigger />
+            </ComboboxInput>
             <ComboboxContent>
                 <ComboboxEmpty>No time zone found.</ComboboxEmpty>
                 <ComboboxItems

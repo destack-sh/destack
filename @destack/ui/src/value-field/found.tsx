@@ -7,6 +7,7 @@ import {
     ComboboxContent,
     ComboboxEmpty,
     ComboboxInput,
+    ComboboxTrigger,
     ComboboxItem,
 } from "../combobox/index.ts";
 import { keyOf } from "./input.tsx";
@@ -38,7 +39,9 @@ export function FoundInput(properties: ValueInputProperties): JSX.Element {
                 required={properties.required}
                 disabled={properties.disabled}
                 placeholder={locale().render(t.context("label")`Choose…`)}
-            />
+            >
+                <ComboboxTrigger disabled={properties.disabled === true} />
+            </ComboboxInput>
             <ComboboxContent>
                 <ComboboxEmpty>{locale().render(t.context("title")`No results.`)}</ComboboxEmpty>
                 <For each={properties.choices ?? []}>
