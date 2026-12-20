@@ -54,6 +54,10 @@ export class Tally implements Result {
         string,
         { readonly function: "min" | "max"; readonly column: string },
     ])[];
+    /** The last measure entries. */
+    readonly #lastMeasures: readonly (readonly [string, LastMeasure])[];
+    /** The last row's order and value by measure name, absent while the group has none. */
+    readonly #lasts: Map<string, Last>;
     /** The rows of the group. */
     #count: number;
     /** The sums of the added-up columns, by property. */
@@ -73,6 +77,7 @@ export class Tally implements Result {
         this.#count = 0;
         this.#sums = new Map<string, Sum>();
         this.#extremes = new Map<string, ColumnValue>();
+        this.#lasts = new Map<string, Last>();
 
         // take the count's rows, sums and extremes
         const measures = Tally.#aggregate(node).values;
@@ -85,6 +90,7 @@ export class Tally implements Result {
                 ? [[name, { function: measure.function, column: measure.column }] as const]
                 : [],
         );
+        this.#lastMeasures = Tally.#lastMeasuresOf(measures);
         this.sequence = measurement.sequence;
         this.#count = measurement.rows;
         this.#counts =
@@ -112,7 +118,12 @@ export class Tally implements Result {
         const aggregate = Tally.#aggregate(node);
         const grouping = node.grouping;
         const summed = Tally.#summedColumns(aggregate.values);
-        if (decide !== undefined || summed.some((name) => node.columnKind(name) === "real")) {
+        const isLast = Tally.#lastMeasuresOf(aggregate.values).length > 0;
+        if (
+            decide !== undefined ||
+            isLast ||
+            summed.some((name) => node.columnKind(name) === "real")
+        ) {
             return Tally.#tally(database, node, selection, reading, visibility, decide);
         }
 
@@ -193,8 +204,13 @@ export class Tally implements Result {
     ): Promise<number> {
         // select the measured and computed columns
         const { visibility, decide } = options;
+        const keys = node.table[TABLE].key;
         const measured = Object.values(Tally.#aggregate(node).values).flatMap((measure) =>
-            measure.function === "count" ? [] : [measure.column],
+            measure.function === "count"
+                ? []
+                : measure.function === "last"
+                  ? [measure.column, measure.by, ...keys]
+                  : [measure.column],
         );
         const names = new Set(
             [...node.grouping, ...measured].flatMap((name) => node.columnsRead(name)),
@@ -316,7 +332,52 @@ export class Tally implements Result {
             }
         }
 
+        // pass the last on a later row, or lose it when its row leaves
+        for (const [name, measure] of this.#lastMeasures) {
+            const order = this.#lastOrder(row, measure);
+            const last = this.#lasts.get(name);
+            const compared =
+                last === undefined ? undefined : Tally.#compareOrders(order, last.order);
+            // take a later row in
+            if (sign > 0 && (compared === undefined || compared > 0)) {
+                this.#lasts.set(name, { order, value: row[measure.column] ?? null });
+            }
+            // lose the last as its row leaves, so the group counts again
+            else if (sign < 0 && compared === 0) {
+                this.#lasts.delete(name);
+                isExact = false;
+            }
+        }
+
         return isExact;
+    }
+
+    /** Read a row's order for a last measure: its order column, then its key. */
+    #lastOrder(row: Row, measure: LastMeasure): readonly ColumnValue[] {
+        const keys = this.#node.table[TABLE].key;
+
+        return [measure.by, ...keys].map((column) => row[column] ?? null);
+    }
+
+    /** Compare two last orders column by column, missing values lowest. */
+    static #compareOrders(left: readonly ColumnValue[], right: readonly ColumnValue[]): number {
+        for (const [index, value] of left.entries()) {
+            const compared = Order.missingFirst(value, right[index] ?? null);
+            if (compared !== 0) {
+                return compared;
+            }
+        }
+
+        return 0;
+    }
+
+    /** List the last measures of some measures. */
+    static #lastMeasuresOf(
+        measures: Readonly<Record<string, Measure>>,
+    ): (readonly [string, LastMeasure])[] {
+        return Object.entries(measures).flatMap(([name, measure]) =>
+            measure.function === "last" ? [[name, measure] as const] : [],
+        );
     }
 
     /** Read the measures in JSON form. */
@@ -370,6 +431,11 @@ export class Tally implements Result {
             return measure.function === "avg"
                 ? Number(Tally.#total(summed)) / summed.count
                 : this.#node.scalar(measure.column, Tally.#total(summed));
+        }
+
+        // write the last row's value in JSON form
+        if (measure.function === "last") {
+            return this.#node.scalar(measure.column, this.#lasts.get(name)?.value ?? null);
         }
 
         // write an extreme in JSON form
@@ -679,6 +745,17 @@ export interface Measurement {
     readonly extremes: Readonly<Record<string, ColumnValue>>;
     /** Each extreme measure's values with their rows, absent when the read counted none. */
     readonly counts: ReadonlyMap<string, ReadonlyMap<ColumnValue, number>> | undefined;
+}
+
+/** A last measure: the value of the row greatest by an order. */
+type LastMeasure = Extract<Measure, { readonly function: "last" }>;
+
+/** A group's last row for a last measure: its order and its measured value. */
+interface Last {
+    /** The row's order column value, then its key. */
+    readonly order: readonly ColumnValue[];
+    /** The row's measured value. */
+    readonly value: ColumnValue;
 }
 
 /** How a grouped read measures extremes: each group's extreme, or each value's rows to count. */

@@ -17,6 +17,7 @@ import {
     Namespace,
     type Scalar,
     Expression,
+    type RollupExpression,
     DatabaseError,
     sql,
     type Path,
@@ -264,8 +265,11 @@ export class Node {
             this.relation(via, {}).#look(column);
         }
         for (const rollup of rollups) {
-            if (rollup.column !== undefined) {
-                this.relation(rollup.via, rollup.where).#look(rollup.column);
+            const order = rollup.function === "last" ? [rollup.by] : [];
+            for (const column of [rollup.column, ...order]) {
+                if (column !== undefined) {
+                    this.relation(rollup.via, rollup.where).#look(column);
+                }
             }
         }
     }
@@ -622,8 +626,9 @@ export class Node {
                     measured(relation)[Node.measureName("min", column)] ?? null,
                 );
             },
-            rollup: (measure, via, column, where) => {
+            rollup: (rollup) => {
                 // count the related rows as zero without a group
+                const { function: measure, via, column, where } = rollup;
                 const relation = this.relation(via, where);
                 if (measure === "count") {
                     return measured(relation)["count"] ?? 0;
@@ -638,7 +643,9 @@ export class Node {
                 }
 
                 // read an average as the number it is, another measure as the column's value
-                const value = measured(relation)[Node.measureName(measure, column)] ?? null;
+                const order = rollup.function === "last" ? [rollup.by] : [];
+                const name = Node.measureName(measure, column, ...order);
+                const value = measured(relation)[name] ?? null;
 
                 return measure === "avg" ? value : relation.fromJson(column, value);
             },
@@ -1009,8 +1016,8 @@ export class Node {
     }
 
     /** Build the name of a measure of a relation's rows. */
-    static measureName(measure: string, column: string): string {
-        return `${measure}(${column})`;
+    static measureName(measure: string, ...columns: readonly string[]): string {
+        return `${measure}(${columns.join(", ")})`;
     }
 
     /** Read the scopes of a node's rows. */
@@ -1068,12 +1075,7 @@ export class Node {
     static #measuredRelations(
         where: Predicate,
         lookups: readonly { readonly via: string; readonly column: string }[],
-        rollups: readonly {
-            readonly function: Measure["function"];
-            readonly via: string;
-            readonly column?: string | undefined;
-            readonly where: Condition;
-        }[],
+        rollups: readonly RollupExpression[],
     ): Map<string, RelationMeasure> {
         // count each relation's rows and add what a use reads
         const uses = new Map<string, RelationMeasure>();
@@ -1098,13 +1100,26 @@ export class Node {
         for (const { via, column } of lookups) {
             use(via, {}, [Node.measureName("min", column), { function: "min", column }]);
         }
-        for (const { function: measure, via, column, where: related } of rollups) {
-            if (measure === "count" || column === undefined) {
-                use(via, related);
-            } else {
+        for (const rollup of rollups) {
+            const { via, column, where: related } = rollup;
+            // take the last row's value, and the greatest order a prediction compares
+            if (rollup.function === "last") {
+                const { column: last, by } = rollup;
                 use(via, related, [
-                    Node.measureName(measure, column),
-                    { function: measure, column },
+                    Node.measureName("last", last, by),
+                    { function: "last", column: last, by },
+                ]);
+                use(via, related, [Node.measureName("max", by), { function: "max", column: by }]);
+            }
+            // count only
+            else if (rollup.function === "count" || column === undefined) {
+                use(via, related);
+            }
+            // measure a column
+            else {
+                use(via, related, [
+                    Node.measureName(rollup.function, column),
+                    { function: rollup.function, column },
                 ]);
             }
         }

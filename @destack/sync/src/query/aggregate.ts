@@ -1,7 +1,7 @@
 import { schema } from "@destack/schema";
 import { type ConditionOf, type Model, Scalar } from "@destack/db";
 
-/** One measure of a group: its row count, or a function of one column. */
+/** One measure of a group: its row count, a function of one column, or its last row's value. */
 export const Measure = schema.discriminatedUnion("function", [
     schema.object({
         /** Count the rows. */
@@ -13,8 +13,16 @@ export const Measure = schema.discriminatedUnion("function", [
         /** The measured column. */
         column: schema.string().min(1),
     }),
+    schema.object({
+        /** Take the value of the row greatest by an order, its key breaking ties. */
+        function: schema.literal("last"),
+        /** The measured column. */
+        column: schema.string().min(1),
+        /** The column that orders the rows. */
+        by: schema.string().min(1),
+    }),
 ]);
-/** One measure of a group: its row count, or a function of one column. */
+/** One measure of a group: its row count, a function of one column, or its last row's value. */
 export type Measure = schema.Infer<typeof Measure>;
 
 /** Aggregates of a query's rows per group. */

@@ -265,6 +265,15 @@ export const RELATED: Readonly<Record<string, Query>> = {
         where: { tags: {} },
         aggregate: { groupBy: ["state"], values: { tasks: { function: "count" } } },
     },
+    newest: {
+        table: task,
+        scopes: ROUTES,
+        relations,
+        aggregate: {
+            groupBy: ["state"],
+            values: { latest: { function: "last", column: "rank", by: "points" } },
+        },
+    },
 };
 
 /** A task's project's name. */
@@ -311,11 +320,12 @@ export const ROLLUPS: Readonly<Record<string, Query>> = {
         scopes: ROUTES,
         relations,
         extras: {
-            open: Expression.rollup("count", "tasks", undefined, { state: "open" }),
-            effort: Expression.rollup("sum", "tasks", "points"),
-            average: Expression.rollup("avg", "tasks", "points"),
-            top: Expression.rollup("max", "tasks", "rank"),
-            first: Expression.rollup("min", "tasks", "state"),
+            open: Expression.rollup("count", "tasks", { where: { state: "open" } }),
+            effort: Expression.rollup("sum", "tasks", { column: "points" }),
+            average: Expression.rollup("avg", "tasks", { column: "points" }),
+            top: Expression.rollup("max", "tasks", { column: "rank" }),
+            first: Expression.rollup("min", "tasks", { column: "state" }),
+            latest: Expression.rollup("last", "tasks", { column: "state", by: "points" }),
         },
         orderBy: { open: "desc", first: "asc" },
         limit: 3,

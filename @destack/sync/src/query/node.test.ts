@@ -19,7 +19,7 @@ test("read each node under the guard of its columns", () => {
             table: project,
             scopes: ["inbox"],
             relations,
-            extras: { effort: Expression.rollup("sum", "tasks", "points") },
+            extras: { effort: Expression.rollup("sum", "tasks", { column: "points" }) },
             with: { tasks: { where: { title: "write" } } },
         },
         ["inbox"],
