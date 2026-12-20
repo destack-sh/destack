@@ -1,5 +1,6 @@
 import { TABLE, type RowImage, type Select } from "@destack/db";
 import { type DatabaseConnection, Snapshot, type Transaction } from "@destack/db/database";
+import { nth } from "@destack/schema";
 import { SyncError } from "../error/index.ts";
 import type { ObjectReference } from "./reference.ts";
 import { scopeTable } from "./table.ts";
@@ -98,9 +99,24 @@ export const Scope = {
         reader: Pick<Snapshot, "read">,
         scope: string,
     ): Promise<[...ScopeLink[], ScopeLink]> {
+        // refuse a scope whose own row or an ancestor's is missing, naming the nearest missing one
         const chained = (await Scope.chains(reader, [scope])).get(scope);
         if (chained === undefined) {
-            throw SyncError.of("SCOPE_NOT_FOUND", `scope '${scope}' not found`);
+            const [row] = await Scope.read(reader, [scope]);
+            const stored = row === undefined ? [] : await Scope.read(reader, row.ancestors);
+            const missing =
+                row === undefined
+                    ? scope
+                    : nth(
+                          row.ancestors.filter((id) => !stored.some((each) => each.scope === id)),
+                          0,
+                      );
+            throw SyncError.of(
+                "SCOPE_NOT_FOUND",
+                missing === scope
+                    ? `scope '${scope}' not found`
+                    : `scope '${scope}' is invalid: its ancestor '${missing}' not found`,
+            );
         }
 
         return chained;

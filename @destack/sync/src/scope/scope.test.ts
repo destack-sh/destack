@@ -33,7 +33,11 @@ test("read chains and fence", async () => {
 
     // refuse a scope missing its row or an ancestor's row
     expect(await Promise.all(["orphan", "unknown"].map((scope) => refusal(chain(scope))))).toEqual([
-        ["NOT_FOUND", "SCOPE_NOT_FOUND", "scope 'orphan' not found"],
+        [
+            "NOT_FOUND",
+            "SCOPE_NOT_FOUND",
+            "scope 'orphan' is invalid: its ancestor 'missing' not found",
+        ],
         ["NOT_FOUND", "SCOPE_NOT_FOUND", "scope 'unknown' not found"],
     ]);
 
