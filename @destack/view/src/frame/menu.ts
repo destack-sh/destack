@@ -101,6 +101,11 @@ export class FrameMenu implements MenuSource {
         });
     }
 
+    /** Show what an entry would do in the app with a value, or stop at undefined. */
+    preview(entry: MenuEntry, value: JsonValue | undefined): void {
+        this.#channel.notify("menu.preview", { action: entry.action, value: value ?? null });
+    }
+
     /** Close the menu, answering the app; closing it again does nothing more. */
     close(): void {
         this.#closed();

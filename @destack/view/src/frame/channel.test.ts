@@ -82,6 +82,7 @@ function openPair(run: (action: DeclarationReference) => void) {
             "focus.type": ignore,
             "menu.follow": ignore,
             "menu.run": ignore,
+            "menu.preview": ignore,
             "lifecycle.set": ignore,
             "sync.dismiss": ({ id }) => {
                 dismissed.push(id);

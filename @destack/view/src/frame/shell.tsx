@@ -176,6 +176,7 @@ export class Shell {
             // ignore what the shell sends a menu that closed meanwhile
             "menu.follow": ({ action, text }) => this.#menu?.follow(action, text),
             "menu.run": ({ action, value }) => this.#menu?.run(action, value),
+            "menu.preview": ({ action, value }) => this.#menu?.preview(action, value ?? undefined),
             "lifecycle.set": ({ state }) => void setLifecycle(state),
             "setting.preview": ({ values }) => preview.replace(values),
             "sync.dismiss": async ({ id }) => {
@@ -623,6 +624,14 @@ class ShellMenu {
         const entry = this.#entry(action);
         if (entry !== undefined) {
             this.#source.run(entry, value);
+        }
+    }
+
+    /** Show what an entry would do with a value, or stop at undefined, while the app lists it. */
+    preview(action: DeclarationReference, value: JsonValue | undefined): void {
+        const entry = this.#entry(action);
+        if (entry !== undefined) {
+            this.#source.preview(entry, value);
         }
     }
 

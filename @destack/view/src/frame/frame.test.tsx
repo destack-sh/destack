@@ -190,6 +190,7 @@ function connect(
             "focus.type": ({ text }) => void called.typed.push(text),
             "menu.follow": () => undefined,
             "menu.run": () => undefined,
+            "menu.preview": () => undefined,
             "lifecycle.set": ({ state }) => void called.lifecycles.push(state),
             "app.set": (shown) => void called.apps.push(shown),
             "appearance.set": () => undefined,
