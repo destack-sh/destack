@@ -318,11 +318,11 @@ export class DiscoveryType {
         const rows = await remote.list(this.type, { where, limit: TITLE_MATCHES });
         const [row] = rows;
 
-        // refuse no match and several matches, naming each match
+        // refuse no match and several matches, listing each match
         if (row === undefined) {
-            throw CliError.of(
-                "USAGE_INVALID",
-                `title '${value}' is invalid: pass an identifier or a title, as '${this.plural}' lists them`,
+            throw ObjectError.of(
+                "OBJECT_NOT_FOUND",
+                `${this.name} '${value}' not found: pass an identifier or a title, as '${this.plural}' lists them`,
             );
         } else if (rows.length > 1) {
             const ids = rows.map(
@@ -330,7 +330,7 @@ export class DiscoveryType {
             );
             throw CliError.of(
                 "USAGE_INVALID",
-                `title '${value}' is invalid: '${ids.join("', '")}' have it, so pass an identifier`,
+                `${this.name} '${value}' is invalid: '${ids.join("', '")}' have this title, so pass an identifier`,
             );
         }
 
