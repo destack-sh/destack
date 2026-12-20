@@ -3446,7 +3446,7 @@
         "2igy7zzrm6hb4": {
             "source": "Share",
             "context": "action",
-            "locations": ["src/object-share/object-share.tsx"],
+            "locations": ["src/object-header/text.tsx", "src/object-share/object-share.tsx"],
             "translation": "Compartir"
         },
         "2ii5w705ch6pp": {
@@ -5981,6 +5981,12 @@
             "context": "title",
             "locations": ["src/color-picker/color-picker.tsx"],
             "translation": "control deslizante 2D"
+        },
+        "3lsy316z0b8ow": {
+            "source": "{$name} can't see this",
+            "context": "title",
+            "locations": ["src/object-header/text.tsx"],
+            "translation": "{$name} no puede ver esto"
         },
         "3lw15h3dk2abk": {
             "source": "New card in {$p0}",

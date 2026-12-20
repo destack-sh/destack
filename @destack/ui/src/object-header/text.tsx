@@ -1,4 +1,4 @@
-import { t } from "@destack/locale";
+import { argument, t } from "@destack/locale";
 import { type LogPosition, Search } from "@destack/db";
 import {
     type Choice,
@@ -8,7 +8,7 @@ import {
     type ObjectType,
     type TextLine,
 } from "@destack/object";
-import { present, schema } from "@destack/schema";
+import { JsonValue, present, schema } from "@destack/schema";
 import { Mention } from "@destack/object/markdown";
 import { ObjectReference, ObjectTypeReference, Subject } from "@destack/sync";
 import {
@@ -19,6 +19,8 @@ import {
     type JSX,
     Show,
     untrack,
+    useActions,
+    useCheck,
     useLocale,
     usePrincipals,
     useSubjects,
@@ -28,6 +30,7 @@ import {
     useTextField,
 } from "@destack/view";
 import { ChoiceIcon } from "../choice-icon/index.ts";
+import { useToast } from "../toast/index.ts";
 import {
     TextEditor,
     TEXT_EDITOR_BLOCKS,
@@ -445,6 +448,34 @@ function ObjectTextMentions(properties: {
         return keys.has(ObjectReference.key(Subject.parse(choice.value)));
     };
 
+    // tell the person who mentions someone without access, offering to share when they manage it
+    const actions = useActions();
+    const toaster = useToast();
+    const reference = () => properties.object.reference(properties.scope, properties.id);
+    const isManaged = useCheck(properties.object, reference, "manage");
+    const isShared = () => properties.object.roles !== undefined && isManaged();
+    const offer = (choice: Choice) => {
+        // name the person who cannot see the object
+        const subject = Subject.parse(choice.value);
+        const title = locale().render(t.context("title")`${argument("name")} can't see this`, {
+            name: choice.title,
+        });
+
+        // grant them the viewer role, or only tell when the person cannot share
+        const share = () =>
+            actions.start(
+                properties.object.action("grant"),
+                null,
+                JsonValue.object({ target: reference(), relation: "viewer", subject }),
+            );
+        toaster.info(
+            title,
+            isShared()
+                ? { action: { label: locale().render(t.context("action")`Share`), onClick: share } }
+                : {},
+        );
+    };
+
     // match people by title
     const people = () => {
         const typed = search();
@@ -481,7 +512,15 @@ function ObjectTextMentions(properties: {
                     </ListBoxGroupLabel>
                     <For each={people()}>
                         {(choice) => (
-                            <ObjectTextMention choice={choice} isReader={isReader(choice)} />
+                            <ObjectTextMention
+                                choice={choice}
+                                isReader={isReader(choice)}
+                                onChoose={() => {
+                                    if (!isReader(choice)) {
+                                        offer(choice);
+                                    }
+                                }}
+                            />
                         )}
                     </For>
                 </ListBoxGroup>
@@ -508,13 +547,18 @@ function ObjectTextMention(properties: {
     readonly choice: Choice;
     /** Whether the principal reads the text's object; objects always do. */
     readonly isReader: boolean;
+    /** Answer the item's choice, after its mention is in the text. */
+    readonly onChoose?: () => void;
 }): JSX.Element {
     const choice = () => properties.choice;
     const locale = useLocale();
 
     return (
         <TextEditorMenuItem
-            onSelect={(menu) => menu.choose(Mention.node(Subject.parse(choice().value)))}
+            onSelect={(menu) => {
+                menu.choose(Mention.node(Subject.parse(choice().value)));
+                properties.onChoose?.();
+            }}
             textValue={choice().title}
         >
             <ChoiceIcon choice={choice()} />
