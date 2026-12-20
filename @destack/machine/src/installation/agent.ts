@@ -9,7 +9,7 @@ export function implementAgents() {
         methods: {
             create: async (call, next) => {
                 // refuse an app creating an agent, which only its owner consents to
-                if (Caller.isDelegated(call.caller)) {
+                if (!principal.user.is(call.caller.subject) || Caller.isDelegated(call.caller)) {
                     throw AccessError.of(
                         "DELEGATOR_DENIED",
                         "agent creation is forbidden: only its owner creates it in person",
