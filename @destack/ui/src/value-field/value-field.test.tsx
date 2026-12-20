@@ -95,6 +95,17 @@ test("edit text and numbers", () => {
     expect([text.given, number.given]).toEqual([["Lake", undefined], [0.25]]);
 });
 
+test("write a duration in its largest unit and read typed units", () => {
+    // show three hours, then type ninety minutes, then two days
+    const duration = drawKind({ kind: "duration", unit: "millisecond" }, 10_800_000);
+    const input = present(duration.container.querySelector("input"), "the input");
+    const shown = input.value;
+    duration.type("90m");
+    duration.type("2d");
+
+    expect([shown, duration.given, input.value]).toEqual(["3h", [5_400_000, 172_800_000], "2d"]);
+});
+
 test("edit a struct's members and a variant's kind", () => {
     // give a point's x, then turn a box into a group, which drops the box's members
     const numbers = ["x", "y"].map((name) =>

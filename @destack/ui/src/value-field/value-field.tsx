@@ -1,7 +1,7 @@
 import type { Search } from "@destack/db";
 import { type NumberFormat, t } from "@destack/locale";
 import type { IconName } from "@destack/icon/name";
-import { ActionInput, type ActionType, Choice, ValueType } from "@destack/object";
+import { ActionInput, type ActionType, Choice, TimeUnit, ValueType } from "@destack/object";
 import {
     canonicalize,
     type JsonObject,
@@ -40,7 +40,8 @@ import {
 import { ValueLineContext } from "./line.tsx";
 import { FoundInput } from "./found.tsx";
 import { ObjectValueInput } from "./object.tsx";
-import { NumberFieldInput, NumberFieldPrefix } from "../number-field/index.ts";
+import { NumberField, NumberFieldInput, NumberFieldPrefix } from "../number-field/index.ts";
+import { InputGroup } from "../input-group/index.ts";
 
 /** The kinds of values a person gives. */
 export type ValueKind = ActionType["kind"];
@@ -318,8 +319,9 @@ function KindInput(
             // NOTE #Incomplete: a message takes any JSON until messages get their own input
             return <SchemaValueInput {...properties} type={ValueType.any} />;
         case "number":
-        case "duration":
             return <NumberValueInput {...properties} type={type} />;
+        case "duration":
+            return <DurationValueInput {...properties} type={type} />;
         case "url":
         case "email":
         case "phone":
@@ -473,27 +475,21 @@ function DateInput(properties: ValueInputProperties): JSX.Element {
     );
 }
 
-/** Render the input of a number or a duration behind a mark that a pointer drags to scrub it. */
+/** Render the input of a number behind a mark that a pointer drags to scrub it. */
 export function NumberValueInput(
-    properties: ValueInputProperties<
-        Extract<ActionType, { readonly kind: "number" } | { readonly kind: "duration" }>
-    >,
+    properties: ValueInputProperties<Extract<ActionType, { readonly kind: "number" }>>,
 ): JSX.Element {
     // mark it by its field's icon, else its title, else by the arrows that drag it
     const mark = useContext(ValueMarkContext);
-
-    // count a duration in its unit, as any number
-    const numbers = () =>
-        properties.type.kind === "number" ? properties.type : { kind: "number" as const };
 
     return (
         <NumberInput
             {...properties}
             value={typeof properties.value === "number" ? properties.value : undefined}
-            min={numbers().minimum}
-            max={numbers().maximum}
-            step={numbers().step}
-            format={formatOf(numbers())}
+            min={properties.type.minimum}
+            max={properties.type.maximum}
+            step={properties.type.step}
+            format={formatOf(properties.type)}
         >
             <NumberFieldPrefix>
                 <Show when={mark?.icon} fallback={mark?.title ?? <Icon icon="arrow-left-right" />}>
@@ -504,6 +500,97 @@ export function NumberValueInput(
         </NumberInput>
     );
 }
+
+/** Render the input of a duration in the largest unit it fills, such as `3h`, typed in any unit. */
+export function DurationValueInput(
+    properties: ValueInputProperties<Extract<ActionType, { readonly kind: "duration" }>>,
+): JSX.Element {
+    // read the duration in milliseconds, and write it in the largest unit it fills
+    const locale = useLocale();
+    const mark = useContext(ValueMarkContext);
+    const milliseconds = () =>
+        typeof properties.value === "number"
+            ? TimeUnit.milliseconds(properties.value, properties.type.unit)
+            : undefined;
+    const unit = () => DurationSymbol.of(milliseconds() ?? 0);
+    const amount = () => {
+        const shown = milliseconds();
+
+        return shown === undefined ? undefined : shown / unit().milliseconds;
+    };
+
+    // give a typed amount back in the field's unit, in the unit typed until the next amount
+    let typed: DurationSymbol | undefined;
+    const give = (typedAmount: number) => {
+        const scale = (typed ?? unit()).milliseconds;
+        typed = undefined;
+        properties.onValueChange(
+            Math.round(TimeUnit.count(typedAmount * scale, properties.type.unit)),
+        );
+    };
+
+    return (
+        <NumberField
+            aria-label={properties["aria-label"]}
+            aria-describedby={properties["aria-describedby"]}
+            placeholder={mixedOf(properties.mixed, locale)}
+            min={0}
+            units={DurationSymbol.symbols}
+            unit={unit().symbol}
+            required
+            disabled={properties.disabled}
+            value={amount()}
+            onUnitChange={(next) => (typed = DurationSymbol.parse(next))}
+            onValueChange={(next) => next !== undefined && give(next)}
+        >
+            <InputGroup>
+                <NumberFieldPrefix>
+                    <Show when={mark?.icon} fallback={mark?.title ?? <Icon icon="hourglass" />}>
+                        {(icon) => <Icon icon={icon()} />}
+                    </Show>
+                </NumberFieldPrefix>
+                <NumberFieldInput />
+            </InputGroup>
+        </NumberField>
+    );
+}
+
+/** The units a duration is typed and written in, smallest first, so milliseconds go bare. */
+const DURATION_UNITS = [
+    { symbol: "ms", milliseconds: 1 },
+    { symbol: "s", milliseconds: 1000 },
+    { symbol: "m", milliseconds: 60_000 },
+    { symbol: "h", milliseconds: 3_600_000 },
+    { symbol: "d", milliseconds: 86_400_000 },
+    { symbol: "w", milliseconds: 604_800_000 },
+] as const;
+
+/** A unit a duration is typed and written in by its symbol, such as `h` for hours. */
+type DurationSymbol = (typeof DURATION_UNITS)[number];
+
+/** The symbols a duration is typed and written in. */
+const DurationSymbol = {
+    /** The units' symbols, smallest first. */
+    symbols: DURATION_UNITS.map((unit) => unit.symbol),
+
+    /** Read the largest unit a duration fills, milliseconds for less than a second. */
+    of(milliseconds: number): DurationSymbol {
+        return (
+            DURATION_UNITS.findLast((unit) => milliseconds >= unit.milliseconds) ??
+            DURATION_UNITS[0]
+        );
+    },
+
+    /** Read a typed unit by its symbol, refusing one the field does not list. */
+    parse(symbol: string): DurationSymbol {
+        const found = DURATION_UNITS.find((unit) => unit.symbol === symbol);
+        if (found === undefined) {
+            throw new TypeError(`unit '${symbol}' is not a duration unit`);
+        }
+
+        return found;
+    },
+};
 
 /** Read how a number is written, whole ones without a decimal separator. */
 function formatOf({ format, step }: ActionType & { readonly kind: "number" }): NumberFormat {
