@@ -236,10 +236,11 @@ export const Roles = {
             );
         }
 
-        // relate users, installations and group members through the roles
+        // relate users, installations, agents and group members through the roles
         const subjects = [
             principal.user,
             principal.installation,
+            principal.agent,
             principal.group.members("member"),
         ];
 
