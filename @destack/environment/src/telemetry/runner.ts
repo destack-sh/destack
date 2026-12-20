@@ -191,13 +191,15 @@ export const SpanRunner = {
                         const isWaiting = read.retryAfter !== undefined;
                         const isFault = !isCancelled && !isRefused && !isWaiting;
                         recordSpanException(span, failure);
-                        if (reason !== code) {
-                            span.setAttribute(SPAN_REASON_ATTRIBUTE, reason);
-                        }
                         if (isFault) {
                             span.setStatus({ code: SpanStatusCode.ERROR, message });
-                        } else if (message !== "") {
-                            span.setAttribute(SPAN_MESSAGE_ATTRIBUTE, message);
+                        } else {
+                            if (reason !== code) {
+                                span.setAttribute(SPAN_REASON_ATTRIBUTE, reason);
+                            }
+                            if (message !== "") {
+                                span.setAttribute(SPAN_MESSAGE_ATTRIBUTE, message);
+                            }
                         }
 
                         // record the cause a wrapping refusal keeps behind its message, on the span alone
