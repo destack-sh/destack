@@ -1,0 +1,23 @@
+{
+    "package": "package-01a21150-3053-72a3-99d0-33590f99ffc6",
+    "locale": "de",
+    "messages": {
+        "3dje20rxh0m15": {
+            "source": "Start",
+            "context": "title",
+            "locations": ["src/view/view.ts"],
+            "translation": "Start"
+        },
+        "3nlguivb8wepl": {
+            "source": "Template",
+            "context": "title",
+            "locations": ["src/package.ts"],
+            "translation": "Vorlage"
+        },
+        "vymqxerh1ghj": {
+            "source": "Show an empty page with Destack's mark.",
+            "locations": ["src/package.ts"],
+            "translation": "Zeigt eine leere Seite mit dem Destack-Zeichen."
+        }
+    }
+}
