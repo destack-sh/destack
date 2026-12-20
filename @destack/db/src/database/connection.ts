@@ -1153,6 +1153,8 @@ export class DatabaseConnectionState {
     #serialized: Promise<unknown> = Promise.resolve();
     /** The operations to finish before close. */
     readonly #pending = new Set<Promise<void>>();
+    /** Aborts once close begins, ending live followers cleanly. */
+    readonly #closed = new AbortController();
     /** When the log's oldest windowed change leaves its window, zero before a commit looked. */
     #compactionDue = 0;
     /** Whether a compaction runs. */
@@ -1476,12 +1478,25 @@ export class DatabaseConnectionState {
         return this.#tracker;
     }
 
+    /** Aborts once the connection begins closing. */
+    get closing(): AbortSignal {
+        return this.#closed.signal;
+    }
+
     /** Stop submissions, drain work, and close the client once, tracking each host wait. */
     close(operation: () => Promise<void>): Promise<void> {
-        this.#closing ??= Promise.all(this.#pending)
-            .then(() => this.#tracker?.close())
-            .then(() => this.commits.stop())
-            .then(operation);
+        if (this.#closing === undefined) {
+            this.#closed.abort(
+                DatabaseError.of(
+                    "CONNECTION_UNAVAILABLE",
+                    "the connection is unavailable: closing or closed",
+                ),
+            );
+            this.#closing = Promise.all(this.#pending)
+                .then(() => this.#tracker?.close())
+                .then(() => this.commits.stop())
+                .then(operation);
+        }
 
         return this.#closing;
     }

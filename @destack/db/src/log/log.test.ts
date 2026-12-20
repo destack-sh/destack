@@ -1633,3 +1633,33 @@ test("list a caller's committed requests through a sequence", async () => {
         throughAll: ["req-1", "req-2"],
     });
 });
+
+test("end follow cleanly when its connection closes", async () => {
+    const { database, simulation } = await open();
+    await database.transaction((transaction) => transaction.insert(note).values(first).execute());
+
+    // start following, read the first page, then close the connection underneath
+    const seen: number[] = [];
+    const firstSeen = Promise.withResolvers<void>();
+    const following = (async () => {
+        for await (const page of database.log.follow(
+            { tables: [note], after: 0 },
+            new AbortController().signal,
+        )) {
+            seen.push(...page.changes.map((change) => change.sequence));
+            firstSeen.resolve();
+        }
+    })();
+    await firstSeen.promise;
+    await database.close();
+    await following;
+
+    // finish without failing or recording a failed tail read span
+    const failedReads = simulation.telemetry.spans.filter(
+        (span) => span.name === "destack.log.read" && span.attributes["error.type"] !== undefined,
+    );
+    expect({ seen: seen.length, failedReads: failedReads.length }).toEqual({
+        seen: 1,
+        failedReads: 0,
+    });
+});

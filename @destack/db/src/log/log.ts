@@ -939,14 +939,31 @@ export class Log {
             readonly isAdvancing?: boolean;
         } = {},
     ): AsyncGenerator<ChangePage<Definition>> {
-        // yield each page, then wait for the next commit
+        // yield each page, then wait for the next commit, ending cleanly once the connection closes
         const site = abortTrace.begin();
         const tables = new Set(selection.tables.map((table) => table[TABLE].sqlName));
+        const { closing } = this.database.state;
+        const stopping = AbortSignal.any([signal, closing]);
         let after = selection.after;
-        while (!signal.aborted) {
-            // read the next page
+        while (!stopping.aborted) {
+            // read the next page, stopping cleanly when the connection closes underneath
             const { generation } = this.database.state.commits;
-            const page = await this.#next({ ...selection, after }, generation);
+            let page: ChangePage<Definition>;
+            try {
+                page = await this.#next({ ...selection, after }, generation);
+            } catch (error) {
+                if (
+                    closing.aborted &&
+                    DatabaseError.is(error) &&
+                    error.reason === "CONNECTION_UNAVAILABLE"
+                ) {
+                    break;
+                }
+                throw error;
+            }
+            if (stopping.aborted) {
+                break;
+            }
 
             // yield changes, or an advance when asked
             const isYielded =
@@ -958,15 +975,22 @@ export class Log {
 
             // wait for a commit after the last page
             if (page.isLast) {
-                await this.waitUntil(
-                    async (committed) =>
-                        options.isAdvancing === true
-                            ? committed.size > 0 ||
-                              this.database.state.commits.generation !== generation
-                            : [...committed].some((table) => tables.has(table)),
-                    signal,
-                    { generation },
-                );
+                try {
+                    await this.waitUntil(
+                        async (committed) =>
+                            options.isAdvancing === true
+                                ? committed.size > 0 ||
+                                  this.database.state.commits.generation !== generation
+                                : [...committed].some((table) => tables.has(table)),
+                        stopping,
+                        { generation },
+                    );
+                } catch (error) {
+                    if (closing.aborted && !signal.aborted) {
+                        break;
+                    }
+                    throw error;
+                }
             }
         }
         abortTrace.throwIfAborted(signal, site);
@@ -989,15 +1013,22 @@ export class Log {
             return await this.read(selection);
         }
 
+        // skip reading once the connection begins closing
+        const { tail, commits, closing } = this.database.state;
+        if (closing.aborted) {
+            return { changes: [], sequence: selection.after, isLast: true };
+        }
+
         // read past the tail once for every follower woken by the same commits, none at the known head
-        const { tail, commits } = this.database.state;
         await tail.advance(generation, selection.after, commits.position?.sequence, (from) =>
-            this.#readTraced(
-                "tail",
-                from,
-                () => this.#tailRead(from),
-                (read) => read.entries.length,
-            ),
+            closing.aborted
+                ? Promise.resolve({ entries: [], sequence: from, logStart: from, isLast: true })
+                : this.#readTraced(
+                      "tail",
+                      from,
+                      () => this.#tailRead(from),
+                      (read) => read.entries.length,
+                  ),
         );
 
         // take the follower's tables from the tail, else read them on its own behind it
