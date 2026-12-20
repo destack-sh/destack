@@ -35,6 +35,7 @@ import { cellMarker } from "./marker.stylex.ts";
 import { createElementSize } from "@destack/view/primitives/resize-observer";
 import { Hover, type InteractionEvent, Press } from "../interaction/index.ts";
 import { placeItems } from "../action/place.ts";
+import { Loader } from "../loader/index.ts";
 import {
     clearSelection,
     indentItems,
@@ -157,6 +158,13 @@ const styles = style.create({
         borderColor: swatch.accentMark,
     },
     note: {
+        color: color.mutedForeground,
+    },
+    // fill the viewport, the loader centring its spinner
+    loading: {
+        position: "absolute",
+        inset: 0,
+        display: "grid",
         color: color.mutedForeground,
     },
     sections: {
@@ -1500,11 +1508,15 @@ export function GridListCell(properties: GridListCellFrameProperties): JSX.Eleme
     );
 }
 
-/** Render the note a grid list shows while its items load, as a loading boundary's fallback. */
+/** Render the loader a grid list shows once its items take a while to load. */
 export function GridListLoading(
-    properties: GridListElementProperties<JSX.HTMLAttributes<HTMLDivElement>>,
+    properties: Omit<GridListElementProperties<JSX.HTMLAttributes<HTMLDivElement>>, "children">,
 ): JSX.Element {
-    return renderElement("div", "grid-list-loading", properties, styles.note, { role: "status" });
+    return renderElement("div", "grid-list-loading", properties, styles.loading, {
+        get children() {
+            return <Loader />;
+        },
+    });
 }
 
 /** Render what the nearest grid list shows when it has no items. */
