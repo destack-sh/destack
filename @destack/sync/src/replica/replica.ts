@@ -2224,13 +2224,14 @@ export class Replica {
         const stale = new Map<string, string[]>();
         let last: { readonly table: string; readonly key: string } | undefined;
         do {
-            // read the next batch of included keys in table and key order
+            // read the next batch of included keys of the snapshot's tables, in table and key order
             const rows = await database
                 .select({ table: replicaKey.table, key: replicaKey.key })
                 .from(replicaKey)
                 .where(
                     and(
                         this.#match(replicaKey),
+                        inArray(replicaKey.table, [...delivered.keys()]),
                         last === undefined
                             ? undefined
                             : or(
