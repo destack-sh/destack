@@ -309,11 +309,11 @@ test("share page trees", async () => {
 
     // check alice's access through an app she lets read pages alone
     const app = principal.installation.reference(spaceId, APP_INSTALLATION);
-    await new TestAccess(database, world).replicateGrant(
-        principal.user.reference(Scope.universe.id, users.alice),
-        app,
-        [{ permission: page.permission("read"), scope: spaceId }],
-    );
+    const access = new TestAccess(database, world);
+    await access.replicateGrant(principal.user.reference(Scope.universe.id, users.alice), app, [
+        { permission: page.permission("read"), scope: spaceId },
+    ]);
+    await access.approve(app);
     const through = (permission: string) =>
         store.check(userContext(users.alice, spaceId, { environment: world }).access(), {
             scope: spaceId,
