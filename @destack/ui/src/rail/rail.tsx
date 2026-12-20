@@ -304,7 +304,7 @@ const styles = style.create({
     // tint the ground in the group's color while open, its corners around its tiles'
     open: (tint: string) => ({
         backgroundColor: `color-mix(in oklab, ${tint} 50%, transparent)`,
-        [surfaces.ground]: `color-mix(in oklab, ${tint} 50%, ${color.sidebar})`,
+        "--destack-surface-ground": `color-mix(in oklab, ${tint} 50%, ${color.sidebar})`,
         borderRadius: `calc(${radius[5]} + ${space[1]})`,
         marginInline: `calc(-1 * ${space[1]})`,
         padding: space[1],
