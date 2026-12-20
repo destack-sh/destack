@@ -86,7 +86,7 @@ import * as sync from "@destack/sync";
 import * as dataflow from "@destack/sync/dataflow";
 import { Failure } from "@destack/error";
 import { Branch, type BranchChange, type BranchEntry, BranchType } from "../branch/index.ts";
-import { type StoredStep, UndoStack } from "../client/undo.ts";
+import { StoredStep, UndoStack } from "../client/undo.ts";
 import { Method } from "../method/method.ts";
 import { BatchItem } from "../method/record.ts";
 
@@ -108,7 +108,7 @@ import { ObjectQuery, type QuerySnapshot, Subscription } from "../client/query.t
 import { TextDocument } from "../client/text.ts";
 import { QueryCache } from "../client/cache.ts";
 import { MemoryBlobStorage } from "@destack/resource";
-import { ObjectStore } from "../server/store.ts";
+import { type NestedCall, ObjectStore } from "../server/store.ts";
 import { STORE_TABLES } from "../stack/db.ts";
 import { Outbox } from "../server/outbox.ts";
 import { Shape, QUERY_TTL } from "../replica/shape.ts";
@@ -1173,7 +1173,7 @@ export class DeviceReplica<
                         target,
                     );
                     position = stepped.position;
-                    steps.push(stepped.step);
+                    steps.push(stepped.step, ...stepped.nested);
                     changes.push(...stepped.changes);
 
                     return stepped.result;
@@ -3006,6 +3006,7 @@ export class DeviceReplica<
         target?: Row,
     ): Promise<{
         readonly step: StoredStep;
+        readonly nested: readonly StoredStep[];
         readonly result: unknown;
         readonly changes: readonly RowChange[];
         readonly position: number;
@@ -3017,6 +3018,7 @@ export class DeviceReplica<
         let before: Row | undefined;
         let result: unknown;
         let changes: readonly RowChange[] = [];
+        let nested: readonly NestedCall[] = [];
         let { position } = request;
 
         // predict a conflict creation once and read its prior row from its changes or the log
@@ -3025,7 +3027,7 @@ export class DeviceReplica<
             const start = isLogged
                 ? (await database.log.readTransaction({ tables: [object.table] })).after
                 : undefined;
-            ({ result, changes, position } = await this.#predictCall(
+            ({ result, changes, position, nested } = await this.#predictCall(
                 database,
                 object,
                 name,
@@ -3065,7 +3067,7 @@ export class DeviceReplica<
                     : (target ?? (await this.$row(database, object, given)));
             const hasTarget = !Method.loads(method) || before !== undefined;
             if (!isInverse || hasTarget) {
-                ({ result, changes, position } = await this.#predictCall(
+                ({ result, changes, position, nested } = await this.#predictCall(
                     database,
                     object,
                     name,
@@ -3098,22 +3100,25 @@ export class DeviceReplica<
                   : before !== undefined && created === given
                     ? before
                     : await this.$row(database, object, created);
-        const row = returned ?? stored;
-        const after = row === undefined ? undefined : table.encodeRecord(row);
-
-        // store the result as the server answers it, and the rows as records in JSON form
-        const answered = returned === undefined ? result : after;
-        const step: StoredStep = {
-            object: object.typeReference,
-            release: object.package.version,
+        // store the step and the steps of the calls it ran, as the server answers them
+        const step = StoredStep.of(
+            object,
             name,
             input,
-            ...(answered === undefined ? {} : { result: answered }),
-            ...(before === undefined ? {} : { before: table.encodeRecord(before) }),
-            ...(after === undefined ? {} : { after }),
-        };
+            { before, after: returned ?? stored },
+            result,
+        );
+        const ran = nested.map(({ call, object: type, before: prior, after, result: answer }) =>
+            StoredStep.of(type, call.method, call.input, { before: prior, after }, answer),
+        );
 
-        return { step, result: answered, changes, position };
+        return {
+            step,
+            nested: ran,
+            result: step.result,
+            changes,
+            position,
+        };
     }
 
     /** Read an object's row as the client has it, absent when it has none. */
@@ -3175,6 +3180,7 @@ export class DeviceReplica<
         readonly result: unknown;
         readonly changes: readonly RowChange[];
         readonly position: number;
+        readonly nested: readonly NestedCall[];
     }> {
         return this.#instruments.span(
             "destack.prediction.predict",
@@ -3186,14 +3192,14 @@ export class DeviceReplica<
                     target !== undefined && typeof target["id"] === "string"
                         ? new Map([[target["id"], target]])
                         : undefined;
-                const { results, changes, position } = await this.$store.predict(
+                const { results, changes, position, nested } = await this.$store.predict(
                     database,
                     { id: request.id, calls: [call] },
                     await this.$store.callerContext(this.#readScope(object), database),
                     { position: request.position, ...(targets === undefined ? {} : { targets }) },
                 );
 
-                return { result: results[0], changes, position };
+                return { result: results[0], changes, position, nested };
             },
             { duration: false },
         );

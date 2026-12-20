@@ -225,6 +225,20 @@ const REPLICA_RETRY_MILLISECONDS = 1000;
 /** How long a store waits for a key it acquires to replicate: 5 s, above sub-second replica lag. */
 const ACQUIRE_MILLISECONDS = 5000;
 
+/** A call a predicted call ran inside it, with its target before it ran and its result. */
+export interface NestedCall {
+    /** The nested call. */
+    readonly call: sync.Call;
+    /** The object type it acted on. */
+    readonly object: ObjectType;
+    /** Its target's row before it ran, absent for a call on its scope. */
+    readonly before: Row | undefined;
+    /** The row an object method returned, absent for another result. */
+    readonly after: Row | undefined;
+    /** What it returned. */
+    readonly result: unknown;
+}
+
 /** A database's replica: its subscription, and the scope whose publisher streams it. */
 export interface SubscriberEntry {
     /** The subscription following the replica. */
@@ -3311,10 +3325,12 @@ export class ObjectStore {
         readonly results: unknown[];
         readonly changes: readonly RowChange[];
         readonly position: number;
+        readonly nested: readonly NestedCall[];
     }> {
         // run each predicted call in one uncommitted transaction over the replica, as the caller
         const transaction = Transaction.reading(database, options.position);
-        const run = this.#predictor(transaction, mutation.id, options.targets);
+        const nested: NestedCall[] = [];
+        const run = this.#predictor(transaction, mutation.id, options.targets, nested);
         const results: unknown[] = [];
         for (const entry of mutation.calls) {
             results.push(await run(entry, caller, true, CallSite.store));
@@ -3323,7 +3339,12 @@ export class ObjectStore {
         // write the predicted changes into the database
         await transaction.changes.apply(database);
 
-        return { results, changes: transaction.changes.changes, position: transaction.position };
+        return {
+            results,
+            changes: transaction.changes.changes,
+            position: transaction.position,
+            nested,
+        };
     }
 
     /** Report whether a call changes a local object this store serves. */
@@ -5246,6 +5267,7 @@ export class ObjectStore {
         transaction: Transaction,
         requestId: string,
         targets: ReadonlyMap<string, Row> | undefined,
+        nested: NestedCall[],
     ): Run {
         const runner =
             (isNested: boolean): Run =>
@@ -5281,7 +5303,19 @@ export class ObjectStore {
                         targets,
                     );
 
-                    return method.execute(context.with({ run: runner(true) }));
+                    // run the call, recording a nested one at its start with its rows and result
+                    const at = nested.length;
+                    const before: Row | undefined = context.target;
+                    const result = await method.execute(context.with({ run: runner(true) }));
+                    if (isNested) {
+                        const isRow = method.result === "object" && result !== undefined;
+                        const after = isRow
+                            ? object.table[TABLE].row(Row.parse(result))
+                            : undefined;
+                        nested.splice(at, 0, { call: entry, object, before, after, result });
+                    }
+
+                    return result;
                 }
             };
 

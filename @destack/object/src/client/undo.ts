@@ -1,10 +1,11 @@
-import { TABLE } from "@destack/db";
-import { schema, Version } from "@destack/schema";
+import { type Row, TABLE } from "@destack/db";
+import { type JsonObject, schema, Version } from "@destack/schema";
 import { ObjectTypeReference, RequestId } from "@destack/sync";
 import * as sync from "@destack/sync";
 import { TelemetryScope } from "@destack/telemetry";
 import type { Step } from "../method/step.ts";
 import type { DeviceReplica } from "../device/replica.ts";
+import type { ObjectType } from "../object/object.ts";
 import { Submission } from "./submission.ts";
 
 /** The members of a client its undo stack reads and writes through. */
@@ -33,6 +34,34 @@ export type StoredStep = Omit<Step, "object" | "current"> & {
     readonly object: ObjectTypeReference;
     /** The release of the object type's package the step was taken at. */
     readonly release: Version;
+};
+
+/** The stored steps of calls, built one way for a mutation's calls and the calls they ran. */
+export const StoredStep = {
+    /** Store a call's step, its rows as JSON records, an object result as its row after. */
+    of(
+        object: ObjectType,
+        name: string,
+        input: JsonObject,
+        rows: { readonly before: Row | undefined; readonly after: Row | undefined },
+        result: unknown,
+    ): StoredStep {
+        // answer an object method with its row after, as the server answers it
+        const table = object.table[TABLE];
+        const after = rows.after === undefined ? undefined : table.encodeRecord(rows.after);
+        const isRow = object.method(name).result === "object" && result !== undefined;
+        const answered = isRow ? after : result;
+
+        return {
+            object: object.typeReference,
+            release: object.package.version,
+            name,
+            input,
+            ...(answered === undefined ? {} : { result: answered }),
+            ...(rows.before === undefined ? {} : { before: table.encodeRecord(rows.before) }),
+            ...(after === undefined ? {} : { after }),
+        };
+    },
 };
 
 /** The schema of a stored step, for worker channel transport. */
@@ -584,7 +613,7 @@ export class UndoStack {
                         true,
                     );
                     position = stepped.position;
-                    steps.push(stepped.step);
+                    steps.push(stepped.step, ...stepped.nested);
                 }
                 inverseSteps = steps;
 

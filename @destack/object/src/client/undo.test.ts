@@ -104,6 +104,54 @@ const tally = defineObject(
     (method) => ({ create: method.create(), update: method.update() }),
 );
 
+/** Sprints whose finish carries their open items to another sprint. */
+const sprint = defineObject(
+    {
+        name: "sprint",
+        plural: "sprints",
+        title: t`${plural(argument("count"), { one: "sprint", other: "sprints" })}`,
+        scope: space,
+        fields: {
+            title: field.string(),
+            status: field
+                .state({
+                    initial: "running",
+                    final: ["finished"],
+                    moves: "any",
+                    states: { running: { title: t`Running` }, finished: { title: t`Finished` } },
+                    transitions: {
+                        finish: {
+                            from: ["running"],
+                            to: "finished",
+                            permission: "write",
+                            carry: { relation: "items", where: { status: "open" } },
+                        },
+                    },
+                })
+                .labeled(t`status`),
+        },
+        traits: [shareable({})],
+    },
+    (method) => ({ create: method.create(), update: method.update() }),
+);
+
+/** Sprint items, open or done. */
+const item = defineObject(
+    {
+        name: "item",
+        plural: "items",
+        title: t`${plural(argument("count"), { one: "item", other: "items" })}`,
+        scope: space,
+        fields: {
+            title: field.string(),
+            status: field.enum(["open", "done"]),
+            sprint: field.reference(() => sprint).optional(),
+        },
+        traits: [shareable({})],
+    },
+    (method) => ({ create: method.create(), update: method.update() }),
+);
+
 /** Stamps with their bytes stored as binary, an ink over columns, and a shape of a kind. */
 const stamp = defineObject(
     {
@@ -427,7 +475,7 @@ test("undo and redo updates and creations", async () => {
 
     // undo the creation into the trash and redo it
     const trashed = async () =>
-        (await alice.note.findMany({ scope: spaceId, deleted: "only" })).map((item) => item.id);
+        (await alice.note.findMany({ scope: spaceId, deleted: "only" })).map((row) => row.id);
     await device.client.$undoStack.undo();
     expect([await read(device.client), await trashed()]).toEqual([undefined, [id]]);
     await device.client.$undoStack.redo();
@@ -788,6 +836,82 @@ test("undo an exact integer", async () => {
         await read(storage.database),
         worldTelemetry(client.$environment).exceptions(),
     ]).toEqual([[{ count: 2n ** 62n, label: "a" }], [{ count: 2n ** 62n, label: "a" }], []]);
+    await client.$close();
+});
+
+test("undo and redo a call's nested updates in one entry", async () => {
+    // serve a space's sprints and items, stored on a device that pushes and follows
+    const world = testSimulation().environment("test");
+    const storage = await TestDatabase.create(
+        defineDatabase({
+            name: "main",
+            ...tablesOf({
+                packages: [objectPackage, { objects: { sprint, item }, tables: [] }],
+                follows: [],
+                tables: [],
+            }),
+        }),
+        { environment: world, isMigrated: true },
+    );
+    onTestFinished(() => storage.close());
+    await openSpace(storage.database, world, spaceId);
+    const sprints = definePackage({ ...testIdentity, objects: [sprint, item] });
+    const served = TestObjectStore.serve(
+        await ObjectStore.memory(space.reference(Scope.universe.id, spaceId), {
+            servers: [testLocal(implementPackage(sprints, {}))],
+            chain: async () => undefined,
+            environment: world,
+            origin: { package: PackageVersion.of(sprints) },
+            principal: spacePrincipal(spaceId),
+            callKey: testCallKey,
+            events: await testEvents(storage.database, world),
+        }),
+    );
+    onTestFinished(() => served[Symbol.asyncDispose]());
+    const local = await TestDatabase.create(DeviceReplica.tables({ sprint, item }), {
+        environment: world,
+        dialect: "sqlite",
+        storage: "file",
+    });
+    onTestFinished(() => local.close());
+    await DeviceReplica.migrate(local.database, spaceId, { sprint, item });
+    const client = await DeviceReplica.open({
+        environment: world,
+        database: local.database,
+        objects: { sprint, item },
+        scope: spaceId,
+        caller: principal.user.reference("universe", users.alice),
+        remote: served.as(users.alice).connect(sprints, { scope: spaceId }),
+    });
+    const loops = new TaskGroup();
+    loops.run((signal) => client.$follow(signal));
+    loops.run((signal) => client.$push(signal));
+
+    // finish a sprint, which moves its two open items to the next in two nested updates
+    const first = await client.sprint.create({ title: "One" }).predicted;
+    const next = await client.sprint.create({ title: "Two" }).predicted;
+    const at = sprint.reference(spaceId, first.id);
+    await client.item.create({ title: "Draft", status: "open", sprint: at }).predicted;
+    await client.item.create({ title: "Plan", status: "open", sprint: at }).predicted;
+    await client.sprint.finish({ id: first.id, carryTo: sprint.reference(spaceId, next.id) });
+    const read = async () => [
+        (await client.sprint.findFirst({ where: { id: first.id } }))?.status,
+        ...(await client.item.findMany({ orderBy: { title: "asc" } })).map((row) => row.sprint?.id),
+    ];
+    const finished = await read();
+
+    // undo the finish in one entry, its nested updates inverted in reverse before it, then redo it
+    await client.$undoStack.undo();
+    const undone = await read();
+    await client.$undoStack.redo();
+    const redone = await read();
+    await loops.close();
+
+    expect({ finished, undone, redone }).toEqual({
+        finished: ["finished", next.id, next.id],
+        undone: ["running", first.id, first.id],
+        redone: ["finished", next.id, next.id],
+    });
     await client.$close();
 });
 
