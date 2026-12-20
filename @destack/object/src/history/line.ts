@@ -16,6 +16,8 @@ export const REVISION_MESSAGES = {
     edited: t`edited ${argument("field")}`,
     grant: t`shared with ${argument("subject")} as ${argument("role")}`,
     revoke: t`stopped sharing with ${argument("subject")} as ${argument("role")}`,
+    joined: t`joined as ${argument("role")}`,
+    left: t`left as ${argument("role")}`,
 };
 
 /** One line of a revision after its writer's name: what it did to the object or to a field. */
@@ -39,7 +41,7 @@ export type RevisionLine =
 export const RevisionShare = schema.object({
     /** The role's relation, such as editor. */
     relation: schema.string(),
-    /** The person or agent shared with. */
+    /** The person or agent shared with, or anyone with the link. */
     subject: Subject,
 });
 /** The share a grant or revoke revision records. */

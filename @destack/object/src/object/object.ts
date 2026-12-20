@@ -2365,7 +2365,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
 
     /** Write a revision as lines: its creation, else each labeled field and property it changed. */
     lines(
-        session: Pick<Revision, "kind" | "edition" | "fields" | "texts" | "share">,
+        session: Pick<Revision, "kind" | "caller" | "edition" | "fields" | "texts" | "share">,
         properties: Readonly<Record<string, Field>>,
     ): [RevisionLine, ...RevisionLine[]] {
         // write a creation as the object's event
@@ -2379,6 +2379,14 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
                 throw new TypeError(`relation '${relation}' is invalid: a share records a role`);
             }
             const role = Shareable.names[relation];
+
+            // write the caller's own share as joining or leaving
+            if (Subject.same(subject, session.caller)) {
+                const own =
+                    session.kind === "grant" ? REVISION_MESSAGES.joined : REVISION_MESSAGES.left;
+
+                return [{ kind: session.kind, message: { ...own, values: { role } } }];
+            }
             const message = { ...REVISION_MESSAGES[session.kind], values: { role } };
 
             return [{ kind: session.kind, message, subject }];

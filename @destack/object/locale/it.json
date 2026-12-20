@@ -1238,6 +1238,11 @@
             "locations": ["src/filter/comparison.ts"],
             "translation": "è prima di"
         },
+        "3b7ocklus0x90": {
+            "source": "joined as {$role}",
+            "locations": ["src/history/line.ts"],
+            "translation": "si è unito come {$role}"
+        },
         "3cqu7p6gm2u8c": {
             "source": "Use",
             "context": "action",
@@ -1346,6 +1351,11 @@
             "context": "option",
             "locations": ["src/filter/comparison.ts"],
             "translation": "inizia con"
+        },
+        "3ihzseht9ad24": {
+            "source": "left as {$role}",
+            "locations": ["src/history/line.ts"],
+            "translation": "è uscito come {$role}"
         },
         "3iseoa0scosqq": {
             "source": "Properties",

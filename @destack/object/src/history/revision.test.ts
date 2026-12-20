@@ -2,7 +2,7 @@ import { testSimulation, testEvents, serversOf, testBlobs, testIdentity } from "
 import { definePackage } from "../declare/package.ts";
 import { Scope, Subject } from "@destack/sync";
 import { expect, onTestFinished, refusal, test } from "@destack/test";
-import { principal, relation, through, union } from "@destack/access";
+import { anyone, LinkSecret, principal, relation, through, union } from "@destack/access";
 import { defineDatabase, Expression, type LogPosition } from "@destack/db";
 import { TestDatabase } from "@destack/db/test";
 import { present, schema, type Identifier } from "@destack/schema";
@@ -54,7 +54,7 @@ const page = defineObject(
         },
         attachments: [checkpoint.attach({ by: "write" })],
         access: {
-            relations: { editor: { subjects: [user] } },
+            relations: { editor: { subjects: [user, anyone.all()] } },
             permissions: {
                 read: union(relation("owner"), relation("editor")),
                 write: union(relation("owner"), relation("editor")),
@@ -87,7 +87,7 @@ const document = defineObject(
             body: field.text(),
         },
         access: {
-            relations: { editor: { subjects: [user] } },
+            relations: { editor: { subjects: [user, anyone.all()] } },
             permissions: {
                 read: union(relation("owner"), relation("editor")),
                 write: union(relation("owner"), relation("editor")),
@@ -412,6 +412,51 @@ test("write each revision as lines of its labeled fields", async () => {
     expect(page.render(changed, {}, localization, title)).toBe(`edited ${isolate("owner")}`);
 });
 
+test("record a link share as a grant to anyone", async () => {
+    const { call, environment } = await servePages();
+    const created = await call(page, "create", { title: "Plan", body: "draft" });
+    const link = await LinkSecret.create(environment);
+    const everyone = anyone.reference("*", "*");
+    await call(page, "grant", {
+        id: created.id,
+        relation: "editor",
+        subject: everyone,
+        linkSecret: link.digest,
+    });
+
+    // render the share with the wildcard's own title
+    const listed = await call(revision, "list", {});
+    const share = listed.items.find((each) => each.kind === "grant");
+    const localization = Localization.of("en", [], { timeZone: "UTC" });
+    const texts = page
+        .lines(present(share, "the link's revision"), {})
+        .map((line) => page.render(line, {}, localization, () => "anyone with the link"));
+    expect([share?.share, texts]).toEqual([
+        { relation: "editor", subject: everyone },
+        [`shared with ${isolate("anyone with the link")} as ${isolate("editor")}`],
+    ]);
+});
+
+test("write the caller's own share as joining and leaving", async () => {
+    const { call } = await servePages();
+    const created = await call(page, "create", { title: "Plan", body: "draft" });
+    const bob = principal.user.reference("universe", users.bob);
+    await call(page, "grant", { id: created.id, relation: "editor", subject: bob });
+
+    // read the grant as one the caller made for itself, then as its revoke
+    const listed = await call(revision, "list", {});
+    const grant = present(
+        listed.items.find((each) => each.kind === "grant"),
+        "the grant",
+    );
+    const own = { ...grant, share: { relation: "editor", subject: grant.caller } };
+    const localization = Localization.of("en", [], { timeZone: "UTC" });
+    const texts = [own, { ...own, kind: "revoke" as const }].map((each) =>
+        page.lines(each, {}).map((line) => page.render(line, {}, localization, () => "")),
+    );
+    expect(texts).toEqual([[`joined as ${isolate("editor")}`], [`left as ${isolate("editor")}`]]);
+});
+
 test("record trash, restore, archive and unarchive as revisions", async () => {
     // trash, restore, archive and unarchive a ticket in separate sessions
     const { call, at } = await servePages();
@@ -513,8 +558,9 @@ test("phrase a field's changes in its own words", () => {
         },
         access: { permissions: { read: through("scope", "read") } },
     });
+    const caller = principal.user.reference("universe", users.alice);
     const linesOf = (fields: Record<string, { before: string | null; after: string | null }>) =>
-        issue.lines({ kind: "update", edition: 1, fields, texts: [], share: null }, {});
+        issue.lines({ kind: "update", caller, edition: 1, fields, texts: [], share: null }, {});
 
     // render each line with its raw values, as a view puts each object in its place
     const localization = Localization.of("en", [], { timeZone: "UTC" });
