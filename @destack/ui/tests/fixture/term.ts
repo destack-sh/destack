@@ -1,0 +1,109 @@
+import { principal, through } from "@destack/access";
+import { argument, plural, t } from "@destack/locale";
+import {
+    defineObject,
+    field,
+    type FindResult,
+    Layout,
+    nested,
+    presentable,
+    RICH_TEXT,
+    searchable,
+    TextList,
+} from "@destack/object";
+
+/** A defined word of a space, extending the object that explains it. */
+export const term = defineObject(
+    {
+        name: "term",
+        plural: "terms",
+        title: t`${plural(argument("count"), { one: "term", other: "terms" })}`,
+        icon: "book-open",
+        scope: [principal.space],
+        fields: {
+            /** The word itself, as the dictionary lists it. */
+            title: field.string().labeled(t.context("label")`term`),
+            /** What the term means, in a few sentences. */
+            definition: field.text(RICH_TEXT).labeled(t.context("label")`definition`),
+            /** Other words for it, such as abbreviations and spellings. */
+            aliases: field
+                .json(TextList)
+                .default([])
+                .labeled(t.context("label")`aliases`, "case-sensitive"),
+            /** Whether the space proposes, uses or no longer uses the term. */
+            status: field
+                .state({
+                    initial: "proposed",
+                    final: ["deprecated"],
+                    states: {
+                        proposed: {
+                            title: t.context("option")`Proposed`,
+                            icon: "circle-dashed",
+                        },
+                        accepted: {
+                            title: t.context("option")`Accepted`,
+                            icon: "circle-check",
+                            color: "green",
+                        },
+                        deprecated: {
+                            title: t.context("option")`Deprecated`,
+                            icon: "ban",
+                            color: "gray",
+                        },
+                    },
+                    transitions: {
+                        accept: { from: ["proposed"], to: "accepted", permission: "write" },
+                        deprecate: {
+                            from: ["proposed", "accepted"],
+                            to: "deprecated",
+                            permission: "write",
+                        },
+                    },
+                })
+                .labeled(t.context("label")`status`),
+            /** The same concept in other vocabularies, by their addresses. */
+            matches: field
+                .json(TextList)
+                .default([])
+                .labeled(t.context("label")`matches`, "globe"),
+        },
+        access: {
+            permissions: { read: through("parent", "read"), write: through("parent", "write") },
+        },
+        traits: [
+            nested({ in: "any", once: true, add: "write" }),
+            presentable({
+                subtitle: "definition",
+                layouts: [
+                    Layout.of({
+                        name: "all",
+                        title: t.context("title")`All terms`,
+                        icon: "book-open",
+                        orderBy: { title: "asc" },
+                        groupBy: ["title"],
+                        display: { kind: "list" },
+                        fields: ["definition", "aliases", "status"],
+                    }),
+                    Layout.of({
+                        name: "proposed",
+                        title: t.context("title")`Proposed`,
+                        icon: "circle-dashed",
+                        where: { status: { in: ["proposed"] } },
+                        orderBy: { title: "asc" },
+                        display: { kind: "list" },
+                        fields: ["definition", "aliases"],
+                    }),
+                ],
+            }),
+            searchable({ text: ["title", "aliases", "definition"], sort: ["title"] }),
+        ],
+    },
+    (method) => ({
+        define: method.create({ title: t.context("action")`Make a term` }),
+        update: method.update(),
+        remove: method.delete({ title: t.context("action")`Delete term` }),
+    }),
+);
+
+/** A term as a read gives it. */
+export type Term = FindResult<typeof term, typeof term>;

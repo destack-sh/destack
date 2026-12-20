@@ -11,8 +11,8 @@ import {
     shareable,
     template,
     templated,
-    term,
 } from "@destack/object";
+import { term } from "./term.ts";
 import { schema } from "@destack/schema";
 import { definePhaseRoute, defineRoute, defineView } from "@destack/view/declare";
 

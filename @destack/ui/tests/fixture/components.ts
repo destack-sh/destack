@@ -28,7 +28,6 @@ const BROWSER: ReadonlySet<string> = new Set([
     "object-phase",
     "object-picture",
     "object-share",
-    "object-term",
 ]);
 
 /** The component directories the package exports with examples, outside its styles. */

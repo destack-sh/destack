@@ -1,5 +1,5 @@
 import { note } from "./wiki.ts";
-import { term } from "@destack/object";
+import { term } from "./term.ts";
 import { type JSX, useClient } from "@destack/view";
 import { PageMain } from "../../src/page/index.ts";
 import {

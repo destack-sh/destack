@@ -1,4 +1,4 @@
-import { term, type Term } from "@destack/object";
+import { term, type Term } from "./term.ts";
 import { For, type JSX, LayoutCatalog, LayoutQuery, useClient } from "@destack/view";
 import { Button } from "../../src/button/index.ts";
 import {
