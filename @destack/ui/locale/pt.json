@@ -505,12 +505,6 @@
             "locations": ["src/motion-field/motion-field.tsx"],
             "translation": "Começa por"
         },
-        "197ahj9qeasaq": {
-            "source": "Can comment",
-            "context": "label",
-            "locations": ["src/object-share/object-share.tsx"],
-            "translation": "Pode comentar"
-        },
         "19ajulznc4pvl": {
             "source": "The corner or edge of the screen the toasts stack at.",
             "locations": ["src/toast/toast.tsx"],
@@ -814,12 +808,6 @@
                 "one {{{$p0} alteração a mais}}",
                 "* {{{$p0} alterações a mais}}"
             ]
-        },
-        "1e6waeodkg5e3": {
-            "source": "Members of this space have access.",
-            "context": "label",
-            "locations": ["src/object-share/object-share.tsx"],
-            "translation": "Os membros deste espaço têm acesso."
         },
         "1ea6c3jrss8mf": {
             "source": "Copy availability",
@@ -4730,6 +4718,12 @@
             "locations": ["src/value-field/timing.tsx"],
             "translation": "Em uma data"
         },
+        "3387rlvrdfip9": {
+            "source": "Remove access",
+            "context": "action",
+            "locations": ["src/object-share/object-share.tsx"],
+            "translation": "Remover acesso"
+        },
         "33apptwxd2jwp": {
             "source": "Repeats",
             "context": "label",
@@ -5901,12 +5895,6 @@
             "locations": ["src/motion-field/motion-field.tsx"],
             "translation": "Animações"
         },
-        "3kim9z872xjq4": {
-            "source": "Can view",
-            "context": "label",
-            "locations": ["src/object-share/object-share.tsx"],
-            "translation": "Pode ver"
-        },
         "3kiygb8ygjdj6": {
             "source": "Pick an icon…",
             "locations": ["src/icon-picker/icon-picker.tsx"],
@@ -6587,12 +6575,6 @@
             "context": "title",
             "locations": ["src/object-header/text.tsx"],
             "translation": "Imagem"
-        },
-        "3viqqg20455o5": {
-            "source": "Can edit",
-            "context": "label",
-            "locations": ["src/object-share/object-share.tsx"],
-            "translation": "Pode editar"
         },
         "3vjwxx8ut4yps": {
             "source": "Into the pane",
@@ -8290,7 +8272,6 @@
             "locations": [
                 "src/glyph-picker/glyph-picker.tsx",
                 "src/object-header/object-header.tsx",
-                "src/object-share/object-share.tsx",
                 "src/value-field/cover.tsx",
                 "src/value-field/list.tsx"
             ],

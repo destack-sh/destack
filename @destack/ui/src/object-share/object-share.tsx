@@ -1,14 +1,22 @@
-import { type Message, t } from "@destack/locale";
-import { type Choice, type ObjectRow, type ObjectType, relationship } from "@destack/object";
-import { schema } from "@destack/schema";
+import { t } from "@destack/locale";
+import {
+    type Choice,
+    type ObjectRow,
+    type ObjectType,
+    relationship,
+    Shareable,
+} from "@destack/object";
+import { JsonValue, schema } from "@destack/schema";
 import { ObjectReference, Subject } from "@destack/sync";
 import {
+    ActionRegistry,
     createMemo,
     createSignal,
     For,
     type JSX,
     Show,
     useActions,
+    useCheck,
     useClient,
     useLocale,
     usePrincipals,
@@ -36,26 +44,25 @@ import {
 import {
     Popover,
     PopoverContent,
-    PopoverDescription,
     PopoverHeader,
     PopoverTitle,
     PopoverTrigger,
 } from "../popover/index.ts";
-import { Select, SelectItem } from "../select/index.ts";
+import { Select, SelectItem, SelectSeparator } from "../select/index.ts";
 import { Stack } from "../stack/index.ts";
 
-/** The roles a share menu offers, highest first, as the shareable trait declares them. */
-const ROLES = ["editor", "commenter", "viewer"] as const;
+/** The roles a share menu offers, highest first: every role but owner. */
+const ROLES = [
+    "editor",
+    "commenter",
+    "viewer",
+] as const satisfies readonly (typeof Shareable.roles)[number][];
 
 /** A role a share menu offers. */
 type Role = (typeof ROLES)[number];
 
-/** The words each role shows. */
-const ROLE_TITLES: { readonly [Name in Role]: Message } = {
-    editor: t.context("label")`Can edit`,
-    commenter: t.context("label")`Can comment`,
-    viewer: t.context("label")`Can view`,
-};
+/** The value of a role menu's item that removes the access. */
+const REMOVE = "remove";
 
 /** A relationship the share menu lists: a subject related through a role. */
 const SharedRelationship = schema.object({
@@ -83,7 +90,7 @@ export function ObjectShareButton(properties: ObjectShareProperties): JSX.Elemen
     const locale = useLocale();
 
     return (
-        <Show when={isShareable(properties.object)}>
+        <Show when={properties.object.roles !== undefined}>
             <Popover>
                 <PopoverTrigger
                     render={(attributes) => <Button {...attributes} variant="ghost" size="sm" />}
@@ -106,10 +113,13 @@ export function ObjectShare(properties: ObjectShareProperties): JSX.Element {
     const rows = useQuery(() =>
         client.relationship.findMany({ where: { objectKey: ObjectReference.key(reference()) } }),
     );
+    const isManaged = useCheck(properties.object, reference, "manage");
     const relationships = createMemo(() =>
         rows()
-            .filter((row) => ROLES.some((role) => role === row.relation))
-            .map((row) => SharedRelationship.parse(row)),
+            .filter((row) => ROLES.some((role) => role === row.relation) && row.subject.id !== "*")
+            .map(({ id, subject, relation }) =>
+                SharedRelationship.parse({ id, subject, relation }),
+            ),
     );
 
     // offer the principals who do not have access through the object yet
@@ -130,16 +140,15 @@ export function ObjectShare(properties: ObjectShareProperties): JSX.Element {
     };
     const [anchor, setAnchor] = createSignal<HTMLElement | null>(null, { ownedWrite: true });
 
-    // grant or revoke as an action
-    const run = async (method: string, given: Readonly<Record<string, unknown>>) => {
-        await actions.run(properties.object.action(method), anchor(), {
-            ...properties.object.target(properties.row),
-            ...given,
-        });
+    // grant or revoke as an action, showing the person where it fails
+    const values = (given: Readonly<Record<string, unknown>>) =>
+        JsonValue.object({ ...properties.object.target(properties.row), ...given });
+    const start = (method: string, given: Readonly<Record<string, unknown>>) => {
+        actions.start(properties.object.action(method), anchor(), values(given));
     };
 
     // invite the person chosen, then clear the choice
-    const invite = async () => {
+    const invite = () => {
         // wait for a person
         const person = chosen();
         if (person === undefined) {
@@ -147,14 +156,20 @@ export function ObjectShare(properties: ObjectShareProperties): JSX.Element {
         }
 
         // grant the role chosen
-        await run("grant", { relation: role(), subject: Subject.parse(person.value) });
+        start("grant", { relation: role(), subject: Subject.parse(person.value) });
         setChosen(undefined);
     };
 
-    // change a role by granting the new one, then revoking the old
-    const change = async (shared: SharedRelationship, next: Role) => {
-        await run("grant", { relation: next, subject: shared.subject });
-        await run("revoke", { relationshipId: shared.id });
+    // change a role by granting the new one, then revoking the old once granted
+    const change = (shared: SharedRelationship, next: Role) => {
+        const grant = properties.object.action("grant");
+        const given = values({ relation: next, subject: shared.subject });
+        void actions
+            .run(grant, anchor(), given)
+            .then(() => start("revoke", { relationshipId: shared.id }))
+            .catch((error: unknown) =>
+                actions.fail(ActionRegistry.change(grant, given, null), error),
+            );
     };
 
     return (
@@ -162,58 +177,54 @@ export function ObjectShare(properties: ObjectShareProperties): JSX.Element {
             {/* Title */}
             <PopoverHeader>
                 <PopoverTitle>{locale().render(t.context("title")`Share`)}</PopoverTitle>
-                <PopoverDescription>
-                    {locale().render(t.context("label")`Members of this space have access.`)}
-                </PopoverDescription>
             </PopoverHeader>
 
             <Stack space="3">
-                {/* Invite a person with a role */}
-                <Cluster space="2">
-                    <Combobox
-                        value={chosenKey()}
-                        onValueChange={(key) =>
-                            setChosen(offered().find((choice) => choiceKey(choice) === key))
-                        }
-                    >
-                        <ComboboxInput
-                            aria-label={locale().render(t.context("label")`Person`)}
-                            placeholder={locale().render(t.context("label")`Add people…`)}
-                        />
-                        <ComboboxContent>
-                            <ComboboxEmpty>
-                                {locale().render(t.context("title")`No people to add.`)}
-                            </ComboboxEmpty>
-                            <For each={offered()}>
-                                {(choice) => (
-                                    <ComboboxItem
-                                        value={choiceKey(choice)}
-                                        textValue={choice.title}
-                                    >
-                                        <ChoiceIcon choice={choice} />
-                                        {choice.title}
-                                    </ComboboxItem>
-                                )}
-                            </For>
-                        </ComboboxContent>
-                    </Combobox>
-                    <RoleSelect value={role()} onValueChange={setRole} />
-                    <Button
-                        size="sm"
-                        disabled={chosen() === undefined}
-                        onClick={() => void invite()}
-                    >
-                        {locale().render(t.context("action")`Invite`)}
-                    </Button>
-                </Cluster>
+                {/* Invite a person with a role, for a person who manages the object */}
+                <Show when={isManaged()}>
+                    <Cluster space="2">
+                        <Combobox
+                            value={chosenKey()}
+                            onValueChange={(key) =>
+                                setChosen(offered().find((choice) => choiceKey(choice) === key))
+                            }
+                        >
+                            <ComboboxInput
+                                aria-label={locale().render(t.context("label")`Person`)}
+                                placeholder={locale().render(t.context("label")`Add people…`)}
+                            />
+                            <ComboboxContent>
+                                <ComboboxEmpty>
+                                    {locale().render(t.context("title")`No people to add.`)}
+                                </ComboboxEmpty>
+                                <For each={offered()}>
+                                    {(choice) => (
+                                        <ComboboxItem
+                                            value={choiceKey(choice)}
+                                            textValue={choice.title}
+                                        >
+                                            <ChoiceIcon choice={choice} />
+                                            {choice.title}
+                                        </ComboboxItem>
+                                    )}
+                                </For>
+                            </ComboboxContent>
+                        </Combobox>
+                        <RoleSelect value={role()} onValueChange={setRole} />
+                        <Button size="sm" disabled={chosen() === undefined} onClick={invite}>
+                            {locale().render(t.context("action")`Invite`)}
+                        </Button>
+                    </Cluster>
+                </Show>
 
                 {/* Who has access through the object */}
                 <For each={relationships()}>
                     {(shared) => (
                         <ObjectShareSubject
                             relationship={shared}
-                            onRoleChange={(next) => void change(shared, next)}
-                            onRemove={() => void run("revoke", { relationshipId: shared.id })}
+                            isManaged={isManaged()}
+                            onRoleChange={(next) => change(shared, next)}
+                            onRemove={() => start("revoke", { relationshipId: shared.id })}
                         />
                     )}
                 </For>
@@ -222,10 +233,12 @@ export function ObjectShare(properties: ObjectShareProperties): JSX.Element {
     );
 }
 
-/** Render one subject with access: its picture, title and role, and a button to remove it. */
+/** Render one subject with access: its picture, title and role, with removal in its role menu. */
 function ObjectShareSubject(properties: {
     /** The relationship. */
     readonly relationship: SharedRelationship;
+    /** Whether the person may change and remove access. */
+    readonly isManaged: boolean;
     /** Change the subject's role. */
     readonly onRoleChange: (role: Role) => void;
     /** Remove the subject's access. */
@@ -243,19 +256,45 @@ function ObjectShareSubject(properties: {
             </ItemMedia>
             <ItemContent>
                 <ItemTitle>{appearance()?.title ?? ""}</ItemTitle>
-                <ItemDescription>
-                    {locale().render(ROLE_TITLES[properties.relationship.relation])}
-                </ItemDescription>
             </ItemContent>
-            <ItemActions>
-                <RoleSelect
-                    value={properties.relationship.relation}
-                    onValueChange={properties.onRoleChange}
-                />
-                <Button variant="ghost" size="sm" onClick={properties.onRemove}>
-                    {locale().render(t.context("action")`Remove`)}
-                </Button>
-            </ItemActions>
+
+            {/* Its role, changeable by a person who manages the object */}
+            <Show
+                when={properties.isManaged}
+                fallback={
+                    <ItemDescription>
+                        {locale().render(Shareable.titles[properties.relationship.relation])}
+                    </ItemDescription>
+                }
+            >
+                <ItemActions>
+                    <Select
+                        aria-label={locale().render(t.context("label")`Role`)}
+                        size="sm"
+                        value={properties.relationship.relation}
+                        onValueChange={(value) => {
+                            // remove the access, else change the role
+                            if (value === REMOVE) {
+                                properties.onRemove();
+                            } else {
+                                properties.onRoleChange(schema.enum(ROLES).parse(value));
+                            }
+                        }}
+                    >
+                        <For each={ROLES}>
+                            {(each) => (
+                                <SelectItem value={each}>
+                                    {locale().render(Shareable.titles[each])}
+                                </SelectItem>
+                            )}
+                        </For>
+                        <SelectSeparator />
+                        <SelectItem value={REMOVE}>
+                            {locale().render(t.context("action")`Remove access`)}
+                        </SelectItem>
+                    </Select>
+                </ItemActions>
+            </Show>
         </Item>
     );
 }
@@ -278,16 +317,11 @@ function RoleSelect(properties: {
         >
             <For each={ROLES}>
                 {(each) => (
-                    <SelectItem value={each}>{locale().render(ROLE_TITLES[each])}</SelectItem>
+                    <SelectItem value={each}>{locale().render(Shareable.titles[each])}</SelectItem>
                 )}
             </For>
         </Select>
     );
-}
-
-/** Report whether a type shares through roles, which a share menu offers. */
-function isShareable(object: ObjectType): boolean {
-    return Object.hasOwn(object.methods, "grant") && object.permissions.includes("manage");
 }
 
 /** Read the key of a principal a choice offers. */
