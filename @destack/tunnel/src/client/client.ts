@@ -15,6 +15,7 @@ import {
     type ClientSocket,
     type Environment,
     REFUSAL_PROTOCOL,
+    WebSocketClosure,
     WebSocketMessage,
 } from "@destack/environment";
 import { type Identifier, schema } from "@destack/schema";
@@ -531,7 +532,8 @@ export class TunnelClient {
             stream.respond(new Response(frames.readable, { status: SWITCHED, headers })),
             WebSocketFrame.deliver(stream.readable, {
                 send: async (message) => socket.send(message),
-                close: (code, reason) => socket.close(code, reason),
+                // close the local end normally with the relay's reason
+                close: (_code, reason) => socket.close(WebSocketClosure.normal, reason),
             }),
         ]);
     }
