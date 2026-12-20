@@ -257,7 +257,11 @@ export function ObjectChipAvatar(): JSX.Element {
     const chip = useObjectChip();
 
     return (
-        <span data-slot="object-chip-avatar" {...style.attrs(styles.icon, styles.avatar)}>
+        <span
+            data-slot="object-chip-avatar"
+            aria-hidden="true"
+            {...style.attrs(styles.icon, styles.avatar)}
+        >
             <ObjectAvatar reference={chip.reference} size="xs" />
         </span>
     );
