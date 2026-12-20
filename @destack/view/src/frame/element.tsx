@@ -281,6 +281,17 @@ function useView(
                 if (target.panel !== undefined) {
                     at.searchParams.set(PANEL_PARAMETER, target.panel);
                 }
+                // keep an already-mounted view of the same build on a revision reload
+                const current = untrack(shown);
+                if (
+                    reason === "revision" &&
+                    current?.kind === "mount" &&
+                    opened.kind === "mount" &&
+                    current.location === at.href &&
+                    current.head.context?.build === opened.head.context?.build
+                ) {
+                    return;
+                }
                 setShown({ ...opened, location: at.href });
             },
             (error: unknown) => {
@@ -313,8 +324,12 @@ function useView(
             else if (next.trust !== previous.trust) {
                 load("trust");
             }
-            // open it at another revision
-            else if (next.revision !== previous.revision) {
+            // open it at another revision once the initial revision was already known
+            else if (
+                previous.revision !== undefined &&
+                next.revision !== undefined &&
+                next.revision !== previous.revision
+            ) {
                 load("revision");
             }
         },
