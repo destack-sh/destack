@@ -1,7 +1,6 @@
 import { intersection, principal, relation, through } from "@destack/access";
 import { defineObject } from "../object/object.ts";
 import { field } from "../field/field.ts";
-import { TextSelection } from "../sequence/anchor.ts";
 import { schema } from "@destack/schema";
 import { nested } from "../trait/nested.ts";
 import { argument, plural, t } from "@destack/locale";
@@ -10,8 +9,13 @@ import { ObjectError } from "../error/error.ts";
 /** What a present principal does, typing being editing with keystrokes now. */
 export const PRESENCE_STATES = ["viewing", "editing", "typing", "idle"] as const;
 
-/** The most bytes of a principal's place outside text, 32 canvas cursors' coordinates in JSON. */
-export const LOCATION_BYTES = 1024;
+/** The most bytes of a place: about 20 selected objects' references at 150 bytes each. */
+export const PLACE_BYTES = 4096;
+
+/** The values of a principal's place others see, by place key. */
+export const PresencePlace = schema.record(schema.string(), schema.json());
+/** The values of a principal's place others see, by place key. */
+export type PresencePlace = schema.Infer<typeof PresencePlace>;
 
 /** One writer's presence on an object, stored in memory. */
 export const presence = defineObject(
@@ -26,10 +30,8 @@ export const presence = defineObject(
             principal: field.subject().caller(),
             /** What the principal does. */
             status: field.enum(PRESENCE_STATES),
-            /** The principal's selection in the object's text. */
-            selection: field.json(TextSelection).optional(),
-            /** The principal's place outside text, such as a canvas cursor. */
-            location: field.json(schema.json()).optional(),
+            /** The values of the principal's place others see, such as their pointer. */
+            place: field.json(PresencePlace).default({}),
         },
         constraints: {
             writer: {
@@ -55,24 +57,24 @@ export const presence = defineObject(
         delete: method.delete(),
         /** Show where the caller's writer is on the object, replacing what it showed before. */
         set: method.create({
-            onConflict: { key: "writer", update: ["status", "selection", "location"] },
+            onConflict: { key: "writer", update: ["status", "place"] },
         }),
     }),
 ).implement({
     methods: {
-        create: { handle: (call, next) => next(requireLocation(call, call.input.location)) },
-        update: { handle: (call, next) => next(requireLocation(call, call.input.location)) },
-        set: { handle: (call, next) => next(requireLocation(call, call.input.location)) },
+        create: { handle: (call, next) => next(requirePlace(call, call.input.place)) },
+        update: { handle: (call, next) => next(requirePlace(call, call.input.place)) },
+        set: { handle: (call, next) => next(requirePlace(call, call.input.place)) },
     },
 });
 
-/** Refuse a place outside text past its bytes, returning the call unchanged. */
-function requireLocation<Call>(call: Call, location: unknown): Call {
-    const bytes = new TextEncoder().encode(JSON.stringify(location ?? null)).length;
-    if (bytes > LOCATION_BYTES) {
+/** Refuse a place past its bytes, returning the call unchanged. */
+function requirePlace<Call>(call: Call, place: unknown): Call {
+    const bytes = new TextEncoder().encode(JSON.stringify(place ?? null)).length;
+    if (bytes > PLACE_BYTES) {
         throw ObjectError.of(
-            "LOCATION_INVALID",
-            `presence location is invalid: must take at most ${LOCATION_BYTES} bytes`,
+            "PRESENCE_INVALID",
+            `presence place is invalid: must take at most ${PLACE_BYTES} bytes`,
         );
     }
 
