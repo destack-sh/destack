@@ -26,7 +26,7 @@ import {
 } from "@destack/object";
 import { AccessContext, accessRelationship, Caller, principal } from "@destack/access";
 import { and, type Condition, eq, type Row, Table, TABLE, DatabaseState } from "@destack/db";
-import type { Controller, Snapshot, Watch } from "@destack/db/database";
+import type { Controller, DatabaseConnection, Snapshot, Watch } from "@destack/db/database";
 import { PackageId, Kind, type Provisioning } from "@destack/package";
 import { type ObjectReference, RequestId } from "@destack/sync";
 import { TelemetryScope } from "@destack/telemetry";
@@ -93,6 +93,16 @@ export class Binder {
     #replicatedDigest: Promise<Digest> | undefined;
     /** The table cache versions of the last completed specify pass, by scope. */
     readonly #specifiedVersions = new Map<string, readonly number[]>();
+    /** The cached managed-row index and retained flag per scope and declarable table. */
+    readonly #tableState = new Map<
+        string,
+        {
+            readonly database: DatabaseConnection;
+            readonly version: number;
+            readonly managed: ReadonlyMap<string, ReadonlySet<PackageId>>;
+            readonly hasRetained: boolean;
+        }
+    >();
     /** The tables every space's main database replicates. */
     readonly #replicatedTables: readonly Table[];
 
@@ -639,6 +649,62 @@ export class Binder {
         return planned.waiting;
     }
 
+    /** Read the managed-row index and retained flag for a declarable table. */
+    async #readTableState(
+        context: MethodCall,
+        scope: string,
+        type: ObjectType,
+    ): Promise<
+        | {
+              readonly managed: ReadonlyMap<string, ReadonlySet<PackageId>>;
+              readonly hasRetained: boolean;
+          }
+        | undefined
+    > {
+        // bypass the cache when the table has uncommitted writes in this transaction or is unversioned
+        const table = Binder.#declarable(type).table;
+        const tableName = table[TABLE].sqlName;
+        if (context.transaction.changes.writtenRows(table).size > 0) {
+            return undefined;
+        }
+        const connection = context.execution.store.database;
+        const [version] = connection.cacheVersions([tableName]) ?? [];
+        if (version === undefined) {
+            return undefined;
+        }
+
+        // reuse the cached per-scope index while the database and table commit version match
+        const key = `${scope}\0${tableName}`;
+        const existing = this.#tableState.get(key);
+        if (existing?.database === connection && existing.version === version) {
+            return existing;
+        }
+
+        // scan the scope's rows once per table commit to index managers and retained records
+        const rows = await connection.snapshot().read(table).findMany({ where: { scope } });
+        const managed = new Map<string, Set<PackageId>>();
+        let hasRetained = false;
+        for (const row of rows) {
+            if (row.managerInstallationId !== null && row.managerPackageId !== null) {
+                const packageId = PackageId.parse(row.managerPackageId);
+                const set = managed.get(row.managerInstallationId) ?? new Set<PackageId>();
+                set.add(packageId);
+                managed.set(row.managerInstallationId, set);
+            }
+            if (
+                row.managerInstallationId === null &&
+                "deletedAt" in row &&
+                row.deletedAt !== null
+            ) {
+                hasRetained = true;
+            }
+        }
+        const entry = { database: connection, version, managed, hasRetained };
+        this.#tableState.set(key, entry);
+
+        return entry;
+    }
+
     /** List the packages and object types whose records an installation manages. */
     async #managers(
         context: MethodCall,
@@ -646,6 +712,15 @@ export class Binder {
     ): Promise<Map<PackageId, Set<ObjectType>>> {
         const packages = new Map<PackageId, Set<ObjectType>>();
         for (const type of this.targets()) {
+            const cached = await this.#readTableState(context, target.scope, type);
+            if (cached !== undefined) {
+                for (const packageId of cached.managed.get(target.id) ?? []) {
+                    const types = packages.get(packageId) ?? new Set<ObjectType>();
+                    types.add(type);
+                    packages.set(packageId, types);
+                }
+                continue;
+            }
             const rows = await context.read(Binder.#declarable(type).table).findMany({
                 where: { scope: target.scope, managerInstallationId: target.id },
             });
@@ -688,9 +763,14 @@ export class Binder {
         if (kind === undefined) {
             return undefined;
         }
+        const scope = Installation.space(target);
+        const cached = await this.#readTableState(context, scope, kind.object);
+        if (cached !== undefined && !cached.hasRetained) {
+            return undefined;
+        }
         const [named] = await context.read(kind.object.table).findMany({
             where: {
-                scope: Installation.space(target),
+                scope,
                 name: `${target.name}.${requirement.name}`,
             },
         });
