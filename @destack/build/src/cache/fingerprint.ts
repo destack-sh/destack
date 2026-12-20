@@ -10,6 +10,9 @@ import { BuildError } from "../error/index.ts";
 /** The entry a compiler process starts from, whose npm releases identify the compiler. */
 const COMPILER_ENTRY = new URL("../main.ts", import.meta.url);
 
+/** The lazy module describing a package's declarations, loaded only when a build declares some. */
+const DESCRIBE_ENTRY = new URL("../build/describe.ts", import.meta.url);
+
 /** The key of the compiler's output: a raise makes every compiled build and local store stale. */
 export const COMPILER_CACHE_KEY = 46;
 
@@ -56,6 +59,8 @@ export class CompilerFingerprint {
     readonly environment: Environment<"files" | "process" | "host">;
     /** The digest of the compiler, read once. */
     #digest: Promise<Digest> | undefined;
+    /** The digest of the declaration describer, read once. */
+    #describe: Promise<Digest> | undefined;
     /** The digest of the npm conversion, read once. */
     #conversion: Promise<Digest> | undefined;
     /** The npm releases and source digest of the modules the compiler's entry loads, read once. */
@@ -91,6 +96,13 @@ export class CompilerFingerprint {
         this.#digest ??= this.#identifyCompiler();
 
         return this.#digest;
+    }
+
+    /** Identify the declaration describer, once, for builds that declare Destack entities. */
+    describe(): Promise<Digest> {
+        this.#describe ??= this.#identifyDescribe();
+
+        return this.#describe;
     }
 
     /** Identify the npm conversion, once, as its code stays loaded. */
@@ -156,11 +168,36 @@ export class CompilerFingerprint {
         );
     }
 
+    /** Identify the declaration describer by its executable, else Bun, its modules and releases. */
+    async #identifyDescribe(): Promise<Digest> {
+        // identify a release's describer as its compiler
+        if (this.environment.process.runtime.isStandalone) {
+            return await this.digest();
+        }
+
+        // identify the describer's version, Bun, its npm releases and its source modules
+        const { releases, source } = await CompilerFingerprint.modules(
+            fileURLToPath(DESCRIBE_ENTRY),
+            this.environment,
+        );
+
+        return await Digest.json(
+            {
+                version: COMPILER_CACHE_KEY,
+                bun: this.environment.process.runtime.revision,
+                releases: await Digest.json(releases, this.environment.crypto),
+                source,
+            },
+            this.environment.crypto,
+        );
+    }
+
     /** Read the modules the compiler's entry loads, once. */
     #compilerModules(): Promise<CompilerModules> {
         this.#modules ??= CompilerFingerprint.modules(
             fileURLToPath(COMPILER_ENTRY),
             this.environment,
+            new Set([fileURLToPath(DESCRIBE_ENTRY)]),
         );
 
         return this.#modules;
@@ -170,12 +207,13 @@ export class CompilerFingerprint {
     static async modules(
         entry: string,
         environment: Environment<"files">,
+        stop: ReadonlySet<string> = new Set(),
     ): Promise<CompilerModules> {
         // follow each source's imports once, keeping a module under node_modules as its release
         const { files, crypto } = environment;
         const releases = new Set<string>();
         const sources: Digest[] = [];
-        const visited = new Set<string>();
+        const visited = new Set<string>(stop);
         const pending = [entry];
         for (let file = pending.pop(); file !== undefined; file = pending.pop()) {
             if (visited.has(file)) {

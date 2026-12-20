@@ -1998,6 +1998,9 @@ export class WorkspacePackage {
                 kind: "member",
                 ...(await this.#sources(member, options, checkout)),
                 ...(options.isMapped === true ? { isMapped: true } : {}),
+                ...(declarations.length > 0
+                    ? { describe: await this.workspace.compilers.fingerprint.describe() }
+                    : {}),
                 interfaces: Object.fromEntries(interfaces),
                 declarations: await Digest.json(declarations, this.#store.environment.crypto),
             },

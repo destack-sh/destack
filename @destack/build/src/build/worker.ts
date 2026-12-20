@@ -21,13 +21,7 @@ import type {
     DefinitionModule,
     TransformCache,
 } from "@destack/package/build";
-import {
-    type BuildContent,
-    BuildListCache,
-    BuildReader,
-    MANIFEST_PATH,
-    type PackageOutput,
-} from "@destack/package/manifest";
+import type { BuildContent, PackageOutput } from "@destack/package/manifest";
 import { Resolver } from "@destack/package/resolver";
 import { BuildEngine } from "./engine.ts";
 import type { Toolchain } from "@destack/package/toolchain";
@@ -667,48 +661,9 @@ export class CompilerWorker implements AsyncDisposable {
         if (declarations.length === 0) {
             return { states: {} };
         }
+        const { describeContent } = await import("./describe.ts");
 
-        // describe the tables of any declared object types with its dependencies' types
-        const { ObjectDescription, PackageDescription } = await import("@destack/object");
-        const own = ObjectDescription.installed(declarations);
-        let tables;
-        if (own.length > 0) {
-            const { files } = this.environment;
-            const directories = Object.entries(tree).filter(([name]) => name !== source.name);
-            const depended = await Promise.all(
-                directories.map(async ([, directory]) => {
-                    // pass a directory without a build, such as an npm package's
-                    if (!(await files.exists(join(directory, MANIFEST_PATH)))) {
-                        return [];
-                    }
-
-                    // read the build's declarations at its release's version
-                    const reader = await BuildReader.openDirectory(
-                        directory,
-                        files,
-                        this.environment.crypto,
-                        new BuildListCache(),
-                    );
-
-                    return ObjectDescription.installed([
-                        ...(await reader.declarations()),
-                        ...(await reader.members()),
-                    ]);
-                }),
-            );
-            tables = ObjectDescription.tables([...depended.flat(), ...own], [source.id]).tables;
-        }
-
-        // classify the build's space role, protocols and static resource states
-        const space = ObjectDescription.space(declarations, outputs);
-        const protocols = PackageDescription.find(declarations)?.protocols ?? [];
-        const states = ObjectDescription.states(declarations, tables);
-
-        return {
-            ...(space === undefined ? {} : { space }),
-            ...(protocols.length === 0 ? {} : { protocols }),
-            states,
-        };
+        return describeContent(source, declarations, outputs, tree, this.environment);
     }
 
     /** Read how a build bundles and whether it stays warm, dropping warm state of other inputs. */

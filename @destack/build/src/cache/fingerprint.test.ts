@@ -132,3 +132,38 @@ test("read loaded npm releases and sources", async () => {
         isSourceKept: true,
     });
 });
+
+test("stop walking loaded modules at an excluded entry", async () => {
+    // write an entry dynamically importing a lazy module, which pulls an npm release
+    const simulation = testSimulation();
+    const environment = simulation.environment("test");
+    const { files } = environment;
+    const root = await files.realPath(await files.makeTemporaryDirectory("destack-stop-"));
+    await writeFiles(
+        root,
+        {
+            "app/package.json": JSON.stringify({ name: "app", version: "1.0.0" }),
+            "app/entry.ts": 'export const run = () => import("./lazy.ts");\n',
+            "app/lazy.ts": 'import "dep";\nexport const lazy = 1;\n',
+            "node_modules/dep/package.json": JSON.stringify({
+                name: "dep",
+                version: "1.0.0",
+                main: "index.js",
+            }),
+            "node_modules/dep/index.js": "module.exports = 1;\n",
+        },
+        files,
+    );
+    const entry = join(root, "app", "entry.ts");
+    const lazy = join(root, "app", "lazy.ts");
+    const initial = await CompilerFingerprint.modules(entry, environment, new Set([lazy]));
+
+    // edit the stopped module and expect the entry's closure to stay unchanged
+    await writeFiles(root, { "app/lazy.ts": 'import "dep";\nexport const lazy = 2;\n' }, files);
+    const afterEdit = await CompilerFingerprint.modules(entry, environment, new Set([lazy]));
+
+    expect({
+        releases: initial.releases,
+        isUnchanged: afterEdit.source === initial.source,
+    }).toEqual({ releases: [], isUnchanged: true });
+});
