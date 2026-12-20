@@ -1,10 +1,8 @@
 import { relationship } from "@destack/object";
 import { ObjectReference } from "@destack/sync";
-import { present } from "@destack/schema";
-import { useContext } from "solid-js";
-import { ActionHost, PRINCIPALS } from "../page/action.ts";
-import { ViewMountContext } from "../page/context.ts";
+import { PRINCIPALS } from "../page/action.ts";
 import { type Accessor, createMemo } from "../solid/reactive.ts";
+import { useLookup } from "./lookup.ts";
 import { useClient, useQuery } from "./query.ts";
 
 /** List the principals with a permission on an object. */
@@ -19,7 +17,7 @@ export function useSubjects(
 
     // follow the object's relationships
     //  NOTE #Incomplete: changes to the enclosing scopes' relationships show after a reload
-    const mount = useContext(ViewMountContext);
+    const lookup = useLookup();
     const client = useClient({ relationship });
     const relationships = useQuery(() =>
         client.relationship.findMany({ where: { objectKey: ObjectReference.key(target()) } }),
@@ -31,12 +29,6 @@ export function useSubjects(
         void relationships();
 
         // ask the object's scope
-        const reference = target();
-        const own = present(
-            mount().clients().get(reference.scope),
-            `the client of scope '${reference.scope}'`,
-        );
-
-        return await ActionHost.lookup(own, reference, permission(), PRINCIPALS);
+        return await lookup.host().subjects(target(), permission(), PRINCIPALS);
     });
 }

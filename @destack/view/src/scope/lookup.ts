@@ -60,17 +60,29 @@ export class ObjectLookup {
     async principals(localization: Localization): Promise<readonly Choice[]> {
         // ask once
         //  NOTE #Incomplete: a member who joins later shows after a reload
-        const { clients, open } = this.mount;
-        const host = { clients: clients(), open };
-        this.#principals ??= ActionHost.principals(host);
+        const host = this.host();
+        this.#principals ??= host.principals();
 
         // title them and the person's groups in the person's language
         const [principals, groups] = await Promise.all([
-            ActionHost.choices(host, await this.#principals, localization),
-            ActionHost.groups(host, localization),
+            host.choices(await this.#principals, localization),
+            host.groups(localization),
         ]);
 
         return [...principals, ...groups];
+    }
+
+    /** Take the host of the mount's clients, space and person as they are now. */
+    host(): ActionHost {
+        const { clients, open, context } = this.mount;
+
+        return new ActionHost({
+            clients: clients(),
+            open,
+            scope: context.space,
+            installation: context.installation.id,
+            person: context.user,
+        });
     }
 
     /** Write the address of an object's file version, which the page loads with its own cookie. */

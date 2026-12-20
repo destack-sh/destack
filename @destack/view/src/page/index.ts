@@ -39,6 +39,7 @@ export {
     type ActionResult,
     type ActionHandler,
     ActionHost,
+    type ActionHostOptions,
     ActionAnswer,
     ActionQuestion,
     ActionRegistry,
