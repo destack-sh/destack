@@ -2,7 +2,7 @@ import { Failure } from "@destack/error";
 import type { Crypto } from "@destack/environment";
 import { accessRelationship, principal } from "@destack/access";
 import { Scope } from "@destack/sync";
-import { and, eq, now, Table } from "@destack/db";
+import { and, eq, now, Table, TABLE } from "@destack/db";
 import type { BlobStore, DatabaseConnection, Reconciliation, Watch } from "@destack/db/database";
 import {
     Address,
@@ -84,6 +84,8 @@ export class ResourceController {
         string,
         { readonly generation: number; readonly run: Promise<void | "waiting"> }
     >();
+    /** The table commit versions of the last converged provision pass, by scope. */
+    readonly #provisionedVersion = new Map<string, number>();
 
     /** Reconcile a kind's provisioned objects via its providers, refusing self-controlled ones. */
     constructor(object: ResourceType<"space">, options: ResourceControllerOptions) {
@@ -152,6 +154,13 @@ export class ResourceController {
         scope: Identifier<"space">,
         reconciliation: Reconciliation,
     ): Promise<void> {
+        // skip when this resource table has not changed since the last converged pass
+        const tableName = this.#object.table[TABLE].sqlName;
+        const [version] = store.database.cacheVersions([tableName]) ?? [];
+        if (version !== undefined && this.#provisionedVersion.get(scope) === version) {
+            return;
+        }
+
         // read the space's live resources of this kind
         const rows = await store.database
             .snapshot()
@@ -171,10 +180,15 @@ export class ResourceController {
             );
         });
         if (pending.length === 0) {
+            if (version !== undefined) {
+                this.#provisionedVersion.set(scope, version);
+            }
+
             return;
         }
 
         // reconcile each pending resource, recording refusals without aborting the space pass
+        let isConverged = true;
         await Promise.all(
             pending.map(async (row) => {
                 const context = ObjectController.context(
@@ -185,8 +199,12 @@ export class ResourceController {
                     reconciliation,
                 );
                 try {
-                    await this.#reconcile(row, context);
+                    const outcome = await this.#reconcile(row, context);
+                    if (outcome === "waiting") {
+                        isConverged = false;
+                    }
                 } catch (error) {
+                    isConverged = false;
                     const failure = Failure.of(error);
                     if (failure.reason === "SCOPE_DENIED") {
                         return;
@@ -200,6 +218,14 @@ export class ResourceController {
                 }
             }),
         );
+
+        // record the post-provision table version once every pending row converged
+        if (isConverged) {
+            const [after] = store.database.cacheVersions([tableName]) ?? [];
+            if (after !== undefined) {
+                this.#provisionedVersion.set(scope, after);
+            }
+        }
     }
 
     /** Reconcile one resource, serializing concurrent passes for the same identifier. */
