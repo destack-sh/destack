@@ -1,6 +1,6 @@
 import type { Explanation, ExplanationNode, ExplanationStep, TupleFailure } from "@destack/access";
 import { present } from "@destack/schema";
-import type { ObjectReference, Subject } from "@destack/sync";
+import { type ObjectReference, Subject } from "@destack/sync";
 import { Frame } from "./frame.ts";
 import type { Terminal } from "./terminal.ts";
 
@@ -189,6 +189,6 @@ export class ExplanationTree {
 
     /** Write who a tuple allows when it is anyone, beside its path. */
     static subject(subject: Subject): string {
-        return subject.id === "*" ? " · anyone" : "";
+        return Subject.isWildcard(subject) ? " · anyone" : "";
     }
 }
