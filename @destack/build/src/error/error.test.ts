@@ -2,15 +2,15 @@ import { expect, test } from "@destack/test";
 import { bundleFailureOf } from "./error.ts";
 
 test("read a bundle failure's place, module and hook", () => {
-    // aggregate a located error as Rolldown writes it, an error of a module's hook and one of the whole bundle
+    // aggregate a located Error as Rolldown throws it, an error of a module's hook, and the bundle's
     const failure = Object.assign(new Error("build failed with 3 errors"), {
         errors: [
-            {
+            Object.assign(new Error(), {
                 message: "Unexpected token",
                 id: "/release/src/index.ts",
                 plugin: undefined,
                 loc: { file: "/release/src/index.ts", line: 2, column: 4 },
-            },
+            }),
             {
                 message: "Operation not permitted (os error 1)",
                 id: "/release/src/view/grants/root.tsx",

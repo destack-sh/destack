@@ -19,18 +19,17 @@ const BundleLocation = schema.object({
     column: schema.number(),
 });
 
+/** An error a Rolldown bundle failure aggregates. */
+const BundleEntry = schema.looseObject({
+    message: schema.string(),
+    loc: BundleLocation.exactOptional(),
+    id: schema.string().exactOptional(),
+    plugin: schema.string().exactOptional(),
+    hook: schema.string().exactOptional(),
+});
+
 /** The errors a Rolldown bundle failure aggregates. */
-const BundleErrors = schema
-    .array(
-        schema.looseObject({
-            message: schema.string(),
-            loc: BundleLocation.exactOptional(),
-            id: schema.string().exactOptional(),
-            plugin: schema.string().exactOptional(),
-            hook: schema.string().exactOptional(),
-        }),
-    )
-    .min(1);
+const BundleErrors = schema.array(BundleEntry).min(1);
 
 /** The build package's failures, each reason with the call error code it answers. */
 export const BuildError = defineErrorFamily({
@@ -138,10 +137,15 @@ export function bundleFailureOf(error: unknown, directory: string): Error {
         });
     }
 
-    // read the errors a Rolldown bundle failure aggregates, without the keys it sets to undefined
+    // read each error's own keys, as Error hides its message, without those set to undefined
+    const keys = Object.keys(BundleEntry.shape);
     const defined = entries.map((entry) =>
         typeof entry === "object" && entry !== null
-            ? Object.fromEntries(Object.entries(entry).filter(([, value]) => value !== undefined))
+            ? Object.fromEntries(
+                  keys
+                      .map((key): [string, unknown] => [key, Reflect.get(entry, key)])
+                      .filter(([, value]) => value !== undefined),
+              )
             : entry,
     );
     const parsed = BundleErrors.safeParse(Array.isArray(errors) ? defined : errors);
@@ -156,7 +160,7 @@ export function bundleFailureOf(error: unknown, directory: string): Error {
 }
 
 /** Read a bundle error as its place, module or hook, and its first telling line. */
-function locate(entry: schema.Infer<typeof BundleErrors>[number], directory: string): string {
+function locate(entry: schema.Infer<typeof BundleEntry>, directory: string): string {
     // name the module and the plugin's hook of an error without a place, or keep one of the whole bundle
     if (entry.loc === undefined) {
         const module = entry.id === undefined ? undefined : relative(directory, entry.id);
