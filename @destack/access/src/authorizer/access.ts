@@ -1,5 +1,12 @@
 import type { AccessSchema } from "./schema.ts";
-import { type ReplicaRecord, type ScopeLink, Scope, ObjectReference, Subject } from "@destack/sync";
+import {
+    type ReplicaRecord,
+    type ScopeLink,
+    Scope,
+    ObjectReference,
+    replica,
+    Subject,
+} from "@destack/sync";
 import { type Condition, Predicate, type Row, type Select, type SelectRecord } from "@destack/db";
 import type { Snapshot } from "@destack/db/database";
 import { AccessError } from "../error/index.ts";
@@ -197,20 +204,23 @@ export class Access {
             );
         }
 
-        // read what the chain's grants give, as the universe signed them into the caller
+        // refuse a caller without its signed chain
         Caller.requireChain(context);
-        const permissions = await Grant.usable(snapshot, context, chain);
 
         // read the subject sets of the caller with their containing scopes, beside the chain's roles
-        const [replicas, represented, chained] = await Promise.all([
+        const [replicas, homes, represented, chained] = await Promise.all([
             snapshot.position === undefined
                 ? authorizer.requireLive(snapshot.database, chain, context.subject)
                 : [],
+            Access.#homes(snapshot, chain),
             Access.#represented(snapshot, context, scopes, authorizer).then((sets) =>
                 Access.expand(snapshot, sets, context, authorizer.schema, scopes),
             ),
             Access.#readRoleRows(snapshot, chain, "scope"),
         ]);
+
+        // read what the chain's grants give, bounded in each scope homed here
+        const permissions = await Grant.usable(snapshot, context, chain, homes);
 
         // add the roles bound to the caller outside the chain
         const bindings = represented.bindings;
@@ -933,6 +943,17 @@ export class Access {
             this.moved ?? null,
             this.partition ?? null,
         ]);
+    }
+
+    /** List the scopes of a chain whose rows live in the snapshot's database, not in a replica. */
+    static async #homes(snapshot: Snapshot, chain: readonly string[]): Promise<string[]> {
+        const replicas = await snapshot.select(
+            replica,
+            ["scope"],
+            chain.map((scope) => [scope]),
+        );
+
+        return chain.filter((scope) => !replicas.some((row) => row.scope === scope));
     }
 
     /** Read roles by scope or identifier, with their permissions and relationships. */

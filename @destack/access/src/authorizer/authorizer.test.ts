@@ -7,7 +7,7 @@ import type { FamilyError } from "@destack/error";
 import { defineTable, eq, Table, text, integer, defineDatabase, asc, type Row } from "@destack/db";
 import { type DatabaseConnection, type Snapshot, Transaction } from "@destack/db/database";
 import { nth, Identifier, present, schema } from "@destack/schema";
-import { type ObjectReference, Scope, Subject } from "@destack/sync";
+import { type ObjectReference, replica, Scope, Subject } from "@destack/sync";
 import {
     AccessError,
     type AccessExpression,
@@ -795,6 +795,17 @@ databaseTest(
         // narrow alice's standing grant once the space lets the assistant edit only a
         await approve([editing("a")]);
         await expectEditable(database, authorizer, node, delegated(alice, forAlice), ["a"]);
+
+        // predict with alice's grant alone in a replica of the space, which bounds it at home
+        await database.transaction(async (transaction) => {
+            await transaction
+                .insert(replica)
+                .values({ name: "space", scope: "personal", tables: [] });
+        });
+        await expectEditable(database, authorizer, node, delegated(alice, forAlice), ["a", "b"]);
+        await database.transaction(async (transaction) => {
+            await transaction.delete(replica).where(eq(replica.scope, "personal"));
+        });
 
         // narrow a grant of b in every scope alike, which the space never approved
         const everywhere = await grant(alice, "alice", assistant, [
