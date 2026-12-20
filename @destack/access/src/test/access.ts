@@ -10,6 +10,8 @@ import { AccessContext, Caller } from "../context/context.ts";
 import type { Policy } from "../declare/policy.ts";
 import { Grant, type Delegation } from "../grant/grant.ts";
 import { accessGrant } from "../grant/table.ts";
+import { WILDCARD } from "../declare/grant.ts";
+import { principal } from "../declare/principal.ts";
 import { Role, type RoleRequest } from "../role/role.ts";
 import { Authorization, type AuthorizationEnvironment } from "../authorizer/authorization.ts";
 import { Authorizer } from "../authorizer/authorizer.ts";
@@ -263,6 +265,25 @@ export class TestAccess {
         });
 
         return grant;
+    }
+
+    /** Approve an installation in its space for some permissions there, as installing it does. */
+    async approve(
+        installation: Subject,
+        permissions: readonly GrantPermission[] = [
+            { permission: WILDCARD, scope: installation.scope },
+        ],
+    ): Promise<Grant> {
+        const space = principal.space.reference(Scope.universe.id, installation.scope);
+
+        return await this.replicateGrant(
+            space,
+            installation,
+            permissions,
+            undefined,
+            undefined,
+            "actors",
+        );
     }
 
     /** Mark a replicated scope suspended or active again, as its home's suspension replicates. */
