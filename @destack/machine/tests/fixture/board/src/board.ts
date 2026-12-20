@@ -32,11 +32,12 @@ export const card = defineObject(
             relations: { viewer: { subjects: [principal.user] } },
             permissions: {
                 read: union(relation("owner"), relation("viewer")),
+                write: union(relation("owner"), through("scope", "manage")),
                 manage: union(relation("owner"), through("scope", "manage")),
             },
         },
         traits: [shareable({ by: "manage" }), tracked({ by: "read" }), templated({ by: "manage" })],
-        attachments: [file.attach({ by: "manage" })],
+        attachments: [file.attach({ by: "write" })],
     },
     (method) => ({
         create: method.create({ permission: "manage", fields: ["title", "cover"] }),
