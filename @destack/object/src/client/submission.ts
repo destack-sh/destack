@@ -11,7 +11,8 @@ export class Submission<Value> implements PromiseLike<Value> {
 
     /** Pair a write's prediction with its home's answer. */
     constructor(predicted: Promise<Value>, answered: Promise<Value>) {
-        // mark the answer handled, as a view may only follow the prediction
+        // mark both handled, as a caller may follow only the prediction or only the answer
+        predicted.catch(() => {});
         answered.catch(() => {});
         this.predicted = predicted;
         this.#answered = answered;
