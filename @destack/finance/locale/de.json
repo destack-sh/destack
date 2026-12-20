@@ -1,0 +1,233 @@
+{
+    "package": "package-01a10720-c4d6-7559-816b-99f193c28c3c",
+    "locale": "de",
+    "messages": {
+        "18mxyit9k6e4v": {
+            "source": "Rate",
+            "context": "action",
+            "locations": ["src/object/charge.ts"],
+            "translation": "Bewerten"
+        },
+        "197arrx0syxww": {
+            "source": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{subscription}}",
+                "* {{subscriptions}}"
+            ],
+            "locations": ["src/object/subscription.ts"],
+            "translation": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{Abonnement}}",
+                "* {{Abonnements}}"
+            ]
+        },
+        "19neaim53pnju": {
+            "source": [".input {$count :number}", ".match $count", "one {{price}}", "* {{prices}}"],
+            "locations": ["src/object/price.ts"],
+            "translation": ".input {$count :number} .match $count one {{Preis}} * {{Preise}}"
+        },
+        "1casbhsnia2xz": {
+            "source": "Finance",
+            "context": "title",
+            "locations": ["src/package.ts"],
+            "translation": "Finanzen"
+        },
+        "1cqvwihyarh26": {
+            "source": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{product feature}}",
+                "* {{product features}}"
+            ],
+            "locations": ["src/object/product-feature.ts"],
+            "translation": ".input {$count :number} .match $count one {{Produktfunktion}} * {{Produktfunktionen}}"
+        },
+        "1j5jz3gvjyoyg": {
+            "source": "Close period",
+            "context": "action",
+            "locations": ["src/object/subscription.ts"],
+            "translation": "Zeitraum abschließen"
+        },
+        "1p0ubgs2edoxs": {
+            "source": "Sell products with features, bill accounts for subscriptions and usage, and derive their entitlements.",
+            "locations": ["src/package.ts"],
+            "translation": "Verkaufe Produkte mit Funktionen, rechne Abonnements und Nutzung mit Konten ab und leite ihre Berechtigungen ab."
+        },
+        "1smmf3tg05m2i": {
+            "source": "Billing",
+            "context": "title",
+            "locations": ["src/declare/setting.ts"],
+            "translation": "Abrechnung"
+        },
+        "1t1rmv85i9kqg": {
+            "source": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{seller}}",
+                "* {{sellers}}"
+            ],
+            "locations": ["src/object/seller.ts"],
+            "translation": ".input {$count :number} .match $count one {{Verkäufer}} * {{Verkäufer}}"
+        },
+        "1u4rdnx8aggcy": {
+            "source": "Settle",
+            "context": "action",
+            "locations": ["src/object/checkout-session.ts"],
+            "translation": "Begleichen"
+        },
+        "27ipjcqt23gs5": {
+            "source": "Handle billing for this space",
+            "locations": ["src/package.ts"],
+            "translation": "Die Abrechnung für diesen Space übernehmen"
+        },
+        "2aqpndmi6r5fw": {
+            "source": "Usage stopped at the limit",
+            "context": "title",
+            "locations": ["src/object/quota.ts"],
+            "translation": "Nutzung am Limit gestoppt"
+        },
+        "2cmuwrlc7s7i0": {
+            "source": "{$title} past the plan's included usage",
+            "locations": ["src/object/quota.ts"],
+            "translation": "{$title} über der im Tarif enthaltenen Nutzung"
+        },
+        "2d51izz5v2b5u": {
+            "source": "Sync",
+            "context": "action",
+            "locations": ["src/object/subscription.ts"],
+            "translation": "Synchronisieren"
+        },
+        "2eerw5t97ojug": {
+            "source": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{{$count} usage limit}}",
+                "* {{{$count} usage limits}}"
+            ],
+            "locations": ["src/object/quota.ts"],
+            "translation": ".input {$count :number} .match $count one {{{$count} Nutzungslimit}} * {{{$count} Nutzungslimits}}"
+        },
+        "2glo1ih14wtdn": {
+            "source": "Your account's usage passes its plan's included usage and bills at unit prices.",
+            "locations": ["src/object/quota.ts"],
+            "translation": "Die Nutzung deines Kontos übersteigt die im Tarif enthaltene Nutzung und wird zu Stückpreisen abgerechnet."
+        },
+        "2lfwddg33anfc": {
+            "source": "Onboard",
+            "context": "action",
+            "locations": ["src/object/seller.ts"],
+            "translation": "Einrichten"
+        },
+        "2lskguzt4g2bm": {
+            "source": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{subscription item}}",
+                "* {{subscription items}}"
+            ],
+            "locations": ["src/object/subscription.ts"],
+            "translation": ".input {$count :number} .match $count one {{Abonnementposition}} * {{Abonnementpositionen}}"
+        },
+        "2xtnidlr7gph0": {
+            "source": "{$title} at {$p1} percent",
+            "locations": ["src/object/quota.ts"],
+            "translation": "{$title} bei {$p1} Prozent"
+        },
+        "2yrwyqifq4sn6": {
+            "source": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{customer}}",
+                "* {{customers}}"
+            ],
+            "locations": ["src/object/customer.ts"],
+            "translation": ".input {$count :number} .match $count one {{Kunde}} * {{Kunden}}"
+        },
+        "30yf1c83tbzl1": {
+            "source": "Change",
+            "context": "action",
+            "locations": ["src/object/subscription.ts"],
+            "translation": "Ändern"
+        },
+        "34sl6zmuiu1jq": {
+            "source": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{invoice}}",
+                "* {{invoices}}"
+            ],
+            "locations": ["src/object/invoice.ts"],
+            "translation": ".input {$count :number} .match $count one {{Rechnung}} * {{Rechnungen}}"
+        },
+        "36i3y343pwrlc": {
+            "source": "Usage past the included usage",
+            "context": "title",
+            "locations": ["src/object/quota.ts"],
+            "translation": "Nutzung über der enthaltenen Nutzung"
+        },
+        "3biew3rd9778m": {
+            "source": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{charge}}",
+                "* {{charges}}"
+            ],
+            "locations": ["src/object/charge.ts"],
+            "translation": ".input {$count :number} .match $count one {{Belastung}} * {{Belastungen}}"
+        },
+        "3bzhz0vebtq9n": {
+            "source": "Your account's usage nears its plan's included usage.",
+            "locations": ["src/object/quota.ts"],
+            "translation": "Die Nutzung deines Kontos nähert sich der im Tarif enthaltenen Nutzung."
+        },
+        "3lgjnp1qzbi3s": {
+            "source": "Usage near the limit",
+            "context": "title",
+            "locations": ["src/object/quota.ts"],
+            "translation": "Nutzung nahe am Limit"
+        },
+        "3m550vpemz0ux": {
+            "source": "Your account's usage stops at its limit until the plan changes or the next period starts.",
+            "locations": ["src/object/quota.ts"],
+            "translation": "Die Nutzung deines Kontos stoppt am Limit, bis sich der Tarif ändert oder der nächste Zeitraum beginnt."
+        },
+        "3qs66gzit0zpq": {
+            "source": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{product}}",
+                "* {{products}}"
+            ],
+            "locations": ["src/object/product.ts"],
+            "translation": ".input {$count :number} .match $count one {{Produkt}} * {{Produkte}}"
+        },
+        "cozexmdskfzm": {
+            "source": [".input {$count :number}", ".match $count", "one {{quota}}", "* {{quotas}}"],
+            "locations": ["src/object/quota.ts"],
+            "translation": ".input {$count :number} .match $count one {{Kontingent}} * {{Kontingente}}"
+        },
+        "focoppo5rb50": {
+            "source": "Payment provider",
+            "context": "title",
+            "locations": ["src/declare/setting.ts"],
+            "translation": "Zahlungsanbieter"
+        },
+        "hsc1kt6vlpyw": {
+            "source": "{$title} stopped at its limit",
+            "locations": ["src/object/quota.ts"],
+            "translation": "{$title} am Limit gestoppt"
+        },
+        "zrdk0lt2f6q6": {
+            "source": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{checkout session}}",
+                "* {{checkout sessions}}"
+            ],
+            "locations": ["src/object/checkout-session.ts"],
+            "translation": ".input {$count :number} .match $count one {{Checkout-Sitzung}} * {{Checkout-Sitzungen}}"
+        }
+    }
+}
