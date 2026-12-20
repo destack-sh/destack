@@ -3,6 +3,10 @@ import { ResourceHandle, Secret } from "@destack/resource";
 import { ResourceContext } from "@destack/resource/context";
 import { schema } from "@destack/schema";
 import { Change } from "@destack/db";
+import { principal, through } from "@destack/access";
+import { space } from "@destack/account/object";
+import { defineObject, field } from "@destack/object";
+import { Subject } from "@destack/sync";
 import { expect, refusal, test } from "@destack/test";
 import { defineWebhook, defineWorkflow, StandardSignature, NO_OUTPUT } from "../index.ts";
 import {
@@ -15,7 +19,7 @@ import {
 } from "../../tests/fixture/workflow.ts";
 import { TEST_START } from "@destack/object/test";
 import { NOTES } from "../../tests/fixture/package.ts";
-import { t } from "@destack/locale";
+import { argument, plural, t } from "@destack/locale";
 
 /** A minute, in milliseconds. */
 const MINUTE = 60_000;
@@ -261,6 +265,66 @@ test("start per admitted change", async () => {
     );
     const inputs = runs.map((row) => TickInput.parse(row["input"]));
     expect(inputs.toSorted((left, right) => left.at - right.at)).toEqual(urgentAt);
+});
+
+test("start a change's run as the agent its row names", async () => {
+    // serve notices to recipients, and tick as each notice's recipient
+    const notice = defineObject(
+        {
+            name: "notice",
+            plural: "notices",
+            title: t`${plural(argument("count"), { one: "notice", other: "notices" })}`,
+            scope: space,
+            fields: { recipient: field.subject() },
+            access: {
+                permissions: {
+                    read: through("scope", "read"),
+                    create: through("scope", "read"),
+                },
+            },
+        },
+        (method) => ({ create: method.create() }),
+        NOTES,
+    );
+    const delegated = defineWorkflow(
+        {
+            name: "delegated",
+            title: t`Delegated`,
+            input: TickInput,
+            triggers: [
+                {
+                    name: "delegated",
+                    kind: "change",
+                    change: {
+                        object: notice,
+                        operations: ["create"],
+                        actor: { field: "recipient" },
+                    },
+                    input: (change) => ({ at: change.position.sequence }),
+                },
+            ],
+            output: NO_OUTPUT,
+        },
+        NOTES,
+    );
+    const fixture = await openWorkflow(delegated, async () => {}, undefined, [notice]);
+    await fixture.waitUntil(() => true);
+
+    // send alice's notice to an agent
+    const agent = principal.agent.reference(fixture.served.scope, "agent-1");
+    await fixture
+        .objects(alice)
+        .run(notice, "create", { spaceId: fixture.served.scope, recipient: Subject.object(agent) });
+
+    // act as the agent
+    const runs = await fixture.waitUntil((started) => started.length === 1);
+    const actors = runs.map((run) => [
+        run["actorPackageId"],
+        run["actorType"],
+        run["actorScope"],
+        run["actorId"],
+    ]);
+    expect(actors).toEqual([[agent.packageId, agent.type, agent.scope, agent.id]]);
 });
 
 test("start every matching trigger", async () => {

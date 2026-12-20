@@ -20,8 +20,11 @@ export const ChangeOn = schema.object({
     operations: schema.array(ChangeOperation).min(1),
     /** Where a new trigger starts: at the log's head, or with every matching row as created. */
     from: schema.enum(["now", "snapshot"]),
-    /** Whom its runs act for: the package itself, or the change's actor within its grant. */
-    actor: schema.enum(["package", "change"]),
+    /** Whom its runs act for: the package, the change's actor, or the agent a field names. */
+    actor: schema.union([
+        schema.enum(["package", "change"]),
+        schema.object({ field: schema.string().min(1) }).strict(),
+    ]),
 });
 /** The changes of one object type a trigger fires on, as the manifest describes them. */
 export type ChangeOn = schema.Infer<typeof ChangeOn>;

@@ -55,8 +55,8 @@ export interface ChangeTriggerOn {
     readonly operations: readonly ChangeOperation[];
     /** Where a new trigger starts: at the log's head, now by default, or with a snapshot. */
     readonly from?: "now" | "snapshot";
-    /** Whom its runs act for: the package by default, or the change's actor within its grant. */
-    readonly actor?: "package" | "change";
+    /** Whom its runs act for: the package by default, the change's actor, or a field's agent. */
+    readonly actor?: "package" | "change" | { readonly field: string };
 }
 
 /** A trigger firing on a schedule's occurrences. */

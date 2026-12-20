@@ -25,10 +25,10 @@ import {
 } from "@destack/object";
 import type { MountFetch, ObjectStore } from "@destack/object/server";
 import { space } from "@destack/account/object";
-import { RequestId, type Call, type Subject } from "@destack/sync";
+import { RequestId, type Call, Subject } from "@destack/sync";
 import type { ServerContext } from "@destack/object/workload";
 import { Failure } from "@destack/error";
-import { Attribution, Manager } from "@destack/access";
+import { Attribution, Manager, principal } from "@destack/access";
 import { canonicalize, present, schema, Timing } from "@destack/schema";
 import { LIVE_STATES } from "../run/run.ts";
 import type { TriggerType, Workflow } from "../workflow/workflow.ts";
@@ -682,14 +682,31 @@ export class TriggerServer<Input> {
         change: ObjectChange,
         logged: Pick<Change, "changedAt" | "transaction">,
     ): Promise<void> {
-        // act for the change's actor where the trigger asks, else as the package
+        // act for the change's actor, the agent a field names, or the package, as the trigger asks
         const { name } = trigger;
+        const { actor } = trigger.change;
         const event = { key: ChangeTrigger.key(change), at: logged.changedAt };
         const invoked =
-            trigger.change.actor === "change"
+            actor === "change"
                 ? await TriggerServer.#invoked(store, logged.transaction)
-                : undefined;
-        await this.start(store, name, trigger.input(change), event, invoked ?? {});
+                : actor === "package"
+                  ? {}
+                  : { actor: TriggerServer.#agent(trigger, change, actor.field) };
+        await this.start(store, name, trigger.input(change), event, invoked);
+    }
+
+    /** Read the agent a changed row's field names, refusing anything else. */
+    static #agent(trigger: ChangeTrigger, change: ObjectChange, field: string): Subject {
+        // read the subject the field stores over its columns in the row after the change
+        const subject =
+            change.after === undefined ? null : Subject.composite(field).read(change.after);
+        if (subject === null || !principal.agent.is(subject)) {
+            throw new TypeError(
+                `trigger '${trigger.name}' acts as the agent in '${field}', but its row names none`,
+            );
+        }
+
+        return subject;
     }
 
     /** Read the actor of a logged transaction, with the transaction as a run's cause. */
