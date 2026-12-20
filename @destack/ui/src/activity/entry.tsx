@@ -40,6 +40,7 @@ import {
     ObjectChipTrigger,
 } from "../object-chip/index.ts";
 import { Button } from "../button/index.ts";
+import { ObjectAvatar } from "../avatar/index.ts";
 import { Icon } from "../icon/index.ts";
 import { RelativeTime } from "../relative-time/index.ts";
 import { Text } from "../text/index.ts";
@@ -199,7 +200,6 @@ export function ActivityThread(properties: {
                             <ActivityActor>
                                 <ObjectChip reference={resolved().resolvedBy}>
                                     <ObjectChipTrigger variant="plain">
-                                        <ObjectChipAvatar />
                                         <ObjectChipTitle />
                                     </ObjectChipTrigger>
                                     <ObjectChipPreview />
@@ -260,7 +260,7 @@ export function ActivityThreadCard(properties: {
     return (
         <ActivityItem>
             <ActivityBadge>
-                <Icon icon="message-square" />
+                <ObjectAvatar reference={properties.first.author} />
             </ActivityBadge>
             <ActivityBody>
                 <ActivityCard
@@ -273,7 +273,6 @@ export function ActivityThreadCard(properties: {
                         <ActivityActor>
                             <ObjectChip reference={properties.first.author}>
                                 <ObjectChipTrigger variant="plain">
-                                    <ObjectChipAvatar />
                                     <ObjectChipTitle />
                                 </ObjectChipTrigger>
                                 <ObjectChipPreview />
@@ -396,7 +395,6 @@ export function ActivitySession(properties: {
                     <ActivityActor>
                         <ObjectChip reference={properties.session.caller}>
                             <ObjectChipTrigger variant="plain">
-                                <ObjectChipAvatar />
                                 <ObjectChipTitle />
                             </ObjectChipTrigger>
                             <ObjectChipPreview />
