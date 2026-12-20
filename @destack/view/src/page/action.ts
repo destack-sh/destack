@@ -941,8 +941,6 @@ export class ActionRegistry {
         const { call } = action;
         const field = call?.template.fieldOf(input.name);
         const machine = field === undefined ? undefined : call?.object.fields[field]?.machine;
-        const on = this.#on(action, element);
-        const [first] = on;
         if (call === undefined || field === undefined || machine === undefined) {
             return undefined;
         }
@@ -951,8 +949,11 @@ export class ActionRegistry {
         if (call.object.methods[call.method]?.kind === "create") {
             return new Set([machine.initial]);
         }
+
         // leave the states open without objects
-        else if (first === undefined) {
+        const on = this.#on(action, element);
+        const [first] = on;
+        if (first === undefined) {
             return undefined;
         }
 
@@ -1074,7 +1075,7 @@ export class ActionRegistry {
         }
         const given = this.#resolve(action, element, {}).values[name];
 
-        return schema.array(ObjectReference).parse(Array.isArray(given) ? given : [given]);
+        return given === undefined ? [] : schema.array(ObjectReference).parse([given].flat());
     }
 
     /** Read an object a reference refers to through the page's replicas, none outside them. */
