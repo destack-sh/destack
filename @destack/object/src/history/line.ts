@@ -1,8 +1,9 @@
 import { argument, type Message, t } from "@destack/locale";
 import { type JsonValue, schema } from "@destack/schema";
+import { Subject } from "@destack/sync";
 
-/** What a revision did to its object: created it, changed it, or restored an earlier version. */
-export const REVISION_KINDS = ["create", "update", "revert"] as const;
+/** What a revision did to its object: created, changed, restored, shared or stopped sharing it. */
+export const REVISION_KINDS = ["create", "update", "revert", "grant", "revoke"] as const;
 
 /** What a revision did to its object. */
 export type RevisionKind = (typeof REVISION_KINDS)[number];
@@ -13,6 +14,8 @@ export const REVISION_MESSAGES = {
     changed: t`changed ${argument("field")} from ${argument("before")} to ${argument("after")}`,
     cleared: t`cleared ${argument("field")}`,
     edited: t`edited ${argument("field")}`,
+    grant: t`shared with ${argument("subject")} as ${argument("role")}`,
+    revoke: t`stopped sharing with ${argument("subject")} as ${argument("role")}`,
 };
 
 /** One line of a revision after its writer's name: what it did to the object or to a field. */
@@ -25,7 +28,22 @@ export type RevisionLine =
           readonly before: JsonValue;
           readonly after: JsonValue;
       }
-    | { readonly kind: "edited"; readonly message: Message; readonly field: string };
+    | { readonly kind: "edited"; readonly message: Message; readonly field: string }
+    | {
+          readonly kind: "grant" | "revoke";
+          readonly message: Message;
+          readonly subject: Subject;
+      };
+
+/** The share a grant or revoke revision records: a subject and the role it has. */
+export const RevisionShare = schema.object({
+    /** The role's relation, such as editor. */
+    relation: schema.string(),
+    /** The person or agent shared with. */
+    subject: Subject,
+});
+/** The share a grant or revoke revision records. */
+export type RevisionShare = schema.Infer<typeof RevisionShare>;
 
 /** One field's value before and after a revision, as JSON. */
 export const FieldRevision = schema.object({

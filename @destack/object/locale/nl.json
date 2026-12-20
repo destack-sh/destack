@@ -604,6 +604,12 @@
             "locations": ["src/trait/fencing.ts"],
             "translation": "Bereik afschermen"
         },
+        "22941slrx6j9": {
+            "source": "viewer",
+            "context": "label",
+            "locations": ["src/trait/shareable.ts"],
+            "translation": "lezer"
+        },
         "22c9eb8cf8ixw": {
             "source": "List",
             "context": "option",
@@ -780,6 +786,11 @@
             "locations": ["src/method/message.ts"],
             "translation": "Toegang tot {$objects} verleend"
         },
+        "2dpuql6lgvr4s": {
+            "source": "shared with {$subject} as {$role}",
+            "locations": ["src/history/line.ts"],
+            "translation": "heeft gedeeld met {$subject} als {$role}"
+        },
         "2eld37waqf0ll": {
             "source": "Edit",
             "context": "action",
@@ -882,7 +893,7 @@
         "2kdjm2xxlha7u": {
             "source": "editor",
             "context": "label",
-            "locations": ["src/trait/record.ts"],
+            "locations": ["src/trait/record.ts", "src/trait/shareable.ts"],
             "translation": "bewerker"
         },
         "2kf3uwlkc4wzm": {
@@ -918,10 +929,21 @@
             "locations": ["src/display/display.ts"],
             "translation": "Galerij"
         },
+        "2meg64w6ug5uj": {
+            "source": "Revoke",
+            "context": "action",
+            "locations": ["src/access/grant.ts"],
+            "translation": "Intrekken"
+        },
         "2mwbgdl41a7mv": {
             "source": "archived {$objects}",
             "locations": ["src/method/message.ts"],
             "translation": "heeft {$objects} gearchiveerd"
+        },
+        "2n2i20tm2ls02": {
+            "source": "stopped sharing with {$subject} as {$role}",
+            "locations": ["src/history/line.ts"],
+            "translation": "heeft het delen met {$subject} als {$role} gestopt"
         },
         "2n8sorixjhpe6": {
             "source": "Read series",
@@ -1817,6 +1839,12 @@
             "context": "label",
             "locations": ["src/trait/verifiable.ts"],
             "translation": "geverifieerd tot"
+        },
+        "rd91b4ebrf87": {
+            "source": "commenter",
+            "context": "label",
+            "locations": ["src/trait/shareable.ts"],
+            "translation": "commentator"
         },
         "s1ius4ccl8o2": {
             "source": "Replace text",

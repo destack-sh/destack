@@ -228,11 +228,19 @@ test("group and revert revisions", async () => {
         },
         {
             caller: principal.user.reference("universe", users.alice),
+            kind: "grant",
+            startedAt: 1 * MINUTE,
+            endedAt: 1 * MINUTE,
+            fields: {},
+            changes: 1,
+        },
+        {
+            caller: principal.user.reference("universe", users.alice),
             kind: "update",
             startedAt: 1 * MINUTE,
             endedAt: 1 * MINUTE,
             fields: { body: { before: "draft", after: "outline" } },
-            changes: 2,
+            changes: 1,
         },
         {
             caller: principal.user.reference("universe", users.bob),
@@ -258,9 +266,9 @@ test("group and revert revisions", async () => {
 
         return [row.title, row.body];
     };
-    const [first, , second, third] = sessions;
+    const [first, , , second, third] = sessions;
     if (first === undefined || second === undefined || third === undefined) {
-        throw new TypeError("the page's history has fewer than four sessions");
+        throw new TypeError("the page's history has fewer than five sessions");
     }
     expect([await read(second.from), await read(third.from)]).toEqual([
         ["Plan", "outline"],
@@ -337,15 +345,14 @@ test("write each revision as lines of its labeled fields", async () => {
     await at(30 * MINUTE);
     await call(page, "update", { id: created.id, title: "Roadmap", body: "" });
     await at(60 * MINUTE);
-    await call(page, "grant", {
-        id: created.id,
-        relation: "editor",
-        subject: principal.user.reference("universe", users.bob),
-    });
+    const bob = principal.user.reference("universe", users.bob);
+    const granted = await call(page, "grant", { id: created.id, relation: "editor", subject: bob });
     await at(90 * MINUTE);
     await call(page, "update", { id: created.id, body: "notes" });
+    await at(120 * MINUTE);
+    await call(page, "revoke", { id: created.id, relationshipId: granted.id });
 
-    // write a creation as its event, each labeled field as a line, and a share as an edit,
+    // write a creation as its event, each labeled field as a line, and a share by its subject,
     //  an empty value as none, the body too though the face leaves it out
     const listed = await call(revision, "list", {});
     const lines = listed.items
@@ -358,7 +365,9 @@ test("write each revision as lines of its labeled fields", async () => {
                           field: line.field,
                           ...("before" in line ? { before: line.before, after: line.after } : {}),
                       }
-                    : { kind: line.kind },
+                    : "subject" in line
+                      ? { kind: line.kind, subject: line.subject }
+                      : { kind: line.kind },
             ),
         );
     expect(lines).toEqual([
@@ -367,8 +376,9 @@ test("write each revision as lines of its labeled fields", async () => {
             { kind: "changed", field: "title", before: "Plan", after: "Roadmap" },
             { kind: "cleared", field: "body", before: "draft", after: "" },
         ],
-        [{ kind: "update" }],
+        [{ kind: "grant", subject: bob }],
         [{ kind: "set", field: "body", before: "", after: "notes" }],
+        [{ kind: "revoke", subject: bob }],
     ]);
 
     // render each line as text, the values in it
@@ -382,8 +392,9 @@ test("write each revision as lines of its labeled fields", async () => {
             `changed ${isolate("title")} from ${isolate("Plan")} to ${isolate("Roadmap")}`,
             `cleared ${isolate("body")}`,
         ],
-        [`edited ${isolate("page")}`],
+        [`shared with ${isolate(users.bob)} as ${isolate("editor")}`],
         [`set ${isolate("body")} to ${isolate("notes")}`],
+        [`stopped sharing with ${isolate(users.bob)} as ${isolate("editor")}`],
     ]);
 
     // render a changed reference as an edit, as its value has no plain text
@@ -498,7 +509,7 @@ test("phrase a field's changes in its own words", () => {
         access: { permissions: { read: through("scope", "read") } },
     });
     const linesOf = (fields: Record<string, { before: string | null; after: string | null }>) =>
-        issue.lines({ kind: "update", edition: 1, fields, texts: [] }, {});
+        issue.lines({ kind: "update", edition: 1, fields, texts: [], share: null }, {});
 
     // render each line with its raw values, as a view puts each object in its place
     const localization = Localization.of("en", [], { timeZone: "UTC" });

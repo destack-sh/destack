@@ -6,7 +6,7 @@ import type { RecordImage } from "@destack/db";
 import { field } from "../field/field.ts";
 import type { ObjectTable } from "../object/table.ts";
 import { defineObject, type ObjectScope } from "../object/object.ts";
-import { FieldRevision, REVISION_KINDS } from "./line.ts";
+import { FieldRevision, REVISION_KINDS, RevisionShare } from "./line.ts";
 import { nested } from "../trait/index.ts";
 
 /** The fields of a revision: one writer's session of changes to an object. */
@@ -31,6 +31,8 @@ const revisionFields = {
     texts: field.json(schema.array(schema.string())),
     /** The content relations whose objects the session changed, such as a canvas's shapes. */
     contents: field.json(schema.array(schema.string())),
+    /** The share a grant or revoke records, null for the other kinds. */
+    share: field.json(RevisionShare).optional(),
     /** How many changes the session folds. */
     changes: field.integer(),
 };

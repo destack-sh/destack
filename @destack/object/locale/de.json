@@ -604,6 +604,12 @@
             "locations": ["src/trait/fencing.ts"],
             "translation": "Bereich abgrenzen"
         },
+        "22941slrx6j9": {
+            "source": "viewer",
+            "context": "label",
+            "locations": ["src/trait/shareable.ts"],
+            "translation": "Betrachter"
+        },
         "22c9eb8cf8ixw": {
             "source": "List",
             "context": "option",
@@ -780,6 +786,11 @@
             "locations": ["src/method/message.ts"],
             "translation": "Zugriff auf {$objects} gewährt"
         },
+        "2dpuql6lgvr4s": {
+            "source": "shared with {$subject} as {$role}",
+            "locations": ["src/history/line.ts"],
+            "translation": "hat mit {$subject} als {$role} geteilt"
+        },
         "2eld37waqf0ll": {
             "source": "Edit",
             "context": "action",
@@ -882,7 +893,7 @@
         "2kdjm2xxlha7u": {
             "source": "editor",
             "context": "label",
-            "locations": ["src/trait/record.ts"],
+            "locations": ["src/trait/record.ts", "src/trait/shareable.ts"],
             "translation": "Bearbeiter"
         },
         "2kf3uwlkc4wzm": {
@@ -918,10 +929,21 @@
             "locations": ["src/display/display.ts"],
             "translation": "Galerie"
         },
+        "2meg64w6ug5uj": {
+            "source": "Revoke",
+            "context": "action",
+            "locations": ["src/access/grant.ts"],
+            "translation": "Widerrufen"
+        },
         "2mwbgdl41a7mv": {
             "source": "archived {$objects}",
             "locations": ["src/method/message.ts"],
             "translation": "hat {$objects} archiviert"
+        },
+        "2n2i20tm2ls02": {
+            "source": "stopped sharing with {$subject} as {$role}",
+            "locations": ["src/history/line.ts"],
+            "translation": "hat die Freigabe für {$subject} als {$role} beendet"
         },
         "2n8sorixjhpe6": {
             "source": "Read series",
@@ -1817,6 +1839,12 @@
             "context": "label",
             "locations": ["src/trait/verifiable.ts"],
             "translation": "bestätigt bis"
+        },
+        "rd91b4ebrf87": {
+            "source": "commenter",
+            "context": "label",
+            "locations": ["src/trait/shareable.ts"],
+            "translation": "Kommentator"
         },
         "s1ius4ccl8o2": {
             "source": "Replace text",
