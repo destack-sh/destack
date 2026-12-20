@@ -13,8 +13,10 @@ export interface ObjectUpload {
     readonly file: File;
     /** The upload sending it. */
     readonly upload: Upload;
-    /** Take the file objects its batch adds, such as to embed them. */
-    readonly land: (objects: readonly ObjectReference[]) => void;
+    /** Take the file objects its batch adds with their files, such as to embed them. */
+    readonly land: (
+        landed: readonly { readonly object: ObjectReference; readonly file: ObjectFile }[],
+    ) => void;
 }
 
 /** The files a person sends under an object, created as file objects on arrival. */
@@ -64,11 +66,14 @@ export class ObjectUploads {
                 });
 
                 // land the added files
-                const objects = await Promise.all(
-                    arrived.map((each) => this.#add(each.entry, each.content)),
+                const added = await Promise.all(
+                    arrived.map(async (each) => ({
+                        object: await this.#add(each.entry, each.content),
+                        file: each.content,
+                    })),
                 );
-                if (objects.length > 0) {
-                    land(objects);
+                if (added.length > 0) {
+                    land(added);
                 }
                 for (const { entry } of arrived) {
                     this.#drop(entry);

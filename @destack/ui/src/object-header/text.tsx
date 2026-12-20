@@ -285,10 +285,10 @@ function ObjectTextMedia(): JSX.Element {
 function embedAtCaret(editor: TextEditorState): ObjectUpload["land"] {
     const asked = editor.state.edges.head;
 
-    return (objects) =>
+    return (landed) =>
         editor.state.insertAt(
             asked,
-            objects.map((object) => ({
+            landed.map(({ object }) => ({
                 node: {
                     type: "embed",
                     value: { object, layout: null, width: null, align: "start" },
