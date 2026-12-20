@@ -17,3 +17,4 @@ export * from "./driver.ts";
 export * from "./client.ts";
 export * from "./text.ts";
 export * from "./file.ts";
+export * from "./term.ts";

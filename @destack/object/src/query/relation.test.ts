@@ -9,7 +9,7 @@ import { DeviceReplica } from "../device/index.ts";
 import { field } from "../field/field.ts";
 import { defineObject } from "../object/index.ts";
 import { device } from "../object/device.ts";
-import { term } from "../dictionary/term.ts";
+import { term } from "../test/term.ts";
 import { shareable } from "../trait/index.ts";
 import { RelationGraph } from "./query.ts";
 import objectPackage from "../package.ts";
@@ -268,7 +268,6 @@ test("relate the platform's types and an attaching type", () => {
           "object:destack__object__tag": "one destack__object__tag {"kind":"key","column":"id","parent":"objectId"} {"deletedAt":{"isNull":true}}",
           "object:destack__object__tagging": "one destack__object__tagging {"kind":"key","column":"id","parent":"objectId"} null",
           "object:destack__object__template": "one destack__object__template {"kind":"key","column":"id","parent":"objectId"} null",
-          "object:destack__object__term": "one destack__object__term {"kind":"key","column":"id","parent":"objectId"} null",
           "object:destack__object__text_chunk": "one destack__object__text_chunk {"kind":"key","column":"id","parent":"objectId"} null",
           "object:destack__object__text_node": "one destack__object__text_node {"kind":"key","column":"id","parent":"objectId"} null",
           "object:example__notes__note": "one example__notes__note {"kind":"key","column":"id","parent":"objectId"} null",
@@ -328,7 +327,6 @@ test("relate the platform's types and an attaching type", () => {
           "target:destack__object__tag": "one destack__object__tag {"kind":"key","column":"id","parent":"targetId"} {"deletedAt":{"isNull":true}}",
           "target:destack__object__tagging": "one destack__object__tagging {"kind":"key","column":"id","parent":"targetId"} null",
           "target:destack__object__template": "one destack__object__template {"kind":"key","column":"id","parent":"targetId"} null",
-          "target:destack__object__term": "one destack__object__term {"kind":"key","column":"id","parent":"targetId"} null",
           "target:destack__object__text_chunk": "one destack__object__text_chunk {"kind":"key","column":"id","parent":"targetId"} null",
           "target:destack__object__text_node": "one destack__object__text_node {"kind":"key","column":"id","parent":"targetId"} null",
           "target:example__notes__note": "one example__notes__note {"kind":"key","column":"id","parent":"targetId"} null",
@@ -394,7 +392,6 @@ test("relate the platform's types and an attaching type", () => {
           "object:destack__object__tag": "one destack__object__tag {"kind":"key","column":"id","parent":"objectId"} {"deletedAt":{"isNull":true}}",
           "object:destack__object__tagging": "one destack__object__tagging {"kind":"key","column":"id","parent":"objectId"} null",
           "object:destack__object__template": "one destack__object__template {"kind":"key","column":"id","parent":"objectId"} null",
-          "object:destack__object__term": "one destack__object__term {"kind":"key","column":"id","parent":"objectId"} null",
           "object:destack__object__text_chunk": "one destack__object__text_chunk {"kind":"key","column":"id","parent":"objectId"} null",
           "object:destack__object__text_node": "one destack__object__text_node {"kind":"key","column":"id","parent":"objectId"} null",
           "object:example__notes__note": "one example__notes__note {"kind":"key","column":"id","parent":"objectId"} null",
@@ -431,7 +428,6 @@ test("relate the platform's types and an attaching type", () => {
           "object:destack__object__tag": "one destack__object__tag {"kind":"key","column":"id","parent":"objectId"} {"deletedAt":{"isNull":true}}",
           "object:destack__object__tagging": "one destack__object__tagging {"kind":"key","column":"id","parent":"objectId"} null",
           "object:destack__object__template": "one destack__object__template {"kind":"key","column":"id","parent":"objectId"} null",
-          "object:destack__object__term": "one destack__object__term {"kind":"key","column":"id","parent":"objectId"} null",
           "object:destack__object__text_chunk": "one destack__object__text_chunk {"kind":"key","column":"id","parent":"objectId"} null",
           "object:destack__object__text_node": "one destack__object__text_node {"kind":"key","column":"id","parent":"objectId"} null",
           "object:example__notes__note": "one example__notes__note {"kind":"key","column":"id","parent":"objectId"} null",
@@ -492,23 +488,14 @@ test("relate the platform's types and an attaching type", () => {
           "root:destack__object__tag": "one destack__object__tag {"kind":"key","column":"id","parent":"rootId"} {"deletedAt":{"isNull":true}}",
           "root:destack__object__tagging": "one destack__object__tagging {"kind":"key","column":"id","parent":"rootId"} null",
           "root:destack__object__template": "one destack__object__template {"kind":"key","column":"id","parent":"rootId"} null",
-          "root:destack__object__term": "one destack__object__term {"kind":"key","column":"id","parent":"rootId"} null",
           "root:destack__object__text_chunk": "one destack__object__text_chunk {"kind":"key","column":"id","parent":"rootId"} null",
           "root:destack__object__text_node": "one destack__object__text_node {"kind":"key","column":"id","parent":"rootId"} null",
           "root:example__notes__note": "one example__notes__note {"kind":"key","column":"id","parent":"rootId"} null",
-        },
-        "destack__object__term": {
-          "backlinks": "many destack__object__link {"kind":"key","column":"targetId","parent":"id"} {"AND":[{"target":{"packageId":"package-01a0d462-1b26-7401-be27-6258e0a32141"}},{"target":{"type":"term"}}]}",
-          "favorites": "many destack__object__favorite {"kind":"key","column":"objectId","parent":"id"} {"AND":[{"object":{"packageId":"package-01a0d462-1b26-7401-be27-6258e0a32141"}},{"object":{"type":"term"}}]}",
-          "receipts": "many destack__object__receipt {"kind":"key","column":"objectId","parent":"id"} {"AND":[{"object":{"packageId":"package-01a0d462-1b26-7401-be27-6258e0a32141"}},{"object":{"type":"term"}}]}",
-          "reviews": "many destack__object__review {"kind":"key","column":"objectId","parent":"id"} {"AND":[{"object":{"packageId":"package-01a0d462-1b26-7401-be27-6258e0a32141"}},{"object":{"type":"term"}}]}",
-          "textChunks": "many destack__object__text_chunk {"kind":"key","column":"parentId","parent":"id"} {"parent":{"packageId":"package-01a0d462-1b26-7401-be27-6258e0a32141","type":"term"}}",
         },
         "destack__object__text_chunk": {
           "backlinks": "many destack__object__link {"kind":"key","column":"targetId","parent":"id"} {"AND":[{"target":{"packageId":"package-01a0d462-1b26-7401-be27-6258e0a32141"}},{"target":{"type":"text-chunk"}}]}",
           "favorites": "many destack__object__favorite {"kind":"key","column":"objectId","parent":"id"} {"AND":[{"object":{"packageId":"package-01a0d462-1b26-7401-be27-6258e0a32141"}},{"object":{"type":"text-chunk"}}]}",
           "parent:destack__object__comment": "one destack__object__comment {"kind":"key","column":"id","parent":"parentId"} null",
-          "parent:destack__object__term": "one destack__object__term {"kind":"key","column":"id","parent":"parentId"} null",
           "receipts": "many destack__object__receipt {"kind":"key","column":"objectId","parent":"id"} {"AND":[{"object":{"packageId":"package-01a0d462-1b26-7401-be27-6258e0a32141"}},{"object":{"type":"text-chunk"}}]}",
           "reviews": "many destack__object__review {"kind":"key","column":"objectId","parent":"id"} {"AND":[{"object":{"packageId":"package-01a0d462-1b26-7401-be27-6258e0a32141"}},{"object":{"type":"text-chunk"}}]}",
         },

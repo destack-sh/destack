@@ -26,7 +26,6 @@ export { file } from "./file/object.ts";
 export * from "./review/index.ts";
 export * from "./presence/index.ts";
 export * from "./link/index.ts";
-export * from "./dictionary/index.ts";
 export * from "./stack/index.ts";
 export * from "./branch/index.ts";
 export * from "./approval/index.ts";

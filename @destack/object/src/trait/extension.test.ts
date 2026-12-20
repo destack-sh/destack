@@ -1,7 +1,7 @@
 import { principal } from "@destack/access";
 import { argument, Localization, plural, SOURCE_LOCALE, t } from "@destack/locale";
 import { schema } from "@destack/schema";
-import { Scope, Subject } from "@destack/sync";
+import { Scope } from "@destack/sync";
 import { expect, onTestFinished, test } from "@destack/test";
 import {
     defineObject,
@@ -13,11 +13,10 @@ import {
     ObjectAppearance,
     searchable,
     shareable,
-    term,
 } from "../index.ts";
 import objectPackage from "../package.ts";
 import { ViewSource } from "../method/query.ts";
-import { TestObjectStore, testIdentity } from "../test/index.ts";
+import { term, TestObjectStore, testIdentity } from "../test/index.ts";
 import { users } from "../../tests/fixture/user.ts";
 import { TestDatabase } from "@destack/db/test";
 import { TaskGroup } from "@destack/environment";
@@ -51,82 +50,7 @@ const DICTIONARY = {
 /** Pages beside the platform's own types. */
 const wikiPackage = definePackage({
     ...testIdentity,
-    objects: [...Object.values(objectPackage.objects), page],
-});
-
-/** A term as its page reads it: its aliases and status. */
-const Read = schema
-    .looseObject({ aliases: schema.array(schema.string()), status: schema.string() })
-    .transform(({ aliases, status }) => ({ aliases, status }));
-
-test("define, accept and deprecate a term", async () => {
-    // serve alice's space with two pages
-    await using objects = await TestObjectStore.open({
-        packages: [wikiPackage],
-        owners: [principal.user.reference(Scope.universe.id, users.alice)],
-    });
-    const wiki = objects.as(users.alice).client(wikiPackage);
-    const { scope } = objects;
-    const engine = await wiki.page.create({ scope, title: "Engine" });
-    const toolchain = await wiki.page.create({ scope, title: "Toolchain" });
-    const on = (id: string) => ({
-        parent: { packageId: page.policy.definition.packageId, type: page.name, id },
-    });
-
-    // make both pages terms, the first twice
-    const defined = await wiki.term.define({
-        scope,
-        ...on(engine.id),
-        title: "Engine",
-        aliases: ["std"],
-    });
-    const again = wiki.term.define({ scope, ...on(engine.id), title: "Engine", aliases: [] });
-    const replacing = await wiki.term.define({
-        scope,
-        ...on(toolchain.id),
-        title: "Toolchain",
-        aliases: [],
-    });
-
-    // accept the first, then deprecate it for the second, which replaces it
-    await wiki.term.accept({ scope, id: defined.id });
-    await wiki.term.deprecate({ scope, id: defined.id });
-    await wiki.link.create({
-        scope,
-        ...on(toolchain.id),
-        target: Subject.object({
-            packageId: page.policy.definition.packageId,
-            type: page.name,
-            scope,
-            id: engine.id,
-        }),
-    });
-
-    // read the first page with its term and backlinks
-    const read = await wiki.page.get(
-        { scope, id: engine.id },
-        { with: { term: true, backlinks: true } },
-    );
-    const kinds = schema
-        .array(schema.looseObject({ kind: schema.string() }))
-        .parse(Reflect.get(read, "backlinks"))
-        .map((each) => each.kind);
-
-    expect({
-        again: await again.then(
-            () => [],
-            (error: unknown) =>
-                schema.looseObject({ message: schema.string() }).parse(error).message,
-        ),
-        term: Read.parse(Reflect.get(read, "term")),
-        replaced: replacing.status,
-        kinds,
-    }).toEqual({
-        again: "'term' with the same 'parent' already exists",
-        term: { aliases: ["std"], status: "deprecated" },
-        replaced: "proposed",
-        kinds: ["direct"],
-    });
+    objects: [...Object.values(objectPackage.objects), term, page],
 });
 
 test("find a page by the text of its term", async () => {

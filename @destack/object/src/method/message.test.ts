@@ -8,7 +8,7 @@ import { archivable, trashable } from "../trait/index.ts";
 import type { MethodMessage } from "./message.ts";
 import { tagging } from "../tag/index.ts";
 import { link } from "../link/index.ts";
-import { term } from "../dictionary/index.ts";
+import { term } from "../test/term.ts";
 
 /** The cards of a device, which archive, delete to a trash, and verify. */
 const card = defineObject(

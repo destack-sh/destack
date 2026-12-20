@@ -2,12 +2,6 @@
     "package": "package-01a0d462-1b26-7401-be27-6258e0a32141",
     "locale": "es",
     "messages": {
-        "10ck15o7oprah": {
-            "source": "Proposed",
-            "context": "title",
-            "locations": ["src/dictionary/term.ts"],
-            "translation": "Propuestos"
-        },
         "10flypmtpbhs": {
             "source": "deleted",
             "context": "label",
@@ -261,12 +255,6 @@
             "locations": ["src/filter/comparison.ts"],
             "translation": "es como máximo"
         },
-        "1g54i6b64vd5h": {
-            "source": "Deprecated",
-            "context": "option",
-            "locations": ["src/dictionary/term.ts"],
-            "translation": "Obsoleto"
-        },
         "1g892dvr4fuaa": {
             "source": "Calendar",
             "context": "option",
@@ -328,12 +316,6 @@
             "context": "action",
             "locations": ["src/object/object.ts"],
             "translation": "Desarchivar"
-        },
-        "1k5dcc3wj4fru": {
-            "source": "definition",
-            "context": "label",
-            "locations": ["src/dictionary/term.ts"],
-            "translation": "definición"
         },
         "1kfpi8aoh91r": {
             "source": "Mentions",
@@ -527,23 +509,11 @@
             "locations": ["src/method/message.ts"],
             "translation": "No se pudo mover {$objects} a la papelera"
         },
-        "1vak460upjtip": {
-            "source": "status",
-            "context": "label",
-            "locations": ["src/dictionary/term.ts"],
-            "translation": "estado"
-        },
         "1w93h9yvzifug": {
             "source": "Phone",
             "context": "option",
             "locations": ["src/property/property.ts"],
             "translation": "Teléfono"
-        },
-        "1wcpm11gj3w5l": {
-            "source": "All terms",
-            "context": "title",
-            "locations": ["src/dictionary/term.ts"],
-            "translation": "Todos los términos"
         },
         "1wlc4y9jlvven": {
             "source": "is more than",
@@ -592,12 +562,6 @@
             "source": "{$objects} reverted",
             "locations": ["src/method/message.ts"],
             "translation": "Revertido: {$objects}"
-        },
-        "218wwejrq22lh": {
-            "source": "Accepted",
-            "context": "option",
-            "locations": ["src/dictionary/term.ts"],
-            "translation": "Aceptado"
         },
         "21rvzy23x86z6": {
             "source": "Could not unarchive {$objects}",
@@ -1079,12 +1043,6 @@
             "locations": ["src/error/error.ts"],
             "translation": "Se eliminó hace demasiado tiempo para restaurarlo."
         },
-        "2x5puzs8bwkf8": {
-            "source": "Delete term",
-            "context": "action",
-            "locations": ["src/dictionary/term.ts"],
-            "translation": "Eliminar término"
-        },
         "2xnst6zffxit": {
             "source": "Remove tag",
             "context": "action",
@@ -1149,12 +1107,6 @@
             "context": "label",
             "locations": ["src/trait/verifiable.ts"],
             "translation": "marcado por"
-        },
-        "32qnrg7d3w5ic": {
-            "source": "matches",
-            "context": "label",
-            "locations": ["src/dictionary/term.ts"],
-            "translation": "equivalencias"
         },
         "335t9oqmb7klr": {
             "source": "{$objects} bound",
@@ -1274,12 +1226,6 @@
             "source": "moved {$objects} to trash",
             "locations": ["src/method/message.ts"],
             "translation": "movió {$objects} a la papelera"
-        },
-        "3dhb9df4fr131": {
-            "source": "aliases",
-            "context": "label",
-            "locations": ["src/dictionary/term.ts"],
-            "translation": "sinónimos"
         },
         "3e9fss67g8o2r": {
             "source": "bound {$objects}",
@@ -1661,12 +1607,6 @@
             "locations": ["src/property/property.ts"],
             "translation": "Añadir opción"
         },
-        "awlpnniztwrh": {
-            "source": "term",
-            "context": "label",
-            "locations": ["src/dictionary/term.ts"],
-            "translation": "término"
-        },
         "ax8kdulpw7q": {
             "source": "edited {$objects}",
             "locations": ["src/method/message.ts"],
@@ -1840,12 +1780,6 @@
             "locations": ["src/branch/object.ts"],
             "translation": "Reconstruir"
         },
-        "mn3zz19emsra": {
-            "source": "Proposed",
-            "context": "option",
-            "locations": ["src/dictionary/term.ts"],
-            "translation": "Propuesto"
-        },
         "no4oz3ygmnbe": {
             "source": [".input {$count :number}", ".match $count", "one {{link}}", "* {{links}}"],
             "locations": ["src/link/link.ts"],
@@ -1942,16 +1876,6 @@
             "locations": ["src/filter/comparison.ts"],
             "translation": "hoy"
         },
-        "v294wi41ozgq": {
-            "source": [".input {$count :number}", ".match $count", "one {{term}}", "* {{terms}}"],
-            "locations": ["src/dictionary/term.ts"],
-            "translation": [
-                ".input {$count :number}",
-                ".match $count",
-                "one {{término}}",
-                "* {{términos}}"
-            ]
-        },
         "vl62a65k7erz": {
             "source": [
                 ".input {$count :number}",
@@ -1981,12 +1905,6 @@
             "source": "Could not change the state of {$objects}",
             "locations": ["src/method/message.ts"],
             "translation": "No se pudo cambiar el estado de {$objects}"
-        },
-        "xkng8m2l8oku": {
-            "source": "Make a term",
-            "context": "action",
-            "locations": ["src/dictionary/term.ts"],
-            "translation": "Convertir en término"
         },
         "xu3oh7js4mst": {
             "source": "tag",

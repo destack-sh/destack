@@ -13,7 +13,6 @@ import { revision } from "./history/revision.ts";
 import { layout } from "./presentation/stored.ts";
 import { textChunk, textNode } from "./text/object.ts";
 import { link } from "./link/link.ts";
-import { term } from "./dictionary/term.ts";
 import { tag } from "./tag/tag.ts";
 import { tagging } from "./tag/tagging.ts";
 import { template } from "./template/template.ts";
@@ -62,7 +61,6 @@ export default definePackage({
         review,
         presence,
         link,
-        term,
         textChunk,
         textNode,
     ],
