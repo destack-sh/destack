@@ -1,0 +1,79 @@
+{
+    "package": "package-01a10cd5-8ec8-7544-8686-f6c4b64d2d17",
+    "locale": "it",
+    "messages": {
+        "1xp29q3l7fvld": {
+            "source": "Read content key",
+            "locations": ["src/object/message.ts"],
+            "translation": "Leggi chiave del contenuto"
+        },
+        "26ak3pp26snir": {
+            "source": "Messages",
+            "context": "title",
+            "locations": ["src/package.ts"],
+            "translation": "Messaggi"
+        },
+        "29vnevz6phm2u": {
+            "source": "Send messages for this space",
+            "locations": ["src/package.ts"],
+            "translation": "Inviare messaggi per questo spazio"
+        },
+        "2pl5wsuyyxzta": {
+            "source": "Deliver messages to webhooks, push services and email",
+            "locations": ["src/package.ts"],
+            "translation": "Consegnare messaggi a webhook, servizi push ed email"
+        },
+        "2vl7lvojlgpy5": {
+            "source": "Send messages on a channel, email, push, webhook or a desktop.",
+            "locations": ["src/package.ts"],
+            "translation": "Invia messaggi su un canale, via email, push, webhook o a un desktop."
+        },
+        "3r7s75hff9j62": {
+            "source": "Receive",
+            "context": "action",
+            "locations": ["src/object/message.ts"],
+            "translation": "Ricevi"
+        },
+        "3vu1ub5pcebzi": {
+            "source": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{message}}",
+                "* {{messages}}"
+            ],
+            "locations": ["src/object/message.ts"],
+            "translation": ".input {$count :number} .match $count one {{messaggio}} * {{messaggi}}"
+        },
+        "isfipc6ss8xd": {
+            "source": "Read server key",
+            "locations": ["src/object/message.ts"],
+            "translation": "Leggi chiave del server"
+        },
+        "pf5knxhqjggg": {
+            "source": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{endpoint}}",
+                "* {{endpoints}}"
+            ],
+            "locations": ["src/object/endpoint.ts"],
+            "translation": ".input {$count :number} .match $count one {{endpoint}} * {{endpoint}}"
+        },
+        "qz42ot5dqjy2": {
+            "source": "Task",
+            "context": "title",
+            "locations": ["src/object/task.ts"],
+            "translation": "Attività"
+        },
+        "yypufz2xfvfm": {
+            "source": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{attempt}}",
+                "* {{attempts}}"
+            ],
+            "locations": ["src/object/attempt.ts"],
+            "translation": ".input {$count :number} .match $count one {{tentativo}} * {{tentativi}}"
+        }
+    }
+}

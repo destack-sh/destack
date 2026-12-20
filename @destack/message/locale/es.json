@@ -1,0 +1,79 @@
+{
+    "package": "package-01a10cd5-8ec8-7544-8686-f6c4b64d2d17",
+    "locale": "es",
+    "messages": {
+        "1xp29q3l7fvld": {
+            "source": "Read content key",
+            "locations": ["src/object/message.ts"],
+            "translation": "Leer clave de contenido"
+        },
+        "26ak3pp26snir": {
+            "source": "Messages",
+            "context": "title",
+            "locations": ["src/package.ts"],
+            "translation": "Mensajes"
+        },
+        "29vnevz6phm2u": {
+            "source": "Send messages for this space",
+            "locations": ["src/package.ts"],
+            "translation": "Enviar mensajes para este espacio"
+        },
+        "2pl5wsuyyxzta": {
+            "source": "Deliver messages to webhooks, push services and email",
+            "locations": ["src/package.ts"],
+            "translation": "Entregar mensajes a webhooks, servicios push y correo"
+        },
+        "2vl7lvojlgpy5": {
+            "source": "Send messages on a channel, email, push, webhook or a desktop.",
+            "locations": ["src/package.ts"],
+            "translation": "Envía mensajes por un canal, correo, push, webhook o a un escritorio."
+        },
+        "3r7s75hff9j62": {
+            "source": "Receive",
+            "context": "action",
+            "locations": ["src/object/message.ts"],
+            "translation": "Recibir"
+        },
+        "3vu1ub5pcebzi": {
+            "source": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{message}}",
+                "* {{messages}}"
+            ],
+            "locations": ["src/object/message.ts"],
+            "translation": ".input {$count :number} .match $count one {{mensaje}} * {{mensajes}}"
+        },
+        "isfipc6ss8xd": {
+            "source": "Read server key",
+            "locations": ["src/object/message.ts"],
+            "translation": "Leer clave del servidor"
+        },
+        "pf5knxhqjggg": {
+            "source": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{endpoint}}",
+                "* {{endpoints}}"
+            ],
+            "locations": ["src/object/endpoint.ts"],
+            "translation": ".input {$count :number} .match $count one {{endpoint}} * {{endpoints}}"
+        },
+        "qz42ot5dqjy2": {
+            "source": "Task",
+            "context": "title",
+            "locations": ["src/object/task.ts"],
+            "translation": "Tarea"
+        },
+        "yypufz2xfvfm": {
+            "source": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{attempt}}",
+                "* {{attempts}}"
+            ],
+            "locations": ["src/object/attempt.ts"],
+            "translation": ".input {$count :number} .match $count one {{intento}} * {{intentos}}"
+        }
+    }
+}
