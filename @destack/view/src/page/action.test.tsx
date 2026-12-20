@@ -300,6 +300,43 @@ test("run a field's own action over the page's on one key", () => {
     expect(ran).toEqual(["bold", "sidebar"]);
 });
 
+test("leave a disabled field action's key to the page's", () => {
+    // bind one key to the page's palette and to an editor's link, which needs a selection
+    const editor = document.createElement("div");
+    editor.contentEditable = "true";
+    document.body.append(editor);
+    onTestFinished(() => editor.remove());
+    const palette = defineAction({
+        name: "palette.open",
+        title: t`Open palette`,
+        icon: "search",
+        keybinding: "k",
+        focus: "any",
+    });
+    const link = defineAction({
+        name: "text.link",
+        title: t`Link`,
+        icon: "link",
+        keybinding: "k",
+        focus: "any",
+    });
+    const actions = new ActionRegistry();
+    const closing = new AbortController();
+    onTestFinished(() => closing.abort());
+    actions.listen(closing.signal);
+    const ran: string[] = [];
+    let isSelected = false;
+    actions.handle(palette, { run: () => void ran.push("palette") });
+    actions.handle(link, { run: () => void ran.push("link"), isEnabled: () => isSelected }, editor);
+
+    // press without a selection, then with one
+    pressOn(editor, "k");
+    isSelected = true;
+    pressOn(editor, "k");
+
+    expect(ran).toEqual(["palette", "link"]);
+});
+
 test("run a mounted view's keys in its own registry", () => {
     // handle the same key on the page and in a view mounted beside it
     const mounted = document.createElement("div");
