@@ -17,7 +17,9 @@ import {
     Loading,
     PageRoot,
     renderToString,
+    ViewMountContext,
 } from "@destack/view";
+import { testMount } from "@destack/view/test";
 import { defineView } from "@destack/view/declare";
 import { ViewServer } from "@destack/view/static";
 import { Scenario } from "@destack/scenario";
@@ -161,7 +163,7 @@ test("render shell regions and toaster", async () => {
             '<aside _hk=000002004140 data-slot="shell-start"><div _hk=00000200414140 data-slot="panel-content">Notebooks</div>' +
             '<div _hk=0000020041460 data-slot="shell-handle" role="separator" tabindex="0" aria-orientation="vertical" aria-label="Resize"></div></aside>' +
             '<main _hk=000002004190 data-slot="shell-content"></main>' +
-            '<section _hk=0000020041k1 aria-label="Notifications" aria-live="polite" aria-relevant="additions text" aria-atomic="false" tabindex="-1" data-slot="toaster" data-position="bottom-right">' +
+            '<section _hk=0000020041l1 aria-label="Notifications" aria-live="polite" aria-relevant="additions text" aria-atomic="false" tabindex="-1" data-slot="toaster" data-position="bottom-right">' +
             '<ol popover="manual" data-slot="toaster-stack" style="--x-height:0px"></ol></section></div>',
     );
 });
@@ -225,6 +227,9 @@ test.each(RENDERED)("render %s to a string", async (_exported, scenario) => {
         },
         new AbortController().signal,
     );
+
+    // give the part a mount
+    const mount = testMount(null);
     const warned = warn.mock.calls.length;
     const errored = error.mock.calls.length;
     const html = renderToString(() => (
@@ -234,7 +239,10 @@ test.each(RENDERED)("render %s to a string", async (_exported, scenario) => {
             actions={actions}
             sprite={new IconSprite(new IconLibrary([]), new IconSpriteMarkup())}
         >
-            {scenario.render?.(Scenario.properties(scenario))}
+            {/* Mounted part */}
+            <ViewMountContext value={() => mount}>
+                {scenario.render?.(Scenario.properties(scenario))}
+            </ViewMountContext>
         </PageRoot>
     ));
 
