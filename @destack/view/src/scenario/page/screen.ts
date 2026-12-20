@@ -272,9 +272,18 @@ export class Screen {
             y: box.top + (position?.y ?? box.height / 2),
         };
 
-        // refuse a point another element covers, which takes the free pointer instead
+        // take a point beside the element on a container around it, as a person points into it
         const hit = document.elementFromPoint(point.x, point.y);
-        if (!isPressed && hit !== null && hit !== element && !element.contains(hit)) {
+        const isBeside =
+            point.x < box.left || point.x > box.right || point.y < box.top || point.y > box.bottom;
+        const isReached =
+            hit === null ||
+            hit === element ||
+            element.contains(hit) ||
+            (isBeside && hit.contains(element));
+
+        // refuse a point another element covers, which takes the free pointer instead
+        if (!isPressed && !isReached) {
             const layers = document
                 .elementsFromPoint(point.x, point.y)
                 .map((each) => Screen.#label(each))
