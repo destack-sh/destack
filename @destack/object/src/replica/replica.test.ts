@@ -858,16 +858,11 @@ test("end waits on dropped shapes", async () => {
         (subscription) => store.source.buildReplica(subscription).queries,
     );
     const documents = Shape.replicaName(DURABLE_PUBLICATION);
-    let initialParameters: string | undefined;
     const publisher: sync.Publisher = {
         stream: published.stream,
         request: async (subscription) => {
-            if (subscription.name === documents) {
-                const parameters = JSON.stringify(subscription.parameters);
-                initialParameters ??= parameters;
-                if (parameters === initialParameters) {
-                    return;
-                }
+            if (subscription.name === documents && subscription.waiting !== undefined) {
+                return;
             }
             await published.request(subscription);
         },
