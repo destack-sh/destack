@@ -17,7 +17,7 @@ const JOURNEYS = [
             "new",
             "add",
             "remove",
-            "update",
+            "upgrade",
             "dev",
             "check",
             "fix",
@@ -97,10 +97,10 @@ const COMMANDS = {
         load: async (context) =>
             (await context.module(() => import("../checkout/dependency.ts"))).removeCommand,
     },
-    update: {
-        description: "Update the checkout's package's dependencies within their ranges",
+    upgrade: {
+        description: "Upgrade the checkout's package's dependencies within their ranges",
         load: async (context) =>
-            (await context.module(() => import("../checkout/dependency.ts"))).updateCommand,
+            (await context.module(() => import("../checkout/dependency.ts"))).upgradeCommand,
     },
     dev: {
         description: "Install a checkout's package in the space and push it on each change",

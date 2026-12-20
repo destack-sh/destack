@@ -34,8 +34,8 @@ export const removeCommand: CommandBody = {
     },
 };
 
-/** Update the package's dependencies in the working directory within their ranges. */
-export const updateCommand: CommandBody = {
+/** Upgrade the package's dependencies in the working directory within their ranges. */
+export const upgradeCommand: CommandBody = {
     rest: { name: "packages", usage: "package" },
     async run({ rest }, context) {
         const { environment } = context;
