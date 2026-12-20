@@ -735,13 +735,19 @@ test("move a deleted repository to the trash", async () => {
     const created = await line(terminal, ["repository", "new", ...repository, "--json"]);
     const { id } = schema.looseObject({ id: schema.string() }).parse(JSON.parse(created.output));
     const deleted = await line(terminal, ["repository", id, "delete"]);
+    const updated = await line(terminal, ["repository", id, "update", "--name", "docs"]);
 
-    // expect the trash receipt with its title
-    expect([deleted.code, deleted.output, deleted.error]).toEqual([
-        0,
-        `Moved  repository 'site' to the trash ${id}\n`,
-        "",
-    ]);
+    // expect the trash receipt with its title, then a refusal telling how to restore
+    expect({
+        deleted: [deleted.code, deleted.output, deleted.error],
+        updated: [updated.code, updated.error],
+    }).toEqual({
+        deleted: [0, `Moved  repository 'site' to the trash ${id}\n`, ""],
+        updated: [
+            1,
+            `error  cannot change repository '${id}': in the trash, so call 'restore' first\nreason  @destack/object OBJECT_BLOCKED\n`,
+        ],
+    });
 });
 
 test("watch objects", async () => {
