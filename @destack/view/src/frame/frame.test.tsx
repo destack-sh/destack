@@ -105,6 +105,7 @@ function frameApp() {
     const frame = new Frame({
         navigate: (path, history, state) => void shell.navigated.push({ path, history, state }),
         traverse: (delta) => void shell.traversed.push(delta),
+        leave: () => {},
         open: (object, placement) => void shell.opened.push({ object, placement }),
         run: (action, input) => void shell.ran.push({ action, input }),
         blur: (direction) => void shell.blurred.push(direction),

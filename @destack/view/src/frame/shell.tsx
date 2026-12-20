@@ -185,6 +185,7 @@ export class Shell {
                 navigate: (path, history, state) =>
                     this.#channel.notify("navigation.navigate", { path, history, state }),
                 traverse: (delta) => this.#channel.notify("navigation.traverse", { delta }),
+                leave: (url, history) => this.#channel.notify("navigation.leave", { url, history }),
             },
             environment.navigation,
         );

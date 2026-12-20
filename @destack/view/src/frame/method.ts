@@ -15,7 +15,7 @@ import { FramePlacement } from "./placement.ts";
 export { FramePlacement };
 
 /** The format of the protocol both sides of a frame speak. */
-export const FRAME_FORMAT = new Format("@destack/view", "frame", { current: 20, oldest: 20 });
+export const FRAME_FORMAT = new Format("@destack/view", "frame", { current: 21, oldest: 21 });
 
 /** A side of a frame: the framed app, or the shell around it. */
 export type FrameSide = "frame" | "shell";
@@ -308,6 +308,14 @@ export const FRAME_METHODS = {
     "navigation.traverse": FrameMethod.define({
         from: "frame",
         parameters: schema.object({ delta: schema.number().int() }),
+    }),
+    /** Ask to leave the app for a URL, loaded as the tab's document in a new or the same entry. */
+    "navigation.leave": FrameMethod.define({
+        from: "frame",
+        parameters: schema.object({
+            url: schema.url(),
+            history: schema.enum(["push", "replace"]),
+        }),
     }),
     /** Set what the app shows. */
     "document.set": FrameMethod.define({ from: "frame", parameters: FrameDocument }),

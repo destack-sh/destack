@@ -96,6 +96,7 @@ function showBoard(options: {
     const frame = new Frame({
         navigate: () => {},
         traverse: () => {},
+        leave: () => {},
         open: () => {},
         run: () => {},
         blur: () => {},
