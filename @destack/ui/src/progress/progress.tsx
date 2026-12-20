@@ -39,21 +39,23 @@ const turn = style.keyframes({
 
 /** The styles of a progress bar and its range. */
 const styles = style.create({
+    // a line of the label and value, the track or circle wrapping below at full width
     progress: {
-        display: "grid",
-        gridTemplateColumns: "minmax(0, 1fr) auto",
+        display: "flex",
+        flexWrap: "wrap",
         alignItems: "baseline",
         rowGap: space[2],
         columnGap: space[2],
         width: "100%",
     },
     label: {
-        gridColumn: "1",
+        flexGrow: 1,
+        flexBasis: 0,
         minWidth: 0,
         fontWeight: weight.medium,
     },
     track: {
-        gridColumn: "1 / -1",
+        flexBasis: "100%",
         outlineStyle: { default: "none", [media.forcedColors]: "solid" },
         outlineWidth: stroke.border,
         outlineOffset: `calc(-1 * ${stroke.border})`,
@@ -75,8 +77,7 @@ const styles = style.create({
         transitionTimingFunction: motion.easingStandard,
     },
     value: {
-        gridColumn: "2",
-        justifySelf: "end",
+        marginInlineStart: "auto",
         color: color.mutedForeground,
         fontVariantNumeric: "tabular-nums",
     },
