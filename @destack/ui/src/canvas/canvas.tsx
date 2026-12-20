@@ -793,11 +793,31 @@ function LabelEditor(properties: {
     readonly shape: CanvasShape;
     readonly canvas: CanvasState;
 }): JSX.Element {
-    const settle = (value: string): void => {
-        const { shape, canvas } = properties;
+    // grow a note or box to its text, from the height it had when the edit began
+    const base = untrack(() => properties.shape);
+    const grown = (area: HTMLTextAreaElement): CanvasShape => {
+        // add the label's padding above and below to the text's own height
+        const label = present(area.parentElement, "a label editor's label");
+        const padding = getComputedStyle(label);
+        const inset = parseFloat(padding.paddingBlockStart) + parseFloat(padding.paddingBlockEnd);
+
+        return CanvasState.grow({ ...base, label: area.value }, area.scrollHeight + inset);
+    };
+
+    // end the edit with the text and its height
+    const settle = (area: HTMLTextAreaElement): void => {
+        // stop editing with the grown shape
+        const { canvas } = properties;
+        const shape = grown(area);
         canvas.edit(undefined);
-        if (value !== shape.label) {
-            canvas.change({ ...shape, label: value });
+
+        // change the shape when its text or height differ
+        if (JSON.stringify(shape) !== JSON.stringify(base)) {
+            canvas.change(shape);
+        }
+        // drop the preview otherwise
+        else {
+            canvas.revert();
         }
     };
 
@@ -807,7 +827,8 @@ function LabelEditor(properties: {
             rows={1}
             value={untrack(() => properties.shape.label)}
             ref={(created: HTMLTextAreaElement) => queueMicrotask(() => created.focus())}
-            onBlur={(event) => settle(event.currentTarget.value)}
+            onInput={(event) => properties.canvas.preview([grown(event.currentTarget)])}
+            onBlur={(event) => settle(event.currentTarget)}
             onKeyDown={(event) => {
                 if (
                     event.key === "Escape" ||

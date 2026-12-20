@@ -317,6 +317,35 @@ export const canvasDraw = defineScenario({
     ],
 });
 
+/** Write a long note, which grows to its text as it is written. */
+export const canvasGrow = defineScenario({
+    of: Canvas,
+    interaction: viewInteraction,
+    name: "grow",
+    layout: "fullscreen",
+    render: () => <Plan />,
+    when: [
+        { focus: PLANE },
+        { press: "n" },
+        { click: PLANE, position: { x: 1040, y: 470 } },
+        {
+            fill: EDITOR,
+            value: "Release checklist\nWrite the notes\nTag the build\nTell support\nPost the update\nWatch the errors for a day\nThank everyone who helped",
+        },
+        {
+            press: "Escape",
+            then: [
+                {
+                    count: {
+                        text: "Release checklist Write the notes Tag the build Tell support Post the update Watch the errors for a day Thank everyone who helped",
+                    },
+                    is: 1,
+                },
+            ],
+        },
+    ],
+});
+
 /** Copy the decision with its key, bring the copy forward and nudge it, then leave it. */
 export const canvasDuplicate = defineScenario({
     of: Canvas,

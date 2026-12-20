@@ -2260,6 +2260,17 @@ export class CanvasState {
         return Math.max(1, lines) * LINE_HEIGHT;
     }
 
+    /** Grow a note or box to fit its text's height, never below its own. */
+    static grow(shape: CanvasShape, height: number): CanvasShape {
+        // leave other kinds, and boxes their text fits
+        const { form } = shape;
+        if ((form.kind !== "note" && form.kind !== "box") || height <= form.height) {
+            return shape;
+        }
+
+        return { ...shape, form: { ...form, height: Math.ceil(height) } };
+    }
+
     /** Read the box around some points. */
     static around(points: readonly CanvasPoint[]): CanvasBox {
         // span the least and most coordinates

@@ -694,6 +694,18 @@ test("turn an elbow once between diagonal shapes, else zigzag or run straight be
     });
 });
 
+test("grow a note or box to its text, never below its own height", () => {
+    const note = shapeOf("note", null, { kind: "note", width: 200, height: 200 });
+    const box = shapeOf("box", null, BOX);
+
+    // grow the note past its height, and leave a box whose text fits
+    expect([
+        CanvasState.grow(note, 260.4).form,
+        CanvasState.grow(note, 120).form,
+        CanvasState.grow(box, 30).form,
+    ]).toEqual([{ kind: "note", width: 200, height: 261 }, note.form, BOX]);
+});
+
 test("free the ends of arrows bound to a removed shape where they met it", () => {
     // bind an arrow from a box to a diamond, then remove the diamond
     const arrow: CanvasForm = {
