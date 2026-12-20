@@ -34,7 +34,7 @@ export const stackBuild: BuildExtension = {
 
         return [workloadPlugin(workloads)];
     },
-    describe(compilation, bundle) {
+    describeOutput(compilation, bundle) {
         // describe each declared workload by the declarations its entry imports, and the hook workload by its own
         const workloads: Record<string, WorkloadDescription> = {};
         for (const workload of runnable(compilation)) {
