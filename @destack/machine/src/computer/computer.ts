@@ -647,11 +647,19 @@ export class Computer implements AsyncDisposable {
         );
         stack.defer(() => database.close());
 
-        // take the machine the database belongs to, else the device's record, else a new one
+        // refuse a device record of another machine than the database's
         const owner = await database.log.owner();
         const [existing] = await device.database
             .select({ id: computer.table.machineId })
             .from(computer.table);
+        if (owner !== undefined && existing !== undefined && existing.id !== owner) {
+            throw MachineError.of(
+                "CONFIGURATION_BROKEN",
+                `cannot start the machine: the device records '${existing.id}', but its database belongs to '${owner}'`,
+            );
+        }
+
+        // take the machine the database belongs to, else the device's record, else a new one
         const machineId =
             options.machineId ??
             (owner === undefined ? undefined : MACHINE_IDENTIFIER.parse(owner)) ??

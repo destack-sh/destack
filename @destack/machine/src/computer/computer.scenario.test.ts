@@ -77,6 +77,30 @@ test("restart as the machine its database belongs to", async () => {
     expect(second.machine.id).toEqual(claimed);
 });
 
+test("refuse a device record of another machine", async () => {
+    // start two machines, then move the second's machine database beside the first's device
+    const first = await TestComputer.open();
+    const { directory, environment, world } = first;
+    const claimed = first.machine.id;
+    await first.close();
+    const second = await TestComputer.open({ world });
+    const recorded = second.machine.id;
+    await second.close();
+    for (const name of ["machine.db", "machine.db-wal", "machine.db-shm"]) {
+        await environment.files.remove(join(directory, name), { force: true });
+        if (await environment.files.exists(join(second.directory, name))) {
+            await environment.files.copyFile(join(second.directory, name), join(directory, name));
+        }
+    }
+
+    // expect the start in the first directory refused
+    expect(await refusal(TestComputer.open({ directory, world }))).toEqual([
+        "INTERNAL_SERVER_ERROR",
+        "CONFIGURATION_BROKEN",
+        `cannot start the machine: the device records '${claimed}', but its database belongs to '${recorded}'`,
+    ]);
+});
+
 test("answer at loopback or relay", async () => {
     // enroll a computer without a relay, and one through the region's relay
     const world = await TestWorld.open();
