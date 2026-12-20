@@ -87,16 +87,15 @@ export const Grant = {
     },
 
     /**
-     * Read what a delegated caller may use, each installation within its space's grant.
+     * Read what a delegated caller may use in a scope chain, each installation within its space.
      *
      * A person's consent to an app gives at most what the app's space lets it do for its users now.
-     * A replica of a space lacks its grants, so it uses the consent and the space decides.
+     * A store outside the grants' home uses the consent alone, and the home decides.
      */
     async usable(
         reader: Pick<Snapshot, "read">,
         context: AccessContext,
         chain: readonly string[],
-        homes: readonly string[],
     ): Promise<GrantPermission[] | undefined> {
         // leave a caller under no grant, or acting for anyone but a person
         const permissions = Grant.permissions(context);
@@ -104,9 +103,9 @@ export const Grant = {
             return permissions;
         }
 
-        // keep each home space's entries within its live grant to its installation
+        // keep each reached space's entries within its live grant to its installation
         const installations = context.actors.filter(
-            (actor) => principal.installation.is(actor) && homes.includes(actor.scope),
+            (actor) => principal.installation.is(actor) && chain.includes(actor.scope),
         );
         if (installations.length === 0) {
             return permissions;

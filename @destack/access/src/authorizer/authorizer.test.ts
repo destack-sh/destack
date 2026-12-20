@@ -796,16 +796,22 @@ databaseTest(
         await approve([editing("a")]);
         await expectEditable(database, authorizer, node, delegated(alice, forAlice), ["a"]);
 
-        // predict with alice's grant alone in a replica of the space, which bounds it at home
+        // keep the bound beside a replica record, since grants live here
         await database.transaction(async (transaction) => {
             await transaction
                 .insert(replica)
                 .values({ name: "space", scope: "personal", tables: [] });
         });
-        await expectEditable(database, authorizer, node, delegated(alice, forAlice), ["a", "b"]);
+        await expectEditable(database, authorizer, node, delegated(alice, forAlice), ["a"]);
         await database.transaction(async (transaction) => {
             await transaction.delete(replica).where(eq(replica.scope, "personal"));
         });
+
+        // use alice's grant alone where grants are replicated, which their home bounds
+        const replicating = new Authorizer(policies, mappings, {
+            replicated: new Set([accessGrant]),
+        });
+        await expectEditable(database, replicating, node, delegated(alice, forAlice), ["a", "b"]);
 
         // narrow a grant of b in every scope alike, which the space never approved
         const everywhere = await grant(alice, "alice", assistant, [

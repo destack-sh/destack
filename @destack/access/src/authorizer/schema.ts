@@ -180,6 +180,9 @@ export class AccessSchema {
     /** The tables the database stores rows of, every mapped one when absent. */
     readonly #tables: ReadonlySet<Table> | undefined;
 
+    /** Whether grants live in this database, rather than in a replica of their home. */
+    readonly isGrantHome: boolean;
+
     /** The object types whose access rows live in this database, rather than as replicas. */
     readonly local: readonly ObjectTypeReference[];
 
@@ -284,6 +287,7 @@ export class AccessSchema {
 
         // list the types whose access rows this database stores
         const replicated = options.replicated ?? new Set<Table>();
+        this.isGrantHome = !replicated.has(accessGrant);
         this.local = this.#localTypes(replicated);
         this.replicated = this.#replicatedTypes(replicated);
         this.scoped = this.#scopedTypes(replicated);
