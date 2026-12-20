@@ -27,6 +27,7 @@ import {
     type RenderProperties,
 } from "@destack/view/declare";
 import { BoundaryFailure } from "../boundary/index.ts";
+import { CollapsibleIndicator, CollapsibleTrigger } from "../collapsible/index.ts";
 import { ActionButton, type ActionButtonProperties } from "../action/index.ts";
 import { CollectionBuilder } from "../collection/index.ts";
 import { Icon } from "../icon/index.ts";
@@ -313,6 +314,27 @@ export function PanelGroupLabel(
     return renderElement("div", "panel-group-label", properties, [text.xs, styles.groupLabel], {
         id: group?.label,
     });
+}
+
+/** Render a group's label that collapses the rest of the group, its caret at its end. */
+export function PanelGroupTrigger(
+    properties: PanelElementProperties<JSX.HTMLAttributes<HTMLElement>>,
+): JSX.Element {
+    // label the group around it, as a plain label does
+    const group = useContext(PanelGroupContext);
+    group?.labels.add(group.label);
+    const rest = omit(properties, "children", "xstyle");
+
+    return (
+        <CollapsibleTrigger
+            {...rest}
+            id={group?.label}
+            xstyle={[text.xs, styles.groupLabel, properties.xstyle]}
+        >
+            {properties.children}
+            <CollapsibleIndicator />
+        </CollapsibleTrigger>
+    );
 }
 
 /** Render an action's button in the corner of a group, such as one that adds an entry. */
