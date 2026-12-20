@@ -9,6 +9,7 @@ import {
     type ObjectType,
     Presentation,
     type TextSchema,
+    TimeUnit,
     type TextSpan,
 } from "@destack/object";
 import { Markdown } from "@destack/object/markdown";
@@ -22,6 +23,7 @@ import {
     TABLE,
 } from "@destack/db";
 import {
+    Duration,
     type JsonObject,
     JsonValue,
     nth,
@@ -160,7 +162,8 @@ type ValueSchema = schema.Infer<typeof ValueSchema>;
 type FlagType = "string" | "integer" | "number" | "boolean";
 
 /** A flag's value type, enumeration and identity, as its property's JSON Schema gives them. */
-type FlagShape = Pick<Flag, "type" | "values" | "titles" | "identity" | "isKeyed" | "label">;
+type FlagShape = Pick<Flag, "type" | "values" | "titles" | "identity" | "isKeyed" | "label"> &
+    Partial<Pick<Flag, "isNullable">>;
 
 /** One field a flag refers to. */
 export class Flag {
@@ -178,6 +181,8 @@ export class Flag {
     readonly identity?: string;
     /** Whether the flag also takes the objects' keys. */
     readonly isKeyed: boolean;
+    /** Whether the flag takes null, which clears its value. */
+    readonly isNullable: boolean;
     /** The field's label, absent for a field without one. */
     readonly label?: string;
 
@@ -188,6 +193,7 @@ export class Flag {
         this.path = path;
         this.type = shape.type;
         this.isKeyed = shape.isKeyed;
+        this.isNullable = shape.isNullable ?? false;
         if (shape.values !== undefined) {
             this.values = shape.values;
         }
@@ -252,12 +258,13 @@ export class Flag {
             return title === undefined ? value : `${value} (${title})`;
         });
         const choices = titled === undefined ? "" : `: ${titled.join(", ")}`;
-        const argument =
+        const values =
             this.identity === undefined
                 ? (this.values?.join("|") ?? this.type)
                 : this.isKeyed
                   ? "key|id"
                   : "id";
+        const argument = this.isNullable ? `${values}|null` : values;
 
         return this.type === "boolean"
             ? { type: "boolean", description: `Set ${words}` }
@@ -274,7 +281,7 @@ export class Flag {
             if (named === undefined) {
                 throw CliError.of(
                     "USAGE_INVALID",
-                    `--'${this.name}' value '${text}' is invalid: unknown`,
+                    `option '--${this.name}' value '${text}' is invalid: unknown`,
                 );
             }
             value = named;
@@ -297,7 +304,7 @@ export class Flag {
             if (this.values !== undefined && !this.values.includes(text)) {
                 throw CliError.of(
                     "USAGE_INVALID",
-                    `--'${this.name}' is invalid: takes one of '${this.values.join(", ")}'`,
+                    `option '--${this.name}' is invalid: takes '${this.values.join("', '")}'`,
                 );
             }
             value = text;
@@ -375,12 +382,12 @@ export class FileFlag extends Flag {
         if (!isAccepted(type, this.limits)) {
             throw CliError.of(
                 "USAGE_INVALID",
-                `--'${this.name}' file '${path}' is invalid: wrong file type ${type}`,
+                `option '--${this.name}' file '${path}' is invalid: wrong file type ${type}`,
             );
         } else if (most !== undefined && size > most) {
             throw CliError.of(
                 "USAGE_INVALID",
-                `--'${this.name}' file '${path}' is invalid: takes at most ${most} bytes`,
+                `option '--${this.name}' file '${path}' is invalid: takes at most ${most} bytes`,
             );
         }
     }
@@ -408,6 +415,27 @@ export class DayFlag extends Flag {
             type: "string",
             description: `${this.title()}: a date such as 2026-10-09, or a day such as @tomorrow`,
             argument: "date|@day",
+        };
+    }
+}
+
+/** A flag of a duration field, taking a duration such as 1h 30m or PT1H30M. */
+export class DurationFlag extends Flag {
+    /** Refer to a duration field by its name and path. */
+    constructor(name: string, path: readonly string[], label: string | undefined) {
+        super(name, path, {
+            type: "integer",
+            isKeyed: false,
+            ...(label === undefined ? {} : { label }),
+        });
+    }
+
+    /** Describe the flag's command-line option: the durations it takes. */
+    override option(): CommandOption {
+        return {
+            type: "string",
+            description: `${this.title()}: a duration such as 1h 30m, 2d or PT1H30M`,
+            argument: "duration",
         };
     }
 }
@@ -1076,6 +1104,21 @@ export class FlagSet {
 
             return date;
         }
+        // read a duration as a count of its field's unit, refusing other text
+        else if (field?.type === "duration" && typeof literal === "string") {
+            const duration = Duration.read(literal);
+            const type = this.type.valueType(nth(path, 0));
+            if (type.kind !== "duration") {
+                throw new TypeError(`field '${path.join(".")}' is invalid: not a duration`);
+            } else if (duration === undefined) {
+                throw CliError.of(
+                    "USAGE_INVALID",
+                    `'${path.join(".")}' is invalid: takes a duration, such as 1h 30m or PT1H30M`,
+                );
+            }
+
+            return TimeUnit.count(Duration.milliseconds(duration), type.unit);
+        }
         // key a person for a subject field of people
         else if (
             field?.type === "subject" &&
@@ -1128,6 +1171,8 @@ export class FlagSet {
                 return [new DayFlag(name, path, label, "integer")];
             } else if (prefix.length === 0 && type.fields[property]?.type === "date") {
                 return [new DayFlag(name, path, label, "string")];
+            } else if (prefix.length === 0 && type.fields[property]?.type === "duration") {
+                return [new DurationFlag(name, path, label)];
             }
 
             // take a scalar, a reference by its identifier, and the scalars of a structured value where nested
@@ -1149,7 +1194,9 @@ export class FlagSet {
             }
             // take a reference as one flag of its identifier
             else if (identifier !== undefined) {
-                return [new Flag(name, [...path, "id"], { ...identifier, ...labeled })];
+                const isNullable = FlagSet.#isNullable(alternatives);
+
+                return [new Flag(name, [...path, "id"], { ...identifier, ...labeled, isNullable })];
             }
             // take the scalars of a nested structured value
             else if (nested !== undefined) {
@@ -1176,6 +1223,20 @@ export class FlagSet {
             }
 
             return parsed.data.type === "null" ? [] : [parsed.data];
+        });
+    }
+
+    /** Report whether a value takes null, as one of its alternatives. */
+    static #isNullable(values: readonly JsonValue[]): boolean {
+        return values.some((value) => {
+            // match null, or a union with null
+            const parsed = ValueSchema.safeParse(value);
+            const union = parsed.success ? (parsed.data.anyOf ?? parsed.data.oneOf) : undefined;
+
+            return (
+                parsed.success &&
+                (parsed.data.type === "null" || (union !== undefined && FlagSet.#isNullable(union)))
+            );
         });
     }
 

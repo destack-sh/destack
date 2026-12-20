@@ -134,6 +134,22 @@ const shape = defineObject(
     (method) => ({ create: method.create() }),
 );
 
+/** A chore with the time it takes. */
+const chore = defineObject(
+    {
+        name: "chore",
+        plural: "chores",
+        title: t`${plural(argument("count"), { one: "chore", other: "chores" })}`,
+        scope: space,
+        fields: { estimate: field.duration("millisecond").optional() },
+        access: {
+            permissions: { read: relation("owner"), write: relation("owner") },
+            reserved: ["read", "write"],
+        },
+    },
+    (method) => ({ create: method.create() }),
+);
+
 /** Tuesday 6 October 2026, 15:00 local time, when the flags are read. */
 const NOW = Date.UTC(2026, 9, 6, 15, 0);
 
@@ -282,7 +298,7 @@ test("filter lists by flags", () => {
             description: "The priority: low, normal, high",
             argument: "low|normal|high",
         },
-        { type: "string", description: "The assignee", argument: "id" },
+        { type: "string", description: "The assignee", argument: "id|null" },
     ]);
 
     // read each flag's values as any of them, the person for @me and local dates for time fields
@@ -341,7 +357,7 @@ test("build input from flags", async () => {
     expect(await refusal(() => flags.input({ priority: "urgent" }, {}, filter))).toEqual([
         "BAD_REQUEST",
         "USAGE_INVALID",
-        "--'priority' is invalid: takes one of 'low, normal, high'",
+        "option '--priority' is invalid: takes 'low', 'normal', 'high'",
     ]);
 });
 
@@ -388,6 +404,35 @@ test("read days as dates", async () => {
         "BAD_REQUEST",
         "USAGE_INVALID",
         "'start' is invalid: takes a date, such as 2026-10-09 or @friday",
+    ]);
+});
+
+test("read short and ISO 8601 durations", async () => {
+    const flags = FlagSet.input(chore, "create");
+    const filter = flags.filter(undefined, NOW, "UTC");
+
+    // read each form as milliseconds, then filter by one
+    expect([
+        flags.options()["estimate"]?.argument,
+        flags.input({ estimate: "90m" }, {}, filter),
+        flags.input({ estimate: "1h 30m" }, {}, filter),
+        flags.input({ estimate: "2d" }, {}, filter),
+        flags.input({ estimate: "PT45S" }, {}, filter),
+        Filter.parse("estimate > 1h", filter),
+    ]).toEqual([
+        "duration",
+        { estimate: 5_400_000 },
+        { estimate: 5_400_000 },
+        { estimate: 172_800_000 },
+        { estimate: 45_000 },
+        { estimate: { gt: 3_600_000 } },
+    ]);
+
+    // refuse text that is no duration
+    expect(await refusal(() => flags.input({ estimate: "soon" }, {}, filter))).toEqual([
+        "BAD_REQUEST",
+        "USAGE_INVALID",
+        "'estimate' is invalid: takes a duration, such as 1h 30m or PT1H30M",
     ]);
 });
 
