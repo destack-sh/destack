@@ -42,6 +42,13 @@ export const Contact = Object.assign(contactSchema, {
         return `${contact.medium}:${contact.address}`;
     },
 
+    /** Read a contact from its key, such as `email:carol@example.com`. */
+    read(key: string): Contact {
+        const [medium, ...address] = key.split(":");
+
+        return contactSchema.parse({ medium, address: address.join(":") });
+    },
+
     /** Reference a contact as a principal for relationships and invitations. */
     subject(contact: Contact): Subject {
         return principal.contact.reference(Scope.universe.id, Contact.key(contact));
