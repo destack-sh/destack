@@ -282,6 +282,10 @@ export const ChannelEnvelope = schema.object({
 
 /** An envelope's format and address, which every format shares, ignoring its other fields. */
 const ChannelEnvelopeAddress = ChannelEnvelope.pick({ format: true, to: true }).loose();
+/** The party and number of a send, read from a frame the node refuses. */
+const ChannelSendAddress = schema
+    .object({ kind: schema.literal("send"), from: schema.string(), id: schema.number().int() })
+    .loose();
 
 /** An open send of a party: its pages, then its answer or failure. */
 interface OpenSend {
@@ -1628,6 +1632,29 @@ export class ObjectChannel implements ObjectRemote {
             });
         };
 
+        // read a frame, failing a refused send back to its party
+        const read = (frame: unknown): ChannelFrame | undefined => {
+            // take a frame the schema accepts
+            const parsed = ChannelFrame.safeParse(frame);
+            if (parsed.success) {
+                return parsed.data;
+            }
+
+            // refuse a frame that names no send
+            const send = ChannelSendAddress.safeParse(frame);
+            if (!send.success) {
+                throw parsed.error;
+            }
+
+            // fail the send with the refusal, so its party stops waiting
+            const detail = schema.prettifyError(parsed.error);
+            const error = ObjectError.of("FRAME_INVALID", `frame is invalid: ${detail}`);
+            const failure = Failure.of(error);
+            notify({ kind: "fail", to: send.data.from, id: send.data.id, failure });
+
+            return undefined;
+        };
+
         return {
             notify,
             delivery: (token) => channel.delivery(token),
@@ -1672,9 +1699,12 @@ export class ObjectChannel implements ObjectRemote {
                         // take an untraced frame without a span, as its sender suppressed tracing
                         const envelope = ChannelEnvelope.parse(value);
                         if (!envelope.isTraced) {
-                            telemetry.untraced(() =>
-                                listener.receive(ChannelFrame.parse(envelope.frame)),
-                            );
+                            telemetry.untraced(() => {
+                                const frame = read(envelope.frame);
+                                if (frame !== undefined) {
+                                    listener.receive(frame);
+                                }
+                            });
                         }
                         // take a traced frame below its sender's trace, parsing it in the span
                         else {
@@ -1685,7 +1715,10 @@ export class ObjectChannel implements ObjectRemote {
                             const received = telemetry.context.with(parent, () =>
                                 scope.span("destack.channel.receive", {}, (span) => {
                                     // read the frame's kind and items, then take it
-                                    const frame = ChannelFrame.parse(envelope.frame);
+                                    const frame = read(envelope.frame);
+                                    if (frame === undefined) {
+                                        return;
+                                    }
                                     span.setAttribute(FRAME_ATTRIBUTE, frame.kind);
                                     if (
                                         frame.kind === "value" ||
