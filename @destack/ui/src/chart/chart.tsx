@@ -250,24 +250,24 @@ function ChartScene<
 
                     {textLength.render()}
 
-                    {/* Values */}
+                    {/* Values, by position as plain values */}
                     <Show when={properties.table}>
                         {(table) => (
                             <table data-slot="chart-table" {...style.attrs(visuallyHiddenStyle())}>
                                 <caption>{properties.label}</caption>
                                 <thead>
                                     <tr>
-                                        <For each={table().columns}>
-                                            {(column) => <th scope="col">{column.label}</th>}
+                                        <For each={table().columns} keyed={false}>
+                                            {(column) => <th scope="col">{column().label}</th>}
                                         </For>
                                     </tr>
                                 </thead>
                                 <tbody>
-                                    <For each={table().rows}>
+                                    <For each={table().rows} keyed={false}>
                                         {(row) => (
                                             <tr>
-                                                <For each={table().columns}>
-                                                    {(column) => <td>{cellOf(row, column)}</td>}
+                                                <For each={table().columns} keyed={false}>
+                                                    {(column) => <td>{cellOf(row(), column())}</td>}
                                                 </For>
                                             </tr>
                                         )}
