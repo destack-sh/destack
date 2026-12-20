@@ -42,6 +42,12 @@ export const SPAN_OUTERMOST_ATTRIBUTE = "destack.span.outermost";
 /** The attribute with a span's real seconds, on a span timed by another clock than the host's. */
 export const SPAN_ELAPSED_ATTRIBUTE = "destack.span.elapsed";
 
+/** The attribute with a failed span's domain reason when distinct from its HTTP code. */
+export const SPAN_REASON_ATTRIBUTE = "destack.error.reason";
+
+/** The attribute with a non-fault failure's message when span status stays unset. */
+export const SPAN_MESSAGE_ATTRIBUTE = "destack.error.message";
+
 /** The attribute with the message of a failed span's cause, which a wrapping refusal hides. */
 export const SPAN_CAUSE_ATTRIBUTE = "destack.error.cause";
 
@@ -176,7 +182,7 @@ export const SpanRunner = {
                     // fail a span by its own faults: a refusal is its caller's unless a server refused this client,
                     //  a cancellation its owner's, and a failure that states a wait is a retry's
                     const read = Failure.of(failure);
-                    const { code, message } = read;
+                    const { code, reason, message } = read;
                     errorCode = code;
                     if (isRecording) {
                         const isCancelled =
@@ -185,8 +191,13 @@ export const SpanRunner = {
                         const isWaiting = read.retryAfter !== undefined;
                         const isFault = !isCancelled && !isRefused && !isWaiting;
                         recordSpanException(span, failure);
+                        if (reason !== code) {
+                            span.setAttribute(SPAN_REASON_ATTRIBUTE, reason);
+                        }
                         if (isFault) {
                             span.setStatus({ code: SpanStatusCode.ERROR, message });
+                        } else if (message !== "") {
+                            span.setAttribute(SPAN_MESSAGE_ATTRIBUTE, message);
                         }
 
                         // record the cause a wrapping refusal keeps behind its message, on the span alone

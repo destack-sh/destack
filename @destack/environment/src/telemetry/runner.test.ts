@@ -79,20 +79,51 @@ test("fail spans by their own faults", async () => {
     });
     await run("starting", {}, failing(starting), { kind: "client" }).catch(() => undefined);
 
-    // expect the refusals unfailed with their type, the fault and the client's refused request failed,
-    //  the stopped call unfailed as its owner's, and the waiting call unfailed as a retry's
+    // expect the refusals unfailed with their type and message, the fault and the client's refused request failed,
+    //  the stopped call unfailed as its owner's, and the waiting call unfailed with its message
     const spans = simulation.telemetry.spans.map((span) => ({
         name: span.name,
         type: span.attributes["error.type"],
+        message: span.attributes["destack.error.message"],
         status: span.status.code,
     }));
     expect(spans).toEqual([
-        { name: "refused", type: "NOT_FOUND", status: SpanStatusCode.UNSET },
-        { name: "broken", type: "INTERNAL_SERVER_ERROR", status: SpanStatusCode.ERROR },
-        { name: "lookup", type: "NOT_FOUND", status: SpanStatusCode.UNSET },
-        { name: "request", type: "NOT_FOUND", status: SpanStatusCode.ERROR },
-        { name: "stopped", type: "CLIENT_CLOSED_REQUEST", status: SpanStatusCode.UNSET },
-        { name: "starting", type: "SERVICE_UNAVAILABLE", status: SpanStatusCode.UNSET },
+        {
+            name: "refused",
+            type: "NOT_FOUND",
+            message: "note 'groceries' not found",
+            status: SpanStatusCode.UNSET,
+        },
+        {
+            name: "broken",
+            type: "INTERNAL_SERVER_ERROR",
+            message: undefined,
+            status: SpanStatusCode.ERROR,
+        },
+        {
+            name: "lookup",
+            type: "NOT_FOUND",
+            message: "note 'groceries' not found",
+            status: SpanStatusCode.UNSET,
+        },
+        {
+            name: "request",
+            type: "NOT_FOUND",
+            message: undefined,
+            status: SpanStatusCode.ERROR,
+        },
+        {
+            name: "stopped",
+            type: "CLIENT_CLOSED_REQUEST",
+            message: "The operation was aborted.",
+            status: SpanStatusCode.UNSET,
+        },
+        {
+            name: "starting",
+            type: "SERVICE_UNAVAILABLE",
+            message: "the server is starting",
+            status: SpanStatusCode.UNSET,
+        },
     ]);
 });
 
