@@ -140,7 +140,7 @@ const NAMED_VALUE = /^@[a-z]+$/u;
 /** The shape of a calendar date, which a date the calendar lacks also has. */
 const DATE_SHAPE = /^\d{4}-\d{2}-\d{2}$/u;
 
-/** The short shape of a duration in w d h m s, as systemd and humantime read durations: 2d, 1h30m. */
+/** A duration in w d h m s, as systemd and humantime read durations, such as 2d or 1h30m. */
 const SHORT_DURATION = /^(?:(\d+)w)?(?:(\d+)d)?(?:(\d+)h)?(?:(\d+)m)?(?:(\d+)s)?$/u;
 
 /** The pattern of an identifier's JSON Schema, with the identity before its UUID. */
