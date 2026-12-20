@@ -1368,27 +1368,53 @@ export class ActionRegistry {
 
     /** List the objects an action runs on at an element, following the places that give them. */
     targets(action: Action, element: Element | null): ObjectReference[] {
-        // read the call's target from the places around the element
-        const { call } = action;
-        if (call?.target === undefined) {
-            return [];
-        }
-        const given = this.#resolve(action, element, {}).values[call.target];
+        return this.#references(action, element, action.call?.target);
+    }
 
-        // read none where no place gives the target, and refuse a target that is no reference
+    /** Read the objects whose values an action shows: its targets, else the parents it adds to. */
+    objects(action: Action, element: Element | null): ObjectReference[] {
+        const { call } = action;
+
+        return this.#references(action, element, call?.target ?? call?.parent);
+    }
+
+    /** Read the one type a call's parents input takes. */
+    static #parentType(call: ActionCall): ObjectTypeReference {
+        // refuse a call without a parents input of one type
+        const types = call.inputs.find((each) => each.name === call.parent)?.objects?.types;
+        if (types === undefined || types === "any" || types.length !== 1) {
+            throw new TypeError(
+                `action call '${call.object.name}.${call.method}' takes no parents of one type`,
+            );
+        }
+
+        return present(types[0], "the parents input's type");
+    }
+
+    /** Read the objects an input of an action takes from the places around the element. */
+    #references(
+        action: Action,
+        element: Element | null,
+        input: string | undefined,
+    ): ObjectReference[] {
+        // read none without the input or where no place gives it
+        const given =
+            input === undefined ? undefined : this.#resolve(action, element, {}).values[input];
+
+        // refuse a value that is no reference
         return given === undefined
             ? []
             : schema.array(ObjectReference).parse(Array.isArray(given) ? given : [given]);
     }
 
-    /** Follow the rows of an action's targets, telling each value they have once. */
+    /** Follow the rows of the objects an action shows, telling each value they have once. */
     follow(
         action: Action,
         input: ActionInput,
         targets: readonly ObjectReference[],
         tell: (values: readonly JsonValue[]) => void,
     ): () => void {
-        // follow nothing without a call or targets
+        // follow nothing without a call or objects
         const { call } = action;
         const closing = new AbortController();
         if (call === undefined || targets.length === 0) {
@@ -1408,12 +1434,19 @@ export class ActionRegistry {
                 this.#host?.clients.get(scope),
                 `the page's client of scope '${scope}'`,
             );
+            // read the targets as the called type, and parents as the type the parents input takes
+            const type =
+                call.target === undefined
+                    ? client.$type(ActionRegistry.#parentType(call))
+                    : call.object;
             const where = { id: { in: references.map(({ id }) => id) } };
-            const followed = client.$collection(call.object).findMany({ where }).subscribe();
+            const followed = client.$collection(type).findMany({ where }).subscribe();
             const live = Subscription.counted(followed, client.$environment.scheduler);
             try {
                 for await (const rows of Subscription.values(live, stopping)) {
-                    const values = rows.map((row) => call.chosen(input, JsonValue.object(row)));
+                    const values = rows.map((row) =>
+                        call.chosen(input, JsonValue.object(row), type),
+                    );
                     read.set(scope, values);
                     if (read.size === spaces.size) {
                         // tell each value once, in the order the rows have them
