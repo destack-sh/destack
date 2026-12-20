@@ -2,7 +2,7 @@ import type { SelectRecord, Table, RelationalQueryBuilder } from "@destack/db";
 import type { PermissionReference, Decision } from "@destack/access";
 import type { JsonObject, JsonValue } from "@destack/schema";
 import type * as sync from "@destack/sync";
-import type { EventRequest, LookupRequest } from "../hook/record.ts";
+import type { EventRequest, ExpandRequest, LookupRequest } from "../hook/record.ts";
 import type { BranchEntry } from "../branch/entry.ts";
 import type { BranchWrite } from "../branch/write.ts";
 
@@ -33,6 +33,8 @@ export interface Session {
     ) => Promise<void>;
     /** List a page of the subjects of a type with a permission on an object. */
     readonly lookup: (request: LookupRequest) => Promise<readonly sync.Subject[]>;
+    /** List a page of the principals in a subject set. */
+    readonly expand: (request: ExpandRequest) => Promise<readonly sync.Subject[]>;
     /** Run calls as their authors over some rows and undo them, answering the rows they change. */
     readonly rehearse: (
         over: readonly BranchWrite[],

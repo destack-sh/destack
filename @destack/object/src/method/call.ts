@@ -907,6 +907,30 @@ export class MethodCall<
         throw this.#unauthorized();
     }
 
+    /** List a page of the principals in a subject set, through nested sets (Expand). */
+    expand(
+        set: Subject,
+        page: { readonly after?: string; readonly limit: number },
+    ): Promise<readonly Subject[]> {
+        // expand through the store's authorizer, else through the hook's session
+        const location = this.#location;
+        if (location.kind === "store" && !location.isPredicted) {
+            const { authorizer } = location.authorization;
+
+            return authorizer.expand(this.snapshot, set, page);
+        } else if (location.kind === "sandbox") {
+            return location.session.expand({
+                set,
+                page: {
+                    ...(page.after === undefined ? {} : { after: page.after }),
+                    limit: page.limit,
+                },
+            });
+        }
+
+        throw this.#unauthorized();
+    }
+
     /** Run calls as their authors over some rows and undo them, returning the rows they change. */
     async rehearse(
         over: readonly BranchWrite[],

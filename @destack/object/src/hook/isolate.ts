@@ -164,6 +164,13 @@ export class Isolate {
 
             return subjects.map((subject) => Subject.parse(subject));
         }
+        // list the principals in a subject set
+        else if (asked.kind === "expand") {
+            const { set, page } = asked.expand;
+            const principals = await context.expand(set, page);
+
+            return principals.map((subject) => Subject.parse(subject));
+        }
         // rehearse calls over rows
         else if (asked.kind === "rehearse") {
             return schema.json().parse(await context.rehearse(asked.over, asked.calls));

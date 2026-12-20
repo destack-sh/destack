@@ -298,6 +298,16 @@ export const LookupRequest = schema.object({
 /** A page of the subjects of a type with a permission on an object, as a hook asks for it. */
 export type LookupRequest = schema.Infer<typeof LookupRequest>;
 
+/** A page of the principals in a subject set, as a hook asks for it. */
+export const ExpandRequest = schema.object({
+    /** The subject set. */
+    set: Subject,
+    /** Where the page starts and how many principals it lists. */
+    page: LookupRequest.shape.page,
+});
+/** A page of the principals in a subject set, as a hook asks for it. */
+export type ExpandRequest = schema.Infer<typeof ExpandRequest>;
+
 /** A hook's request to its store in its mutation's session. */
 export const SessionRequest = schema.object({
     /** The session of the mutation the hook runs in. */
@@ -361,6 +371,12 @@ export const SessionRequest = schema.object({
             kind: schema.literal("lookup"),
             /** The lookup. */
             lookup: LookupRequest,
+        }),
+        schema.object({
+            /** List a page of the principals in a subject set. */
+            kind: schema.literal("expand"),
+            /** The expansion. */
+            expand: ExpandRequest,
         }),
         schema.object({
             /** Update the hook's target. */
