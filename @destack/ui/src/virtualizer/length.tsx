@@ -31,7 +31,13 @@ export class Length {
             ownedWrite: true,
         });
         const size = createElementSize(element);
-        this.pixels = () => size.width ?? undefined;
+
+        // read nothing before the element is in the document, which measures zero
+        this.pixels = () => {
+            const width = size.width;
+
+            return width !== null && element()?.isConnected === true ? width : undefined;
+        };
         this.#length = length;
         this.#setElement = setElement;
     }
