@@ -146,6 +146,7 @@ export function testScenario(scenario: Scenario, types: readonly DriverType[]): 
 export function testImages(
     module: URL,
     variables: Readonly<Record<string, string>> = {},
+    shared: Readonly<Record<string, SharedImages>> = {},
 ): (project: TestProject) => Promise<() => Promise<void>>;
 ```
 

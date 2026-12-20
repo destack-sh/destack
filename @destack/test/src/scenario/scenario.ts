@@ -635,7 +635,7 @@ async function imageOf(
     // key it by the scenario and the moment its world starts at
     const key = `${scenario.package.name}/${scenario.name}@${new Date(start).toISOString()}`;
 
-    return (await testImageStore()).image(key, async (directory) => {
+    return (await testImageStore(scenario.package.name)).image(key, async (directory) => {
         // fail a build that runs past the deadline
         const deadline = new AbortController();
         const seconds = BUILD_MILLISECONDS / MILLISECONDS_PER_SECOND;

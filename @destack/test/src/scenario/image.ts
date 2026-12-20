@@ -40,13 +40,27 @@ const BuildManifest = schema.looseObject({
     peerDependencies: schema.record(schema.string(), schema.string()).exactOptional(),
 });
 
-/** Where a run keeps its scenario images, as its setup provides it to the tests. */
-const ImageRecord = schema.object({
-    /** The directory of the run's images, one per key of their inputs. */
+/** One opened cache directory for a package's scenario images. */
+const ImageEntry = schema.object({
+    /** The directory of the package's images, one per key of their inputs. */
     directory: schema.string(),
     /** When the run opened, in UTC epoch milliseconds, which marks the builds that failed in it. */
     openedAt: schema.number(),
 });
+
+/** Where a run keeps its scenario images, as its setup provides it to the tests. */
+const ImageRecord = ImageEntry.extend({
+    /** Opened image stores of upstream packages, by package name. */
+    shared: schema.record(schema.string(), ImageEntry).exactOptional(),
+});
+
+/** A shared package's setup module and variables whose scenario images a run reuses. */
+export interface SharedImages {
+    /** The upstream package's setup module. */
+    readonly module: URL;
+    /** The variables that key the upstream package's images. */
+    readonly variables?: Readonly<Record<string, string>>;
+}
 
 /** The run's provided values the scenario images read. */
 declare module "vitest" {
@@ -161,64 +175,129 @@ export class SimulationImageCache {
     }
 }
 
+/** Open one module's scenario image cache entry and hold its shared lock. */
+async function openCacheEntry(
+    module: URL,
+    variables: Readonly<Record<string, string>>,
+    project: TestProject,
+): Promise<{
+    readonly entry: schema.Infer<typeof ImageEntry>;
+    readonly lock: FileLock;
+}> {
+    // key the inputs: the stamped version, the runtime, the checkout, the module, the sources, the targets and the variables
+    const path = fileURLToPath(module);
+    const root = await rootOf(path);
+    const digests = await digestsOf(root, await dependenciesOf(path, root));
+    const key = await Digest.json(
+        {
+            version: import.meta.destack.package.version,
+            runtime: testHost().process.runtime.revision,
+            root,
+            module: relative(root, path),
+            digests,
+            targets: project.getProvidedContext().targets ?? {},
+            variables,
+        },
+        testHost().crypto,
+    );
+
+    // place the package's entries in the person's cache, apart per checkout
+    const { files, crypto } = testHost();
+    const images = join(await files.cacheDirectory(), CACHE);
+    const checkout = join(images, (await Digest.json(root, crypto)).slice(0, CHECKOUT_DIGITS));
+    await files.mkdir(checkout, { recursive: true });
+    await files.writeTextFile(join(checkout, ROOT_FILE), root);
+    const directory = join(checkout, relative(root, path).replaceAll("/", "_"));
+
+    // remove the images of deleted checkouts
+    await SimulationImageCache.collect(images, files);
+
+    // open the key's entry while in use, evicting other keys' entries no run uses
+    const cache = new SimulationImageCache(directory, files);
+    const lock = await cache.open(key);
+    const entry = { directory: cache.entry(key), openedAt: testHost().clock.now() };
+
+    return { entry, lock };
+}
+
 /** Set up a run's scenario images, keyed by a package's sources, targets and some variables. */
 export function testImages(
     module: URL,
     variables: Readonly<Record<string, string>> = {},
+    shared: Readonly<Record<string, SharedImages>> = {},
 ): (project: TestProject) => Promise<() => Promise<void>> {
     return async (project) => {
-        // key the inputs: the stamped version, the runtime, the checkout, the module, the sources, the targets and the variables
-        const path = fileURLToPath(module);
-        const root = await rootOf(path);
-        const digests = await digestsOf(root, await dependenciesOf(path, root));
-        const key = await Digest.json(
-            {
-                version: import.meta.destack.package.version,
-                runtime: testHost().process.runtime.revision,
-                root,
-                module: relative(root, path),
-                digests,
-                targets: project.getProvidedContext().targets ?? {},
-                variables,
-            },
-            testHost().crypto,
-        );
+        // open the run's entry and each shared upstream package's entry
+        const locks: FileLock[] = [];
+        try {
+            const own = await openCacheEntry(module, variables, project);
+            locks.push(own.lock);
+            const sharedEntries: Record<string, schema.Infer<typeof ImageEntry>> = {};
+            for (const [name, source] of Object.entries(shared)) {
+                const opened = await openCacheEntry(source.module, source.variables ?? {}, project);
+                locks.push(opened.lock);
+                sharedEntries[name] = opened.entry;
+            }
+            const record: schema.Infer<typeof ImageRecord> = {
+                ...own.entry,
+                ...(Object.keys(sharedEntries).length > 0 ? { shared: sharedEntries } : {}),
+            };
+            project.provide("images", record);
 
-        // place the package's entries in the person's cache, apart per checkout
-        const { files, crypto } = testHost();
-        const images = join(await files.cacheDirectory(), CACHE);
-        const checkout = join(images, (await Digest.json(root, crypto)).slice(0, CHECKOUT_DIGITS));
-        await files.mkdir(checkout, { recursive: true });
-        await files.writeTextFile(join(checkout, ROOT_FILE), root);
-        const directory = join(checkout, relative(root, path).replaceAll("/", "_"));
+            // read the run's provided values in this setup process too, as its image builds do
+            inject.setup(project);
 
-        // remove the images of deleted checkouts
-        await SimulationImageCache.collect(images, files);
+            // open the same stores in the setup process, as its fixture worlds build there
+            STORES.clear();
+            STORES.set("", Promise.resolve(openStore(own.entry)));
+            for (const [name, entry] of Object.entries(sharedEntries)) {
+                STORES.set(name, Promise.resolve(openStore(entry)));
+            }
 
-        // open the key's entry while in use, evicting other keys' entries no run uses
-        const cache = new SimulationImageCache(directory, files);
-        const using = await cache.open(key);
-        const record = { directory: cache.entry(key), openedAt: testHost().clock.now() };
-        project.provide("images", record);
-
-        // read the run's provided values in this setup process too, as its image builds do
-        inject.setup(project);
-
-        // open the same store in the setup process, as its fixture worlds build there
-        STORE.current = Promise.resolve(openStore(record));
-
-        return () => using.close();
+            return async () => {
+                for (const lock of locks) {
+                    await lock.close();
+                }
+            };
+        } catch (error) {
+            for (const lock of locks) {
+                await lock.close();
+            }
+            throw error;
+        }
     };
 }
 
-/** The store of scenario images of this test process, opened on first use. */
-const STORE: { current: Promise<SimulationImageStore> | undefined } = { current: undefined };
+/** The stores of scenario images of this test process, by package name (empty string for own). */
+const STORES = new Map<string, Promise<SimulationImageStore>>();
 
-/** Read the run's store of scenario images, opened once per test process. */
-export function testImageStore(): Promise<SimulationImageStore> {
-    STORE.current ??= openImageStore();
+/** Read the run's store of scenario images, or a shared upstream package's store. */
+export function testImageStore(packageName?: string): Promise<SimulationImageStore> {
+    // return a shared upstream package's store when configured for this run
+    if (packageName !== undefined) {
+        const cached = STORES.get(packageName);
+        if (cached !== undefined) {
+            return cached;
+        }
+        const provided = inject("images");
+        if (provided !== undefined) {
+            const parsed = ImageRecord.parse(provided);
+            const shared = parsed.shared?.[packageName];
+            if (shared !== undefined) {
+                const opened = Promise.resolve(openStore(shared));
+                STORES.set(packageName, opened);
 
-    return STORE.current;
+                return opened;
+            }
+        }
+    }
+    let own = STORES.get("");
+    if (own === undefined) {
+        own = openImageStore();
+        STORES.set("", own);
+    }
+
+    return own;
 }
 
 /** Open a disk-backed image store recording this process's pid on contended build locks. */

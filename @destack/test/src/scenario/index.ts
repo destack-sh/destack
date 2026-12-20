@@ -11,4 +11,4 @@ export {
     testScenario,
 } from "./scenario.ts";
 export { Recording } from "./recording.ts";
-export { testImages, testImageStore } from "./image.ts";
+export { type SharedImages, testImages, testImageStore } from "./image.ts";
