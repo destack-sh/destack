@@ -29,6 +29,7 @@ import {
     Density,
     Display,
     Motion,
+    SURFACE_GROUND,
     TextSize,
     Theme,
     type ThemeDescription,
@@ -43,9 +44,10 @@ import { IconSpriteDocument } from "../../page/sprite.ts";
 import { IconLibrary, IconSprite } from "@destack/icon";
 import { Reference } from "@destack/style";
 
-/** The paint of a point's frame, the theme's paint of a page's root in `theme.css`. */
+/** The paint of a scenario frame, the same as a page's root. */
 const FRAME_PAINT: Readonly<Record<string, string>> = {
     "background-color": Reference.css("{color.background}"),
+    [SURFACE_GROUND]: Reference.css("{color.background}"),
     color: Reference.css("{color.foreground}"),
     "font-family": Reference.css("{font.text}"),
     "font-size": Reference.css("{text.base.fontSize}"),
