@@ -165,13 +165,13 @@ test("delete an installation and purge its data", async () => {
     const world = await TestWorld.open(notebooksHome, { localObjects: DESKTOP_OBJECTS });
     const terminal = await TestCli.open(await world.computer(HOME), world.owner, { NO_COLOR: "1" });
     const run = (words: readonly string[]) => terminal.run(["--space", "home", ...words]);
-    const names = async () =>
-        rows(installation.table, JSON.parse((await run(["installations", "--json"])).output)).map(
-            ({ name }) => name,
-        );
+    const listed = async () =>
+        rows(installation.table, JSON.parse((await run(["installations", "--json"])).output));
+    const names = async () => (await listed()).map(({ name }) => name);
     const install = ["installations", "new", "--package-id", "@example/notebooks"];
     await run([...install, "--name", "notebooks", "--wait"]);
     const before = await names();
+    const notebooks = (await listed()).find(({ name }) => name === "notebooks");
 
     // refuse its delete unconfirmed, delete it once confirmed, then again
     const deleting = await run(["installation", "notebooks", "delete"]);
@@ -208,7 +208,7 @@ test("delete an installation and purge its data", async () => {
         ],
         uninstalling: [
             0,
-            "Deleted  installation notebooks\nRemoving  installation 'notebooks': deployed\n",
+            `Deleted  installation 'notebooks' ${notebooks?.id}\nRemoving  installation 'notebooks': deployed\n`,
             "",
         ],
         removed: ["notebooks"],
