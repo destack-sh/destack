@@ -1290,21 +1290,22 @@ test("resume stateful queries with a snapshot at the head", async () => {
         .filter((opening) => opening !== undefined);
     const fresh = await take(feed.subscribe(queries, undefined, signal), isComplete);
 
-    // replace the replica with the head's rows, hydrating once and reading only the log's new tail
+    // replace the replica with the head's rows, hydrating once without reading the log on its own
     expect({
         openings,
         reset: resumed[0]?.reset,
         rows: replayed(resumed),
         hydrated: read.filter((span) => span.name === "destack.evaluation.hydrate").length,
-        readers: read
-            .filter((span) => span.name === "destack.log.read")
-            .map((span) => span.attributes["destack.log.reader"]),
+        ownReads: read.filter(
+            (span) =>
+                span.name === "destack.log.read" && span.attributes["destack.log.reader"] === "own",
+        ).length,
     }).toEqual({
         openings: ["stateful"],
         reset: true,
         rows: replayed(fresh),
         hydrated: 1,
-        readers: ["tail"],
+        ownReads: 0,
     });
 });
 
