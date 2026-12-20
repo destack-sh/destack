@@ -1,6 +1,6 @@
 import { argument, plural, t } from "@destack/locale";
 import type { JsonCondition } from "@destack/db";
-import { defineObject, field, ObjectFacet, type Layout } from "@destack/object";
+import { defineObject, field, ObjectFacet, RelationGraph, type Layout } from "@destack/object";
 import { defineScenario } from "@destack/scenario";
 import { viewInteraction } from "@destack/view/scenario";
 import { createSignal } from "@destack/view";
@@ -52,7 +52,11 @@ export const objectFilterFacetPickStages = defineScenario({
         const [where, setWhere] = createSignal<JsonCondition>({}, { ownedWrite: true });
 
         return (
-            <ObjectFilter filters={note.filters()} value={where()} onValueChange={setWhere}>
+            <ObjectFilter
+                filters={note.filters({}, new RelationGraph([note]))}
+                value={where()}
+                onValueChange={setWhere}
+            >
                 <ObjectFilterFacet facet={FACET} />
                 <output>{JSON.stringify(where())}</output>
             </ObjectFilter>
