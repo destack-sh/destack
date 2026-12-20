@@ -415,7 +415,7 @@ test("read durations in their short shape and in ISO 8601", async () => {
     expect([
         flags.options()["estimate"]?.argument,
         flags.input({ estimate: "90m" }, {}, filter),
-        flags.input({ estimate: "1h30m" }, {}, filter),
+        flags.input({ estimate: "1h 30m" }, {}, filter),
         flags.input({ estimate: "2d" }, {}, filter),
         flags.input({ estimate: "PT45S" }, {}, filter),
         Filter.parse("estimate > 1h", filter),
@@ -432,7 +432,7 @@ test("read durations in their short shape and in ISO 8601", async () => {
     expect(await refusal(() => flags.input({ estimate: "soon" }, {}, filter))).toEqual([
         "BAD_REQUEST",
         "USAGE_INVALID",
-        "'estimate' is invalid: takes a duration, such as 1h30m or PT1H30M",
+        "'estimate' is invalid: takes a duration, such as 1h 30m or PT1H30M",
     ]);
 });
 

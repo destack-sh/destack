@@ -140,9 +140,6 @@ const NAMED_VALUE = /^@[a-z]+$/u;
 /** The shape of a calendar date, which a date the calendar lacks also has. */
 const DATE_SHAPE = /^\d{4}-\d{2}-\d{2}$/u;
 
-/** A duration in w d h m s, as systemd and humantime read durations, such as 2d or 1h30m. */
-const SHORT_DURATION = /^(?:(\d+)w)?(?:(\d+)d)?(?:(\d+)h)?(?:(\d+)m)?(?:(\d+)s)?$/u;
-
 /** The pattern of an identifier's JSON Schema, with the identity before its UUID. */
 const IDENTIFIER = /^\^([a-z][a-z0-9-]*?)-\[0-9a-f\]\{8\}-/u;
 
@@ -432,7 +429,7 @@ export class DurationFlag extends Flag {
     override option(): CommandOption {
         return {
             type: "string",
-            description: `${this.title()}: a duration such as 90m, 1h30m or PT1H30M`,
+            description: `${this.title()}: a duration such as 1h 30m, 2d or PT1H30M`,
             argument: "duration",
         };
     }
@@ -1104,12 +1101,12 @@ export class FlagSet {
         }
         // read a duration as a count of its field's unit, refusing other text
         else if (field?.type === "duration" && typeof literal === "string") {
-            const duration = durationOf(literal);
+            const duration = Duration.read(literal);
             const type = this.type.valueType(nth(path, 0));
             if (duration === undefined || type.kind !== "duration") {
                 throw CliError.of(
                     "USAGE_INVALID",
-                    `'${path.join(".")}' is invalid: takes a duration, such as 1h30m or PT1H30M`,
+                    `'${path.join(".")}' is invalid: takes a duration, such as 1h 30m or PT1H30M`,
                 );
             }
 
@@ -1370,25 +1367,4 @@ function membersOf(members: readonly ActionInput[]): JsonObject {
 /** Read a text as lowercase words with single spaces between them. */
 function wordsOf(text: string): string {
     return text.toLowerCase().replaceAll(/[-_\s]+/gu, " ");
-}
-
-/** Read a duration in its short shape such as 1h30m, or in ISO 8601, undefined for other text. */
-function durationOf(text: string): Duration | undefined {
-    // read the short shape's units as ISO 8601, which a bare number lacks
-    const short = text.trim() === "" ? null : SHORT_DURATION.exec(text.trim());
-    if (short !== null) {
-        const [, weeks, days, hours, minutes, seconds] = short;
-        const date = [weeks === undefined ? "" : `${weeks}W`, days === undefined ? "" : `${days}D`];
-        const time = [
-            hours === undefined ? "" : `${hours}H`,
-            minutes === undefined ? "" : `${minutes}M`,
-            seconds === undefined ? "" : `${seconds}S`,
-        ].join("");
-
-        return Duration.read(`P${date.join("")}${time === "" ? "" : `T${time}`}`);
-    }
-    // read ISO 8601 otherwise
-    else {
-        return Duration.read(text);
-    }
 }
