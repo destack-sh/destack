@@ -594,6 +594,29 @@ test("intersect grants", () => {
     ]);
 });
 
+test("narrow grants within a bound", () => {
+    const pageType = { packageId: module1.package.id, type: "page" };
+    const read = { permission: { ...pageType, name: "read" }, scope: "space-1" };
+    const write = { permission: { ...pageType, name: "write" }, scope: "space-1" };
+    const strong = { level: 3, authenticatedAt: 1000 };
+    const weak = { level: 1, authenticatedAt: 2000 };
+
+    expect([
+        GrantPermission.within([{ ...read, objectId: "page-1" }, write], [read]),
+        GrantPermission.within([read], []),
+        GrantPermission.within([{ ...read, assurance: strong }], [read]),
+        GrantPermission.within([read], [{ ...read, assurance: weak }]),
+        GrantPermission.within([read], [{ ...read, mode: "approval" }]),
+    ]).toEqual([
+        [{ ...read, objectId: "page-1" }],
+        [],
+        // keep the entry's own sign-in, which the bound neither adds nor removes
+        [{ ...read, assurance: strong }],
+        [read],
+        [{ ...read, mode: "approval" }],
+    ]);
+});
+
 test("lapse grants", () => {
     const pageType = { packageId: module1.package.id, type: "page" };
     const write = { permission: { ...pageType, name: "write" }, scope: "space-1" };

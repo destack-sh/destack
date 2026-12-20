@@ -111,7 +111,7 @@ export const Grant = {
             const bound = await Grant.find(reader, parties, context.now, "actors");
             const inside = usable.filter((entry) => entry.scope === installation.scope);
             const outside = usable.filter((entry) => entry.scope !== installation.scope);
-            const within = GrantPermission.intersect(inside, bound?.permissions ?? []) ?? [];
+            const within = GrantPermission.within(inside, bound?.permissions ?? []);
             usable = [...outside, ...within];
         }
 

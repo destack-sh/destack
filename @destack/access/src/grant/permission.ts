@@ -124,6 +124,26 @@ export const GrantPermission = {
         );
     },
 
+    /** Narrow entries to a bound that limits them, each entry keeping its own proof of sign-in. */
+    within(
+        entries: readonly GrantPermission[],
+        bound: readonly GrantPermission[],
+    ): GrantPermission[] {
+        return entries.flatMap((entry) =>
+            bound.flatMap((other) => {
+                // take what both give, under the entry's own proof
+                const { assurance: _, ...limit } = other;
+                const proven =
+                    entry.assurance === undefined
+                        ? limit
+                        : { ...limit, assurance: entry.assurance };
+                const both = GrantPermission.narrow(entry, proven);
+
+                return both === undefined ? [] : [both];
+            }),
+        );
+    },
+
     /** Take what two entries both give, or undefined when disjoint. */
     narrow(entry: GrantPermission, other: GrantPermission): GrantPermission | undefined {
         // take the narrower permission
