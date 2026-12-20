@@ -9,6 +9,7 @@ import {
     type SearchResult,
 } from "@destack/object/client";
 import { type JsonCondition, Search } from "@destack/db";
+import { Scope } from "@destack/sync";
 import { type JsonValue, zip } from "@destack/schema";
 import { useContext } from "solid-js";
 import {
@@ -69,7 +70,7 @@ export function useSearch(
         readonly types?: readonly ObjectType[] | undefined;
         /** The condition the objects meet, any when absent. */
         readonly where?: Accessor<JsonCondition> | undefined;
-        /** The scope the objects are in, any of the view when absent. */
+        /** The scope the scoped objects are in, any of the view when absent. */
         readonly scope?: Accessor<string> | undefined;
     },
 ): SearchState {
@@ -124,9 +125,17 @@ export function useSearch(
         // read the text and the options now, as a caller's getters may change them
         const current = settled();
         const { scope, types, where, ...rest } = options;
+
+        // search the given scope, and the universe for universe objects
+        const isGlobal = types?.some((type) => type.isGlobal) === true;
         const replicas = actions
             .clients()
-            .filter((replica) => scope === undefined || replica.$scope === scope());
+            .filter(
+                (replica) =>
+                    scope === undefined ||
+                    replica.$scope === scope() ||
+                    (isGlobal && replica.$scope === Scope.universe.id),
+            );
 
         return current === undefined
             ? undefined
