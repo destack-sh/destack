@@ -167,7 +167,7 @@
         "23b9clemxj1h5": {
             "source": "Command palette",
             "context": "action",
-            "locations": ["src/page/action.ts"],
+            "locations": ["src/declare/action.ts"],
             "translation": "Paleta de comandos"
         },
         "266kj3u9leus6": {
@@ -179,7 +179,7 @@
         "281tq0zsf8l1z": {
             "source": "Edit",
             "context": "title",
-            "locations": ["src/page/action.ts"],
+            "locations": ["src/declare/action.ts"],
             "translation": "Editar"
         },
         "28l37z3hmvha1": {
@@ -268,7 +268,7 @@
         "2ux2hhr5qibkn": {
             "source": "Undo",
             "context": "action",
-            "locations": ["src/page/action.ts"],
+            "locations": ["src/declare/action.ts"],
             "translation": "Anular"
         },
         "2v0o8f1r3r4bb": {
@@ -475,7 +475,7 @@
         "h7bkqtw0nf4k": {
             "source": "Reload",
             "context": "action",
-            "locations": ["src/page/action.ts"],
+            "locations": ["src/declare/action.ts"],
             "translation": "Recarregar"
         },
         "i1z95uz37vvm": {
@@ -515,7 +515,7 @@
         "p58p8ib8sawx": {
             "source": "Redo",
             "context": "action",
-            "locations": ["src/page/action.ts"],
+            "locations": ["src/declare/action.ts"],
             "translation": "Refazer"
         },
         "pip6se87ncby": {

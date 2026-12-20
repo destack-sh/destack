@@ -45,14 +45,11 @@ export {
     type ActionTarget,
     handle,
     isTextField,
-    palette,
     place,
     placeAt,
-    redo,
-    reload,
-    undo,
     useActions,
 } from "./action.ts";
 export { type ActionRun, PageUndo } from "./undo.ts";
+export { palette, redo, reload, undo } from "../declare/action.ts";
 export { ShortcutSequence, STROKE_TIME } from "./sequence.ts";
 export * from "./sprite.ts";

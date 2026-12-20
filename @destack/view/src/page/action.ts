@@ -5,6 +5,7 @@ import { TaskGroup } from "@destack/environment";
 import type { BrowserEnvironment } from "@destack/environment/browser";
 import { TelemetryScope } from "@destack/telemetry";
 import { type ActionRun, PageUndo } from "./undo.ts";
+import { redo, reload, undo } from "../declare/action.ts";
 import { isServer } from "@solidjs/web";
 import { type DeclarationKey, DeclarationReference } from "@destack/package/declare";
 import {
@@ -42,7 +43,6 @@ import {
     type ActionWithin,
     Choice,
     creating,
-    defineAction,
     EVERY_SCOPE,
     type MethodMessage,
     ObjectConnectionState,
@@ -102,41 +102,6 @@ const RUNNERS = "[data-action], [role=menu], [role=dialog]";
 
 /** The error families of the layers every page calls: objects, access, sync and OAuth. */
 const BUILTIN_ERRORS: readonly PackageErrors[] = [ObjectError, AccessError, SyncError, OAuthError];
-
-/** Undo the person's newest change across the page's scopes. */
-export const undo = defineAction({
-    name: "undo",
-    title: t.context("action")`Undo`,
-    icon: "undo-2",
-    category: t.context("title")`Edit`,
-    keybinding: "mod+z",
-});
-
-/** Redo the person's newest undone change across the page's scopes. */
-export const redo = defineAction({
-    name: "redo",
-    title: t.context("action")`Redo`,
-    icon: "redo-2",
-    category: t.context("title")`Edit`,
-    keybinding: "mod+shift+z",
-});
-
-/** Reload the page, taking the build its origin serves now. */
-export const reload = defineAction({
-    name: "reload",
-    title: t.context("action")`Reload`,
-    icon: "refresh-cw",
-    focus: "any",
-});
-
-/** Open the command palette over the page, from anywhere in it. */
-export const palette = defineAction({
-    name: "palette",
-    title: t.context("action")`Command palette`,
-    icon: "command",
-    keybinding: "mod+k",
-    focus: "any",
-});
 
 /** One run of a handled action: where the person was, and its inputs' values. */
 export interface ActionEvent<Inputs extends ActionInputs = ActionInputs> {

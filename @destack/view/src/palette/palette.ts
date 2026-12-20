@@ -15,7 +15,8 @@ import {
 } from "./entry.ts";
 import { Search } from "@destack/db";
 import type { Identifier } from "@destack/schema";
-import { type ActionRegistry, palette, redo, undo } from "../page/action.ts";
+import { palette, redo, undo } from "../declare/action.ts";
+import type { ActionRegistry } from "../page/action.ts";
 import type { FrameResult } from "../frame/method.ts";
 import { Keyboard, type Localization } from "@destack/locale";
 import { type Accessor, createSignal, untrack } from "../solid/reactive.ts";

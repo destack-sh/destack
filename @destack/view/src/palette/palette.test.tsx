@@ -3,7 +3,8 @@ import { PackageId } from "@destack/package";
 import { DeclarationReference } from "@destack/package/declare";
 import { expect, onTestFinished, test } from "@destack/test";
 import { defineAction, Keybinding, Place } from "@destack/object";
-import { ActionRegistry, undo } from "../page/action.ts";
+import { undo } from "../declare/action.ts";
+import { ActionRegistry } from "../page/action.ts";
 import { flush } from "../solid/reactive.ts";
 import { Palette } from "./palette.ts";
 

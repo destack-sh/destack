@@ -38,8 +38,8 @@ import {
     ActionRegistry,
     type ActionResult,
     place,
-    undo,
 } from "./action.ts";
+import { undo } from "../declare/action.ts";
 import { none, principal, relation } from "@destack/access";
 import { TestDatabase } from "@destack/db/test";
 import { TestObjectStore, testIdentity } from "@destack/object/test";
