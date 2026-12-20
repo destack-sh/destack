@@ -2,7 +2,7 @@ import { abortTrace } from "@destack/environment";
 import { type Channel, type Commit, DELIVERED, type Delivery } from "../channel/channel.ts";
 import type { LogTransaction, SequencedEntry } from "./entry.ts";
 import type { LogPosition } from "./position.ts";
-import { LOG_TABLES } from "./schema.ts";
+import { LOG_START, LOG_TABLES } from "./schema.ts";
 import type { DatabaseConnectionRole } from "../database/connection.ts";
 import type { TelemetryScope } from "@destack/telemetry";
 
@@ -644,6 +644,11 @@ export class CommitWatch {
     #listen(): () => Promise<void> {
         const stop = this.#channel?.listen({
             receive: (message) => {
+                // drop cached log entries when another connection compacted the log
+                if (message.tables.includes(LOG_START)) {
+                    this.clearLog();
+                }
+
                 // take the commit's sequence, and wake on another connection's commit
                 this.#take(message.tables, message.sequence);
                 const { token } = message;
@@ -655,10 +660,11 @@ export class CommitWatch {
                 }
             },
             resume: () => {
-                // receive from here on, forget the head and wake every reader, as a reconnect may have lost notifications
+                // receive from here on, forget the head and cached log, and wake every reader, as a reconnect may have lost notifications
                 this.#isListening = true;
                 this.#revision += 1;
                 this.#head = undefined;
+                this.clearLog();
                 this.#forgetLost();
                 this.#settleListening();
                 this.#wake("every");

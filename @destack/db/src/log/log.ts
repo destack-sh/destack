@@ -552,7 +552,7 @@ export class Log {
         // serve covered ranges directly from the connection's shared log tail
         const isTailReadable =
             watched !== undefined &&
-            commits.isSole &&
+            commits.isComplete &&
             selection.limit === undefined &&
             (through === undefined || through <= watched.sequence);
         const cached = isTailReadable
@@ -1057,7 +1057,6 @@ export class Log {
         const head = commits.position;
         if (
             isLast &&
-            commits.isSole &&
             head !== undefined &&
             commits.revision === beforeRevision &&
             after >= logStart
@@ -1312,7 +1311,8 @@ export class Log {
         );
         const byTable = new Map(logged.map((entry) => [entry.name, entry]));
 
-        // compact expired entries and drop cached log state
+        // compact expired entries, drop cached log state and notify peers of the new log start
+        let isCompacted = false;
         const due = await this.database.transaction(async (transaction) => {
             // inspect each table's oldest uncompacted change via the table index, finding removable sequences only when expired
             const log = sql.relation(LOG);
@@ -1327,6 +1327,7 @@ export class Log {
             if (expired.length === 0) {
                 return next;
             }
+            isCompacted = true;
             const maxRemovable = Math.max(...expired.map(({ removable }) => removable));
 
             // move each unclaimed checkpoint past removable changes outside its tables, unless it lost changes to compaction
@@ -1477,7 +1478,11 @@ export class Log {
 
             return remaining.next;
         });
-        this.database.state.commits.clearLog();
+        if (isCompacted) {
+            this.database.state.commits.clearLog();
+            const compacted = new Set([LOG_START]);
+            this.database.state.commits.notify(compacted, compacted);
+        }
 
         return due;
     }
