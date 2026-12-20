@@ -1217,6 +1217,13 @@ export class Field<Configuration extends FieldConfiguration = FieldConfiguration
 
             return { kind: "variant", tag: VARIANT_TAG, kinds };
         }
+        // take a stored file by its named schema
+        else if (source.builder === "file") {
+            return {
+                kind: "json",
+                schema: JsonValue.object(toJsonSchema(ObjectFile, OBJECT_SCHEMAS)),
+            };
+        }
         // take a time to the minute, a duration in its unit, a count, a date and a truth
         else if (source.builder === "time") {
             return { kind: "time", unit: "millisecond", precision: "minute" };
