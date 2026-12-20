@@ -64,8 +64,13 @@ export class ObjectLookup {
         const host = { clients: clients(), open };
         this.#principals ??= ActionHost.principals(host);
 
-        // title them in the person's language
-        return await ActionHost.choices(host, await this.#principals, localization);
+        // title them and the person's groups in the person's language
+        const [principals, groups] = await Promise.all([
+            ActionHost.choices(host, await this.#principals, localization),
+            ActionHost.groups(host, localization),
+        ]);
+
+        return [...principals, ...groups];
     }
 
     /** Write the address of an object's file version, which the page loads with its own cookie. */

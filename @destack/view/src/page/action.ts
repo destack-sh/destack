@@ -20,7 +20,7 @@ import {
     useContext,
 } from "solid-js";
 import { ObjectReference, ObjectTypeReference, Scope, SyncError } from "@destack/sync";
-import { space } from "@destack/account/object";
+import { group, space } from "@destack/account/object";
 import {
     argument,
     Keyboard,
@@ -54,6 +54,7 @@ import {
     selected,
     StateMachine,
     type ValuesOf,
+    ValueType,
 } from "@destack/object";
 import { type Observable, type ObjectReplica, Subscription } from "@destack/object/client";
 import { FamilyError, Failure } from "@destack/error";
@@ -79,13 +80,15 @@ const PRESSED = "button, a[href], summary";
 /** The most objects an input's choices list. */
 const CHOICES = 200;
 
-// NOTE #Incomplete: groups join once a group fans a mention out to its members
 /** The principal types a person may mention or share with: people, agents and apps. */
 export const PRINCIPALS = [
     principal.user.typeReference,
     principal.agent.typeReference,
     principal.installation.typeReference,
 ];
+
+/** The relation of a group's members. */
+const MEMBER = "member";
 
 /** The kinds of input a menu takes in place, as a day or in a field. */
 const ENTER_KINDS: ReadonlySet<ActionType["kind"]> = new Set([
@@ -258,6 +261,32 @@ export const ActionHost = {
                 .map((each) => [ObjectReference.key(each), each] as const);
 
             return [...new Map(principals).values()];
+        } finally {
+            opening.abort();
+        }
+    },
+
+    /** List the groups the person reads, each as the set of its members, titled. */
+    async groups(
+        host: Pick<ActionHost, "clients" | "open">,
+        localization: Localization,
+    ): Promise<Choice[]> {
+        const opening = new AbortController();
+        try {
+            // read the groups in the universe, which stores every account's
+            const universe =
+                host.clients.get(Scope.universe.id) ??
+                (await host.open(Scope.universe.id, opening.signal));
+            await ActionHost.type(universe, group.typeReference);
+            const rows = await universe.$collection(group).findMany({
+                scope: EVERY_SCOPE,
+                permission: "read",
+            });
+
+            return rows.map((row) => ({
+                value: { ...group.reference(row.scope, row.id), relation: MEMBER },
+                ...group.appearance(row, universe.$context(), localization),
+            }));
         } finally {
             opening.abort();
         }
@@ -1330,7 +1359,7 @@ export class ActionRegistry {
 
         // title an object by its row, opening its scope's replica
         // NOTE #Performance: titling a reference outside an open scope opens and drops its replica per value
-        const reference = ObjectReference.parse(value);
+        const reference = ValueType.reference(input.type, value);
         const host = present(this.#host, "the page's host");
         const opening = new AbortController();
         try {
