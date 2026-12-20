@@ -897,6 +897,9 @@ test("undo and redo a call's nested updates in one entry", async () => {
     const at = sprint.reference(spaceId, first.id);
     await client.item.create({ title: "Draft", status: "open", sprint: at }).predicted;
     await client.item.create({ title: "Plan", status: "open", sprint: at }).predicted;
+
+    // read the first sprint alone, so the replica lacks the next one it confirmed
+    await client.sprint.findFirst({ where: { id: first.id } });
     await client.sprint.finish({
         id: first.id,
         endsAt: 1,

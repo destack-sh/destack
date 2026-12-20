@@ -466,10 +466,16 @@ export const Transitions = {
             );
         }
 
-        // require the container
+        // read the container
         const objects = context.read(object);
         const found = await objects.findFirst({ where: { id } });
-        if (found === undefined) {
+
+        // leave a container this replica lacks to its home in a prediction
+        if (found === undefined && context.isPredicted) {
+            return object.reference(to.scope, id);
+        }
+        // refuse a missing container
+        else if (found === undefined) {
             throw ObjectError.of("REFERENCE_NOT_FOUND", `${object.name} '${id}' not found`);
         }
 
