@@ -2478,7 +2478,12 @@ export class ActionRegistry {
         // tell of a refusal after the prediction, whose own failure the caller takes
         const submission = client.$perform(action, resolved);
         const { predicted } = submission;
-        const refuse = (error: unknown): void => this.refuse(change, error);
+        const refuse = (error: unknown): void => {
+            // ask the person to lift a refusal of their own change, else tell it
+            if (!this.#request(error)) {
+                this.refuse(change, error);
+            }
+        };
         void predicted.then(
             () => Promise.resolve(submission).catch(refuse),
             () => undefined,
@@ -2557,14 +2562,10 @@ export class ActionRegistry {
         }
     }
 
-    /** Tell the person of a predicted change its home refused, listed by its replica. */
+    /** Tell the person of a predicted change its home refused, without leaving the page. */
     refuse(change: ActionChange, error: unknown): void {
-        // ask the person to lift a refusal
-        if (this.#request(error)) {
-            return;
-        }
-        // tell any other refusal through the latest part
-        else if (Failure.isRefusal(error)) {
+        // tell a refusal through the latest part
+        if (Failure.isRefusal(error)) {
             const described = this.describe(Failure.of(error), []);
             this.#reports.at(-1)?.({ ...change, kind: "failed", ...described });
         }

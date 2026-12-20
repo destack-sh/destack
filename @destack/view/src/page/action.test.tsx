@@ -886,6 +886,33 @@ test("ask the person to lift a refusal they can lift", async () => {
     });
 });
 
+test("tell a background refusal without leaving the page", () => {
+    // refuse a background call under a missing grant, on a page that would leave to ask
+    const told: Omit<ActionResult, "message">[] = [];
+    const asked: string[] = [];
+    const actions = new ActionRegistry({ consent: (refusal) => asked.push(refusal.reason) > 0 });
+    const permission = { packageId: bold.package.id, type: "note", name: "create" };
+    const grant = "grant-00000000-0000-7000-8000-000000000001";
+    const denied = ObjectError.of("GRANT_DENIED", "'create' on note is forbidden: outside grant", {
+        data: { permission, scope: "space-1", objectId: null, grant },
+    });
+    actions.report(({ message: _message, ...result }) => void told.push(result));
+    actions.refuse({ key: "call-note.create", message: () => t`Create note` }, denied);
+
+    // expect the page to stay, with the refusal told
+    expect({ asked, told }).toEqual({
+        asked: [],
+        told: [
+            {
+                kind: "failed",
+                key: "call-note.create",
+                description: ObjectError.reasons.GRANT_DENIED.description,
+                arguments: { permission, scope: "space-1", objectId: null, grant },
+            },
+        ],
+    });
+});
+
 test("span a run to the frame painting its result", async () => {
     // run a handled action on a page spanning its actions
     const { simulation, tab } = testWorld();
