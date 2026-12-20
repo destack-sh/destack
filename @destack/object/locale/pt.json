@@ -558,6 +558,12 @@
             "locations": ["src/access/relationship.ts"],
             "translation": "Atualizar"
         },
+        "20helcmhtz7zy": {
+            "source": "No access",
+            "context": "label",
+            "locations": ["src/presentation/appearance.ts"],
+            "translation": "Sem acesso"
+        },
         "20sxc1rjfpp0e": {
             "source": "{$objects} reverted",
             "locations": ["src/method/message.ts"],
@@ -1139,6 +1145,12 @@
             "context": "label",
             "locations": ["src/object/object.ts"],
             "translation": "atualizado"
+        },
+        "33nnf67k14f0z": {
+            "source": "Unavailable",
+            "context": "label",
+            "locations": ["src/presentation/appearance.ts"],
+            "translation": "Indisponível"
         },
         "34zp5p7pawyac": {
             "source": "Email",

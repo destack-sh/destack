@@ -12,6 +12,12 @@ import { ValueType } from "./value.ts";
 /** What an object without a title of its own reads as. */
 export const UNTITLED = t.context("title")`Untitled`;
 
+/** What an object the reader may not read reads as. */
+const MISSING = t.context("label")`No access`;
+
+/** What an object reads as where reading it failed. */
+const FAILED = t.context("label")`Unavailable`;
+
 /** How an object looks wherever it shows: its title, icon, color and card. */
 const objectAppearance = schema.object({
     /** The object's title, else its key, number or identifier, else untitled. */
@@ -34,6 +40,28 @@ export type ObjectAppearance = schema.Infer<typeof objectAppearance>;
 export const ObjectAppearance = {
     /** The schema of an appearance, as it crosses into a framed app. */
     schema: objectAppearance,
+
+    /** Read how an object looks where it cannot show: hidden from the reader, or failed to read. */
+    absent(status: "missing" | "failed", localization: Localization): ObjectAppearance {
+        // a lock where the reader lacks access
+        if (status === "missing") {
+            return {
+                title: localization.render(MISSING),
+                isUntitled: false,
+                icon: { icon: "lock" },
+                card: {},
+            };
+        }
+        // a warning where the read failed
+        else {
+            return {
+                title: localization.render(FAILED),
+                isUntitled: false,
+                icon: { icon: "triangle-exclamation-point" },
+                card: {},
+            };
+        }
+    },
 
     /** Read an object's appearance from its row where it shows, its title in a locale. */
     of(
