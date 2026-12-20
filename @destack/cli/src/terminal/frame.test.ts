@@ -1,6 +1,6 @@
 import { TerminalSize } from "@destack/environment";
 import { space, user } from "@destack/account/object";
-import { principal } from "@destack/access";
+import { principal, relation } from "@destack/access";
 import { argument, plural, t } from "@destack/locale";
 import {
     defineObject,
@@ -12,7 +12,9 @@ import {
     type Layout,
     timed,
     RelationGraph,
+    update,
 } from "@destack/object";
+import objectPackage from "@destack/object/package";
 import { schema } from "@destack/schema";
 import { expect, test } from "@destack/test";
 import { Embed, Mention } from "@destack/object/markdown";
@@ -187,6 +189,31 @@ test("show one object", () => {
         program: "id\tcard-1\nheadline\tLaunch\nauthor\tada\nbody\tWrite the post\ncolor\t-",
         colored: "id\tcard-2\nheadline\tIntel start\nauthor\tgrace\nbody\tFix it\ncolor\tred",
     });
+});
+
+test("show a kept rollup as its measured value", () => {
+    // declare plans with their newest update's health
+    const plan = defineObject({
+        name: "plan",
+        plural: "plans",
+        title: t`${plural(argument("count"), { one: "plan", other: "plans" })}`,
+        scope: space,
+        fields: {
+            /** The plan's title. */
+            title: field.string(),
+            /** The health of the plan's newest update. */
+            health: field.rollup("last", "updates", { column: "health", by: "createdAt" }),
+        },
+        attachments: [update.attach({ by: "write" })],
+        traits: [presentable({ title: "title" })],
+        access: { permissions: { read: relation("owner"), write: relation("owner") } },
+    });
+    const relations = new RelationGraph([...Object.values(objectPackage.objects), plan]);
+    const frame = new Frame(TestCli.terminal(), CONTEXT, new Map(), relations);
+
+    expect(frame.record({ id: "plan-1", title: "Launch", health: "atRisk" }, plan)).toBe(
+        "id\tplan-1\ntitle\tLaunch\nhealth\tatRisk",
+    );
 });
 
 test("show a person by their address", () => {
