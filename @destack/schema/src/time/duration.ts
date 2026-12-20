@@ -68,6 +68,10 @@ const DATE_LETTERS = { years: "Y", months: "M", weeks: "W", days: "D" } as const
 const ISO =
     /^([+-])?P(?:(\d+)Y)?(?:(\d+)M)?(?:(\d+)W)?(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)(?:\.(\d{1,9}))?S)?)?$/u;
 
+/** A duration's short form, as people type and read it: 2w 3d, 1h 30m, 45s or 250ms. */
+const SHORT =
+    /^(?:(\d+)w)?\s*(?:(\d+)d)?\s*(?:(\d+)h)?\s*(?:(\d+)m)?\s*(?:(\d+)s)?\s*(?:(\d+)ms)?$/u;
+
 /** The digits of the sub-second units within a second's fraction: milli, micro, nano. */
 const FRACTION_DIGITS = 9;
 
@@ -219,8 +223,20 @@ export const Duration = Object.assign(durationSchema, {
         return written === "" ? "PT0S" : `${sign}P${written}`;
     },
 
-    /** Read a duration from ISO 8601, as Temporal.Duration.from does, undefined for other text. */
+    /** Read a duration as 1h 30m or in ISO 8601, undefined for other text. */
     read(text: string): Duration | undefined {
+        // read the short form, with at least one unit
+        const short = SHORT.exec(text.trim());
+        if (short !== null && text.trim() !== "") {
+            const [, weeks, days, hours, minutes, seconds, milliseconds] = short;
+            const given = { weeks, days, hours, minutes, seconds, milliseconds };
+            const entries = Object.entries(given)
+                .filter(([, value]) => value !== undefined && Number(value) !== 0)
+                .map(([unit, value]) => [unit, Number(value)] as const);
+
+            return durationSchema.parse(Object.fromEntries(entries));
+        }
+
         // read each unit's digits, the seconds' fraction as milli, micro and nanoseconds
         const match = ISO.exec(text.trim());
         if (match === null || text.trim().endsWith("T") || /^[+-]?P$/u.test(text.trim())) {

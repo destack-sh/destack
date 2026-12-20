@@ -74,6 +74,26 @@ test("roundtrip ISO 8601 durations", () => {
     });
 });
 
+test("read the short form", () => {
+    expect({
+        read: ["1h 30m", "90m", "2d 4h", "1w2d", "45s", "250ms", "0s"].map((text) =>
+            Duration.read(text),
+        ),
+        refused: ["", "1.5h", "1 h", "30m 1h", "1H", "soon"].map((text) => Duration.read(text)),
+    }).toEqual({
+        read: [
+            { hours: 1, minutes: 30 },
+            { minutes: 90 },
+            { days: 2, hours: 4 },
+            { weeks: 1, days: 2 },
+            { seconds: 45 },
+            { milliseconds: 250 },
+            {},
+        ],
+        refused: [undefined, undefined, undefined, undefined, undefined, undefined],
+    });
+});
+
 test("carry unit fractions down", () => {
     expect({
         whole: [
