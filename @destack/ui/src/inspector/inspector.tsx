@@ -339,7 +339,7 @@ export function InspectorChildren(properties: {
     return <Show when={one()}>{(object) => <InspectorChildrenOf object={object()} />}</Show>;
 }
 
-/** Render the objects whose parent is an object. */
+/** Render the objects whose parent is an object, under their type's plural title. */
 function InspectorChildrenOf(properties: { readonly object: LookupObject }): JSX.Element {
     // read the objects under the object, in their type's order
     const locale = useLocale();
@@ -358,7 +358,9 @@ function InspectorChildrenOf(properties: { readonly object: LookupObject }): JSX
         <Show when={children().length > 0}>
             <ObjectProperties>
                 <ObjectPropertiesTitle>
-                    {locale().render(t.context("title")`Inside`)}
+                    {locale().capitalize(
+                        locale().render(properties.object.type.declared.title, { count: 2 }),
+                    )}
                 </ObjectPropertiesTitle>
                 <LinkList>
                     <For each={children()}>
