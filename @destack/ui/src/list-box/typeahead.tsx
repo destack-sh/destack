@@ -65,8 +65,15 @@ export class TypeaheadState {
         const search = before === undefined ? undefined : this.#pattern.exec(before)?.[1];
         const start = search === undefined ? undefined : caret - search.length - 1;
 
-        // close without one, or on the trigger a person closed
-        if (search === undefined || start === undefined || start === this.#closed) {
+        // close without a search or trigger
+        if (search === undefined || start === undefined) {
+            this.#closed = undefined;
+            this.#setSearch(undefined);
+
+            return false;
+        }
+        // stay closed on the trigger a person closed
+        else if (start === this.#closed) {
             this.#setSearch(undefined);
 
             return false;
