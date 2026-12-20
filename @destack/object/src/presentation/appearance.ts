@@ -1,4 +1,4 @@
-import { Hue, type SwatchName } from "@destack/style";
+import { Hue, SwatchName } from "@destack/style";
 import { ActionContext } from "../declare/template.ts";
 import { type JsonObject, schema, present } from "@destack/schema";
 import { type Localization, t } from "@destack/locale";
@@ -13,23 +13,28 @@ import { ValueType } from "./value.ts";
 export const UNTITLED = t.context("title")`Untitled`;
 
 /** How an object looks wherever it shows: its title, icon, color and card. */
-export interface ObjectAppearance {
+const objectAppearance = schema.object({
     /** The object's title, else its key, number or identifier, else untitled. */
-    readonly title: string;
+    title: schema.string(),
     /** Whether the object has no title of its own, so its title reads untitled. */
-    readonly isUntitled: boolean;
+    isUntitled: schema.boolean(),
     /** The object's icon, none when its type shows none. */
-    readonly icon: Icon | undefined;
+    icon: schema.lazy(() => Icon).exactOptional(),
     /** The object's color, stored or by the first condition it meets, none without one. */
-    readonly color: SwatchName | undefined;
+    color: SwatchName.exactOptional(),
     /** The object's subtitle as plain text, else its first extension's, none without one. */
-    readonly description: string | undefined;
+    description: schema.string().exactOptional(),
     /** The values its card shows beside the title by field name, such as a task's status. */
-    readonly card: JsonObject;
-}
+    card: schema.jsonObject(),
+});
+/** How an object looks wherever it shows: its title, icon, color and card. */
+export type ObjectAppearance = schema.Infer<typeof objectAppearance>;
 
 /** How an object looks, read from its row through its type's presentation. */
 export const ObjectAppearance = {
+    /** The schema of an appearance, as it crosses into a framed app. */
+    schema: objectAppearance,
+
     /** Read an object's appearance from its row where it shows, its title in a locale. */
     of(
         type: ObjectType,
@@ -40,12 +45,17 @@ export const ObjectAppearance = {
         // read its title
         const titled = ObjectAppearance.titled(type, row, localization);
 
+        // read its optional parts
+        const icon = ObjectAppearance.icon(type, row, localization);
+        const color = ObjectAppearance.color(type, row, context, localization);
+        const description = ObjectAppearance.description(type, row, localization);
+
         return {
             title: ObjectAppearance.title(type, row, localization),
             isUntitled: titled === undefined,
-            icon: ObjectAppearance.icon(type, row, localization),
-            color: ObjectAppearance.color(type, row, context, localization),
-            description: ObjectAppearance.description(type, row, localization),
+            ...(icon === undefined ? {} : { icon }),
+            ...(color === undefined ? {} : { color }),
+            ...(description === undefined ? {} : { description }),
             card: Object.fromEntries(
                 type.card.flatMap((name) => {
                     const value = type.value(row, name);
