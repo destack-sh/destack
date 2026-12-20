@@ -52,7 +52,7 @@ export const objectActivityNote = defineScenario({
         },
     ],
     then: [
-        { count: { role: "heading", name: "Activity" }, is: 1 },
+        { count: { role: "list", name: "Activity" }, is: 1 },
         { count: { text: "Book the train" }, is: 1 },
         { count: { role: "textbox", name: "Comment" }, is: 1 },
     ],
