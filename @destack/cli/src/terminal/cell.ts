@@ -99,9 +99,9 @@ export const Cell = {
         else if (type.kind === "date") {
             return Cell.plain(day(PlainDate.parse(value), surface, now));
         }
-        // write a duration in its largest fitting unit, at the end
+        // write a duration in its largest unit, as every surface writes it, at the end
         else if (type.kind === "duration") {
-            const text = Cell.duration(ValueType.milliseconds(type, value));
+            const text = surface.localization.duration(ValueType.milliseconds(type, value));
 
             return { ...Cell.plain(text), align: "end" };
         }
