@@ -505,6 +505,7 @@ test("grant signed installation requests", async () => {
             grant: {
                 type: "destack_grant",
                 delegate: notes,
+                delegation: "self",
                 installation: "notes",
                 package: "@example/notes",
                 packageId: NOTES_PACKAGE,
@@ -759,6 +760,7 @@ async function grantAsker(
                 {
                     type: "destack_grant",
                     delegate: notes,
+                    delegation: "self",
                     installation: named,
                     package: "@example/notes",
                     packageId: NOTES_PACKAGE,

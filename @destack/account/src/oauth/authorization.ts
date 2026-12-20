@@ -187,7 +187,7 @@ export class AuthorizationEndpoint {
         const standing =
             session === undefined || request.grant === null
                 ? undefined
-                : await this.#standing(session, request.grant.delegate);
+                : await this.#standing(session, request.grant);
 
         return {
             request,
@@ -211,9 +211,7 @@ export class AuthorizationEndpoint {
 
         // refuse approving for this sign-in alone a request with no grant, or one merging into a standing grant
         const standing =
-            request.grant === null
-                ? undefined
-                : await this.#standing(session, request.grant.delegate);
+            request.grant === null ? undefined : await this.#standing(session, request.grant);
         if (decision === "approve-once" && (request.grant === null || standing !== undefined)) {
             throw OAuthError.of(
                 "REQUEST_INVALID",
@@ -266,12 +264,17 @@ export class AuthorizationEndpoint {
     }
 
     /** Read the person's standing grant to a delegate: unexpired, and lasting or this sign-in's. */
-    async #standing(session: Session, delegate: Subject): Promise<Grant | undefined> {
-        // find the person's unexpired grant to the delegate
+    async #standing(
+        session: Session,
+        detail: Pick<GrantDetail, "delegate" | "delegation">,
+    ): Promise<Grant | undefined> {
+        // find the person's unexpired grant of the delegation to the delegate
+        const delegator = principal.user.reference(Scope.universe.id, session.user.id);
         const standing = await Grant.find(
             this.#options.database.snapshot(),
-            { delegator: principal.user.reference(Scope.universe.id, session.user.id), delegate },
+            { delegator, delegate: detail.delegate },
             this.#options.environment.clock.now(),
+            detail.delegation,
         );
 
         // leave out a grant for another sign-in alone, which ended with it
@@ -483,7 +486,7 @@ export class AuthorizationEndpoint {
         const standing =
             stored.grant === null || session === undefined
                 ? undefined
-                : await this.#standing(session, stored.grant.delegate);
+                : await this.#standing(session, stored.grant);
         const remaining =
             stored.grant === null
                 ? null

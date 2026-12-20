@@ -68,6 +68,8 @@ const grantDetailSchema = schema.object({
     type: schema.literal(GRANT_DETAIL),
     /** The installation or space the grant goes to. */
     delegate: Subject,
+    /** What the grant lets its delegate do: act for the person, or run agents for them. */
+    delegation: schema.enum(["self", "agent"]),
     /** The installation's address in its space, absent for a base one, which its package names. */
     installation: schema.string().min(1).exactOptional(),
     /** The installed package's name, such as @example/notes. */
@@ -124,6 +126,7 @@ export const GrantDetail = Object.assign(grantDetailSchema, {
                     grant.call("merge", {
                         ...grant.in(person),
                         delegate: detail.delegate,
+                        delegation: detail.delegation,
                         permissions: detail.permissions.map((prompt) => prompt.entry),
                         ...(session === undefined
                             ? {}

@@ -264,6 +264,7 @@ test("grant space permissions implicitly, asking consent for the rest", async ()
     ): GrantDetail => ({
         type: GRANT_DETAIL,
         delegate,
+        delegation: "self",
         installation: "app",
         package: "@example/app",
         packageId: accountPackage.id,
@@ -367,6 +368,7 @@ test("merge a later grant into the live one, keeping its id", async () => {
             requested: {
                 type: GRANT_DETAIL,
                 delegate: inbox,
+                delegation: "self",
                 installation: "app",
                 package: "@example/app",
                 packageId: accountPackage.id,
