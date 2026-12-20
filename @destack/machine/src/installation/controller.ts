@@ -1326,7 +1326,7 @@ export class InstallationController {
                 const desired = installationRevision.reference(target.scope, revision.id);
                 await call.observe(
                     installation,
-                    target,
+                    call.target,
                     { fields: { ...pending, desired, ...hosted } },
                     DEPLOYED_CONDITION,
                 );
@@ -1337,7 +1337,7 @@ export class InstallationController {
 
         // flush any pending presentation or version fields when no new revision was targeted
         if (Object.keys(pending).length > 0) {
-            await call.observe(installation, target, { fields: pending }, DEPLOYED_CONDITION);
+            await call.observe(installation, call.target, { fields: pending }, DEPLOYED_CONDITION);
         }
 
         return isRetargeted;
