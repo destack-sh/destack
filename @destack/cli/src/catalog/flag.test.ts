@@ -357,7 +357,7 @@ test("build input from flags", async () => {
     expect(await refusal(() => flags.input({ priority: "urgent" }, {}, filter))).toEqual([
         "BAD_REQUEST",
         "USAGE_INVALID",
-        "--'priority' is invalid: takes one of 'low, normal, high'",
+        "option '--priority' is invalid: takes 'low', 'normal', 'high'",
     ]);
 });
 

@@ -276,7 +276,7 @@ export class Flag {
             if (named === undefined) {
                 throw CliError.of(
                     "USAGE_INVALID",
-                    `--'${this.name}' value '${text}' is invalid: unknown`,
+                    `option '--${this.name}' value '${text}' is invalid: unknown`,
                 );
             }
             value = named;
@@ -299,7 +299,7 @@ export class Flag {
             if (this.values !== undefined && !this.values.includes(text)) {
                 throw CliError.of(
                     "USAGE_INVALID",
-                    `--'${this.name}' is invalid: takes one of '${this.values.join(", ")}'`,
+                    `option '--${this.name}' is invalid: takes '${this.values.join("', '")}'`,
                 );
             }
             value = text;
@@ -377,12 +377,12 @@ export class FileFlag extends Flag {
         if (!isAccepted(type, this.limits)) {
             throw CliError.of(
                 "USAGE_INVALID",
-                `--'${this.name}' file '${path}' is invalid: wrong file type ${type}`,
+                `option '--${this.name}' file '${path}' is invalid: wrong file type ${type}`,
             );
         } else if (most !== undefined && size > most) {
             throw CliError.of(
                 "USAGE_INVALID",
-                `--'${this.name}' file '${path}' is invalid: takes at most ${most} bytes`,
+                `option '--${this.name}' file '${path}' is invalid: takes at most ${most} bytes`,
             );
         }
     }

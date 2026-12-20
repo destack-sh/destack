@@ -252,10 +252,10 @@ test("call cards from the command line", async () => {
         inputTitles: ["Plans", "Ideas"],
         pluralNew: 0,
         invalid: [
-            [2, "error  --'limit' is invalid: takes a positive whole number"],
+            [2, "error  option '--limit' is invalid: takes a positive whole number"],
             [
                 2,
-                "error  option '--sort' is invalid: takes a value, so write '--sort'=<value> when the value starts with a dash",
+                "error  option '--sort' is invalid: takes a value, so write '--sort=<value>' when the value starts with a dash",
             ],
             [
                 2,
@@ -292,11 +292,17 @@ test("call cards from the command line", async () => {
             "BAD_REQUEST",
             `unknown command destack card ${made.id} updat: did you mean destack card ${made.id} update?`,
         ),
-        missing: failure("BAD_REQUEST", "--'cover' file '/none.png' is invalid: does not exist"),
-        folder: failure("BAD_REQUEST", `--'cover' file '${directory}' is invalid: not a file`),
+        missing: failure(
+            "BAD_REQUEST",
+            "option '--cover' file '/none.png' is invalid: does not exist",
+        ),
+        folder: failure(
+            "BAD_REQUEST",
+            `option '--cover' file '${directory}' is invalid: not a file`,
+        ),
         wrong: failure(
             "BAD_REQUEST",
-            `--'cover' file '${text}' is invalid: wrong file type text/plain`,
+            `option '--cover' file '${text}' is invalid: wrong file type text/plain`,
         ),
         root: await line(terminal, ["help"]),
         // list the verbs by journey, a line each, then the presentable nouns by app

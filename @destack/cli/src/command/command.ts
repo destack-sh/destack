@@ -500,7 +500,7 @@ export class CommandTree {
             ) {
                 throw CliError.of(
                     "USAGE_INVALID",
-                    `option '${word}' is invalid: takes a value, so write '${word}'=<value> when the value starts with a dash`,
+                    `option '${word}' is invalid: takes a value, so write '${word}=<value>' when the value starts with a dash`,
                 );
             }
         }
@@ -683,7 +683,7 @@ export const CommandOption = {
                 if (FileSystemError.is(error, "FILE_NOT_FOUND")) {
                     throw CliError.of(
                         "USAGE_INVALID",
-                        `--'${option}' file '${file}' is invalid: does not exist`,
+                        `option '--${option}' file '${file}' is invalid: does not exist`,
                     );
                 }
                 throw error;
@@ -698,12 +698,15 @@ export const CommandOption = {
             const reason = error instanceof Error ? error.message : String(error);
             throw CliError.of(
                 "USAGE_INVALID",
-                `--'${option}' is invalid: must be a JSON object ('${reason}')`,
+                `option '--${option}' is invalid: must be a JSON object ('${reason}')`,
             );
         }
         const fields = schema.jsonObject().safeParse(parsed);
         if (!fields.success) {
-            throw CliError.of("USAGE_INVALID", `--'${option}' is invalid: must be a JSON object`);
+            throw CliError.of(
+                "USAGE_INVALID",
+                `option '--${option}' is invalid: must be a JSON object`,
+            );
         }
 
         return fields.data;
@@ -720,7 +723,7 @@ export const CommandOption = {
         if (!Number.isSafeInteger(count) || count < 1) {
             throw CliError.of(
                 "USAGE_INVALID",
-                `--'${option}' is invalid: takes a positive whole number`,
+                `option '--${option}' is invalid: takes a positive whole number`,
             );
         }
 
@@ -731,10 +734,10 @@ export const CommandOption = {
     string(value: CommandOptionValue, option: string): string | undefined {
         // refuse a flag without its value, and a value given more than once
         if (typeof value === "boolean") {
-            throw CliError.of("USAGE_INVALID", `--'${option}' is invalid: takes a value`);
+            throw CliError.of("USAGE_INVALID", `option '--${option}' is invalid: takes a value`);
         }
         if (typeof value === "object") {
-            throw CliError.of("USAGE_INVALID", `--'${option}' is invalid: takes one value`);
+            throw CliError.of("USAGE_INVALID", `option '--${option}' is invalid: takes one value`);
         }
 
         return value;
@@ -747,7 +750,7 @@ export const CommandOption = {
             return [];
         }
         if (typeof value !== "object") {
-            throw CliError.of("USAGE_INVALID", `--'${option}' is invalid: takes values`);
+            throw CliError.of("USAGE_INVALID", `option '--${option}' is invalid: takes values`);
         }
 
         return value;

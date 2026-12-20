@@ -1468,8 +1468,8 @@ async function sendFile(
         throw CliError.of(
             "USAGE_INVALID",
             status === undefined
-                ? `--'${flag.name}' file '${path}' is invalid: does not exist`
-                : `--'${flag.name}' file '${path}' is invalid: not a file`,
+                ? `option '--${flag.name}' file '${path}' is invalid: does not exist`
+                : `option '--${flag.name}' file '${path}' is invalid: not a file`,
         );
     }
 
