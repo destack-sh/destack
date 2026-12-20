@@ -100,3 +100,24 @@ test("link engine packages before checking an app on the engine", async () => {
     const { diagnostics } = await project.check();
     expect(diagnostics).toEqual([]);
 });
+
+test("refuse a package declaration a host cannot load", async () => {
+    // check an app on the engine whose declaration fails to load
+    const directory = await scratchPackage(
+        { "src/package.ts": 'throw new TypeError("the declaration is invalid");\n' },
+        { engines: { destack: ">=2026.12.0" } },
+    );
+    const project = await Project.open(directory, testHost());
+    await project.configure();
+    const { diagnostics } = await project.check();
+
+    // expect the missing package export, and the host's refusal at the declaration
+    expect(diagnostics.map((each) => [each.filename, each.code, each.message])).toEqual([
+        [
+            "src/package.ts",
+            "destack(valid-package-handle)",
+            "export default definePackage(...) from src/package.ts",
+        ],
+        ["src/package.ts", "declaration", "the declaration is invalid"],
+    ]);
+});
