@@ -190,8 +190,8 @@ test("offer tag actions", async () => {
         ).map((item) => item.title);
 
     // add Health to both twice, then remove it from both
-    const add = actionOf("tagging.create");
-    const remove = actionOf("tagging.untag");
+    const add = actionOf("task.tagging.create");
+    const remove = actionOf("task.tagging.untag");
     for (const input of [...(await inputs(add)), ...(await inputs(add))]) {
         await work.tagging.create({ scope: spaceId, ...input });
     }
@@ -252,8 +252,8 @@ test("build the action adding tags", () => {
         action: tagging.action("create", tagged).name,
         attachers: tagged.attachers().map((action) => action.name),
     }).toEqual({
-        action: "tagging.create",
-        attachers: ["tagging.create", "tagging.untag"],
+        action: "issue.tagging.create",
+        attachers: ["issue.tagging.create", "issue.tagging.untag"],
     });
     expect(() => task.action("create", tagged)).toThrow(
         new TypeError("object 'issue' attaches no 'task.create'"),
