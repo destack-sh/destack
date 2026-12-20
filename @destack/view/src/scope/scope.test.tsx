@@ -11,6 +11,7 @@ import { defineObject, field, ObjectDescription, ObjectError, ObjectType } from 
 import { ObjectRemote, type ObjectReplica, Subscription } from "@destack/object/client";
 import { DeviceReplica, type DeviceClient } from "@destack/object/device";
 import { Digest, present, schema } from "@destack/schema";
+import { Failure } from "@destack/error";
 import { type ObjectReference, Scope } from "@destack/sync";
 import { expect, onTestFinished, test, vi } from "@destack/test";
 import { renderView } from "../page/mount.ts";
@@ -24,7 +25,7 @@ import { deviceSetting, setting } from "@destack/setting/object";
 import { openSettingStore, settingReplica } from "@destack/setting/test";
 import { openOfflineReplica } from "@destack/object/test";
 import { changed, frame } from "../test/dom.ts";
-import { type Environment, waitAborted, yieldToEventLoop } from "@destack/environment";
+import { type Environment, TaskGroup, waitAborted, yieldToEventLoop } from "@destack/environment";
 import { ActionRegistry, type ActionResult } from "../page/action.ts";
 import { IconSpriteDocument } from "../page/sprite.ts";
 
@@ -296,9 +297,31 @@ test("wait for a query whole from an effect", async () => {
 });
 
 test("tell of a refused change", async () => {
-    // render a view that renames a card nobody has, telling the person of failures
+    // rename a missing card, which the home refuses
     const { simulation, tab } = testWorld();
-    const client = await openClient(simulation.environment("view"));
+    const missing = "card-01996ab0-0000-7000-8000-000000000009";
+    const client = await openClient(simulation.environment("view"), {
+        ...ObjectRemote.unanswered(),
+        push: async (home, push) => {
+            // refuse every mutation as the home lacks its card
+            const error = Failure.of(
+                ObjectError.of("OBJECT_NOT_FOUND", `card '${missing}' not found`),
+            );
+            const outcomes = push.mutations.map((mutation) => ({
+                id: mutation.id,
+                outcome: { error },
+            }));
+
+            return {
+                outcomes,
+                queued: [],
+                watermark: { scope: home, log: "log", epoch: "epoch", sequence: 1 },
+            };
+        },
+    });
+    const tasks = new TaskGroup();
+    tasks.run((signal) => client.$push(signal));
+    onTestFinished(() => tasks.close());
     const settings = await openOfflineReplica(
         CONTEXT.user,
         { ...settingReplica, objects: {} },
@@ -312,7 +335,6 @@ test("tell of a refused change", async () => {
         reported.push(error);
     });
     onTestFinished(() => report.mockRestore());
-    const missing = "card-01996ab0-0000-7000-8000-000000000009";
     const Rename = () => {
         const objects = useClient({ card });
         onSettled(() => {
