@@ -824,6 +824,7 @@ export class MemorySpace {
                 undefined,
                 writerId,
             );
+            this.#stay(firstResolved.home, firstResolved.caller, writerId);
             for (let position = 0; position < batch.length; position++) {
                 const entry = batch[position];
                 if (entry === undefined || entry.step.bind === undefined) {
@@ -904,6 +905,18 @@ export class MemorySpace {
         return { step, scope, targetScope, object, home, input, caller, built };
     }
 
+    /** Track an ephemeral call's writer until the scenario ends, as its open tab. */
+    #stay(home: ObjectStore, caller: Subject, writerId: string | undefined): void {
+        // leave a durable call alone
+        if (writerId === undefined) {
+            return;
+        }
+
+        // track the writer at the home for the scenario
+        const writer = EphemeralStorage.writerKey(Caller.of(caller), writerId);
+        this.#lifetime.resources.defer(home.requireEphemeral().track(writer));
+    }
+
     /** Make a scenario's call at the home of its type's scope, as the person or the store. */
     async call(step: CallStep): Promise<void> {
         // refuse a call on a framed page, since the framing page makes the calls
@@ -930,6 +943,8 @@ export class MemorySpace {
         const input = CallStep.input(step.input, outputs, (name) => this.#principal(name));
         const caller = step.as === undefined ? home.principal : this.#principal(step.as);
         const remote = home.asRemote(Caller.of(caller));
+        const built = object.callFrom(method, input, scope, home.environment);
+        this.#stay(home, caller, built.kind === "mutation" ? built.writerId : undefined);
         const answer = await ObjectRemote.run(
             remote,
             object,
