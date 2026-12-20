@@ -775,8 +775,9 @@ export class MemorySpace {
                 continue;
             }
 
-            // gather consecutive mutations sharing the same home, scope, and caller with no intra-batch dependency
+            // gather consecutive mutations sharing the same home, scope, caller and writer with no intra-batch dependency
             const batch = [firstResolved];
+            const { writerId } = firstResolved.built;
             const boundInBatch = new Set<string>(first.bind === undefined ? [] : [first.bind]);
             const callerKey = Subject.key(firstResolved.caller);
             index++;
@@ -794,7 +795,8 @@ export class MemorySpace {
                     resolved.built.kind !== "mutation" ||
                     resolved.home !== firstResolved.home ||
                     resolved.targetScope !== firstResolved.targetScope ||
-                    Subject.key(resolved.caller) !== callerKey
+                    Subject.key(resolved.caller) !== callerKey ||
+                    resolved.built.writerId !== writerId
                 ) {
                     break;
                 }
@@ -818,6 +820,9 @@ export class MemorySpace {
                 remote,
                 firstResolved.targetScope,
                 mutation,
+                undefined,
+                undefined,
+                writerId,
             );
             for (let position = 0; position < batch.length; position++) {
                 const entry = batch[position];
