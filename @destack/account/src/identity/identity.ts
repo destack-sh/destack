@@ -143,7 +143,7 @@ export class Identity implements Credential, Signer {
         };
     }
 
-    /** Exchange the subject's token for a person's token of a package (RFC 8693). */
+    /** Exchange the subject's token for a user's or an agent's token of a package (RFC 8693). */
     exchange(audience: PackageId, bound: TokenBinding): Promise<string> {
         // reuse an exchanged token for the same audience and binding while within its window
         const key = canonicalize([audience, bound]);

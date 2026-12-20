@@ -52,6 +52,7 @@ An `account` owns spaces and pays for them, personal or shared, and an `organiza
 import type accountPackage from "@destack/account/package";
 import type { ObjectClient, ObjectsOf } from "@destack/object/client";
 import type { Identifier } from "@destack/schema";
+import type { Subject } from "@destack/sync";
 
 /** List an account's spaces. */
 export async function spaces(
@@ -59,6 +60,28 @@ export async function spaces(
     accountId: Identifier<"account">,
 ) {
     return await client.space.findMany({ scope: accountId });
+}
+```
+
+An `agent` is a principal of an account or an organization, like a GitHub App's bot account.
+`agent.grant` makes a person its editor, and the person then acts as the agent with `Identity.exchange`.
+
+```ts
+/** Create an agent in an account, and let a person act as it. */
+export async function createAgent(
+    client: ObjectClient<ObjectsOf<typeof accountPackage>>,
+    accountId: Identifier<"account">,
+    person: Subject,
+) {
+    const agent = await client.agent.create({ scope: accountId, name: "Writer" });
+    await client.agent.grant({
+        scope: accountId,
+        id: agent.id,
+        relation: "editor",
+        subject: person,
+    });
+
+    return agent;
 }
 ```
 

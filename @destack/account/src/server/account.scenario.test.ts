@@ -303,6 +303,51 @@ test("exchange tokens as a user", async () => {
     expect(await refusal(exchange(assistant))).toEqual(refused);
 });
 
+test("exchange tokens as an agent", async () => {
+    await using fixture = await TestAccount.open();
+    const administrator = await fixture.signIn("administrator@example.com");
+    const member = await fixture.signIn("member@example.com");
+
+    // create an account's space and agent
+    const { accountId, spaceId } = await fixture.createSpace(administrator);
+    const created = await administrator
+        .client(accountPackage)
+        .agent.create({ scope: accountId, name: "Release Manager" });
+    const writer = principal.agent.reference(accountId, created.id);
+
+    // read who a token represents and who acts in it
+    const exchange = async (acting: TestPerson) => {
+        const token = await fixture.issuer.exchange(await acting.token(), accountPackage.id, {
+            partition: spaceId,
+            subject: writer,
+        });
+        const claimed = TestJwt.claims(token.accessToken);
+
+        return [claimed.caller.subject, claimed.act];
+    };
+
+    // let the owner act as the agent, and the member once an editor
+    const owned = await exchange(administrator);
+    const before = await refusal(exchange(member));
+    await administrator.client(accountPackage).agent.grant({
+        scope: accountId,
+        id: created.id,
+        relation: "editor",
+        subject: member.subject,
+    });
+    const after = await exchange(member);
+
+    expect({ owned, before, after }).toEqual({
+        owned: [writer, [administrator.subject]],
+        before: [
+            "BAD_REQUEST",
+            "CLIENT_INVALID",
+            "the token endpoint refused the request: unauthorized_client: impersonation is forbidden: needs permission 'impersonate'",
+        ],
+        after: [writer, [member.subject]],
+    });
+});
+
 test("exchange tokens as a member", async () => {
     await using fixture = await TestAccount.open();
     let administrator = await fixture.signIn("administrator@example.com");

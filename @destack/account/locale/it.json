@@ -212,6 +212,11 @@
             "locations": ["src/error/error.ts"],
             "translation": "L'email non è stata inviata. Riprova tra un momento."
         },
+        "26meldv510o22": {
+            "source": [".input {$count :number}", ".match $count", "one {{agent}}", "* {{agents}}"],
+            "locations": ["src/object/agent.ts"],
+            "translation": ".input {$count :number} .match $count one {{agente}} * {{agenti}}"
+        },
         "277q8vr9zxivn": {
             "source": "List keys",
             "context": "action",
@@ -304,7 +309,12 @@
         "2meg64w6ug5uj": {
             "source": "Revoke",
             "context": "action",
-            "locations": ["src/object/client.ts", "src/object/key.ts", "src/object/session.ts"],
+            "locations": [
+                "src/object/client.ts",
+                "src/object/key.ts",
+                "src/object/oauth-consent.ts",
+                "src/object/session.ts"
+            ],
             "translation": "Revocare"
         },
         "2nrmipb8gafgv": {
@@ -317,6 +327,7 @@
             "context": "label",
             "locations": [
                 "src/object/account.ts",
+                "src/object/agent.ts",
                 "src/object/application.ts",
                 "src/object/client.ts",
                 "src/object/group.ts",

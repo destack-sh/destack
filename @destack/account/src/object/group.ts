@@ -28,6 +28,7 @@ export const group = defineObject(
                     subjects: [
                         user,
                         principal.installation,
+                        principal.agent,
                         principal.group.members("member"),
                         account.members("member"),
                     ],

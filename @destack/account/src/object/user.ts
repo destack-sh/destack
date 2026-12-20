@@ -28,7 +28,7 @@ import { Recipient } from "./recipient.ts";
 import { AccountError } from "../error/error.ts";
 
 /** The largest picture of a person: 5 MiB, a 2000 px square JPEG with room to spare. */
-const PICTURE_BYTES = 5 * 1024 * 1024;
+export const PICTURE_BYTES = 5 * 1024 * 1024;
 
 /** The longest text a handle check accepts, beyond which nothing is a handle. */
 const HANDLE_INPUT_LENGTH = 256;

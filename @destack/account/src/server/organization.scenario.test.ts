@@ -320,3 +320,34 @@ test("nest groups", async () => {
         [[], []],
     ]);
 });
+
+test("share an agent", async () => {
+    // create an organization's agent
+    await using fixture = await TestAccount.open();
+    const founder = await fixture.signIn("founder@example.com");
+    const ada = await fixture.signIn("ada@example.com");
+    const { organizationId } = await foundOrganization(fixture, founder);
+    const created = await founder
+        .client(accountPackage)
+        .agent.create({ scope: organizationId, name: "Release Manager" });
+    const listed = async (person: TestPerson) =>
+        (await person.client(accountPackage).agent.findMany({ scope: organizationId })).map(
+            (row) => row.name,
+        );
+
+    // hide it from ada, then share it with her
+    const before = await listed(ada);
+    await founder.client(accountPackage).agent.grant({
+        scope: organizationId,
+        id: created.id,
+        relation: "viewer",
+        subject: ada.subject,
+    });
+    const after = await listed(ada);
+
+    expect({ founder: await listed(founder), before, after }).toEqual({
+        founder: ["Release Manager"],
+        before: [],
+        after: ["Release Manager"],
+    });
+});

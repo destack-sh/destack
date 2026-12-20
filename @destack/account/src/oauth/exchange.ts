@@ -20,6 +20,7 @@ import { PartitionId, TokenVerifier } from "@destack/access/token";
 import { Scope, Subject } from "@destack/sync";
 import { AccountAuthentication } from "../better-auth/authentication.ts";
 import { account, type Account } from "../object/account.ts";
+import { agent } from "../object/agent.ts";
 import { session } from "../object/session.ts";
 import { type Client, client } from "../object/client.ts";
 import { Revocation } from "../credential/revocation.ts";
@@ -429,31 +430,25 @@ class PartitionVerification {
         };
     }
 
-    /** Describe a user acting as another user in the space. */
+    /** Describe a principal acting as a user or an agent it may impersonate in the space. */
     async impersonation(
         verified: Authentication,
         subject: Subject,
         authorizer: Authorizer,
     ): Promise<Authentication> {
-        // require a user acting as another user
+        // require a user or an installation acting as another user or an agent
         const acting = verified.caller.subject;
-        if (
-            !principal.user.is(acting) ||
-            !principal.user.is(subject) ||
-            Subject.same(acting, subject)
-        ) {
+        const isActing = principal.user.is(acting) || principal.installation.is(acting);
+        const isRepresented = principal.user.is(subject) || principal.agent.is(subject);
+        if (!isActing || !isRepresented || Subject.same(acting, subject)) {
             throw AccountError.of(
                 "ACTOR_DENIED",
-                "actor is forbidden: only a user can act as another user",
+                "actor is forbidden: only a user or an installation can act as a user or an agent",
             );
         }
 
-        // describe the represented user within the space's account
+        // describe the represented principal within the space's account
         const represented = await this.authentication(verified, subject);
-        const accountId = await this.#account();
-        const isMember = await this.#isMember(subject, accountId, authorizer);
-
-        // require the lent authority or administration of the member's account
         const { now } = this;
         Credential.requireCurrent(verified.credential, accountPackage.id, now);
         const reading = Transaction.reading(this.transaction);
@@ -464,24 +459,40 @@ class PartitionVerification {
             this.environment,
             { within: async () => [] },
         );
-        const lent = await authorization.check(
-            user.permission("impersonate"),
-            principal.user.reference(Scope.universe.id, subject.id),
-        );
-        const isLent = lent.isAllowed;
-        const isAdministered =
-            isMember &&
-            (
-                await authorization.check(
-                    account.permission("impersonate"),
-                    await Scope.object(this.transaction.snapshot(), accountId),
-                )
-            ).isAllowed;
-        if (!isLent && !isAdministered) {
-            throw AccountError.of(
-                "IMPERSONATION_DENIED",
-                "impersonation is forbidden: needs permission 'impersonate'",
+
+        // require an agent's impersonate permission
+        if (principal.agent.is(subject)) {
+            const target = await Scope.object(this.transaction.snapshot(), subject.id);
+            const lent = await authorization.check(agent.permission("impersonate"), target);
+            if (!lent.isAllowed) {
+                throw AccountError.of(
+                    "IMPERSONATION_DENIED",
+                    "impersonation is forbidden: needs permission 'impersonate'",
+                );
+            }
+        }
+        // require a user's lent authority or administration of the member's account
+        else {
+            const accountId = await this.#account();
+            const isMember = await this.#isMember(subject, accountId, authorizer);
+            const lent = await authorization.check(
+                user.permission("impersonate"),
+                principal.user.reference(Scope.universe.id, subject.id),
             );
+            const isAdministered =
+                isMember &&
+                (
+                    await authorization.check(
+                        account.permission("impersonate"),
+                        await Scope.object(this.transaction.snapshot(), accountId),
+                    )
+                ).isAllowed;
+            if (!lent.isAllowed && !isAdministered) {
+                throw AccountError.of(
+                    "IMPERSONATION_DENIED",
+                    "impersonation is forbidden: needs permission 'impersonate'",
+                );
+            }
         }
 
         return { ...represented, caller: { ...represented.caller, actors: [acting] } };
@@ -666,7 +677,7 @@ function partiesOf(
     requested: GrantDetail | undefined,
 ): { readonly delegator: Subject; readonly delegate: Subject } | undefined {
     // take a delegate asking for its person
-    if (Delegate.is(caller.subject) && subject !== undefined) {
+    if (Delegate.is(caller.subject) && subject !== undefined && principal.user.is(subject)) {
         return { delegator: subject, delegate: caller.subject };
     }
     // take a person asking through a delegate

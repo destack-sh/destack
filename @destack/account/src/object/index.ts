@@ -17,6 +17,7 @@ export * from "./organization.ts";
 export * from "./account.ts";
 export * from "./stage.ts";
 export * from "./group.ts";
+export * from "./agent.ts";
 export * from "./domain.ts";
 export * from "./display-name.ts";
 export * from "./hostname.ts";
