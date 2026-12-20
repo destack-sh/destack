@@ -9,6 +9,9 @@ const UUID_LENGTH = 36;
 /** The position of a UUID's version digit in its text form (RFC 9562 4.2). */
 const VERSION_POSITION = 14;
 
+/** The literal prefix at the start of an identifier pattern. */
+const PREFIX_PATTERN = /^\^([a-z][a-z0-9]*(?:-[a-z0-9]+)*)-/u;
+
 /** The canonical lowercase UUIDv7, or name-based UUIDv8, representation from RFC 9562. */
 const UUID_PATTERN = "[0-9a-f]{8}-[0-9a-f]{4}-[78][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}";
 
@@ -124,5 +127,13 @@ export const Identifier = {
     /** Read the prefix an identifier starts with, its type's identity. */
     prefix(value: Identifier<string>): string {
         return value.slice(0, -UUID_LENGTH - 1);
+    },
+
+    /** Read the identity of the identifiers a schema's pattern takes, if it takes identifiers. */
+    identity(pattern: string): string | undefined {
+        // match one literal prefix followed by the UUID
+        const prefix = PREFIX_PATTERN.exec(pattern)?.[1];
+
+        return pattern === `^${prefix}-${UUID_PATTERN}$` ? prefix : undefined;
     },
 };

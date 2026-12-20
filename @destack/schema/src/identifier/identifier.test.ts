@@ -139,3 +139,14 @@ test("hash names into UUIDv8", async () => {
         true,
     ]);
 });
+
+test("read the identity an identifier pattern takes", () => {
+    // read the pattern of one prefix, and refuse any other pattern
+    const pattern = identifier("package").toJSONSchema().pattern ?? "";
+
+    expect([
+        Identifier.identity(pattern),
+        Identifier.identity("^[a-z]+$"),
+        Identifier.identity(`${pattern}x`),
+    ]).toEqual(["package", undefined, undefined]);
+});
