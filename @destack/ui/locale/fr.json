@@ -5805,7 +5805,7 @@
         "3kd5ueym4eodu": {
             "source": "Activity",
             "context": "title",
-            "locations": ["src/object-activity/object-activity.tsx"],
+            "locations": ["src/inspector/inspector.tsx", "src/object-activity/object-activity.tsx"],
             "translation": "Activité"
         },
         "3kd6p42hustow": {
