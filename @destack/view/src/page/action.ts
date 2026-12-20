@@ -43,6 +43,8 @@ import {
     type ActionWithin,
     Choice,
     creating,
+    Flag,
+    FlagSet,
     EVERY_SCOPE,
     type MethodMessage,
     ObjectConnectionState,
@@ -1511,6 +1513,34 @@ export class ActionRegistry {
         }
 
         return () => closing.abort();
+    }
+
+    /** Write the command lines that run an action with values, one for each target. */
+    command(
+        action: Action,
+        element: Element | null,
+        values: JsonObject,
+        localization: Localization,
+    ): string[] {
+        // write the values of the call's inputs but its target and files
+        const call = present(action.call, `the call of action '${action.name}'`);
+        const inputs = call.inputs.filter(({ name }) => name !== call.target);
+        const flags = FlagSet.of(call.object, inputs).flags.filter((flag) => !flag.isFile);
+        const words = new FlagSet(call.object, flags).format(values, {
+            me: this.#host?.person.id,
+            timeZone: localization.timeZone,
+            word: (subject) => subject.id,
+        });
+
+        // write a line for each target by its identifier, or one on the scope
+        const targets = call.target === undefined ? [] : this.targets(action, element);
+        const lines = call.target === undefined ? [[]] : targets.map(({ id }) => [id]);
+
+        return lines.map((target) =>
+            ["destack", call.object.name, ...target, action.verb, ...words]
+                .map((word) => Flag.quote(word))
+                .join(" "),
+        );
     }
 
     /** Title what an action runs on at an element, undefined where nothing says so. */
