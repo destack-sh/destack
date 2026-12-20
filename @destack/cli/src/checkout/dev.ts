@@ -165,7 +165,7 @@ export const buildCommand: CommandBody = {
             json,
             options,
             await context.requireSpace(),
-            "development",
+            { kind: "development" },
         );
         await context.terminal.print(
             json
@@ -216,14 +216,10 @@ async function publish(
     const { client, home: forge, package: found } = await context.published(read.package.name);
     const newest = await Release.newest(client, forge, found?.id);
     if (newest !== undefined && newest.yankedAt === null) {
-        const rebuilt = await build(
-            context,
-            directory,
-            json,
-            values,
-            home,
-            Version.parse(newest.version),
-        );
+        const rebuilt = await build(context, directory, json, values, home, {
+            kind: "release",
+            version: Version.parse(newest.version),
+        });
         if (rebuilt.image === newest.image) {
             const unchanged = { releases: [] };
             await context.terminal.print(
@@ -243,7 +239,10 @@ async function publish(
     // else build it at the next version
     const now = context.environment.clock.now();
     const next = Version.parse(Version.after(newest?.version, now));
-    const built = await build(context, directory, json, values, home, next);
+    const built = await build(context, directory, json, values, home, {
+        kind: "release",
+        version: next,
+    });
 
     // publish the build and the pinned builds the forge lacks
     const consent = values["yes"] === true ? "approve" : "ask";
@@ -267,6 +266,11 @@ async function publish(
     await context.terminal.print(json ? JSON.stringify(published) : lines.join("\n"));
 }
 
+/** The version a build takes: a development build's, or a release's. */
+type BuildVersion =
+    | { readonly kind: "development" }
+    | { readonly kind: "release"; readonly version: Version };
+
 /** Build the checkout containing a directory in a space. */
 async function build(
     context: CommandContext,
@@ -274,7 +278,7 @@ async function build(
     json: boolean,
     values: CommandCall["options"],
     space: Identifier<"space">,
-    version: Version | "development",
+    version: BuildVersion,
 ): Promise<{
     readonly space: string;
     readonly id: Identifier<"build">;
@@ -283,7 +287,7 @@ async function build(
 }> {
     // push the checkout's working tree, or its HEAD for a release unless --dirty is passed
     const checkout = await LocalCheckout.open(directory, false, context);
-    const source = version !== "development" && values["dirty"] !== true ? "head" : "tree";
+    const source = version.kind === "release" && values["dirty"] !== true ? "head" : "tree";
     const commit = await checkout.push(context, source);
 
     // read the space and the outputs
@@ -309,7 +313,7 @@ async function build(
         },
         outputs,
         runner: principal.machine.reference(Scope.universe.id, checkout.machine),
-        ...(version === "development" ? {} : { version }),
+        ...(version.kind === "release" ? { version: version.version } : {}),
     });
 
     // follow it until it finishes
