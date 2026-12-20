@@ -1,0 +1,133 @@
+import { t } from "@destack/locale";
+import * as style from "@destack/style";
+import { Hue } from "@destack/style";
+import { swatches } from "@destack/theme/swatch";
+import { space, stroke } from "@destack/theme/tokens.stylex";
+import type { ObjectReference } from "@destack/sync";
+import {
+    For,
+    type JSX,
+    Loading,
+    omit,
+    type PresenceStatus,
+    Show,
+    useLocale,
+    usePresences,
+} from "@destack/view";
+import { AvatarGroup, AvatarGroupCount } from "../avatar/index.ts";
+import { ObjectAvatar, ObjectTitle } from "../avatar/object.tsx";
+import { Tooltip, TooltipContent, TooltipTrigger } from "../tooltip/index.ts";
+
+/** The most people it shows before counting the rest, as small avatars beside header actions. */
+const SHOWN = 4;
+
+/** The styles of the people on an object. */
+const styles = style.create({
+    // ring a person in their hue, as their pointer and caret show it
+    ring: (hue: string) => ({
+        outlineWidth: stroke.ring,
+        outlineStyle: "solid",
+        outlineColor: hue,
+        outlineOffset: stroke.border,
+    }),
+    // dim a person who is away
+    idle: {
+        opacity: 0.5,
+    },
+    // list the people one per row
+    people: {
+        display: "grid",
+        gridTemplateColumns: "auto auto",
+        columnGap: space[2],
+        rowGap: space[1],
+    },
+    // quiet a person's status beside their name, in the tooltip's own ink
+    status: {
+        opacity: 0.7,
+    },
+});
+
+/** What each status reads as beside a person's name. */
+const STATUSES = {
+    viewing: t.context("label")`Viewing`,
+    editing: t.context("label")`Editing`,
+    typing: t.context("label")`Typing`,
+    idle: t.context("label")`Away`,
+} as const satisfies Record<PresenceStatus, unknown>;
+
+/** The properties of the people on an object. */
+export interface ObjectPresenceProperties {
+    /** The object. */
+    readonly reference: ObjectReference;
+}
+
+/** Render the other people on an object as overlapping avatars, dimmed while they are away. */
+export function ObjectPresence(properties: ObjectPresenceProperties): JSX.Element {
+    return (
+        <Loading>
+            <People reference={properties.reference} />
+        </Loading>
+    );
+}
+
+/** Render the people once their presences load. */
+function People(properties: ObjectPresenceProperties): JSX.Element {
+    // read the people, showing the first few and counting the rest
+    const people = usePresences(() => properties.reference);
+    const locale = useLocale();
+    const rest = () => people().length - SHOWN;
+
+    return (
+        <Show when={people().length > 0}>
+            <Tooltip>
+                {/* Faces, keeping the group's own slot */}
+                <TooltipTrigger
+                    render={(attributes) => (
+                        <AvatarGroup
+                            {...omit(attributes, "data-slot")}
+                            size="sm"
+                            aria-label={locale().render(t.context("label")`People here`)}
+                        >
+                            <For
+                                each={people().slice(0, SHOWN)}
+                                keyed={(person) => person.principal.id}
+                            >
+                                {(person) => (
+                                    <ObjectAvatar
+                                        reference={person().principal}
+                                        size="sm"
+                                        xstyle={[
+                                            styles.ring(
+                                                swatches[Hue.of(person().principal.id)].solid,
+                                            ),
+                                            person().status === "idle" && styles.idle,
+                                        ]}
+                                    />
+                                )}
+                            </For>
+                            <Show when={rest() > 0}>
+                                <AvatarGroupCount>{`+${String(rest())}`}</AvatarGroupCount>
+                            </Show>
+                        </AvatarGroup>
+                    )}
+                />
+
+                {/* Each person and what they do */}
+                <TooltipContent>
+                    <div {...style.attrs(styles.people)}>
+                        <For each={people()} keyed={(person) => person.principal.id}>
+                            {(person) => (
+                                <>
+                                    <ObjectTitle reference={person().principal} />
+                                    <span {...style.attrs(styles.status)}>
+                                        {locale().render(STATUSES[person().status])}
+                                    </span>
+                                </>
+                            )}
+                        </For>
+                    </div>
+                </TooltipContent>
+            </Tooltip>
+        </Show>
+    );
+}

@@ -141,6 +141,12 @@
             "locations": ["src/motion-field/animation.tsx"],
             "translation": "Ripeti all'infinito"
         },
+        "12dpqip82szk8": {
+            "source": "Typing",
+            "context": "label",
+            "locations": ["src/object-presence/object-presence.tsx"],
+            "translation": "Sta scrivendo"
+        },
         "12gi7ff0g34uw": {
             "source": "Height",
             "context": "label",
@@ -2427,6 +2433,12 @@
             "locations": ["src/color-picker/name.ts"],
             "translation": "{$p0}-{$p1}"
         },
+        "22rob405zxrf6": {
+            "source": "People here",
+            "context": "label",
+            "locations": ["src/object-presence/object-presence.tsx"],
+            "translation": "Persone qui"
+        },
         "22ur4orkecwel": {
             "source": "form",
             "context": "label",
@@ -3572,6 +3584,12 @@
             "context": "option",
             "locations": ["src/value-field/duration.tsx"],
             "translation": "Settimane"
+        },
+        "2jgw0eteas30t": {
+            "source": "Editing",
+            "context": "label",
+            "locations": ["src/object-presence/object-presence.tsx"],
+            "translation": "Sta modificando"
         },
         "2jm1q7axu8o7q": {
             "source": "Duplicate row",
@@ -5117,6 +5135,12 @@
             "context": "action",
             "locations": ["src/carousel/carousel.tsx"],
             "translation": "Diapositiva precedente"
+        },
+        "389a9yhch8eqm": {
+            "source": "Viewing",
+            "context": "label",
+            "locations": ["src/object-presence/object-presence.tsx"],
+            "translation": "Sta guardando"
         },
         "389dhhqpmzix": {
             "source": "How tall the select is.",
@@ -7064,6 +7088,12 @@
             "context": "title",
             "locations": ["src/value-field/design.scenario.tsx"],
             "translation": "Aspetto"
+        },
+        "9zg7p4qxlj7d": {
+            "source": "Away",
+            "context": "label",
+            "locations": ["src/object-presence/object-presence.tsx"],
+            "translation": "Assente"
         },
         "a0l4ue52c7rb": {
             "source": "Press Space to pick up an item. Use the arrow keys to move it, Space to drop it and Escape to cancel.",
