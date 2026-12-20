@@ -481,6 +481,8 @@ export class ActionRegistry {
     readonly #keys: Readonly<Record<DeclarationKey, readonly Keybinding[]>>;
     /** The page's environment, which spans each run, absent off a page. */
     readonly #environment: BrowserEnvironment | undefined;
+    /** The page's telemetry scope, absent off a page. */
+    readonly #telemetry: TelemetryScope | undefined;
     /** Ask the page's person to lift a refusal, absent off a page. */
     readonly #consent: ((refusal: Failure) => boolean) | undefined;
     /** The strokes a person types of shortcuts pressed after one another. */
@@ -509,6 +511,10 @@ export class ActionRegistry {
         this.#shortcuts = options.shortcuts ?? (() => ({}));
         this.#keys = options.keys ?? {};
         this.#environment = options.environment;
+        this.#telemetry =
+            options.environment === undefined
+                ? undefined
+                : TelemetryScope.of(import.meta.destack.package, options.environment.telemetry);
         this.#consent = options.consent;
         this.#errors = [...BUILTIN_ERRORS, ...(options.errors ?? [])];
         this.#attachment = new AbortController();
@@ -1382,8 +1388,14 @@ export class ActionRegistry {
         objects: readonly ObjectReference[],
         tell: (values: readonly JsonValue[]) => void,
     ): () => void {
-        // follow nothing without a call or objects
+        // log the follow
         const { call } = action;
+        this.#telemetry?.log.debug("destack.action.follow", {
+            "destack.action.key": DeclarationReference.key(action.reference),
+            "destack.action.objects": objects.map((object) => object.id).join(" "),
+        });
+
+        // follow nothing without a call or objects
         const closing = new AbortController();
         if (call === undefined || objects.length === 0) {
             return () => closing.abort();
@@ -1424,6 +1436,13 @@ export class ActionRegistry {
                         const distinct = new Map(
                             all.map((value) => [JSON.stringify(value), value]),
                         );
+
+                        // log and tell the values
+                        this.#telemetry?.log.debug("destack.action.tell", {
+                            "destack.action.key": DeclarationReference.key(action.reference),
+                            "destack.action.objects": objects.length,
+                            "destack.action.values": distinct.size,
+                        });
                         tell([...distinct.values()]);
                     }
                 }
@@ -2038,16 +2057,10 @@ export class ActionRegistry {
         }
 
         // log the start with what runs it
-        const environment = this.#environment;
-        if (environment !== undefined) {
-            TelemetryScope.of(import.meta.destack.package, environment.telemetry).log.info(
-                "destack.action.started",
-                {
-                    "destack.action.key": key,
-                    "destack.action.runner": handler === undefined ? "call" : "handler",
-                },
-            );
-        }
+        this.#telemetry?.log.info("destack.action.started", {
+            "destack.action.key": key,
+            "destack.action.runner": handler === undefined ? "call" : "handler",
+        });
 
         // resolve the inputs, and ask for those left, while creating more, or before removing for good
         const first = this.#resolve(action, element, given);
