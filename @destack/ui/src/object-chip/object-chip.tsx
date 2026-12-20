@@ -313,6 +313,17 @@ export function ObjectPreview(properties: ObjectPreviewProperties): JSX.Element 
     const appearance = useObjectAppearance(() => properties.reference);
     const found = useObject(() => properties.reference);
 
+    // show the card fields the row has, as a row omits concealed ones
+    const card = () => {
+        const object = found();
+
+        return object === undefined
+            ? []
+            : object.type.card.filter((name) =>
+                  Object.hasOwn(object.row, name.split(".")[0] ?? ""),
+              );
+    };
+
     return (
         <Show when={found()} keyed>
             {(object) => (
@@ -344,9 +355,9 @@ export function ObjectPreview(properties: ObjectPreviewProperties): JSX.Element 
                     </Show>
 
                     {/* Card */}
-                    <Show when={object.type.card.length > 0}>
+                    <Show when={card().length > 0}>
                         <dl {...style.attrs(text.sm, styles.card)}>
-                            <For each={object.type.card}>
+                            <For each={card()}>
                                 {(name) => (
                                     <>
                                         <dt {...style.attrs(styles.label)}>
