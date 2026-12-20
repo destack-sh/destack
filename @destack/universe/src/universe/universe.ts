@@ -141,6 +141,8 @@ export interface ReleaseRegistry {
 /** The packages of the universe itself, which its store serves acting as the universe. */
 export const UNIVERSE_PACKAGES = [objectPackage, accountPackage, settingPackage, universePackage];
 
+/** The packages the universe's pages call as the signed-in person: accounts and grants. */
+const SESSION_PACKAGES: ReadonlySet<string> = new Set([accountPackage.id, objectPackage.id]);
 /** The packages whose followed objects the universe answers reads of: its catalogue. */
 const UNIVERSE_CATALOGUE = [registryPackage];
 
@@ -475,17 +477,17 @@ export class Universe implements AsyncDisposable {
                     health: new Health(implementation.package.name, options.environment.telemetry),
                     resources: new ResourceContext(),
                     authenticate: async (request) => {
-                        // take a bearer token, else the session of the universe's own pages at the issuer's package
+                        // take a bearer token, else the session of the universe's own pages
                         const audience = implementation.package.id;
                         const bearer = await AccountAuthentication.bearer(request, verifier, {
                             audience,
                             now: clock.now(),
                         });
-                        const isIssuer = audience === accountPackage.id;
+                        const isSession = SESSION_PACKAGES.has(audience);
 
                         return (
                             bearer ??
-                            (isIssuer
+                            (isSession
                                 ? await (await signIn.promise).authenticate(request, audience)
                                 : undefined)
                         );

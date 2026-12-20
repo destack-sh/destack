@@ -1,6 +1,7 @@
 import { UniverseOrigin } from "@destack/account/address";
 import { accessInvitation, INVITATION_LIFETIME_MILLISECONDS } from "@destack/access";
 import { schema, present } from "@destack/schema";
+import { principal } from "@destack/access";
 import { TestDatabase } from "@destack/db/test";
 import { Scope } from "@destack/sync";
 import { testSimulation } from "@destack/object/test";
@@ -9,6 +10,9 @@ import { TestUniverse, type TestUniverseOptions, UNIVERSE_NODE } from "../test/i
 import { Universe } from "./index.ts";
 import { BasicCredential } from "@destack/environment";
 import { PackageId } from "@destack/package";
+import { PackageMount } from "@destack/object";
+import { ObjectCollection } from "@destack/object/client";
+import objectPackage from "@destack/object/package";
 import registryPackage from "@destack/registry/package";
 import { NPM_PREFIX_HEADER } from "@destack/registry/npm";
 import { Account, Placement } from "@destack/account/object";
@@ -106,6 +110,74 @@ test("place a person's home", async () => {
     expect(placed).toEqual({ space: home, scope: ada.account, machine: machine.id, epoch: 1 });
 });
 
+/** Read rows' identifiers in order. */
+function ids(rows: readonly { readonly id: string }[]): string[] {
+    return rows.map((row) => row.id).toSorted();
+}
+
+test("revoke a grant from a universe page by its session", async () => {
+    // sign ada up and place her home, then sign her browser in at the universe's pages by code
+    await using started = await TestUniverse.open();
+    const ada = await started.signIn("ada@example.test");
+    await started.machine();
+    await started.simulation.idle();
+    const { issuer, origin } = TEST_UNIVERSE;
+    const post = (path: string, body: object) =>
+        started.universe.fetch(
+            new Request(`${issuer}${path}`, {
+                method: "POST",
+                headers: { "content-type": "application/json", origin },
+                body: JSON.stringify(body),
+            }),
+        );
+    const mailed = (await started.mail.codes()).length;
+    const sent = await post("/email-otp/send-verification-otp", {
+        email: ada.email,
+        type: "sign-in",
+    });
+    await sent.body?.cancel();
+    const { otp } = present((await started.mail.codes())[mailed], "the browser's code");
+    const signedIn = await post("/sign-in/email-otp", { email: ada.email, otp });
+    await signedIn.body?.cancel();
+    const cookie = signedIn.headers
+        .getSetCookie()
+        .map((each) => each.split(";")[0])
+        .join("; ");
+
+    // call the object package from the page with the cookie alone
+    const fetch = (request: Request) => {
+        const headers = new Headers(request.headers);
+        headers.set("cookie", cookie);
+        headers.set("origin", origin);
+
+        return started.universe.fetch(new Request(request, { headers }));
+    };
+    const objects = ObjectCollection.http(
+        objectPackage,
+        { url: PackageMount.url(origin, objectPackage.id), fetch },
+        started.environment,
+    );
+
+    // give an app access as ada, see it, and revoke it
+    const app = principal.installation.reference(
+        "space-01996ab0-0000-7000-8000-0000000000aa",
+        "installation-01996ab0-0000-7000-8000-0000000000ab",
+    );
+    const scope = ada.subject.id;
+    const before = await objects.grant.findMany({ scope });
+    const given = await objects.grant.create({ scope, delegate: app, permissions: [] });
+    const listed = await objects.grant.findMany({ scope });
+    await objects.grant.revoke({ scope, id: given.id });
+    const revoked = await objects.grant.findMany({ scope });
+
+    // expect the browser signed in, and the grant written and revoked as ada
+    expect([sent.status, signedIn.status, ids(listed), ids(revoked)]).toEqual([
+        200,
+        200,
+        [...ids(before), given.id].toSorted(),
+        ids(before),
+    ]);
+});
 test("forward Git requests", async () => {
     // sign ada up, place her home, and answer as its machine, recording what arrives
     await using started = await TestUniverse.open();
