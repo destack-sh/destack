@@ -161,8 +161,8 @@ const SnapshotKey = schema.object({
 /** The region a local Bun universe runs by default: the platform's own. */
 const LOCAL_REGIONS = REGIONS.filter((region) => region.code === PLATFORM.regionId);
 
-/** How long the local universe's machine may take to answer after it starts, in milliseconds. */
-const MACHINE_START_MILLISECONDS = 30_000;
+/** How often a slow local machine start logs what it is waiting for, in milliseconds. */
+const MACHINE_WAIT_LOG_MILLISECONDS = 15_000;
 
 /** The machine's liveness probe, answering after it runs. */
 const LIVENESS = "/livez";
@@ -199,7 +199,7 @@ const Start = schema.object({
 type Start = schema.Infer<typeof Start>;
 
 /** How long a started managed machine may take to replicate its enabled status, in milliseconds. */
-const MACHINE_SERVE_MILLISECONDS = 5_000;
+const MACHINE_SERVE_MILLISECONDS = 60_000;
 
 /** The variables of this process the local universe's machine runs with. */
 const INHERITED = [
@@ -504,7 +504,7 @@ export class LocalUniverse {
             let isFresh = false;
             {
                 await using started = await this.#phase("start", () =>
-                    this.#start(definition, custody, mail),
+                    this.#start(definition, custody, mail, signal),
                 );
 
                 // set a fresh universe up, then wait until every machine serves
@@ -559,6 +559,7 @@ export class LocalUniverse {
         definition: UniverseDefinition,
         custody: Custody,
         mail: LocalTransport,
+        signal: AbortSignal,
     ): Promise<AsyncDisposableStack> {
         // hold started resources so a partial failure disposes every other one
         await using stack = new AsyncDisposableStack();
@@ -567,7 +568,7 @@ export class LocalUniverse {
         if (this.runtime === "bun") {
             const results = await Promise.allSettled([
                 this.#startBun(definition, custody, mail),
-                this.#startMachine(),
+                this.#startMachine(signal),
             ]);
 
             // register every started resource before rethrowing any failure
@@ -585,7 +586,7 @@ export class LocalUniverse {
         // start the workerd universe first, then this computer's machine
         else {
             stack.use(await this.#startWorkerd(definition, custody, mail));
-            stack.use(await this.#startMachine());
+            stack.use(await this.#startMachine(signal));
         }
 
         return stack.move();
@@ -1519,12 +1520,18 @@ export class LocalUniverse {
     }
 
     /** Start this computer's machine on loopback against the universe, until it answers. */
-    async #startMachine(): Promise<LocalProcess> {
+    async #startMachine(signal: AbortSignal): Promise<LocalProcess> {
         // address the machine of the universe's directory
         const { environment } = this;
         const { home } = this;
         const machine = new MachineProcess(home.directory, environment);
-        const deadline = environment.clock.timeout(MACHINE_START_MILLISECONDS);
+        const startedAt = environment.clock.now();
+        const waiting = environment.clock.setInterval(() => {
+            const elapsed = Math.round((environment.clock.now() - startedAt) / 1000);
+            this.scope.log.warn("platform.machine.starting", {
+                "platform.machine.elapsed_seconds": elapsed,
+            });
+        }, MACHINE_WAIT_LOG_MILLISECONDS);
 
         // pass on the variables the checkout's program reads
         const inherited = INHERITED.flatMap((variable) => {
@@ -1532,10 +1539,10 @@ export class LocalUniverse {
 
             return value === undefined ? [] : [[variable, value] as const];
         });
-        // start it in place of a client's, waiting until it serves, exits or the deadline passes
+        // start it in place of a client's, waiting until it serves, exits or the universe stops
         let child: LocalProcess | undefined;
         try {
-            await machine.replace(deadline, undefined, async () => {
+            await machine.replace(signal, undefined, async () => {
                 // run the checkout's program as its machine against the universe, printing its lines
                 const started = LocalProcess.start(
                     "machine",
@@ -1574,6 +1581,8 @@ export class LocalUniverse {
         } catch (error) {
             await child?.[Symbol.asyncDispose]();
             throw error;
+        } finally {
+            environment.clock.clearInterval(waiting);
         }
         this.print("machine", `http://${LOOPBACK}:${this.ports.machine}`);
 
