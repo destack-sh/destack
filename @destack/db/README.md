@@ -280,6 +280,7 @@ A `Condition` maps a row's fields to values or comparisons, and its relations to
 #### Filter
 
 `Filter.parse` reads a filter string in AIP-160's language into a condition, with SQL's precedence.
+Short forms after a colon write the common filters, as search fields do.
 
 | Filter                                  | Reads as                                                                |
 | --------------------------------------- | ----------------------------------------------------------------------- |
@@ -289,6 +290,10 @@ A `Condition` maps a row's fields to values or comparisons, and its relations to
 | `status != done`                        | `{ status: { ne: "done" } }`                                            |
 | `priority < 2`, `<=`, `>`, `>=`         | `{ priority: { lt: 2 } }`, and `lte`, `gt`, `gte`                       |
 | `title:plan`                            | `{ title: { ilike: "%plan%" } }`, containment ignoring case             |
+| `status:open,done`                      | `{ status: { in: ["open", "done"] } }`, a field not in `texts`          |
+| `estimate:>3`, `estimate:2..5`          | `{ estimate: { gt: 3 } }`, `{ estimate: { gte: 2, lte: 5 } }`           |
+| `no:assignee`, `has:assignee`           | `{ assignee: { isNull: true } }`, `{ assignee: { isNotNull: true } }`   |
+| `ship the book`                         | `{ SEARCH: "ship the book" }`, free words where `isSearched` is set     |
 | `title = plan*`                         | `{ title: { like: "plan%" } }`, an unquoted `*` matching any run        |
 | `deletedAt = null`, `deletedAt != null` | `{ deletedAt: { isNull: true } }`, `{ deletedAt: { isNotNull: true } }` |
 | `isStarred = true`                      | `{ isStarred: true }`                                                   |
@@ -314,8 +319,16 @@ export interface FilterOptions {
     readonly isRelational?: boolean;
     /** The fields a dotted name reads one key of, like an AIP-160 map, such as JSON columns. */
     readonly maps?: ReadonlySet<string>;
+    /** The relations a value compares by its related object's identifier, as `parent = page-1`. */
+    readonly references?: ReadonlySet<string>;
+    /** The text fields, whose `:` finds text inside, every field when absent. */
+    readonly texts?: ReadonlySet<string>;
+    /** Whether free words search the rows' text, refused when absent. */
+    readonly isSearched?: boolean;
 }
 ```
+
+`Filter.format` writes a condition back as the filter that reads it, in the short forms where they fit.
 
 `Filter.compile` turns a filter into a function that matches plain rows like SQL.
 

@@ -56,6 +56,64 @@ test("bind AND over OR", () => {
     ]);
 });
 
+test("parse short forms", () => {
+    // read lists, orderings, ranges, presence and free words, finding text inside text fields
+    const options = { texts: new Set(["title"]), isSearched: true, values: { me: "user-1" } };
+    expect(
+        [
+            "status:open,done",
+            "-priority:low",
+            "estimate:>3 estimate:<=8",
+            "estimate:2..5",
+            "no:assignee has:due",
+            "title:plan,launch",
+            'assignee:@me ship "the book"',
+            "status:open (priority:high OR due:<5)",
+        ].map((filter) => Filter.parse(filter, options)),
+    ).toEqual([
+        { status: { in: ["open", "done"] } },
+        { NOT: { priority: "low" } },
+        { AND: [{ estimate: { gt: 3 } }, { estimate: { lte: 8 } }] },
+        { estimate: { gte: 2, lte: 5 } },
+        { AND: [{ assignee: { isNull: true } }, { due: { isNotNull: true } }] },
+        { title: { OR: [{ ilike: "%plan%" }, { ilike: "%launch%" }] } },
+        { AND: [{ assignee: "user-1" }, { SEARCH: "ship the book" }] },
+        { AND: [{ status: "open" }, { OR: [{ priority: "high" }, { due: { lt: 5 } }] }] },
+    ]);
+});
+
+test("write conditions as the filters that read them", () => {
+    // write short forms where they fit and AIP-160 otherwise, each reading back as written
+    const options = {
+        texts: new Set(["title"]),
+        isSearched: true,
+        references: new Set(["parent"]),
+    };
+    const filters = [
+        "status:open,done -priority:low",
+        "estimate:>3 estimate:2..5",
+        "no:assignee has:due",
+        'title:plan,"the launch"',
+        "title = plan* title != Plan",
+        "status:open (priority:high OR due:<5)",
+        "-(status:open priority:high)",
+        "parent:page-1 parent.title:Plan",
+        'status:"null" estimate:3 ship the book',
+    ];
+    expect(filters.map((filter) => Filter.format(Filter.parse(filter, options), options))).toEqual(
+        filters,
+    );
+});
+
+test("refuse conditions a filter cannot write", async () => {
+    // refuse a one-character pattern
+    expect(await refusal(() => Filter.format({ title: { like: "pl_n" } }))).toEqual([
+        "BAD_REQUEST",
+        "QUERY_INVALID",
+        'condition {"like":"pl_n"} is invalid: a filter cannot write it',
+    ]);
+});
+
 /** Convert a date literal for the due field. */
 function convert(path: readonly string[], literal: string | number | boolean) {
     return path[0] === "due" && typeof literal === "string" ? Date.parse(literal) : literal;
