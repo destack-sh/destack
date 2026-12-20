@@ -443,8 +443,8 @@ test("show checked state and submenus", async () => {
         colors: [
             ["menuitemcheckbox", "Pin", "true"],
             ["menuitem", "Color", null],
-            ["menuitem", "Red", null],
-            ["menuitem", "Blue", null],
+            ["menuitemradio", "Red", "false"],
+            ["menuitemradio", "Blue", "false"],
             ["menuitem", "Postpone by 3 days", null],
         ],
         pressed: "true",

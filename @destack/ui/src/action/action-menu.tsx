@@ -456,6 +456,8 @@ export function MenuEntryInput(properties: MenuEntryProperties): JSX.Element {
         () => (menu.root().isOpen() ? (search?.value() ?? "") : null),
     );
     const run = (value: JsonValue | undefined) => properties.source.run(properties.entry, value);
+    const preview = (value: JsonValue | undefined) =>
+        properties.source.preview(properties.entry, value);
 
     // read the input a pick or an enter asks for
     const picked = () => {
@@ -494,6 +496,7 @@ export function MenuEntryInput(properties: MenuEntryProperties): JSX.Element {
                                     input={followed}
                                     isRepeated={pick().isRepeated}
                                     run={run}
+                                    preview={preview}
                                 />
                                 <MenuChoiceOffer input={followed} run={run} />
                                 <MenuEmpty />
@@ -598,20 +601,25 @@ function MenuChoices(properties: {
     readonly isRepeated: boolean;
     /** Run the entry with a value. */
     readonly run: (value: JsonValue) => void;
+    /** Show what the entry would do with a value, or stop showing it at undefined. */
+    readonly preview: (value: JsonValue | undefined) => void;
 }): JSX.Element {
     // read the values the targets have, one shared value keyed for the radio group
     const input = untrack(() => properties.input);
     const keys = createMemo(() => new Set(input.values().map((value) => canonicalize(value))));
-    const isMarked = () => input.values().length > 0;
     const shared = () => {
         const [first, ...others] = input.values();
 
         return first === undefined || others.length > 0 ? undefined : canonicalize(first);
     };
-    const pick = (key: string) => {
+    const valueOf = (key: string) => {
         const choice = input.choices().find((each) => canonicalize(each.value) === key);
-        properties.run(present(choice, `the choice '${key}'`).value);
+
+        return present(choice, `the choice '${key}'`).value;
     };
+    const pick = (key: string) => properties.run(valueOf(key));
+    const preview = (key: string | undefined) =>
+        properties.preview(key === undefined ? undefined : valueOf(key));
 
     // show the keys a person has for each choice
     const shortcut = (choice: Choice) => (
@@ -639,32 +647,17 @@ function MenuChoices(properties: {
                 </For>
             }
         >
-            <Show
-                when={isMarked()}
-                fallback={
-                    // list the values as items when the targets have none
-                    <For each={input.choices()}>
-                        {(choice) => (
-                            <MenuItem onSelect={() => properties.run(choice.value)}>
-                                <MenuChoiceLabel choice={choice} />
-                                {shortcut(choice)}
-                            </MenuItem>
-                        )}
-                    </For>
-                }
-            >
-                {/* Mark the one value the targets share, as a radio item */}
-                <MenuRadioGroup value={shared()} onValueChange={pick}>
-                    <For each={input.choices()}>
-                        {(choice) => (
-                            <MenuRadioItem value={canonicalize(choice.value)}>
-                                <MenuChoiceLabel choice={choice} />
-                                {shortcut(choice)}
-                            </MenuRadioItem>
-                        )}
-                    </For>
-                </MenuRadioGroup>
-            </Show>
+            {/* Mark the one value the targets share, previewing each as it is highlighted */}
+            <MenuRadioGroup value={shared()} onValueChange={pick} onHighlightChange={preview}>
+                <For each={input.choices()}>
+                    {(choice) => (
+                        <MenuRadioItem value={canonicalize(choice.value)}>
+                            <MenuChoiceLabel choice={choice} />
+                            {shortcut(choice)}
+                        </MenuRadioItem>
+                    )}
+                </For>
+            </MenuRadioGroup>
         </Show>
     );
 }

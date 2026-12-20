@@ -1262,14 +1262,15 @@ export function MenuRadioGroup(properties: MenuRadioGroupProperties): JSX.Elemen
                 properties.onValueChange?.(value);
             }
         },
+        // tell each change as an event, outside the effect that sees it
         highlight: (value) => {
             highlight = value;
-            properties.onHighlightChange?.(value);
+            untrack(() => properties.onHighlightChange?.(value));
         },
         leave: (value) => {
             if (highlight === value) {
                 highlight = undefined;
-                properties.onHighlightChange?.(undefined);
+                untrack(() => properties.onHighlightChange?.(undefined));
             }
         },
     };
