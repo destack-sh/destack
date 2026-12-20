@@ -1,0 +1,49 @@
+{
+    "package": "package-01a0c80b-614e-739f-b79f-8834e4ec871f",
+    "locale": "de",
+    "messages": {
+        "11e1czdbstsei": {
+            "source": "Update",
+            "context": "title",
+            "locations": ["src/package.ts"],
+            "translation": "Update"
+        },
+        "1bx53fxnkok6s": {
+            "source": "Update installed Destack distributions from a signed release feed.",
+            "locations": ["src/package.ts"],
+            "translation": "Aktualisiere installierte Destack-Distributionen aus einem signierten Release-Feed."
+        },
+        "1tkoprom4bxid": {
+            "source": "Stage",
+            "context": "action",
+            "locations": ["src/object/distribution.ts"],
+            "translation": "Bereitlegen"
+        },
+        "2efcarahs1sck": {
+            "source": "Restart to Update",
+            "locations": ["src/object/distribution.ts"],
+            "translation": "Neu starten zum Aktualisieren"
+        },
+        "31mjwsh93mq7m": {
+            "source": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{distribution}}",
+                "* {{distributions}}"
+            ],
+            "locations": ["src/object/distribution.ts"],
+            "translation": ".input {$count :number} .match $count one {{Distribution}} * {{Distributionen}}"
+        },
+        "3rfs8x5klnkug": {
+            "source": "Activate",
+            "context": "action",
+            "locations": ["src/object/distribution.ts"],
+            "translation": "Aktivieren"
+        },
+        "o0c3kwx3s6hg": {
+            "source": "Check for Updates…",
+            "locations": ["src/object/distribution.ts"],
+            "translation": "Nach Updates suchen…"
+        }
+    }
+}
