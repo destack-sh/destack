@@ -439,7 +439,9 @@ async function open(
 
     // describe what the opening person grants the installation on install
     const declared = await PackageDescription.of(reader);
-    const asked = PackageDescription.grants(declared, "install").user ?? {};
+    const install = PackageDescription.grants(declared, "install").user ?? {};
+    const asked: PermissionSet =
+        target.trust === "trusted" ? { ...install, space: WILDCARD } : install;
     const { home, permissions } = await requested(context, target, asked, options);
 
     // describe the calls' requests
