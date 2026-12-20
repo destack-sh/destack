@@ -63,7 +63,6 @@ import {
     type Choice,
     field,
     type ValuesOf,
-    type ValueType,
 } from "@destack/object";
 import {
     Autocomplete,
@@ -73,11 +72,11 @@ import {
     type AutocompleteInputProperties,
 } from "../autocomplete/index.ts";
 import { Calendar } from "../calendar/index.ts";
+import { ValueField, ValueInput } from "../value-field/index.ts";
 import { icons } from "../icon/icons.stylex.ts";
 import { gutter } from "./gutter.stylex.ts";
 import { Field, FieldLabel, FieldSizeContext } from "../field/index.ts";
 import type { LabelProperties } from "../label/index.ts";
-import { Input } from "../input/index.ts";
 import { ChoiceIcon } from "../choice-icon/index.ts";
 import { Loader } from "../loader/index.ts";
 import { ListState, tabbablesIn } from "../focus/index.ts";
@@ -115,14 +114,6 @@ const DRAG_TIME = 200;
 
 /** The time after a release in which the platform may dismiss the menu, in milliseconds. */
 const KEEP_TIME = 100;
-
-/** The input types of the kinds a menu takes in a field, other kinds as text. */
-const MENU_INPUT_TYPES: Partial<Record<ValueType["kind"], "number" | "url" | "email" | "tel">> = {
-    number: "number",
-    url: "url",
-    email: "email",
-    phone: "tel",
-};
 
 /** The properties people change in a menu's controls and inspector. */
 const MENU_CONTENT_PROPERTIES = {
@@ -1935,28 +1926,25 @@ export function MenuValue(properties: {
 
         return others.length === 0 ? first : undefined;
     };
-    const written = () => {
-        const value = shared();
 
-        return typeof value === "string" || typeof value === "number" ? String(value) : "";
-    };
-
-    // show the text the person types over the shared value
-    const [draft, setDraft] = createSignal<string | undefined>(undefined, { ownedWrite: true });
+    // edit a draft over the shared value in the kit's input of its kind
+    const [draft, setDraft] = createSignal<JsonValue | undefined>(undefined, {
+        ownedWrite: true,
+    });
+    const value = () => draft() ?? shared();
 
     // run the action with the value, then close every menu
-    const take = (value: JsonValue) => {
-        properties.run(value);
+    const take = (taken: JsonValue) => {
+        properties.run(taken);
         menu.root().close(true, new OpenChange("item-press"));
     };
 
-    // take a number or text on Enter, a number only once it reads as one
-    const enter = (event: KeyboardEvent & { readonly currentTarget: HTMLInputElement }) => {
-        const { value, valueAsNumber } = event.currentTarget;
-        const isNumber = input.type.kind === "number";
-        if (event.key === "Enter" && !(isNumber && Number.isNaN(valueAsNumber))) {
+    // take the draft on Enter, once the input commits it
+    const enter = (event: KeyboardEvent) => {
+        const taken = value();
+        if (event.key === "Enter" && taken !== undefined) {
             event.preventDefault();
-            take(isNumber ? valueAsNumber : value);
+            take(taken);
         }
     };
 
@@ -1964,13 +1952,16 @@ export function MenuValue(properties: {
         <Show
             when={input.type.kind === "date"}
             fallback={
-                <Input
-                    aria-label={input.title(locale())}
-                    type={MENU_INPUT_TYPES[input.type.kind] ?? "text"}
-                    value={draft() ?? written()}
-                    onInput={(event) => setDraft(event.currentTarget.value)}
-                    onKeyDown={enter}
-                />
+                <div onKeyDown={enter}>
+                    <ValueField<JsonValue | undefined>
+                        value={value()}
+                        mixed={false}
+                        onValueChange={(next) => setDraft(next)}
+                        aria-label={input.title(locale())}
+                    >
+                        {(typed) => <ValueInput {...typed} type={input.type} />}
+                    </ValueField>
+                </div>
             }
         >
             <Calendar
