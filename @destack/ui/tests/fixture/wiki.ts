@@ -6,8 +6,10 @@ import {
     layout,
     presentable,
     property,
+    relationship,
     revision,
     searchable,
+    shareable,
     template,
     templated,
     term,
@@ -45,11 +47,30 @@ export const note = defineObject(
     }),
 );
 
+/** An article its owner shares by role. */
+export const article = defineObject(
+    {
+        name: "article",
+        plural: "articles",
+        icon: "file-text",
+        title: t`${plural(argument("count"), { one: "article", other: "articles" })}`,
+        scope: [principal.space],
+        fields: {
+            /** What the article is about. */
+            title: field.string(schema.string().max(200)).labeled(t.context("label")`title`),
+        },
+        traits: [presentable({}), shareable({})],
+    },
+    (method) => ({
+        create: method.create({ title: t.context("action")`New article` }),
+    }),
+);
+
 /** A wiki of notes and their terms, whose scenarios render one part at a time or its terms. */
 export const wiki = defineView({
     name: "wiki",
     title: t.context("title")`Wiki`,
-    objects: [note, term, template, layout, property, revision],
+    objects: [note, article, relationship, term, template, layout, property, revision],
     component: () => import("./root.tsx"),
     routes: [
         defineRoute("/terms", { collection: term, component: () => import("./terms.tsx") }),

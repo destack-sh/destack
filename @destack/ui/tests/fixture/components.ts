@@ -27,6 +27,7 @@ const BROWSER: ReadonlySet<string> = new Set([
     "object-layout",
     "object-phase",
     "object-picture",
+    "object-share",
     "object-term",
 ]);
 
