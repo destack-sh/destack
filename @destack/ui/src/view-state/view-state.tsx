@@ -6,6 +6,7 @@ import {
     isServer,
     type JSX,
     onCleanup,
+    reload,
     useActions,
     useEnvironment,
     useLocale,
@@ -132,7 +133,11 @@ export function ViewErrored(properties: ViewErroredProperties): JSX.Element {
                         {locale().render(t.context("action")`Sign in`)}
                     </Button>
                 ) : shown() === "outdated" ? (
-                    <Button onClick={() => environment.navigation.reload()}>
+                    <Button
+                        onClick={(event) =>
+                            void actions.run(reload, event.currentTarget).catch(reportError)
+                        }
+                    >
                         {locale().render(t.context("action")`Reload`)}
                     </Button>
                 ) : shown() === "not-found" ? (

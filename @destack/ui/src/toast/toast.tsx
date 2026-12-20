@@ -34,6 +34,7 @@ import {
     untrack,
     useContext,
     useEnvironment,
+    reload,
     useActions,
     useLocale,
     useOutdated,
@@ -469,7 +470,6 @@ export const Toaster = defineComponent({
 
         // offer a reload once the page's origin serves another build, standing until the person reloads
         const isOutdated = useOutdated();
-        const page = useEnvironment().navigation;
         createEffect(
             () => isOutdated(),
             (isReplaced) => {
@@ -486,7 +486,7 @@ export const Toaster = defineComponent({
                     duration: Number.POSITIVE_INFINITY,
                     action: {
                         label: locale().render(t.context("action")`Reload`),
-                        onClick: () => page.reload(),
+                        onClick: () => void actions.run(reload, null).catch(reportError),
                     },
                 });
             },
